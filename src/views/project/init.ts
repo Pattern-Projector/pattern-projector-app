@@ -113,8 +113,12 @@ export const initPattern = async (
             const buf = await state.fileData.arrayBuffer();
             text = new TextDecoder().decode(buf);
           } catch (e2) {
-            console.error("Could not read SVG data:", e2);
-            text = "";
+            if (state.thumbnail && state.thumbnail.includes("<svg")) {
+              text = state.thumbnail;
+            } else {
+              console.error("Could not read SVG data:", e2);
+              text = "";
+            }
           }
         }
       }

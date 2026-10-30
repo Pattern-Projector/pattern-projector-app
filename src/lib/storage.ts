@@ -72,22 +72,40 @@ export async function saveFileToIDB(
       ? crypto.randomUUID()
       : Date.now().toString(36) + Math.random().toString(36).substring(2);
 
-  const recentFile: RecentFile = {
+  // Convert to ArrayBuffer for reliable storage in iOS Safari / WebKit IDB
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch (err) {
+    buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(file);
+    }).catch(() => new ArrayBuffer(0));
+  }
+
+  const recordToStore = {
     id,
     name: file.name,
     mimeType: file.type,
     lastOpened: Date.now(),
-    data: file, // Store the blob directly
+    data: buffer,
     thumbnail: thumbnail || existing?.thumbnail,
     metadata: existing?.metadata,
+  };
+
+  const returnedFile: RecentFile = {
+    ...recordToStore,
+    data: file,
   };
 
   let saved: RecentFile;
   try {
     saved = await new Promise<RecentFile>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, "readwrite");
-      transaction.objectStore(STORE_NAME).put(recentFile);
-      transaction.oncomplete = () => resolve(recentFile);
+      transaction.objectStore(STORE_NAME).put(recordToStore);
+      transaction.oncomplete = () => resolve(returnedFile);
       transaction.onerror = () => {
         if (transaction.error?.name === "QuotaExceededError") {
           reject(new Error("QuotaExceededError"));
@@ -107,8 +125,8 @@ export async function saveFileToIDB(
         
         saved = await new Promise<RecentFile>((resolve, reject) => {
           const transaction = db.transaction(STORE_NAME, "readwrite");
-          transaction.objectStore(STORE_NAME).put(recentFile);
-          transaction.oncomplete = () => resolve(recentFile);
+          transaction.objectStore(STORE_NAME).put(recordToStore);
+          transaction.oncomplete = () => resolve(returnedFile);
           transaction.onerror = () => reject(transaction.error);
         });
       } else {
@@ -216,6 +234,35 @@ export async function getFileById(id: string): Promise<RecentFile | undefined> {
   const transaction = db.transaction(STORE_NAME, "readonly");
   return new Promise((resolve) => {
     const request = transaction.objectStore(STORE_NAME).get(id);
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = async () => {
+      const result = request.result;
+      if (!result) {
+        resolve(undefined);
+        return;
+      }
+      if (result.data instanceof ArrayBuffer) {
+        result.data = new File([result.data], result.name, {
+          type: result.mimeType,
+          lastModified: result.lastOpened,
+        });
+      } else if (result.data instanceof Blob) {
+        try {
+          const buf = await result.data.arrayBuffer();
+          result.data = new File([buf], result.name, {
+            type: result.mimeType,
+            lastModified: result.lastOpened,
+          });
+        } catch (e) {
+          console.warn("[Storage] Failed to read Blob from IDB, using thumbnail fallback:", e);
+          if (result.thumbnail && (result.name.endsWith(".svg") || result.mimeType.includes("svg"))) {
+            result.data = new File([result.thumbnail], result.name, {
+              type: "image/svg+xml",
+              lastModified: result.lastOpened,
+            });
+          }
+        }
+      }
+      resolve(result);
+    };
   });
 }

@@ -848,6 +848,18 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           onclick: () => {
             s.showAdvancedStitch = !s.showAdvancedStitch;
             actions.refreshView();
+            if (s.showAdvancedStitch) {
+              setTimeout(() => {
+                const container = document.querySelector(".app-toolbar .toolbar-menu-content");
+                if (container && container.scrollWidth > container.clientWidth) {
+                  if (typeof container.scrollBy === "function") {
+                    container.scrollBy({ left: 120, behavior: "smooth" });
+                  } else {
+                    container.scrollLeft += 120;
+                  }
+                }
+              }, 100);
+            }
           },
         },
         [el("span", { class: "material-symbols-rounded" }, ["tune"])],

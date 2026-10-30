@@ -170,16 +170,22 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
           return;
         }
 
+        if ((fullFile.name.endsWith(".svg") || fullFile.mimeType.includes("svg")) && fullFile.thumbnail && fullFile.thumbnail.includes("<svg")) {
+          state.currentSvg = fullFile.thumbnail;
+        }
+
         // Update state atomically to prevent global flashing
         state.fileData = fullFile.data;
         state.currentFileName = fullFile.name;
         state.thumbnail = fullFile.thumbnail || "";
         loadingRecentId = null;
 
-        const fileToProcess = new File([fullFile.data], fullFile.name, {
-          type: fullFile.mimeType,
-          lastModified: new Date(fullFile.lastOpened).getTime(),
-        });
+        const fileToProcess = fullFile.data instanceof File
+          ? fullFile.data
+          : new File([fullFile.data], fullFile.name, {
+              type: fullFile.mimeType,
+              lastModified: new Date(fullFile.lastOpened).getTime(),
+            });
 
         Engine.settings.isCalibrating = true;
         await handleFileSelection(
