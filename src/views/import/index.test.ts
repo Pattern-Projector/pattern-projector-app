@@ -1,0 +1,659 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { getWizardSteps } from "./wizard-steps";
+import { createPathList, createElementsList, renderEnhanceMenu } from "./toolbar";
+import { ElementsHistory } from "./history";
+import { showPageMenu } from "./actions";
+import { createStyleList, type LineStyle } from "@/components/style-list";
+import { computeConnectedPathGroups } from "./path-connectivity";
+import { createPageGrid } from "@/components/page-grid";
+import { buildEnhanceFilterDefs, buildUnwarpedSvg, type ImageEnhanceSettings, type UnwarpedImageData } from "@/lib/image-unwarp";
+
+describe("Import Wizard Steps & Path Deletion", () => {
+  beforeEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  describe("getWizardSteps", () => {
+    it("should include Elements step for SVG and PDF modes and Enhance step for images", () => {
+      expect(getWizardSteps("svg", false)).toEqual(["Output", "Layout", "Elements"]);
+      expect(getWizardSteps("svg", true)).toEqual(["Output", "Layout", "Layers", "Elements"]);
+      expect(getWizardSteps("pdf", false)).toEqual(["Output", "Elements"]);
+      expect(getWizardSteps("pdf", true)).toEqual(["Output", "Layers", "Elements"]);
+      expect(getWizardSteps("svg", false, true)).toEqual(["Output", "Calibrate", "Enhance"]);
+    });
+  });
+
+  describe("Image Enhance SVG Filter & Crop", () => {
+    it("should generate SVG blur + invert + color-dodge divide filter and support crop to grid", () => {
+      const dummyCanvas = document.createElement("canvas");
+      dummyCanvas.width = 100;
+      dummyCanvas.height = 100;
+      const unwarped: UnwarpedImageData = {
+        dataUrl: "data:image/jpeg;base64,full",
+        croppedDataUrl: "data:image/jpeg;base64,cropped",
+        minX: -150,
+        minY: -200,
+        outW: 900,
+        outH: 1200,
+        physW: 600,
+        physH: 600,
+        ppi: 300,
+        scaleDown: 1,
+        outCanvas: dummyCanvas,
+      };
+
+      // Default uncropped, unenhanced
+      const raw = buildUnwarpedSvg(unwarped, {
+        cropToGrid: false,
+        cleanBackground: false,
+        blurRadius: 16,
+        contrast: 3.25,
+        erode: 0,
+      });
+      expect(raw.svgString).toContain('viewBox="-150 -200 900 1200"');
+      expect(raw.svgString).not.toContain("<filter");
+      expect(raw.widthIn).toBe(3);
+      expect(raw.heightIn).toBe(4);
+
+      // Cropped + Clean Background (blur + divide) + Erode
+      const enhanced = buildUnwarpedSvg(unwarped, {
+        cropToGrid: true,
+        cleanBackground: true,
+        blurRadius: 16,
+        contrast: 3.25,
+        erode: 1,
+      });
+      expect(enhanced.svgString).toContain('viewBox="0 0 600 600"');
+      expect(enhanced.svgString).toContain('href="data:image/jpeg;base64,cropped"');
+      expect(enhanced.svgString).toContain('<filter id="enhance-filter"');
+      expect(enhanced.svgString).toContain('<feGaussianBlur in="SourceGraphic" stdDeviation="32"');
+      expect(enhanced.svgString).toContain('<feBlend in="invertedBlur" in2="SourceGraphic" mode="color-dodge" result="divided"');
+      expect(enhanced.svgString).toContain('slope="3.25" intercept="-2.185"');
+      expect(enhanced.svgString).toContain('<feMorphology in="contrasted" operator="erode" radius="1" result="eroded"');
+      expect(enhanced.svgString).toContain('<g filter="url(#enhance-filter)">');
+      expect(enhanced.widthIn).toBe(2);
+      expect(enhanced.heightIn).toBe(2);
+    });
+
+    it("should toggle Crop to Grid and Clean Background and show Blur, Contrast, and Erode steppers in renderEnhanceMenu", () => {
+      const settings: ImageEnhanceSettings = {
+        cropToGrid: false,
+        cleanBackground: false,
+        blurRadius: 16,
+        contrast: 3.25,
+        erode: 0,
+      };
+      const onChange = vi.fn();
+      const elements = renderEnhanceMenu(settings, onChange);
+      const container = elements[0];
+
+      const cropBtn = container.querySelector('button[title*="Crop"]') as HTMLButtonElement;
+      const cleanBtn = container.querySelector('button[title*="SVG blur"]') as HTMLButtonElement;
+
+      expect(cropBtn).toBeTruthy();
+      expect(cleanBtn).toBeTruthy();
+      expect(container.querySelector(".blur-radius-group")).toBeNull();
+
+      cropBtn.click();
+      expect(settings.cropToGrid).toBe(true);
+      expect(onChange).toHaveBeenCalledWith({ cropChanged: true, refreshToolbar: true });
+
+      cleanBtn.click();
+      expect(settings.cleanBackground).toBe(true);
+      expect(onChange).toHaveBeenCalledWith({ cropChanged: false, refreshToolbar: true });
+
+      // Re-render with cleanBackground active to verify Blur Radius, Contrast, & Erode steppers appear
+      const activeElements = renderEnhanceMenu(settings, onChange);
+      expect(activeElements[0].querySelector(".blur-radius-group")).toBeTruthy();
+      expect(activeElements[0].querySelector(".contrast-group")).toBeTruthy();
+      expect(activeElements[0].querySelector(".erode-group")).toBeTruthy();
+    });
+  });
+
+  describe("createPathList", () => {
+    it("should render controls and trigger single/batch delete, clear selection, undo, and restore all", () => {
+      let selectedCount = 0;
+      let deletedCount = 0;
+      let undoAvailable = false;
+      let mergeConnected = true;
+
+      const onDeleteSelected = vi.fn(() => {
+        deletedCount += selectedCount;
+        selectedCount = 0;
+        undoAvailable = true;
+      });
+      const onClearSelection = vi.fn(() => {
+        selectedCount = 0;
+      });
+      const onUndo = vi.fn(() => {
+        deletedCount = 0;
+        undoAvailable = false;
+      });
+      const onRestoreAll = vi.fn(() => {
+        deletedCount = 0;
+        undoAvailable = false;
+      });
+
+      const pathList = createPathList({
+        getSelectedCount: () => selectedCount,
+        getDeletedCount: () => deletedCount,
+        canUndo: () => undoAvailable,
+        getMergeConnected: () => mergeConnected,
+        onToggleMergeConnected: () => {
+          mergeConnected = !mergeConnected;
+          pathList.update();
+        },
+        onDeleteSelected,
+        onClearSelection,
+        onUndo,
+        onRestoreAll,
+      });
+
+      const deleteBtn = () => pathList.container.querySelector('button[title="Delete Selected"]') as HTMLButtonElement;
+      const undoBtn = () => pathList.container.querySelector('button[title="Undo"]') as HTMLButtonElement;
+      const restoreBtn = () => pathList.container.querySelector('button[title="Restore All"]') as HTMLButtonElement;
+
+      expect(deleteBtn().disabled).toBe(true);
+      expect(undoBtn().disabled).toBe(true);
+      expect(restoreBtn().disabled).toBe(true);
+
+      // Select 3 paths
+      selectedCount = 3;
+      pathList.update();
+      expect(deleteBtn().disabled).toBe(false);
+      expect(deleteBtn().textContent).toBe("Delete Selected (3)");
+      expect(pathList.container.querySelector('button[title="Clear Selection"]')).toBeTruthy();
+
+      // Batch delete
+      deleteBtn().click();
+      pathList.update();
+      expect(onDeleteSelected).toHaveBeenCalledTimes(1);
+      expect(deleteBtn().disabled).toBe(true);
+      expect(undoBtn().disabled).toBe(false);
+      expect(restoreBtn().disabled).toBe(false);
+      expect(pathList.list.textContent).toContain("(3 deleted)");
+
+      // Undo
+      undoBtn().click();
+      pathList.update();
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      expect(undoBtn().disabled).toBe(true);
+      expect(restoreBtn().disabled).toBe(true);
+    });
+  });
+
+  describe("computeConnectedPathGroups", () => {
+    it("should connect paths that meet across stitched page boundaries or overlap margins", () => {
+      const pageGrid = document.createElement("div");
+      pageGrid.innerHTML = `
+        <div class="page-item">
+          <svg viewBox="0 0 612 792">
+            <path data-style-group-id="size_s" data-element-id="p0_e0" d="M 100 300 L 600 300" />
+            <path data-style-group-id="size_m" data-element-id="p0_e1" d="M 100 500 L 400 500" />
+          </svg>
+        </div>
+        <div class="page-item">
+          <svg viewBox="0 0 612 792">
+            <path data-style-group-id="size_s" data-element-id="p1_e0" d="M 12 300 L 450 300" />
+            <path data-style-group-id="size_l" data-element-id="p1_e1" d="M 12 300 L 450 300" />
+          </svg>
+        </div>
+      `;
+
+      // With 36pt horizontal overlap: page 1 is at xOffset = 612 - 36 = 576pt.
+      // p0_e0 goes from (100, 300) to (600, 300); p1_e0 goes from (576+12=588, 300) to (576+450=1026, 300).
+      const groups = computeConnectedPathGroups(pageGrid, {
+        pageWidth: 816, // 612pt
+        pageHeight: 1056, // 792pt
+        currentHorizontalMargin: 36,
+        currentVerticalMargin: 0,
+        currentLineDirection: "column",
+        currentLineCount: 2,
+        currentVerticalAlignment: "top",
+      });
+
+      expect(groups.get("p0_e0")?.sort()).toEqual(["p0_e0", "p1_e0"]);
+      expect(groups.get("p1_e0")?.sort()).toEqual(["p0_e0", "p1_e0"]);
+      // Different style or non-connecting paths stay separate
+      expect(groups.get("p0_e1")).toEqual(["p0_e1"]);
+      expect(groups.get("p1_e1")).toEqual(["p1_e1"]);
+    });
+  });
+
+  describe("createPageGrid rendering", () => {
+    it("should render SVG shapes with hit targets without line thickening properties", () => {
+      const grid = createPageGrid({
+        onShowPageMenu: vi.fn(),
+        onHighlightStyle: vi.fn(),
+        onReapplyHighlight: vi.fn(),
+        onUpdateTransform: vi.fn(),
+      });
+
+      grid.update({
+        settings: {
+          pageWidth: 480,
+          pageHeight: 480,
+          currentHorizontalMargin: 0,
+          currentVerticalMargin: 0,
+          currentLineDirection: "column",
+          currentLineCount: 1,
+          currentVerticalAlignment: "top",
+          lineOffsets: {},
+        },
+        activePrepTab: "stitch",
+        svgs: [
+          `<svg viewBox="0 0 5 5">
+            <g stroke="#b4b4b4" stroke-width="0.01">
+              <line id="grid-line" data-style-group-id="g1" x1="0" y1="0" x2="5" y2="5" />
+            </g>
+            <path id="scaled-path" data-style-group-id="g2" transform="matrix(0.5, 0, 0, -0.5, 0, 5)" stroke="#000" stroke-width="2" d="M 0 0 L 4 4" />
+          </svg>`,
+        ],
+      });
+
+      const svgEl = grid.element.querySelector("svg")!;
+      expect(svgEl.style.getPropertyValue("--svg-scale")).toBe("");
+
+      const gridLine = svgEl.querySelector("#grid-line") as SVGElement;
+      expect(gridLine.style.getPropertyValue("--base-stroke-width")).toBe("");
+
+      const scaledPath = svgEl.querySelector("#scaled-path") as SVGElement;
+      expect(scaledPath.style.getPropertyValue("--base-stroke-width")).toBe("");
+      expect(scaledPath.style.getPropertyValue("--el-scale")).toBe("");
+
+      const hitTargetClone = svgEl.querySelector(".hit-targets-group path") as SVGElement;
+      expect(hitTargetClone.style.strokeWidth).toBe("24px");
+
+      const moreBtn = grid.element.querySelector(".page-more-btn") as HTMLButtonElement;
+      expect(moreBtn.textContent).toBe("1");
+    });
+  });
+
+  describe("createStyleList Hide Selection", () => {
+    it("should disable Hide Selection when no styles are bookmarked, and hide bookmarked styles on click", () => {
+      const styles: LineStyle[] = [
+        { id: "g1", type: "path", visible: true, bookmarked: false },
+        { id: "g2", type: "path", visible: true, bookmarked: true },
+        { id: "g3", type: "text", visible: true, bookmarked: false }
+      ];
+
+      const onStyleChange = vi.fn();
+      const onHighlightStyle = vi.fn();
+      const onClearSelection = vi.fn();
+      const onLiveUpdateStyle = vi.fn();
+
+      const component = createStyleList(() => styles, {
+        onStyleChange,
+        onHighlightStyle,
+        onClearSelection,
+        onLiveUpdateStyle
+      });
+
+      const buttons = Array.from(component.container.querySelectorAll("button"));
+      const hideBtn = buttons.find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+      expect(hideBtn).toBeTruthy();
+      expect(hideBtn.disabled).toBe(false);
+
+      hideBtn.click();
+
+      expect(styles[0].visible).toBe(true);
+      expect(styles[0].bookmarked).toBe(false);
+
+      expect(styles[1].visible).toBe(false);
+      expect(styles[1].bookmarked).toBe(false);
+
+      expect(styles[2].visible).toBe(true);
+      expect(styles[2].bookmarked).toBe(false);
+
+      expect(onHighlightStyle).toHaveBeenCalledWith(null);
+      expect(onClearSelection).toHaveBeenCalled();
+      expect(onStyleChange).toHaveBeenCalled();
+
+      // After clicking, no styles are bookmarked so Hide Selection is disabled
+      const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
+        .find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+      expect(updatedHideBtn.disabled).toBe(true);
+    });
+  });
+
+  describe("page-more-btn interaction", () => {
+    it("should toggle active class on page-more-btn when opening and closing context menu", () => {
+      vi.useFakeTimers();
+      const pageItem = document.createElement("div");
+      pageItem.className = "page-item";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "page-more-btn";
+      pageItem.appendChild(moreBtn);
+      const pageGrid = document.createElement("div");
+      pageGrid.appendChild(pageItem);
+      document.body.appendChild(pageGrid);
+
+      const deps: any = { pageGrid, actions: { updateGridLayout: vi.fn() } };
+      const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
+      Object.defineProperty(event, "currentTarget", { value: moreBtn });
+
+      showPageMenu(deps, 0, event);
+      expect(moreBtn.classList.contains("active")).toBe(true);
+
+      const menu = document.querySelector(".page-context-menu");
+      expect(menu).toBeTruthy();
+
+      vi.advanceTimersByTime(20);
+
+      // Trigger document click to close menu
+      document.dispatchEvent(new MouseEvent("click"));
+      expect(moreBtn.classList.contains("active")).toBe(false);
+      expect(document.querySelector(".page-context-menu")).toBeNull();
+      vi.useRealTimers();
+    });
+  });
+
+  describe("renderImportView choice cards & single page jump", () => {
+    it("should render 3 cards (Edit, Project, Print) and jump to Layers for single page PDF", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "import";
+      state.currentFileName = "test-pattern.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-pattern.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [{ id: "l1", name: "Layer 1", visible: true }],
+        pageCount: 1,
+        lineStyles: [],
+        dimensions: { width: 500, height: 500 },
+        svgs: [],
+        viewTransform: null
+      });
+
+      const view = renderImportView();
+      const cards = view.element.querySelectorAll(".import-choice-card");
+      expect(cards.length).toBe(3);
+      expect(cards[0].querySelector("h3")?.textContent).toBe("Edit (SVG)");
+      expect(cards[1].querySelector("h3")?.textContent).toBe("Project (SVG)");
+      expect(cards[2].querySelector("h3")?.textContent).toBe("Print (PDF)");
+
+      expect(cards[0].classList.contains("selected")).toBe(true);
+
+      (cards[0] as HTMLElement).click();
+      const nextView = renderImportView();
+      view.destroy();
+      nextView.destroy();
+    });
+  });
+
+  describe("ElementsHistory", () => {
+    it("should handle push, undo, redo, and equal snapshots", () => {
+      const history = new ElementsHistory();
+      expect(history.canUndo).toBe(false);
+      expect(history.canRedo).toBe(false);
+
+      const s0 = {
+        deletedElementIds: [],
+        elementOverrides: {},
+        lineStyles: [{ id: "s1", visible: true, width: 2 }],
+      };
+      history.reset(s0);
+      expect(history.canUndo).toBe(false);
+      expect(history.canRedo).toBe(false);
+
+      const s1 = {
+        deletedElementIds: ["el-1"],
+        elementOverrides: { "el-2": { strokeWidth: 4 } },
+        lineStyles: [{ id: "s1", visible: true, strokeWidthOverride: 3 }],
+      };
+      history.push(s1);
+      expect(history.canUndo).toBe(true);
+      expect(history.canRedo).toBe(false);
+
+      // Undo to s0
+      const undone = history.undo();
+      expect(undone?.deletedElementIds).toEqual([]);
+      expect(undone?.elementOverrides).toEqual({});
+      expect(history.canUndo).toBe(false);
+      expect(history.canRedo).toBe(true);
+
+      // Redo to s1
+      const redone = history.redo();
+      expect(redone?.deletedElementIds).toEqual(["el-1"]);
+      expect(redone?.elementOverrides).toEqual({ "el-2": { strokeWidth: 4 } });
+      expect(history.canUndo).toBe(true);
+      expect(history.canRedo).toBe(false);
+    });
+  });
+
+  describe("createElementsList", () => {
+    it("should toggle between Style and Path modes, rendering undo/redo and inspector controls", () => {
+      let mode: "style" | "path" = "style";
+      let canUndoVal = false;
+      let canRedoVal = false;
+      const onUndo = vi.fn();
+      const onRedo = vi.fn();
+      let selectedStyleId: string | null = "s1";
+      const styles: LineStyle[] = [
+        { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
+        { id: "s2", type: "text", fontSize: 12, visible: true },
+      ];
+      let selectedCount = 0;
+      let deletedCount = 0;
+      let mergeConnected = true;
+      const onDeleteSelected = vi.fn();
+      const onClearSelection = vi.fn();
+      const onRestoreAll = vi.fn();
+      const onUpdateElementStrokeWidth = vi.fn();
+      const onUpdateElementFontSize = vi.fn();
+      const onResetElementOverrides = vi.fn();
+
+      const elList = createElementsList({
+        getMode: () => mode,
+        onSetMode: (m) => {
+          mode = m;
+          elList.update();
+        },
+        canUndo: () => canUndoVal,
+        canRedo: () => canRedoVal,
+        onUndo,
+        onRedo,
+        getSelectedCount: () => selectedCount,
+        getDeletedCount: () => deletedCount,
+        getMergeConnected: () => mergeConnected,
+        onToggleMergeConnected: () => {
+          mergeConnected = !mergeConnected;
+          elList.update();
+        },
+        onDeleteSelected,
+        onClearSelection,
+        onRestoreAll,
+        getSelectedElementDetails: () => ({
+          hasPath: true,
+          hasText: false,
+          strokeWidth: 3,
+          hasOverride: true,
+        }),
+        onUpdateElementStrokeWidth,
+        onUpdateElementFontSize,
+        onResetElementOverrides,
+        getStyles: () => styles,
+        getSelectedStyleGroupId: () => selectedStyleId,
+        onHighlightStyle: vi.fn(),
+        onStyleChange: vi.fn(),
+        onLiveUpdateStyle: vi.fn(),
+        onClearStyleSelection: vi.fn(),
+      });
+
+      // Style mode assertions
+      expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
+      const undoBtn = () => elList.container.querySelector('button[title^="Undo"]') as HTMLButtonElement;
+      const redoBtn = () => elList.container.querySelector('button[title^="Redo"]') as HTMLButtonElement;
+      expect(undoBtn().disabled).toBe(true);
+      expect(redoBtn().disabled).toBe(true);
+
+      canUndoVal = true;
+      elList.update();
+      expect(undoBtn().disabled).toBe(false);
+      undoBtn().click();
+      expect(onUndo).toHaveBeenCalledTimes(1);
+
+      // Switch to Path mode
+      const pathChip = Array.from(elList.container.querySelectorAll(".layer-chip")).find(
+        (c) => c.textContent?.includes("Path")
+      ) as HTMLButtonElement;
+      expect(pathChip).toBeTruthy();
+      pathChip.click();
+      expect(mode).toBe("path");
+
+      // In selection mode with 1 path selected
+      selectedCount = 1;
+      elList.update();
+      expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
+      const deleteBtn = elList.container.querySelector('button[title="Delete Selected"]') as HTMLButtonElement;
+      expect(deleteBtn.disabled).toBe(false);
+      deleteBtn.click();
+      expect(onDeleteSelected).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("Elements highlight and selection styling", () => {
+    it("should apply bookmarked-line to all selected elements and currently-selected-line to the active one", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-pattern.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-pattern.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [
+          { id: "s1", type: "path", visible: true, bookmarked: true },
+          { id: "s2", type: "path", visible: true, bookmarked: true },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><path data-style-group-id="s1" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="s2" data-element-id="e2" d="M0 10 L10 20"/></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="s1" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="s2" data-element-id="e2" d="M0 10 L10 20"/></svg>`]);
+
+      const view = renderImportView();
+      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
+      editCard.click();
+      const elementsView = renderImportView();
+
+      const paths = elementsView.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
+      expect(paths.length).toBe(2);
+      expect(paths[0].classList.contains("bookmarked-line")).toBe(true);
+      expect(paths[1].classList.contains("bookmarked-line")).toBe(true);
+      expect(paths[0].classList.contains("currently-selected-line")).toBe(true);
+      expect(paths[1].classList.contains("currently-selected-line")).toBe(false);
+
+      view.destroy();
+      elementsView.destroy();
+    });
+
+    it("should reliably hide selected style group when clicking Hide Selection even with # in group IDs", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-pattern.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-pattern.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [
+          { id: "#stroke_000000", type: "path", visible: true, bookmarked: true },
+          { id: "#stroke_ff0000", type: "path", visible: true, bookmarked: false },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" d="M0 10 L10 20"/></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" d="M0 10 L10 20"/></svg>`]);
+
+      const view = renderImportView();
+      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
+      editCard.click();
+      const elementsView = renderImportView();
+
+      const hideBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
+        (b) => b.textContent?.includes("Hide Selection")
+      );
+      expect(hideBtn).toBeDefined();
+      expect(hideBtn?.hasAttribute("disabled")).toBe(false);
+
+      hideBtn?.click();
+
+      const paths = elementsView.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
+      expect((paths[0] as SVGElement).style.display).toBe("none");
+      expect((paths[1] as SVGElement).style.display).toBe("");
+
+      view.destroy();
+      elementsView.destroy();
+    });
+
+    it("should update thickness in inspector to match the currently selected element", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-pattern.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-pattern.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [
+          { id: "#stroke_000000", type: "path", width: 1.5, visible: true, bookmarked: false },
+          { id: "#stroke_ff0000", type: "path", width: 4.5, visible: true, bookmarked: false },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" stroke-width="1.5" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" stroke-width="4.5" d="M0 10 L10 20"/></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" stroke-width="1.5" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" stroke-width="4.5" d="M0 10 L10 20"/></svg>`]);
+
+      const view = renderImportView();
+      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
+      editCard.click();
+      const elementsView = renderImportView();
+
+      const pathModeBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
+        (b) => b.textContent?.includes("Path")
+      );
+      pathModeBtn?.click();
+
+      if (!Element.prototype.setPointerCapture) {
+        Element.prototype.setPointerCapture = () => {};
+      }
+      if (!Element.prototype.releasePointerCapture) {
+        Element.prototype.releasePointerCapture = () => {};
+      }
+
+      const p2 = elementsView.element.querySelector('path[data-element-id="e2"]') as SVGElement;
+      p2.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
+      p2.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+
+      const thicknessInput = elementsView.element.querySelector(".styles-inspector .stepper-input") as HTMLInputElement;
+      expect(thicknessInput).toBeDefined();
+      expect(thicknessInput.value).toBe("4.5");
+
+      view.destroy();
+      elementsView.destroy();
+    });
+  });
+});
+
+

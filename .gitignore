@@ -1,0 +1,34 @@
+# Prerequisites
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# OS Metadata
+.DS_Store
+Thumbs.db
+
+# Environment variables (just in case you add them later)
+.env
+.env.local
+
+# Vite / IDE
+.vscode/
+.idea/
+*.local
+*.log
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+/playwright/.auth/
+
+.aiexclude
+.antigravity/
+.antigravityignore
+.gemini/
+
+coverage/

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2160pt" height="1440pt" viewBox="0 0 2160 1440">
+    <!-- 30in x 20in is 2160 x 1440 at 72 DPI (MuPDF default) -->
+    <rect width="2160" height="1440" fill="none" stroke="none"/>
+    <!-- 1 inch box in the center (72 units) -->
+    <rect x="1044" y="684" width="72" height="72" fill="blue"/>
+</svg>

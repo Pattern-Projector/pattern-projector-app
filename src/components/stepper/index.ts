@@ -1,0 +1,254 @@
+import { el } from "@/lib/dom";
+
+export function evaluateMath(raw: string, allowTrailingDot = false): number | null {
+  let str = raw.trim();
+  if (!str) return null;
+  str = str.replace(/^([+-]?\d+)\s+(\d+)\/(\d+)$/, (_, whole, num, den) => {
+    return whole.startsWith("-") ? `${whole}-${num}/${den}` : `${whole}+${num}/${den}`;
+  });
+  if (!/^[0-9.+\-*/()\s]+$/.test(str)) return null;
+  if (!allowTrailingDot && /\.\s*($|[^0-9])/.test(str)) return null;
+
+  let pos = 0;
+
+  const skipWhitespace = () => {
+    while (pos < str.length && /\s/.test(str[pos])) pos++;
+  };
+
+  const parseExpression = (): number | null => {
+    let left = parseTerm();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      if (pos < str.length && (str[pos] === "+" || str[pos] === "-")) {
+        const op = str[pos++];
+        const right = parseTerm();
+        if (right === null) return null;
+        left = op === "+" ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      if (pos < str.length && (str[pos] === "*" || str[pos] === "/")) {
+        const op = str[pos++];
+        const right = parseFactor();
+        if (right === null) return null;
+        left = op === "*" ? left * right : left / right;
+      } else if (
+        pos < str.length &&
+        (str[pos] === "(" || (pos > 0 && str[pos - 1] === ")" && /[0-9.]/.test(str[pos])))
+      ) {
+        const right = parseFactor();
+        if (right === null) return null;
+        left = left * right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number | null => {
+    skipWhitespace();
+    if (pos >= str.length) return null;
+
+    if (str[pos] === "+" || str[pos] === "-") {
+      const op = str[pos++];
+      const factor = parseFactor();
+      if (factor === null) return null;
+      return op === "-" ? -factor : factor;
+    }
+
+    if (str[pos] === "(") {
+      pos++;
+      const val = parseExpression();
+      if (val === null) return null;
+      skipWhitespace();
+      if (pos >= str.length || str[pos] !== ")") return null;
+      pos++;
+      return val;
+    }
+
+    return parseNumber();
+  };
+
+  const parseNumber = (): number | null => {
+    skipWhitespace();
+    const start = pos;
+    let hasDigits = false;
+    let hasDot = false;
+
+    while (pos < str.length) {
+      const ch = str[pos];
+      if (ch >= "0" && ch <= "9") {
+        hasDigits = true;
+        pos++;
+      } else if (ch === ".") {
+        if (hasDot) return null;
+        hasDot = true;
+        pos++;
+      } else {
+        break;
+      }
+    }
+
+    if (!hasDigits) return null;
+    const num = Number(str.slice(start, pos));
+    return Number.isFinite(num) ? num : null;
+  };
+
+  const result = parseExpression();
+  skipWhitespace();
+  if (result === null || pos !== str.length || !Number.isFinite(result) || Number.isNaN(result)) {
+    return null;
+  }
+  return result;
+}
+
+/**
+ * Reusable Stepper component for numerical inputs.
+ * @param vertical - When true, rotates the decrease button icon 90° (for height dimensions).
+ */
+export function renderStepper(
+  value: number,
+  min: number | null,
+  max: number | null,
+  oninput: (val: number) => void,
+  stepAmount: number = 1,
+  vertical: boolean = false,
+  formatValue?: (val: number) => string
+) {
+  let lastValidValue = value;
+
+  const input = el("input", {
+    type: "text",
+    inputmode: "decimal",
+    value: formatValue ? formatValue(value) : value.toString(),
+    class: "stepper-input"
+  }) as HTMLInputElement;
+  if (min !== null) input.min = min.toString();
+  if (max !== null) input.max = max.toString();
+
+  const update = (val: number, fromInput = false) => {
+    if (min !== null && val < min) val = min;
+    if (max !== null && val > max) val = max;
+    // Fix floating point math precision issues
+    val = Math.round(val * 100000) / 100000;
+    lastValidValue = val;
+    if (!fromInput) {
+      input.value = formatValue ? formatValue(val) : val.toString();
+    }
+    oninput(val);
+  };
+
+  const evaluateInput = () => {
+    const evaluated = evaluateMath(input.value, true);
+    if (evaluated !== null) {
+      update(evaluated, false);
+    } else {
+      update(lastValidValue, false);
+    }
+  };
+
+  input.oninput = () => {
+    const evaluated = evaluateMath(input.value, false);
+    if (evaluated !== null) {
+      update(evaluated, true);
+    }
+  };
+  input.onchange = () => evaluateInput();
+  input.onblur = () => evaluateInput();
+  input.onkeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      evaluateInput();
+      input.blur();
+    }
+  };
+
+  let holdTimer: number | null = null;
+  let holdInterval: number | null = null;
+  let activePointerId: number | null = null;
+  let cleanupDocListeners: (() => void) | null = null;
+
+  const stopHold = () => {
+    activePointerId = null;
+    cleanupDocListeners?.();
+    cleanupDocListeners = null;
+    if (holdTimer !== null) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (holdInterval !== null) {
+      clearInterval(holdInterval);
+      holdInterval = null;
+    }
+  };
+
+  const startHold = (e: PointerEvent, delta: number) => {
+    // Only primary button for mouse; ignore if already holding
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerId !== null) return;
+    e.preventDefault();
+
+    activePointerId = e.pointerId;
+
+    // Listen at document level so we always catch the release,
+    // even if the pointer leaves the button or the browser doesn't
+    // deliver pointerup/pointercancel to the button itself.
+    const onRelease = (ev: PointerEvent) => {
+      if (ev.pointerId === activePointerId) stopHold();
+    };
+    document.addEventListener('pointerup', onRelease);
+    document.addEventListener('pointercancel', onRelease);
+    cleanupDocListeners = () => {
+      document.removeEventListener('pointerup', onRelease);
+      document.removeEventListener('pointercancel', onRelease);
+    };
+
+    const step = () => {
+      if (!input.isConnected) return stopHold();
+      const current = evaluateMath(input.value, true) ?? lastValidValue;
+      update(current + delta);
+    };
+
+    step();
+
+    holdTimer = window.setTimeout(() => {
+      holdInterval = window.setInterval(step, 60);
+    }, 250);
+  };
+
+  const decreaseIconStyle = vertical ? "transform: rotate(90deg); display: inline-block;" : "";
+
+  return el("div", { class: "stepper" }, [
+    el(
+      "button",
+      {
+        class: "stepper-btn",
+        onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
+        oncontextmenu: (e: Event) => e.preventDefault(),
+      },
+      [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
+    ),
+    input,
+    el(
+      "button",
+      {
+        class: "stepper-btn",
+        onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
+        oncontextmenu: (e: Event) => e.preventDefault(),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["add"])],
+    ),
+  ]);
+}

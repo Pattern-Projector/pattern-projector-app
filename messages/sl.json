@@ -1,0 +1,87 @@
+{
+  "InstallButton": {
+    "title": "Namesti aplikacijo"
+  },
+  "Header": {
+    "invertColor": "Inverzija barv vklopljena",
+    "width": "Š:",
+    "mail": "Sporočilo do Courtney",
+    "ok": "V redu",
+    "arrowForward": "Naprej 1 stran",
+    "rotate90": "Rotiraj za 90 stopinj v desno (R)",
+    "zoomOut": "Pomanjšaj (Z)",
+    "overlayOptionBorder": "Robovi",
+    "overlayOptionFlippedPattern": "Spodnja stran",
+    "stitchMenuShow": "Prikaži meni spajanja",
+    "lineWeight": "Debelina črt",
+    "gridOff": "Izklopi mrežo",
+    "overlayOptions": "Pripomočki za šablone",
+    "flipHorizontal": "Zrcali navpično (H)",
+    "overlayOptionPaper": "List paprija",
+    "overlayOptionFliplines": "Zrcalne črtne",
+    "calibrationAlertContinue": "Velikost okna se ne more spremeniti po kalibraciji. Za projiciranje v celozaslonskem načinu, kalibrirajte v celozaslonskem načinu. Če želite spremeniti velikost okna, izvedite kalibracijo ponovno.",
+    "magnify": "Približaj (M)",
+    "fourCornersOn": "Poudari vsa oglišča",
+    "menuShow": "Prikaži meni",
+    "fullscreenExit": "Izklopi celozaslonski način",
+    "showMovement": "Prikaži orodje za premikanje",
+    "menuHide": "Skrij meni",
+    "openPDF": "Odpri",
+    "height": "V:",
+    "project": "Projiciraj",
+    "calibrate": "Kalibiriraj",
+    "delete": "Ponastavi kalibracijo",
+    "gridOn": "Vklopi mrežo",
+    "overlayOptionDisabled": "Izklopljeno",
+    "overlayOptionGrid": "Mreža",
+    "invertColorOff": "Inverzija barv izklopljena",
+    "flipVertical": "Zrcali vodoravno (V)",
+    "flipCenterOn": "Zrcaljenje čez sredino vklopljeno",
+    "flipCenterOff": "Zrcaljenje čez sredino izklopljeno",
+    "fourCornersOff": "Poudari samo izbrano oglišče",
+    "arrowBack": "Nazaj 1 stran",
+    "info": "Stran z informacijami",
+    "recenter": "Centriraj ter Ponastavi (C)",
+    "fullscreen": "Vklopi celozaslonski način",
+    "calibrationAlert": "Velikost okna je drugačna, kot ob začetku projiciranja! Za odpravo napake, kliknite na gumb za celozaslonski način ali izvedite kalibracijo na novo.",
+    "continue": "Shrani velikost okna in nadaljuj",
+    "checkCalibration": "Preveri kalibracijo",
+    "stitchMenuHide": "Skrij meni spajanja",
+    "stitchMenuDisabled": "Za uporabo menija spajanja odpri PDF",
+    "measure": "Orodje za črte (L)",
+    "hideMovement": "Skrij orodje za premikanje",
+    "invalidCalibration": "Kalibracijska mreža ni veljavna. Kliknite \"Ponastavi kalibracijo\" in poizkusite znova.",
+    "calibrationAlertTitle": "Opozorilo kalibracije"
+  },
+  "StitchMenu": {
+    "horizontal": "Vodoravno prekrivanje",
+    "vertical": "Navpično prekrivanje",
+    "columnCount": "Stolpci",
+    "rowCount": "Vrstice",
+    "pageRange": "Strani za spajanje"
+  },
+  "SaveMenu": {
+    "save": "Izvozi v PDF"
+  },
+  "LayerMenu": {
+    "hideAll": "Skrij vse",
+    "title": "Plasti",
+    "showAll": "Prikaži vse",
+    "noLayers": "Ta šablona nima plasti"
+  },
+  "General": {
+    "close": "Zapri"
+  },
+  "ScaleMenu": {
+    "hide": "Skrij meni povečave",
+    "show": "Pokaži meni povečave",
+    "scale": "Povečava šablone"
+  },
+  "MovementPad": {
+    "up": "Gor",
+    "down": "Dol",
+    "left": "Levo",
+    "right": "Desno",
+    "next": "Naslednje oglišče"
+  }
+}

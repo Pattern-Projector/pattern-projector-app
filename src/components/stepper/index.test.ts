@@ -1,0 +1,132 @@
+import { describe, it, expect, vi } from "vitest";
+import { renderStepper, evaluateMath } from "./index";
+
+describe("evaluateMath", () => {
+  it("evaluates simple numbers", () => {
+    expect(evaluateMath("8")).toBe(8);
+    expect(evaluateMath("1.5")).toBe(1.5);
+    expect(evaluateMath(".5")).toBe(0.5);
+    expect(evaluateMath("-5")).toBe(-5);
+    expect(evaluateMath("0")).toBe(0);
+  });
+
+  it("evaluates Inkscape-style math expressions", () => {
+    expect(evaluateMath("(10-2)")).toBe(8);
+    expect(evaluateMath("1 + (1/2)")).toBe(1.5);
+    expect(evaluateMath("1 + 1/2")).toBe(1.5);
+    expect(evaluateMath("1 1/8")).toBe(1.125);
+    expect(evaluateMath("5/8")).toBe(0.625);
+    expect(evaluateMath("(1 + 1) / 2")).toBe(1);
+    expect(evaluateMath("10 - 2 * 3")).toBe(4);
+    expect(evaluateMath("10 - 2 - 3")).toBe(5);
+    expect(evaluateMath("12 / 3 / 2")).toBe(2);
+    expect(evaluateMath("-(10 - 2)")).toBe(-8);
+    expect(evaluateMath("2(3 + 1)")).toBe(8);
+    expect(evaluateMath("(2)(3)")).toBe(6);
+    expect(evaluateMath("(10-2)2")).toBe(16);
+  });
+
+  it("returns null for incomplete or invalid expressions", () => {
+    expect(evaluateMath("")).toBeNull();
+    expect(evaluateMath("   ")).toBeNull();
+    expect(evaluateMath("-")).toBeNull();
+    expect(evaluateMath(".")).toBeNull();
+    expect(evaluateMath("(")).toBeNull();
+    expect(evaluateMath("(10")).toBeNull();
+    expect(evaluateMath("(10-")).toBeNull();
+    expect(evaluateMath("(10-2")).toBeNull();
+    expect(evaluateMath("1 +")).toBeNull();
+    expect(evaluateMath("1 + (")).toBeNull();
+    expect(evaluateMath("1 + (1/")).toBeNull();
+    expect(evaluateMath("1 + (1/2")).toBeNull();
+    expect(evaluateMath("1 / 0")).toBeNull();
+    expect(evaluateMath("10abc")).toBeNull();
+    expect(evaluateMath("1.", false)).toBeNull();
+    expect(evaluateMath("1.", true)).toBe(1);
+  });
+});
+
+describe("renderStepper", () => {
+  it("evaluates (10-2) to 8 on input and formats on Enter/blur", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 1, 100, oninput);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    // Simulate typing "(10-2)" character by character
+    for (const partial of ["(", "(1", "(10", "(10-", "(10-2"]) {
+      input.value = partial;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(oninput).not.toHaveBeenCalled();
+    }
+
+    input.value = "(10-2)";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(oninput).toHaveBeenLastCalledWith(8);
+    expect(input.value).toBe("(10-2)");
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(input.value).toBe("8");
+    expect(oninput).toHaveBeenLastCalledWith(8);
+  });
+
+  it("evaluates 1 + (1/2) to 1.5", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 1, 100, oninput);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    input.value = "1 + (1/2)";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(oninput).toHaveBeenLastCalledWith(1.5);
+
+    input.dispatchEvent(new Event("blur"));
+    expect(input.value).toBe("1.5");
+    expect(oninput).toHaveBeenLastCalledWith(1.5);
+  });
+
+  it("reverts to last valid value on blur when input is invalid", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 1, 100, oninput);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    input.value = "(10-";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("blur"));
+
+    expect(input.value).toBe("10");
+    expect(oninput).toHaveBeenLastCalledWith(10);
+  });
+
+  it("steps from evaluated expression when clicking +/- buttons", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 1, 100, oninput, 0.5);
+    document.body.appendChild(stepper);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+    const buttons = stepper.querySelectorAll("button");
+    const addBtn = buttons[1];
+
+    input.value = "1 + (1/2)";
+    addBtn.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(input.value).toBe("2");
+    expect(oninput).toHaveBeenLastCalledWith(2);
+    stepper.remove();
+  });
+
+  it("applies formatValue for display when provided", () => {
+    const oninput = vi.fn();
+    const formatValue = (v: number) => `${Math.round(v * 100)}%`;
+    const stepper = renderStepper(0.5, 0, 1, oninput, 0.1, false, formatValue);
+    document.body.appendChild(stepper);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    expect(input.value).toBe("50%");
+    const buttons = stepper.querySelectorAll("button");
+    buttons[1].dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(input.value).toBe("60%");
+    expect(oninput).toHaveBeenCalledWith(0.6);
+    stepper.remove();
+  });
+});

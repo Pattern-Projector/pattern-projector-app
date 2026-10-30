@@ -1,0 +1,421 @@
+.view-import {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-main);
+  position: relative;
+}
+
+.import-wizard-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.import-steps-indicator {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.import-step-dot > span:not(.import-step-number) {
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.import-step-dot {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.25rem;
+  width: 52px;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0.35rem 0.15rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
+}
+
+.import-step-dot:hover {
+  transform: translate(-2px, -2px);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  color: var(--primary-contrast);
+}
+
+.import-step-dot.active {
+  color: var(--primary-contrast);
+  font-weight: 600;
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  transform: translate(-2px, -2px);
+}
+
+.import-rail-icon {
+  font-size: 28px !important;
+  height: 28px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.import-step-dot.completed {
+  color: var(--primary-contrast);
+  opacity: 0.8;
+}
+
+.import-step-number {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+}
+
+.import-wizard-body {
+  flex: 1;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Step 1: Choose mode cards */
+.import-choose-container {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  gap: 2rem;
+  flex-wrap: wrap;
+}
+
+.import-choice-card {
+  width: 320px;
+  max-width: 100%;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-color);
+  border-radius: 12px;
+  padding: 2rem 1.5rem;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+}
+
+.import-choice-card:hover {
+  border-color: var(--primary-contrast);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+}
+
+.import-choice-card.selected {
+  border-color: var(--primary-contrast);
+  background: var(--bg-header);
+}
+
+.import-choice-card .material-symbols-rounded {
+  font-size: 3.5rem;
+  color: var(--primary-contrast);
+  margin-bottom: 1rem;
+}
+
+.import-choice-card h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+
+.import-choice-card p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+/* Sidebar / Controls Panel for steps */
+.import-controls-panel {
+  width: 340px;
+  max-width: 100%;
+  background: var(--bg-panel);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 1rem;
+  gap: 1rem;
+  z-index: 5;
+}
+
+.import-preview-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--color-white, #fff);
+  cursor: grab;
+  touch-action: none;
+}
+
+.import-preview-area:active {
+  cursor: grabbing;
+}
+.view-prep {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 60px); /* Fallback */
+  height: calc(100dvh - 60px);
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-main);
+}
+
+.output-preview {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  cursor: grab;
+  z-index: 1; /* Keep below the toolbar (z-index: 100) */
+  background-color: var(--color-white); /* Must be white for 'darken' blend mode to look correct */
+  touch-action: none;
+}
+
+.output-preview:active {
+  cursor: grabbing;
+}
+
+.zoom-wrapper {
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+
+
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), max-content);
+}
+
+.page-item {
+  mix-blend-mode: darken;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  contain: layout style;
+  content-visibility: auto;
+}
+
+.page-svg-wrapper {
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
+
+.page-more-btn {
+  --page-btn-scale: 1;
+  --btn-offset-x: 0px;
+  --btn-offset-y: 0px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(calc(-50% + var(--btn-offset-x)), calc(-50% + var(--btn-offset-y))) scale(var(--page-btn-scale));
+  width: 44px; /* Increased to standard mobile touch target size */
+  height: 44px;
+  border-radius: 8px; /* Rounded rectangle to match chips */
+  border: 1px solid var(--primary-contrast);
+  background: var(--bg-header);
+  color: var(--primary-contrast);
+  font-weight: 600;
+  font-size: 1rem;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: 
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
+  z-index: 10; /* Ensure it's above SVG content */
+  pointer-events: auto;
+}
+
+.active-tab-stitch .page-more-btn {
+  display: flex;
+}
+
+.page-item:hover .page-more-btn {
+  opacity: 1;
+}
+
+.page-more-btn:hover {
+  --btn-offset-x: -4px;
+  --btn-offset-y: -4px;
+  background: var(--bg-app);
+  border-color: var(--primary-contrast);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
+}
+
+.page-more-btn:active,
+.page-more-btn.active {
+  --btn-offset-x: -2px;
+  --btn-offset-y: -2px;
+  background: var(--bg-app);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+}
+
+html[data-theme="dark"] .page-more-btn:hover,
+html[data-theme="green"] .page-more-btn:hover,
+html[data-theme="dark"] .page-more-btn:active,
+html[data-theme="green"] .page-more-btn:active,
+html[data-theme="dark"] .page-more-btn.active,
+html[data-theme="green"] .page-more-btn.active {
+  background: var(--card-bg) !important;
+  color: var(--primary-contrast) !important;
+}
+
+.page-context-menu {
+  position: fixed;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  padding: 4px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+}
+
+.page-context-menu .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.page-context-menu .menu-item:hover {
+  background: var(--bg-hover);
+}
+
+.page-context-menu .menu-item.danger {
+  color: var(--color-danger);
+}
+
+.menu-divider {
+  height: 1px;
+  background: var(--border-main);
+  margin: 4px 0;
+}
+
+.page-item svg {
+  display: block;
+  background: var(--color-white);
+  /* Fill the page-item container to ensure pt dimensions match grid tracks */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  /* Helps see the actual page boundaries */
+  outline: 1px solid rgba(0, 0, 0, 0.05);
+  overflow: visible !important;
+}
+
+
+.view-prep .page-item svg image,
+.view-prep .page-item svg use {
+  mix-blend-mode: darken;
+}
+
+  .active-tab-styles .page-item svg [data-style-group-id],
+  .active-tab-paths .page-item svg [data-element-id] {
+    cursor: pointer;
+  }
+
+  /* Selected SVG lines (one single color for all selected lines) */
+  .bookmarked-line:not([data-seam-role="mask"]) {
+    stroke: var(--color-purple) !important;
+  }
+
+  text.bookmarked-line,
+  text.bookmarked-line tspan,
+  path.bookmarked-line:not([stroke]):not([data-seam-role="mask"]),
+  path.bookmarked-line[stroke="none"]:not([data-seam-role="mask"]) {
+    fill: var(--color-purple) !important;
+  }
+
+  /* Unselected lines that are hovered */
+  :not(.bookmarked-line).highlighted-line:not([data-seam-role="mask"]) {
+    stroke: var(--contrast) !important;
+  }
+
+  text:not(.bookmarked-line).highlighted-line,
+  text:not(.bookmarked-line).highlighted-line tspan,
+  path:not(.bookmarked-line).highlighted-line:not([stroke]),
+  path:not(.bookmarked-line).highlighted-line[stroke="none"] {
+    fill: var(--contrast) !important;
+  }
+
+  /* Hover highlight around the line */
+  .highlighted-line {
+    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 3px var(--contrast)) !important;
+    transition: filter 0.1s ease-out;
+  }
+
+  /* Highlight around the one currently selected */
+  .currently-selected-line {
+    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 4px var(--contrast)) drop-shadow(0 0 6px var(--contrast)) !important;
+    transition: filter 0.1s ease-out;
+  }
+
+/* Floating wizard button (Next: <step> / Import) */
+.import-next-btn {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+button.import-rail-import {
+  background: none;
+  font-family: inherit;
+  color: var(--primary-contrast);
+}
+
+@media (max-width: 400px) {
+  .import-next-step {
+    display: none;
+  }
+}

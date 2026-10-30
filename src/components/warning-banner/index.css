@@ -1,0 +1,56 @@
+.warning-banner-container {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  overflow: hidden;
+}
+
+.warning-banner-container .warning-text {
+  position: absolute;
+  background-color: var(--primary-contrast);
+  color: var(--bg-header);
+  font-weight: bold;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  white-space: nowrap;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.warning-banner-container .warning-top {
+  top: 0;
+  left: 32px;
+  right: 32px;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.warning-banner-container .warning-bottom {
+  bottom: 0;
+  left: 32px;
+  right: 32px;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.warning-banner-container .warning-left {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 32px;
+  padding: 8px 0;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.warning-banner-container .warning-right {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 32px;
+  padding: 8px 0;
+  writing-mode: vertical-rl;
+}

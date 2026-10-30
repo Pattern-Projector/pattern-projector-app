@@ -1,0 +1,366 @@
+/* Ensure absolute/fixed coordinate synchronization */
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.view-project {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-black);
+  color: var(--text-main);
+  overflow: hidden;
+  touch-action: none;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+/* 
+.project-workspace svg image {
+    filter: url(#image-erode) !important;
+} */
+
+.view-project:focus {
+  outline: none;
+}
+
+.calibrate-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  gap: 1rem;
+  padding: 0.75rem;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-main);
+  z-index: 1000;
+  transform: translateZ(0);
+}
+
+
+.view-project .line-settings-toolbar:not(.scale-menu) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  transform: none;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--border-main);
+  box-shadow: 0 2px 8px var(--shadow-color);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--bg-header);
+  z-index: 1000;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.view-project .line-settings-toolbar:not(.scale-menu)::-webkit-scrollbar {
+  display: none;
+}
+
+.view-project .line-settings-toolbar:not(.scale-menu) > * {
+  flex-shrink: 0;
+}
+
+.line-settings-toolbar .control-group {
+  flex-direction: row;
+  align-items: center;
+}
+
+.project-main-area {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.project-grid-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.project-workspace {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  background: var(--bg-header);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+.view-project .project-workspace.zoomed-out,
+.view-project .project-workspace.zoomed-out * {
+  cursor: zoom-in !important;
+}
+
+.view-project .project-workspace.magnifying,
+.view-project .project-workspace.magnifying * {
+  cursor: none !important;
+}
+
+.view-project .project-workspace.guideline-active,
+.view-project .project-workspace.drafting-active {
+  cursor: crosshair;
+}
+
+.view-project .project-workspace.guideline-active .handle {
+  cursor: pointer;
+}
+
+.project-workspace:active {
+  cursor: grabbing;
+}
+
+.view-project .project-workspace.drawing,
+.view-project .project-workspace.drawing * {
+  cursor: grabbing !important;
+}
+
+.calibration-offset {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.view-project .calibrate-workspace {
+  pointer-events: auto;
+}
+
+.view-project .calibrate-workspace.is-overlay {
+  pointer-events: none;
+}
+
+.pattern-layer {
+  position: absolute;
+  transform-origin: 0 0 0;
+  user-select: none;
+  pointer-events: none;
+  white-space: nowrap;
+  will-change: transform;
+  overflow: hidden;
+  color: var(--color-black); /* Ensures currentColor lines are black for consistent color mapping */
+}
+
+.pattern-layer > svg, .magnifier-content > svg {
+  display: block; margin: 0; padding: 0;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
+  background-color: var(--color-white); /* Moved here to be under the theme filter */
+  filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
+}
+
+.pattern-layer svg path:not([data-seam-role]), 
+.pattern-layer svg line:not([data-seam-role]) {
+  /* Stroke width is applied directly to SVG elements via JS for vectors */
+  stroke-width: var(--line-weight, 1px) !important;
+}
+
+.pattern-layer svg [data-seam-role="outer"] {
+  stroke-width: var(--base-stroke-width) !important;
+}
+
+.pattern-layer svg [data-seam-role="mask"] {
+  stroke-width: calc(var(--base-stroke-width) - 2 * var(--line-weight, 1px)) !important;
+}
+
+.pattern-layer svg image {
+  filter: var(--quality-filter, none);
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+}
+
+
+.viewport-rect {
+  position: absolute;
+  border: 3px solid var(--contrast);
+  background: rgba(var(--contrast-rgb), 0.1);
+  pointer-events: none;
+  display: none;
+  z-index: 100;
+  box-sizing: border-box;
+}
+
+/* Inversion Modes */
+/* Theme filtering is now handled via high-precision SVG recolor matrix in project.ts */
+
+.guidelines-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  z-index: 15;
+}
+
+.guidelines-overlay line {
+  stroke: var(--contrast-ink);
+  stroke-dasharray: 4 4;
+  pointer-events: auto;
+  cursor: pointer;
+  stroke-width: 2px;
+}
+
+.guidelines-overlay line.line-hit-target {
+  stroke: transparent !important;
+  stroke-width: 48px !important;
+  pointer-events: stroke !important;
+}
+
+
+
+.guidelines-overlay line.selected {
+  stroke: var(--primary-ink);
+  stroke-width: 4px;
+}
+
+.drafting-overlay text.drafting-text {
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  fill: var(--color-blue);
+  stroke: var(--color-white);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
+  stroke: var(--primary-ink);
+  stroke-width: 3px;
+}
+
+.guidelines-overlay line:not(.line-hit-target) {
+  pointer-events: none !important;
+}
+
+.guidelines-overlay polygon,
+.guidelines-overlay text {
+  pointer-events: none !important;
+}
+
+.guidelines-overlay .line-main {
+  stroke-dasharray: none;
+}
+
+.guidelines-overlay circle.handle {
+  fill: transparent;
+  stroke: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  r: 24px;
+  transition: stroke 0.15s ease-in-out, fill 0.15s ease-in-out;
+}
+
+.guidelines-overlay circle.handle:hover {
+  fill: rgba(var(--primary-rgb), 0.15); /* Leave hover fill using UI token */
+  stroke: var(--primary-ink);
+  stroke-width: 2px;
+}
+
+.guidelines-overlay circle.handle.selected {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.guidelines-overlay polygon.arrowhead {
+  fill: var(--contrast-ink);
+}
+
+.guidelines-overlay polygon.arrowhead.selected {
+  fill: var(--primary-ink);
+}
+
+.guidelines-overlay text {
+  fill: var(--primary-ink);
+  stroke: var(--card-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-family: "Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.toolbar-input {
+  outline: none;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.toolbar-input:hover {
+  border-color: var(--primary) !important;
+}
+
+.toolbar-input:focus {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2) !important;
+  outline: none !important;
+}
+
+
+
+html.dragging-handle-active,
+html.dragging-handle-active *,
+.view-project .project-workspace.dragging-handle,
+.view-project .project-workspace.dragging-handle * {
+  cursor: none !important;
+}
+
+/* Idle state transition and cursor hiding during projection */
+#header-container {
+  transition: opacity 0.3s ease;
+}
+
+#header-container.idle-hidden {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.view-project .calibrate-toolbar,
+.view-project .line-settings-toolbar,
+.view-project .guideline-toolbar,
+.view-project .scale-menu,
+.view-project .warning-banner-container {
+  transition: opacity 0.3s ease;
+}
+
+.view-project.idle-hidden .calibrate-toolbar,
+.view-project.idle-hidden .line-settings-toolbar,
+.view-project.idle-hidden .guideline-toolbar,
+.view-project.idle-hidden .scale-menu,
+.view-project.idle-hidden .warning-banner-container {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.view-project.idle-cursor-none,
+.view-project.idle-cursor-none * {
+  cursor: none !important;
+}
+

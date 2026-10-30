@@ -1,0 +1,44 @@
+import { describe, it, expect, vi } from "vitest";
+import { AppState } from "./state";
+
+describe("AppState", () => {
+  it("should initialize with default values", () => {
+    const state = new AppState();
+    expect(state.view).toBe("load");
+    expect(state.isLoading).toBe(false);
+  });
+
+  it("should notify listeners on view change", () => {
+    const state = new AppState();
+    const callback = vi.fn();
+    state.onViewChange(callback);
+
+    state.view = "import";
+    expect(callback).toHaveBeenCalledWith("import");
+    expect(state.view).toBe("import");
+  });
+
+  it("should trigger notify manually without changing view", () => {
+    const state = new AppState();
+    const callback = vi.fn();
+    state.onViewChange(callback);
+
+    state.triggerNotify();
+    expect(callback).toHaveBeenCalledWith("load");
+  });
+
+  it("should not notify if view is set to the same value", () => {
+    const state = new AppState();
+    const callback = vi.fn();
+    state.onViewChange(callback);
+
+    state.view = "load"; // Already at load
+    expect(callback).not.toHaveBeenCalled();
+  });
+
+  it("should update loading state correctly", () => {
+    const state = new AppState();
+    state.isLoading = true;
+    expect(state.isLoading).toBe(true);
+  });
+});

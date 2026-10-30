@@ -1,0 +1,220 @@
+import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import {
+  saveFileToIDB,
+  getAllRecentFiles,
+  deleteFileFromIDB,
+  getFileById,
+  updateFileMetadata,
+} from "@/lib/storage";
+
+describe("Storage Logic", () => {
+  let currentTime = 10000;
+
+  beforeEach(async () => {
+    // Clear the database before each test
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("PatternProjectorDB", 1);
+      request.onupgradeneeded = () =>
+        request.result.createObjectStore("files", { keyPath: "id" });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("files", "readwrite");
+      const store = tx.objectStore("files");
+      const req = store.clear();
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+    vi.spyOn(Date, "now").mockImplementation(() => currentTime);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("should save a file and retrieve it from the recent list", async () => {
+    const mockFile = new File(["dummy content"], "test-pattern.pdf", {
+      type: "application/pdf",
+    });
+
+    const saved = await saveFileToIDB(mockFile);
+    expect(saved.id).toBeDefined();
+    expect(saved.name).toBe("test-pattern.pdf");
+    expect(saved.data).toBe(mockFile);
+
+    const recents = await getAllRecentFiles();
+    expect(recents.length).toBe(1);
+    expect(recents[0].name).toBe("test-pattern.pdf");
+    expect(recents[0].id).toBe(saved.id);
+  });
+
+  it("should prevent duplicate files in the list by updating existing entries", async () => {
+    const fileName = "unique-pattern.pdf";
+    const file1 = new File(["content 1"], fileName, {
+      type: "application/pdf",
+    });
+    const file2 = new File(["content 2"], fileName, {
+      type: "application/pdf",
+    });
+
+    const saved1 = await saveFileToIDB(file1);
+    const initialList = await getAllRecentFiles();
+
+    const saved2 = await saveFileToIDB(file2);
+    const updatedList = await getAllRecentFiles();
+
+    expect(updatedList.length).toBe(1);
+    expect(updatedList[0].name).toBe(fileName);
+    expect(updatedList[0].id).toBe(saved1.id);
+    expect(saved2.id).toBe(saved1.id);
+  });
+
+  it("should enforce MAX_RECENT_FILES limit by deleting oldest", async () => {
+    // MAX_RECENT_FILES is 11 in storage.ts
+    const MAX_RECENT_FILES = 11;
+    for (let i = 0; i < MAX_RECENT_FILES + 2; i++) {
+      currentTime += 100;
+      const file = new File([`content ${i}`], `file-${i}.pdf`, { type: "application/pdf" });
+      await saveFileToIDB(file);
+    }
+
+    const recents = await getAllRecentFiles();
+    expect(recents.length).toBe(MAX_RECENT_FILES);
+    // The oldest files (file-0.pdf, file-1.pdf) should have been deleted.
+    const fileNames = recents.map((r) => r.name);
+    expect(fileNames).not.toContain("file-0.pdf");
+    expect(fileNames).not.toContain("file-1.pdf");
+    expect(fileNames).toContain("file-12.pdf");
+  });
+
+  it("should handle QuotaExceededError by deleting oldest and retrying", async () => {
+    // Add two files
+    currentTime += 100;
+    const file1 = new File(["content 1"], "file-old.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file1);
+
+    currentTime += 100;
+    const file2 = new File(["content 2"], "file-mid.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file2);
+
+    currentTime += 100;
+
+    // Mock indexeddb put request to throw QuotaExceededError on the first call, then succeed
+    const originalPut = IDBObjectStore.prototype.put;
+    let putCallCount = 0;
+    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value: any, key?: IDBValidKey) {
+      if (value && value.name === "file-new.pdf") {
+        putCallCount++;
+        if (putCallCount === 1) {
+          const error = new Error("QuotaExceededError");
+          error.name = "QuotaExceededError";
+          if (this.transaction) {
+            Object.defineProperty(this.transaction, 'error', { value: error, configurable: true });
+            // Simulate the error event being dispatched on the transaction
+            setTimeout(() => {
+              if (this.transaction && this.transaction.onerror) {
+                 this.transaction.onerror(new Event("error") as any);
+              }
+            }, 0);
+          }
+          return { readyState: "done" } as IDBRequest;
+        }
+      }
+      return originalPut.call(this, value, key);
+    });
+
+    const file3 = new File(["content 3"], "file-new.pdf", { type: "application/pdf" });
+    const saved = await saveFileToIDB(file3);
+
+    expect(saved.name).toBe("file-new.pdf");
+    
+    // file-old.pdf should be deleted
+    const recents = await getAllRecentFiles();
+    expect(recents.length).toBe(2);
+    const fileNames = recents.map((r) => r.name);
+    expect(fileNames).not.toContain("file-old.pdf");
+    expect(fileNames).toContain("file-mid.pdf");
+    expect(fileNames).toContain("file-new.pdf");
+  });
+
+  it("should remove a file by ID using deleteFileFromIDB", async () => {
+    const file = new File(["content"], "test.pdf", { type: "application/pdf" });
+    const saved = await saveFileToIDB(file);
+    
+    let recents = await getAllRecentFiles();
+    expect(recents.length).toBe(1);
+
+    await deleteFileFromIDB(saved.id);
+
+    recents = await getAllRecentFiles();
+    expect(recents.length).toBe(0);
+  });
+
+  it("should return files sorted by lastOpened descending from getAllRecentFiles", async () => {
+    currentTime += 100;
+    const file1 = new File(["1"], "1.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file1);
+    
+    currentTime += 100;
+    const file2 = new File(["2"], "2.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file2);
+
+    currentTime += 100;
+    const file3 = new File(["3"], "3.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file3);
+
+    const recents = await getAllRecentFiles();
+    expect(recents.length).toBe(3);
+    expect(recents[0].name).toBe("3.pdf");
+    expect(recents[1].name).toBe("2.pdf");
+    expect(recents[2].name).toBe("1.pdf");
+  });
+
+  it("should exclude the heavy data blob from getAllRecentFiles", async () => {
+    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
+    await saveFileToIDB(file);
+
+    const recents = await getAllRecentFiles();
+    expect(recents.length).toBe(1);
+    expect((recents[0] as any).data).toBeUndefined();
+  });
+
+  it("should return correct file from getFileById", async () => {
+    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
+    const saved = await saveFileToIDB(file);
+
+    const fetched = await getFileById(saved.id);
+    expect(fetched).toBeDefined();
+    expect(fetched?.id).toBe(saved.id);
+    expect(fetched?.name).toBe("test.pdf");
+    expect(fetched?.data).toBeDefined();
+  });
+
+  it("should return undefined for non-existent ID from getFileById", async () => {
+    const fetched = await getFileById("non-existent-id");
+    expect(fetched).toBeUndefined();
+  });
+
+  it("should update metadata for matching file name using updateFileMetadata", async () => {
+    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
+    const saved = await saveFileToIDB(file);
+
+    const newMetadata = { settings: { zoom: 2 } };
+    await updateFileMetadata("test.pdf", newMetadata);
+
+    const fetched = await getFileById(saved.id);
+    expect(fetched?.metadata).toEqual(newMetadata);
+  });
+
+  it("should do nothing for non-existent file name in updateFileMetadata", async () => {
+    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
+    const saved = await saveFileToIDB(file);
+
+    await updateFileMetadata("wrong-name.pdf", { settings: { zoom: 2 } });
+
+    const fetched = await getFileById(saved.id);
+    expect(fetched?.metadata).toBeUndefined();
+  });
+});

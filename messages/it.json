@@ -1,0 +1,87 @@
+{
+  "InstallButton": {
+    "title": "Installa l'app"
+  },
+  "Header": {
+    "width": "L:",
+    "height": "A:",
+    "project": "Proietta",
+    "delete": "Ripristina la calibrazione",
+    "overlayOptionBorder": "Bordi",
+    "overlayOptionFlippedPattern": "Rovescio del cartamodello",
+    "invertColor": "Inverti colori",
+    "invertColorOff": "Inverti colori off",
+    "overlayOptionPaper": "Foglio di carta",
+    "openPDF": "Apri",
+    "calibrate": "Calibra",
+    "overlayOptionDisabled": "Disabilitato",
+    "overlayOptionGrid": "Griglia",
+    "overlayOptions": "Opzioni di sovrapposizione",
+    "gridOn": "Griglia accesa",
+    "gridOff": "Griglia spenta",
+    "flipVertical": "Rifletti verticalmente (V)",
+    "flipHorizontal": "Rifletti orizzontalmente (H)",
+    "flipCenterOn": "Rifletti attraverso il centro",
+    "flipCenterOff": "Rifletti attraverso il centro off",
+    "rotate90": "Ruota di 90 gradi in senso orario (R)",
+    "arrowBack": "Indietro di 1 pagina",
+    "arrowForward": "Avanti di 1 pagina",
+    "info": "Informazioni sulla pagina",
+    "recenter": "Centra e ripristina (C)",
+    "ok": "OK",
+    "calibrationAlertTitle": "Avviso calibrazione",
+    "calibrationAlertContinue": "La dimensione della finestra non può cambiare dopo la calibrazione. Per proiettare a schermo intero, calibra a schermo intero. Se desideri modificare la dimensione della finestra, ricalibra.",
+    "checkCalibration": "Verifica la calibrazione",
+    "menuShow": "Mostra menu",
+    "menuHide": "Nascondi menu",
+    "lineWeight": "Spessore della linea",
+    "measure": "Strumento Linea (L)",
+    "calibrationAlert": "La dimensione della finestra è cambiata da quando è iniziata la proiezione, premi il pulsante schermo intero o ricalibra per risolvere questo problema.",
+    "continue": "Salva la dimensione della finestra e continua",
+    "overlayOptionFliplines": "Linee di riflessione",
+    "fourCornersOn": "Evidenzia tutti gli angoli",
+    "fourCornersOff": "Evidenzia solo l'angolo selezionato",
+    "fullscreen": "Entra in modalità schermo pieno",
+    "fullscreenExit": "Esci dalla modalità schermo pieno",
+    "stitchMenuShow": "Mostra il menu cuci",
+    "stitchMenuHide": "Nascondi il menu cuci",
+    "stitchMenuDisabled": "Apre il PDF per usare il menu cuci",
+    "showMovement": "Mostra lo strumento muovi",
+    "hideMovement": "Nasconde lo strumento muovi",
+    "magnify": "Ingrandisci (M)",
+    "zoomOut": "Zoom indietro (Z)",
+    "mail": "Messaggio da Courtney",
+    "invalidCalibration": "La griglia di calibrazione non è corretta. Premi \"resetta calibrazione\" per riprovare."
+  },
+  "StitchMenu": {
+    "columnCount": "Colonne",
+    "pageRange": "Cuci pagine",
+    "horizontal": "Sovrapposizione Orizzontale",
+    "vertical": "Sovrapposizione Verticale",
+    "rowCount": "Righe"
+  },
+  "SaveMenu": {
+    "save": "Esporta PDF"
+  },
+  "LayerMenu": {
+    "title": "Livelli",
+    "showAll": "Mostra tutto",
+    "hideAll": "Nascondi tutto",
+    "noLayers": "Nessun livello nel PDF"
+  },
+  "MovementPad": {
+    "up": "Su",
+    "down": "Giù",
+    "left": "Sinistra",
+    "right": "Destra",
+    "next": "Angolo successivo"
+  },
+  "General": {
+    "close": "Chiudi"
+  },
+  "ScaleMenu": {
+    "scale": "Scala cartamodello",
+    "show": "Mostra menu \"scala\"",
+    "hide": "Nascondi menu \"scala\""
+  }
+}

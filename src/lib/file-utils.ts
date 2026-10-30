@@ -1,0 +1,218 @@
+import { state, type ViewMode } from "@/state";
+import { saveFileToIDB } from "@/lib/storage";
+import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
+import { preRenderPDF, resetSession } from "@/views/import/engine";
+
+export function sniffMimeType(buf: ArrayBuffer): string | null {
+  const bytes = new Uint8Array(buf.slice(0, 12));
+  const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  if (sig.startsWith("25504446")) {
+    return "application/pdf";
+  } else {
+    const textPrefix = new TextDecoder().decode(new Uint8Array(buf.slice(0, 2048)));
+    if (textPrefix.includes("%PDF-")) {
+      return "application/pdf";
+    }
+    if (/<svg/i.test(textPrefix)) {
+      return "image/svg+xml";
+    }
+  }
+  return null;
+}
+
+export async function getPDFThumbnail(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const tempWorker = new MupdfWorker();
+    let timeoutId: number | null = null;
+    
+    const cleanup = (result: string) => {
+      if (timeoutId) clearTimeout(timeoutId);
+      tempWorker.terminate();
+      resolve(result);
+    };
+
+    timeoutId = window.setTimeout(() => {
+      cleanup("");
+    }, 10000); // 10 second timeout
+
+    tempWorker.onmessage = (e) => {
+      if (e.data.type === "THUMBNAIL") cleanup(e.data.svg);
+      else if (e.data.type === "ERROR") cleanup("");
+    };
+    
+    tempWorker.onerror = () => {
+      cleanup("");
+    };
+
+    file
+      .arrayBuffer()
+      .then((buf) => {
+        tempWorker.postMessage({ type: "GET_THUMBNAIL", pdfBuffer: buf });
+      })
+      .catch(() => cleanup(""));
+  });
+}
+
+export async function getImageThumbnail(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const MAX_SIZE = 200;
+      let width = img.naturalWidth; // also prefer naturalWidth/naturalHeight
+      let height = img.naturalHeight;
+
+      if (width > height) {
+        if (width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
+        }
+      } else {
+        if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx?.drawImage(img, 0, 0, width, height);
+
+      URL.revokeObjectURL(url); // ✅ safe to revoke now — drawing is done
+      resolve(canvas.toDataURL("image/webp", 0.7));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve("");
+    };
+    img.src = url;
+  });
+}
+
+export async function handleFileSelection(
+  file: File,
+  reRenderCallback: () => void,
+  switchView: boolean = true
+) {
+  state.isLoading = true;
+  reRenderCallback();
+
+  // Reset the engine's session data for the previous file
+  resetSession(file.name);
+
+  if (state.fileHandle && state.fileHandle.name !== file.name) {
+    state.fileHandle = null;
+  }
+
+  // Sniff the actual file type using the first 2048 bytes
+  const headerBuf = await file.slice(0, 2048).arrayBuffer();
+  const realMimeType = sniffMimeType(headerBuf) || file.type;
+  const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
+
+  // 1. Save to IDB immediately (without waiting for thumbnail)
+  // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
+  let savedFile;
+  if (realMimeType === "application/pdf") {
+    savedFile = {
+      id: "temp",
+      name: trueFile.name,
+      mimeType: trueFile.type,
+      lastOpened: Date.now(),
+      data: trueFile
+    };
+  } else {
+    savedFile = await saveFileToIDB(trueFile);
+  }
+
+  // 2. Update state so buttons/tools are available right away
+  state.fileData = savedFile.data;
+  state.currentFileName = savedFile.name;
+  state.thumbnail = savedFile.thumbnail || "";
+  state.isLoading = false;
+
+  if (state.view === "info") {
+    state.view = "load";
+  }
+  reRenderCallback();
+
+  // 3. Kick off background thumbnail generation if missing
+  if (!state.thumbnail) {
+    state.isThumbnailLoading = true;
+    reRenderCallback();
+
+    let thumbnail = "";
+    if (trueFile.type.includes("pdf")) {
+      thumbnail = await getPDFThumbnail(trueFile);
+    } else if (trueFile.type.includes("svg")) {
+      thumbnail = await trueFile.text();
+    } else if (trueFile.type.startsWith("image/")) {
+      thumbnail = await getImageThumbnail(trueFile);
+    }
+
+    // Only update if the user hasn't switched files in the meantime
+    if (state.currentFileName === trueFile.name) {
+      state.thumbnail = thumbnail;
+      state.isThumbnailLoading = false;
+      await saveFileToIDB(trueFile, thumbnail);
+      reRenderCallback();
+    }
+  }
+
+  // 4. Trigger background rendering for Import view if it's a PDF
+  if (trueFile.type.includes("pdf")) {
+    preRenderPDF(trueFile);
+  }
+
+  // 5. Auto-route: if SVG, set currentSvg and route to project; otherwise route to import
+  if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
+    state.currentSvg = await trueFile.text();
+    if (switchView) state.view = "project";
+  } else {
+    if (switchView) state.view = "import";
+  }
+}
+
+/**
+ * Determines whether a given view is supported for a specific file name.
+ */
+export function isViewSupported(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): boolean {
+  if (view === "load" || view === "info") return true;
+  
+  if (!fileName && !mimeType) return false;
+  
+  const lowerName = fileName?.toLowerCase() || "";
+  const isPDF = mimeType ? mimeType.includes("pdf") : lowerName.endsWith(".pdf");
+  const isSVG = mimeType ? mimeType.includes("svg") : lowerName.endsWith(".svg");
+  const isImage = mimeType 
+    ? (mimeType === "image/png" || mimeType === "image/jpeg" || mimeType === "image/jpg")
+    : (lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg"));
+
+  switch (view) {
+    case "import":
+      return isPDF || isImage;
+    case "project":
+    case "calibrate":
+      return isSVG;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Returns a list of supported file types for a specific view mode.
+ */
+export function getSupportedFileTypesList(view: ViewMode | "calibrate"): string[] {
+  switch (view) {
+    case "import":
+      return ["PDF", "Image"];
+    case "project":
+    case "calibrate":
+      return ["PDF", "SVG", "Image"];
+    default:
+      return [];
+  }
+}
+
+

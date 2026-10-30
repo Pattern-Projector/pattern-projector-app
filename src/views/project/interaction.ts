@@ -1,0 +1,171 @@
+import { state } from "@/state";
+import * as PrepEngine from "@/views/import/engine";
+import * as Engine from "@/views/project/engine";
+import * as Actions from "./actions";
+import { setupKeyboard } from "./keyboard";
+import { setupProjectGestures } from "./gestures";
+
+const IDLE_TIMEOUT = 8000;
+
+export function setupIdleTimer(ctx: ProjectInteractionContext) {
+  let timeoutId: number | null = null;
+  let isIdle = false;
+
+  const getHeaderContainer = () => document.getElementById("header-container");
+  const { container } = ctx.elements;
+
+  const setIdleState = (idle: boolean) => {
+    const s = Engine.settings;
+    const hasPattern = !!(state.currentFileName || (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0));
+    const isModalOpen = !!document.querySelector(".modal-backdrop, .sidebar-overlay");
+    const isInputFocused = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+    const shouldHide = idle && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused;
+
+    const headerContainer = getHeaderContainer();
+
+    if (shouldHide) {
+      if (!isIdle) {
+        isIdle = true;
+        document.documentElement.classList.add("project-idle");
+        container.classList.add("idle-hidden", "idle-cursor-none");
+        if (headerContainer) headerContainer.classList.add("idle-hidden");
+      }
+    } else {
+      isIdle = false;
+      document.documentElement.classList.remove("project-idle");
+      container.classList.remove("idle-hidden", "idle-cursor-none");
+      if (headerContainer) headerContainer.classList.remove("idle-hidden");
+    }
+  };
+
+  const resetIdle = () => {
+    setIdleState(false);
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    timeoutId = window.setTimeout(() => {
+      setIdleState(true);
+    }, IDLE_TIMEOUT);
+  };
+
+  resetIdle();
+
+  const onActivity = () => {
+    resetIdle();
+  };
+
+  const activityEvents = [
+    "pointermove",
+    "pointerdown",
+    "pointerup",
+    "pointercancel",
+    "touchstart",
+    "touchmove",
+    "touchend",
+    "touchcancel",
+    "keydown",
+    "input",
+    "focusin",
+    "wheel"
+  ] as const;
+
+  const eventOptions: AddEventListenerOptions = { passive: true, capture: true };
+
+  activityEvents.forEach((event) => {
+    window.addEventListener(event, onActivity, eventOptions);
+  });
+
+  return {
+    resetIdle,
+    cleanup: () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      document.documentElement.classList.remove("project-idle");
+      container.classList.remove("idle-hidden", "idle-cursor-none");
+      const headerContainer = getHeaderContainer();
+      if (headerContainer) headerContainer.classList.remove("idle-hidden");
+      activityEvents.forEach((event) => {
+        window.removeEventListener(event, onActivity, eventOptions);
+      });
+    }
+  };
+}
+
+export interface ProjectInteractionContext {
+  elements: {
+    container: HTMLElement;
+    workspace: HTMLElement;
+    magnifier: HTMLElement;
+    magContent: HTMLElement;
+    crosshair: HTMLElement;
+    guidelinesSvg: SVGElement;
+    draftingSvg: SVGElement;
+  };
+  state: {
+    isPanning: boolean;
+    startPan: { x: number; y: number };
+    invCal: Engine.Matrix3x3;
+    panRequestRef: number | null;
+    drawRequestRef: number | null;
+    dragLineIndex: number;
+    dragHandleIndex: number;
+    dragRectIndex: number;
+    dragRectHandleIndex: number;
+    dragDraftingLineIndex?: number;
+    dragDraftingLineHandleIndex?: number;
+    dragDraftingTextIndex?: number;
+    isShiftKey: boolean;
+    isDrawingNewLine: boolean;
+  };
+  callbacks: {
+    updateTransform: () => void;
+    refreshView: () => void;
+    getStitchedDimensions: () => { totalW: number; totalH: number; isSVG: boolean };
+    save?: () => void;
+  };
+}
+
+export function setupProjectInteractions(ctx: ProjectInteractionContext) {
+  const cleanupKeyboard = setupKeyboard(ctx);
+  const cleanupGestures = setupProjectGestures(ctx);
+  const idleTimer = setupIdleTimer(ctx);
+
+  return {
+    rotate: () => Actions.rotate(ctx),
+    flipH: () => Actions.flipH(ctx),
+    flipV: () => Actions.flipV(ctx),
+    recenter: () => Actions.recenter(ctx),
+    toggleGuideline: () => Actions.toggleGuideline(ctx),
+    deleteLine: () => Actions.deleteLine(ctx),
+    alignToCenter: () => Actions.alignToCenter(ctx),
+    flipAlong: () => Actions.flipAlong(ctx),
+    toggleMirror: (side?: "left" | "right") => Actions.toggleMirror(ctx, side),
+    translatePatternByLine: () => Actions.translatePatternByLine(ctx),
+    addBookmark: () => Actions.addBookmark(ctx),
+    updateLineDistance: (val: string) => Actions.updateLineDistance(ctx, val),
+    updateLineAngle: (val: string) => Actions.updateLineAngle(ctx, val),
+    toggleDraftingToolbar: () => Actions.toggleDraftingToolbar(ctx),
+    setDraftingMode: (mode: "none" | "rectangle" | "line" | "text") => Actions.setDraftingMode(ctx, mode),
+    deleteSelected: () => Actions.deleteSelected(ctx),
+    addRectangleAtCenter: (w: string, h: string, unit?: "in" | "cm") => Actions.addRectangleAtCenter(ctx, w, h, unit),
+    updateRectangleDimensions: (w: string, h: string) => Actions.updateRectangleDimensions(ctx, w, h),
+    updateRectangleUnit: (unit: "in" | "cm") => Actions.updateRectangleUnit(ctx, unit),
+    updateDraftingLineDimensions: (length: string, weight: string) => Actions.updateDraftingLineDimensions(ctx, length, weight),
+    updateDraftingLineUnit: (unit: "in" | "cm") => Actions.updateDraftingLineUnit(ctx, unit),
+    updateDraftingTextFontSize: (size: string) => Actions.updateDraftingTextFontSize(ctx, size),
+    addDraftingTextAt: (x: number, y: number, text?: string) => Actions.addDraftingTextAt(ctx, x, y, text),
+    updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),
+    toggleLineSettings: () => Actions.toggleLineSettings(ctx),
+    cancelOrDeselect: () => Actions.cancelOrDeselect(ctx),
+    toggleMagnify: () => Actions.toggleMagnify(ctx),
+    toggleZoomOut: () => Actions.toggleZoomOut(ctx),
+    resetIdle: () => idleTimer.resetIdle(),
+    destroy: () => {
+      idleTimer.cleanup();
+      cleanupKeyboard();
+      cleanupGestures();
+    }
+  };
+}

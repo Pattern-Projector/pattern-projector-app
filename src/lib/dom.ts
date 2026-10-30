@@ -1,0 +1,237 @@
+/**
+ * Lightweight helper to create DOM elements with attributes
+ */
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs?: Partial<HTMLElementTagNameMap[K]> | Record<string, any>,
+  children?: (Node | string | null | undefined | false)[],
+): HTMLElementTagNameMap[K];
+export function el<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs?: Partial<SVGElementTagNameMap[K]> | Record<string, any>,
+  children?: (Node | string | null | undefined | false)[],
+): SVGElementTagNameMap[K];
+export function el(
+  tag: string,
+  attrs: Record<string, any> = {},
+  children: (Node | string | null | undefined | false)[] = [],
+): any {
+  const isSvg = ["svg", "path", "g", "rect", "circle", "line"].includes(tag);
+  // SVGs require a different namespace to render correctly in the browser
+  const element = isSvg
+    ? document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        tag,
+      )
+    : document.createElement(tag);
+
+  Object.entries(attrs).forEach(([key, value]) => {
+    if (key.startsWith("on") && typeof value === "function") {
+      // Efficiently map "onclick" to addEventListener("click", ...)
+      element.addEventListener(key.toLowerCase().substring(2), value);
+    } else if (key === "className" || key === "class") {
+      element.setAttribute("class", value);
+    } else if (
+      key === "value" ||
+      key === "selected" ||
+      key === "checked" ||
+      key === "disabled" ||
+      key === "innerHTML"
+    ) {
+      // Set as property instead of attribute for form states and innerHTML
+      (element as any)[key] = value;
+      if (key === "value") {
+        element.setAttribute(key, value);
+      }
+    } else if (key === "title") {
+      element.setAttribute("title", value);
+      element.setAttribute("data-tooltip", value);
+    } else {
+      element.setAttribute(key, value);
+    }
+  });
+
+  let hasTextNode = false;
+  children.forEach((child) => {
+    if (!child) return;
+    if (typeof child === "string") {
+      if (child.trim().length > 0) {
+        hasTextNode = true;
+      }
+      element.append(document.createTextNode(child));
+    } else {
+      element.append(child);
+    }
+  });
+
+  if (tag === "button" && !hasTextNode && (attrs.title || attrs["data-tooltip"])) {
+    element.setAttribute("data-icon-only", "true");
+  }
+
+  return element;
+}
+
+/**
+ * Enables pointer drag-to-reposition for floating elements within viewport boundaries.
+ */
+export function makeDraggable(
+  element: HTMLElement,
+  handle: HTMLElement,
+  options?: {
+    onDragStart?: () => void;
+    onDragEnd?: () => void;
+    draggingClass?: string;
+  }
+): () => void {
+  let isDragging = false;
+  let dragStartPointer = { x: 0, y: 0 };
+  let dragStartOffset = { left: 0, top: 0 };
+  const draggingClass = options?.draggingClass || "is-dragging";
+
+  const onPointerDown = (e: PointerEvent) => {
+    isDragging = true;
+    dragStartPointer = { x: e.clientX, y: e.clientY };
+    const rect = element.getBoundingClientRect();
+    dragStartOffset = { left: rect.left, top: rect.top };
+
+    element.style.right = "auto";
+    element.style.bottom = "auto";
+    element.style.transform = "none";
+    element.style.left = `${dragStartOffset.left}px`;
+    element.style.top = `${dragStartOffset.top}px`;
+
+    try {
+      handle.setPointerCapture(e.pointerId);
+    } catch {}
+    element.classList.add(draggingClass);
+    options?.onDragStart?.();
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartPointer.x;
+    const dy = e.clientY - dragStartPointer.y;
+    let newLeft = dragStartOffset.left + dx;
+    let newTop = dragStartOffset.top + dy;
+
+    const elW = element.offsetWidth || 150;
+    const elH = element.offsetHeight || 150;
+    newLeft = Math.max(0, Math.min(window.innerWidth - elW, newLeft));
+    newTop = Math.max(0, Math.min(window.innerHeight - elH, newTop));
+
+    element.style.left = `${newLeft}px`;
+    element.style.top = `${newTop}px`;
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (isDragging) {
+      isDragging = false;
+      element.classList.remove(draggingClass);
+      try {
+        if (handle.hasPointerCapture(e.pointerId)) {
+          handle.releasePointerCapture(e.pointerId);
+        }
+      } catch {}
+      options?.onDragEnd?.();
+    }
+  };
+
+  handle.addEventListener("pointerdown", onPointerDown);
+  handle.addEventListener("pointermove", onPointerMove);
+  handle.addEventListener("pointerup", onPointerUp);
+  handle.addEventListener("pointercancel", onPointerUp);
+  handle.addEventListener("lostpointercapture", onPointerUp);
+
+  return () => {
+    handle.removeEventListener("pointerdown", onPointerDown);
+    handle.removeEventListener("pointermove", onPointerMove);
+    handle.removeEventListener("pointerup", onPointerUp);
+    handle.removeEventListener("pointercancel", onPointerUp);
+    handle.removeEventListener("lostpointercapture", onPointerUp);
+  };
+}
+
+export function isStandalonePWA(): boolean {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isAndroid = /Android/.test(navigator.userAgent);
+  const isMobile = isIOS || isAndroid;
+
+  return (
+    (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
+    (navigator as any).standalone === true ||
+    (isMobile && typeof window.matchMedia === "function" && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches))
+  );
+}
+
+export function showToast(message: string, durationMs: number = 3000): void {
+  const toast = document.createElement("div");
+  toast.textContent = message;
+  toast.style.cssText = `
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text-main, #333);
+    color: var(--bg-header, #fff);
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-weight: 500;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+    z-index: 10000;
+    opacity: 0;
+    transition: opacity 0.3s ease-in-out;
+  `;
+  document.body.appendChild(toast);
+  
+  requestAnimationFrame(() => {
+    toast.style.opacity = "1";
+  });
+  
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    setTimeout(() => toast.remove(), 300);
+  }, durationMs);
+}
+
+export function isFullscreen(): boolean {
+  return Boolean(
+    document.fullscreenElement ||
+    (document as any).webkitFullscreenElement
+  );
+}
+
+export function requestFullscreen(element: Element = document.documentElement): Promise<void> {
+  const el = element as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  if (typeof el.requestFullscreen === "function") {
+    return el.requestFullscreen().catch(() => {});
+  }
+  if (typeof el.webkitRequestFullscreen === "function") {
+    try {
+      const res = el.webkitRequestFullscreen();
+      if (res instanceof Promise) return res.catch(() => {});
+    } catch {}
+  }
+  return Promise.resolve();
+}
+
+export function exitFullscreen(): Promise<void> {
+  const doc = document as Document & {
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  if (typeof doc.exitFullscreen === "function") {
+    return doc.exitFullscreen().catch(() => {});
+  }
+  if (typeof doc.webkitExitFullscreen === "function") {
+    try {
+      const res = doc.webkitExitFullscreen();
+      if (res instanceof Promise) return res.catch(() => {});
+    } catch {}
+  }
+  return Promise.resolve();
+}
+

@@ -1,0 +1,132 @@
+export interface GestureOptions {
+  element: HTMLElement | SVGElement;
+  /**
+   * Fired when the view should be panned.
+   * @param dx The delta X in screen pixels
+   * @param dy The delta Y in screen pixels
+   * @returns false to prevent default handling by caller wrapper
+   */
+  onPan?: (dx: number, dy: number) => boolean | void;
+  
+  /**
+   * Fired when the view should be zoomed.
+   * @param zoomDelta The multiplier to apply to the current zoom (e.g. 1.1 for zoom in)
+   * @param pointerX The X coordinate of the zoom center relative to the element
+   * @param pointerY The Y coordinate of the zoom center relative to the element
+   * @returns false to prevent default handling by caller wrapper
+   */
+  onZoom?: (zoomDelta: number, pointerX: number, pointerY: number) => boolean | void;
+
+  /**
+   * Fired when a pointer goes down. Return false to prevent gesture handling for this pointer.
+   */
+  onPointerDown?: (e: PointerEvent) => boolean | void;
+  
+  /**
+   * Fired when pointers are released.
+   */
+  onPointerUp?: (e: PointerEvent, clickDistance: number) => void;
+  
+  /**
+   * Fired during a drag operation (single pointer). Return false to prevent default pan behavior.
+   */
+  onDrag?: (e: PointerEvent, dx: number, dy: number) => boolean | void;
+}
+
+export function setupGestures(options: GestureOptions) {
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let pointerDownPos = { x: 0, y: 0 };
+  let lastPinchDist = 0;
+  let lastPinchMidX = 0;
+  let lastPinchMidY = 0;
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const rect = options.element.getBoundingClientRect();
+    const zoomDelta = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    options.onZoom?.(zoomDelta, e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  const onPointerDown = (e: PointerEvent) => {
+    // Only allow left click (0) or middle click (1) for mouse panning/gestures.
+    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
+    
+    if (options.onPointerDown) {
+      if (options.onPointerDown(e) === false) return;
+    }
+    
+    pointerDownPos = { x: e.clientX, y: e.clientY };
+    options.element.setPointerCapture(e.pointerId);
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    
+    if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      const rect = options.element.getBoundingClientRect();
+      lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+      lastPinchMidX = (a.x + b.x) / 2 - rect.left;
+      lastPinchMidY = (a.y + b.y) / 2 - rect.top;
+    }
+  };
+
+  const onPointerMove = (e: PointerEvent) => {
+    if (!activePointers.has(e.pointerId)) return;
+    
+    const lastPos = activePointers.get(e.pointerId)!;
+    const dx = e.clientX - lastPos.x;
+    const dy = e.clientY - lastPos.y;
+    
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      let allowPan = true;
+      if (options.onDrag) {
+        if (options.onDrag(e, dx, dy) === false) allowPan = false;
+      }
+      if (allowPan) {
+        options.onPan?.(dx, dy);
+      }
+    } else if (activePointers.size === 2) {
+      const [a, b] = [...activePointers.values()];
+      const rect = options.element.getBoundingClientRect();
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const midX = (a.x + b.x) / 2 - rect.left;
+      const midY = (a.y + b.y) / 2 - rect.top;
+      
+      if (lastPinchDist > 0) {
+        const zoomDelta = dist / lastPinchDist;
+        options.onZoom?.(zoomDelta, midX, midY);
+      }
+      
+      const panX = midX - lastPinchMidX;
+      const panY = midY - lastPinchMidY;
+      options.onPan?.(panX, panY);
+      
+      lastPinchDist = dist;
+      lastPinchMidX = midX;
+      lastPinchMidY = midY;
+    }
+  };
+
+  const onPointerUp = (e: PointerEvent) => {
+    if (!activePointers.has(e.pointerId)) return;
+    
+    activePointers.delete(e.pointerId);
+    
+    const clickDistance = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    options.onPointerUp?.(e, clickDistance);
+  };
+
+  options.element.addEventListener("wheel", onWheel as EventListener, { passive: false });
+  options.element.addEventListener("pointerdown", onPointerDown as EventListener);
+  options.element.addEventListener("pointermove", onPointerMove as EventListener);
+  options.element.addEventListener("pointerup", onPointerUp as EventListener);
+  options.element.addEventListener("pointercancel", onPointerUp as EventListener);
+  
+  return () => {
+    options.element.removeEventListener("wheel", onWheel as EventListener);
+    options.element.removeEventListener("pointerdown", onPointerDown as EventListener);
+    options.element.removeEventListener("pointermove", onPointerMove as EventListener);
+    options.element.removeEventListener("pointerup", onPointerUp as EventListener);
+    options.element.removeEventListener("pointercancel", onPointerUp as EventListener);
+  };
+}

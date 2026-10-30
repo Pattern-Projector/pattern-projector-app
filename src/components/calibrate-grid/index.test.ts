@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { 
+  renderCalibrateGrid, 
+  isPointInQuad, 
+  isNearCenter, 
+  selectIndicesAt 
+} from "./index";
+import { updateSvgGrid } from "./render";
+import type { CalibrateSettings } from "@/views/project/engine";
+
+describe("calibrate-grid geometry & selection", () => {
+  const quad = [
+    { x: 100, y: 100 },
+    { x: 500, y: 100 },
+    { x: 500, y: 400 },
+    { x: 100, y: 400 },
+  ];
+
+  it("identifies points inside the quad", () => {
+    expect(isPointInQuad({ x: 300, y: 250 }, quad)).toBe(true);
+    expect(isPointInQuad({ x: 50, y: 50 }, quad)).toBe(false);
+    expect(isPointInQuad({ x: 600, y: 250 }, quad)).toBe(false);
+  });
+
+  it("identifies points near the center of the quad", () => {
+    expect(isNearCenter({ x: 300, y: 250 }, quad, 96)).toBe(true);
+    expect(isNearCenter({ x: 350, y: 280 }, quad, 96)).toBe(true);
+    expect(isNearCenter({ x: 1000, y: 1000 }, quad, 96)).toBe(false);
+  });
+
+  it("selects corner handle when close to a vertex", () => {
+    expect(selectIndicesAt(105, 102, quad)).toEqual([0]);
+    expect(selectIndicesAt(498, 103, quad)).toEqual([1]);
+    expect(selectIndicesAt(502, 399, quad)).toEqual([2]);
+    expect(selectIndicesAt(101, 395, quad)).toEqual([3]);
+  });
+
+  it("selects edge handles when close to an edge segment", () => {
+    // Top edge (between 0 and 1)
+    expect(selectIndicesAt(300, 105, quad)).toEqual([0, 1]);
+    // Right edge (between 1 and 2)
+    expect(selectIndicesAt(498, 250, quad)).toEqual([1, 2]);
+    // Bottom edge (between 2 and 3)
+    expect(selectIndicesAt(300, 395, quad)).toEqual([2, 3]);
+    // Left edge (between 3 and 0)
+    expect(selectIndicesAt(104, 250, quad)).toEqual([3, 0]);
+  });
+
+  it("selects all corners for pan when clicking inside the quad", () => {
+    expect(selectIndicesAt(300, 250, quad)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("returns empty when outside the quad and away from handles", () => {
+    expect(selectIndicesAt(10, 10, quad)).toEqual([]);
+    expect(selectIndicesAt(800, 800, quad)).toEqual([]);
+  });
+});
+
+describe("renderCalibrateGrid interaction", () => {
+  let settings: CalibrateSettings;
+  let onUpdate: ReturnType<typeof vi.fn>;
+  let onSave: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    onUpdate = vi.fn();
+    onSave = vi.fn();
+    settings = {
+      isCalibrating: true,
+      calibrationMode: "custom_grid",
+      width: 10,
+      height: 8,
+      unit: "in",
+      showMovement: false,
+      handleUnitsX: 2,
+      handleUnitsY: 2,
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 400 },
+        { x: 100, y: 400 },
+      ],
+    } as any;
+  });
+
+  it("pans the entire grid when dragging inside the quad", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    container.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    container.setPointerCapture = vi.fn();
+
+    // Pointer down in center of quad (300, 250)
+    container.onpointerdown!({
+      clientX: 300,
+      clientY: 250,
+      pointerId: 1,
+      target: container,
+      focus: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as any);
+
+    expect((container as any).getFocusIndices()).toEqual([0, 1, 2, 3]);
+
+    // Move pointer by dx = 50, dy = 30
+    container.onpointermove!({
+      clientX: 350,
+      clientY: 280,
+    } as any);
+
+    expect(settings.points[0]).toEqual({ x: 150, y: 130 });
+    expect(settings.points[1]).toEqual({ x: 550, y: 130 });
+    expect(settings.points[2]).toEqual({ x: 550, y: 430 });
+    expect(settings.points[3]).toEqual({ x: 150, y: 430 });
+    expect(onUpdate).toHaveBeenCalled();
+
+    container.onpointerup!({} as any);
+    expect(onSave).toHaveBeenCalled();
+  });
+
+  it("constrains top edge dragging to vertical movement (dx = 0)", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    container.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    container.setPointerCapture = vi.fn();
+
+    // Click on top edge near (300, 102)
+    container.onpointerdown!({
+      clientX: 300,
+      clientY: 102,
+      pointerId: 1,
+      target: container,
+      focus: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as any);
+
+    expect((container as any).getFocusIndices()).toEqual([0, 1]);
+
+    // Move diagonally: dx = 40, dy = -20
+    container.onpointermove!({
+      clientX: 340,
+      clientY: 82,
+    } as any);
+
+    // dx must be 0 for top edge! Only y changes by -20
+    expect(settings.points[0]).toEqual({ x: 100, y: 80 });
+    expect(settings.points[1]).toEqual({ x: 500, y: 80 });
+    // Other corners unchanged
+    expect(settings.points[2]).toEqual({ x: 500, y: 400 });
+    expect(settings.points[3]).toEqual({ x: 100, y: 400 });
+  });
+
+  it("constrains left edge dragging to horizontal movement (dy = 0)", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    container.getBoundingClientRect = () => ({
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 600,
+      width: 800,
+      height: 600,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+    container.setPointerCapture = vi.fn();
+
+    // Click on left edge near (102, 250) - edge between corner 3 and corner 0: [3, 0]
+    container.onpointerdown!({
+      clientX: 102,
+      clientY: 250,
+      pointerId: 1,
+      target: container,
+      focus: vi.fn(),
+      stopPropagation: vi.fn(),
+    } as any);
+
+    expect((container as any).getFocusIndices()).toEqual([3, 0]);
+
+    // Move diagonally: dx = -30, dy = 50
+    container.onpointermove!({
+      clientX: 72,
+      clientY: 300,
+    } as any);
+
+    // dy must be 0 for left edge! Only x changes by -30
+    expect(settings.points[0]).toEqual({ x: 70, y: 100 });
+    expect(settings.points[3]).toEqual({ x: 70, y: 400 });
+    // Other corners unchanged
+    expect(settings.points[1]).toEqual({ x: 500, y: 100 });
+    expect(settings.points[2]).toEqual({ x: 500, y: 400 });
+  });
+
+  it("clears selection when Escape key is pressed", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    (container as any).setFocusIndices([0, 1]);
+    expect((container as any).getFocusIndices()).toEqual([0, 1]);
+
+    container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect((container as any).getFocusIndices()).toEqual([]);
+  });
+});
+
+describe("updateSvgGrid SVG styles", () => {
+  it("renders dashed lines on hover and chevrons on active edges", () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
+    const settings: CalibrateSettings = {
+      isCalibrating: true,
+      calibrationMode: "custom_grid",
+      width: 10,
+      height: 8,
+      unit: "in",
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 400 },
+        { x: 100, y: 400 },
+      ],
+    } as any;
+
+    // 1. When hovering the top edge ([0, 1])
+    updateSvgGrid(svg, settings, "light", false, -1, -1, [0, 1]);
+    expect(svg.innerHTML).toContain('stroke-dasharray="4,4"');
+
+    // 2. When focusing the top edge ([0, 1])
+    updateSvgGrid(svg, settings, "light", false, [0, 1], -1, -1);
+    // Should render active edge line
+    expect(svg.innerHTML).toContain('stroke="#7e22ce" stroke-width="6"');
+    // Should render top chevron (angle 90)
+    expect(svg.innerHTML).toContain('rotate(90)');
+
+    // 3. When focusing all 4 corners (pan mode)
+    updateSvgGrid(svg, settings, "light", false, [0, 1, 2, 3], -1, -1);
+    // Should render chevrons for all 4 edges
+    expect(svg.innerHTML).toContain('rotate(90)');
+    expect(svg.innerHTML).toContain('rotate(270)');
+    expect(svg.innerHTML).toContain('rotate(0)');
+    expect(svg.innerHTML).toContain('rotate(180)');
+  });
+});

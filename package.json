@@ -1,0 +1,49 @@
+{
+  "name": "pattern-projector-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fast and accurate pattern projection: stitch and project sewing patterns.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:ui": "vitest --ui",
+    "test:e2e": "npx playwright test",
+    "test:e2e:ui": "npx playwright test --ui",
+    "test:e2e:update": "npx playwright test --update-snapshots",
+    "test:docker": "colima start --cpu 1 --memory 2 && docker run --rm -v $(pwd):/src -w /src mcr.microsoft.com/playwright:v1.59.1 /bin/bash -c \"npm ci && npx playwright test\" && colima stop",
+    "test:docker:update": "colima start --cpu 1 --memory 2 && docker run --rm -v $(pwd):/src -w /src mcr.microsoft.com/playwright:v1.59.1 /bin/bash -c \"npm ci && npx playwright test --update-snapshots\" && colima stop",
+    "type-check": "tsc --noEmit"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Pattern-Projector/pattern-projector-core.git"
+  },
+  "license": "AGPL-3.0-only",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.2",
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^8.5.2",
+    "@playwright/test": "^1.59.1",
+    "@types/marked": "^5.0.2",
+    "@types/node": "^25.6.0",
+    "@vitest/coverage-v8": "^3.2.4",
+    "fake-indexeddb": "^6.2.5",
+    "jsdom": "^29.0.2",
+    "marked": "^18.0.9",
+    "typescript": "^5.3.0",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.5"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.5.2",
+    "@capacitor/core": "^8.5.2",
+    "@capacitor/ios": "^8.5.2",
+    "jspdf": "^4.2.1",
+    "mupdf": "^1.27.0",
+    "svg2pdf.js": "^2.7.0"
+  }
+}

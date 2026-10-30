@@ -1,0 +1,300 @@
+.app-toolbar {
+  width: 100%;
+  background: var(--bg-header);
+  flex-shrink: 0;
+  z-index: 100;
+  overflow: visible;
+}
+
+.app-toolbar:empty {
+  display: none;
+}
+
+.rail-toolbar {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.toolbar-tabs {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+
+.tab-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-right: 2px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  font-weight: 700;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  border-radius: 8px 0 0 8px;
+  position: relative;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.tab-btn:hover:not(.active) {
+  background: var(--bg-hover);
+  color: var(--primary-contrast);
+}
+
+.tab-btn.active {
+  color: var(--primary-contrast);
+  background: var(--bg-hover);
+  border-right-color: var(--primary-contrast);
+}
+
+.tab-label {
+  display: none;
+}
+
+.rail-btn-labeled {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.25rem;
+  width: 52px;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  color: var(--primary-contrast);
+  cursor: pointer;
+  padding: 0.35rem 0.15rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
+  background: none;
+  font-family: inherit;
+}
+
+.rail-btn-labeled:hover {
+  transform: translate(-2px, -2px);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  color: var(--primary-contrast);
+}
+
+.rail-btn-labeled .material-symbols-rounded {
+  font-size: 28px !important;
+  height: 28px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-btn-label {
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.toolbar-section {
+  display: flex;
+  align-items: flex-start;
+}
+
+.toolbar-menu-content {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 1rem;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  padding: 0.25rem 0.75rem;
+  
+  /* Hide scrollbar */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  
+  /* Dynamic fade masks are applied via JS in toolbar.ts */
+}
+
+.toolbar-menu-content::-webkit-scrollbar {
+  display: none;
+}
+
+/* Secondary toolbar across the top */
+.line-settings-toolbar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  width: max-content;
+  display: flex;
+  gap: 1.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 0 0 8px 8px;
+  z-index: 900;
+  box-shadow: 0 4px 12px var(--shadow-color);
+}
+
+.global-controls-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-left: auto;
+  padding: 0.5rem;
+}
+
+@container (max-width: 700px) {
+  .global-controls-group {
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-left: 0;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .global-controls-group .control-group {
+    align-items: center;
+  }
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.control-group label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Common UI elements used within toolbars */
+.layer-chip {
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--primary-contrast);
+  background: var(--bg-header);
+  color: var(--primary-contrast);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  opacity: 0.6;
+}
+
+.layer-chip:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  opacity: 1;
+}
+
+.layer-chip.toggle-all {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.layer-chip.active {
+  opacity: 1;
+  background: var(--primary-contrast) !important;
+  border-color: var(--primary-contrast);
+  color: var(--btn-text);
+  font-weight: 700;
+}
+
+.line-sample {
+  background: var(--color-white);
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  width: 32px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-right: 0.75rem;
+  margin-right: 0.25rem;
+  border-right: 1px solid var(--border-main);
+}
+
+.toolbar-group:last-child {
+  border-right: none;
+  padding-right: 0;
+  margin-right: 0;
+}
+
+.trace-subtoolbar {
+  justify-content: center;
+  align-items: center;
+}
+
+.shared-tab-container {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  gap: 1rem;
+  overflow: visible;
+  padding: 0 4px;
+}
+
+.shared-sticky-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border-main);
+  padding: 0 1rem 0 0;
+  align-items: center;
+}
+
+.shared-list-scrollable {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  width: 100%;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+

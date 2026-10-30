@@ -1,0 +1,192 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { setupIdleTimer, ProjectInteractionContext } from "./interaction";
+import * as Engine from "@/views/project/engine";
+import { state } from "@/state";
+
+describe("setupIdleTimer", () => {
+  let headerContainer: HTMLElement;
+  let container: HTMLElement;
+  let ctx: ProjectInteractionContext;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+
+    headerContainer = document.createElement("div");
+    headerContainer.id = "header-container";
+    document.body.appendChild(headerContainer);
+
+    container = document.createElement("div");
+    container.className = "view-project";
+    document.body.appendChild(container);
+
+    ctx = {
+      elements: {
+        container,
+        workspace: document.createElement("div"),
+        magnifier: document.createElement("div"),
+        magContent: document.createElement("div"),
+        crosshair: document.createElement("div"),
+        guidelinesSvg: document.createElementNS("http://www.w3.org/2000/svg", "svg"),
+        draftingSvg: document.createElementNS("http://www.w3.org/2000/svg", "svg")
+      },
+      state: {
+        isPanning: false,
+        startPan: { x: 0, y: 0 },
+        invCal: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        panRequestRef: null,
+        drawRequestRef: null,
+        dragLineIndex: -1,
+        dragHandleIndex: -1,
+        dragRectIndex: -1,
+        dragRectHandleIndex: -1,
+        isShiftKey: false,
+        isDrawingNewLine: false
+      },
+      callbacks: {
+        updateTransform: vi.fn(),
+        refreshView: vi.fn(),
+        getStitchedDimensions: vi.fn().mockReturnValue({ totalW: 100, totalH: 100, isSVG: true })
+      }
+    };
+
+    Engine.settings.isCalibrating = false;
+    Engine.settings.isZoomedOut = false;
+    state.currentFileName = "test-pattern.pdf";
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    headerContainer.remove();
+    container.remove();
+  });
+
+  it("hides menus and cursor after 8 seconds of inactivity", () => {
+    const timer = setupIdleTimer(ctx);
+
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(container.classList.contains("idle-cursor-none")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(8000);
+
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+    expect(container.classList.contains("idle-cursor-none")).toBe(true);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(true);
+
+    timer.cleanup();
+  });
+
+  it("resets idle timeout on user interaction", () => {
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(5000);
+    window.dispatchEvent(new Event("pointermove"));
+
+    vi.advanceTimersByTime(5000);
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(3000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    window.dispatchEvent(new Event("pointerdown"));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    timer.cleanup();
+  });
+
+  it("resets idle timeout on touch screen interaction", () => {
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    window.dispatchEvent(new Event("touchstart"));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    window.dispatchEvent(new Event("touchend"));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    const child = document.createElement("button");
+    child.addEventListener("pointerdown", (e) => e.stopPropagation());
+    container.appendChild(child);
+
+    child.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    child.remove();
+    timer.cleanup();
+  });
+
+  it("does not hide menus when calibrating", () => {
+    Engine.settings.isCalibrating = true;
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(9000);
+
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+
+    timer.cleanup();
+  });
+
+  it("does not hide menus when zoomed out", () => {
+    Engine.settings.isZoomedOut = true;
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(9000);
+
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+
+    timer.cleanup();
+  });
+
+  it("resets idle timeout when typing in an input element", () => {
+    const timer = setupIdleTimer(ctx);
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+
+    vi.advanceTimersByTime(5000);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+
+    vi.advanceTimersByTime(5000);
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    input.remove();
+    timer.cleanup();
+  });
+
+  it("does not hide menus while an input element is focused", () => {
+    const timer = setupIdleTimer(ctx);
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+
+    vi.advanceTimersByTime(9000);
+
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+
+    input.blur();
+    input.remove();
+    timer.cleanup();
+  });
+
+  it("cleans up classes and event listeners on destroy", () => {
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    timer.cleanup();
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(container.classList.contains("idle-cursor-none")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+  });
+});

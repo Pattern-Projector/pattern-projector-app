@@ -1,0 +1,221 @@
+import "@/style.css";
+import { state, type ViewResult } from "@/state";
+import { renderLoadView } from "@/views/load";
+import { renderImportView } from "@/views/import";
+import { renderHeader } from "@/components/header";
+import { renderFooter } from "@/components/footer";
+import { openDocs } from "@/components/sidebar";
+import { handleFileSelection } from "@/lib/file-utils";
+import { getFileById } from "@/lib/storage";
+import { renderProjectView } from "@/views/project";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { initTooltip } from "@/components/tooltip";
+import { handleGlobalError } from "@/lib/error-handler";
+import { isStandalonePWA, showToast, el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { t } from "@/lib/i18n";
+import { createModal } from "@/components/modal";
+
+window.addEventListener("error", (event) => {
+  if (
+    event.message?.includes("ResizeObserver loop completed with undelivered notifications") ||
+    event.message?.includes("ResizeObserver loop limit exceeded")
+  ) {
+    event.stopImmediatePropagation();
+    return;
+  }
+  handleGlobalError(event.error || new Error(event.message));
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  handleGlobalError(event.reason);
+});
+
+export let deferredInstallPrompt: any = null;
+export let wasInstalled = false;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+  state.triggerNotify(); // Re-render to show install button
+});
+
+(window as any).state = state;
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  wasInstalled = true;
+  localStorage.setItem(STORAGE_KEYS.PWA_INSTALLED, "true");
+  state.triggerNotify(); // Re-render to update or hide button
+});
+
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("DOMContentLoaded", () => {
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => {
+        
+        registration.addEventListener("updatefound", () => {
+          const newWorker = registration.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener("statechange", () => {
+            if (newWorker.state === "installed" && !navigator.serviceWorker.controller) {
+              if (navigator.webdriver && !window.location.search.includes("test-toast=true")) return;
+              
+              showToast("App is ready to be used offline.");
+            }
+          });
+        });
+      })
+      .catch((error) => {
+        console.error("Service Worker registration failed:", error);
+      });
+  });
+}
+
+async function bootstrap() {
+  const appRoot = document.getElementById("app");
+  if (!appRoot) return;
+
+  if (sessionStorage.getItem("pwa_open_attempt") === "true") {
+    sessionStorage.removeItem("pwa_open_attempt");
+    // If the browser tab reloaded instead of opening the standalone app, the intent failed.
+    const isStandalone = isStandalonePWA();
+
+    if (!isStandalone) {
+      localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+    }
+  }
+
+  const savedTheme =
+    localStorage.getItem(STORAGE_KEYS.THEME) ||
+    (window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light");
+  document.documentElement.dataset.theme = savedTheme;
+
+  document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
+
+  initTooltip();
+
+  if (!history.state) {
+    history.replaceState({ view: state.view }, "", "");
+  }
+
+  const headerContainer = document.createElement("div");
+  headerContainer.id = "header-container";
+
+  const viewContainer = document.createElement("div");
+  viewContainer.id = "view-container";
+
+  // Atomic update of app structure to prevent duplication if bootstrap runs multiple times
+  appRoot.replaceChildren(headerContainer, viewContainer);
+
+  let activeViewDestroy: (() => void) | null = null;
+  let currentActiveView: string = state.view;
+
+  const route = async () => {
+    const leavingLoad = currentActiveView === "load" && state.view !== "load";
+    currentActiveView = state.view;
+
+    if (leavingLoad && state.autoFullScreen && !isFullscreen()) {
+      requestFullscreen();
+      
+      if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
+        localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
+        const { close } = createModal({
+          title: t("Core.autoFullScreenModalTitle") || "Auto Full Screen",
+          body: t("Core.autoFullScreenModalMessage") || "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
+          actions: [
+            el("button", { class: "btn-ghost", onclick: () => {
+              state.autoFullScreen = false;
+              if (isFullscreen()) {
+                exitFullscreen();
+              }
+              close();
+            } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
+            el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
+          ]
+        });
+      }
+    }
+
+    // Destroy the previous view before rendering the new one
+    if (activeViewDestroy) {
+      activeViewDestroy();
+      activeViewDestroy = null;
+    }
+
+    let viewResult: HTMLElement | ViewResult;
+    let showFooter = false;
+
+    switch (state.view) {
+      case "load":
+        viewResult = await renderLoadView();
+        showFooter = true;
+        break;
+      case "import":
+        viewResult = await renderImportView();
+        break;
+      case "project":
+        viewResult = await renderProjectView();
+        break;
+      default:
+        viewResult = await renderLoadView();
+        showFooter = true;
+    }
+
+    // Extract element and destroy from ViewResult, or treat as plain element
+    let viewNode: HTMLElement;
+    if (viewResult && typeof viewResult === "object" && "destroy" in viewResult) {
+      viewNode = viewResult.element;
+      activeViewDestroy = viewResult.destroy;
+    } else {
+      viewNode = viewResult as HTMLElement;
+    }
+
+    // replaceChildren is an atomic way to update content and prevent layout flickering.
+    headerContainer.replaceChildren(renderHeader());
+
+    if (showFooter) {
+      viewNode.appendChild(renderFooter());
+    }
+
+    // Clearing and updating in one step prevents footers or views from stacking if route() overlaps
+    viewContainer.replaceChildren(viewNode);
+  };
+
+  window.addEventListener("popstate", (event) => {
+    const targetView = (event.state && event.state.view) || "load";
+    state.silentSetView(targetView);
+  });
+
+  state.onViewChange(() => {
+    route();
+  });
+
+  // Initial Route
+  route();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const shareId = urlParams.get("shareId");
+  if (shareId) {
+    const shared = await getFileById(shareId);
+    if (shared && shared.data instanceof File) {
+      // Use existing logic to process the shared file (generates thumbnails, etc.)
+      await handleFileSelection(shared.data, () => state.triggerNotify());
+      window.history.replaceState({}, "", "/");
+    }
+  }
+
+  const docsParam = urlParams.get("docs");
+  if (docsParam) {
+    openDocs(docsParam);
+  } else if (window.location.hash.startsWith("#docs-")) {
+    const section = window.location.hash.replace("#docs-", "");
+    openDocs(section);
+  }
+}
+
+// Start the app
+bootstrap();

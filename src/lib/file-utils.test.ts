@@ -1,0 +1,71 @@
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { describe, test, expect, it } from "vitest";
+import { sniffMimeType } from "./file-utils";
+
+describe("sniffMimeType", () => {
+  test("identifies PDF from magic bytes", () => {
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+    expect(sniffMimeType(pdfBytes.buffer)).toBe("application/pdf");
+  });
+
+  test("identifies SVG from text content", () => {
+    const encoder = new TextEncoder();
+    const svgBytes = encoder.encode('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>');
+    expect(sniffMimeType(svgBytes.buffer)).toBe("image/svg+xml");
+  });
+
+  test("returns null for unknown content", () => {
+    const unknownBytes = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
+    expect(sniffMimeType(unknownBytes.buffer)).toBeNull();
+  });
+
+  test("identifies PDF when %PDF- appears in text but not at byte 0", () => {
+    // Simulate a BOM or leading whitespace before %PDF-
+    const encoder = new TextEncoder();
+    const pdfWithBom = encoder.encode("\xEF\xBB\xBF%PDF-1.3\n");
+    expect(sniffMimeType(pdfWithBom.buffer)).toBe("application/pdf");
+  });
+
+  test("does not misidentify PDF content as SVG", () => {
+    const encoder = new TextEncoder();
+    const pdfText = encoder.encode("%PDF-1.3\n%some binary data <svg fake>");
+    expect(sniffMimeType(pdfText.buffer)).toBe("application/pdf");
+  });
+});
+
+describe("parseSvgLengthToPixels", () => {
+    it("should parse inches", () => {
+        expect(parseSvgLengthToPixels("5in", 0)).toBe(480);
+    });
+
+    it("should parse centimeters", () => {
+        expect(parseSvgLengthToPixels("2.54cm", 0)).toBeCloseTo(96);
+    });
+
+    it("should parse millimeters", () => {
+        expect(parseSvgLengthToPixels("25.4mm", 0)).toBeCloseTo(96);
+    });
+
+    it("should parse points", () => {
+        expect(parseSvgLengthToPixels("72pt", 0)).toBe(96);
+    });
+
+    it("should parse picas", () => {
+        expect(parseSvgLengthToPixels("6pc", 0)).toBe(96);
+    });
+
+    it("should parse pixels (and unitless)", () => {
+        expect(parseSvgLengthToPixels("100", 0)).toBe(100);
+        expect(parseSvgLengthToPixels("100px", 0)).toBe(100);
+    });
+
+    it("should return fallback for missing values", () => {
+        expect(parseSvgLengthToPixels(null, 42)).toBe(42);
+        expect(parseSvgLengthToPixels(undefined, 42)).toBe(42);
+        expect(parseSvgLengthToPixels("", 42)).toBe(42);
+    });
+
+    it("should return fallback for unparseable values", () => {
+        expect(parseSvgLengthToPixels("abc", 42)).toBe(42);
+    });
+});

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="30in" height="20in" viewBox="0 0 2880 1920">
+    <!-- 30in x 20in is 2880px x 1920px at 96 DPI -->
+    <rect width="2880" height="1920" fill="none" stroke="none"/>
+    <!-- 1 inch box in the center (96px) -->
+    <rect x="1392" y="912" width="96" height="96" fill="red"/>
+</svg>

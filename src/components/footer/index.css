@@ -1,0 +1,42 @@
+.app-footer {
+  margin-top: auto;
+  flex-shrink: 0;
+  padding: 1rem 1.5rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5rem 2.5rem;
+  background-color: var(--bg-header);
+  font-size: 0.875rem;
+}
+
+.footer-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+  color: var(--primary-contrast);
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.footer-link:hover {
+  color: var(--primary-contrast);
+  opacity: 0.8;
+}
+
+.footer-link svg {
+  color: var(--primary-contrast);
+  transition: transform 0.2s ease;
+}
+
+@container app (max-width: 480px) {
+  .app-footer {
+    gap: 1.5rem;
+  }
+
+  .footer-link span {
+    display: none;
+  }
+}

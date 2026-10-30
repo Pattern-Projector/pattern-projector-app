@@ -1,0 +1,87 @@
+{
+  "InstallButton": {
+    "title": "Asenna ohjelma"
+  },
+  "General": {
+    "close": "Sulje"
+  },
+  "Header": {
+    "openPDF": "Avaa",
+    "height": "K:",
+    "width": "L:",
+    "project": "Heijasta",
+    "calibrate": "Kalibroi",
+    "delete": "Resetoi kalibrointi",
+    "gridOn": "Ruudut päälle",
+    "gridOff": "Ruudut pois",
+    "overlayOptions": "Aputaso asetukset",
+    "overlayOptionBorder": "Reunat",
+    "overlayOptionDisabled": "Pois päältä",
+    "overlayOptionGrid": "Ruudut",
+    "overlayOptionPaper": "Paperiarkki",
+    "overlayOptionFliplines": "Kääntöviivat",
+    "overlayOptionFlippedPattern": "Nurjapuoli",
+    "invertColor": "Käännä värit",
+    "invertColorOff": "Värien kääntö pois",
+    "flipVertical": "Käännä pystysuunnassa (V)",
+    "flipHorizontal": "Käännä vaakasuunnassa (H)",
+    "flipCenterOn": "Käännä keskelle",
+    "flipCenterOff": "Käännä keskelle pois",
+    "fourCornersOn": "Korosta kaikki kulmat",
+    "fourCornersOff": "Korosta vain valittu kulma",
+    "rotate90": "Kierrä 90 astetta myötäpäivään (R)",
+    "arrowBack": "Sivu takaisin",
+    "arrowForward": "Sivu eteenpäin",
+    "info": "Infosivu",
+    "recenter": "Keskitä ja resetoi (C)",
+    "fullscreen": "Avaa koko näyttöön",
+    "fullscreenExit": "Pois koko näytöstä",
+    "ok": "OK",
+    "calibrationAlertTitle": "Kalibrointivaroitus",
+    "calibrationAlert": "Ikkunan koko on muuttunut aloittamisen jälkeen. Korjaa ongelma painamalla koko näytön painiketta tai kalibroimalla uudelleen.",
+    "calibrationAlertContinue": "Ikkunan kokoa ei voi muuttaa kalibroinnin jälkeen. Jos haluat kuvan koko näytöllä, kalibroi koko näytöllä. Jos haluat muuttaa ikkunan kokoa, kalibroi uudelleen.",
+    "continue": "Tallenna ikkunan koko ja jatka",
+    "checkCalibration": "Tarkista kalibrointi",
+    "menuShow": "Näytä valikko",
+    "menuHide": "Kätke valikko",
+    "lineWeight": "Viivan leveys",
+    "stitchMenuShow": "Näytä ommelvalikko",
+    "stitchMenuHide": "Ommelvalikko pois",
+    "stitchMenuDisabled": "Avaa PDF-kaava käyttääksesi ommelvalikkoa",
+    "measure": "Viivatyökalu (L)",
+    "showMovement": "Näytä siirtotyökalu",
+    "hideMovement": "Siirtotyökalu pois",
+    "magnify": "Suurenna (M)",
+    "zoomOut": "Pienennä (Z)",
+    "mail": "Lähetä postia Courtneylle",
+    "invalidCalibration": "Kalibrointiruudukko ei ole kelvollinen. Yritä uudelleen painamalla 'Resetoi kalibrointi'."
+  },
+  "ScaleMenu": {
+    "scale": "Skaalaa kaava",
+    "hide": "Skaalavalikko pois",
+    "show": "Näytä Skaalavalikko"
+  },
+  "StitchMenu": {
+    "columnCount": "Sarakkeet",
+    "rowCount": "Rivit",
+    "pageRange": "Ompele sivut",
+    "horizontal": "Vaakasuora päällekkäisyys",
+    "vertical": "Pystysuora päällekkäisyys"
+  },
+  "SaveMenu": {
+    "save": "Tallenna PDF"
+  },
+  "LayerMenu": {
+    "title": "Tasot",
+    "showAll": "Näytä kaikki",
+    "hideAll": "Kaikki pois",
+    "noLayers": "Kaavassa ei ole tasoja"
+  },
+  "MovementPad": {
+    "up": "Ylös",
+    "down": "Alas",
+    "left": "Vasemmalle",
+    "right": "Oikealle",
+    "next": "Seuraava kulma"
+  }
+}

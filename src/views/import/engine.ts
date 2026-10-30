@@ -1,0 +1,452 @@
+import { getPageNumbers } from "@/lib/pagination";
+export { stitchSVGs } from "@/lib/svg-stitching";
+import { state } from "@/state";
+import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
+import { ToolbarState } from "@/views/import/toolbar";
+import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
+
+const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
+const workerPool: { w: Worker; busy: boolean }[] = [];
+const taskQueue: {
+  pdfBuffer: ArrayBuffer;
+  mimeType: string;
+  message: any;
+  sessionId: number;
+  resolve: (val: any) => void;
+  reject: (err: any) => void;
+}[] = [];
+
+function getWorkerFromPool() {
+  const available = workerPool.find((slot) => !slot.busy);
+  if (available) { available.busy = true; return available; }
+  if (workerPool.length < MAX_WORKERS) {
+    const w = new MupdfWorker();
+    const slot = { w, busy: true };
+    workerPool.push(slot);
+    return slot;
+  }
+  return null;
+}
+const WORKER_TASK_TIMEOUT_MS = 30000;
+
+function processQueue() {
+  if (taskQueue.length === 0) return;
+  const slot = getWorkerFromPool();
+  if (!slot) return;
+
+  const { pdfBuffer, mimeType, message, sessionId, resolve, reject } = taskQueue.shift()!;
+  let settled = false;
+  
+  const timeoutId = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    slot.busy = false;
+    console.warn("[Engine] Worker task timed out after", WORKER_TASK_TIMEOUT_MS, "ms");
+    reject(new Error("Worker task timed out"));
+    processQueue();
+  }, WORKER_TASK_TIMEOUT_MS);
+
+  slot.w.onmessage = (e) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeoutId);
+    slot.busy = false;
+    resolve(e.data);
+    processQueue();
+  };
+  slot.w.onerror = (e) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeoutId);
+    slot.busy = false;
+    reject(e);
+    processQueue();
+  };
+
+  const buf = pdfBuffer.slice(0);
+  slot.w.postMessage({ ...message, pdfBuffer: buf, mimeType }, [buf]);
+}
+
+export async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
+  return new Promise((resolve, reject) => {
+    taskQueue.push({ pdfBuffer, mimeType, message, sessionId: currentSessionId, resolve, reject });
+    processQueue();
+  });
+}
+
+export let currentSessionId = 0;
+export interface ImportCache {
+  fileName: string;
+  pdfBuffer: ArrayBuffer | null;
+  layers: any[] | null;
+  pageCount: number;
+  lineStyles: any[] | null;
+  selectedElementIds?: string[];
+  deletedElementHistory?: string[][];
+  dimensions: { width: number; height: number } | null;
+  svgs: string[] | null;
+  viewTransform: { zoom: number; x: number; y: number } | null;
+  calibrateSettings?: any;
+  enhanceSettings?: any;
+  unwarpedData?: any;
+  cachedImg?: HTMLImageElement;
+  setupLayer?: HTMLElement;
+}
+
+export let cachedPrepData: ImportCache | null = null;
+export let isFetchingStyles = false;
+export let currentPdfBuffer: ArrayBuffer | null = null;
+export const currentPageSVGs: string[] = [];
+
+// Initial default settings for the toolbar/import wizard
+export const settings: ToolbarState = {
+  currentLineCount: 1,
+  currentLineDirection: "column",
+  currentVerticalAlignment: "top",
+  currentHorizontalMargin: 0,
+  currentVerticalMargin: 0,
+  currentOverlap: 0,
+  overlapUnit: "pt",
+  isDraggingOverlap: false,
+  currentPageRange: "1-",
+  exportFormat: "svg",
+  showAdvancedStitch: false,
+  pageWidth: 595,
+  pageHeight: 842,
+  pageCount: 1,
+  pageRotation: 0,
+  lineOffsets: {},
+  deletedElementIds: [],
+  elementOverrides: {},
+}; 
+const initialSettings = { ...settings };
+
+let mainWorker: Worker | null = null;
+let externalHandler: ((data: any) => void) | null = null;
+let workerInitialized = false;
+let renderTimeout: number | null = null;
+
+export function requestRender(
+  runMime: string,
+  disabledStyleIds: string[],
+  onPlaceholders: (svgs: string[]) => void
+) {
+  if (renderTimeout) clearTimeout(renderTimeout);
+  renderTimeout = window.setTimeout(async () => {
+    if (!currentPdfBuffer || !cachedPrepData || !cachedPrepData.pageCount || !cachedPrepData.layers) {
+      return;
+    }
+    
+    const layers = cachedPrepData?.layers || [];
+    const enabledLayers = layers.length > 0 
+      ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
+      : null;
+      
+    const getStyleOverrides = () => {
+      const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
+      if (cachedPrepData?.lineStyles) {
+        cachedPrepData.lineStyles.forEach((s: any) => {
+          const styleGroupId = s.id.split(":::")[0].replace("#", "");
+          if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+            overrides[styleGroupId] = {
+              fontSize: s.fontSizeOverride,
+              strokeWidth: s.strokeWidthOverride
+            };
+          }
+        });
+      }
+      return overrides;
+    };
+
+    incrementSession();
+
+    const pagesToRender = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount, settings.currentLineCount);
+    let { pageWidth, pageHeight, pageRotation } = settings;
+    pageRotation = pageRotation || 0;
+    if (pageRotation === 90 || pageRotation === 270) {
+      [pageWidth, pageHeight] = [pageHeight, pageWidth];
+    }
+    const results = new Array(pagesToRender.length).fill("");
+    let completedCount = 0;
+    pagesToRender.forEach((idx, resultIdx) => {
+      if (idx === -1) { results[resultIdx] = `<svg></svg>`; completedCount++; }
+      else { results[resultIdx] = `<svg viewBox="0 0 ${pageWidth} ${pageHeight}"><rect width="100%" height="100%" fill="white"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="sans-serif">Loading...</text></svg>`; }
+    });
+
+    if (runMime !== "image/svg+xml") onPlaceholders([...results]);
+    if (completedCount === pagesToRender.length) return;
+
+    const taskId = currentSessionId;
+    try {
+      const data = await runTask(currentPdfBuffer!, runMime, {
+        type: "RENDER", enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds, pageRange: settings.currentPageRange, cols: settings.currentLineCount,
+        renderIndividual: true, gridDimensions: cachedPrepData!.dimensions, pageCount: cachedPrepData!.pageCount, mimeType: runMime,
+        styleOverrides: getStyleOverrides(),
+        pageRotation: settings.pageRotation || 0
+      });
+      if (taskId !== currentSessionId) {
+        return;
+      }
+      
+      if (externalHandler) externalHandler({ type: "RESULT", svgs: data.svgs });
+    } catch (err) {
+      console.error(`[Engine] Render failed for session ${taskId}:`, err);
+    }
+  }, 300);
+}
+
+function prefetchPdfLibs() {
+  const load = () => {
+    import("jspdf").catch(() => {});
+    import("svg2pdf.js").catch(() => {});
+  };
+  if ("requestIdleCallback" in window) {
+    (window as any).requestIdleCallback(load);
+  } else {
+    setTimeout(load, 3000);
+  }
+}
+
+export function initEngine(onMessage?: (data: any) => void) {
+  if (onMessage) externalHandler = onMessage;
+  if (!workerInitialized && typeof window !== "undefined" && typeof Worker !== "undefined") {
+    workerInitialized = true;
+    mainWorker = new MupdfWorker();
+    mainWorker.onmessage = (event) => {
+      const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
+      if (cachedPrepData) {
+        if (type === "METADATA") {
+          Object.assign(cachedPrepData, { pageCount, dimensions });
+          settings.pageWidth = dimensions?.width ?? settings.pageWidth;
+          settings.pageHeight = dimensions?.height ?? settings.pageHeight;
+          settings.pageCount = pageCount;
+          if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
+        } else if (type === "LAYERS") {
+          if (cachedPrepData.layers && layers) {
+            cachedPrepData.layers = layers.map((l: any) => {
+              const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id);
+              return existing ? { ...l, visible: existing.visible } : l;
+            });
+          } else {
+            cachedPrepData.layers = layers;
+            debouncedPersist();
+          }
+        } else if (type === "STYLES") {
+          const existing = cachedPrepData.lineStyles || [];
+          const styleMap = new Map<string, any>();
+          (incomingStyles || []).forEach((s: any) => {
+            const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
+            const variantArray = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+            const sortedVariants = [...new Set(variantArray)].sort();
+            const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+            const match = existing.find((ex: any) => ex.id === finalId) || 
+                          existing.find((ex: any) => ex.id.startsWith(baseId + ":::"));
+            styleMap.set(finalId, {
+              ...s,
+              id: finalId,
+              variants: sortedVariants,
+              visible: match ? match.visible : (s.visible ?? true),
+              fontSizeOverride: match ? match.fontSizeOverride : undefined,
+              strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
+            });
+          });
+          cachedPrepData.lineStyles = Array.from(styleMap.values());
+          isFetchingStyles = false;
+          debouncedPersist();
+        }
+      }
+      if (externalHandler) externalHandler(event.data);
+    };
+  }
+  prefetchPdfLibs();
+}
+
+export async function persistState() {
+  if (!state.currentFileName || !cachedPrepData) return;
+  
+  const metadata = {
+    settings: JSON.parse(JSON.stringify(settings)),
+    layers: cachedPrepData.layers ? cachedPrepData.layers.map(l => ({ ...l })) : undefined,
+    lineStyles: cachedPrepData.lineStyles ? cachedPrepData.lineStyles.map(s => ({
+      ...s,
+      variants: Array.isArray(s.variants) ? s.variants : Array.from(s.variants || [])
+    })) : undefined,
+  };
+
+  await updateFileMetadata(state.currentFileName, {
+    settings: metadata.settings,
+    layers: metadata.layers,
+    lineStyles: metadata.lineStyles,
+    importSettings: metadata.settings,
+  });
+}
+
+let saveTimeout: number | null = null;
+export function debouncedPersist() {
+  if (saveTimeout) clearTimeout(saveTimeout);
+  saveTimeout = window.setTimeout(() => persistState(), 1000);
+}
+
+export function preRenderPDF(file: File) {
+  if (cachedPrepData?.fileName === file.name && cachedPrepData.pdfBuffer) return;
+
+  resetSession(file.name);
+
+  cachedPrepData = {
+    fileName: file.name, pdfBuffer: null, layers: null,
+    dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
+    viewTransform: null,
+  };
+
+  const reader = new FileReader();
+  reader.onload = async () => {
+    const buf = reader.result as ArrayBuffer;
+    cachedPrepData!.pdfBuffer = buf;
+    if (state.currentFileName === file.name) currentPdfBuffer = buf;
+    
+    const recents = await getAllRecentFiles();
+    const match = recents.find(f => f.name === file.name);
+    if (match) {
+      const fullFile = await getFileById(match.id);
+      if (fullFile?.metadata) {
+        const fileSettings = (fullFile.metadata.importSettings || fullFile.metadata.settings) as any;
+        if (fileSettings) {
+          Object.assign(settings, fileSettings);
+          settings.currentHorizontalMargin = Math.round(settings.currentHorizontalMargin || 0);
+          settings.currentVerticalMargin = Math.round(settings.currentVerticalMargin || 0);
+          settings.currentOverlap = Math.round(settings.currentOverlap || 0);
+
+          if (settings.pageCount) cachedPrepData!.pageCount = settings.pageCount;
+          if (settings.pageWidth && settings.pageHeight) {
+            cachedPrepData!.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
+          }
+          if (settings.currentOverlap === undefined) {
+            settings.currentOverlap = settings.currentHorizontalMargin;
+          }
+        }
+        if (fullFile.metadata.layers) cachedPrepData!.layers = fullFile.metadata.layers;
+        if (fullFile.metadata.lineStyles) {
+          const styleMap = new Map<string, any>();
+          (fullFile.metadata.lineStyles || []).forEach((item: any) => {
+            if (item.type !== "path" && item.type !== "text" && item.type !== "image" && item.type !== "clip-path") return;
+            const migratedId = item.id.replace(/\|/g, "__");
+            const baseId = migratedId.includes(":::") ? migratedId.split(":::")[0] : migratedId;
+            const variants = Array.isArray(item.variants) ? item.variants : Array.from(item.variants || []);
+            const sortedVariants = [...new Set(variants)].sort();
+            const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+            if (!styleMap.has(finalId)) {
+              styleMap.set(finalId, { ...item, id: finalId, variants: sortedVariants, visible: item.visible ?? true });
+            }
+          });
+          cachedPrepData!.lineStyles = Array.from(styleMap.values());
+          isFetchingStyles = false;
+        }
+      }
+    }
+
+    state.triggerNotify();
+
+    if (file.type === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      mainWorker?.postMessage({ type: "GET_SVG_METADATA", svgString: text, mimeType: file.type, sessionId: currentSessionId });
+    } else {
+      mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type, sessionId: currentSessionId });
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+export function fetchStyles(refresh: () => void) {
+  if (isFetchingStyles || !currentPdfBuffer || !cachedPrepData) return;
+  if (cachedPrepData.lineStyles && cachedPrepData.lineStyles.length > 0) {
+    if (externalHandler) externalHandler({ type: "STYLES", styles: cachedPrepData.lineStyles });
+    return;
+  }
+  
+  if (cachedPrepData.lineStyles === null) {
+    isFetchingStyles = true;
+  }
+
+  isFetchingStyles = true;
+  const indices = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount);
+  const pages = indices.filter((i) => i !== -1);
+  const step = Math.max(1, Math.floor(pages.length / 20));
+  const sampled = pages.filter((_, i) => i % step === 0).slice(0, 20);
+
+  mainWorker?.postMessage({
+    type: "GET_STYLES", pdfBuffer: currentPdfBuffer,
+    pageIndices: sampled, sessionId: currentSessionId
+  });
+  refresh();
+}
+
+export function fetchLayers(refresh: () => void) {
+  if (cachedPrepData?.layers || !currentPdfBuffer || !cachedPrepData) return;
+  mainWorker?.postMessage({
+    type: "GET_LAYERS",
+    pdfBuffer: currentPdfBuffer, sessionId: currentSessionId
+  });
+  refresh();
+}
+
+export function triggerExport(
+  enabledLayers: number[] | null,
+  disabledStyleIds: string[],
+  format?: "pdf" | "svg",
+  stitch: boolean = true,
+  fileName?: string
+) {
+  if (!currentPdfBuffer) return;
+
+  const styleOverrides: Record<string, { fontSize?: number; strokeWidth?: number }> = {};
+  if (cachedPrepData?.lineStyles) {
+    cachedPrepData.lineStyles.forEach((s: any) => {
+      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+        styleOverrides[s.id.split(":::")[0].replace("#", "")] = {
+          fontSize: s.fontSizeOverride,
+          strokeWidth: s.strokeWidthOverride,
+        };
+      }
+    });
+  }
+
+  const bufferCopy = currentPdfBuffer.slice(0);
+  mainWorker?.postMessage({
+    type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
+    enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds || [], cols: settings.currentLineCount,
+    marginPtX: settings.currentHorizontalMargin, marginPtY: settings.currentVerticalMargin, pageRange: settings.currentPageRange,
+    lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
+    stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
+    gridDimensions: cachedPrepData?.dimensions,
+    styleOverrides,
+    pageRotation: settings.pageRotation || 0,
+    lineOffsets: settings.lineOffsets || {},
+  }, [bufferCopy]);
+}
+
+export function resetSession(fileName: string) {
+  incrementSession();
+  currentPageSVGs.length = 0;
+  cachedPrepData = null;
+  currentPdfBuffer = null;
+  Object.assign(settings, initialSettings);
+  settings.lineOffsets = {};
+  settings.deletedElementIds = [];
+  settings.elementOverrides = {};
+  settings.currentPageRange = "1-";
+}
+
+export function incrementSession() {
+  currentSessionId++;
+  taskQueue.length = 0;
+}
+
+export function updateCurrentSVGs(svgs: string[]) {
+  currentPageSVGs.length = 0;
+  currentPageSVGs.push(...svgs);
+}
+
+export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
+export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
+export function setCachedPrepData(data: ImportCache | null) { cachedPrepData = data; }
+export function setWorkerMessageHandler(handler: ((data: any) => void) | null) { externalHandler = handler; }

@@ -1,0 +1,87 @@
+{
+  "InstallButton": {
+    "title": "Instalar Aplicativo"
+  },
+  "General": {
+    "close": "Fechar"
+  },
+  "Header": {
+    "openPDF": "Abrir",
+    "height": "A:",
+    "width": "L:",
+    "project": "Projetar",
+    "calibrate": "Calibrar",
+    "delete": "Resetar calibração",
+    "gridOn": "Exibir grade",
+    "gridOff": "Não exibir grade",
+    "overlayOptions": "Opções de sobreposição",
+    "overlayOptionBorder": "Borda",
+    "overlayOptionDisabled": "Desabilitado",
+    "overlayOptionGrid": "Grade",
+    "overlayOptionPaper": "Folha de papel",
+    "overlayOptionFliplines": "Linhas de espelhamento",
+    "overlayOptionFlippedPattern": "Lado avesso",
+    "invertColor": "Inverter cores",
+    "invertColorOff": "Desligar inverter cores",
+    "flipVertical": "Inverter verticalmente (V)",
+    "flipHorizontal": "Inverter Horizontalmente (H)",
+    "flipCenterOn": "Inverter pelo centro",
+    "flipCenterOff": "Desligar Inverter pelo centro",
+    "fourCornersOn": "Destacar todos os cantos",
+    "fourCornersOff": "Destacar apenas o canto selecionado",
+    "rotate90": "Girar 90 graus no sentido horário (R)",
+    "arrowBack": "Voltar 1 página",
+    "arrowForward": "Avançar 1 página",
+    "info": "Página de informações",
+    "recenter": "Centralizar e resetar (C)",
+    "fullscreen": "Iniciar Tela cheia",
+    "fullscreenExit": "Sair tela cheia",
+    "ok": "OK",
+    "calibrationAlertTitle": "Aviso de Calibragem",
+    "calibrationAlert": "O tamanho da janela mudou desde que a projeção foi iniciada. Pressione o botão de tela cheia ou refaça a calibração para corrigir esse problema.",
+    "calibrationAlertContinue": "O tamanho da janela não pode mudar após a calibração. Para projetar em tela cheia, calibre em tela cheia. Se quiser alterar o tamanho da janela, refaça a calibração.",
+    "continue": "Salvar tamanho da janela e continuar",
+    "checkCalibration": "Verificar calibração",
+    "menuShow": "Mostrar menu",
+    "menuHide": "Esconder menu",
+    "lineWeight": "Espessura da linha",
+    "stitchMenuShow": "Mostrar menu de pontos",
+    "stitchMenuHide": "Esconder menu de pontos",
+    "stitchMenuDisabled": "Abra o PDF para usar o menu de pontos",
+    "measure": "Ferramenta de linha (L)",
+    "showMovement": "Exibir mover",
+    "hideMovement": "Esconder mover",
+    "magnify": "Aumentar (M)",
+    "zoomOut": "Afastar (Z)",
+    "mail": "Mensagem de Courtney",
+    "invalidCalibration": "A grade de calibração não é válida. Pressione “Redefinir calibração” para tentar novamente."
+  },
+  "ScaleMenu": {
+    "scale": "Ajustar escala do molde",
+    "hide": "Ocultar escala do molde",
+    "show": "Exibir escala do molde"
+  },
+  "StitchMenu": {
+    "columnCount": "Colunas",
+    "rowCount": "Linhas",
+    "pageRange": "Páginas de pontos",
+    "horizontal": "Sobreposição horizontal",
+    "vertical": "Sobreposição vertical"
+  },
+  "SaveMenu": {
+    "save": "Exportar PDF"
+  },
+  "LayerMenu": {
+    "title": "Camadas",
+    "showAll": "Exibir tudo",
+    "hideAll": "Esconder tudo",
+    "noLayers": "Nenhuma camada no molde"
+  },
+  "MovementPad": {
+    "up": "Cima",
+    "down": "Baixo",
+    "left": "Esquerda",
+    "right": "Direita",
+    "next": "Proximo canto"
+  }
+}
