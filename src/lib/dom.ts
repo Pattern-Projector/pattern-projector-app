@@ -154,15 +154,20 @@ export function makeDraggable(
 }
 
 export function isStandalonePWA(): boolean {
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const isAndroid = /Android/.test(navigator.userAgent);
-  const isMobile = isIOS || isAndroid;
+  if (typeof window === "undefined") return false;
+  if ((navigator as any).standalone === true) return true;
+  if ((window as any).Capacitor?.isNativePlatform?.()) return true;
 
-  return (
-    (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
-    (navigator as any).standalone === true ||
-    (isMobile && typeof window.matchMedia === "function" && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches))
-  );
+  if (typeof window.matchMedia === "function") {
+    return (
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      window.matchMedia("(display-mode: minimal-ui)").matches ||
+      window.matchMedia("(display-mode: window-controls-overlay)").matches
+    );
+  }
+
+  return false;
 }
 
 export function showToast(message: string, durationMs: number = 3000): void {
@@ -196,6 +201,21 @@ export function showToast(message: string, durationMs: number = 3000): void {
   }, durationMs);
 }
 
+export function isFullscreenSupported(): boolean {
+  if (typeof document === "undefined") return false;
+  const doc = document as any;
+  if (doc.fullscreenEnabled === false || doc.webkitFullscreenEnabled === false) {
+    return false;
+  }
+  const el = (doc.documentElement || {}) as any;
+  return Boolean(
+    doc.fullscreenEnabled ||
+    doc.webkitFullscreenEnabled ||
+    typeof el.requestFullscreen === "function" ||
+    typeof el.webkitRequestFullscreen === "function"
+  );
+}
+
 export function isFullscreen(): boolean {
   return Boolean(
     document.fullscreenElement ||
@@ -203,17 +223,26 @@ export function isFullscreen(): boolean {
   );
 }
 
+export async function lockLandscape(): Promise<void> {
+  try {
+    if (screen?.orientation && typeof (screen.orientation as any).lock === "function") {
+      await (screen.orientation as any).lock("landscape");
+    }
+  } catch {}
+}
+
 export function requestFullscreen(element: Element = document.documentElement): Promise<void> {
   const el = element as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
   };
+  lockLandscape();
   if (typeof el.requestFullscreen === "function") {
-    return el.requestFullscreen().catch(() => {});
+    return el.requestFullscreen().then(() => { lockLandscape(); }).catch(() => {});
   }
   if (typeof el.webkitRequestFullscreen === "function") {
     try {
       const res = el.webkitRequestFullscreen();
-      if (res instanceof Promise) return res.catch(() => {});
+      if (res instanceof Promise) return res.then(() => { lockLandscape(); }).catch(() => {});
     } catch {}
   }
   return Promise.resolve();
@@ -223,6 +252,11 @@ export function exitFullscreen(): Promise<void> {
   const doc = document as Document & {
     webkitExitFullscreen?: () => Promise<void> | void;
   };
+  try {
+    if (screen?.orientation && typeof (screen.orientation as any).unlock === "function") {
+      (screen.orientation as any).unlock();
+    }
+  } catch {}
   if (typeof doc.exitFullscreen === "function") {
     return doc.exitFullscreen().catch(() => {});
   }

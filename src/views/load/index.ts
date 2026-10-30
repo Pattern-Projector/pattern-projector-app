@@ -353,6 +353,11 @@ export function renderLoadView(): ViewResult {
   };
 
   if (cachedRecentFiles) {
+    const isNewFileLoading = state.isLoading && !state.currentFileName;
+    const isEmpty = cachedRecentFiles.length === 0 && !isNewFileLoading;
+    if (isEmpty) {
+      recentGridContainer.classList.add("empty-recent");
+    }
     recentGridContainer.appendChild(buildGrid(cachedRecentFiles));
     if (isRecentCacheStale && !isFetchingRecents) loadRecentsLazy();
   } else {

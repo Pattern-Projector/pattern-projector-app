@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { ProjectSettings, Line } from "@/views/project/engine";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/components/guideline/toolbar.css";
 
 export interface GuidelineToolbarActions {
@@ -122,7 +123,7 @@ export function renderGuidelineToolbar(
     el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
   ])]);
 
-  return el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
+  const toolbar = el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
     bookmarkBtn,
     el("div", { class: "toolbar-text" }, [
       el("span", {}, [settings.lines.length.toString()]),
@@ -143,4 +144,6 @@ export function renderGuidelineToolbar(
       el("span", {}, ["°"]),
     ])
   ]);
+  attachScrollPersistence(toolbar, "guideline-toolbar", "x");
+  return toolbar;
 }

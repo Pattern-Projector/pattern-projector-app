@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/components/toolbar/index.css";
 
 export interface ToolbarTab {
@@ -48,6 +49,7 @@ export function renderTabbedToolbar(tabs: ToolbarTab[], content: HTMLElement | H
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, Array.isArray(content) ? content : [content]);
 
   createScrollFade(scrollContainer, "x");
+  attachScrollPersistence(scrollContainer, "tabbed-toolbar", "x");
 
   return el("div", { class: "app-toolbar" }, [
     el("div", { class: "toolbar-section" }, [

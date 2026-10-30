@@ -20,7 +20,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Pattern-Projector/pattern-projector-core.git"
+    "url": "git+https://github.com/Pattern-Projector/pattern-projector-app.git"
   },
   "license": "AGPL-3.0-only",
   "devDependencies": {

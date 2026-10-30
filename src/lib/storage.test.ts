@@ -3,6 +3,7 @@ import {
   saveFileToIDB,
   getAllRecentFiles,
   deleteFileFromIDB,
+  clearAllRecentFiles,
   getFileById,
   updateFileMetadata,
 } from "@/lib/storage";
@@ -216,5 +217,18 @@ describe("Storage Logic", () => {
 
     const fetched = await getFileById(saved.id);
     expect(fetched?.metadata).toBeUndefined();
+  });
+
+  it("should clear all files when clearAllRecentFiles is called", async () => {
+    const file1 = new File(["dummy 1"], "pattern1.svg", { type: "image/svg+xml" });
+    const file2 = new File(["dummy 2"], "pattern2.svg", { type: "image/svg+xml" });
+    await saveFileToIDB(file1);
+    await saveFileToIDB(file2);
+
+    expect((await getAllRecentFiles()).length).toBe(2);
+
+    await clearAllRecentFiles();
+
+    expect((await getAllRecentFiles()).length).toBe(0);
   });
 });

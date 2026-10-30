@@ -9,6 +9,7 @@ import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/components/header/index.css";
 
 
@@ -143,6 +144,7 @@ export function renderHeader() {
     state.headerToolbar ? [state.headerToolbar] : [],
   );
   createScrollFade(toolbarContainer, "y");
+  attachScrollPersistence(toolbarContainer, "rail-tools", "both");
 
   const header = el("header", { class: "app-rail", "data-view": state.view }, [
     el("div", { class: "rail-content" }, [

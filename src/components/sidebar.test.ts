@@ -120,4 +120,63 @@ describe("Sidebar Component", () => {
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
     expect(document.querySelector(".sidebar-header button .material-symbols-rounded")?.textContent).not.toBe("arrow_back");
   });
+
+  it("shows autofullscreen toggle inside settings section when supported", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      value: vi.fn().mockResolvedValue(undefined),
+      configurable: true,
+    });
+
+    toggleSidebar();
+    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("settings")
+    ) as HTMLButtonElement;
+    expect(settingsBtn).toBeDefined();
+    settingsBtn.click();
+
+    const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("Auto Full Screen")
+    ) as HTMLButtonElement;
+    expect(autoFsBtn).toBeDefined();
+
+    autoFsBtn.click();
+    expect(state.autoFullScreen).toBe(false);
+  });
+
+  it("does not show autofullscreen toggle when fullscreen is unsupported", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      value: undefined,
+      configurable: true,
+    });
+
+    toggleSidebar();
+    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("settings")
+    ) as HTMLButtonElement;
+    settingsBtn.click();
+
+    const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("Auto Full Screen")
+    );
+    expect(autoFsBtn).toBeUndefined();
+  });
+
+  it("shows Clear Cache option in settings and opens warning modal when clicked", async () => {
+    toggleSidebar();
+    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("settings")
+    ) as HTMLButtonElement;
+    settingsBtn.click();
+
+    const clearCacheBtn = document.querySelector(".btn-clear-cache") as HTMLButtonElement;
+    expect(clearCacheBtn).not.toBeNull();
+
+    clearCacheBtn.click();
+
+    const modal = document.querySelector(".modal-overlay");
+    expect(modal).not.toBeNull();
+    expect(modal?.textContent).toContain("Clearing the cache will remove all loaded patterns");
+  });
 });

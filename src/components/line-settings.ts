@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
 import { ProjectSettings } from "@/views/project/engine";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
 export interface LineSettingsActions {
   onUpdateTransform: () => void;
@@ -12,7 +13,7 @@ export function renderLineSettings(
   actions: LineSettingsActions
 ) {
   if (!settings.showLineSettings || settings.isCalibrating) return el("div", { style: "display: none" });
-  return el("div", { class: "line-settings-toolbar" }, [
+  const toolbar = el("div", { class: "line-settings-toolbar" }, [
     el("div", { class: "control-group" }, [
       el("label", {}, ["Stroke"]),
       renderStepper(settings.lineWeight, 1, 10, (val) => {
@@ -22,4 +23,6 @@ export function renderLineSettings(
       })
     ])
   ]);
+  attachScrollPersistence(toolbar, "line-settings-toolbar", "x");
+  return toolbar;
 }

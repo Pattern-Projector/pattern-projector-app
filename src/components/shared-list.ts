@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
 export interface SharedListItem {
   id: string | number;
@@ -66,8 +67,14 @@ export function createSharedList<T extends SharedListItem>(
     });
 
     list.scrollLeft = savedScrollLeft;
+    if (typeof requestAnimationFrame !== "undefined") {
+      requestAnimationFrame(() => {
+        list.scrollLeft = savedScrollLeft;
+      });
+    }
   }
 
+  attachScrollPersistence(list, "shared-list", "x");
   // Initial render
   render();
 

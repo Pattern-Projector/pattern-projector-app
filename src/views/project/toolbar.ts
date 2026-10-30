@@ -67,7 +67,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: "btn-ghost", 
         title: `${t("Header.recenter") || "Recenter"} (C)`,
         onclick: () => actions.recenter() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
+      }, [el("span", { class: "material-symbols-rounded" }, ["\ue3b4"])])
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [

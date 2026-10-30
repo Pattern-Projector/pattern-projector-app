@@ -4,6 +4,7 @@ import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import type { LineStyle } from "@/components/style-list";
@@ -54,6 +55,7 @@ export function createPathList(callbacks: PathListCallbacks) {
   const list = el("div", { class: "styles-controls-content" });
 
   function render() {
+    const savedScrollLeft = list.scrollLeft;
     container.innerHTML = "";
     list.innerHTML = "";
 
@@ -119,8 +121,13 @@ export function createPathList(callbacks: PathListCallbacks) {
         : baseInstruction;
 
     list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
+    list.scrollLeft = savedScrollLeft;
+    if (typeof requestAnimationFrame !== "undefined") {
+      requestAnimationFrame(() => { list.scrollLeft = savedScrollLeft; });
+    }
   }
 
+  attachScrollPersistence(list, "import-path-list", "x");
   render();
 
   return {
@@ -185,6 +192,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
   const list = el("div", { class: "styles-controls-content" });
 
   function render() {
+    const savedScrollLeft = list.scrollLeft;
     container.innerHTML = "";
     list.innerHTML = "";
 
@@ -494,8 +502,13 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
       }
     }
+    list.scrollLeft = savedScrollLeft;
+    if (typeof requestAnimationFrame !== "undefined") {
+      requestAnimationFrame(() => { list.scrollLeft = savedScrollLeft; });
+    }
   }
 
+  attachScrollPersistence(list, "import-elements-list", "x");
   render();
 
   return {
@@ -738,6 +751,7 @@ export function renderImportToolbar(
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scrollContainer, "x");
+  attachScrollPersistence(scrollContainer, `import-toolbar-${stepName}`, "x");
 
 
   return el("div", { class: "app-toolbar" }, [

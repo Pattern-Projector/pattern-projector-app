@@ -6,10 +6,13 @@ import { scrambleSvg } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 
 export function handleGlobalError(error: any) {
+  if (!error) return;
   const errorMessage = error instanceof Error ? error.message : String(error);
   if (
     errorMessage.includes("ResizeObserver loop completed with undelivered notifications") ||
-    errorMessage.includes("ResizeObserver loop limit exceeded")
+    errorMessage.includes("ResizeObserver loop limit exceeded") ||
+    errorMessage.includes("Script error") ||
+    errorMessage.includes("viewportDominantIFrameElement")
   ) {
     return;
   }
@@ -66,7 +69,7 @@ export function handleGlobalError(error: any) {
     el("button", {
       class: "btn-primary",
       onclick: () => {
-        window.open("https://github.com/Pattern-Projector/pattern-projector-core/issues/new", "_blank");
+        window.open("https://github.com/Pattern-Projector/pattern-projector-app/issues/new", "_blank");
       }
     }, [t("Core.reportIssue") || "Report Issue"])
   ];

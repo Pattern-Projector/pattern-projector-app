@@ -1,9 +1,10 @@
 {
-  "name": "Pattern Projector (Core)",
-  "short_name": "Projector Core",
+  "name": "Pattern Projector",
+  "short_name": "Pattern Projector",
   "description": "Fast, framework-free pattern projection.",
   "start_url": "/",
   "display": "fullscreen",
+  "orientation": "landscape",
   "background_color": "#f8fafc",
   "theme_color": "#7e22ce",
   "icons": [

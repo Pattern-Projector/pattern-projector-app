@@ -11,22 +11,37 @@ import { renderProjectView } from "@/views/project";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
-import { isStandalonePWA, showToast, el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
 
 window.addEventListener("error", (event) => {
   if (
     event.message?.includes("ResizeObserver loop completed with undelivered notifications") ||
-    event.message?.includes("ResizeObserver loop limit exceeded")
+    event.message?.includes("ResizeObserver loop limit exceeded") ||
+    event.message?.includes("Script error") ||
+    event.message?.includes("viewportDominantIFrameElement")
   ) {
     event.stopImmediatePropagation();
+    return;
+  }
+  if (!event.error && (!event.message || event.message.includes("Script error"))) {
     return;
   }
   handleGlobalError(event.error || new Error(event.message));
 });
 
 window.addEventListener("unhandledrejection", (event) => {
+  if (!event.reason) return;
+  const reasonMessage = event.reason instanceof Error ? event.reason.message : String(event.reason);
+  if (
+    reasonMessage.includes("ResizeObserver loop completed with undelivered notifications") ||
+    reasonMessage.includes("ResizeObserver loop limit exceeded") ||
+    reasonMessage.includes("Script error") ||
+    reasonMessage.includes("viewportDominantIFrameElement")
+  ) {
+    return;
+  }
   handleGlobalError(event.reason);
 });
 
@@ -118,7 +133,7 @@ async function bootstrap() {
     const leavingLoad = currentActiveView === "load" && state.view !== "load";
     currentActiveView = state.view;
 
-    if (leavingLoad && state.autoFullScreen && !isFullscreen()) {
+    if (leavingLoad && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
       requestFullscreen();
       
       if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {

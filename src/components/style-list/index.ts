@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
 import { t } from "@/lib/i18n";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
 export interface LineStyle {
   id: string;
@@ -33,6 +34,7 @@ export function createStyleList(
   const list = el("div", { class: "styles-controls-content" });
 
   function render() {
+    const savedScrollLeft = list.scrollLeft;
     container.innerHTML = "";
     list.innerHTML = "";
     const styles = getStyles();
@@ -215,8 +217,15 @@ export function createStyleList(
         ])
       );
     }
+    list.scrollLeft = savedScrollLeft;
+    if (typeof requestAnimationFrame !== "undefined") {
+      requestAnimationFrame(() => {
+        list.scrollLeft = savedScrollLeft;
+      });
+    }
   }
 
+  attachScrollPersistence(list, "shared-list-styles", "x");
   render();
 
   return {

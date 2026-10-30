@@ -29,7 +29,7 @@ test.describe("Global Layout", () => {
     const githubLink = page.locator('a[title*="GitHub"]');
     await expect(githubLink).toHaveAttribute(
       "href",
-      "https://github.com/Pattern-Projector/pattern-projector-core",
+      "https://github.com/Pattern-Projector/pattern-projector-app",
     );
 
     // Check for social/contact links

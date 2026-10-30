@@ -6,11 +6,14 @@ import {
   SUPPORTED_LANGS,
   getLanguageName,
 } from "@/lib/i18n";
-import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import { isViewSupported } from "@/lib/file-utils";
 import { LOGO_SVG } from "@/components/icons";
+import { confirm } from "@/components/modal";
+import { clearAllRecentFiles } from "@/lib/storage";
+import { invalidateLoadViewCache } from "@/views/load";
 
 import docsSections from "@/docs.md";
 
@@ -178,32 +181,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
         ]);
 
-        const isAutoFullScreen = state.autoFullScreen;
-        const autoFullScreenButton = el("button", { 
-          class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
-          onclick: () => {
-            state.autoFullScreen = !state.autoFullScreen;
-            if (state.autoFullScreen && !isFullscreen()) {
-              requestFullscreen();
-            } else if (!state.autoFullScreen && isFullscreen()) {
-              exitFullscreen();
-            }
-            currentSidebarSection = "main";
-            updateSidebar();
-          }
-        }, [
-          el("span", { class: "material-symbols-rounded" }, [isAutoFullScreen ? "fullscreen" : "fullscreen_exit"]),
-          t(`Header.autoFullScreen`) || "Auto Fullscreen",
-          el("span", { 
-            class: "material-symbols-rounded", 
-            style: "margin-left: auto;" 
-          }, [isAutoFullScreen ? "toggle_on" : "toggle_off"]),
-        ]);
-
         return [
           ...navSection,
           themeButton,
-          autoFullScreenButton,
           menuItem("language", "language"),
           menuItem("grid_on", "overlays"),
           menuItem("aspect_ratio", "scale"),
@@ -303,7 +283,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         ];
       case "settings": {
         const isShowLabels = state.showButtonLabels;
-        return [
+        const isAutoFullScreen = state.autoFullScreen;
+        const items = [
           el("button", {
             class: `menu-item ${isShowLabels ? "active" : ""}`,
             onclick: () => {
@@ -319,6 +300,64 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             }, [isShowLabels ? "toggle_on" : "toggle_off"]),
           ])
         ];
+
+        if (isFullscreenSupported()) {
+          items.push(
+            el("button", { 
+              class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
+              onclick: () => {
+                state.autoFullScreen = !state.autoFullScreen;
+                if (state.autoFullScreen && !isFullscreen()) {
+                  requestFullscreen();
+                } else if (!state.autoFullScreen && isFullscreen()) {
+                  exitFullscreen();
+                }
+                updateSidebar();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, [isAutoFullScreen ? "fullscreen" : "fullscreen_exit"]),
+              t(`Header.autoFullScreen`) || "Auto Fullscreen",
+              el("span", { 
+                class: "material-symbols-rounded", 
+                style: "margin-left: auto;" 
+              }, [isAutoFullScreen ? "toggle_on" : "toggle_off"]),
+            ])
+          );
+        }
+
+        items.push(
+          el("button", {
+            class: "menu-item btn-clear-cache",
+            onclick: async () => {
+              const confirmed = await confirm(
+                "Clearing the cache will remove all loaded patterns and saved calibration data from this browser. Are you sure you want to proceed?",
+                "Clear Cache"
+              );
+              if (confirmed) {
+                await clearAllRecentFiles();
+                if (typeof caches !== "undefined") {
+                  try {
+                    const keys = await caches.keys();
+                    await Promise.all(keys.map((k) => caches.delete(k)));
+                  } catch (e) {}
+                }
+                invalidateLoadViewCache();
+                state.currentFileName = "";
+                state.fileData = null as any;
+                state.thumbnail = "";
+                state.silentSetView("load");
+                state.triggerNotify();
+                const overlay = document.querySelector(".sidebar-overlay");
+                if (overlay) overlay.remove();
+              }
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["delete_sweep"]),
+            "Clear Cache",
+          ])
+        );
+
+        return items;
       }
       case "docs": {
         const docElements = docsSections.map((section: { title: string, id: string, html: string }) => {

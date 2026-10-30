@@ -167,6 +167,22 @@ export async function deleteFileFromIDB(id: string): Promise<void> {
   });
 }
 
+export async function clearAllRecentFiles(): Promise<void> {
+  let db: IDBDatabase;
+  try {
+    db = await getDB();
+  } catch (e) {
+    return;
+  }
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.clear();
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
 /**
  * Returns all recent files excluding the heavy 'data' Blob for performance.
  */
