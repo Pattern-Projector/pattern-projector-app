@@ -39,6 +39,7 @@ export interface ProjectDOM {
   calibrateGridNode: HTMLElement;
   toolbar: HTMLElement;
   lineSettingsElement: HTMLElement;
+  layersToolbarElement?: HTMLElement;
   guidelineToolbarElement: HTMLElement;
   draftingToolbarElement: HTMLElement;
   recolorMatrixEl: SVGFEColorMatrixElement | null;

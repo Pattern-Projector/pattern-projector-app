@@ -100,25 +100,27 @@
 /* Step 1: Choose mode cards */
 .import-choose-container {
   flex: 1;
+  min-height: 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem 1rem;
-  gap: 1.5rem;
-  flex-wrap: wrap;
+  padding: clamp(0.5rem, 2vh, 1rem) clamp(0.5rem, 2vw, 1rem);
+  gap: clamp(0.5rem, 2vw, 1rem);
   overflow-y: auto;
+  overflow-x: hidden;
   box-sizing: border-box;
 }
 
 .import-choice-card {
-  width: 260px;
-  max-width: 100%;
+  flex: 1 1 0;
+  max-width: 210px;
+  min-width: 125px;
   box-sizing: border-box;
-  margin: auto 0;
   background: var(--bg-panel);
   border: 2px solid var(--border-color);
-  border-radius: 12px;
-  padding: 1.5rem 1.25rem;
+  border-radius: 10px;
+  padding: clamp(0.6rem, 1.8vh, 1rem) clamp(0.5rem, 1.5vw, 0.85rem);
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -139,21 +141,86 @@
 }
 
 .import-choice-card .material-symbols-rounded {
-  font-size: 3.5rem;
+  font-size: clamp(1.75rem, 4.5vh, 2.75rem);
   color: var(--primary-contrast);
-  margin-bottom: 1rem;
+  margin-bottom: clamp(0.2rem, 1vh, 0.6rem);
 }
 
 .import-choice-card h3 {
-  margin: 0 0 0.5rem;
-  font-size: 1.25rem;
+  margin: 0 0 clamp(0.15rem, 0.8vh, 0.35rem);
+  font-size: clamp(0.85rem, 2vw, 1.05rem);
+  line-height: 1.2;
 }
 
 .import-choice-card p {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: clamp(0.7rem, 1.6vw, 0.8rem);
   color: var(--text-muted);
-  line-height: 1.4;
+  line-height: 1.3;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+
+.import-choice-btn {
+  margin-top: clamp(0.4rem, 1.2vh, 0.75rem);
+  width: 100%;
+  pointer-events: none;
+  font-size: clamp(0.7rem, 1.6vw, 0.8rem);
+  padding: clamp(0.3rem, 0.8vh, 0.45rem) 0.5rem;
+}
+
+@media (max-height: 520px) {
+  .import-choose-container {
+    padding: 0.35rem 0.5rem;
+    gap: 0.6rem;
+  }
+  .import-choice-card {
+    padding: 0.45rem 0.6rem;
+    max-width: 220px;
+  }
+  .import-choice-card .material-symbols-rounded {
+    display: none;
+  }
+  .import-choice-card h3 {
+    font-size: 0.85rem;
+    margin-bottom: 0.15rem;
+  }
+  .import-choice-card p {
+    font-size: 0.7rem;
+    line-height: 1.2;
+  }
+  .import-choice-btn {
+    margin-top: 0.35rem;
+    padding: 0.25rem 0.4rem;
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .import-choose-container {
+    padding: 0.35rem;
+    gap: 0.35rem;
+  }
+  .import-choice-card {
+    padding: 0.45rem 0.35rem;
+    min-width: 105px;
+  }
+  .import-choice-card .material-symbols-rounded {
+    font-size: 1.4rem;
+    margin-bottom: 0.2rem;
+  }
+  .import-choice-card h3 {
+    font-size: 0.78rem;
+  }
+  .import-choice-card p {
+    font-size: 0.65rem;
+    line-height: 1.15;
+  }
+  .import-choice-btn {
+    font-size: 0.65rem;
+    padding: 0.2rem 0.25rem;
+  }
 }
 
 /* Sidebar / Controls Panel for steps */
@@ -353,6 +420,16 @@ html[data-theme="green"] .page-more-btn.active {
   /* Helps see the actual page boundaries */
   outline: 1px solid rgba(0, 0, 0, 0.05);
   overflow: visible !important;
+}
+
+.page-item svg path:not([data-seam-role]),
+.page-item svg line:not([data-seam-role]),
+.page-item svg polyline:not([data-seam-role]),
+.page-item svg polygon:not([data-seam-role]),
+.page-item svg rect:not([data-seam-role]),
+.page-item svg circle:not([data-seam-role]),
+.page-item svg ellipse:not([data-seam-role]) {
+  vector-effect: non-scaling-stroke;
 }
 
 

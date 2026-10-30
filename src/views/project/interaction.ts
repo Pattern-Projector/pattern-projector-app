@@ -158,6 +158,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     addDraftingTextAt: (x: number, y: number, text?: string) => Actions.addDraftingTextAt(ctx, x, y, text),
     updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),
     toggleLineSettings: () => Actions.toggleLineSettings(ctx),
+    toggleLayers: () => Actions.toggleLayers(ctx),
     cancelOrDeselect: () => Actions.cancelOrDeselect(ctx),
     toggleMagnify: () => Actions.toggleMagnify(ctx),
     toggleZoomOut: () => Actions.toggleZoomOut(ctx),

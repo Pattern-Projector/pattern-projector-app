@@ -85,6 +85,7 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.showDraftingToolbar = false;
     s.draftingMode = "none";
     s.showLineSettings = false;
+    s.showLayers = false;
     if (s.isMirroring && s.mirroredLineIndex !== undefined && s.mirroredLineIndex >= 0 && s.mirroredLineIndex < s.lines.length) {
       s.selectedLineIndex = s.mirroredLineIndex;
     } else if (s.lines.length > 0 && s.selectedLineIndex < 0) {
@@ -302,6 +303,18 @@ export function toggleLineSettings(ctx: ProjectInteractionContext) {
   if (s.showLineSettings) {
     s.showGuideline = false;
     s.showDraftingToolbar = false;
+    s.showLayers = false;
+  }
+  ctx.callbacks.refreshView();
+}
+
+export function toggleLayers(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showLayers = !s.showLayers;
+  if (s.showLayers) {
+    s.showGuideline = false;
+    s.showDraftingToolbar = false;
+    s.showLineSettings = false;
   }
   ctx.callbacks.refreshView();
 }
@@ -364,6 +377,7 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
     s.isZoomedOut = false;
     s.isMagnifying = false;
     s.showLineSettings = false;
+    s.showLayers = false;
   } else {
     s.draftingMode = "none";
     s.isWaitingToDrawNewRectangle = false;

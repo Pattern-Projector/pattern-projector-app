@@ -73,7 +73,6 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
             "span",
             {
               class: "material-symbols-rounded",
-              style: "font-size: 3rem; color: var(--primary-contrast);",
             },
             ["add_circle"],
           ),
@@ -114,55 +113,27 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
     cardThumb.textContent = file.name.split(".").pop()?.toUpperCase() || "???";
   }
 
-  const isPDF = file.name.toLowerCase().endsWith(".pdf");
-  const deleteBtn = isSelected
-    ? el(
-        "button",
-        {
-          class: "btn-delete-card",
-          title: t("Core.deletePattern"),
-          onclick: async (e: Event) => {
-            e.stopPropagation();
-            if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?")) {
-              await deleteFileFromIDB(file.id);
-              if (state.currentFileName === file.name) {
-                state.currentFileName = "";
-                state.fileData = null as any;
-                state.thumbnail = "";
-              }
-              invalidateLoadViewCache();
-              state.triggerNotify();
-            }
-          },
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["delete"])],
-      )
-    : "";
-
-  const buttons = isSelected
-    ? el("div", { class: "button-overlay selected-overlay" }, [
-        el("div", { class: "button-group" }, [
-
-          isViewSupported("project", file.name, file.mimeType)
-            ? el(
-                "button",
-                { class: "btn-ghost", onclick: () => {
-                  Engine.settings.isCalibrating = true;
-                  state.view = "project";
-                }, "aria-label": "Start Projecting" },
-                [t("Core.startProjecting") || "Start Projecting"],
-              )
-            : null,
-          isViewSupported("import", file.name, file.mimeType)
-            ? el(
-                "button",
-                { class: "btn-ghost", onclick: () => (state.view = "import") },
-                [t("Core.viewImport") || "Import"],
-              )
-            : null,
-        ]),
-      ])
-    : "";
+  const deleteBtn = el(
+    "button",
+    {
+      class: "btn-delete-card",
+      title: t("Core.deletePattern"),
+      onclick: async (e: Event) => {
+        e.stopPropagation();
+        if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?")) {
+          await deleteFileFromIDB(file.id);
+          if (state.currentFileName === file.name) {
+            state.currentFileName = "";
+            state.fileData = null as any;
+            state.thumbnail = "";
+          }
+          invalidateLoadViewCache();
+          state.triggerNotify();
+        }
+      },
+    },
+    [el("span", { class: "material-symbols-rounded" }, ["delete"])],
+  );
 
   const loadingOverlay = isFetching 
     ? el("div", { 
@@ -178,11 +149,15 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
       class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
       onclick: async () => {
-        if (isSelected) return; // Already active
-
         const currentViewLoad = document.querySelector(".view-load");
         if (currentViewLoad) {
           lastScrollTop = currentViewLoad.scrollTop;
+        }
+
+        if (state.currentFileName === file.name && state.fileData) {
+          Engine.settings.isCalibrating = true;
+          state.view = "project";
+          return;
         }
 
         loadingRecentId = file.id;
@@ -206,14 +181,16 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
           lastModified: new Date(fullFile.lastOpened).getTime(),
         });
 
-        handleFileSelection(
+        Engine.settings.isCalibrating = true;
+        await handleFileSelection(
           fileToProcess, 
           () => {
-            // Note: we don't invalidate cache here to preserve order as requested
             state.triggerNotify();
           },
-          false // Do not automatically switch views when selecting from recent cards
+          true
         );
+        Engine.settings.isCalibrating = true;
+        state.view = "project";
       },
     },
     [
@@ -225,7 +202,7 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
       el(
         "div",
         { class: "thumbnail" },
-        [cardThumb, buttons].filter(Boolean) as (Node | string)[], // Filter out nulls from buttons array
+        [cardThumb],
       ),
     ].filter(Boolean) as (Node | string)[],
   );

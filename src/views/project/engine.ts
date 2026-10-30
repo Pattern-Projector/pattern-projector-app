@@ -62,6 +62,7 @@ export interface ProjectSettings extends CalibrateSettings {
   isCalibrating: boolean;
   isMagnifying: boolean;
   showLineSettings: boolean;
+  showLayers: boolean;
   activePointIndex: number | null;
   showGrid: boolean;
   showBorder: boolean;
@@ -144,6 +145,7 @@ export const settings: ProjectSettings = {
   isCalibrating: true,
   isMagnifying: false,
   showLineSettings: false,
+  showLayers: false,
   activePointIndex: null,
   showGrid: false,
   showBorder: false,

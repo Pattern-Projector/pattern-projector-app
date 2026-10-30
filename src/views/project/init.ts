@@ -57,11 +57,25 @@ export const initPattern = async (
       const isMultiPage = data.pageCount > 1;
       const range = isMultiPage ? "1" : "1-";
       PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() }); 
+      PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, sessionId: PrepEngine.currentSessionId });
       
       if (vs.pendingProjection) {
         vs.pendingProjection = false;
         toolbarCallbacks.startProjecting();
       }
+    }
+    else if (data.type === "LAYERS") {
+      if (PrepEngine.cachedPrepData && data.layers) {
+        if (PrepEngine.cachedPrepData.layers) {
+          PrepEngine.cachedPrepData.layers = data.layers.map((l: any) => {
+            const existing = (PrepEngine.cachedPrepData!.layers as any[]).find((ex: any) => ex.id === l.id);
+            return existing ? { ...l, visible: existing.visible } : l;
+          });
+        } else {
+          PrepEngine.cachedPrepData.layers = data.layers;
+        }
+      }
+      refreshView();
     }
   });
   
@@ -100,8 +114,37 @@ export const initPattern = async (
         w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w * (72 / 96));
         h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h * (72 / 96));
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
+
+        let extractedLayers: { id: string | number; name: string; visible: boolean }[] = [];
+        const inkscapeLayers = Array.from(svgEl.querySelectorAll("g[inkscape\\:groupmode='layer'], g[*|groupmode='layer']"));
+        if (inkscapeLayers.length > 0) {
+          extractedLayers = inkscapeLayers.map((g, idx) => {
+            const name = g.getAttribute("inkscape:label") || g.getAttribute("label") || g.id || `Layer ${idx + 1}`;
+            const id = g.id || `layer-${idx}`;
+            g.setAttribute("data-layer-id", id.toString());
+            const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
+            return { id, name, visible: isVisible };
+          });
+        } else {
+          const topGroups = Array.from(svgEl.children).filter(
+            (c) => c.tagName.toLowerCase() === "g" && c.id && !c.id.toLowerCase().startsWith("defs") && !c.id.toLowerCase().startsWith("grid")
+          );
+          if (topGroups.length > 1) {
+            extractedLayers = topGroups.map((g, idx) => {
+              const name = g.getAttribute("label") || g.id.replace(/[_-]/g, " ") || `Layer ${idx + 1}`;
+              const id = g.id || `layer-${idx}`;
+              g.setAttribute("data-layer-id", id.toString());
+              const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
+              return { id, name, visible: isVisible };
+            });
+          }
+        }
+        if (extractedLayers.length > 0) {
+          PrepEngine.cachedPrepData.layers = extractedLayers;
+        }
       }
-      const finalText = text.replace(/<svg\s/, '<svg class="pattern-page" ');
+      const serialized = svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
+      const finalText = serialized.replace(/<svg\s/, '<svg class="pattern-page" ');
       PrepEngine.updateCurrentSVGs([finalText]); dom.patternLayer.innerHTML = finalText; (dom.magnifier.firstChild as HTMLElement).innerHTML = finalText;
       updateCachedPages();
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
@@ -137,12 +180,18 @@ export const initPattern = async (
       PrepEngine.setPdfBuffer(buf); 
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
       PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+      PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
     } else if (PrepEngine.currentPdfBuffer && PrepEngine.cachedPrepData?.fileName === state.currentFileName) {
-      if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-      else {
+      if (!PrepEngine.cachedPrepData?.pageCount) {
+        PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
+        PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
+      } else {
         const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
         PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
+        if (!PrepEngine.cachedPrepData.layers) {
+          PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
+        }
       }
     }
   } catch (e: any) {

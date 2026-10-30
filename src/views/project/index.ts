@@ -1,7 +1,7 @@
 import * as PrepEngine from "@/views/import/engine";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen } from "@/lib/dom";
-import { renderLayerStyleMenu } from "@/components/layer-style-menu";
+import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
@@ -105,13 +105,14 @@ export function renderProjectView(): ViewResult {
 
   let toolbar: HTMLElement = el("div");
   let lineSettingsElement: HTMLElement = el("div");
+  let layersToolbarElement: HTMLElement = el("div");
   let guidelineToolbarElement: HTMLElement = el("div");
   let draftingToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
     container, workspace, calWrapper, patternLayer, mirroredLayer, magContent, crosshair, magnifier,
     viewportRect, guidelinesSvg, draftingSvg, gridOverlay, movementPad, 
-    calibrateGridNode: el("div"), toolbar, lineSettingsElement, guidelineToolbarElement, 
+    calibrateGridNode: el("div"), toolbar, lineSettingsElement, layersToolbarElement, guidelineToolbarElement, 
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
   };
 
@@ -179,6 +180,11 @@ export function renderProjectView(): ViewResult {
     lineSettingsElement.replaceWith(newLineSettings);
     lineSettingsElement = newLineSettings;
     dom.lineSettingsElement = newLineSettings;
+
+    const newLayersToolbar = renderLayersToolbar(s, layersToolbarCallbacks);
+    layersToolbarElement.replaceWith(newLayersToolbar);
+    layersToolbarElement = newLayersToolbar;
+    dom.layersToolbarElement = newLayersToolbar;
 
     const newGuidelineToolbar = renderGuidelineToolbar(s, guidelineToolbarCallbacks);
     guidelineToolbarElement.replaceWith(newGuidelineToolbar);
@@ -370,8 +376,18 @@ export function renderProjectView(): ViewResult {
       if (Engine.settings.showLineSettings) {
         Engine.settings.showGuideline = false;
         Engine.settings.showDraftingToolbar = false;
+        Engine.settings.showLayers = false;
       }
       ctx.refreshView(); 
+    },
+    toggleLayers: () => {
+      Engine.settings.showLayers = !Engine.settings.showLayers;
+      if (Engine.settings.showLayers) {
+        Engine.settings.showGuideline = false;
+        Engine.settings.showDraftingToolbar = false;
+        Engine.settings.showLineSettings = false;
+      }
+      ctx.refreshView();
     },
     resetSession: () => { Engine.resetSession(); state.triggerNotify(); }, 
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
@@ -433,6 +449,50 @@ export function renderProjectView(): ViewResult {
     onDeleteSelected: interactions.deleteSelected
   };
 
+  const layersToolbarCallbacks = {
+    getLayers: () => PrepEngine.cachedPrepData?.layers || [],
+    onLayerChange: () => {
+      const layers = PrepEngine.cachedPrepData?.layers || [];
+      if (PrepEngine.currentPdfBuffer) {
+        const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+        const range = isMultiPage ? "1" : "1-";
+        const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
+        const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
+        const getStyleOverrides = () => ({});
+        PrepEngine.postToWorker({
+          type: "RENDER",
+          pageRange: range,
+          renderIndividual: true,
+          pdfBuffer: PrepEngine.currentPdfBuffer,
+          mimeType: mime,
+          enabledLayers: getEnabledLayers(),
+          disabledStyleIds: getDisabledStyles(),
+          styleOverrides: getStyleOverrides(),
+        });
+      } else {
+        layers.forEach((l) => {
+          const els = patternLayer.querySelectorAll(`[data-layer-id="${l.id}"]`);
+          els.forEach((el) => {
+            (el as HTMLElement).style.display = l.visible === false ? "none" : "";
+          });
+          if (dom.magnifier) {
+            const magEls = dom.magnifier.querySelectorAll(`[data-layer-id="${l.id}"]`);
+            magEls.forEach((el) => {
+              (el as HTMLElement).style.display = l.visible === false ? "none" : "";
+            });
+          }
+        });
+      }
+      PrepEngine.debouncedPersist();
+    },
+    onToggleAll: (targetVisible: boolean) => {
+      const layers = PrepEngine.cachedPrepData?.layers || [];
+      layers.forEach((l) => (l.visible = targetVisible));
+      layersToolbarCallbacks.onLayerChange();
+    }
+  };
+
   initPattern(ctx, updateCachedPages, toolbarCallbacks);
 
   // Initial render of toolbars
@@ -441,34 +501,6 @@ export function renderProjectView(): ViewResult {
   if (filtersSvg) {
     mainArea.prepend(filtersSvg);
   }
-
-  const layerStyleMenu = renderLayerStyleMenu({
-    getLayers: () => PrepEngine.cachedPrepData?.layers || [],
-    onLayerChange: () => {
-      const layers = PrepEngine.cachedPrepData?.layers || [];
-      layers.forEach((l) => {
-        const els = patternLayer.querySelectorAll(`[data-layer-id="${l.id}"]`);
-        els.forEach((el) => {
-          (el as HTMLElement).style.display = l.visible === false ? "none" : "";
-        });
-      });
-    },
-    getStyles: () => PrepEngine.cachedPrepData?.lineStyles || [],
-    styleCallbacks: {
-      onStyleChange: () => {
-        const styles = PrepEngine.cachedPrepData?.lineStyles || [];
-        styles.forEach((s) => {
-          const groupId = s.id.split(":::")[0].replace("#", "");
-          const els = patternLayer.querySelectorAll(`[data-style-group-id="${groupId}"]`);
-          els.forEach((el) => {
-            (el as HTMLElement).style.display = s.visible === false ? "none" : "";
-          });
-        });
-      },
-      onHighlightStyle: () => {},
-      onLiveUpdateStyle: () => {},
-    },
-  });
 
   if (Engine.settings.isCalibrating) {
     const projectBtn = el("button", {
@@ -483,12 +515,11 @@ export function renderProjectView(): ViewResult {
       el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
     ]);
     state.headerActions = [projectBtn];
-  } else {
-    state.headerActions = [layerStyleMenu];
   }
   
   container.append(toolbar);
   container.append(lineSettingsElement);
+  container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
   container.append(draftingToolbarElement);
   container.append(mainArea);
@@ -581,6 +612,7 @@ export function renderProjectView(): ViewResult {
         vs.resizeDebounceTimer = null;
       }
       state.headerActions = null;
+      state.headerToolbar = null;
     },
   };
 }

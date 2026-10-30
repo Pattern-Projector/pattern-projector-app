@@ -1179,7 +1179,7 @@ export function renderImportView(): ViewResult {
         el("span", { class: "material-symbols-rounded" }, ["image"]),
         el("h3", {}, [t("Import.imageAsIsTitle") || "Import As Is"]),
         el("p", {}, [t("Import.imageAsIsDescription") || "Import the image directly into the workspace without any perspective correction."]),
-        el("button", { class: "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, [t("Import.imageAsIsButton") || "Import →"])
+        el("button", { class: "btn-ghost import-choice-btn" }, [t("Import.imageAsIsButton") || "Import →"])
       ]);
 
       const cardWarp = el("div", {
@@ -1192,7 +1192,7 @@ export function renderImportView(): ViewResult {
         el("span", { class: "material-symbols-rounded" }, ["transform"]),
         el("h3", {}, [t("Import.imageWarpTitle") || "Perspective Warp"]),
         el("p", {}, [t("Import.imageWarpDescription") || "Correct a skewed photo of a pattern by matching the corners to a grid before importing."]),
-        el("button", { class: "btn-primary", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, [t("Import.imageWarpButton") || "Calibrate →"])
+        el("button", { class: "btn-primary import-choice-btn" }, [t("Import.imageWarpButton") || "Calibrate →"])
       ]);
 
       return el("div", { class: "import-choose-container" }, [cardAsIs, cardWarp]);
@@ -1217,8 +1217,8 @@ export function renderImportView(): ViewResult {
     }, [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),
       el("h3", {}, [t("Import.projectTitle") || "Project (SVG)"]),
-      el("p", {}, [t("Import.projectDescription") || "Stitch pages and customize line styles to start projecting immediately without editing pieces."]),
-      el("button", { class: isProjectSelected ? "btn-primary" : "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, [t("Import.projectButton") || "Import to Project →"])
+      el("p", {}, [t("Import.projectDescription") || "Stitch pages and customize line styles before projecting."]),
+      el("button", { class: isProjectSelected ? "btn-primary import-choice-btn" : "btn-ghost import-choice-btn" }, [t("Import.projectButton") || "Import to Project →"])
     ]);
 
     const isPdfSelected = outputMode === "pdf";
@@ -1235,8 +1235,8 @@ export function renderImportView(): ViewResult {
     }, [
       el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]),
       el("h3", {}, [t("Import.printTitle") || "Print (PDF)"]),
-      el("p", {}, [t("Import.printDescription") || "Skip importing into the app and simply export a new PDF with layers hidden or line styles modified for printing."]),
-      el("button", { class: isPdfSelected ? "btn-primary" : "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, [t("Import.printButton") || "Export for Printing →"])
+      el("p", {}, [t("Import.printDescription") || "Customize line styles and export a PDF for printing."]),
+      el("button", { class: isPdfSelected ? "btn-primary import-choice-btn" : "btn-ghost import-choice-btn" }, [t("Import.printButton") || "Export for Printing →"])
     ]);
 
     return el("div", { class: "import-choose-container" }, [cardProject, cardPdf]);
@@ -1443,6 +1443,8 @@ export function renderImportView(): ViewResult {
       currentUpdateLayerList = null;
       currentUpdateLineStyleList = null;
       currentSetStatus = null;
+      state.headerActions = null;
+      state.headerToolbar = null;
       // Do not reset stepIndex here so that reloading the same file resumes where the user left off.
     }
   };

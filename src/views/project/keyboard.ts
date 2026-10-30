@@ -77,6 +77,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     if (key === "m") Actions.toggleMagnify(ctx);
     if (key === "z") Actions.toggleZoomOut(ctx);
     if (key === "w") Actions.toggleLineSettings(ctx);
+    if (key === "y") Actions.toggleLayers(ctx);
     if (key === "d") Actions.toggleDraftingToolbar(ctx);
     if (key === "p") Actions.toggleMovement(ctx);
 

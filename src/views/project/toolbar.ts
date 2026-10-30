@@ -20,6 +20,7 @@ export interface ProjectActions {
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
+  toggleLayers: () => void;
   startProjecting: () => void;
   deleteLine: () => void;
   alignToCenter: () => void;
@@ -71,6 +72,11 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
+      el("button", { 
+        class: `btn-ghost btn-layers ${s.showLayers ? "active" : ""}`, 
+        title: `${t("Core.layers") || "Layers"}`,
+        onclick: () => actions.toggleLayers() 
+      }, [el("span", { class: "material-symbols-rounded" }, ["layers"])]),
       el("button", { 
         class: `btn-ghost btn-lineweight ${s.showLineSettings ? "active" : ""}`, 
         title: `${t("Header.lineWeight") || "Line Weight"} (W)`,

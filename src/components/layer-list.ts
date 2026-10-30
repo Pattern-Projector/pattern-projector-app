@@ -18,11 +18,12 @@ export function createLayerList(
     onItemChange: onLayerChange,
     onToggleAll,
     renderItem: (l: Layer, list: HTMLElement, updateList: () => void) => {
+      const isVisible = l.visible !== false;
       const chip = el("button", { 
-        class: `layer-chip ${l.visible ? "active" : ""}`, 
+        class: `layer-chip ${isVisible ? "active" : ""}`, 
         onclick: (e: MouseEvent) => { 
           e.stopPropagation();
-          l.visible = !l.visible; 
+          l.visible = !isVisible; 
           updateList(); 
           onLayerChange(); 
         } 

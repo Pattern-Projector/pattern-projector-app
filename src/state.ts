@@ -108,6 +108,8 @@ export class AppState {
   silentSetView(newView: ViewMode) {
     if (this._view === newView) return;
     this._view = newView;
+    this.headerToolbar = null;
+    this.headerActions = null;
     this.notifyListeners();
   }
 

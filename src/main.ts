@@ -15,6 +15,20 @@ import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, re
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
 
+// Prevent iOS Safari pinch-to-zoom gestures
+document.addEventListener("gesturestart", (e) => e.preventDefault());
+document.addEventListener("gesturechange", (e) => e.preventDefault());
+document.addEventListener("gestureend", (e) => e.preventDefault());
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    if (e.touches.length > 1) {
+      e.preventDefault();
+    }
+  },
+  { passive: false }
+);
+
 window.addEventListener("error", (event: any) => {
   const details = [
     event?.message,
@@ -175,6 +189,9 @@ async function bootstrap() {
       activeViewDestroy();
       activeViewDestroy = null;
     }
+
+    state.headerToolbar = null;
+    state.headerActions = null;
 
     let viewResult: HTMLElement | ViewResult;
     let showFooter = false;

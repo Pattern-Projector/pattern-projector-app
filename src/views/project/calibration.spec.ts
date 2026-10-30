@@ -188,8 +188,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf")');
     
     await page.waitForSelector('.view-project');
 
@@ -221,8 +221,8 @@ test.describe('Project View', () => {
     const fileChooser2 = await fileChooserPromise2;
     await fileChooser2.setFiles('tests/fixtures/layered-pattern.svg');
 
-    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Projecting")');
-    await page.click('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+    await page.click('.recent-card:has-text("layered-pattern.svg")');
     
     // Wait for project view to render
     await page.waitForSelector('.project-workspace');
@@ -414,8 +414,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });

@@ -31,7 +31,7 @@ test.describe('Project View - Scale Accuracy', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/30in-pattern.svg');
     await page.waitForSelector('.recent-card:has-text("30in-pattern.svg")');
-    await page.click('.recent-card:has-text("30in-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("30in-pattern.svg")');
     await page.waitForSelector('.view-project');
     
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -57,7 +57,7 @@ test.describe('Project View - Scale Accuracy', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/30in-pattern-from-pdf.svg');
     await page.waitForSelector('.recent-card:has-text("30in-pattern-from-pdf.svg")');
-    await page.click('.recent-card:has-text("30in-pattern-from-pdf.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("30in-pattern-from-pdf.svg")');
     await page.waitForSelector('.view-project');
     
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });

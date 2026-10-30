@@ -41,4 +41,14 @@ describe("AppState", () => {
     state.isLoading = true;
     expect(state.isLoading).toBe(true);
   });
+
+  it("should clear headerToolbar and headerActions on silentSetView", () => {
+    const state = new AppState();
+    state.headerToolbar = document.createElement("div");
+    state.headerActions = [document.createElement("button")];
+
+    state.silentSetView("project");
+    expect(state.headerToolbar).toBeNull();
+    expect(state.headerActions).toBeNull();
+  });
 });

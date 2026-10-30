@@ -345,16 +345,14 @@ html.dragging-handle-active *,
 .view-project .calibrate-toolbar,
 .view-project .line-settings-toolbar,
 .view-project .guideline-toolbar,
-.view-project .scale-menu,
-.view-project .warning-banner-container {
+.view-project .scale-menu {
   transition: opacity 0.3s ease;
 }
 
 .view-project.idle-hidden .calibrate-toolbar,
 .view-project.idle-hidden .line-settings-toolbar,
 .view-project.idle-hidden .guideline-toolbar,
-.view-project.idle-hidden .scale-menu,
-.view-project.idle-hidden .warning-banner-container {
+.view-project.idle-hidden .scale-menu {
   opacity: 0 !important;
   pointer-events: none !important;
 }
