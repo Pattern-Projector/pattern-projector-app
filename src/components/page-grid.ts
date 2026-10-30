@@ -26,6 +26,48 @@ export interface PageGridCallbacks {
   onUpdateTransform: () => void;
 }
 
+const IDENTITY_SCALE = 1;
+
+function getTransformScale(transformStr: string | null): number {
+  if (!transformStr) return IDENTITY_SCALE;
+  let scale = 1;
+  const regex = /(matrix|scale)\s*\(([^)]+)\)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(transformStr)) !== null) {
+    const fn = match[1].toLowerCase();
+    const args = match[2]
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number)
+      .filter((n) => !isNaN(n));
+    if (fn === "matrix" && args.length >= 4) {
+      const sx = Math.hypot(args[0], args[1]);
+      const sy = Math.hypot(args[2], args[3]);
+      scale *= (sx + sy) / 2 || 1;
+    } else if (fn === "scale" && args.length >= 1) {
+      const sx = Math.abs(args[0]);
+      const sy = args.length >= 2 ? Math.abs(args[1]) : sx;
+      scale *= (sx + sy) / 2 || 1;
+    }
+  }
+  return scale || 1;
+}
+
+function getElementLocalScale(
+  el: Element,
+  svgRoot: Element,
+  scaleCache: WeakMap<Element, number>
+): number {
+  const cached = scaleCache.get(el);
+  if (cached !== undefined) return cached;
+  const selfScale = getTransformScale(el.getAttribute("transform"));
+  const parent = el.parentElement;
+  const parentScale =
+    parent && parent !== svgRoot ? getElementLocalScale(parent, svgRoot, scaleCache) : 1;
+  const total = selfScale * parentScale;
+  scaleCache.set(el, total);
+  return total;
+}
 
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
@@ -161,6 +203,25 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             });
             svgEl.appendChild(hitTargetsGroup);
           }
+
+          const scaleCache = new WeakMap<Element, number>();
+          const shapeElements = svgEl.querySelectorAll<SVGElement>(
+            "path, line, polyline, polygon, rect, circle, ellipse"
+          );
+          shapeElements.forEach((el) => {
+            if (el.closest("defs, clipPath, .hit-targets-group")) return;
+            const rawWidthAttr =
+              el.getAttribute("stroke-width") ||
+              el.closest("[stroke-width]")?.getAttribute("stroke-width");
+            const parsedWidth = rawWidthAttr ? parseFloat(rawWidthAttr) : NaN;
+            const origWidth = !isNaN(parsedWidth) && parsedWidth > 0 ? parsedWidth : 1;
+            el.dataset.origStrokeWidth = String(origWidth);
+            el.style.setProperty("--base-stroke-width", `${origWidth}px`);
+            const elScale = getElementLocalScale(el, svgEl, scaleCache);
+            if (Math.abs(elScale - 1) > 0.001) {
+              el.style.setProperty("--el-scale", String(elScale));
+            }
+          });
         }
       } else {
         const svgEl = svgWrapper.querySelector("svg");
@@ -184,6 +245,19 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             }
           });
         }
+      }
+
+      const currentSvgEl = svgWrapper.querySelector("svg");
+      if (currentSvgEl) {
+        const vbAttr = currentSvgEl.getAttribute("viewBox");
+        let svgScale = 1;
+        if (vbAttr) {
+          const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && pageWidth > 0 && pageHeight > 0) {
+            svgScale = Math.min(pageWidth / parts[2], pageHeight / parts[3]);
+          }
+        }
+        currentSvgEl.style.setProperty("--svg-scale", String(svgScale));
       }
 
       p.style.width = `${pageWidth * (72 / 96)}pt`;

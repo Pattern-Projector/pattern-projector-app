@@ -103,7 +103,21 @@ export const initPattern = async (
 
   try {
     if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
-      const text = await state.fileData.text();
+      let text = state.currentSvg;
+      if (!text) {
+        try {
+          text = await state.fileData.text();
+        } catch (e) {
+          console.warn("Failed to read state.fileData.text(), attempting arrayBuffer fallback:", e);
+          try {
+            const buf = await state.fileData.arrayBuffer();
+            text = new TextDecoder().decode(buf);
+          } catch (e2) {
+            console.error("Could not read SVG data:", e2);
+            text = "";
+          }
+        }
+      }
       PrepEngine.resetSession(state.currentFileName);
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");

@@ -422,14 +422,11 @@ html[data-theme="green"] .page-more-btn.active {
   overflow: visible !important;
 }
 
-.page-item svg path:not([data-seam-role]),
-.page-item svg line:not([data-seam-role]),
-.page-item svg polyline:not([data-seam-role]),
-.page-item svg polygon:not([data-seam-role]),
-.page-item svg rect:not([data-seam-role]),
-.page-item svg circle:not([data-seam-role]),
-.page-item svg ellipse:not([data-seam-role]) {
-  vector-effect: non-scaling-stroke;
+.page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse):not(defs *, clipPath *, .hit-targets-group *) {
+  stroke-width: max(
+    var(--base-stroke-width, 1px),
+    calc(1px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
+  ) !important;
 }
 
 

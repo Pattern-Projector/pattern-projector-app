@@ -189,6 +189,7 @@ export function renderImportView(): ViewResult {
               el.querySelectorAll("tspan").forEach(t => (t as SVGElement).style.fontSize = `${val}px`);
             } else {
               (el as SVGElement).style.strokeWidth = `${val}px`;
+              (el as SVGElement).style.setProperty("--base-stroke-width", `${val}px`);
             }
           });
         });
@@ -621,6 +622,8 @@ export function renderImportView(): ViewResult {
           el.classList.toggle("currently-selected-line", isCurrentlySelected);
         }
 
+        const origStrokeWidth = (el as HTMLElement).dataset.origStrokeWidth;
+        const defaultBaseWidth = origStrokeWidth ? `${origStrokeWidth}px` : "1px";
         const groupOverrides = elementStyleGroupId ? styleOverrides.get(elementStyleGroupId) : null;
         const elemOverride = elementId ? settings.elementOverrides?.[elementId] : null;
 
@@ -637,8 +640,10 @@ export function renderImportView(): ViewResult {
 
         if (effectiveStrokeWidth !== undefined) {
           (el as SVGElement).style.strokeWidth = `${effectiveStrokeWidth}px`;
+          (el as SVGElement).style.setProperty("--base-stroke-width", `${effectiveStrokeWidth}px`);
         } else {
           (el as SVGElement).style.strokeWidth = "";
+          (el as SVGElement).style.setProperty("--base-stroke-width", defaultBaseWidth);
         }
       });
     });
@@ -781,9 +786,10 @@ export function renderImportView(): ViewResult {
     
     const url = URL.createObjectURL(blob), a = document.createElement("a");
     a.href = url; a.download = fileName;
-    a.click(); URL.revokeObjectURL(url);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
 
-    const file = new File([blob], fileName, { type: blob.type });
+    const file = new File([exportData], fileName, { type: blob.type });
 
     if (vs.loadPendingExport) {
       vs.loadPendingExport = false;

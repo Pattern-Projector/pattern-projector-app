@@ -107,8 +107,18 @@ export async function handleFileSelection(
   }
 
   // Sniff the actual file type using the first 2048 bytes
-  const headerBuf = await file.slice(0, 2048).arrayBuffer();
-  const realMimeType = sniffMimeType(headerBuf) || file.type;
+  let headerBuf: ArrayBuffer | null = null;
+  try {
+    headerBuf = await file.slice(0, 2048).arrayBuffer();
+  } catch (err) {
+    try {
+      const fullBuf = await file.arrayBuffer();
+      headerBuf = fullBuf.slice(0, 2048);
+    } catch (e2) {
+      console.warn("Could not read file header:", e2);
+    }
+  }
+  const realMimeType = (headerBuf ? sniffMimeType(headerBuf) : null) || file.type;
   const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
@@ -146,7 +156,7 @@ export async function handleFileSelection(
     if (trueFile.type.includes("pdf")) {
       thumbnail = await getPDFThumbnail(trueFile);
     } else if (trueFile.type.includes("svg")) {
-      thumbnail = await trueFile.text();
+      thumbnail = state.currentSvg || await trueFile.text().catch(() => "");
     } else if (trueFile.type.startsWith("image/")) {
       thumbnail = await getImageThumbnail(trueFile);
     }
@@ -167,7 +177,13 @@ export async function handleFileSelection(
 
   // 5. Auto-route: if SVG, set currentSvg and route to project; otherwise route to import
   if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
-    state.currentSvg = await trueFile.text();
+    if (!state.currentSvg) {
+      try {
+        state.currentSvg = await trueFile.text();
+      } catch (err) {
+        console.warn("Failed to read SVG text:", err);
+      }
+    }
     if (switchView) state.view = "project";
   } else {
     if (switchView) state.view = "import";

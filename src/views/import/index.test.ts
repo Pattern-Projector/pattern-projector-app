@@ -220,8 +220,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
-  describe("createPageGrid rendering", () => {
-    it("should render SVG shapes with hit targets without line thickening properties", () => {
+  describe("createPageGrid zoom stroke scaling", () => {
+    it("should set --svg-scale, --base-stroke-width, and --el-scale on SVG shapes while excluding hit targets", () => {
       const grid = createPageGrid({
         onShowPageMenu: vi.fn(),
         onHighlightStyle: vi.fn(),
@@ -252,17 +252,20 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
 
       const svgEl = grid.element.querySelector("svg")!;
-      expect(svgEl.style.getPropertyValue("--svg-scale")).toBe("");
+      expect(svgEl.style.getPropertyValue("--svg-scale")).toBe("96");
 
       const gridLine = svgEl.querySelector("#grid-line") as SVGElement;
-      expect(gridLine.style.getPropertyValue("--base-stroke-width")).toBe("");
+      expect(gridLine.dataset.origStrokeWidth).toBe("0.01");
+      expect(gridLine.style.getPropertyValue("--base-stroke-width")).toBe("0.01px");
 
       const scaledPath = svgEl.querySelector("#scaled-path") as SVGElement;
-      expect(scaledPath.style.getPropertyValue("--base-stroke-width")).toBe("");
-      expect(scaledPath.style.getPropertyValue("--el-scale")).toBe("");
+      expect(scaledPath.dataset.origStrokeWidth).toBe("2");
+      expect(scaledPath.style.getPropertyValue("--base-stroke-width")).toBe("2px");
+      expect(scaledPath.style.getPropertyValue("--el-scale")).toBe("0.5");
 
       const hitTargetClone = svgEl.querySelector(".hit-targets-group path") as SVGElement;
       expect(hitTargetClone.style.strokeWidth).toBe("24px");
+      expect(hitTargetClone.style.getPropertyValue("--base-stroke-width")).toBe("");
 
       const moreBtn = grid.element.querySelector(".page-more-btn") as HTMLButtonElement;
       expect(moreBtn.textContent).toBe("1");
