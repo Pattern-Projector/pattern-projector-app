@@ -178,34 +178,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
         ]);
 
-        const syncRoles: import("@/lib/sync").SyncRole[] = ["standalone", "controller", "projector"];
-        const syncIcons: Record<import("@/lib/sync").SyncRole, string> = {
-          standalone: "desktop_windows",
-          controller: "cast",
-          projector: "cast_connected",
-        };
-        const syncTitles: Record<import("@/lib/sync").SyncRole, string> = {
-          standalone: "Sync: Standalone (Off)",
-          controller: "Sync: Controller (Sending)",
-          projector: "Sync: Projector (Receiving)",
-        };
-
-        const syncButton = el("button", {
-          class: "menu-item btn-sync-toggle",
-          title: syncTitles[state.syncRole],
-          onclick: () => {
-            const nextRole = syncRoles[(syncRoles.indexOf(state.syncRole) + 1) % syncRoles.length];
-            state.syncRole = nextRole;
-            currentSidebarSection = "main";
-            state.triggerNotify();
-            updateSidebar();
-          }
-        }, [
-          el("span", { class: "material-symbols-rounded" }, [syncIcons[state.syncRole]]),
-          syncTitles[state.syncRole],
-          el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
-        ]);
-
         const isAutoFullScreen = state.autoFullScreen;
         const autoFullScreenButton = el("button", { 
           class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
@@ -231,7 +203,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         return [
           ...navSection,
           themeButton,
-          syncButton,
           autoFullScreenButton,
           menuItem("language", "language"),
           menuItem("grid_on", "overlays"),

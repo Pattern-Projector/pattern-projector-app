@@ -349,7 +349,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
   });
 
   describe("renderImportView choice cards & single page jump", () => {
-    it("should render 3 cards (Edit, Project, Print) and jump to Layers for single page PDF", async () => {
+    it("should render 2 cards (Project, Print) and jump to Layers for single page PDF", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
       const Engine = await import("./engine");
@@ -370,10 +370,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       const cards = view.element.querySelectorAll(".import-choice-card");
-      expect(cards.length).toBe(3);
-      expect(cards[0].querySelector("h3")?.textContent).toBe("Edit (SVG)");
-      expect(cards[1].querySelector("h3")?.textContent).toBe("Project (SVG)");
-      expect(cards[2].querySelector("h3")?.textContent).toBe("Print (PDF)");
+      expect(cards.length).toBe(2);
+      expect(cards[0].querySelector("h3")?.textContent).toBe("Project (SVG)");
+      expect(cards[1].querySelector("h3")?.textContent).toBe("Print (PDF)");
 
       expect(cards[0].classList.contains("selected")).toBe(true);
 

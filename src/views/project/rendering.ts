@@ -113,7 +113,6 @@ export function updateTransform(ctx: ProjectContext) {
   const { vs, dom } = ctx;
   vs.currentUpdateTransform = ctx.updateTransform;
   const s = Engine.settings;
-  Engine.broadcastSettings();
   const rect = dom.workspace.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
 
