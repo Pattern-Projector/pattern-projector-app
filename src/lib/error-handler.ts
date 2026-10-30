@@ -7,12 +7,22 @@ import { downloadBlob } from "@/lib/pdf-export";
 
 export function handleGlobalError(error: any) {
   if (!error) return;
-  const errorMessage = error instanceof Error ? error.message : String(error);
+  const errorDetails = [
+    error?.message,
+    error?.stack,
+    error?.name,
+    error?.reason?.message,
+    error?.reason?.stack,
+    error?.error?.message,
+    error?.error?.stack,
+    typeof error === "string" ? error : "",
+    String(error)
+  ].filter(Boolean).join(" ");
+
   if (
-    errorMessage.includes("ResizeObserver loop completed with undelivered notifications") ||
-    errorMessage.includes("ResizeObserver loop limit exceeded") ||
-    errorMessage.includes("Script error") ||
-    errorMessage.includes("viewportDominantIFrameElement")
+    errorDetails.includes("ResizeObserver") ||
+    errorDetails.includes("Script error") ||
+    errorDetails.includes("viewportDominantIFrame")
   ) {
     return;
   }
@@ -23,6 +33,7 @@ export function handleGlobalError(error: any) {
 
   const title = t("Core.errorModalTitle") || "An unexpected error occurred";
 
+  const errorMessage = error?.message || (error instanceof Error ? error.message : String(error));
   const messageStr = `${errorMessage}\n\n${stackTrace}\n\nBrowser: ${navigator.userAgent}`;
 
   const copyIconSpan = el("span", { class: "material-symbols-rounded" }, ["content_copy"]);

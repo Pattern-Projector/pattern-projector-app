@@ -1,4 +1,4 @@
-const CACHE_NAME = "projector-cache-v2";
+const CACHE_NAME = "projector-cache-v3";
 const PRECACHE_ASSETS = ["/", "/index.html"];
 
 self.addEventListener("install", (event) => {
@@ -75,14 +75,20 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       // Special handling for navigation (HTML) requests to prevent version skew
       if (event.request.mode === "navigate") {
-        const cachedResponse = await caches.match("/");
-        if (cachedResponse) return cachedResponse;
+        try {
+          const preloadResponse = await event.preloadResponse;
+          if (preloadResponse) return preloadResponse;
 
-        // If not in cache, try preload, then network
-        const preloadResponse = await event.preloadResponse;
-        if (preloadResponse) return preloadResponse;
-
-        return fetch(event.request);
+          const networkResponse = await fetch(event.request);
+          if (networkResponse && networkResponse.status === 200) {
+            const cache = await caches.open(CACHE_NAME);
+            cache.put("/", networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          const cachedResponse = await caches.match("/");
+          if (cachedResponse) return cachedResponse;
+        }
       }
 
       const cachedResponse = await caches.match(event.request);

@@ -33,6 +33,9 @@ describe("handleGlobalError", () => {
 
   it("should ignore viewportDominantIFrameElement errors", () => {
     handleGlobalError(new TypeError("null is not an object (evaluating 'this.viewportDominantIFrameElement().contentWindow')"));
+    handleGlobalError({ message: "null is not an object (evaluating 'this.viewportDominantIFrameElement().contentWindow')" });
+    handleGlobalError({ error: { message: "this.viewportDominantIFrameElement" } });
+    handleGlobalError("TypeError: null is not an object (evaluating 'this.viewportDominantIFrameElement().contentWindow')");
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 

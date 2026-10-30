@@ -15,14 +15,23 @@ import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, re
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
 
-window.addEventListener("error", (event) => {
+window.addEventListener("error", (event: any) => {
+  const details = [
+    event?.message,
+    event?.error?.message,
+    event?.error?.stack,
+    event?.filename,
+    String(event?.error),
+    String(event)
+  ].filter(Boolean).join(" ");
+
   if (
-    event.message?.includes("ResizeObserver loop completed with undelivered notifications") ||
-    event.message?.includes("ResizeObserver loop limit exceeded") ||
-    event.message?.includes("Script error") ||
-    event.message?.includes("viewportDominantIFrameElement")
+    details.includes("ResizeObserver") ||
+    details.includes("Script error") ||
+    details.includes("viewportDominantIFrame")
   ) {
-    event.stopImmediatePropagation();
+    event.stopImmediatePropagation?.();
+    event.preventDefault?.();
     return;
   }
   if (!event.error && (!event.message || event.message.includes("Script error"))) {
@@ -31,15 +40,21 @@ window.addEventListener("error", (event) => {
   handleGlobalError(event.error || new Error(event.message));
 });
 
-window.addEventListener("unhandledrejection", (event) => {
-  if (!event.reason) return;
-  const reasonMessage = event.reason instanceof Error ? event.reason.message : String(event.reason);
+window.addEventListener("unhandledrejection", (event: any) => {
+  const details = [
+    event?.reason?.message,
+    event?.reason?.stack,
+    String(event?.reason),
+    String(event)
+  ].filter(Boolean).join(" ");
+
   if (
-    reasonMessage.includes("ResizeObserver loop completed with undelivered notifications") ||
-    reasonMessage.includes("ResizeObserver loop limit exceeded") ||
-    reasonMessage.includes("Script error") ||
-    reasonMessage.includes("viewportDominantIFrameElement")
+    details.includes("ResizeObserver") ||
+    details.includes("Script error") ||
+    details.includes("viewportDominantIFrame")
   ) {
+    event.stopImmediatePropagation?.();
+    event.preventDefault?.();
     return;
   }
   handleGlobalError(event.reason);
