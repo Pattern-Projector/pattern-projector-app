@@ -6,6 +6,14 @@ export function isFileSystemAccessSupported(): boolean {
   return typeof window !== "undefined" && "showSaveFilePicker" in window;
 }
 
+export function isDesktopWithFileSystemAccess(): boolean {
+  if (typeof navigator === "undefined" || typeof window === "undefined") return false;
+  const isMobile =
+    /iPad|iPhone|iPod|Android/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  return !isMobile && isFileSystemAccessSupported();
+}
+
 export async function promptForSaveHandle(
   suggestedName?: string
 ): Promise<FileSystemFileHandle | null> {

@@ -21,7 +21,6 @@ Original Project: [Pattern Projector](https://github.com/Pattern-Projector/patte
 ## New Features
 - Auto fullscreen option
 
-
 ### Load
 - Recently opened patterns
 
@@ -36,11 +35,11 @@ Original Project: [Pattern Projector](https://github.com/Pattern-Projector/patte
 
 ### Calibrate
 - Input math in width/height boxes e.g. 32-1 will give you 31 in the input box
+- Moveable move tool
 
 ### Project
 - Magnify looks like a magnifying glass
-- Line thickening only applies to lines (not text), except for hand drawn or raster patterns
+- Line thickening only applies to lines (not text), except for image based patterns
 - Guideline tool can mirror across a line, save your spot, and length/angle can be input in text boxes
 - Add rectangles, lines (that can curve), and text to your pattern to be saved to a file
 - Move tool for moving by specified amounts
-

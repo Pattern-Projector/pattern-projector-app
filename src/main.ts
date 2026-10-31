@@ -159,10 +159,10 @@ async function bootstrap() {
   let currentActiveView: string = state.view;
 
   const route = async () => {
-    const leavingLoad = currentActiveView === "load" && state.view !== "load";
+    const enteringProject = state.view === "project" && currentActiveView !== "project";
     currentActiveView = state.view;
 
-    if (leavingLoad && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
+    if (enteringProject && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
       requestFullscreen();
       
       if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {

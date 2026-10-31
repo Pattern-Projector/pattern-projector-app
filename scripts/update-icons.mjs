@@ -32,6 +32,7 @@ const BASE_ICONS = [
   "edit",
   "expand_more",
   "favorite",
+  "first_page",
   "flip",
   "frame_inspect",
   "fullscreen",

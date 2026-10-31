@@ -19,11 +19,15 @@ export interface PrepInteractionDeps {
   onStyleChange?: () => void;
 }
 
-export function handlePageAction(deps: PrepInteractionDeps, index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) {
+export function handlePageAction(deps: PrepInteractionDeps, index: number, action: "delete" | "insert" | "fillLine" | "setFirstPage", offset: number = 0) {
   const { settings } = Engine;
   const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
   if (action === "delete") {
     flat.splice(index, 1);
+  } else if (action === "setFirstPage") {
+    if (index > 0) {
+      flat.splice(0, index);
+    }
   } else {
     if (action === "fillLine") {
       flat.splice(index + 1, 0, ">");
@@ -62,6 +66,13 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   }, [
     el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
       el("span", { class: "material-symbols-rounded" }, ["delete"]), t("StitchMenu.deletePage")
+    ]),
+    el("button", {
+      class: `menu-item ${index === 0 ? "disabled" : ""}`,
+      disabled: index === 0,
+      onclick: () => handlePageAction(deps, index, "setFirstPage"),
+    }, [
+      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage") || "Set as First Page"
     ]),
     el("div", { class: "page-divider" }),
     // Relative to visual grid

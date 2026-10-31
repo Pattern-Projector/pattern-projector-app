@@ -104,6 +104,7 @@
       "column": "End Column At This Page"
     },
     "deletePage": "Delete Page",
+    "setAsFirstPage": "Set as First Page",
     "insertLeft": "Insert Blank Left/Before",
     "insertRight": "Insert Blank Right/After",
     "insertUp": "Insert Blank Above",
@@ -120,8 +121,8 @@
     "hideAll": "Hide all",
     "noLayers": "No layers in this PDF",
     "keepSelected": "Keep Selected",
-    "hideSelection": "Hide Selection",
-    "selectLinesAndTextToKeep": "Select all the lines and text you want to keep or hide, then click \"Keep Selected\" or \"Hide Selection\""
+    "hideSelected": "Hide Selected",
+    "selectLinesAndTextToKeep": "Select all the lines and text you want to keep or hide, then click \"Keep Selected\" or \"Hide Selected\""
   },
   "MovementPad": {
     "up": "Up",

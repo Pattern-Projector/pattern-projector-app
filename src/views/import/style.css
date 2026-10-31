@@ -295,7 +295,7 @@
   contain: layout style;
 }
 
-.output-preview:not(.is-panning) .page-grid.has-overlap .page-item {
+.page-grid.has-overlap .page-item {
   mix-blend-mode: darken;
 }
 
@@ -411,8 +411,15 @@ html[data-theme="green"] .page-more-btn.active {
   border-radius: 4px;
 }
 
-.page-context-menu .menu-item:hover {
+.page-context-menu .menu-item:hover:not(:disabled):not(.disabled) {
   background: var(--bg-hover);
+}
+
+.page-context-menu .menu-item:disabled,
+.page-context-menu .menu-item.disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
 }
 
 .page-context-menu .menu-item.danger {
@@ -458,14 +465,14 @@ html[data-theme="green"] .page-more-btn.active {
 
   /* Selected SVG lines (one single color for all selected lines) */
   .bookmarked-line:not([data-seam-role="mask"]) {
-    stroke: var(--color-purple) !important;
+    stroke: #7e22ce !important;
   }
 
   text.bookmarked-line,
   text.bookmarked-line tspan,
   path.bookmarked-line:not([stroke]):not([data-seam-role="mask"]),
   path.bookmarked-line[stroke="none"]:not([data-seam-role="mask"]) {
-    fill: var(--color-purple) !important;
+    fill: #7e22ce !important;
   }
 
   /* Unselected lines that are hovered */
@@ -510,8 +517,19 @@ html[data-theme="green"] .page-more-btn.active {
   gap: 0.25rem;
 }
 
-button.import-rail-import {
+button.import-rail-import,
+button.import-rail-undo,
+button.import-rail-redo {
   background: none;
   font-family: inherit;
   color: var(--primary-contrast);
+}
+
+button.import-rail-undo.disabled,
+button.import-rail-undo:disabled,
+button.import-rail-redo.disabled,
+button.import-rail-redo:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
 }

@@ -230,7 +230,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     element.classList.toggle("active-tab-styles", activePrepTab === "styles");
     element.classList.toggle("active-tab-paths", activePrepTab === "paths");
-    element.classList.toggle("has-overlap", (currentHorizontalMargin || 0) > 0 || (currentVerticalMargin || 0) > 0);
+    element.classList.toggle(
+      "has-overlap",
+      (currentHorizontalMargin || 0) > 0 || (currentVerticalMargin || 0) > 0 || Boolean((settings as any).isDraggingOverlap)
+    );
     
     if (settings.currentLineDirection === "column") {
       element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;

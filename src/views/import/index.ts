@@ -2,7 +2,7 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { getPageNumbers } from "@/lib/pagination";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
-import { el } from "@/lib/dom";
+import { el, isFullscreen, isFullscreenSupported, requestFullscreen } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
@@ -1244,6 +1244,15 @@ export function renderImportView(): ViewResult {
         Engine.fetchLayers(refreshView);
         refreshView();
         triggerRender();
+        if (!navigator.webdriver) {
+          import("@/lib/file-system").then(({ isDesktopWithFileSystemAccess, promptForSaveHandle }) => {
+            if (isDesktopWithFileSystemAccess()) {
+              promptForSaveHandle(state.currentFileName.replace(/\.[^/.]+$/, "")).catch((err: any) => {
+                if (err?.name === "AbortError") return;
+              });
+            }
+          });
+        }
       }
     }, [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),
@@ -1296,9 +1305,13 @@ export function renderImportView(): ViewResult {
       }
   };
   const doImport = async () => {
+      if (state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
+        requestFullscreen();
+      }
+
       if (outputMode === "svg" && !navigator.webdriver) {
-        const { isFileSystemAccessSupported, promptForSaveHandle } = await import("@/lib/file-system");
-        if (isFileSystemAccessSupported()) {
+        const { isDesktopWithFileSystemAccess, promptForSaveHandle } = await import("@/lib/file-system");
+        if (isDesktopWithFileSystemAccess() && !state.fileHandle) {
           try {
             await promptForSaveHandle(state.currentFileName.replace(/\.[^/.]+$/, ""));
           } catch (err: any) {
@@ -1356,7 +1369,7 @@ export function renderImportView(): ViewResult {
     vs.calibrateSettings,
     navigateTo,
     doImport,
-    pathListComponent.container,
+    pathListComponent,
     vs.enhanceSettings,
     (opts) => {
       syncImageCache();

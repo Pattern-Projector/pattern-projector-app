@@ -90,7 +90,7 @@ export function createStyleList(
     const hideSelectedBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
       disabled: !hasSelection,
-      title: t("LayerMenu.hideSelection") || "Hide Selection",
+      title: t("LayerMenu.hideSelected") || "Hide Selected",
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         styles.forEach((s) => {
@@ -105,7 +105,7 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [t("LayerMenu.hideSelection") || "Hide Selection"]);
+    }, [t("LayerMenu.hideSelected") || "Hide Selected"]);
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
       toggleAllBtn,

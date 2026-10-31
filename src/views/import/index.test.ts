@@ -149,7 +149,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
         onRestoreAll,
       });
 
-      const deleteBtn = () => pathList.container.querySelector('button[title="Delete Selected"]') as HTMLButtonElement;
+      const deleteBtn = () => pathList.container.querySelector('button[title="Hide Selected"]') as HTMLButtonElement;
       const undoBtn = () => pathList.container.querySelector('button[title="Undo"]') as HTMLButtonElement;
       const restoreBtn = () => pathList.container.querySelector('button[title="Restore All"]') as HTMLButtonElement;
 
@@ -161,7 +161,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       selectedCount = 3;
       pathList.update();
       expect(deleteBtn().disabled).toBe(false);
-      expect(deleteBtn().textContent).toBe("Delete Selected (3)");
+      expect(deleteBtn().textContent).toBe("Hide Selected (3)");
       expect(pathList.container.querySelector('button[title="Clear Selection"]')).toBeTruthy();
 
       // Batch delete
@@ -171,7 +171,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(deleteBtn().disabled).toBe(true);
       expect(undoBtn().disabled).toBe(false);
       expect(restoreBtn().disabled).toBe(false);
-      expect(pathList.list.textContent).toContain("(3 deleted)");
+      expect(pathList.list.textContent).toContain("(3 hidden)");
 
       // Undo
       undoBtn().click();
@@ -272,8 +272,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
-  describe("createStyleList Hide Selection", () => {
-    it("should disable Hide Selection when no styles are bookmarked, and hide bookmarked styles on click", () => {
+  describe("createStyleList Hide Selected", () => {
+    it("should disable Hide Selected when no styles are bookmarked, and hide bookmarked styles on click", () => {
       const styles: LineStyle[] = [
         { id: "g1", type: "path", visible: true, bookmarked: false },
         { id: "g2", type: "path", visible: true, bookmarked: true },
@@ -293,7 +293,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
 
       const buttons = Array.from(component.container.querySelectorAll("button"));
-      const hideBtn = buttons.find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+      const hideBtn = buttons.find(b => b.textContent?.includes("Hide Selected")) as HTMLButtonElement;
       expect(hideBtn).toBeTruthy();
       expect(hideBtn.disabled).toBe(false);
 
@@ -312,9 +312,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(onClearSelection).toHaveBeenCalled();
       expect(onStyleChange).toHaveBeenCalled();
 
-      // After clicking, no styles are bookmarked so Hide Selection is disabled
+      // After clicking, no styles are bookmarked so Hide Selected is disabled
       const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
-        .find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+        .find(b => b.textContent?.includes("Hide Selected")) as HTMLButtonElement;
       expect(updatedHideBtn.disabled).toBe(true);
     });
   });
@@ -348,6 +348,19 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(moreBtn.classList.contains("active")).toBe(false);
       expect(document.querySelector(".page-context-menu")).toBeNull();
       vi.useRealTimers();
+    });
+
+    it("should remove all pages before the selected one when setFirstPage is triggered", async () => {
+      const { handlePageAction } = await import("./actions");
+      const Engine = await import("./engine");
+      Engine.settings.currentPageRange = "1-10";
+      Engine.settings.pageCount = 10;
+      Engine.settings.currentLineCount = 3;
+      const deps: any = { actions: { triggerRender: vi.fn(), updateGridLayout: vi.fn() } };
+
+      handlePageAction(deps, 3, "setFirstPage");
+      expect(Engine.settings.currentPageRange).toBe("4-10");
+      expect(deps.actions.triggerRender).toHaveBeenCalled();
     });
   });
 
@@ -437,7 +450,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       let canRedoVal = false;
       const onUndo = vi.fn();
       const onRedo = vi.fn();
-      let selectedStyleId: string | null = "s1";
+      let selectedStyleId: string | null = "s2";
       const styles: LineStyle[] = [
         { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
         { id: "s2", type: "text", fontSize: 12, visible: true },
@@ -491,8 +504,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       // Style mode assertions
       expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
-      const undoBtn = () => elList.container.querySelector('button[title^="Undo"]') as HTMLButtonElement;
-      const redoBtn = () => elList.container.querySelector('button[title^="Redo"]') as HTMLButtonElement;
+      const undoBtn = () => elList.undoBtn;
+      const redoBtn = () => elList.redoBtn;
       expect(undoBtn().disabled).toBe(true);
       expect(redoBtn().disabled).toBe(true);
 
@@ -514,7 +527,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       selectedCount = 1;
       elList.update();
       expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
-      const deleteBtn = elList.container.querySelector('button[title="Delete Selected"]') as HTMLButtonElement;
+      const deleteBtn = elList.container.querySelector('button[title="Hide Selected"]') as HTMLButtonElement;
       expect(deleteBtn.disabled).toBe(false);
       deleteBtn.click();
       expect(onDeleteSelected).toHaveBeenCalledTimes(1);
@@ -562,7 +575,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       elementsView.destroy();
     });
 
-    it("should reliably hide selected style group when clicking Hide Selection even with # in group IDs", async () => {
+    it("should reliably hide selected style group when clicking Hide Selected even with # in group IDs", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
       const Engine = await import("./engine");
@@ -592,7 +605,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const elementsView = renderImportView();
 
       const hideBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Hide Selection")
+        (b) => b.textContent?.includes("Hide Selected")
       );
       expect(hideBtn).toBeDefined();
       expect(hideBtn?.hasAttribute("disabled")).toBe(false);
@@ -603,8 +616,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect((paths[0] as SVGElement).style.display).toBe("none");
       expect((paths[1] as SVGElement).style.display).toBe("");
 
-      const undoBtn = () => elementsView.element.querySelector('button[title^="Undo"]') as HTMLButtonElement;
-      const redoBtn = () => elementsView.element.querySelector('button[title^="Redo"]') as HTMLButtonElement;
+      const undoBtn = () => (state.headerToolbar?.querySelector('button[title^="Undo"]') || elementsView.element.querySelector('button[title^="Undo"]')) as HTMLButtonElement;
+      const redoBtn = () => (state.headerToolbar?.querySelector('button[title^="Redo"]') || elementsView.element.querySelector('button[title^="Redo"]')) as HTMLButtonElement;
       expect(undoBtn().disabled).toBe(false);
 
       undoBtn().click();
