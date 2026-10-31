@@ -140,7 +140,7 @@ export function requestRender(
     
     const layers = cachedPrepData?.layers || [];
     const enabledLayers = layers.length > 0 
-      ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
+      ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id])
       : null;
       
     const getStyleOverrides = () => {
@@ -225,7 +225,7 @@ export function initEngine(onMessage?: (data: any) => void) {
         } else if (type === "LAYERS") {
           if (cachedPrepData.layers && layers) {
             cachedPrepData.layers = layers.map((l: any) => {
-              const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id);
+              const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id || ex.name === l.name);
               return existing ? { ...l, visible: existing.visible } : l;
             });
           } else {

@@ -1,20 +1,27 @@
 export interface Layer {
-  id: number;
+  id: number | string;
   name: string;
   visible: boolean;
+  indices?: number[];
 }
 
 export function getLayers(doc: any): Layer[] {
   try {
     const layerCount = doc.countLayers?.();
     if (!layerCount || layerCount <= 0) return [];
-    const layers: Layer[] = [];
+    const layerMap = new Map<string, { id: number; name: string; visible: boolean; indices: number[] }>();
     for (let i = 0; i < layerCount; i++) {
-      const name = doc.getLayerName?.(i) || `Layer ${i + 1}`;
+      const name = (doc.getLayerName?.(i) || `Layer ${i + 1}`).trim();
       const visible = doc.isLayerVisible?.(i) ?? true;
-      layers.push({ id: i, name, visible });
+      if (layerMap.has(name)) {
+        const existing = layerMap.get(name)!;
+        existing.indices.push(i);
+        existing.visible = existing.visible || visible;
+      } else {
+        layerMap.set(name, { id: i, name, visible, indices: [i] });
+      }
     }
-    return layers;
+    return Array.from(layerMap.values());
   } catch (err) {
     console.error("Failed to extract layers:", err);
     return [];

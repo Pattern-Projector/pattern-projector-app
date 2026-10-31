@@ -30,7 +30,7 @@ export const showAutoFullScreenModal = () => {
   });
 };
 
-export const showOnePageModal = (ctx: ProjectContext) => {
+export const showOnePageModal = (ctx: ProjectContext, onContinue?: () => void) => {
   const { close } = createModal({
     title: "Only one page can be projected",
     body: "If you'd like to stitch together your pattern and export it as a single page, go to the import view.",
@@ -41,10 +41,14 @@ export const showOnePageModal = (ctx: ProjectContext) => {
       } }, ["Go to Import"]),
       el("button", { class: "btn-primary", onclick: () => {
         close();
-        Engine.settings.isCalibrating = false;
-        Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
-        Engine.saveSettings();
-        ctx.refreshView();
+        if (onContinue) {
+          onContinue();
+        } else {
+          Engine.settings.isCalibrating = false;
+          Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
+          Engine.saveSettings();
+          ctx.refreshView();
+        }
       } }, ["Continue"])
     ]
   });

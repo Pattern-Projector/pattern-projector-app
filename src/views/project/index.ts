@@ -608,25 +608,37 @@ export function renderProjectView(): ViewResult {
   });
 
 
-  const proceed = () => {
-    
-    const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-    if (isMultiPage && vs.warnedFile !== state.currentFileName) {
-      vs.warnedFile = state.currentFileName;
-      showOnePageModal(ctx);
-    } else {
-      isTransitioningToProject = true;
+  const proceedToProject = () => {
+    isTransitioningToProject = true;
+    updateLoaderVisibility();
+
+    setTimeout(() => {
       Engine.settings.isCalibrating = false;
       Engine.settings.showMovement = false;
       Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
       Engine.saveSettings();
       ctx.refreshView();
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          isTransitioningToProject = false;
-          updateLoaderVisibility();
-        });
-      });
+
+      const finishTransition = () => {
+        isTransitioningToProject = false;
+        updateLoaderVisibility();
+      };
+
+      if (webglRenderer.isSupported() && webglRenderer.isLoadingTexture()) {
+        setTimeout(finishTransition, 2500);
+      } else {
+        setTimeout(finishTransition, 300);
+      }
+    }, 20);
+  };
+
+  const proceed = () => {
+    const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+    if (isMultiPage && vs.warnedFile !== state.currentFileName) {
+      vs.warnedFile = state.currentFileName;
+      showOnePageModal(ctx, () => proceedToProject());
+    } else {
+      proceedToProject();
     }
   };
 
@@ -660,8 +672,7 @@ export function renderProjectView(): ViewResult {
     resetSession: () => { Engine.resetSession(); state.triggerNotify(); }, 
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
-      
-      if (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount === 0) {
+      if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.pageCount === 0 || vs.renderingFile !== "") {
         vs.pendingProjection = true;
         updateLoaderVisibility();
       } else {
@@ -719,14 +730,28 @@ export function renderProjectView(): ViewResult {
   };
 
   const layersToolbarCallbacks = {
-    getLayers: () => PrepEngine.cachedPrepData?.layers || [],
+    getLayers: () => {
+      const raw = PrepEngine.cachedPrepData?.layers || [];
+      const seen = new Set<string>();
+      return raw.filter((l) => {
+        const key = (l.name || l.id || "").toString().trim().toLowerCase();
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    },
     onLayerChange: () => {
       const layers = PrepEngine.cachedPrepData?.layers || [];
       if (PrepEngine.currentPdfBuffer) {
         const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
         const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-        const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const getEnabledLayers = () => {
+          if (!PrepEngine.cachedPrepData?.layers) return null;
+          return PrepEngine.cachedPrepData.layers
+            .filter((l: any) => l.visible !== false)
+            .flatMap((l: any) => (Array.isArray(l.indices) ? l.indices : [l.id]));
+        };
         const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
         const getStyleOverrides = () => ({});
         PrepEngine.postToWorker({

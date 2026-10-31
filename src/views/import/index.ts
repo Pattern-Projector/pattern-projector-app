@@ -801,9 +801,14 @@ export function renderImportView(): ViewResult {
     let exportData = data.data;
     const lineStyles = Engine.cachedPrepData?.lineStyles || [];
     const elementOverrides = settings.elementOverrides;
-    if (data.format === "svg" && exportData) {
-      const svgString = new TextDecoder().decode(exportData);
-      const adjustedSvg = adjustSvgTextSpacingOnMainThread(svgString, lineStyles, "svg", elementOverrides);
+    let decodedSvgString: string | null = null;
+    const hasStyleOverride = lineStyles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
+    const hasElementOverride = Boolean(elementOverrides && Object.keys(elementOverrides).length > 0);
+
+    if (data.format === "svg" && exportData && (hasStyleOverride || hasElementOverride)) {
+      decodedSvgString = new TextDecoder().decode(exportData);
+      const adjustedSvg = adjustSvgTextSpacingOnMainThread(decodedSvgString, lineStyles, "svg", elementOverrides);
+      decodedSvgString = adjustedSvg;
       exportData = new TextEncoder().encode(adjustedSvg);
     } else if (data.isSvgIntermediate) {
       status.style.display = "flex";
@@ -848,12 +853,13 @@ export function renderImportView(): ViewResult {
       vs.loadPendingExport = false;
       
       if (data.format === "svg") {
-        state.currentSvg = new TextDecoder().decode(exportData);
+        state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
       } else {
         state.currentSvg = "";
       }
       Engine.setPdfBuffer(undefined as any);
       Engine.updateCurrentSVGs([]);
+      await new Promise((r) => setTimeout(r, 0));
       await handleFileSelection(file, () => {
         invalidateLoadViewCache();
         state.triggerNotify();
@@ -861,6 +867,7 @@ export function renderImportView(): ViewResult {
       if (data.format === "svg" && targetDestination === "project") {
         const { settings: projectSettings } = await import("@/views/project/engine");
         projectSettings.isCalibrating = true;
+        await new Promise((r) => setTimeout(r, 0));
         state.view = "project";
         state.triggerNotify();
       }
@@ -1322,7 +1329,7 @@ export function renderImportView(): ViewResult {
 
       if (outputMode === "svg") {
         const layers = Engine.cachedPrepData?.layers || [];
-        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
         const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
         vs.loadPendingExport = true;
         status.style.display = "flex";
@@ -1330,7 +1337,7 @@ export function renderImportView(): ViewResult {
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined);
       } else {
         const layers = Engine.cachedPrepData?.layers || [];
-        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
         const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
         status.style.display = "flex";
         loadingText.textContent = "Exporting...";

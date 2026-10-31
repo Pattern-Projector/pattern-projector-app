@@ -16,3 +16,31 @@ Fast and accurate pattern projection: stitch, edit, and project sewing patterns.
 The translation files located in the `messages/` directory (e.g., `en.json`, `es.json`) are sourced from the original Pattern Projector project. These files are licensed under the MIT License.
 
 Original Project: [Pattern Projector](https://github.com/Pattern-Projector/pattern-projector).
+
+
+## New Features
+- Auto fullscreen option
+
+
+### Load
+- Recently opened patterns
+
+### Import
+- Drag with cursor/finger to overlap pages
+- Page number button for each page with a menu for inserting pages and shifting rows
+- Advanced stitching options for toggling column/row order, top/bottom alignment, independent overlap, and rotating pages
+- Remove lines based on line styles
+- Adjust font size
+- Remove particular lines across page boundaries
+- Converts to SVG
+
+### Calibrate
+- Input math in width/height boxes e.g. 32-1 will give you 31 in the input box
+
+### Project
+- Magnify looks like a magnifying glass
+- Line thickening only applies to lines (not text), except for hand drawn or raster patterns
+- Guideline tool can mirror across a line, save your spot, and length/angle can be input in text boxes
+- Add rectangles, lines (that can curve), and text to your pattern to be saved to a file
+- Move tool for moving by specified amounts
+

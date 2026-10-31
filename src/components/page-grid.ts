@@ -121,7 +121,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
         typeof navigator !== "undefined" &&
         (((navigator as any).deviceMemory && (navigator as any).deviceMemory <= 2) ||
           (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
-      const maxHitClones = isConstrainedDevice ? 500 : 1500;
+      const maxHitClones = isConstrainedDevice ? 150 : 1500;
       const shouldCloneHitTargets = interactiveElements.length <= maxHitClones;
       const hitTargetsGroup = shouldCloneHitTargets
         ? document.createElementNS("http://www.w3.org/2000/svg", "g")

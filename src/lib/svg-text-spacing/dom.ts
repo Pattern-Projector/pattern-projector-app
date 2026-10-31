@@ -23,6 +23,9 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
   });
 
   if (styleOverrides.size === 0) {
+    if (!container.querySelector("[data-original-clip-path]") && !container.querySelector("[data-orig-coords]")) {
+      return;
+    }
     const allTexts = container.querySelectorAll("text[data-style-group-id]");
     allTexts.forEach(textEl => {
       helperReset(textEl as any);

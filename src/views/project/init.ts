@@ -18,7 +18,12 @@ export const initPattern = async (
 ) => {
   const { vs, dom, refreshView, updateTransform } = ctx;
   const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-  const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+  const getEnabledLayers = () => {
+    if (!PrepEngine.cachedPrepData?.layers) return null;
+    return PrepEngine.cachedPrepData.layers
+      .filter((l: any) => l.visible !== false)
+      .flatMap((l: any) => (Array.isArray(l.indices) ? l.indices : [l.id]));
+  };
   const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
   const getStyleOverrides = () => {
     const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
@@ -124,6 +129,7 @@ export const initPattern = async (
       PrepEngine.resetSession(state.currentFileName);
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+      let extractedLayers: { id: string | number; name: string; visible: boolean }[] = [];
       if (svgEl && PrepEngine.cachedPrepData) {
         const annotationsGroup = svgEl.querySelector(".drafting-annotations");
         if (annotationsGroup) {
@@ -154,35 +160,47 @@ export const initPattern = async (
         h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h * (72 / 96));
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
 
-        let extractedLayers: { id: string | number; name: string; visible: boolean }[] = [];
         const inkscapeLayers = Array.from(svgEl.querySelectorAll("g[inkscape\\:groupmode='layer'], g[*|groupmode='layer']"));
         if (inkscapeLayers.length > 0) {
-          extractedLayers = inkscapeLayers.map((g, idx) => {
-            const name = g.getAttribute("inkscape:label") || g.getAttribute("label") || g.id || `Layer ${idx + 1}`;
-            const id = g.id || `layer-${idx}`;
-            g.setAttribute("data-layer-id", id.toString());
-            const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
-            return { id, name, visible: isVisible };
+          const layerMap = new Map<string, { id: string; name: string; visible: boolean }>();
+          inkscapeLayers.forEach((g, idx) => {
+            const rawName = g.getAttribute("inkscape:label") || g.getAttribute("label") || g.id || `Layer ${idx + 1}`;
+            const name = rawName.trim();
+            if (!layerMap.has(name)) {
+              const id = g.id || `layer-${layerMap.size}`;
+              const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
+              layerMap.set(name, { id, name, visible: isVisible });
+            }
+            const layerId = layerMap.get(name)!.id;
+            g.setAttribute("data-layer-id", layerId.toString());
           });
+          extractedLayers = Array.from(layerMap.values());
         } else {
           const topGroups = Array.from(svgEl.children).filter(
             (c) => c.tagName.toLowerCase() === "g" && c.id && !c.id.toLowerCase().startsWith("defs") && !c.id.toLowerCase().startsWith("grid")
           );
           if (topGroups.length > 1) {
-            extractedLayers = topGroups.map((g, idx) => {
-              const name = g.getAttribute("label") || g.id.replace(/[_-]/g, " ") || `Layer ${idx + 1}`;
-              const id = g.id || `layer-${idx}`;
-              g.setAttribute("data-layer-id", id.toString());
-              const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
-              return { id, name, visible: isVisible };
+            const layerMap = new Map<string, { id: string; name: string; visible: boolean }>();
+            topGroups.forEach((g, idx) => {
+              const rawName = g.getAttribute("label") || g.id.replace(/[_-]/g, " ") || `Layer ${idx + 1}`;
+              const name = rawName.trim();
+              if (!layerMap.has(name)) {
+                const id = g.id || `layer-${layerMap.size}`;
+                const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
+                layerMap.set(name, { id, name, visible: isVisible });
+              }
+              const layerId = layerMap.get(name)!.id;
+              g.setAttribute("data-layer-id", layerId.toString());
             });
+            extractedLayers = Array.from(layerMap.values());
           }
         }
         if (extractedLayers.length > 0) {
           PrepEngine.cachedPrepData.layers = extractedLayers;
         }
       }
-      const serialized = svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
+      const isMutated = (extractedLayers.length > 0) || text.includes("drafting-annotations");
+      const serialized = isMutated && svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
       const finalText = serialized.replace(/<svg\s/, '<svg class="pattern-page" ');
       PrepEngine.updateCurrentSVGs([finalText]);
       dom.patternLayer.innerHTML = finalText;

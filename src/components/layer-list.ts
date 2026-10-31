@@ -13,8 +13,19 @@ export function createLayerList(
   onLayerChange: () => void,
   onToggleAll?: (targetVisible: boolean) => void
 ) {
+  const getUniqueLayers = () => {
+    const raw = getLayers();
+    const seen = new Set<string>();
+    return raw.filter((l) => {
+      const key = (l.name || l.id || "").toString().trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
   const sharedList = createSharedList<Layer>({
-    getItems: getLayers,
+    getItems: getUniqueLayers,
     onItemChange: onLayerChange,
     onToggleAll,
     renderItem: (l: Layer, list: HTMLElement, updateList: () => void) => {
@@ -23,7 +34,13 @@ export function createLayerList(
         class: `layer-chip ${isVisible ? "active" : ""}`, 
         onclick: (e: MouseEvent) => { 
           e.stopPropagation();
-          l.visible = !isVisible; 
+          const target = !isVisible;
+          l.visible = target;
+          getLayers().forEach((other) => {
+            if (other.name === l.name) {
+              other.visible = target;
+            }
+          });
           updateList(); 
           onLayerChange(); 
         } 
