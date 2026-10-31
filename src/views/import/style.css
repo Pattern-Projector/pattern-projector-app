@@ -305,6 +305,13 @@
   pointer-events: auto;
 }
 
+.page-tile-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 .output-preview.is-panning .page-svg-wrapper,
 .active-tab-stitch .page-svg-wrapper,
 .active-tab-layers .page-svg-wrapper {

@@ -457,7 +457,13 @@ export function computeConnectedPathGroups(
   const totalRows = isCol ? Math.ceil(totalPages / lineCount) : lineCount;
 
   pageItems.forEach((pageItem, pageIdx) => {
-    const svgEl = pageItem.querySelector("svg");
+    let svgEl = pageItem.querySelector("svg");
+    if (!svgEl && (pageItem as any)._svgContent) {
+      try {
+        const parsedDoc = new DOMParser().parseFromString((pageItem as any)._svgContent, "image/svg+xml");
+        svgEl = parsedDoc.querySelector("svg");
+      } catch {}
+    }
     if (!svgEl) return;
 
     const col = isCol ? pageIdx % lineCount : Math.floor(pageIdx / lineCount);

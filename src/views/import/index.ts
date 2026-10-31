@@ -554,6 +554,9 @@ export function renderImportView(): ViewResult {
     if (saveToCache && Engine.cachedPrepData) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
     }
+    if (pageGridComponent.updateVirtualization?.()) {
+      applyHighlightToSVGs();
+    }
   };
 
   const applyHighlightToSVGs = () => {

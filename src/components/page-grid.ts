@@ -69,8 +69,121 @@ function getElementLocalScale(
   return total;
 }
 
+function getVisiblePageIndices(
+  gridElement: HTMLElement,
+  itemCount: number,
+  maxMountedSvgs = 6
+): Set<number> {
+  const visible = new Set<number>();
+  if (itemCount <= 4) {
+    for (let i = 0; i < itemCount; i++) visible.add(i);
+    return visible;
+  }
+
+  const preview =
+    gridElement.closest(".output-preview") ||
+    gridElement.parentElement?.parentElement ||
+    gridElement.parentElement;
+  if (!preview) {
+    for (let i = 0; i < Math.min(itemCount, 4); i++) visible.add(i);
+    return visible;
+  }
+
+  const pr = preview.getBoundingClientRect();
+  if (pr.width === 0 || pr.height === 0) {
+    for (let i = 0; i < itemCount; i++) visible.add(i);
+    return visible;
+  }
+
+  const bufferX = pr.width * 0.5;
+  const bufferY = pr.height * 0.5;
+  const vLeft = pr.left - bufferX;
+  const vRight = pr.right + bufferX;
+  const vTop = pr.top - bufferY;
+  const vBottom = pr.bottom + bufferY;
+
+  const children = Array.from(gridElement.children) as HTMLElement[];
+  const candidates: { index: number; distSq: number }[] = [];
+  const centerX = (pr.left + pr.right) / 2;
+  const centerY = (pr.top + pr.bottom) / 2;
+
+  children.forEach((child, i) => {
+    const r = child.getBoundingClientRect();
+    if (r.right >= vLeft && r.left <= vRight && r.bottom >= vTop && r.top <= vBottom) {
+      const childCenterX = (r.left + r.right) / 2;
+      const childCenterY = (r.top + r.bottom) / 2;
+      const distSq = (childCenterX - centerX) ** 2 + (childCenterY - centerY) ** 2;
+      candidates.push({ index: i, distSq });
+    }
+  });
+
+  if (candidates.length === 0) {
+    for (let i = 0; i < Math.min(itemCount, 4); i++) visible.add(i);
+    return visible;
+  }
+
+  candidates.sort((a, b) => a.distSq - b.distSq);
+  const count = Math.min(candidates.length, maxMountedSvgs);
+  for (let i = 0; i < count; i++) {
+    visible.add(candidates[i].index);
+  }
+
+  return visible;
+}
+
+const canvasCache = new Map<number, { svg: string; canvas: HTMLCanvasElement }>();
+
+function getOrCreateCanvasTile(
+  pageIndex: number,
+  svg: string,
+  widthPt: number,
+  heightPt: number
+): HTMLCanvasElement {
+  const existing = canvasCache.get(pageIndex);
+  if (existing && existing.svg === svg) {
+    return existing.canvas;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.className = "page-tile-canvas";
+  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+  const widthPx = Math.max(1, Math.round(widthPt * (96 / 72) * dpr));
+  const heightPx = Math.max(1, Math.round(heightPt * (96 / 72) * dpr));
+  canvas.width = widthPx;
+  canvas.height = heightPx;
+  canvas.style.width = "100%";
+  canvas.style.height = "100%";
+  canvas.style.display = "block";
+  canvas.style.pointerEvents = "none";
+
+  if (typeof Image !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    try {
+      const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(img, 0, 0, widthPx, heightPx);
+        }
+        URL.revokeObjectURL(url);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+      };
+      img.src = url;
+    } catch {
+      // In constrained environments
+    }
+  }
+
+  canvasCache.set(pageIndex, { svg, canvas });
+  return canvas;
+}
+
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
+  let lastState: PageGridState | null = null;
 
   const attachSvgListeners = (svgWrapper: HTMLElement, pageIndex: number) => {
     if (svgWrapper.dataset.listenersAttached) return;
@@ -220,7 +333,138 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     }
   };
 
+  function mountPageSvg(
+    p: HTMLElement,
+    svgWrapper: HTMLElement,
+    svg: string,
+    pageIndex: number,
+    pageWidth: number,
+    pageHeight: number
+  ) {
+    if ((p as any)._mountedMode === "svg" && (p as any)._svgContent === svg) {
+      return;
+    }
+    (p as any)._svgContent = svg;
+    (p as any)._mountedMode = "svg";
+
+    if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
+      svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
+      console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
+    } else {
+      svgWrapper.innerHTML = svg;
+    }
+
+    const svgEl = svgWrapper.querySelector("svg");
+    if (svgEl) {
+      svgEl.style.width = "100%";
+      svgEl.style.height = "100%";
+
+      ensureHitTargets(svgEl, pageIndex);
+
+      const scaleCache = new WeakMap<Element, number>();
+      const shapeElements = svgEl.querySelectorAll<SVGElement>(
+        "path, line, polyline, polygon, rect, circle, ellipse"
+      );
+      shapeElements.forEach((el) => {
+        if (el.closest("defs, clipPath, .hit-targets-group")) return;
+        const rawWidthAttr =
+          el.getAttribute("stroke-width") ||
+          el.closest("[stroke-width]")?.getAttribute("stroke-width");
+        const parsedWidth = rawWidthAttr ? parseFloat(rawWidthAttr) : NaN;
+        const origWidth = !isNaN(parsedWidth) && parsedWidth > 0 ? parsedWidth : 1;
+        el.dataset.origStrokeWidth = String(origWidth);
+        el.style.setProperty("--base-stroke-width", `${origWidth}px`);
+        const elScale = getElementLocalScale(el, svgEl, scaleCache);
+        if (Math.abs(elScale - 1) > 0.001) {
+          el.style.setProperty("--el-scale", String(elScale));
+        }
+      });
+
+      const vbAttr = svgEl.getAttribute("viewBox");
+      let svgScale = 1;
+      if (vbAttr) {
+        const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && pageWidth > 0 && pageHeight > 0) {
+          svgScale = Math.min(pageWidth / parts[2], pageHeight / parts[3]);
+        }
+      }
+      svgEl.style.setProperty("--svg-scale", String(svgScale));
+    }
+  }
+
+  function mountPageCanvas(
+    p: HTMLElement,
+    svgWrapper: HTMLElement,
+    svg: string,
+    pageIndex: number,
+    pageWidthPt: number,
+    pageHeightPt: number
+  ) {
+    if ((p as any)._mountedMode === "canvas" && (p as any)._svgContent === svg) {
+      return;
+    }
+    (p as any)._svgContent = svg;
+    (p as any)._mountedMode = "canvas";
+
+    if (svg.includes("Loading...")) {
+      svgWrapper.innerHTML = svg;
+      return;
+    }
+
+    const canvas = getOrCreateCanvasTile(pageIndex, svg, pageWidthPt, pageHeightPt);
+    if (svgWrapper.firstElementChild !== canvas) {
+      svgWrapper.replaceChildren(canvas);
+    }
+  }
+
+  function updateVirtualization(): boolean {
+    if (!lastState) return false;
+    const { settings, activePrepTab, svgs } = lastState;
+    const { pageWidth, pageHeight } = settings;
+    const pageWidthPt = pageWidth * (72 / 96);
+    const pageHeightPt = pageHeight * (72 / 96);
+    const isStitch = activePrepTab === "stitch";
+    const totalPages = svgs.length;
+
+    let hasNewlyMountedSvg = false;
+    const visibleIndices = (!isStitch && totalPages > 1)
+      ? getVisiblePageIndices(element, totalPages)
+      : null;
+
+    Array.from(element.children).forEach((child, i) => {
+      const p = child as HTMLElement;
+      const svg = svgs[i];
+      if (!svg) return;
+      const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
+      if (!svgWrapper) return;
+
+      if (isStitch) {
+        if (totalPages <= 1) {
+          if ((p as any)._mountedMode !== "svg") {
+            mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
+            hasNewlyMountedSvg = true;
+          }
+        } else {
+          mountPageCanvas(p, svgWrapper, svg, i, pageWidthPt, pageHeightPt);
+        }
+      } else {
+        const isVisible = visibleIndices ? visibleIndices.has(i) : true;
+        if (isVisible) {
+          if ((p as any)._mountedMode !== "svg" || (p as any)._svgContent !== svg) {
+            mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
+            hasNewlyMountedSvg = true;
+          }
+        } else {
+          mountPageCanvas(p, svgWrapper, svg, i, pageWidthPt, pageHeightPt);
+        }
+      }
+    });
+
+    return hasNewlyMountedSvg;
+  }
+
   function update(state: PageGridState, refreshContent = true) {
+    lastState = state;
     const { settings, activePrepTab, svgs } = state;
     const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
     const pageWidthPt = pageWidth * (72 / 96);
@@ -281,65 +525,6 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       if (moreBtn) {
         moreBtn.textContent = String(pageNumbers[i] !== undefined ? pageNumbers[i] + 1 : i + 1);
       }
-      const svg = svgs[i];
-      if (!svg) return;
-      const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
-
-      if (refreshContent && (p as any)._svgContent !== svg) {
-        (p as any)._svgContent = svg;
-        if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
-          svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
-          console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
-        } else {
-          svgWrapper.innerHTML = svg;
-        }
-
-        const svgEl = svgWrapper.querySelector("svg");
-        if (svgEl) {
-          svgEl.style.width = "100%";
-          svgEl.style.height = "100%";
-
-          ensureHitTargets(svgEl, i);
-
-          const scaleCache = new WeakMap<Element, number>();
-          const shapeElements = svgEl.querySelectorAll<SVGElement>(
-            "path, line, polyline, polygon, rect, circle, ellipse"
-          );
-          shapeElements.forEach((el) => {
-            if (el.closest("defs, clipPath, .hit-targets-group")) return;
-            const rawWidthAttr =
-              el.getAttribute("stroke-width") ||
-              el.closest("[stroke-width]")?.getAttribute("stroke-width");
-            const parsedWidth = rawWidthAttr ? parseFloat(rawWidthAttr) : NaN;
-            const origWidth = !isNaN(parsedWidth) && parsedWidth > 0 ? parsedWidth : 1;
-            el.dataset.origStrokeWidth = String(origWidth);
-            el.style.setProperty("--base-stroke-width", `${origWidth}px`);
-            const elScale = getElementLocalScale(el, svgEl, scaleCache);
-            if (Math.abs(elScale - 1) > 0.001) {
-              el.style.setProperty("--el-scale", String(elScale));
-            }
-          });
-        }
-      } else {
-        const svgEl = svgWrapper.querySelector("svg");
-        if (svgEl && svgEl.querySelector("[data-style-group-id]:not([data-element-id])")) {
-          ensureHitTargets(svgEl, i);
-        }
-      }
-
-      const currentSvgEl = svgWrapper.querySelector("svg");
-      if (currentSvgEl) {
-        const vbAttr = currentSvgEl.getAttribute("viewBox");
-        let svgScale = 1;
-        if (vbAttr) {
-          const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
-          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && pageWidth > 0 && pageHeight > 0) {
-            svgScale = Math.min(pageWidth / parts[2], pageHeight / parts[3]);
-          }
-        }
-        currentSvgEl.style.setProperty("--svg-scale", String(svgScale));
-      }
-
       p.style.width = `${pageWidth * (72 / 96)}pt`;
       p.style.height = `${pageHeight * (72 / 96)}pt`;
       
@@ -358,9 +543,13 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       p.style.transform = transformStr.trim();
     });
 
+    if (refreshContent) {
+      updateVirtualization();
+    }
+
     callbacks.onReapplyHighlight();
     callbacks.onUpdateTransform();
   }
 
-  return { element, update };
+  return { element, update, updateVirtualization };
 }

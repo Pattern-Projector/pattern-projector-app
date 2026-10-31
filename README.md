@@ -20,6 +20,7 @@ Original Project: [Pattern Projector](https://github.com/Pattern-Projector/patte
 
 ## New Features
 - Auto fullscreen option
+- New share alike license
 
 ### Load
 - Recently opened patterns
