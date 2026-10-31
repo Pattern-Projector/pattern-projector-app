@@ -306,11 +306,16 @@
   pointer-events: auto;
 }
 
-.page-tile-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  pointer-events: none;
+.import-preview-area.webgl-ready.active-tab-stitch .page-svg-wrapper svg {
+  visibility: hidden !important;
+}
+
+.import-preview-area.is-dragging-overlap .page-svg-wrapper svg {
+  visibility: visible !important;
+}
+
+.import-preview-area.is-dragging-overlap .webgl-pattern-canvas {
+  display: none !important;
 }
 
 .output-preview.is-panning .page-svg-wrapper,

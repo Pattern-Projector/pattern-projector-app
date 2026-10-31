@@ -291,6 +291,7 @@ export function extractElementStyles(svg: string): any[] {
         styleGroups.get(key).variants.add(selector);
       }
     } else if (type === "text") {
+      const existingKey = attrs.match(/data-style-group-id="([^"]+)"/)?.[1];
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
@@ -298,7 +299,7 @@ export function extractElementStyles(svg: string): any[] {
       const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
       const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
 
-      const key = `text__${normalizeKeyPart(
+      const key = existingKey || `text__${normalizeKeyPart(
         "color",
         fill || "currentColor"
       )}__${cleanFont}__${normalizeKeyPart("float", rawSize)}__${normalizeKeyPart(

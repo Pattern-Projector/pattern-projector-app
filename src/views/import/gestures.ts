@@ -19,6 +19,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
 
 
       if (settings.isDraggingOverlap) {
+        preview.classList.add("is-dragging-overlap");
         vs.overlapDragStart = { 
           x: e.clientX, 
           y: e.clientY, 
@@ -61,11 +62,66 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
 
 
       if (clickDist < 5 && (vs.activeTab === "styles" || (vs.activeTab === "elements" && vs.elementsMode === "style"))) {
-        const targetElement = initialTapTarget?.closest("[data-style-group-id]");
-        const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
+        let hitTarget = initialTapTarget;
+        if (!hitTarget || !deps.preview.contains(hitTarget)) {
+          hitTarget = document.elementFromPoint(e.clientX, e.clientY);
+        }
+        const targetElement = hitTarget?.closest("[data-style-group-id], [data-element-id], text");
+        let styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
+        if (!styleGroupId && targetElement) {
+          const elementId = targetElement.getAttribute("data-element-id");
+          if (elementId) {
+            const origEl = deps.preview.querySelector(`[data-element-id="${elementId}"][data-style-group-id]`);
+            styleGroupId = origEl?.getAttribute("data-style-group-id")?.replace("#", "");
+          }
+        }
+        if (!styleGroupId) {
+          const textEl = targetElement?.closest("text") || hitTarget?.closest("text") || initialTapTarget?.closest("text");
+          if (textEl) {
+            const fill = textEl.getAttribute("fill") || (textEl as SVGElement).style?.fill || "currentColor";
+            const fontFamily = textEl.getAttribute("font-family") || (textEl as SVGElement).style?.fontFamily || "sans-serif";
+            const rawSize = textEl.getAttribute("font-size") || (textEl as SVGElement)?.style?.fontSize || "12";
+            const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+            styleGroupId = `text__${fill}__${cleanFont}__${rawSize}__1`.replace(/[^a-zA-Z0-9_-]/g, "_");
+            textEl.setAttribute("data-style-group-id", styleGroupId);
+          }
+        }
         if (styleGroupId) {
-          const styles = Engine.cachedPrepData?.lineStyles || [];
-          const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
+          if (!Engine.cachedPrepData) {
+            Engine.setCachedPrepData({
+              fileName: "",
+              pdfBuffer: null,
+              layers: null,
+              pageCount: 0,
+              lineStyles: [],
+              dimensions: null,
+              svgs: null,
+              viewTransform: null,
+            });
+          }
+          const prepData = Engine.cachedPrepData!;
+          if (!prepData.lineStyles) {
+            prepData.lineStyles = [];
+          }
+          const styles = prepData.lineStyles;
+          let groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
+          if (groupStyles.length === 0) {
+            const tagName = targetElement?.tagName?.toLowerCase() || hitTarget?.tagName?.toLowerCase() || initialTapTarget?.tagName?.toLowerCase();
+            const textEl = targetElement?.closest("text") || hitTarget?.closest("text") || initialTapTarget?.closest("text") || (tagName === "text" ? (targetElement || hitTarget || initialTapTarget) : null);
+            const isText = Boolean(textEl);
+            const rawSize = textEl?.getAttribute("font-size") || (textEl as SVGElement)?.style?.fontSize || "12";
+            const fontSize = Math.round((parseFloat(rawSize) || 12) * 10) / 10;
+            const newStyle: any = {
+              id: `${styleGroupId}:::${isText ? `text[font-size="${fontSize}"]` : 'path'}`,
+              type: isText ? "text" : "path",
+              fontSize: isText ? fontSize : undefined,
+              visible: true,
+              bookmarked: false,
+              variants: [],
+            };
+            styles.push(newStyle);
+            groupStyles = [newStyle];
+          }
           if (groupStyles.length > 0) {
             const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
             const willBookmark = !anyBookmarked;
@@ -120,6 +176,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
 
       if (settings.isDraggingOverlap) {
         settings.isDraggingOverlap = false; // Reset mode after release
+        preview.classList.remove("is-dragging-overlap");
         const dragBtn = document.querySelector(".stitch-drag-btn") || document.querySelector(".control-group button[title*='Drag']");
         if (dragBtn) {
           dragBtn.classList.remove("active");
@@ -128,7 +185,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             icon.textContent = "open_with";
           }
         }
-        actions.updateGridLayout(false);
+        actions.updateGridLayout(true);
       }
     }
   });

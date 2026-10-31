@@ -295,8 +295,9 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
       container.appendChild(stickyControls);
       container.appendChild(list);
 
-      const selectedStyle = selectedId
-        ? styles.find((s) => s.id.split(":::")[0].replace("#", "") === selectedId)
+      const cleanSelectedId = selectedId ? selectedId.split(":::")[0].replace("#", "") : null;
+      const selectedStyle = cleanSelectedId
+        ? styles.find((s) => s.id.split(":::")[0].replace("#", "") === cleanSelectedId)
         : null;
 
       if (selectedStyle) {

@@ -225,7 +225,10 @@ export class WebGLPatternRenderer {
     }
 
     const gl = this.gl;
-    if (!gl) return;
+    if (!gl || typeof gl.createShader !== "function") {
+      this.gl = null;
+      return;
+    }
 
     const vs = this.compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
     const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);

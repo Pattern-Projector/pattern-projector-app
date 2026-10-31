@@ -69,103 +69,6 @@ function getElementLocalScale(
   return total;
 }
 
-function getVisiblePageIndices(
-  gridElement: HTMLElement,
-  itemCount: number
-): Set<number> {
-  const visible = new Set<number>();
-  if (itemCount <= 4) {
-    for (let i = 0; i < itemCount; i++) visible.add(i);
-    return visible;
-  }
-
-  const preview =
-    gridElement.closest(".output-preview") ||
-    gridElement.parentElement?.parentElement ||
-    gridElement.parentElement;
-  if (!preview) {
-    for (let i = 0; i < Math.min(itemCount, 4); i++) visible.add(i);
-    return visible;
-  }
-
-  const pr = preview.getBoundingClientRect();
-  if (pr.width === 0 || pr.height === 0) {
-    for (let i = 0; i < itemCount; i++) visible.add(i);
-    return visible;
-  }
-
-  const bufferX = pr.width * 0.5;
-  const bufferY = pr.height * 0.5;
-  const vLeft = pr.left - bufferX;
-  const vRight = pr.right + bufferX;
-  const vTop = pr.top - bufferY;
-  const vBottom = pr.bottom + bufferY;
-
-  const children = Array.from(gridElement.children) as HTMLElement[];
-  children.forEach((child, i) => {
-    const r = child.getBoundingClientRect();
-    if (r.right >= vLeft && r.left <= vRight && r.bottom >= vTop && r.top <= vBottom) {
-      visible.add(i);
-    }
-  });
-
-  if (visible.size === 0) {
-    for (let i = 0; i < Math.min(itemCount, 4); i++) visible.add(i);
-  }
-
-  return visible;
-}
-
-const canvasCache = new Map<number, { svg: string; canvas: HTMLCanvasElement }>();
-
-function getOrCreateCanvasTile(
-  pageIndex: number,
-  svg: string,
-  widthPt: number,
-  heightPt: number
-): HTMLCanvasElement {
-  const existing = canvasCache.get(pageIndex);
-  if (existing && existing.svg === svg) {
-    return existing.canvas;
-  }
-  const canvas = document.createElement("canvas");
-  canvas.className = "page-tile-canvas";
-  const dpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const widthPx = Math.max(1, Math.round(widthPt * (96 / 72) * dpr));
-  const heightPx = Math.max(1, Math.round(heightPt * (96 / 72) * dpr));
-  canvas.width = widthPx;
-  canvas.height = heightPx;
-  canvas.style.width = "100%";
-  canvas.style.height = "100%";
-  canvas.style.display = "block";
-  canvas.style.pointerEvents = "none";
-
-  if (typeof Image !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-    try {
-      const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const img = new Image();
-      img.onload = () => {
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.drawImage(img, 0, 0, widthPx, heightPx);
-        }
-        URL.revokeObjectURL(url);
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-      };
-      img.src = url;
-    } catch {
-      // In constrained environments
-    }
-  }
-
-  canvasCache.set(pageIndex, { svg, canvas });
-  return canvas;
-}
-
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
   let lastState: PageGridState | null = null;
@@ -222,27 +125,32 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
       const maxHitClones = isConstrainedDevice ? 150 : 1500;
       const shouldCloneHitTargets = interactiveElements.length <= maxHitClones;
-      const hitTargetsGroup = shouldCloneHitTargets
-        ? document.createElementNS("http://www.w3.org/2000/svg", "g")
-        : null;
-      if (hitTargetsGroup) {
-        hitTargetsGroup.setAttribute("class", "hit-targets-group");
-        hitTargetsGroup.style.pointerEvents = "auto";
-      }
+      const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      hitTargetsGroup.setAttribute("class", "hit-targets-group");
+      hitTargetsGroup.style.pointerEvents = "auto";
 
       interactiveElements.forEach((el) => {
         const tagName = el.tagName.toLowerCase();
         if (tagName === "image" || tagName === "use") return;
 
         if (tagName === "text") {
-          if (hitTargetsGroup) {
-            const clone = el.cloneNode(true) as SVGElement;
-            clone.removeAttribute("id");
-            clone.style.stroke = "rgba(0, 0, 0, 0)";
-            clone.style.fill = "rgba(0, 0, 0, 0)";
-            clone.style.pointerEvents = "all";
-            hitTargetsGroup.appendChild(clone);
-          }
+          (el as SVGElement).style.pointerEvents = "all";
+          el.querySelectorAll("tspan").forEach((t) => {
+            (t as SVGElement).style.pointerEvents = "all";
+          });
+          const clone = el.cloneNode(true) as SVGElement;
+          clone.removeAttribute("id");
+          clone.style.stroke = "rgba(0, 0, 0, 0)";
+          clone.style.strokeWidth = "24px";
+          clone.style.fill = "rgba(0, 0, 0, 0)";
+          clone.style.pointerEvents = "all";
+          clone.querySelectorAll("tspan").forEach((t) => {
+            (t as SVGElement).style.stroke = "rgba(0, 0, 0, 0)";
+            (t as SVGElement).style.strokeWidth = "24px";
+            (t as SVGElement).style.fill = "rgba(0, 0, 0, 0)";
+            (t as SVGElement).style.pointerEvents = "all";
+          });
+          hitTargetsGroup.appendChild(clone);
           return;
         }
 
@@ -297,7 +205,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           (el as SVGElement).style.pointerEvents = "stroke";
         }
 
-        if (hitTargetsGroup) {
+        if (shouldCloneHitTargets) {
           const clone = el.cloneNode(true) as SVGElement;
           clone.removeAttribute("id");
           clone.style.stroke = "rgba(0, 0, 0, 0)";
@@ -313,7 +221,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           hitTargetsGroup.appendChild(clone);
         }
       });
-      if (hitTargetsGroup) {
+      if (hitTargetsGroup.childNodes.length > 0) {
         svgEl.appendChild(hitTargetsGroup);
       }
     }
@@ -376,81 +284,6 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       }
       svgEl.style.setProperty("--svg-scale", String(svgScale));
     }
-  }
-
-  function mountPageCanvas(
-    p: HTMLElement,
-    svgWrapper: HTMLElement,
-    svg: string,
-    pageIndex: number,
-    pageWidthPt: number,
-    pageHeightPt: number
-  ) {
-    if ((p as any)._mountedMode === "canvas" && (p as any)._svgContent === svg) {
-      return;
-    }
-    (p as any)._svgContent = svg;
-    (p as any)._mountedMode = "canvas";
-
-    if (svg.includes("Loading...")) {
-      svgWrapper.innerHTML = svg;
-      return;
-    }
-
-    const canvas = getOrCreateCanvasTile(pageIndex, svg, pageWidthPt, pageHeightPt);
-    if (svgWrapper.firstElementChild !== canvas) {
-      svgWrapper.replaceChildren(canvas);
-    }
-  }
-
-  function updateVirtualization(): boolean {
-    if (!lastState) return false;
-    const { settings, activePrepTab, svgs } = lastState;
-    const { pageWidth, pageHeight } = settings;
-    const pageWidthPt = pageWidth * (72 / 96);
-    const pageHeightPt = pageHeight * (72 / 96);
-    const isStitch = activePrepTab === "stitch";
-    const totalPages = svgs.length;
-
-    let hasNewlyMountedSvg = false;
-    const visibleIndices = (!isStitch && totalPages > 1)
-      ? getVisiblePageIndices(element, totalPages)
-      : null;
-
-    Array.from(element.children).forEach((child, i) => {
-      const p = child as HTMLElement;
-      const svg = svgs[i];
-      if (!svg) return;
-      const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
-      if (!svgWrapper) return;
-
-      if (isStitch) {
-        if (totalPages <= 1) {
-          if ((p as any)._mountedMode !== "svg") {
-            mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
-            hasNewlyMountedSvg = true;
-          }
-        } else {
-          mountPageCanvas(p, svgWrapper, svg, i, pageWidthPt, pageHeightPt);
-        }
-      } else {
-        const isVisible = visibleIndices ? visibleIndices.has(i) : true;
-        if (isVisible) {
-          if ((p as any)._mountedMode !== "svg" || (p as any)._svgContent !== svg) {
-            mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
-            hasNewlyMountedSvg = true;
-          }
-        } else {
-          if ((p as any)._mountedMode !== "empty") {
-            (p as any)._mountedMode = "empty";
-            (p as any)._svgContent = "";
-            svgWrapper.replaceChildren();
-          }
-        }
-      }
-    });
-
-    return hasNewlyMountedSvg;
   }
 
   function update(state: PageGridState, refreshContent = true) {
@@ -520,6 +353,14 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       }
       p.style.width = `${pageWidth * (72 / 96)}pt`;
       p.style.height = `${pageHeight * (72 / 96)}pt`;
+
+      const svg = svgs[i];
+      if (svg) {
+        const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
+        if (svgWrapper && (refreshContent || (p as any)._svgContent !== svg)) {
+          mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
+        }
+      }
       
       let transformStr = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
       
@@ -536,16 +377,9 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       p.style.transform = transformStr.trim();
     });
 
-    const tabChanged = lastTab !== activePrepTab;
-    lastTab = activePrepTab;
-
-    if (refreshContent || tabChanged) {
-      updateVirtualization();
-    }
-
     callbacks.onReapplyHighlight();
     callbacks.onUpdateTransform();
   }
 
-  return { element, update, updateVirtualization };
+  return { element, update, updateVirtualization: () => false };
 }

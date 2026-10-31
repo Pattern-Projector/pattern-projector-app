@@ -4,6 +4,7 @@ import { state } from "@/state";
 import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
 import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
+import { extractElementStyles } from "@/worker/svg-processor";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, isTouchDevice ? 2 : 4);
@@ -247,9 +248,17 @@ export function initEngine(onMessage?: (data: any) => void) {
               id: finalId,
               variants: sortedVariants,
               visible: match ? match.visible : (s.visible ?? true),
+              bookmarked: match ? match.bookmarked : (s.bookmarked ?? false),
               fontSizeOverride: match ? match.fontSizeOverride : undefined,
               strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
             });
+          });
+          existing.forEach((ex: any) => {
+            const baseId = ex.id.split(":::")[0].replace("#", "");
+            const exists = Array.from(styleMap.keys()).some((k) => k.split(":::")[0].replace("#", "") === baseId);
+            if (!exists) {
+              styleMap.set(ex.id, ex);
+            }
           });
           cachedPrepData.lineStyles = Array.from(styleMap.values());
           isFetchingStyles = false;
@@ -368,16 +377,56 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
   }
 }
 
+export function populateStylesFromCurrentSVGs(): boolean {
+  if (!cachedPrepData || currentPageSVGs.length === 0) return false;
+  const existing = cachedPrepData.lineStyles || [];
+  const styleMap = new Map<string, any>();
+  existing.forEach((s: any) => {
+    styleMap.set(s.id, s);
+  });
+  let added = false;
+  currentPageSVGs.forEach((svg) => {
+    if (!svg || svg.includes("Loading...")) return;
+    const extracted = extractElementStyles(svg);
+    extracted.forEach((s) => {
+      const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
+      const variantArray = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+      const sortedVariants = [...new Set(variantArray)].sort();
+      const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+      if (!styleMap.has(finalId)) {
+        const match = existing.find((ex: any) => ex.id === finalId || ex.id.startsWith(baseId + ":::"));
+        styleMap.set(finalId, {
+          ...s,
+          id: finalId,
+          variants: sortedVariants,
+          visible: match ? match.visible : (s.visible ?? true),
+          bookmarked: match ? match.bookmarked : false,
+          fontSizeOverride: match ? match.fontSizeOverride : undefined,
+          strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
+        });
+        added = true;
+      }
+    });
+  });
+  if (added || !cachedPrepData.lineStyles) {
+    cachedPrepData.lineStyles = Array.from(styleMap.values());
+    return true;
+  }
+  return false;
+}
+
 export function fetchStyles(refresh: () => void) {
-  if (isFetchingStyles || !currentPdfBuffer || !cachedPrepData) return;
+  if (isFetchingStyles || !cachedPrepData) return;
   if (cachedPrepData.lineStyles && cachedPrepData.lineStyles.length > 0) {
     if (externalHandler) externalHandler({ type: "STYLES", styles: cachedPrepData.lineStyles });
     return;
   }
-  
-  if (cachedPrepData.lineStyles === null) {
-    isFetchingStyles = true;
+
+  if (populateStylesFromCurrentSVGs()) {
+    refresh();
   }
+
+  if (!currentPdfBuffer) return;
 
   isFetchingStyles = true;
   const indices = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount);

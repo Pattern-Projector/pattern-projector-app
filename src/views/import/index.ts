@@ -21,6 +21,7 @@ import { convertSvgsToPdf } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import type { ImageEnhanceSettings } from "@/lib/image-unwarp";
+import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
@@ -137,6 +138,11 @@ export function renderImportView(): ViewResult {
     const layersIdx = initialSteps.indexOf("Layers");
     stepIndex = layersIdx !== -1 ? layersIdx : (initialSteps.indexOf("Elements") !== -1 ? initialSteps.indexOf("Elements") : 0);
   }
+  if (initialSteps[stepIndex] === "Elements" || initialSteps[stepIndex] === "Styles") {
+    if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
+      Engine.populateStylesFromCurrentSVGs();
+    }
+  }
 
   const { settings } = Engine;
 
@@ -221,7 +227,8 @@ export function renderImportView(): ViewResult {
       onLiveUpdateStyle: (styleGroupId, isText, val) => {
         const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
         allSvgElements.forEach(svgEl => {
-          const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
+          const cleanId = styleGroupId.replace("#", "");
+        const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
           elements.forEach(el => {
             if (el.closest(".hit-targets-group")) return;
             if (isText) {
@@ -520,7 +527,8 @@ export function renderImportView(): ViewResult {
     onLiveUpdateStyle: (styleGroupId, isText, val) => {
       const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
       allSvgElements.forEach((svgEl) => {
-        const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
+        const cleanId = styleGroupId.replace("#", "");
+        const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
         elements.forEach((el) => {
           if (el.closest(".hit-targets-group")) return;
           const elementId = el.getAttribute("data-element-id");
@@ -546,25 +554,99 @@ export function renderImportView(): ViewResult {
   
   const preview = el("div", { class: "output-preview import-preview-area" }, [zoomWrapper]);
 
+  const webglPatternLayer = el("div", { class: "webgl-pattern-source", style: "display: none;" });
+  const webglRenderer = new WebGLPatternRenderer(preview, webglPatternLayer, () => {
+    preview.classList.toggle("webgl-ready", webglRenderer.hasTexture());
+    updateTransform(false);
+  });
+  preview.insertBefore(webglRenderer.canvas, zoomWrapper);
+
   let lastAppliedZoomScale = -1;
-  let zoomCssUpdateTimer: number | null = null;
+
+  const updateWebglStitchedSvg = () => {
+    if (!webglRenderer.isSupported()) return;
+    if (Engine.currentPageSVGs.length === 0 || Engine.currentPageSVGs.some((s) => s.includes("Loading..."))) {
+      webglPatternLayer.innerHTML = "";
+      webglRenderer.invalidateTexture();
+      return;
+    }
+    const pageWidth = Engine.cachedPrepData?.dimensions?.width || 1000;
+    const pageHeight = Engine.cachedPrepData?.dimensions?.height || 1000;
+    const pageWidthPt = pageWidth * (72 / 96);
+    const pageHeightPt = pageHeight * (72 / 96);
+    const stitched = Engine.stitchSVGs(
+      Engine.currentPageSVGs,
+      settings.currentLineCount || 1,
+      pageWidthPt,
+      pageHeightPt,
+      settings.currentHorizontalMargin || 0,
+      settings.currentVerticalMargin || 0,
+      settings.currentLineDirection || "column",
+      settings.currentVerticalAlignment || "top",
+      true,
+      settings.lineOffsets || {}
+    );
+    webglPatternLayer.innerHTML = stitched;
+    webglRenderer.invalidateTexture();
+    updateTransform(false);
+  };
 
   const updateTransform = (saveToCache: boolean = true) => {
     zoomWrapper.style.transform = `translate3d(${vs.panX}px, ${vs.panY}px, 0) scale(${vs.zoomScale})`;
     if (vs.zoomScale !== lastAppliedZoomScale) {
+      lastAppliedZoomScale = vs.zoomScale;
       zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
-      if (lastAppliedZoomScale < 0 || saveToCache) {
-        if (zoomCssUpdateTimer !== null) {
-          clearTimeout(zoomCssUpdateTimer);
-          zoomCssUpdateTimer = null;
-        }
-        lastAppliedZoomScale = vs.zoomScale;
-        zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
-      }
+      zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
     }
-    if (Engine.cachedPrepData) {
+    if (Engine.cachedPrepData && saveToCache) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
     }
+
+    const isStitchTab = vs.activeTab === "stitch";
+    const webglActive = isStitchTab && webglRenderer.isSupported();
+    preview.classList.toggle("active-tab-stitch", isStitchTab);
+
+    if (webglActive) {
+      const pageWidthPt = (Engine.cachedPrepData?.dimensions?.width || 1000) * (72 / 96);
+      const pageHeightPt = (Engine.cachedPrepData?.dimensions?.height || 1000) * (72 / 96);
+      const cols = Engine.settings.currentLineCount || 1;
+      const rows = Math.ceil(Engine.currentPageSVGs.length / cols);
+      const totalWPt = cols * pageWidthPt - (cols - 1) * (Engine.settings.currentHorizontalMargin || 0);
+      const totalHPt = rows * pageHeightPt - (rows - 1) * (Engine.settings.currentVerticalMargin || 0);
+      const patternWidthPx = totalWPt * (96 / 72);
+      const patternHeightPx = totalHPt * (96 / 72);
+
+      webglRenderer.render({
+        workspaceWidth: preview.clientWidth || 1000,
+        workspaceHeight: preview.clientHeight || 1000,
+        patternWidth: patternWidthPx,
+        patternHeight: patternHeightPx,
+        matrix: [
+          vs.zoomScale, 0, vs.panX,
+          0, vs.zoomScale, vs.panY,
+          0, 0, 1
+        ],
+        mirroredMatrix: null,
+        clipLine: null,
+        theme: "light",
+        lineWeight: 1,
+        visible: isStitchTab && webglRenderer.hasTexture(),
+      });
+    } else if (webglRenderer.isSupported()) {
+      webglRenderer.render({
+        workspaceWidth: preview.clientWidth || 1000,
+        workspaceHeight: preview.clientHeight || 1000,
+        patternWidth: 1,
+        patternHeight: 1,
+        matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+        mirroredMatrix: null,
+        clipLine: null,
+        theme: "light",
+        lineWeight: 1,
+        visible: false,
+      });
+    }
+
     if (pageGridComponent.updateVirtualization?.()) {
       applyHighlightToSVGs();
     }
@@ -703,6 +785,9 @@ export function renderImportView(): ViewResult {
       activePrepTab: vs.activeTab,
       svgs: Engine.currentPageSVGs
     }, refreshContent);
+    if (refreshContent && vs.activeTab === "stitch") {
+      updateWebglStitchedSvg();
+    }
   };
 
   const updateLayerList = layerListComponent.update;
@@ -790,7 +875,11 @@ export function renderImportView(): ViewResult {
     Engine.updateCurrentSVGs(data.svgs || [data.svg]);
     if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
     
-    if (currentUpdateGridLayout) currentUpdateGridLayout(true);
+    if (currentUpdateGridLayout) {
+      currentUpdateGridLayout(true);
+    } else {
+      updateGridLayout(true);
+    }
     if (currentApplyHighlight) currentApplyHighlight();
 
     if (isFirst || (vs.panX === 0 && vs.panY === 0)) {
@@ -801,7 +890,11 @@ export function renderImportView(): ViewResult {
     
     const steps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
     const isStitchStep = outputMode === "svg" && steps[stepIndex] === "Layout";
-    if (isStitchStep && Engine.cachedPrepData && Engine.cachedPrepData.lineStyles === null) {
+    const isElementsOrStyles = steps[stepIndex] === "Elements" || steps[stepIndex] === "Styles";
+    if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
+      Engine.populateStylesFromCurrentSVGs();
+    }
+    if ((isStitchStep || isElementsOrStyles) && Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       setTimeout(() => {
         Engine.fetchStyles(refreshView);
       }, 500);
@@ -1251,6 +1344,13 @@ export function renderImportView(): ViewResult {
         syncImageCache();
       }
       stepIndex = index;
+      const currentStepName = steps[stepIndex];
+      if (currentStepName === "Elements" || currentStepName === "Styles") {
+        if (!Engine.cachedPrepData?.lineStyles || Engine.cachedPrepData.lineStyles.length === 0) {
+          Engine.populateStylesFromCurrentSVGs();
+          Engine.fetchStyles(refreshView);
+        }
+      }
       refreshView();
   };
   const goBack = () => {
@@ -1439,6 +1539,8 @@ export function renderImportView(): ViewResult {
     element: viewContainer,
     destroy: () => {
       cleanupGestures();
+      webglRenderer.destroy();
+      webglPatternLayer.remove();
       window.removeEventListener("keydown", handleKeyDown);
       currentUpdateGridLayout = null;
       currentApplyHighlight = null;

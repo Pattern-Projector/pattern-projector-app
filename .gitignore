@@ -9,9 +9,15 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Environment variables (just in case you add them later)
-.env
-.env.local
+# Environment variables & secrets
+.env*
+*.local
+*.keystore
+*.jks
+*.p12
+*.p8
+*.pem
+*.key
 
 # Vite / IDE
 .vscode/

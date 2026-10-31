@@ -720,6 +720,88 @@ describe("Import Wizard Steps & Path Deletion", () => {
       view.destroy();
     });
 
+    it("should allow selecting text as styles in styles mode", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-text-style.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      const styleId = "text__currentcolor__sans-serif__12__1";
+      Engine.setCachedPrepData({
+        fileName: "test-text-style.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [
+          { id: `${styleId}:::text:not([fill])[font-family="sans-serif"][font-size="12"]`, type: "text", fontSize: 12, visible: true, bookmarked: false },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`]);
+
+      const view = renderImportView();
+      if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+      if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+
+      const tEl = (view.element.querySelector('.hit-targets-group text[data-element-id="e1"] tspan') ||
+        view.element.querySelector('.hit-targets-group text[data-element-id="e1"]') ||
+        view.element.querySelector('text[data-element-id="e1"] tspan') ||
+        view.element.querySelector('text[data-element-id="e1"]')) as SVGElement;
+      expect(tEl).toBeTruthy();
+      tEl.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
+      tEl.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+
+      expect(Engine.cachedPrepData?.lineStyles?.[0].bookmarked).toBe(true);
+      expect(view.element.querySelector(".styles-inspector .stepper-input")).not.toBeNull();
+      view.destroy();
+    });
+
+    it("should allow selecting text when lineStyles is initially null", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-null-styles.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      const styleId = "text__currentcolor__sans-serif__12__1";
+      Engine.setCachedPrepData({
+        fileName: "test-null-styles.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: null,
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`]);
+
+      const view = renderImportView();
+      if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+      if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+
+      const tEl = (view.element.querySelector('.hit-targets-group text[data-element-id="e1"] tspan') ||
+        view.element.querySelector('.hit-targets-group text[data-element-id="e1"]') ||
+        view.element.querySelector('text[data-element-id="e1"] tspan') ||
+        view.element.querySelector('text[data-element-id="e1"]')) as SVGElement;
+      expect(tEl).toBeTruthy();
+      tEl.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
+      tEl.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+
+      const textStyle = Engine.cachedPrepData?.lineStyles?.find((s: any) => s.type === "text");
+      expect(textStyle).toBeDefined();
+      expect(textStyle?.bookmarked).toBe(true);
+      expect(view.element.querySelector(".styles-inspector .stepper-input")).not.toBeNull();
+      view.destroy();
+    });
+
     it("should preserve zoom when clicking drag in the stitch toolbar", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
@@ -765,7 +847,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       stitchView.destroy();
     });
 
-    it("should never mount canvas tiles in styles/elements step, avoiding ghost lines", async () => {
+    it("should never mount canvas tiles in any step, mounting real SVGs across all pages", async () => {
       const { createPageGrid } = await import("@/components/page-grid");
       const grid = createPageGrid({
         onShowPageMenu: vi.fn(),
@@ -775,7 +857,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
         onUpdateTransform: vi.fn(),
       });
 
-      // 8 pages in styles step
+      // 8 pages in stitch step
       const svgs = Array.from({ length: 8 }, (_, i) =>
         `<svg viewBox="0 0 100 100"><path data-style-group-id="s${i}" d="M0 0 L100 100"/></svg>`
       );
@@ -791,13 +873,49 @@ describe("Import Wizard Steps & Path Deletion", () => {
           currentVerticalAlignment: "top",
           lineOffsets: {},
         },
-        activePrepTab: "styles",
+        activePrepTab: "stitch",
         svgs,
       }, true);
 
-      // Verify no canvas tiles were mounted in styles step
+      // Verify no canvas tiles were mounted in stitch step
       expect(grid.element.querySelectorAll(".page-tile-canvas").length).toBe(0);
-      expect(grid.element.querySelectorAll("svg").length).toBeGreaterThan(0);
+      expect(grid.element.querySelectorAll("svg").length).toBe(8);
+    });
+
+    it("should update --zoom-scale on zoomWrapper when zooming out so lines stay visible", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-zoom-lines.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-zoom-lines.pdf",
+        pdfBuffer: new ArrayBuffer(0),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><path d="M0 0 L500 500"/></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path d="M0 0 L500 500"/></svg>`]);
+
+      const view = renderImportView();
+      const zoomWrapper = view.element.querySelector(".zoom-wrapper") as HTMLElement;
+      expect(zoomWrapper).not.toBeNull();
+
+      // Trigger zoom gesture
+      const preview = view.element.querySelector(".output-preview") as HTMLElement;
+      preview.dispatchEvent(new WheelEvent("wheel", { deltaY: 200, clientX: 250, clientY: 250, bubbles: true }));
+
+      const zoomScaleStr = zoomWrapper.style.getPropertyValue("--zoom-scale");
+      expect(zoomScaleStr).toBeTruthy();
+      expect(parseFloat(zoomScaleStr)).toBeLessThan(1.0);
+
+      view.destroy();
     });
   });
 });
