@@ -295,6 +295,7 @@
   contain: layout style;
 }
 
+
 .page-grid.has-overlap .page-item {
   mix-blend-mode: darken;
 }
@@ -514,11 +515,43 @@ html[data-theme="green"] .page-more-btn.active {
   background: var(--bg-header);
 }
 
-.import-next-btn {
+.import-next-container {
   position: absolute;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
   z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.import-print-opt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  padding: 0.4rem 0.85rem;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.import-print-opt-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--primary-contrast);
+}
+
+.import-print-opt-btn.active {
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  border-color: var(--primary-contrast);
+}
+
+.import-next-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;

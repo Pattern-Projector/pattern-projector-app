@@ -9,17 +9,40 @@ import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 
 export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
-  return el("button", {
+  const inBtn = el("button", {
     type: "button",
-    class: "btn-ghost calibrate-unit-btn",
-    style: "font-weight: 600; padding: 0 0.5rem; height: 32px; min-width: 40px; justify-content: center; text-align: center; cursor: pointer; color: var(--primary-contrast);",
-    title: t("Core.unit") || "Toggle unit (in / cm)",
+    class: `unit-chip ${s.unit === "in" ? "active" : ""}`,
+    title: t("Core.unitIn") || "Inches",
     onclick: () => {
-      s.unit = s.unit === "in" ? "cm" : "in";
-      onUpdate();
-      onSave?.();
+      if (s.unit !== "in") {
+        s.unit = "in";
+        inBtn.classList.add("active");
+        cmBtn.classList.remove("active");
+        onUpdate();
+        onSave?.();
+      }
     }
-  }, [s.unit]);
+  }, ["in"]);
+
+  const cmBtn = el("button", {
+    type: "button",
+    class: `unit-chip ${s.unit === "cm" ? "active" : ""}`,
+    title: t("Core.unitCm") || "Centimeters",
+    onclick: () => {
+      if (s.unit !== "cm") {
+        s.unit = "cm";
+        cmBtn.classList.add("active");
+        inBtn.classList.remove("active");
+        onUpdate();
+        onSave?.();
+      }
+    }
+  }, ["cm"]);
+
+  return el("div", { class: "unit-toggle-pill mode-toggle-pill calibrate-unit-btn" }, [
+    inBtn,
+    cmBtn
+  ]);
 }
 
 /** Shared controls for calibration (Reset, Move tool, Unit toggle) */
@@ -31,7 +54,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
       "aria-label": t("Header.delete") || "Reset",
       onclick: () => { onReset(); onUpdate(); },
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["delete"]),
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["restart_alt"]),
       el("span", { class: "rail-btn-label" }, ["Reset"])
     ]),
     el("button", {

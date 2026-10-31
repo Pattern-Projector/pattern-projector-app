@@ -15,11 +15,11 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
   describe("getWizardSteps", () => {
     it("should include Elements step for SVG and PDF modes and Enhance step for images", () => {
-      expect(getWizardSteps("svg", false)).toEqual(["Output", "Layout", "Elements"]);
-      expect(getWizardSteps("svg", true)).toEqual(["Output", "Layout", "Layers", "Elements"]);
-      expect(getWizardSteps("pdf", false)).toEqual(["Output", "Elements"]);
-      expect(getWizardSteps("pdf", true)).toEqual(["Output", "Layers", "Elements"]);
-      expect(getWizardSteps("svg", false, true)).toEqual(["Output", "Calibrate", "Enhance"]);
+      expect(getWizardSteps("svg", false)).toEqual(["Layout", "Elements"]);
+      expect(getWizardSteps("svg", true)).toEqual(["Layout", "Layers", "Elements"]);
+      expect(getWizardSteps("pdf", false)).toEqual(["Elements"]);
+      expect(getWizardSteps("pdf", true)).toEqual(["Layers", "Elements"]);
+      expect(getWizardSteps("svg", false, true)).toEqual(["Calibrate", "Enhance"]);
     });
   });
 
@@ -350,22 +350,42 @@ describe("Import Wizard Steps & Path Deletion", () => {
       vi.useRealTimers();
     });
 
-    it("should remove all pages before the selected one when setFirstPage is triggered", async () => {
+    it("should remove pages before the selected one and shift pan coordinates when setFirstPage is triggered", async () => {
       const { handlePageAction } = await import("./actions");
       const Engine = await import("./engine");
       Engine.settings.currentPageRange = "1-10";
       Engine.settings.pageCount = 10;
       Engine.settings.currentLineCount = 3;
-      const deps: any = { actions: { triggerRender: vi.fn(), updateGridLayout: vi.fn() } };
+      Engine.settings.pageWidth = 400;
+      Engine.settings.pageHeight = 500;
+      Engine.settings.currentHorizontalMargin = 0;
+      Engine.settings.currentVerticalMargin = 0;
+      Engine.settings.currentLineDirection = "column";
 
+      const deps: any = {
+        vs: { panX: 50, panY: 60, zoomScale: 1 },
+        actions: { triggerRender: vi.fn(), updateGridLayout: vi.fn() },
+        updateTransform: vi.fn(),
+      };
+
+      // Set page at index 3 (4th page) as first page
       handlePageAction(deps, 3, "setFirstPage");
       expect(Engine.settings.currentPageRange).toBe("4-10");
       expect(deps.actions.triggerRender).toHaveBeenCalled();
+      expect(deps.updateTransform).toHaveBeenCalled();
+      // index 3 in 3-col column layout: col = 3 % 3 = 0, row = Math.floor(3/3) = 1
+      // row * pageHeight = 1 * (500 * 72/96) = 375pt
+      expect(deps.vs.panY).toBe(60 + 375);
+      expect(deps.vs.panX).toBe(50);
+
+      // Subsequent setFirstPage on remaining pages
+      handlePageAction(deps, 1, "setFirstPage");
+      expect(Engine.settings.currentPageRange).toBe("5-10");
     });
   });
 
-  describe("renderImportView choice cards & single page jump", () => {
-    it("should render 2 cards (Project, Print) and jump to Layers for single page PDF", async () => {
+  describe("renderImportView wizard flow", () => {
+    it("should go straight into stitching for multi-page patterns and show print toggle button", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
       const Engine = await import("./engine");
@@ -377,6 +397,44 @@ describe("Import Wizard Steps & Path Deletion", () => {
         fileName: "test-pattern.pdf",
         pdfBuffer: new ArrayBuffer(8),
         layers: [{ id: "l1", name: "Layer 1", visible: true }],
+        pageCount: 2,
+        lineStyles: [],
+        dimensions: { width: 500, height: 500 },
+        svgs: [],
+        viewTransform: null
+      });
+
+      const view = renderImportView();
+      expect(view.element.querySelector(".import-choose-container")).toBeNull();
+      expect(view.element.querySelector(".import-print-opt-btn")).toBeTruthy();
+      expect(view.element.querySelector(".import-print-opt-btn")?.textContent).toContain("Print Pattern");
+      expect(view.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Layers");
+      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
+      expect(state.headerToolbar?.querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("save");
+      
+      const printBtn = view.element.querySelector(".import-print-opt-btn") as HTMLButtonElement;
+      printBtn.click();
+      const updatedView = renderImportView();
+      expect(updatedView.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
+      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Export PDF");
+      expect(state.headerToolbar?.querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("download");
+      view.destroy();
+      updatedView.destroy();
+    });
+
+    it("should go straight to layers/styles for single-page patterns", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "single-page.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "single-page.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [{ id: "l1", name: "Layer 1", visible: true }],
         pageCount: 1,
         lineStyles: [],
         dimensions: { width: 500, height: 500 },
@@ -385,21 +443,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
 
       const view = renderImportView();
-      const cards = view.element.querySelectorAll(".import-choice-card");
-      expect(cards.length).toBe(2);
-      expect(cards[0].querySelector("h3")?.textContent).toBe("Project");
-      expect(cards[1].querySelector("h3")?.textContent).toBe("Print");
-
-      expect(cards[0].classList.contains("selected")).toBe(true);
-
-      (cards[0] as HTMLElement).click();
-      const nextView = renderImportView();
-      expect(nextView.element.querySelector(".import-back-btn")?.textContent).toBe("Back");
-      expect(nextView.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
-      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
-      expect(state.headerToolbar?.querySelector(".import-steps-indicator")).toBeNull();
+      expect(view.element.querySelector(".import-choose-container")).toBeNull();
+      expect(view.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
       view.destroy();
-      nextView.destroy();
     });
   });
 
@@ -560,11 +606,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="s1" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="s2" data-element-id="e2" d="M0 10 L10 20"/></svg>`]);
 
       const view = renderImportView();
-      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
-      editCard.click();
-      const elementsView = renderImportView();
-
-      const paths = elementsView.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
+      const paths = view.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
       expect(paths.length).toBe(2);
       expect(paths[0].classList.contains("bookmarked-line")).toBe(true);
       expect(paths[1].classList.contains("bookmarked-line")).toBe(true);
@@ -572,7 +614,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(paths[1].classList.contains("currently-selected-line")).toBe(false);
 
       view.destroy();
-      elementsView.destroy();
     });
 
     it("should reliably hide selected style group when clicking Hide Selected even with # in group IDs", async () => {
@@ -600,11 +641,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" d="M0 10 L10 20"/></svg>`]);
 
       const view = renderImportView();
-      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
-      editCard.click();
-      const elementsView = renderImportView();
-
-      const hideBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
+      const hideBtn = Array.from(view.element.querySelectorAll("button")).find(
         (b) => b.textContent?.includes("Hide Selected")
       );
       expect(hideBtn).toBeDefined();
@@ -612,12 +649,12 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       hideBtn?.click();
 
-      const paths = elementsView.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
+      const paths = view.element.querySelectorAll("path[data-element-id]:not(.hit-targets-group *)");
       expect((paths[0] as SVGElement).style.display).toBe("none");
       expect((paths[1] as SVGElement).style.display).toBe("");
 
-      const undoBtn = () => (state.headerToolbar?.querySelector('button[title^="Undo"]') || elementsView.element.querySelector('button[title^="Undo"]')) as HTMLButtonElement;
-      const redoBtn = () => (state.headerToolbar?.querySelector('button[title^="Redo"]') || elementsView.element.querySelector('button[title^="Redo"]')) as HTMLButtonElement;
+      const undoBtn = () => (state.headerToolbar?.querySelector('button[title^="Undo"]') || view.element.querySelector('button[title^="Undo"]')) as HTMLButtonElement;
+      const redoBtn = () => (state.headerToolbar?.querySelector('button[title^="Redo"]') || view.element.querySelector('button[title^="Redo"]')) as HTMLButtonElement;
       expect(undoBtn().disabled).toBe(false);
 
       undoBtn().click();
@@ -628,7 +665,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect((paths[0] as SVGElement).style.display).toBe("none");
 
       view.destroy();
-      elementsView.destroy();
     });
 
     it("should not show thickness stepper for path selection and should prevent clear-background paths from blocking clicks inside", async () => {
@@ -656,18 +692,14 @@ describe("Import Wizard Steps & Path Deletion", () => {
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" fill="none" stroke="none" d="M0 0 H500 V500 H0 Z"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" fill="none" stroke="#ff0000" stroke-width="4.5" d="M0 10 L10 20"/></svg>`]);
 
       const view = renderImportView();
-      const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
-      editCard.click();
-      const elementsView = renderImportView();
-
-      const clearBgPath = elementsView.element.querySelector('path[data-element-id="e1"]') as SVGElement;
+      const clearBgPath = view.element.querySelector('path[data-element-id="e1"]') as SVGElement;
       expect(clearBgPath.style.pointerEvents).toBe("none");
 
-      const strokedClone = elementsView.element.querySelector('.hit-targets-group path[data-element-id="e2"]') as SVGElement;
+      const strokedClone = view.element.querySelector('.hit-targets-group path[data-element-id="e2"]') as SVGElement;
       expect(strokedClone.style.pointerEvents).toBe("stroke");
       expect(strokedClone.style.fill).toBe("none");
 
-      const pathModeBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
+      const pathModeBtn = Array.from(view.element.querySelectorAll("button")).find(
         (b) => b.textContent?.includes("Path")
       );
       pathModeBtn?.click();
@@ -679,14 +711,93 @@ describe("Import Wizard Steps & Path Deletion", () => {
         Element.prototype.releasePointerCapture = () => {};
       }
 
-      const p2 = elementsView.element.querySelector('path[data-element-id="e2"]') as SVGElement;
+      const p2 = view.element.querySelector('path[data-element-id="e2"]') as SVGElement;
       p2.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
       p2.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
 
-      expect(elementsView.element.querySelector(".styles-inspector .stepper-input")).toBeNull();
+      expect(view.element.querySelector(".styles-inspector .stepper-input")).toBeNull();
 
       view.destroy();
-      elementsView.destroy();
+    });
+
+    it("should preserve zoom when clicking drag in the stitch toolbar", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-drag-zoom.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-drag-zoom.pdf",
+        pdfBuffer: new ArrayBuffer(0),
+        layers: null,
+        pageCount: 2,
+        lineStyles: null,
+        dimensions: { width: 500, height: 500 },
+        svgs: [
+          `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`,
+          `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`,
+        ],
+        viewTransform: { zoom: 2.5, x: 100, y: 150 },
+      });
+      Engine.updateCurrentSVGs([
+        `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`,
+        `<svg viewBox="0 0 500 500"><rect width="500" height="500"/></svg>`,
+      ]);
+
+      const stitchView = renderImportView();
+      const dragBtn = stitchView.element.querySelector(".stitch-drag-btn") as HTMLButtonElement;
+      expect(dragBtn).toBeTruthy();
+
+      const zoomWrapper = stitchView.element.querySelector(".zoom-wrapper") as HTMLElement;
+      expect(zoomWrapper.style.transform).toContain("scale(2.5)");
+
+      dragBtn.click();
+
+      // Transform should still preserve zoom level 2.5
+      expect(zoomWrapper.style.transform).toContain("scale(2.5)");
+      expect(Engine.cachedPrepData?.viewTransform?.zoom).toBe(2.5);
+      expect(Engine.settings.isDraggingOverlap).toBe(true);
+      expect(dragBtn.classList.contains("active")).toBe(true);
+
+      stitchView.destroy();
+    });
+
+    it("should never mount canvas tiles in styles/elements step, avoiding ghost lines", async () => {
+      const { createPageGrid } = await import("@/components/page-grid");
+      const grid = createPageGrid({
+        onShowPageMenu: vi.fn(),
+        onHighlightStyle: vi.fn(),
+        onHighlightElement: vi.fn(),
+        onReapplyHighlight: vi.fn(),
+        onUpdateTransform: vi.fn(),
+      });
+
+      // 8 pages in styles step
+      const svgs = Array.from({ length: 8 }, (_, i) =>
+        `<svg viewBox="0 0 100 100"><path data-style-group-id="s${i}" d="M0 0 L100 100"/></svg>`
+      );
+
+      grid.update({
+        settings: {
+          pageWidth: 100,
+          pageHeight: 100,
+          currentHorizontalMargin: 0,
+          currentVerticalMargin: 0,
+          currentLineDirection: "column",
+          currentLineCount: 4,
+          currentVerticalAlignment: "top",
+          lineOffsets: {},
+        },
+        activePrepTab: "styles",
+        svgs,
+      }, true);
+
+      // Verify no canvas tiles were mounted in styles step
+      expect(grid.element.querySelectorAll(".page-tile-canvas").length).toBe(0);
+      expect(grid.element.querySelectorAll("svg").length).toBeGreaterThan(0);
     });
   });
 });

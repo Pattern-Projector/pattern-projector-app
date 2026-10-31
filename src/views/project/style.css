@@ -36,12 +36,17 @@ html, body {
   display: flex;
   gap: 1rem;
   padding: 0.75rem;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
   border-bottom: 1px solid var(--border-main);
   z-index: 1000;
   transform: translateZ(0);
 }
 
+.view-project .calibrate-toolbar,
+.view-project .app-toolbar,
+.view-project .line-settings-toolbar {
+  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
+}
 
 .view-project .line-settings-toolbar:not(.scale-menu) {
   position: absolute;
@@ -62,7 +67,7 @@ html, body {
   align-items: center;
   gap: 0.75rem;
   padding: 0.4rem 0.75rem;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
   z-index: 1000;
   overflow-x: auto;
   overflow-y: hidden;
@@ -347,7 +352,7 @@ html.dragging-handle-active *,
   transition: opacity 0.3s ease;
 }
 
-#header-container.idle-hidden {
+#header-container:has(.app-rail[data-view="project"]:not(.is-calibrating)).idle-hidden {
   opacity: 0 !important;
   pointer-events: none !important;
 }

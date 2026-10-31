@@ -61,6 +61,7 @@ let historyFileName = "";
 state.onViewChange((newView) => {
   if (newView !== "import") {
     stepIndex = 0;
+    outputMode = "svg";
     targetDestination = "project";
   }
 });
@@ -130,6 +131,13 @@ export function renderImportView(): ViewResult {
   const name = state.currentFileName.toLowerCase();
   const isImage = (vs.mime.startsWith("image/") || name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif")) && vs.mime !== "image/svg+xml" && !name.endsWith(".svg");
 
+  const initialHasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
+  const initialSteps = getWizardSteps(outputMode, initialHasLayers, isImage);
+  if (Engine.cachedPrepData?.pageCount === 1 && initialSteps[stepIndex] === "Layout" && outputMode === "svg") {
+    const layersIdx = initialSteps.indexOf("Layers");
+    stepIndex = layersIdx !== -1 ? layersIdx : (initialSteps.indexOf("Elements") !== -1 ? initialSteps.indexOf("Elements") : 0);
+  }
+
   const { settings } = Engine;
 
   const refreshView = () => state.triggerNotify();
@@ -157,7 +165,10 @@ export function renderImportView(): ViewResult {
       applyHighlightToSVGs();
     },
     onReapplyHighlight: () => {
-      if (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path")) {
+      if (
+        (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path")) &&
+        vs.connectedPathGroups.size === 0
+      ) {
         vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
       }
       applyHighlightToSVGs();
@@ -551,7 +562,7 @@ export function renderImportView(): ViewResult {
         zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
       }
     }
-    if (saveToCache && Engine.cachedPrepData) {
+    if (Engine.cachedPrepData) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
     }
     if (pageGridComponent.updateVirtualization?.()) {
@@ -709,7 +720,7 @@ export function renderImportView(): ViewResult {
       Engine.currentPageSVGs.length === expectedPages &&
       !Engine.currentPageSVGs.some(s => s.includes("Loading..."));
 
-    if (!hasExistingContent && stepIndex > 0) {
+    if (!hasExistingContent) {
       status.style.display = "flex";
       loadingText.textContent = t("Core.loading") || "Loading...";
     }
@@ -727,7 +738,7 @@ export function renderImportView(): ViewResult {
   };
 
   const handleMetadata = (data: any) => {
-    if (stepIndex > 0 && currentSetStatus) currentSetStatus(`PDF: ${data.pageCount} pages loaded.`);
+    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(`PDF: ${data.pageCount} pages loaded.`);
     if (Engine.cachedPrepData) {
       Engine.cachedPrepData.pageCount = data.pageCount;
       Engine.cachedPrepData.dimensions = data.dimensions;
@@ -735,44 +746,42 @@ export function renderImportView(): ViewResult {
     settings.pageWidth = data.dimensions.width;
     settings.pageHeight = data.dimensions.height;
     let stepChanged = false;
-    if (stepIndex === 1 && data.pageCount === 1 && outputMode === "svg") {
-      const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
+    const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
+    if (currentSteps[stepIndex] === "Layout" && data.pageCount === 1 && outputMode === "svg") {
       const layersIdx = currentSteps.indexOf("Layers");
-      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 1);
+      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 0);
       if (nextStep !== stepIndex) {
         stepIndex = nextStep;
         stepChanged = true;
       }
     }
     if (stepChanged) refreshView();
-    if (stepIndex > 0) triggerRender();
-    else status.style.display = "none";
+    triggerRender();
   };
 
   const handleLayers = (data: any) => {
-    if (stepIndex > 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
+    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
     if (currentUpdateLayerList) currentUpdateLayerList();
     let stepChanged = false;
-    if (stepIndex === 1 && Engine.cachedPrepData?.pageCount === 1 && outputMode === "svg") {
-      const currentSteps = getWizardSteps(outputMode, data.layers.length > 0, isImage);
+    const currentSteps = getWizardSteps(outputMode, data.layers.length > 0, isImage);
+    if (currentSteps[stepIndex] === "Layout" && Engine.cachedPrepData?.pageCount === 1 && outputMode === "svg") {
       const layersIdx = currentSteps.indexOf("Layers");
-      if (layersIdx !== -1 && layersIdx !== stepIndex) {
-        stepIndex = layersIdx;
+      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 0);
+      if (nextStep !== stepIndex) {
+        stepIndex = nextStep;
         stepChanged = true;
       }
     }
-    if (stepChanged || (stepIndex > 0 && (data.layers?.length || 0) > 0)) {
+    if (stepChanged || (data.layers?.length || 0) > 0) {
       refreshView();
     }
-    if (stepIndex > 0) triggerRender();
-    else status.style.display = "none";
+    triggerRender();
   };
 
   const handleStyles = (data: any) => {
     if (currentUpdateLineStyleList) currentUpdateLineStyleList();
     elementsHistory.reset(getSnapshot());
-    if (stepIndex > 0) triggerRender();
-    else status.style.display = "none";
+    triggerRender();
     Engine.debouncedPersist();
   };
 
@@ -790,7 +799,8 @@ export function renderImportView(): ViewResult {
       if (currentUpdateTransform) currentUpdateTransform();
     }
     
-    const isStitchStep = outputMode === "svg" && stepIndex === 1;
+    const steps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
+    const isStitchStep = outputMode === "svg" && steps[stepIndex] === "Layout";
     if (isStitchStep && Engine.cachedPrepData && Engine.cachedPrepData.lineStyles === null) {
       setTimeout(() => {
         Engine.fetchStyles(refreshView);
@@ -827,6 +837,20 @@ export function renderImportView(): ViewResult {
     let fileName = `${data.fileName || "pattern"}.${data.format}`;
     let savedViaHandle = false;
 
+    if (data.format === "svg" && !navigator.webdriver) {
+      const { isDesktopWithFileSystemAccess, promptForSaveHandle } = await import("@/lib/file-system");
+      if (isDesktopWithFileSystemAccess() && !state.fileHandle) {
+        try {
+          await promptForSaveHandle(data.fileName || state.currentFileName.replace(/\.[^/.]+$/, ""));
+        } catch (err: any) {
+          if (err?.name === "AbortError") {
+            status.style.display = "none";
+            return;
+          }
+        }
+      }
+    }
+
     if (data.format === "svg" && state.fileHandle && (state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
       try {
         if ((state.fileHandle as any).name) {
@@ -852,33 +876,22 @@ export function renderImportView(): ViewResult {
 
     const file = new File([exportData], fileName, { type: blob.type });
 
-    if (vs.loadPendingExport) {
-      vs.loadPendingExport = false;
-      
-      if (data.format === "svg") {
-        state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
-      } else {
-        state.currentSvg = "";
-      }
+    if (data.format === "svg") {
+      state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
+      state.fileData = file;
+      state.currentFileName = file.name;
+      state.thumbnail = state.currentSvg;
       Engine.setPdfBuffer(undefined as any);
       Engine.updateCurrentSVGs([]);
-      await new Promise((r) => setTimeout(r, 0));
-      await handleFileSelection(file, () => {
-        invalidateLoadViewCache();
-        state.triggerNotify();
-      });
-      if (data.format === "svg" && targetDestination === "project") {
-        const { settings: projectSettings } = await import("@/views/project/engine");
-        projectSettings.isCalibrating = true;
-        await new Promise((r) => setTimeout(r, 0));
-        state.view = "project";
-        state.triggerNotify();
-      }
+      await saveFileToIDB(file, state.currentSvg);
+      invalidateLoadViewCache();
+      state.view = "load";
+      state.triggerNotify();
     } else {
-      saveFileToIDB(file).then(() => {
-        invalidateLoadViewCache();
-        state.view = "load";
-      });
+      await saveFileToIDB(file);
+      invalidateLoadViewCache();
+      state.view = "load";
+      state.triggerNotify();
     }
     
     status.style.display = "none";
@@ -1199,7 +1212,7 @@ export function renderImportView(): ViewResult {
             }
             Engine.updateCurrentSVGs([text]);
             updateGridLayout(true); 
-            if (stepIndex > 0) Interaction.fitToScreen(deps);
+            Interaction.fitToScreen(deps);
             Engine.setPdfBuffer(buf);
             startWorkerTasks(buf);
           } else {
@@ -1207,7 +1220,6 @@ export function renderImportView(): ViewResult {
             Engine.setPdfBuffer(buf); 
             startWorkerTasks(buf);
           }
-          if (stepIndex === 0) status.style.display = "none";
         };
         reader.readAsArrayBuffer(fileToProcess);
         status.style.display = "flex";
@@ -1225,102 +1237,36 @@ export function renderImportView(): ViewResult {
     }
     const expectedPages = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1, settings.currentLineCount).length;
     if (Engine.currentPageSVGs.length !== expectedPages && Engine.cachedPrepData?.pageCount) {
-      if (stepIndex > 0) triggerRender();
+      triggerRender();
     }
   }
 
-  function renderChooseStep(): HTMLElement {
-    const isSinglePage = Engine.cachedPrepData?.pageCount === 1;
-    const getSvgNextStep = () => {
-      const steps = getWizardSteps("svg", (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
-      const layersIdx = steps.indexOf("Layers");
-      return isSinglePage ? (layersIdx !== -1 ? layersIdx : (steps.indexOf("Elements") !== -1 ? steps.indexOf("Elements") : 1)) : 1;
-    };
-
-    const isProjectSelected = outputMode === "svg" && targetDestination === "project";
-    const cardProject = el("div", {
-      class: `import-choice-card ${isProjectSelected ? "selected" : ""}`,
-      onclick: () => {
-        outputMode = "svg";
-        targetDestination = "project";
-        stepIndex = getSvgNextStep();
-        Engine.fetchLayers(refreshView);
-        refreshView();
-        triggerRender();
-        if (!navigator.webdriver) {
-          import("@/lib/file-system").then(({ isDesktopWithFileSystemAccess, promptForSaveHandle }) => {
-            if (isDesktopWithFileSystemAccess()) {
-              promptForSaveHandle(state.currentFileName.replace(/\.[^/.]+$/, "")).catch((err: any) => {
-                if (err?.name === "AbortError") return;
-              });
-            }
-          });
-        }
-      }
-    }, [
-      el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-      el("h3", {}, ["Project"]),
-    ]);
-
-    const isPdfSelected = outputMode === "pdf";
-    const cardPdf = el("div", {
-      class: `import-choice-card ${isPdfSelected ? "selected" : ""}`,
-      onclick: () => {
-        outputMode = "pdf";
-        stepIndex = 1;
-        Engine.fetchLayers(refreshView);
-        Engine.fetchStyles(refreshView);
-        refreshView();
-        triggerRender();
-      }
-    }, [
-      el("span", { class: "material-symbols-rounded" }, ["print"]),
-      el("h3", {}, ["Print"]),
-    ]);
-
-    return el("div", { class: "import-choose-container" }, [cardProject, cardPdf]);
-  }
 
   const hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
   const navigateTo = (index: number) => {
-      // Don't allow navigating past the end or to uninitialized SVG
       const steps = getWizardSteps(outputMode, hasLayers, isImage);
       if (index >= steps.length) return;
       if (isImage) {
         captureSetupDimensions();
         syncImageCache();
       }
-      if (index > 0 && stepIndex === 0) {
-        if (outputMode === "pdf" && index > 0 && !isImage) {
-          Engine.fetchLayers(refreshView);
-          Engine.fetchStyles(refreshView);
-        }
-      }
       stepIndex = index;
       refreshView();
   };
   const goBack = () => {
-      const isSinglePage = Engine.cachedPrepData?.pageCount === 1;
-      if (outputMode === "svg" && isSinglePage && stepIndex === 2) {
-        navigateTo(0);
-      } else {
-        navigateTo(Math.max(0, stepIndex - 1));
+      navigateTo(Math.max(0, stepIndex - 1));
+  };
+  const togglePrintMode = () => {
+      outputMode = outputMode === "pdf" ? "svg" : "pdf";
+      if (outputMode === "pdf") {
+        Engine.fetchLayers(refreshView);
+        Engine.fetchStyles(refreshView);
       }
+      refreshView();
   };
   const doImport = async () => {
       if (state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
         requestFullscreen();
-      }
-
-      if (outputMode === "svg" && !navigator.webdriver) {
-        const { isDesktopWithFileSystemAccess, promptForSaveHandle } = await import("@/lib/file-system");
-        if (isDesktopWithFileSystemAccess() && !state.fileHandle) {
-          try {
-            await promptForSaveHandle(state.currentFileName.replace(/\.[^/.]+$/, ""));
-          } catch (err: any) {
-            if (err?.name === "AbortError") return;
-          }
-        }
       }
 
       if (isImage) {
@@ -1391,13 +1337,9 @@ export function renderImportView(): ViewResult {
   const hasLayersBody = (Engine.cachedPrepData?.layers?.length || 0) > 0;
   const bodySteps = getWizardSteps(outputMode, hasLayersBody, isImage);
   const stepName = bodySteps[stepIndex];
+  document.querySelector(".app-rail")?.classList.toggle("is-calibrating", stepName === "Calibrate");
   
-  if (stepName === "Output") {
-    body.appendChild(renderChooseStep());
-    if (!isReadingFile) {
-      status.style.display = "none";
-    }
-  } else if (stepName === "Calibrate") {
+  if (stepName === "Calibrate") {
     if (!vs.cachedImg) {
       vs.cachedImg = el("img", {
         style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;"
@@ -1490,7 +1432,7 @@ export function renderImportView(): ViewResult {
     toolbar,
     body,
     status,
-    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport, goBack),
+    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport, goBack, togglePrintMode),
   ].filter(Boolean) as HTMLElement[]) as HTMLElement;
 
   return {
@@ -1507,6 +1449,7 @@ export function renderImportView(): ViewResult {
       currentSetStatus = null;
       state.headerActions = null;
       state.headerToolbar = null;
+      document.querySelector(".app-rail")?.classList.remove("is-calibrating");
       // Do not reset stepIndex here so that reloading the same file resumes where the user left off.
     }
   };

@@ -120,7 +120,15 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
 
       if (settings.isDraggingOverlap) {
         settings.isDraggingOverlap = false; // Reset mode after release
-        actions.refreshView();
+        const dragBtn = document.querySelector(".stitch-drag-btn") || document.querySelector(".control-group button[title*='Drag']");
+        if (dragBtn) {
+          dragBtn.classList.remove("active");
+          const icon = dragBtn.querySelector(".material-symbols-rounded");
+          if (icon) {
+            icon.textContent = "open_with";
+          }
+        }
+        actions.updateGridLayout(false);
       }
     }
   });

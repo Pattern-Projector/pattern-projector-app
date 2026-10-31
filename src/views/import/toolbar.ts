@@ -546,24 +546,35 @@ export function renderNextButton(
   onNavigate: (index: number) => void,
   onImport: () => void,
   onBack?: () => void,
+  onPrintMode?: () => void,
 ): HTMLElement | null {
-  if (steps[stepIndex] === "Output") return null;
+  const currentStepName = steps[stepIndex];
+  if (currentStepName === "Output") return null;
 
-  const backBtn = el(
-    "button",
-    {
-      class: "btn-ghost import-back-btn",
-      onclick: () => (onBack ? onBack() : onNavigate(Math.max(0, stepIndex - 1))),
-    },
-    ["Back"],
-  );
+  const buttons: HTMLElement[] = [];
+
+  if (stepIndex > 0) {
+    buttons.push(
+      el(
+        "button",
+        {
+          class: "btn-ghost import-back-btn",
+          onclick: () => (onBack ? onBack() : onNavigate(Math.max(0, stepIndex - 1))),
+        },
+        ["Back"],
+      )
+    );
+  }
 
   const isLast = stepIndex >= steps.length - 1;
   const nextStepRaw = steps[stepIndex + 1] || "";
   const nextStepLabel = nextStepRaw === "Elements" ? "Styles" : nextStepRaw;
+  const isPrinting = outputMode === "pdf";
+  const actionLabel = isPrinting ? "Export PDF" : "Save";
+
   const nextBtn = isLast
     ? el("button", { class: "btn-primary import-next-btn", onclick: onImport }, [
-        el("span", {}, ["Save"]),
+        el("span", {}, [actionLabel]),
       ])
     : el(
         "button",
@@ -571,7 +582,31 @@ export function renderNextButton(
         [el("span", {}, [`Next: ${nextStepLabel}`])],
       );
 
-  return el("div", { class: "import-bottom-nav" }, [backBtn, nextBtn]);
+  const nextContainerChildren: HTMLElement[] = [];
+  if (currentStepName === "Layout" && onPrintMode && !isImage) {
+    nextContainerChildren.push(
+      el(
+        "button",
+        {
+          class: `btn-ghost import-print-opt-btn ${isPrinting ? "active" : ""}`,
+          onclick: onPrintMode,
+          title: isPrinting ? "Stitch pattern for projector" : "Skip stitching to print PDF",
+        },
+        [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, [
+            isPrinting ? "videocam" : "print",
+          ]),
+          el("span", {}, [isPrinting ? "Project Pattern" : "Print Pattern"]),
+        ]
+      )
+    );
+  }
+  nextContainerChildren.push(nextBtn);
+
+  const nextContainer = el("div", { class: "import-next-container" }, nextContainerChildren);
+  buttons.push(nextContainer);
+
+  return el("div", { class: "import-bottom-nav" }, buttons);
 }
 
 export function renderImportToolbar(
@@ -626,15 +661,18 @@ export function renderImportToolbar(
 
   const railItems: HTMLElement[] = [];
   if (stepName !== "Output") {
+    const isPrinting = outputMode === "pdf";
     railItems.push(
       el("button", {
         class: "import-step-dot import-rail-import",
-        title: "Save",
-        "aria-label": "Save",
+        title: isPrinting ? "Export PDF" : "Save",
+        "aria-label": isPrinting ? "Export PDF" : "Save",
         onclick: onImport,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, ["save"]),
-        el("span", {}, ["Save"]),
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, [
+          isPrinting ? "download" : "save",
+        ]),
+        el("span", {}, [isPrinting ? "Export" : "Save"]),
       ])
     );
 
@@ -746,12 +784,18 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       el("div", { class: "control-group" }, [
         el("label", {}, ["Drag"]),
         el("button", {
-          class: `btn-ghost ${s.isDraggingOverlap ? "active" : ""}`,
+          class: `btn-ghost stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
           style: "height: 38px; width: 38px; display: grid; place-content: center;",
           title: t("StitchMenu.dragOverlap") || "Drag pages to adjust overlap",
-          onclick: () => {
+          onclick: (e: MouseEvent) => {
             s.isDraggingOverlap = !s.isDraggingOverlap;
-            actions.refreshView();
+            const btn = e.currentTarget as HTMLElement;
+            btn.classList.toggle("active", s.isDraggingOverlap);
+            const icon = btn.querySelector(".material-symbols-rounded");
+            if (icon) {
+              icon.textContent = s.isDraggingOverlap ? "pan_tool_alt" : "open_with";
+            }
+            actions.updateGridLayout(false);
           },
         }, [
           el("span", { class: "material-symbols-rounded" }, 

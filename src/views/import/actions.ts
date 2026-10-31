@@ -25,9 +25,55 @@ export function handlePageAction(deps: PrepInteractionDeps, index: number, actio
   if (action === "delete") {
     flat.splice(index, 1);
   } else if (action === "setFirstPage") {
-    if (index > 0) {
-      flat.splice(0, index);
+    if (index <= 0) {
+      return;
     }
+
+    let deltaX = 0;
+    let deltaY = 0;
+
+    const targetItem = deps.pageGrid?.querySelectorAll?.(".page-item")?.[index] as HTMLElement | undefined;
+    const beforeRect = targetItem?.getBoundingClientRect?.();
+
+    flat.splice(0, index);
+    if (Engine.currentPageSVGs && Engine.currentPageSVGs.length >= index) {
+      Engine.currentPageSVGs.splice(0, index);
+    }
+
+    settings.currentPageRange = compressRangeArray(flat);
+    const rangeInput = document.querySelector(".technical-input") as HTMLInputElement;
+    if (rangeInput) rangeInput.value = settings.currentPageRange;
+
+    deps.actions.updateGridLayout?.(true);
+
+    if (beforeRect && (beforeRect.width > 0 || beforeRect.height > 0)) {
+      const newFirstItem = deps.pageGrid?.querySelectorAll?.(".page-item")?.[0] as HTMLElement | undefined;
+      const afterRect = newFirstItem?.getBoundingClientRect?.();
+      if (afterRect) {
+        deltaX = beforeRect.left - afterRect.left;
+        deltaY = beforeRect.top - afterRect.top;
+      }
+    } else {
+      const pageWidthPt = (settings.pageWidth || 612) * (72 / 96);
+      const pageHeightPt = (settings.pageHeight || 792) * (72 / 96);
+      const trackWidth = pageWidthPt - (settings.currentHorizontalMargin || 0);
+      const trackHeight = pageHeightPt - (settings.currentVerticalMargin || 0);
+      const isCol = settings.currentLineDirection === "column";
+      const col = isCol ? index % settings.currentLineCount : Math.floor(index / settings.currentLineCount);
+      const row = isCol ? Math.floor(index / settings.currentLineCount) : index % settings.currentLineCount;
+      const zoom = deps.vs?.zoomScale || 1;
+      deltaX = col * trackWidth * zoom;
+      deltaY = row * trackHeight * zoom;
+    }
+
+    if (deps.vs) {
+      deps.vs.panX += deltaX;
+      deps.vs.panY += deltaY;
+    }
+
+    deps.updateTransform?.(true);
+    deps.actions.triggerRender();
+    return;
   } else {
     if (action === "fillLine") {
       flat.splice(index + 1, 0, ">");
@@ -60,6 +106,11 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   const lineIndex = isColFlow ? Math.floor(index / lineCount) : index % lineCount;
   const currentOffset = settings.lineOffsets?.[lineIndex] || 0;
 
+  const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
+  let currentFirstIndex = flat.findIndex((val) => val !== "0" && val !== ">");
+  if (currentFirstIndex === -1) currentFirstIndex = 0;
+  const isCurrentFirst = index === currentFirstIndex;
+
   const menu = el("div", { 
     class: "page-context-menu",
     style: `left: ${e.clientX}px; top: ${e.clientY}px;`
@@ -68,8 +119,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       el("span", { class: "material-symbols-rounded" }, ["delete"]), t("StitchMenu.deletePage")
     ]),
     el("button", {
-      class: `menu-item ${index === 0 ? "disabled" : ""}`,
-      disabled: index === 0,
+      class: `menu-item ${isCurrentFirst ? "disabled" : ""}`,
+      disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
       el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage") || "Set as First Page"

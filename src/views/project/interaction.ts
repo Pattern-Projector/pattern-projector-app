@@ -16,10 +16,11 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
 
   const setIdleState = (idle: boolean) => {
     const s = Engine.settings;
+    const isProjectView = state.view === "project";
     const hasPattern = !!(state.currentFileName || (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0));
     const isModalOpen = !!document.querySelector(".modal-backdrop, .sidebar-overlay");
     const isInputFocused = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-    const shouldHide = idle && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused;
+    const shouldHide = idle && isProjectView && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused;
 
     const headerContainer = getHeaderContainer();
 
@@ -75,9 +76,16 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
     window.addEventListener(event, onActivity, eventOptions);
   });
 
+  const unsubViewChange = state.onViewChange((v) => {
+    if (v !== "project") {
+      setIdleState(false);
+    }
+  });
+
   return {
     resetIdle,
     cleanup: () => {
+      unsubViewChange();
       if (timeoutId !== null) {
         clearTimeout(timeoutId);
         timeoutId = null;

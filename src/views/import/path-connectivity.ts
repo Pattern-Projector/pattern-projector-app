@@ -457,13 +457,7 @@ export function computeConnectedPathGroups(
   const totalRows = isCol ? Math.ceil(totalPages / lineCount) : lineCount;
 
   pageItems.forEach((pageItem, pageIdx) => {
-    let svgEl = pageItem.querySelector("svg");
-    if (!svgEl && (pageItem as any)._svgContent) {
-      try {
-        const parsedDoc = new DOMParser().parseFromString((pageItem as any)._svgContent, "image/svg+xml");
-        svgEl = parsedDoc.querySelector("svg");
-      } catch {}
-    }
+    const svgEl = pageItem.querySelector("svg");
     if (!svgEl) return;
 
     const col = isCol ? pageIdx % lineCount : Math.floor(pageIdx / lineCount);
@@ -645,9 +639,29 @@ export function computeConnectedPathGroups(
       if (ra !== rb) parent[rb] = ra;
     };
 
+    // Sort paths by minX to prune distant pairs via sweep-line
+    paths.sort((a, b) => a.minX - b.minX);
+
     for (let i = 0; i < n; i++) {
+      const a = paths[i];
+      const limitX = a.maxX + CROSS_PAGE_GAP_TOLERANCE_PT;
+
       for (let j = i + 1; j < n; j++) {
-        if (find(i) !== find(j) && arePathsConnected(paths[i], paths[j])) {
+        const b = paths[j];
+        if (b.minX > limitX) {
+          break; // Since sorted by minX, no subsequent path can be within tolerance
+        }
+
+        const maxTol = a.pageIndex !== b.pageIndex ? CROSS_PAGE_GAP_TOLERANCE_PT : INTRA_PAGE_GAP_TOLERANCE_PT;
+        if (
+          b.minX > a.maxX + maxTol ||
+          a.minY - maxTol > b.maxY ||
+          b.minY - maxTol > a.maxY
+        ) {
+          continue;
+        }
+
+        if (find(i) !== find(j) && arePathsConnected(a, b)) {
           union(i, j);
         }
       }

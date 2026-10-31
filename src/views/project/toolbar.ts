@@ -119,13 +119,13 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
   const globalActions = s.isCalibrating ? [
     el("button", {
-      class: "rail-btn-labeled rail-btn-primary",
-      title: t("Header.project") || "Project",
-      "aria-label": t("Header.project") || "Project",
+      class: "rail-btn-labeled rail-btn-primary btn-save-calibrate",
+      title: t("Core.save") || "Save",
+      "aria-label": t("Core.save") || "Save",
       onclick: () => actions.startProjecting(),
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["videocam"]),
-      el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
+      el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
     ])
   ] : [];
 

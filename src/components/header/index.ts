@@ -10,6 +10,7 @@ import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { settings as projectSettings } from "@/views/project/engine";
 import "@/components/header/index.css";
 
 
@@ -146,7 +147,8 @@ export function renderHeader() {
   createScrollFade(toolbarContainer, "y");
   attachScrollPersistence(toolbarContainer, "rail-tools", "both");
 
-  const header = el("header", { class: "app-rail", "data-view": state.view }, [
+  const isCalibrating = state.view === "project" && projectSettings.isCalibrating;
+  const header = el("header", { class: `app-rail ${isCalibrating ? "is-calibrating" : ""}`, "data-view": state.view }, [
     el("div", { class: "rail-content" }, [
       el("div", { class: "rail-top" }, headerLeftContent),
       el("div", { class: "rail-actions" }, actions),

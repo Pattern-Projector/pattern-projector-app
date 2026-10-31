@@ -182,6 +182,7 @@ export function renderProjectView(): ViewResult {
     if (calibratingChanged) {
       wasCalibrating = s.isCalibrating;
     }
+    document.querySelector(".app-rail")?.classList.toggle("is-calibrating", s.isCalibrating);
     const oldHeaderToolbar = document.querySelector(".rail-tools .rail-toolbar");
     
     
@@ -921,6 +922,7 @@ export function renderProjectView(): ViewResult {
       }
       state.headerActions = null;
       state.headerToolbar = null;
+      document.querySelector(".app-rail")?.classList.remove("is-calibrating");
     },
   };
 }

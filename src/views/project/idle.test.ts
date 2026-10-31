@@ -52,12 +52,26 @@ describe("setupIdleTimer", () => {
     Engine.settings.isCalibrating = false;
     Engine.settings.isZoomedOut = false;
     state.currentFileName = "test-pattern.pdf";
+    state.silentSetView("project");
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    state.silentSetView("load");
     headerContainer.remove();
     container.remove();
+  });
+
+  it("does not hide menus when view is not project (e.g. load or import)", () => {
+    state.silentSetView("load");
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(9000);
+
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+
+    timer.cleanup();
   });
 
   it("hides menus and cursor after 8 seconds of inactivity", () => {

@@ -254,3 +254,37 @@ describe("updateSvgGrid SVG styles", () => {
     expect(svg.innerHTML).toContain('rotate(180)');
   });
 });
+
+describe("renderCalibrateControls & renderUnitSelector", () => {
+  it("uses restart_alt for Reset button and a segmented control for in/cm toggle", async () => {
+    const { renderCalibrateControls, renderUnitSelector } = await import("./index");
+    const onUpdate = vi.fn();
+    const onReset = vi.fn();
+    const onSave = vi.fn();
+    const settings: any = { unit: "in", showMovement: false };
+
+    const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
+    const resetBtn = controls[0] as HTMLButtonElement;
+    expect(resetBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("restart_alt");
+    expect(resetBtn.textContent).toContain("Reset");
+
+    resetBtn.click();
+    expect(onReset).toHaveBeenCalled();
+    expect(onUpdate).toHaveBeenCalled();
+
+    const unitSelector = renderUnitSelector(settings, onUpdate, onSave);
+    expect(unitSelector.classList.contains("unit-toggle-pill")).toBe(true);
+
+    const inChip = unitSelector.querySelector(".unit-chip:first-child") as HTMLButtonElement;
+    const cmChip = unitSelector.querySelector(".unit-chip:last-child") as HTMLButtonElement;
+    expect(inChip.classList.contains("active")).toBe(true);
+    expect(cmChip.classList.contains("active")).toBe(false);
+
+    cmChip.click();
+    expect(settings.unit).toBe("cm");
+    expect(onUpdate).toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalled();
+    expect(cmChip.classList.contains("active")).toBe(true);
+    expect(inChip.classList.contains("active")).toBe(false);
+  });
+});

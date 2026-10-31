@@ -192,6 +192,8 @@ async function bootstrap() {
 
     state.headerToolbar = null;
     state.headerActions = null;
+    headerContainer.classList.remove("idle-hidden");
+    document.documentElement.classList.remove("project-idle");
 
     let viewResult: HTMLElement | ViewResult;
     let showFooter = false;

@@ -71,8 +71,7 @@ function getElementLocalScale(
 
 function getVisiblePageIndices(
   gridElement: HTMLElement,
-  itemCount: number,
-  maxMountedSvgs = 6
+  itemCount: number
 ): Set<number> {
   const visible = new Set<number>();
   if (itemCount <= 4) {
@@ -103,29 +102,15 @@ function getVisiblePageIndices(
   const vBottom = pr.bottom + bufferY;
 
   const children = Array.from(gridElement.children) as HTMLElement[];
-  const candidates: { index: number; distSq: number }[] = [];
-  const centerX = (pr.left + pr.right) / 2;
-  const centerY = (pr.top + pr.bottom) / 2;
-
   children.forEach((child, i) => {
     const r = child.getBoundingClientRect();
     if (r.right >= vLeft && r.left <= vRight && r.bottom >= vTop && r.top <= vBottom) {
-      const childCenterX = (r.left + r.right) / 2;
-      const childCenterY = (r.top + r.bottom) / 2;
-      const distSq = (childCenterX - centerX) ** 2 + (childCenterY - centerY) ** 2;
-      candidates.push({ index: i, distSq });
+      visible.add(i);
     }
   });
 
-  if (candidates.length === 0) {
+  if (visible.size === 0) {
     for (let i = 0; i < Math.min(itemCount, 4); i++) visible.add(i);
-    return visible;
-  }
-
-  candidates.sort((a, b) => a.distSq - b.distSq);
-  const count = Math.min(candidates.length, maxMountedSvgs);
-  for (let i = 0; i < count; i++) {
-    visible.add(candidates[i].index);
   }
 
   return visible;
@@ -184,6 +169,7 @@ function getOrCreateCanvasTile(
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
   let lastState: PageGridState | null = null;
+  let lastTab: string | null = null;
 
   const attachSvgListeners = (svgWrapper: HTMLElement, pageIndex: number) => {
     if (svgWrapper.dataset.listenersAttached) return;
@@ -455,7 +441,11 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             hasNewlyMountedSvg = true;
           }
         } else {
-          mountPageCanvas(p, svgWrapper, svg, i, pageWidthPt, pageHeightPt);
+          if ((p as any)._mountedMode !== "empty") {
+            (p as any)._mountedMode = "empty";
+            (p as any)._svgContent = "";
+            svgWrapper.replaceChildren();
+          }
         }
       }
     });
@@ -496,6 +486,9 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       settings.currentLineCount
     );
 
+    const getPageLabel = (idx: number) =>
+      pageNumbers[idx] !== undefined && pageNumbers[idx] !== -1 ? String(pageNumbers[idx] + 1) : "0";
+
     for (let i = currentItemCount; i < targetItemCount; i++) {
       const newPageItem = el("div", { class: "page-item" });
       const svgWrapper = el("div", { class: "page-svg-wrapper" });
@@ -507,7 +500,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
         onpointerup: (e: PointerEvent) => e.stopPropagation(),
         onpointercancel: (e: PointerEvent) => e.stopPropagation()
       }, [
-        String(pageNumbers[i] !== undefined ? pageNumbers[i] + 1 : i + 1)
+        getPageLabel(i)
       ]);
 
       attachSvgListeners(svgWrapper, i);
@@ -523,7 +516,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       const p = child as HTMLElement;
       const moreBtn = p.querySelector(".page-more-btn");
       if (moreBtn) {
-        moreBtn.textContent = String(pageNumbers[i] !== undefined ? pageNumbers[i] + 1 : i + 1);
+        moreBtn.textContent = getPageLabel(i);
       }
       p.style.width = `${pageWidth * (72 / 96)}pt`;
       p.style.height = `${pageHeight * (72 / 96)}pt`;
@@ -543,7 +536,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       p.style.transform = transformStr.trim();
     });
 
-    if (refreshContent) {
+    const tabChanged = lastTab !== activePrepTab;
+    lastTab = activePrepTab;
+
+    if (refreshContent || tabChanged) {
       updateVirtualization();
     }
 
