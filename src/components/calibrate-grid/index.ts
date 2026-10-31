@@ -12,7 +12,7 @@ export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, o
   return el("button", {
     type: "button",
     class: "btn-ghost calibrate-unit-btn",
-    style: "font-weight: 600; padding: 0 0.5rem; height: 32px; min-width: 40px; cursor: pointer; color: var(--primary-contrast);",
+    style: "font-weight: 600; padding: 0 0.5rem; height: 32px; min-width: 40px; justify-content: center; text-align: center; cursor: pointer; color: var(--primary-contrast);",
     title: t("Core.unit") || "Toggle unit (in / cm)",
     onclick: () => {
       s.unit = s.unit === "in" ? "cm" : "in";

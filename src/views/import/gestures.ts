@@ -79,10 +79,13 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
               const remainingSelected = styles.find((s: any) => s.bookmarked && s.id.split(":::")[0].replace("#", "") !== styleGroupId);
               vs.selectedStyleGroupId = remainingSelected ? remainingSelected.id.split(":::")[0].replace("#", "") : null;
             }
-            updateLineStyleList();
-            deps.updatePathList?.();
-            deps.applyHighlight?.();
-            actions.triggerRender();
+            if (deps.onStyleChange) {
+              deps.onStyleChange();
+            } else {
+              updateLineStyleList();
+              deps.updatePathList?.();
+              deps.applyHighlight?.();
+            }
           }
         }
       } else if (clickDist < 5 && (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path"))) {

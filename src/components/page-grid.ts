@@ -110,44 +110,113 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     });
 
     if (svgEl.querySelector(".hit-targets-group")) {
-      const originals = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
-        (el) => !el.closest(".hit-targets-group") && el.tagName.toLowerCase() !== "image" && el.tagName.toLowerCase() !== "use"
-      );
-      const clones = svgEl.querySelectorAll(".hit-targets-group [data-style-group-id]");
-      clones.forEach((clone, cIdx) => {
-        const origId = originals[cIdx]?.getAttribute("data-element-id");
-        if (origId && !clone.hasAttribute("data-element-id")) {
-          clone.setAttribute("data-element-id", origId);
-        }
-      });
       return;
     }
 
     const interactiveElements = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
       (el) => !el.closest(".hit-targets-group")
     );
-    if (interactiveElements.length > 0 && interactiveElements.length < 10000) {
-      const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      hitTargetsGroup.setAttribute("class", "hit-targets-group");
-      hitTargetsGroup.style.pointerEvents = "auto";
+    if (interactiveElements.length > 0) {
+      const isConstrainedDevice =
+        typeof navigator !== "undefined" &&
+        (((navigator as any).deviceMemory && (navigator as any).deviceMemory <= 2) ||
+          (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
+      const maxHitClones = isConstrainedDevice ? 500 : 1500;
+      const shouldCloneHitTargets = interactiveElements.length <= maxHitClones;
+      const hitTargetsGroup = shouldCloneHitTargets
+        ? document.createElementNS("http://www.w3.org/2000/svg", "g")
+        : null;
+      if (hitTargetsGroup) {
+        hitTargetsGroup.setAttribute("class", "hit-targets-group");
+        hitTargetsGroup.style.pointerEvents = "auto";
+      }
 
       interactiveElements.forEach((el) => {
         const tagName = el.tagName.toLowerCase();
         if (tagName === "image" || tagName === "use") return;
 
-        const clone = el.cloneNode(true) as SVGElement;
-        clone.removeAttribute("id");
-        clone.style.stroke = "rgba(0, 0, 0, 0)";
-        clone.style.fill = "rgba(0, 0, 0, 0)";
-        const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-        const isPath = tagName === "path";
-        if (hasStroke || isPath) {
-          clone.style.strokeWidth = "24px";
+        if (tagName === "text") {
+          if (hitTargetsGroup) {
+            const clone = el.cloneNode(true) as SVGElement;
+            clone.removeAttribute("id");
+            clone.style.stroke = "rgba(0, 0, 0, 0)";
+            clone.style.fill = "rgba(0, 0, 0, 0)";
+            clone.style.pointerEvents = "all";
+            hitTargetsGroup.appendChild(clone);
+          }
+          return;
         }
-        clone.style.pointerEvents = "all";
-        hitTargetsGroup.appendChild(clone);
+
+        const rawFill = (
+          el.getAttribute("fill") ||
+          (el as SVGElement).style?.fill ||
+          el.closest("[fill]")?.getAttribute("fill") ||
+          ""
+        ).trim().toLowerCase();
+        const fillOpacity =
+          el.getAttribute("fill-opacity") ||
+          (el as SVGElement).style?.fillOpacity ||
+          el.closest("[fill-opacity]")?.getAttribute("fill-opacity");
+        const isClearOrWhiteFill =
+          rawFill === "none" ||
+          rawFill === "transparent" ||
+          rawFill === "#fff" ||
+          rawFill === "#ffffff" ||
+          rawFill === "white" ||
+          rawFill === "rgb(255, 255, 255)" ||
+          rawFill === "rgb(255,255,255)" ||
+          rawFill === "rgba(0, 0, 0, 0)" ||
+          rawFill === "rgba(0,0,0,0)" ||
+          rawFill === "rgba(255, 255, 255, 0)" ||
+          rawFill === "rgba(255,255,255,0)" ||
+          fillOpacity === "0";
+
+        const rawStroke = (
+          el.getAttribute("stroke") ||
+          (el as SVGElement).style?.stroke ||
+          el.closest("[stroke]")?.getAttribute("stroke") ||
+          ""
+        ).trim().toLowerCase();
+        const strokeOpacity =
+          el.getAttribute("stroke-opacity") ||
+          (el as SVGElement).style?.strokeOpacity ||
+          el.closest("[stroke-opacity]")?.getAttribute("stroke-opacity");
+        const hasVisibleStroke =
+          Boolean(rawStroke) &&
+          rawStroke !== "none" &&
+          rawStroke !== "transparent" &&
+          rawStroke !== "rgba(0, 0, 0, 0)" &&
+          rawStroke !== "rgba(0,0,0,0)" &&
+          strokeOpacity !== "0";
+
+        if (isClearOrWhiteFill && !hasVisibleStroke && !el.hasAttribute("stroke-width")) {
+          (el as SVGElement).style.pointerEvents = "none";
+          return;
+        }
+
+        if (isClearOrWhiteFill || hasVisibleStroke || !rawFill) {
+          (el as SVGElement).style.pointerEvents = "stroke";
+        }
+
+        if (hitTargetsGroup) {
+          const clone = el.cloneNode(true) as SVGElement;
+          clone.removeAttribute("id");
+          clone.style.stroke = "rgba(0, 0, 0, 0)";
+          if (hasVisibleStroke || isClearOrWhiteFill || !rawFill) {
+            clone.style.fill = "none";
+            clone.style.strokeWidth = "24px";
+            clone.style.pointerEvents = "stroke";
+          } else {
+            clone.style.fill = "rgba(0, 0, 0, 0)";
+            clone.style.strokeWidth = "24px";
+            clone.style.pointerEvents = "all";
+          }
+          hitTargetsGroup.appendChild(clone);
+        }
       });
-      svgEl.appendChild(hitTargetsGroup);
+      if (hitTargetsGroup) {
+        svgEl.appendChild(hitTargetsGroup);
+      }
     }
   };
 

@@ -148,22 +148,7 @@ export function createStyleList(
         sampleDiv
       ]));
 
-      if (selectedStyle.type === "path") {
-        const currentWidth = selectedStyle.strokeWidthOverride !== undefined
-          ? Number(selectedStyle.strokeWidthOverride)
-          : (parseFloat(String(selectedStyle.width)) || 2);
-        const stepper = renderStepper(currentWidth, 0.5, 50, (val) => {
-          selectedStyle.strokeWidthOverride = val;
-          callbacks.onLiveUpdateStyle(selectedId!, false, val);
-          const lineEl = sampleDiv.querySelector("line");
-          if (lineEl) lineEl.setAttribute("stroke-width", val.toString());
-          callbacks.onStyleChange();
-        }, 0.5);
-        inspector.appendChild(el("div", { class: "control-group" }, [
-          el("label", {}, ["Thickness"]),
-          stepper
-        ]));
-      } else if (selectedStyle.type === "text") {
+      if (selectedStyle.type === "text") {
         const currentFontSize = selectedStyle.fontSizeOverride !== undefined
           ? Number(selectedStyle.fontSizeOverride)
           : (parseFloat(String(selectedStyle.fontSize)) || 12);
@@ -185,22 +170,16 @@ export function createStyleList(
         ]));
       }
 
-      if (selectedStyle.strokeWidthOverride !== undefined || selectedStyle.fontSizeOverride !== undefined) {
+      if (selectedStyle.type === "text" && selectedStyle.fontSizeOverride !== undefined) {
         const resetBtn = el("button", {
           class: "btn-ghost icon-only reset-btn",
           title: "Reset to default",
           onclick: () => {
-            if (selectedStyle.type === "text") {
-              selectedStyle.fontSizeOverride = undefined;
-              const defVal = selectedStyle.fontSize || 12;
-              callbacks.onLiveUpdateStyle(selectedId!, true, defVal);
-            } else {
-              selectedStyle.strokeWidthOverride = undefined;
-              const defVal = selectedStyle.width || 2;
-              callbacks.onLiveUpdateStyle(selectedId!, false, defVal);
-            }
-            render();
+            selectedStyle.fontSizeOverride = undefined;
+            const defVal = selectedStyle.fontSize || 12;
+            callbacks.onLiveUpdateStyle(selectedId!, true, defVal);
             callbacks.onStyleChange();
+            render();
           }
         }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
         inspector.appendChild(el("div", { class: "control-group" }, [

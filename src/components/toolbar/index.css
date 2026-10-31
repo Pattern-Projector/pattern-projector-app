@@ -92,6 +92,19 @@
   color: var(--primary-contrast);
 }
 
+.rail-btn-labeled.rail-btn-primary {
+  background: var(--primary-contrast);
+  border-color: var(--primary-contrast);
+  color: var(--btn-text);
+}
+
+.rail-btn-labeled.rail-btn-primary:hover {
+  background: var(--primary-contrast);
+  border-color: var(--primary-contrast);
+  color: var(--btn-text);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+}
+
 .rail-btn-labeled .material-symbols-rounded {
   font-size: 28px !important;
   height: 28px;

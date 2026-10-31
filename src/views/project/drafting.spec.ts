@@ -45,7 +45,7 @@ test.describe('Project View', () => {
       { icon: 'grid_on', name: 'grid' },
       { icon: 'frame_inspect', name: 'border' },
       { icon: 'description', name: 'paper' },
-      { icon: 'Center_Focus_Strong', name: 'fliplines' },
+      { icon: 'center_focus_strong', name: 'fliplines' },
       { icon: 'texture', name: 'wrongside' }
     ];
 

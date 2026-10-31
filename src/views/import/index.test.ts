@@ -603,21 +603,32 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect((paths[0] as SVGElement).style.display).toBe("none");
       expect((paths[1] as SVGElement).style.display).toBe("");
 
+      const undoBtn = () => elementsView.element.querySelector('button[title^="Undo"]') as HTMLButtonElement;
+      const redoBtn = () => elementsView.element.querySelector('button[title^="Redo"]') as HTMLButtonElement;
+      expect(undoBtn().disabled).toBe(false);
+
+      undoBtn().click();
+      expect((paths[0] as SVGElement).style.display).toBe("");
+
+      expect(redoBtn().disabled).toBe(false);
+      redoBtn().click();
+      expect((paths[0] as SVGElement).style.display).toBe("none");
+
       view.destroy();
       elementsView.destroy();
     });
 
-    it("should update thickness in inspector to match the currently selected element", async () => {
+    it("should not show thickness stepper for path selection and should prevent clear-background paths from blocking clicks inside", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
       const Engine = await import("./engine");
 
       state.view = "load";
       state.view = "import";
-      state.currentFileName = "test-pattern.pdf";
+      state.currentFileName = "test-pattern-2.pdf";
       state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
       Engine.setCachedPrepData({
-        fileName: "test-pattern.pdf",
+        fileName: "test-pattern-2.pdf",
         pdfBuffer: new ArrayBuffer(8),
         layers: [],
         pageCount: 1,
@@ -626,15 +637,22 @@ describe("Import Wizard Steps & Path Deletion", () => {
           { id: "#stroke_ff0000", type: "path", width: 4.5, visible: true, bookmarked: false },
         ],
         dimensions: { width: 500, height: 500 },
-        svgs: [`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" stroke-width="1.5" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" stroke-width="4.5" d="M0 10 L10 20"/></svg>`],
+        svgs: [`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" fill="none" stroke="none" d="M0 0 H500 V500 H0 Z"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" fill="none" stroke="#ff0000" stroke-width="4.5" d="M0 10 L10 20"/></svg>`],
         viewTransform: null,
       });
-      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" stroke-width="1.5" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" stroke-width="4.5" d="M0 10 L10 20"/></svg>`]);
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" fill="none" stroke="none" d="M0 0 H500 V500 H0 Z"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" fill="none" stroke="#ff0000" stroke-width="4.5" d="M0 10 L10 20"/></svg>`]);
 
       const view = renderImportView();
       const editCard = view.element.querySelectorAll(".import-choice-card")[0] as HTMLElement;
       editCard.click();
       const elementsView = renderImportView();
+
+      const clearBgPath = elementsView.element.querySelector('path[data-element-id="e1"]') as SVGElement;
+      expect(clearBgPath.style.pointerEvents).toBe("none");
+
+      const strokedClone = elementsView.element.querySelector('.hit-targets-group path[data-element-id="e2"]') as SVGElement;
+      expect(strokedClone.style.pointerEvents).toBe("stroke");
+      expect(strokedClone.style.fill).toBe("none");
 
       const pathModeBtn = Array.from(elementsView.element.querySelectorAll("button")).find(
         (b) => b.textContent?.includes("Path")
@@ -652,9 +670,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       p2.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
       p2.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
 
-      const thicknessInput = elementsView.element.querySelector(".styles-inspector .stepper-input") as HTMLInputElement;
-      expect(thicknessInput).toBeDefined();
-      expect(thicknessInput.value).toBe("4.5");
+      expect(elementsView.element.querySelector(".styles-inspector .stepper-input")).toBeNull();
 
       view.destroy();
       elementsView.destroy();

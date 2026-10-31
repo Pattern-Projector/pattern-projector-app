@@ -70,6 +70,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   const handleResize = () => {
     if (!document.querySelector(".sidebar-overlay")) {
       window.removeEventListener("resize", handleResize);
+      window.removeEventListener("fullscreenchange", handleFullscreenChange);
       return;
     }
     const nowMultiMode = isMultiSidebarMode();
@@ -78,7 +79,15 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
       updateSidebar();
     }
   };
+  const handleFullscreenChange = () => {
+    if (!document.querySelector(".sidebar-overlay")) {
+      window.removeEventListener("fullscreenchange", handleFullscreenChange);
+      return;
+    }
+    updateSidebar();
+  };
   window.addEventListener("resize", handleResize);
+  window.addEventListener("fullscreenchange", handleFullscreenChange);
 
   const renderSectionContent = (section: SidebarSection = currentSidebarSection): Node[] => {
     switch (section) {
@@ -181,8 +190,32 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
         ]);
 
+        const fullscreenActive = isFullscreen();
+        const fullscreenLabel = fullscreenActive
+          ? (t("Header.fullscreenExit") || "Exit full screen")
+          : (t("Header.fullscreen") || "Enter full screen");
+        const fullscreenButton = isFullscreenSupported()
+          ? el("button", {
+              class: "menu-item btn-fullscreen-toggle",
+              title: fullscreenLabel,
+              onclick: async () => {
+                if (isFullscreen()) {
+                  await exitFullscreen();
+                } else {
+                  await requestFullscreen();
+                }
+                currentSidebarSection = "main";
+                updateSidebar();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, [fullscreenActive ? "fullscreen_exit" : "fullscreen"]),
+              fullscreenLabel,
+            ])
+          : null;
+
         return [
           ...navSection,
+          ...(fullscreenButton ? [fullscreenButton] : []),
           themeButton,
           menuItem("language", "language"),
           menuItem("grid_on", "overlays"),
@@ -251,7 +284,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
           overlayToggle("showBorder", "frame_inspect", "overlayOptionBorder"),
           overlayToggle("showPaper", "description", "overlayOptionPaper"),
-          overlayToggle("showFlipLines", "Center_Focus_Strong", "overlayOptionFliplines"),
+          overlayToggle("showFlipLines", "center_focus_strong", "overlayOptionFliplines"),
           overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
         ];
       case "scale":

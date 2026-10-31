@@ -480,16 +480,13 @@ html[data-theme="green"] .page-more-btn.active {
     fill: var(--contrast) !important;
   }
 
-  /* Hover highlight around the line */
-  .highlighted-line {
-    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 3px var(--contrast)) !important;
-    transition: filter 0.1s ease-out;
-  }
-
-  /* Highlight around the one currently selected */
-  .currently-selected-line {
-    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 4px var(--contrast)) drop-shadow(0 0 6px var(--contrast)) !important;
-    transition: filter 0.1s ease-out;
+  /* Hover and selection emphasis without expensive per-path GPU drop-shadow rasterization */
+  .page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse).highlighted-line:not(defs *, clipPath *, .hit-targets-group *, [data-seam-role="mask"]),
+  .page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse).currently-selected-line:not(defs *, clipPath *, .hit-targets-group *, [data-seam-role="mask"]) {
+    stroke-width: max(
+      calc(var(--base-stroke-width, 1px) * 1.75),
+      calc(2.5px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
+    ) !important;
   }
 
 /* Floating wizard buttons (Back bottom-left, Next/Save bottom-right) */

@@ -273,7 +273,19 @@ async function main() {
   }
   const fontBuffer = Buffer.from(await fontRes.arrayBuffer());
   fs.writeFileSync(FONT_PATH, fontBuffer);
-  console.log(`Saved ${FONT_PATH} (${fontBuffer.length} bytes).`);
+  const hash = zlib.crc32(fontBuffer).toString(16).padStart(8, "0");
+  const stylePath = path.resolve("src/style.css");
+  if (fs.existsSync(stylePath)) {
+    const styleCss = fs.readFileSync(stylePath, "utf8");
+    const updatedCss = styleCss.replace(
+      /url\(['"]\/fonts\/material-symbols-rounded\.woff2(?:\?v=[^'")]*)?['"]\)/,
+      `url('/fonts/material-symbols-rounded.woff2?v=${hash}')`,
+    );
+    if (updatedCss !== styleCss) {
+      fs.writeFileSync(stylePath, updatedCss);
+    }
+  }
+  console.log(`Saved ${FONT_PATH} (${fontBuffer.length} bytes, v=${hash}).`);
 }
 
 main().catch((err) => {

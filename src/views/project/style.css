@@ -174,7 +174,8 @@ html, body {
   filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
 }
 
-.project-workspace.webgl-ready .pattern-layer > svg {
+.project-workspace.webgl-ready .pattern-layer:not(.magnifier-content) > svg {
+  display: none !important;
   opacity: 0 !important;
   filter: none !important;
 }

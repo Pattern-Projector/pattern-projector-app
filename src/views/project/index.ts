@@ -63,16 +63,11 @@ export function renderProjectView(): ViewResult {
     Engine.settings.isCalibrating = true;
   }
   if (lastFileName !== state.currentFileName) {
+    Engine.resetPatternState();
     Engine.settings.showLineSettings = false;
     Engine.settings.showGuideline = false;
     Engine.settings.showDraftingToolbar = false;
     Engine.settings.showScaleMenu = false;
-    Engine.settings.rotation = 0;
-    Engine.settings.flipH = false;
-    Engine.settings.flipV = false;
-    Engine.settings.zoom = 1;
-    Engine.settings.panX = 0;
-    Engine.settings.panY = 0;
     Engine.settings.isZoomedOut = false;
     Engine.settings.isMagnifying = false;
   }
@@ -103,9 +98,29 @@ export function renderProjectView(): ViewResult {
     setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices)
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
-  const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer);
+  const projectLoader = el("div", { class: "full-page-loader", style: "display: none;" }, [
+    el("span", { class: "material-symbols-rounded spinning spinner", style: "font-size: 3rem;" }, ["progress_activity"]),
+    el("div", { class: "loading-text" }, [t("Core.loading") || "Loading..."]),
+  ]);
+  let isTransitioningToProject = false;
+  const updateLoaderVisibility = () => {
+    const shouldShowLoader =
+      vs.pendingProjection ||
+      (!Engine.settings.isCalibrating &&
+        (isTransitioningToProject ||
+          vs.renderingFile !== "" ||
+          webglRenderer.isLoadingTexture()));
+    projectLoader.style.display = shouldShowLoader ? "flex" : "none";
+    if (vs.pendingProjection || isTransitioningToProject) {
+      gridOverlay.style.display = "none";
+    }
+  };
+  const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
+    workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
+    updateLoaderVisibility();
+  });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, projectLoader]);
   document.body.appendChild(magnifier);
 
   let toolbar: HTMLElement = el("div");
@@ -163,10 +178,9 @@ export function renderProjectView(): ViewResult {
 
   ctx.refreshView = () => {
     const s = Engine.settings;
-    if (s.isCalibrating !== wasCalibrating) {
+    const calibratingChanged = s.isCalibrating !== wasCalibrating;
+    if (calibratingChanged) {
       wasCalibrating = s.isCalibrating;
-      state.triggerNotify();
-      return;
     }
     const oldHeaderToolbar = document.querySelector(".rail-tools .rail-toolbar");
     
@@ -178,8 +192,23 @@ export function renderProjectView(): ViewResult {
     toolbar = newToolbar;
     dom.toolbar = newToolbar;
 
-    if (oldHeaderToolbar && state.headerToolbar) {
+    const railTools = document.querySelector(".app-rail .rail-tools");
+    if (railTools && state.headerToolbar) {
+      if (oldHeaderToolbar) {
+        oldHeaderToolbar.replaceWith(state.headerToolbar);
+      } else {
+        railTools.replaceChildren(state.headerToolbar);
+      }
+    } else if (oldHeaderToolbar && state.headerToolbar) {
       oldHeaderToolbar.replaceWith(state.headerToolbar);
+    }
+
+    if (calibratingChanged) {
+      const railActions = document.querySelector(".app-rail .rail-actions");
+      if (railActions) {
+        const fileInput = railActions.querySelector("#header-file-input");
+        railActions.replaceChildren(...(fileInput ? [fileInput] : []), ...(state.headerActions || []));
+      }
     }
     const newLineSettings = renderLineSettings(s, lineSettingsCallbacks);
     lineSettingsElement.replaceWith(newLineSettings);
@@ -212,6 +241,7 @@ export function renderProjectView(): ViewResult {
     }
     (dom.calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform(ctx);
+    updateLoaderVisibility();
   };
 
   const updateCachedPages = () => {
@@ -242,49 +272,132 @@ export function renderProjectView(): ViewResult {
     if (!originalSvg) return "";
 
     const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
+    svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
+
+    const { totalW, totalH } = getStitchedDimensions();
+    let vbMinX = 0;
+    let vbMinY = 0;
+    let vbW = totalW || 1000;
+    let vbH = totalH || 800;
+
+    const vbAttr = svgEl.getAttribute("viewBox");
+    if (vbAttr) {
+      const parts = vbAttr.split(/[\s,]+/).map(Number);
+      if (parts.length === 4 && parts.every((n) => !isNaN(n))) {
+        [vbMinX, vbMinY, vbW, vbH] = parts;
+      }
+    }
+
+    const scaleX = totalW > 0 ? vbW / totalW : 1;
+    const scaleY = totalH > 0 ? vbH / totalH : 1;
+    const toSvgX = (px: number) => vbMinX + px * scaleX;
+    const toSvgY = (py: number) => vbMinY + py * scaleY;
+    const toSvgW = (pw: number) => pw * scaleX;
+    const toSvgH = (ph: number) => ph * scaleY;
+
+    let minX = vbMinX;
+    let minY = vbMinY;
+    let maxX = vbMinX + vbW;
+    let maxY = vbMinY + vbH;
+
+    const expandBounds = (x: number, y: number, pad = 0) => {
+      if (x - pad < minX) minX = x - pad;
+      if (y - pad < minY) minY = y - pad;
+      if (x + pad > maxX) maxX = x + pad;
+      if (y + pad > maxY) maxY = y + pad;
+    };
 
     if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
+      const annotationsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      annotationsGroup.setAttribute("class", "drafting-annotations");
+      annotationsGroup.setAttribute("data-drafting-json", JSON.stringify({
+        rectangles: Engine.settings.rectangles,
+        draftingLines: Engine.settings.draftingLines,
+        draftingTexts: Engine.settings.draftingTexts,
+      }));
+
       Engine.settings.rectangles.forEach((rect) => {
+        const rx = toSvgX(rect.x);
+        const ry = toSvgY(rect.y);
+        const rw = toSvgW(rect.w);
+        const rh = toSvgH(rect.h);
+        const pad = 4 * Math.max(scaleX, scaleY);
+        expandBounds(rx, ry, pad);
+        expandBounds(rx + rw, ry + rh, pad);
+
         const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-        rectEl.setAttribute("x", rect.x.toString());
-        rectEl.setAttribute("y", rect.y.toString());
-        rectEl.setAttribute("width", rect.w.toString());
-        rectEl.setAttribute("height", rect.h.toString());
+        rectEl.setAttribute("x", rx.toString());
+        rectEl.setAttribute("y", ry.toString());
+        rectEl.setAttribute("width", rw.toString());
+        rectEl.setAttribute("height", rh.toString());
         rectEl.setAttribute("fill", "none");
         rectEl.setAttribute("stroke", "#000");
         rectEl.setAttribute("stroke-width", "4");
         rectEl.setAttribute("vector-effect", "non-scaling-stroke");
-        svgEl.appendChild(rectEl);
+        annotationsGroup.appendChild(rectEl);
       });
       Engine.settings.draftingLines.forEach((line) => {
+        const x1 = toSvgX(line.x1);
+        const y1 = toSvgY(line.y1);
+        const x2 = toSvgX(line.x2);
+        const y2 = toSvgY(line.y2);
+        const cx = toSvgX(line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2);
+        const cy = toSvgY(line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2);
+        const pad = (line.lineWeight || 2) * Math.max(scaleX, scaleY);
+        expandBounds(x1, y1, pad);
+        expandBounds(x2, y2, pad);
+        expandBounds(cx, cy, pad);
+
         const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
-        const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
-        const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
+        const d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
         pathEl.setAttribute("d", d);
         pathEl.setAttribute("fill", "none");
         pathEl.setAttribute("stroke", "#000");
         pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
         pathEl.setAttribute("vector-effect", "non-scaling-stroke");
-        svgEl.appendChild(pathEl);
+        annotationsGroup.appendChild(pathEl);
       });
       Engine.settings.draftingTexts.forEach((textObj) => {
+        const tx = toSvgX(textObj.x);
+        const ty = toSvgY(textObj.y);
+        const fs = toSvgH(textObj.fontSize);
+        const lines = textObj.text.split("\n");
+        const maxChars = Math.max(1, ...lines.map((l) => l.length));
+        const halfW = maxChars * fs * 0.35 + fs * 0.5;
+        const topH = fs;
+        const botH = Math.max(1, lines.length) * fs * 1.2;
+        expandBounds(tx - halfW, ty - topH, 0);
+        expandBounds(tx + halfW, ty + botH, 0);
+
         const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        textEl.setAttribute("x", textObj.x.toString());
-        textEl.setAttribute("y", textObj.y.toString());
-        textEl.setAttribute("font-size", textObj.fontSize.toString());
+        textEl.setAttribute("x", tx.toString());
+        textEl.setAttribute("y", ty.toString());
+        textEl.setAttribute("font-size", fs.toString());
         textEl.setAttribute("font-family", "sans-serif");
         textEl.setAttribute("fill", "#000");
-        const lines = textObj.text.split("\n");
+        textEl.setAttribute("text-anchor", "middle");
+        textEl.setAttribute("dominant-baseline", "middle");
         lines.forEach((l, i) => {
           const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-          tspan.setAttribute("x", textObj.x.toString());
+          tspan.setAttribute("x", tx.toString());
           if (i > 0) tspan.setAttribute("dy", "1.2em");
           tspan.textContent = l;
           textEl.appendChild(tspan);
         });
-        svgEl.appendChild(textEl);
+        annotationsGroup.appendChild(textEl);
       });
+
+      svgEl.appendChild(annotationsGroup);
+    }
+
+    const newVbW = maxX - minX;
+    const newVbH = maxY - minY;
+    if (minX < vbMinX || minY < vbMinY || maxX > vbMinX + vbW || maxY > vbMinY + vbH) {
+      svgEl.setAttribute("viewBox", `${minX} ${minY} ${newVbW} ${newVbH}`);
+      const newWidthIn = (newVbW / scaleX) / 96;
+      const newHeightIn = (newVbH / scaleY) / 96;
+      svgEl.setAttribute("width", `${newWidthIn}in`);
+      svgEl.setAttribute("height", `${newHeightIn}in`);
     }
 
     let svgContent = "";
@@ -306,27 +419,170 @@ export function renderProjectView(): ViewResult {
     return svgContent;
   };
 
+  const applyDraftedBoundsToPatternLayer = () => {
+    const svgEl = dom.patternLayer.querySelector("svg") as SVGSVGElement | null;
+    if (!svgEl) return;
+
+    const { totalW: currentW, totalH: currentH } = getStitchedDimensions();
+    let baseMinX = Number(svgEl.getAttribute("data-base-min-x"));
+    let baseMinY = Number(svgEl.getAttribute("data-base-min-y"));
+    let baseVbW = Number(svgEl.getAttribute("data-base-vb-w"));
+    let baseVbH = Number(svgEl.getAttribute("data-base-vb-h"));
+    let baseW = Number(svgEl.getAttribute("data-base-w-px"));
+    let baseH = Number(svgEl.getAttribute("data-base-h-px"));
+    let offsetPxX = Number(svgEl.getAttribute("data-offset-px-x"));
+    let offsetPxY = Number(svgEl.getAttribute("data-offset-px-y"));
+
+    if (isNaN(baseVbW) || baseVbW <= 0) {
+      baseMinX = 0;
+      baseMinY = 0;
+      baseVbW = currentW || 1000;
+      baseVbH = currentH || 800;
+      const vbAttr = svgEl.getAttribute("viewBox");
+      if (vbAttr) {
+        const parts = vbAttr.split(/[\s,]+/).map(Number);
+        if (parts.length === 4 && parts.every((n) => !isNaN(n))) {
+          [baseMinX, baseMinY, baseVbW, baseVbH] = parts;
+        }
+      }
+      baseW = currentW || 1000;
+      baseH = currentH || 800;
+      offsetPxX = 0;
+      offsetPxY = 0;
+      svgEl.setAttribute("data-base-min-x", String(baseMinX));
+      svgEl.setAttribute("data-base-min-y", String(baseMinY));
+      svgEl.setAttribute("data-base-vb-w", String(baseVbW));
+      svgEl.setAttribute("data-base-vb-h", String(baseVbH));
+      svgEl.setAttribute("data-base-w-px", String(baseW));
+      svgEl.setAttribute("data-base-h-px", String(baseH));
+      svgEl.setAttribute("data-offset-px-x", "0");
+      svgEl.setAttribute("data-offset-px-y", "0");
+    }
+
+    const scaleX = baseW > 0 ? baseVbW / baseW : 1;
+    const scaleY = baseH > 0 ? baseVbH / baseH : 1;
+
+    let minPxX = offsetPxX;
+    let minPxY = offsetPxY;
+    let maxPxX = offsetPxX + baseW;
+    let maxPxY = offsetPxY + baseH;
+
+    const expandPx = (x: number, y: number, pad = 0) => {
+      if (x - pad < minPxX) minPxX = x - pad;
+      if (y - pad < minPxY) minPxY = y - pad;
+      if (x + pad > maxPxX) maxPxX = x + pad;
+      if (y + pad > maxPxY) maxPxY = y + pad;
+    };
+
+    Engine.settings.rectangles.forEach((r) => {
+      expandPx(r.x, r.y, 4);
+      expandPx(r.x + r.w, r.y + r.h, 4);
+    });
+    Engine.settings.draftingLines.forEach((l) => {
+      const pad = l.lineWeight || 2;
+      expandPx(l.x1, l.y1, pad);
+      expandPx(l.x2, l.y2, pad);
+      expandPx(l.cx ?? (l.x1 + l.x2) / 2, l.cy ?? (l.y1 + l.y2) / 2, pad);
+    });
+    Engine.settings.draftingTexts.forEach((tObj) => {
+      const fs = tObj.fontSize;
+      const lines = tObj.text.split("\n");
+      const maxChars = Math.max(1, ...lines.map((l) => l.length));
+      const halfW = maxChars * fs * 0.35 + fs * 0.5;
+      expandPx(tObj.x - halfW, tObj.y - fs, 0);
+      expandPx(tObj.x + halfW, tObj.y + Math.max(1, lines.length) * fs * 1.2, 0);
+    });
+
+    const shiftPxX = -minPxX;
+    const shiftPxY = -minPxY;
+    const newW = maxPxX - minPxX;
+    const newH = maxPxY - minPxY;
+
+    if (Math.abs(shiftPxX) > 1e-3 || Math.abs(shiftPxY) > 1e-3 || Math.abs(newW - currentW) > 1e-3 || Math.abs(newH - currentH) > 1e-3) {
+      const newOffsetPxX = offsetPxX + shiftPxX;
+      const newOffsetPxY = offsetPxY + shiftPxY;
+      const newMinX = baseMinX - newOffsetPxX * scaleX;
+      const newMinY = baseMinY - newOffsetPxY * scaleY;
+      const newVbW = newW * scaleX;
+      const newVbH = newH * scaleY;
+
+      svgEl.setAttribute("viewBox", `${newMinX} ${newMinY} ${newVbW} ${newVbH}`);
+      svgEl.setAttribute("width", `${newW / 96}in`);
+      svgEl.setAttribute("height", `${newH / 96}in`);
+      svgEl.setAttribute("data-offset-px-x", String(newOffsetPxX));
+      svgEl.setAttribute("data-offset-px-y", String(newOffsetPxY));
+
+      if (Math.abs(shiftPxX) > 1e-3 || Math.abs(shiftPxY) > 1e-3) {
+        Engine.settings.rectangles.forEach((r) => { r.x += shiftPxX; r.y += shiftPxY; });
+        Engine.settings.draftingLines.forEach((l) => {
+          l.x1 += shiftPxX; l.y1 += shiftPxY;
+          l.x2 += shiftPxX; l.y2 += shiftPxY;
+          if (l.cx !== undefined) l.cx += shiftPxX;
+          if (l.cy !== undefined) l.cy += shiftPxY;
+        });
+        Engine.settings.draftingTexts.forEach((tObj) => { tObj.x += shiftPxX; tObj.y += shiftPxY; });
+        Engine.settings.lines.forEach((gLine) => {
+          gLine.points[0].x += shiftPxX; gLine.points[0].y += shiftPxY;
+          gLine.points[1].x += shiftPxX; gLine.points[1].y += shiftPxY;
+        });
+      }
+
+      if (PrepEngine.cachedPrepData) {
+        PrepEngine.cachedPrepData.dimensions = { width: newW, height: newH };
+      }
+
+      const deltaCenterX = (minPxX + maxPxX - currentW) / 2;
+      const deltaCenterY = (minPxY + maxPxY - currentH) / 2;
+      if (Math.abs(deltaCenterX) > 1e-3 || Math.abs(deltaCenterY) > 1e-3) {
+        const s = Engine.settings;
+        const unitFactor = s.unit === "in" ? 1 : 2.54;
+        const pxToUnits = unitFactor / 96;
+        const scale = (s.patternScale || 100) / 100;
+        let dx = deltaCenterX * pxToUnits * scale;
+        let dy = deltaCenterY * pxToUnits * scale;
+        if (s.flipH) dx = -dx;
+        if (s.flipV) dy = -dy;
+        const rad = (s.rotation * Math.PI) / 180;
+        const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
+        const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
+        s.panX += rx * s.zoom;
+        s.panY += ry * s.zoom;
+      }
+
+      if (dom.magContent.firstElementChild) {
+        dom.magContent.firstElementChild.setAttribute("viewBox", `${newMinX} ${newMinY} ${newVbW} ${newVbH}`);
+        dom.magContent.firstElementChild.setAttribute("width", `${newW / 96}in`);
+        dom.magContent.firstElementChild.setAttribute("height", `${newH / 96}in`);
+      }
+      dom.webglRenderer?.invalidateTexture();
+    }
+  };
+
   const exportProject = (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean, pdfOptions?: any) => {
+    applyDraftedBoundsToPatternLayer();
+    const svgContent = getProjectSvgWithAnnotations();
+    if (!svgContent) return;
+    if (format === "svg") {
+      state.currentSvg = svgContent;
+      if (loadAfterExport) {
+        lastFileName = fileName + ".svg";
+      }
+    }
+    Engine.saveSettings();
+    ctx.refreshView();
     import("@/lib/pdf-export").then(({ exportSvgContent }) => {
-      const svgContent = getProjectSvgWithAnnotations();
-      if (!svgContent) return;
       exportSvgContent(svgContent, format, fileName, loadAfterExport, pdfOptions);
     });
   };
 
   const handleProjectSave = async () => {
+    applyDraftedBoundsToPatternLayer();
     const svgContent = getProjectSvgWithAnnotations();
     if (!svgContent) return;
+    state.currentSvg = svgContent;
     const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
     const saved = await saveFileDirectly(svgContent);
     if (saved) {
-      dom.patternLayer.innerHTML = svgContent;
-      Engine.settings.rectangles = [];
-      Engine.settings.draftingLines = [];
-      Engine.settings.draftingTexts = [];
-      Engine.settings.selectedRectangleIndex = -1;
-      Engine.settings.selectedDraftingLineIndex = -1;
-      Engine.settings.selectedDraftingTextIndex = -1;
       Engine.saveSettings();
       ctx.refreshView();
     } else if (!isFileSystemAccessSupported()) {
@@ -359,11 +615,18 @@ export function renderProjectView(): ViewResult {
       vs.warnedFile = state.currentFileName;
       showOnePageModal(ctx);
     } else {
+      isTransitioningToProject = true;
       Engine.settings.isCalibrating = false;
       Engine.settings.showMovement = false;
       Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
       Engine.saveSettings();
       ctx.refreshView();
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          isTransitioningToProject = false;
+          updateLoaderVisibility();
+        });
+      });
     }
   };
 
@@ -400,6 +663,7 @@ export function renderProjectView(): ViewResult {
       
       if (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount === 0) {
         vs.pendingProjection = true;
+        updateLoaderVisibility();
       } else {
         proceed();
       }
@@ -583,7 +847,20 @@ export function renderProjectView(): ViewResult {
         if (isFreshEntry) {
           return Engine.loadPatternSettings(state.currentFileName);
         }
+        return Engine.ensurePatternSettingsLoaded(state.currentFileName);
       }).then(() => {
+        const svgEl = dom.patternLayer.querySelector("svg");
+        const draftingJson = svgEl?.getAttribute("data-drafting-json");
+        if (draftingJson && Engine.settings.rectangles.length === 0 && Engine.settings.draftingLines.length === 0 && Engine.settings.draftingTexts.length === 0) {
+          try {
+            const parsed = JSON.parse(draftingJson);
+            if (Array.isArray(parsed.rectangles)) Engine.settings.rectangles = parsed.rectangles;
+            if (Array.isArray(parsed.draftingLines)) Engine.settings.draftingLines = parsed.draftingLines;
+            if (Array.isArray(parsed.draftingTexts)) Engine.settings.draftingTexts = parsed.draftingTexts;
+          } catch {
+            // ignore malformed JSON
+          }
+        }
         if (vs.resizeObserver) {
           vs.resizeObserver.disconnect();
           vs.resizeObserver.observe(workspace);

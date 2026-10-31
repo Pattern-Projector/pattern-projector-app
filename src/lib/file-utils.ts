@@ -122,6 +122,7 @@ export async function handleFileSelection(
   switchView: boolean = true
 ) {
   state.isLoading = true;
+  state.currentSvg = "";
   reRenderCallback();
 
   // Reset the engine's session data for the previous file

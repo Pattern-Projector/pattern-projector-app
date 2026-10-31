@@ -146,14 +146,43 @@ export function updateTransform(ctx: ProjectContext) {
   if (dom.patternLayer.style.display !== (s.isCalibrating ? "none" : "block")) {
     dom.patternLayer.style.display = s.isCalibrating ? "none" : "block";
   }
-  if (dom.magContent.style.display !== (s.isCalibrating ? "none" : "block")) {
-    dom.magContent.style.display = s.isCalibrating ? "none" : "block";
+  const needMagnifier = !s.isCalibrating && (s.isMagnifying || s.showGuideline || s.showDraftingToolbar);
+  if (needMagnifier && dom.magContent.innerHTML === "" && dom.patternLayer.innerHTML !== "") {
+    dom.magContent.innerHTML = dom.patternLayer.innerHTML;
+  }
+  const newMagDisplay = needMagnifier ? "block" : "none";
+  if (dom.magContent.style.display !== newMagDisplay) {
+    dom.magContent.style.display = newMagDisplay;
   }
   
   const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
   const newGridDisplay = showGridOverlay ? "block" : "none";
   if (dom.gridOverlay.style.display !== newGridDisplay) {
     dom.gridOverlay.style.display = newGridDisplay;
+  }
+
+  if (s.isCalibrating) {
+    dom.gridOverlay.style.backgroundImage = "none";
+    dom.viewportRect.style.display = "none";
+    dom.guidelinesSvg.style.display = "none";
+    dom.draftingSvg.style.display = "none";
+    if (dom.mirroredLayer) dom.mirroredLayer.style.display = "none";
+    dom.webglRenderer?.render({
+      workspaceWidth: rect.width,
+      workspaceHeight: rect.height,
+      patternWidth: 1,
+      patternHeight: 1,
+      matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+      mirroredMatrix: null,
+      clipLine: null,
+      theme: document.documentElement.dataset.theme || "light",
+      lineWeight: s.lineWeight,
+      visible: false,
+    });
+    if (!vs.isPanning) {
+      ctx.updateWarningBanner();
+    }
+    return;
   }
   
   if (!vs.isPanning) {

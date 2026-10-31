@@ -74,4 +74,25 @@ describe("project-engine matrix math", () => {
       expect(p.y).toBeCloseTo(dst[i].y, 3);
     }
   });
+
+  it("does not leak drafting rectangles, lines, or texts into global PROJECT_SETTINGS and clears them on resetPatternState", async () => {
+    const { settings, saveSettings, resetPatternState } = await import("./engine");
+    const { STORAGE_KEYS } = await import("@/lib/storage-keys");
+
+    settings.rectangles = [{ x: 10, y: 10, w: 50, h: 50, unit: "in" }];
+    settings.draftingLines = [{ x1: 0, y1: 0, x2: 100, y2: 100, unit: "in" }];
+    settings.draftingTexts = [{ id: "t1", x: 5, y: 5, text: "Test", fontSize: 12, unit: "in" }];
+
+    await saveSettings();
+
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS) || "{}");
+    expect(stored.rectangles).toBeUndefined();
+    expect(stored.draftingLines).toBeUndefined();
+    expect(stored.draftingTexts).toBeUndefined();
+
+    resetPatternState();
+    expect(settings.rectangles).toEqual([]);
+    expect(settings.draftingLines).toEqual([]);
+    expect(settings.draftingTexts).toEqual([]);
+  });
 });

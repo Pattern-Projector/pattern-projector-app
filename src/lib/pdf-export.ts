@@ -337,17 +337,32 @@ export async function exportSvgContent(
   const file = new File([blob], fullFileName, { type: blob.type });
 
   if (loadAfterExport) {
-    const { handleFileSelection } = await import("@/lib/file-utils");
-    const { invalidateLoadViewCache } = await import("@/views/load");
     const { state } = await import("@/state");
-    
-    handleFileSelection(file, () => {
+    const { invalidateLoadViewCache } = await import("@/views/load");
+    if (format === "svg" && state.view === "project") {
+      const { saveFileToIDB } = await import("@/lib/storage");
+      const PrepEngine = await import("@/views/import/engine");
+      const Engine = await import("@/views/project/engine");
+      const savedFile = await saveFileToIDB(file, svgContent);
+      state.fileData = savedFile.data;
+      state.currentFileName = savedFile.name;
+      state.thumbnail = svgContent;
+      state.currentSvg = svgContent;
+      if (PrepEngine.cachedPrepData) {
+        PrepEngine.cachedPrepData.fileName = savedFile.name;
+      }
+      await Engine.saveSettings();
       invalidateLoadViewCache();
-      state.triggerNotify();
-    });
+    } else {
+      const { handleFileSelection } = await import("@/lib/file-utils");
+      handleFileSelection(file, () => {
+        invalidateLoadViewCache();
+        state.triggerNotify();
+      });
+    }
   } else {
     const { saveFileToIDB } = await import("@/lib/storage");
     const { invalidateLoadViewCache } = await import("@/views/load");
-    saveFileToIDB(file).then(() => invalidateLoadViewCache());
+    saveFileToIDB(file, format === "svg" ? svgContent : undefined).then(() => invalidateLoadViewCache());
   }
 }

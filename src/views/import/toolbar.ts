@@ -171,21 +171,6 @@ export interface ElementsListCallbacks {
   onClearStyleSelection: () => void;
 }
 
-function renderSvgIcon(d: string, size = 16): SVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", `${size}`);
-  svg.setAttribute("height", `${size}`);
-  svg.setAttribute("fill", "currentColor");
-  svg.setAttribute("aria-hidden", "true");
-  svg.style.display = "inline-block";
-  svg.style.verticalAlign = "middle";
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("d", d);
-  svg.appendChild(path);
-  return svg;
-}
-
 export function createElementsList(callbacks: ElementsListCallbacks) {
   let localSelectedStyleGroupId: string | null = null;
   const container = el("div", { class: "shared-tab-container styles-tab-container elements-tab-container" });
@@ -214,28 +199,19 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
       onclick: () => callbacks.onRedo(),
     }, [el("span", { class: "material-symbols-rounded" }, ["redo"])]);
 
-    const categoryIcon = renderSvgIcon("M12 2l-5.5 9h11z M17.5 13c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5 4.5-2.01 4.5-4.5-2.01-4.5-4.5-4.5z M3 13.5h8v8H3z", 16);
-    const touchAppIcon = renderSvgIcon("M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74C16 5.01 13.99 3 11.5 3S7 5.01 7 7.5c0 1.56.79 2.93 2 3.74zm9.84 4.63l-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6c0-.83-.67-1.5-1.5-1.5S10 6.67 10 7.5v10.74c0 .36-.14.69-.39.94l-3.3 3.3c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0l3.77-3.77c.48-.48.75-1.13.75-1.81V15h1.23l3.35 1.67c.36.18.78.11 1.06-.18.36-.37.42-.92.15-1.36z", 16);
-
     const styleModeBtn = el("button", {
       class: `layer-chip ${mode === "style" ? "active" : ""}`,
       style: "height: 38px;",
       title: "Style Mode: Apply edits to all lines/text sharing this style",
       onclick: () => callbacks.onSetMode("style"),
-    }, [
-      categoryIcon,
-      "Style",
-    ]);
+    }, ["Style"]);
 
     const pathModeBtn = el("button", {
       class: `layer-chip ${mode === "path" ? "active" : ""}`,
       style: "height: 38px;",
       title: "Path Mode: Apply edits only to selected lines/text",
       onclick: () => callbacks.onSetMode("path"),
-    }, [
-      touchAppIcon,
-      "Path",
-    ]);
+    }, ["Path"]);
 
     if (mode === "style") {
       const styles = callbacks.getStyles();
@@ -251,8 +227,8 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           callbacks.onHighlightStyle(null);
           const target = !anyVisible;
           styles.forEach((s) => (s.visible = target));
-          render();
           callbacks.onStyleChange();
+          render();
         }
       }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
 
@@ -270,8 +246,8 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
               s.visible = !!s.bookmarked || (Boolean(selectedId) && sid === selectedId);
             });
           }
-          render();
           callbacks.onStyleChange();
+          render();
         }
       }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected")]);
 
@@ -290,8 +266,8 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           });
           localSelectedStyleGroupId = null;
           callbacks.onClearStyleSelection();
-          render();
           callbacks.onStyleChange();
+          render();
         }
       }, [t("LayerMenu.hideSelection") || "Hide Selection"]);
 
@@ -338,22 +314,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           sampleDiv
         ]));
 
-        if (selectedStyle.type === "path") {
-          const currentWidth = selectedStyle.strokeWidthOverride !== undefined
-            ? Number(selectedStyle.strokeWidthOverride)
-            : (parseFloat(String(selectedStyle.width)) || 2);
-          const stepper = renderStepper(currentWidth, 0.5, 50, (val) => {
-            selectedStyle.strokeWidthOverride = val;
-            callbacks.onLiveUpdateStyle(selectedId!, false, val);
-            const lineEl = sampleDiv.querySelector("line");
-            if (lineEl) lineEl.setAttribute("stroke-width", val.toString());
-            callbacks.onStyleChange();
-          }, 0.5);
-          inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, ["Thickness"]),
-            stepper
-          ]));
-        } else if (selectedStyle.type === "text") {
+        if (selectedStyle.type === "text") {
           const currentFontSize = selectedStyle.fontSizeOverride !== undefined
             ? Number(selectedStyle.fontSizeOverride)
             : (parseFloat(String(selectedStyle.fontSize)) || 12);
@@ -375,22 +336,16 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           ]));
         }
 
-        if (selectedStyle.strokeWidthOverride !== undefined || selectedStyle.fontSizeOverride !== undefined) {
+        if (selectedStyle.type === "text" && selectedStyle.fontSizeOverride !== undefined) {
           const resetBtn = el("button", {
             class: "btn-ghost icon-only reset-btn",
             title: "Reset to default",
             onclick: () => {
-              if (selectedStyle.type === "text") {
-                selectedStyle.fontSizeOverride = undefined;
-                const defVal = selectedStyle.fontSize || 12;
-                callbacks.onLiveUpdateStyle(selectedId!, true, defVal);
-              } else {
-                selectedStyle.strokeWidthOverride = undefined;
-                const defVal = selectedStyle.width || 2;
-                callbacks.onLiveUpdateStyle(selectedId!, false, defVal);
-              }
-              render();
+              selectedStyle.fontSizeOverride = undefined;
+              const defVal = selectedStyle.fontSize || 12;
+              callbacks.onLiveUpdateStyle(selectedId!, true, defVal);
               callbacks.onStyleChange();
+              render();
             }
           }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
           inspector.appendChild(el("div", { class: "control-group" }, [
@@ -457,16 +412,6 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         const details = callbacks.getSelectedElementDetails();
         const inspector = el("div", { class: "styles-inspector" });
 
-        if (details.hasPath && details.strokeWidth !== undefined) {
-          const stepper = renderStepper(details.strokeWidth, 0.5, 50, (val) => {
-            callbacks.onUpdateElementStrokeWidth(val);
-          }, 0.5);
-          inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, ["Thickness"]),
-            stepper
-          ]));
-        }
-
         if (details.hasText && details.fontSize !== undefined) {
           const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
             callbacks.onUpdateElementFontSize(val);
@@ -492,7 +437,15 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           ]));
         }
 
-        list.appendChild(inspector);
+        if (inspector.children.length > 0) {
+          list.appendChild(inspector);
+        } else {
+          list.appendChild(
+            el("span", { class: "styles-empty-hint" }, [
+              `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected`
+            ])
+          );
+        }
       } else {
         const hintText = deletedCount > 0
           ? `Tap paths or text to select — (${deletedCount} deleted)`

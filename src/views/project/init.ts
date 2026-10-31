@@ -1,5 +1,6 @@
 import { state } from "@/state";
 import * as PrepEngine from "@/views/import/engine";
+import * as Engine from "@/views/project/engine";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
@@ -45,10 +46,9 @@ export const initPattern = async (
       const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
       dom.patternLayer.innerHTML = stitchedSvg;
       updateCachedPages();
-      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
       
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-      if (dom.magnifier.firstChild) adjustMultilineTextSpacing(dom.magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
 
       updateTransform(); 
     }
@@ -91,9 +91,8 @@ export const initPattern = async (
         const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
         dom.patternLayer.innerHTML = stitchedSvg;
         updateCachedPages();
-        if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+        if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
         adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-        if (dom.magnifier.firstChild) adjustMultilineTextSpacing(dom.magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
         updateTransform();
       }
     }
@@ -126,6 +125,28 @@ export const initPattern = async (
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
       if (svgEl && PrepEngine.cachedPrepData) {
+        const annotationsGroup = svgEl.querySelector(".drafting-annotations");
+        if (annotationsGroup) {
+          const draftingJson = annotationsGroup.getAttribute("data-drafting-json");
+          if (draftingJson) {
+            svgEl.setAttribute("data-drafting-json", draftingJson);
+            try {
+              const parsed = JSON.parse(draftingJson);
+              if (Engine.settings.rectangles.length === 0 && Array.isArray(parsed.rectangles)) {
+                Engine.settings.rectangles = parsed.rectangles;
+              }
+              if (Engine.settings.draftingLines.length === 0 && Array.isArray(parsed.draftingLines)) {
+                Engine.settings.draftingLines = parsed.draftingLines;
+              }
+              if (Engine.settings.draftingTexts.length === 0 && Array.isArray(parsed.draftingTexts)) {
+                Engine.settings.draftingTexts = parsed.draftingTexts;
+              }
+            } catch {
+              // ignore malformed JSON
+            }
+          }
+          svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
+        }
         const vb = svgEl.viewBox.baseVal;
         let w = vb.width || 1000;
         let h = vb.height || 800;
@@ -163,10 +184,11 @@ export const initPattern = async (
       }
       const serialized = svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
       const finalText = serialized.replace(/<svg\s/, '<svg class="pattern-page" ');
-      PrepEngine.updateCurrentSVGs([finalText]); dom.patternLayer.innerHTML = finalText; (dom.magnifier.firstChild as HTMLElement).innerHTML = finalText;
+      PrepEngine.updateCurrentSVGs([finalText]);
+      dom.patternLayer.innerHTML = finalText;
+      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
       updateCachedPages();
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-      if (dom.magnifier.firstChild) adjustMultilineTextSpacing(dom.magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
       vs.renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i)) {
       const dataUrl = await new Promise<string>((resolve, reject) => {
@@ -189,7 +211,7 @@ export const initPattern = async (
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [svg], viewTransform: null });
       PrepEngine.updateCurrentSVGs([svg]);
       dom.patternLayer.innerHTML = svg;
-      (dom.magnifier.firstChild as HTMLElement).innerHTML = svg;
+      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
       updateCachedPages();
       vs.renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {

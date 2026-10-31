@@ -68,7 +68,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: "btn-ghost", 
         title: `${t("Header.recenter") || "Recenter"} (C)`,
         onclick: () => actions.recenter() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["\ue3b4"])])
+      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
@@ -119,7 +119,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
   const globalActions = s.isCalibrating ? [
     el("button", {
-      class: "rail-btn-labeled",
+      class: "rail-btn-labeled rail-btn-primary",
       title: t("Header.project") || "Project",
       "aria-label": t("Header.project") || "Project",
       onclick: () => actions.startProjecting(),

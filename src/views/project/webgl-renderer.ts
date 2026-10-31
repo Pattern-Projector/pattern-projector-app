@@ -291,6 +291,10 @@ export class WebGLPatternRenderer {
     return this.isSupported() && this.textureReady && this.tiles.length > 0;
   }
 
+  public isLoadingTexture(): boolean {
+    return this.isSupported() && this.pendingKey !== "" && !this.textureReady;
+  }
+
   public invalidateTexture() {
     this.svgRevision++;
   }
@@ -378,15 +382,18 @@ export class WebGLPatternRenderer {
       if (this.destroyed || loadId !== this.currentLoadId || !this.gl) return;
 
       const gl = this.gl;
+      const constrained = this.isConstrainedDevice();
       const maxGlTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, 4096);
-      const singleLimit = Math.min(2500, maxGlTex);
+      const singleLimit = Math.min(constrained ? 1536 : 2500, maxGlTex);
 
       const cols = patternW > singleLimit ? 2 : 1;
       const rows = patternH > singleLimit ? 2 : 1;
-      const maxTileDim = cols === 1 && rows === 1 ? Math.min(3072, maxGlTex) : Math.min(2048, maxGlTex);
+      const maxTileDim = constrained
+        ? Math.min(cols === 1 && rows === 1 ? 1536 : 1280, maxGlTex)
+        : cols === 1 && rows === 1 ? Math.min(3072, maxGlTex) : Math.min(2048, maxGlTex);
 
       const scale = Math.min(
-        cols === 1 && rows === 1 ? 2 : 1.5,
+        constrained ? (cols === 1 && rows === 1 ? 1.25 : 1) : (cols === 1 && rows === 1 ? 2 : 1.5),
         (cols * maxTileDim) / Math.max(patternW, 1),
         (rows * maxTileDim) / Math.max(patternH, 1)
       );
@@ -462,6 +469,7 @@ export class WebGLPatternRenderer {
     img.onerror = () => {
       if (loadId === this.currentLoadId) {
         this.pendingKey = "";
+        this.onReady?.();
       }
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     };
@@ -489,6 +497,13 @@ export class WebGLPatternRenderer {
     this.drawFrame(params);
   }
 
+  private isConstrainedDevice(): boolean {
+    if (typeof navigator === "undefined") return false;
+    const mem = (navigator as any).deviceMemory;
+    const cores = navigator.hardwareConcurrency;
+    return (typeof mem === "number" && mem <= 2) || (typeof cores === "number" && cores <= 4);
+  }
+
   private drawFrame(params: WebGLRenderParams) {
     const gl = this.gl;
     const program = this.program;
@@ -498,7 +513,8 @@ export class WebGLPatternRenderer {
       this.canvas.style.display = "block";
     }
 
-    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 2);
+    const maxDpr = this.isConstrainedDevice() ? 1.25 : 2;
+    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, maxDpr);
     const targetW = Math.max(1, Math.round(params.workspaceWidth * dpr));
     const targetH = Math.max(1, Math.round(params.workspaceHeight * dpr));
     if (this.canvas.width !== targetW || this.canvas.height !== targetH) {

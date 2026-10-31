@@ -76,7 +76,8 @@
     "errorModalDescription": "Something went wrong! Please help fix it by copying the error below and attaching an obfuscated pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com.",
     "reportIssue": "Report Issue",
     "copyError": "Copy Error",
-    "downloadObfuscated": "Obfuscate & Save"
+    "downloadObfuscated": "Obfuscate & Save",
+    "unit": "Unit"
   },
   "InstallButton": {
     "title": "Install App"

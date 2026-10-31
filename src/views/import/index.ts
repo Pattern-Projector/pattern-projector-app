@@ -55,6 +55,8 @@ let isReadingFile = false;
 let stepIndex = 0;
 let outputMode: "svg" | "pdf" = "svg";
 let targetDestination: "project" = "project";
+const elementsHistory = new ElementsHistory();
+let historyFileName = "";
 
 state.onViewChange((newView) => {
   if (newView !== "import") {
@@ -165,13 +167,38 @@ export function renderImportView(): ViewResult {
   const pageGrid = pageGridComponent.element;
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   
+  const syncPathCache = () => {
+    if (Engine.cachedPrepData) {
+      Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
+      Engine.cachedPrepData.deletedElementHistory = vs.deletedElementHistory;
+    }
+  };
+
+  const getSnapshot = (): ElementsHistoryEntry => ({
+    deletedElementIds: [...(settings.deletedElementIds || [])],
+    elementOverrides: JSON.parse(JSON.stringify(settings.elementOverrides || {})),
+    selectedStyleGroupId: vs.selectedStyleGroupId,
+    lineStyles: (Engine.cachedPrepData?.lineStyles || []).map((s: any) => ({
+      id: s.id,
+      visible: s.visible,
+      bookmarked: s.bookmarked,
+      fontSizeOverride: s.fontSizeOverride,
+      strokeWidthOverride: s.strokeWidthOverride,
+    })),
+  });
+
+  const handleStyleChange = () => {
+    elementsHistory.push(getSnapshot());
+    elementsComponent.update();
+    updateLineStyleList();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
   const styleListComponent = createStyleList(
     () => Engine.cachedPrepData?.lineStyles || [],
     {
-      onStyleChange: () => {
-        applyHighlightToSVGs();
-        actions.triggerRender();
-      },
+      onStyleChange: handleStyleChange,
       onHighlightStyle: (styleGroupId) => {
         vs.highlightedStyleGroupId = styleGroupId;
         applyHighlightToSVGs();
@@ -202,30 +229,10 @@ export function renderImportView(): ViewResult {
   const lineStyleContainer = styleListComponent.container;
   const lineStyleList = styleListComponent.list;
 
-  const syncPathCache = () => {
-    if (Engine.cachedPrepData) {
-      Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
-      Engine.cachedPrepData.deletedElementHistory = vs.deletedElementHistory;
-    }
-  };
-
-  const elementsHistory = new ElementsHistory();
-
-  const getSnapshot = (): ElementsHistoryEntry => ({
-    deletedElementIds: [...(settings.deletedElementIds || [])],
-    elementOverrides: JSON.parse(JSON.stringify(settings.elementOverrides || {})),
-    lineStyles: (Engine.cachedPrepData?.lineStyles || []).map((s: any) => ({
-      id: s.id,
-      visible: s.visible,
-      bookmarked: s.bookmarked,
-      fontSizeOverride: s.fontSizeOverride,
-      strokeWidthOverride: s.strokeWidthOverride,
-    })),
-  });
-
   const applySnapshot = (entry: ElementsHistoryEntry) => {
     settings.deletedElementIds = [...(entry.deletedElementIds || [])];
     settings.elementOverrides = JSON.parse(JSON.stringify(entry.elementOverrides || {}));
+    vs.selectedStyleGroupId = entry.selectedStyleGroupId ?? null;
     if (Engine.cachedPrepData?.lineStyles) {
       const map = new Map(entry.lineStyles.map((s) => [s.id, s]));
       Engine.cachedPrepData.lineStyles.forEach((s: any) => {
@@ -247,6 +254,7 @@ export function renderImportView(): ViewResult {
     }
     syncPathCache();
     elementsComponent.update();
+    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
@@ -261,7 +269,10 @@ export function renderImportView(): ViewResult {
     if (next) applySnapshot(next);
   };
 
-  elementsHistory.reset(getSnapshot());
+  if (historyFileName !== state.currentFileName || (!elementsHistory.canUndo && !elementsHistory.canRedo)) {
+    historyFileName = state.currentFileName;
+    elementsHistory.reset(getSnapshot());
+  }
 
   const deleteSelectedPaths = () => {
     if (vs.selectedElementIds.size === 0) return;
@@ -494,11 +505,7 @@ export function renderImportView(): ViewResult {
       vs.highlightedStyleGroupId = styleGroupId;
       applyHighlightToSVGs();
     },
-    onStyleChange: () => {
-      elementsHistory.push(getSnapshot());
-      applyHighlightToSVGs();
-      actions.triggerRender();
-    },
+    onStyleChange: handleStyleChange,
     onLiveUpdateStyle: (styleGroupId, isText, val) => {
       const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
       allSvgElements.forEach((svgEl) => {
@@ -542,13 +549,6 @@ export function renderImportView(): ViewResult {
         }
         lastAppliedZoomScale = vs.zoomScale;
         zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
-      } else {
-        lastAppliedZoomScale = vs.zoomScale;
-        if (zoomCssUpdateTimer !== null) clearTimeout(zoomCssUpdateTimer);
-        zoomCssUpdateTimer = window.setTimeout(() => {
-          zoomCssUpdateTimer = null;
-          zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
-        }, 80);
       }
     }
     if (saveToCache && Engine.cachedPrepData) {
@@ -557,7 +557,6 @@ export function renderImportView(): ViewResult {
   };
 
   const applyHighlightToSVGs = () => {
-    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
     const hasLayersForStyles = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles, isImage);
     const stepNameForStyles = currentStepsForStyles[stepIndex];
@@ -571,6 +570,14 @@ export function renderImportView(): ViewResult {
       vs.highlightedElementId = null;
     }
     const styles = Engine.cachedPrepData?.lineStyles || [];
+    const hasHiddenStyles = styles.some((s: any) => s.visible === false);
+    const hasStyleOverrides = styles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
+    const hasDeletedElements = (settings.deletedElementIds?.length || 0) > 0;
+    const hasElementOverrides = Boolean(settings.elementOverrides && Object.keys(settings.elementOverrides).length > 0);
+    if (!isStylesStep && !isPathsStep && !hasHiddenStyles && !hasStyleOverrides && !hasDeletedElements && !hasElementOverrides) {
+      return;
+    }
+    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
     const bookmarkedGroupIds = isStylesStep
       ? new Set(styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", "")))
       : new Set();
@@ -704,16 +711,12 @@ export function renderImportView(): ViewResult {
       loadingText.textContent = t("Core.loading") || "Loading...";
     }
     
-    const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || [])
-      .filter((s: any) => s.visible === false)
-      .map((s: any) => s.id);
-    
     let runMime = vs.mime;
     if (Engine.currentPdfBuffer) {
       runMime = sniffMimeType(Engine.currentPdfBuffer) || vs.mime;
     }
 
-    Engine.requestRender(runMime, disabledStyleIds, (placeholders) => {
+    Engine.requestRender(runMime, [], (placeholders) => {
       if (!hasExistingContent) {
         handleWorkerData({ type: "RESULT", svgs: placeholders });
       }
@@ -1057,7 +1060,8 @@ export function renderImportView(): ViewResult {
     vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
     actions: actions, updateTransform, updateLineStyleList: styleListComponent.update,
     updatePathList: pathListComponent.update,
-    applyHighlight: applyHighlightToSVGs
+    applyHighlight: applyHighlightToSVGs,
+    onStyleChange: handleStyleChange,
   };
   const cleanupGestures = Interaction.setupPrepInteractions(deps);
 
@@ -1065,7 +1069,12 @@ export function renderImportView(): ViewResult {
     const hasLayersSteps = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const currentSteps = getWizardSteps(outputMode, hasLayersSteps, isImage);
     const currentStepName = currentSteps[stepIndex];
-    const isElementsOrPaths = currentStepName === "Elements" || currentStepName === "Paths" || vs.activeTab === "paths";
+    const isElementsOrPaths =
+      currentStepName === "Elements" ||
+      currentStepName === "Styles" ||
+      currentStepName === "Paths" ||
+      vs.activeTab === "styles" ||
+      vs.activeTab === "paths";
     if (!isElementsOrPaths) return;
 
     const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();

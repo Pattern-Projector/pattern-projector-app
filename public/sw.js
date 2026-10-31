@@ -1,4 +1,4 @@
-const CACHE_NAME = "projector-cache-v3";
+const CACHE_NAME = "projector-cache-v4";
 const PRECACHE_ASSETS = ["/", "/index.html"];
 
 self.addEventListener("install", (event) => {

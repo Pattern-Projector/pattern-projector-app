@@ -184,15 +184,40 @@ export const settings: ProjectSettings = {
   textModalState: { isOpen: false, text: "", x: 0, y: 0 },
 };
 
+function stripPatternSpecificFields(obj: any) {
+  if (!obj || typeof obj !== "object") return;
+  delete obj.isCalibrating;
+  delete obj.patternScale;
+  delete obj.savedCalibrationContext;
+  delete obj.isZoomedOut;
+  delete obj.lineWeight;
+  delete obj.lines;
+  delete obj.rectangles;
+  delete obj.draftingLines;
+  delete obj.draftingTexts;
+  delete obj.rotation;
+  delete obj.flipH;
+  delete obj.flipV;
+  delete obj.zoom;
+  delete obj.panX;
+  delete obj.panY;
+  delete obj.selectedLineIndex;
+  delete obj.selectedRectangleIndex;
+  delete obj.selectedDraftingLineIndex;
+  delete obj.selectedDraftingTextIndex;
+  delete obj.showDraftingToolbar;
+  delete obj.draftingMode;
+  delete obj.isWaitingToDrawNewRectangle;
+  delete obj.isWaitingToDrawNewLine;
+  delete obj.isDrawing;
+  delete obj.textModalState;
+}
+
 const initialLocal = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
 if (initialLocal) {
   try { 
     const parsed = JSON.parse(initialLocal);
-    delete parsed.isCalibrating;
-    delete parsed.patternScale;
-    delete parsed.savedCalibrationContext;
-    delete parsed.isZoomedOut;
-    delete parsed.lineWeight;
+    stripPatternSpecificFields(parsed);
     if (parsed.showMovement === undefined) {
       parsed.showMovement = isTouchScreenDevice();
     }
@@ -206,27 +231,12 @@ if (initialLocal) {
 export async function saveSettings() {
   // Create a copy to avoid side effects on the live settings object
   const toSave = JSON.parse(JSON.stringify(settings));
-  // Remove ephemeral states we don't want to persist
+  // Remove ephemeral and pattern-specific states we don't want to persist globally
   delete toSave.showLineSettings;
   delete toSave.showGuideline;
   delete toSave.isMagnifying;
-  delete toSave.isZoomedOut;
-  delete toSave.isDrawing;
-  delete toSave.isWaitingToDrawNewLine;
-  delete toSave.isCalibrating;
-  delete toSave.lines;
-  delete toSave.selectedLineIndex;
-  delete toSave.patternScale;
-  delete toSave.savedCalibrationContext;
   delete toSave.showScaleMenu;
-  delete toSave.showDraftingToolbar;
-  delete toSave.draftingMode;
-  delete toSave.selectedRectangleIndex;
-  delete toSave.isWaitingToDrawNewRectangle;
-  delete toSave.selectedDraftingLineIndex;
-  delete toSave.selectedDraftingTextIndex;
-  delete toSave.textModalState;
-  delete toSave.lineWeight;
+  stripPatternSpecificFields(toSave);
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
@@ -272,7 +282,42 @@ export async function saveSettings() {
   }
 }
 
+let loadedPatternFileName: string | null = null;
+
+export function resetPatternState() {
+  loadedPatternFileName = null;
+  settings.rotation = 0;
+  settings.flipH = false;
+  settings.flipV = false;
+  settings.zoom = 1;
+  settings.panX = 0;
+  settings.panY = 0;
+  settings.lineWeight = 1;
+  settings.lines = [];
+  settings.rectangles = [];
+  settings.draftingLines = [];
+  settings.draftingTexts = [];
+  settings.patternScale = 100;
+  settings.savedCalibrationContext = null;
+  settings.selectedLineIndex = -1;
+  settings.selectedRectangleIndex = -1;
+  settings.selectedDraftingLineIndex = -1;
+  settings.selectedDraftingTextIndex = -1;
+  settings.showDraftingToolbar = false;
+  settings.draftingMode = "none";
+  settings.isWaitingToDrawNewRectangle = false;
+  settings.isWaitingToDrawNewLine = false;
+  settings.isDrawing = false;
+  settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
+}
+
+export async function ensurePatternSettingsLoaded(fileName: string) {
+  if (loadedPatternFileName === fileName) return;
+  await loadPatternSettings(fileName);
+}
+
 export async function loadPatternSettings(fileName: string) {
+  loadedPatternFileName = fileName;
   session.isScaleWarningDismissed = false;
   
   const defaultLineWeight = 1;
@@ -342,10 +387,7 @@ export async function loadSettings() {
     if (local) {
       try { 
         const parsed = JSON.parse(local);
-        delete parsed.isCalibrating;
-        delete parsed.patternScale;
-        delete parsed.savedCalibrationContext;
-        delete parsed.lineWeight;
+        stripPatternSpecificFields(parsed);
         if (parsed.showMovement === undefined) {
           parsed.showMovement = isTouchScreenDevice();
         }
@@ -368,10 +410,7 @@ export async function loadSettings() {
         getReq.onsuccess = () => {
           if (getReq.result) {
             const res = getReq.result;
-            delete res.isCalibrating;
-            delete res.patternScale;
-            delete res.savedCalibrationContext;
-            delete res.lineWeight;
+            stripPatternSpecificFields(res);
             delete res.isMirroring;
             delete res.mirrorSide;
             delete res.mirroredLineIndex;

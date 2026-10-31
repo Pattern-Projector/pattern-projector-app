@@ -16,6 +16,7 @@ export interface PrepInteractionDeps {
   updateLineStyleList: () => void;
   updatePathList?: () => void;
   applyHighlight?: () => void;
+  onStyleChange?: () => void;
 }
 
 export function handlePageAction(deps: PrepInteractionDeps, index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) {
