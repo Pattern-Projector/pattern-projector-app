@@ -19,6 +19,7 @@ import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal, showOnePageModal } from "./modals";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
+import { WebGLPatternRenderer } from "./webgl-renderer";
 import "@/views/project/style.css";
 
 let lastView = "";
@@ -99,7 +100,9 @@ export function renderProjectView(): ViewResult {
     getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
     setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices)
   });
-  const workspace = el("div", { class: "project-workspace", tabindex: "0" }, [calWrapper, patternLayer, mirroredLayer, viewportRect, guidelinesSvg, draftingSvg]);
+  const workspace = el("div", { class: "project-workspace", tabindex: "0" });
+  const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer);
+  workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad]);
   document.body.appendChild(magnifier);
 
@@ -110,7 +113,7 @@ export function renderProjectView(): ViewResult {
   let draftingToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
-    container, workspace, calWrapper, patternLayer, mirroredLayer, magContent, crosshair, magnifier,
+    container, workspace, calWrapper, patternLayer, mirroredLayer, webglRenderer, magContent, crosshair, magnifier,
     viewportRect, guidelinesSvg, draftingSvg, gridOverlay, movementPad, 
     calibrateGridNode: el("div"), toolbar, lineSettingsElement, layersToolbarElement, guidelineToolbarElement, 
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
@@ -196,7 +199,7 @@ export function renderProjectView(): ViewResult {
     draftingToolbarElement = newDraftingToolbar;
     dom.draftingToolbarElement = newDraftingToolbar;
 
-    workspace.className = `project-workspace ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.isDrawing ? "drawing" : ""}`;
+    workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
       magnifier.style.display = "none";
     }
@@ -593,6 +596,7 @@ export function renderProjectView(): ViewResult {
   return {
     element: container,
     destroy: () => {
+      webglRenderer.destroy();
       interactions.destroy();
       window.removeEventListener("resize", onViewportResize);
       window.removeEventListener("fullscreenchange", onViewportResize);

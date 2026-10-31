@@ -51,6 +51,7 @@
 }
 
 .rail-tools .rail-toolbar {
+  min-height: 100%;
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: center;
@@ -68,6 +69,10 @@
   margin-bottom: 0.25rem;
   border-right: none;
   border-bottom: 1px solid var(--border-main);
+}
+
+.rail-tools .toolbar-group.save-actions {
+  margin-top: auto;
 }
 
 .rail-tools .toolbar-group:last-child {

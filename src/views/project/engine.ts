@@ -457,11 +457,11 @@ export function panPattern(
 
 
 
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): string {
+export function getProjectorMatrix3x3(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
 
-  const calMatrix = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const calMatrix: Matrix3x3 = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   
   const pxToUnits = unitFactor / matDPI;
   const pdfW_units = pdfW * pxToUnits;
@@ -481,9 +481,11 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const patternTransform = extraTransform ? mmul(S_to_units, extraTransform) : S_to_units;
 
   const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, patternTransform)))))));
-  const finalMatrix = mmul(calMatrix, userMatrix);
-  
-  return toMatrix3dString(finalMatrix);
+  return mmul(calMatrix, userMatrix);
+}
+
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): string {
+  return toMatrix3dString(getProjectorMatrix3x3(s, pdfW, pdfH, includePerspective, extraTransform));
 }
 
 /**

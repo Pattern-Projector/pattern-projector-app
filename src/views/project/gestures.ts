@@ -483,6 +483,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       workspace.classList.add("is-panning");
       vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
       const rect = workspace.getBoundingClientRect();
+      vs.lastObservedRect = { w: rect.width, h: rect.height };
+      vs.workspaceOffset = { left: rect.left, top: rect.top };
       const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
       vs.startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
       return true;
@@ -494,7 +496,15 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
         return false;
       }
-      const rect = workspace.getBoundingClientRect();
+      const rect =
+        vs.isPanning && vs.lastObservedRect && vs.lastObservedRect.w > 0 && vs.workspaceOffset
+          ? {
+              left: vs.workspaceOffset.left,
+              top: vs.workspaceOffset.top,
+              width: vs.lastObservedRect.w,
+              height: vs.lastObservedRect.h,
+            }
+          : workspace.getBoundingClientRect();
 
       if (s.showGuideline && s.isDrawing && vs.dragLineIndex >= 0 && vs.dragHandleIndex >= 0) {
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -683,8 +693,12 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
       if (vs.isPanning) {
-        const topEl = document.elementFromPoint(e.clientX, e.clientY);
-        if (topEl && topEl !== workspace && !workspace.contains(topEl)) {
+        if (
+          e.clientX < rect.left ||
+          e.clientX > rect.left + rect.width ||
+          e.clientY < rect.top ||
+          e.clientY > rect.top + rect.height
+        ) {
           workspace.releasePointerCapture(e.pointerId);
           vs.isPanning = false;
           workspace.classList.remove("is-panning");
@@ -692,6 +706,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             cancelAnimationFrame(vs.panRequestRef);
             vs.panRequestRef = null;
           }
+          updateTransform();
           Engine.saveSettings();
           workspace.dispatchEvent(new PointerEvent("pointercancel", { pointerId: e.pointerId }));
           return false;

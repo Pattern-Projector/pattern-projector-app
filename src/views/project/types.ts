@@ -1,4 +1,5 @@
 import type { Matrix3x3 } from "@/views/project/engine";
+import type { WebGLPatternRenderer } from "./webgl-renderer";
 
 export interface ProjectViewState {
   renderingFile: string;
@@ -9,6 +10,7 @@ export interface ProjectViewState {
   resizeObserver: ResizeObserver | null;
   currentUpdateTransform: (() => void) | null;
   lastObservedRect: { w: number, h: number };
+  workspaceOffset?: { left: number, top: number };
   resizeDebounceTimer: number | null;
   panRequestRef: number | null;
   drawRequestRef: number | null;
@@ -17,6 +19,9 @@ export interface ProjectViewState {
   dragHandleIndex: number;
   dragRectIndex: number;
   dragRectHandleIndex: number;
+  dragDraftingLineIndex?: number;
+  dragDraftingLineHandleIndex?: number;
+  dragDraftingTextIndex?: number;
   isShiftKey: boolean;
   isDrawingNewLine: boolean;
   pendingProjection: boolean;
@@ -28,6 +33,7 @@ export interface ProjectDOM {
   calWrapper: HTMLElement;
   patternLayer: HTMLElement;
   mirroredLayer: HTMLElement;
+  webglRenderer?: WebGLPatternRenderer | null;
   magContent: HTMLElement;
   crosshair: HTMLElement;
   magnifier: HTMLElement;

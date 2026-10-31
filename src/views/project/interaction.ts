@@ -107,6 +107,8 @@ export interface ProjectInteractionContext {
     isPanning: boolean;
     startPan: { x: number; y: number };
     invCal: Engine.Matrix3x3;
+    lastObservedRect?: { w: number; h: number };
+    workspaceOffset?: { left: number; top: number };
     panRequestRef: number | null;
     drawRequestRef: number | null;
     dragLineIndex: number;

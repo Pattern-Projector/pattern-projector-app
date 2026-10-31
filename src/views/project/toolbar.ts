@@ -103,7 +103,28 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])])
     ]);
 
-    content = [quickActions, toolModes];
+    const saveActions = el("div", { class: "toolbar-group save-actions" }, [
+      el("button", {
+        class: "btn-ghost",
+        title: "Save (Ctrl+S)",
+        onclick: () => {
+          if (actions.save) actions.save();
+          else actions.export("svg", "-drafted", true);
+        }
+      }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("SaveMenu.save") || "Export",
+        onclick: () => showExportModal({
+          formats: ["pdf", "svg"],
+          defaultFormat: "svg",
+          defaultNameSuffix: "-drafted",
+          onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
+        })
+      }, [el("span", { class: "material-symbols-rounded" }, ["download"])])
+    ]);
+
+    content = [quickActions, toolModes, saveActions];
   }
 
   const globalActions = s.isCalibrating ? [
@@ -116,26 +137,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["videocam"]),
       el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
     ])
-  ] : [
-    el("button", {
-      class: "btn-ghost",
-      title: "Save (Ctrl+S)",
-      onclick: () => {
-        if (actions.save) actions.save();
-        else actions.export("svg", "-drafted", true);
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("SaveMenu.save") || "Export",
-      onclick: () => showExportModal({
-        formats: ["pdf", "svg"],
-        defaultFormat: "svg",
-        defaultNameSuffix: "-drafted",
-        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
-      })
-    }, [el("span", { class: "material-symbols-rounded" }, ["download"])])
-  ];
+  ] : [];
 
   return renderToolbar(content, globalActions);
 }

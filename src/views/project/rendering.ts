@@ -3,8 +3,9 @@ import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
-import { Point } from "@/lib/canvas-utils";
+import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
+import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
 
 export function getMirrorClipPolygon(
   p0: Point,
@@ -113,10 +114,23 @@ export function updateTransform(ctx: ProjectContext) {
   const { vs, dom } = ctx;
   vs.currentUpdateTransform = ctx.updateTransform;
   const s = Engine.settings;
-  const rect = dom.workspace.getBoundingClientRect();
+  const rect =
+    vs.isPanning && vs.lastObservedRect.w > 0 && vs.lastObservedRect.h > 0
+      ? ({
+          width: vs.lastObservedRect.w,
+          height: vs.lastObservedRect.h,
+          left: vs.workspaceOffset?.left ?? 0,
+          top: vs.workspaceOffset?.top ?? 0,
+          right: (vs.workspaceOffset?.left ?? 0) + vs.lastObservedRect.w,
+          bottom: (vs.workspaceOffset?.top ?? 0) + vs.lastObservedRect.h,
+          x: vs.workspaceOffset?.left ?? 0,
+          y: vs.workspaceOffset?.top ?? 0,
+          toJSON: () => ({}),
+        } as DOMRect)
+      : dom.workspace.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
 
-  if (dom.movementPad) {
+  if (!vs.isPanning && dom.movementPad) {
     dom.movementPad.style.display = s.showMovement ? "grid" : "none";
     (dom.movementPad as any).updatePadState?.();
   }
@@ -142,20 +156,22 @@ export function updateTransform(ctx: ProjectContext) {
     dom.gridOverlay.style.display = newGridDisplay;
   }
   
-  if (!s.isCalibrating && s.showWrongSide && (s.flipH !== s.flipV)) {
-    dom.gridOverlay.style.backgroundImage = `radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%), radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%)`;
-    dom.gridOverlay.style.backgroundSize = "30px 30px";
-    dom.gridOverlay.style.backgroundPosition = "0 0, 15px 15px";
-  } else {
-    dom.gridOverlay.style.backgroundImage = "none";
-    dom.gridOverlay.style.backgroundSize = "";
-    dom.gridOverlay.style.backgroundPosition = "";
+  if (!vs.isPanning) {
+    if (!s.isCalibrating && s.showWrongSide && (s.flipH !== s.flipV)) {
+      dom.gridOverlay.style.backgroundImage = `radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%), radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%)`;
+      dom.gridOverlay.style.backgroundSize = "30px 30px";
+      dom.gridOverlay.style.backgroundPosition = "0 0, 15px 15px";
+    } else {
+      dom.gridOverlay.style.backgroundImage = "none";
+      dom.gridOverlay.style.backgroundSize = "";
+      dom.gridOverlay.style.backgroundPosition = "";
+    }
   }
   
   const theme = document.documentElement.dataset.theme || "light";
   const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
-  const { totalW, totalH } = getStitchedDimensions();
+  const { totalW, totalH, isSVG } = getStitchedDimensions();
   
   const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
   const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
@@ -176,26 +192,45 @@ export function updateTransform(ctx: ProjectContext) {
     dom.patternLayer.style.setProperty("--quality-filter", newQualityFilter);
   }
 
-  const newThemeFilter = Engine.getThemeFilter(recolourHex);
+  const fullThemeFilter = Engine.getThemeFilter(recolourHex);
+  const newThemeFilter = vs.isPanning ? "none" : fullThemeFilter;
   if (dom.patternLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
     dom.patternLayer.style.setProperty("--theme-filter", newThemeFilter);
-    dom.magContent.style.setProperty("--theme-filter", newThemeFilter);
+  }
+  if (dom.magContent.style.getPropertyValue("--theme-filter") !== fullThemeFilter) {
+    dom.magContent.style.setProperty("--theme-filter", fullThemeFilter);
   }
   
   const guidelineCtx = {
     isPanning: vs.isPanning,
-    workspaceRect: dom.workspace.getBoundingClientRect(),
+    workspaceRect: rect,
     totalW,
     totalH,
-    isSVG: getStitchedDimensions().isSVG,
-    themeFilter: newThemeFilter
+    isSVG,
+    themeFilter: fullThemeFilter
   };
 
   if (s.isZoomedOut) {
     const scaledW = patternW_px * fitScale;
     const scaledH = patternH_px * fitScale;
+    const tx = rect.width / 2 - scaledW / 2;
+    const ty = rect.height / 2 + 40 - scaledH / 2;
+    const zoomOutMatrix: Engine.Matrix3x3 = [fitScale, 0, tx, 0, fitScale, ty, 0, 0, 1];
+    dom.webglRenderer?.render({
+      workspaceWidth: rect.width,
+      workspaceHeight: rect.height,
+      patternWidth: patternW_px,
+      patternHeight: patternH_px,
+      matrix: zoomOutMatrix,
+      mirroredMatrix: null,
+      clipLine: null,
+      theme,
+      lineWeight: s.lineWeight,
+      visible: !s.isCalibrating,
+    });
+
     dom.calWrapper.style.transform = "none";
-    dom.patternLayer.style.transform = `translate(${rect.width / 2 - scaledW / 2}px, ${rect.height / 2 + 40 - scaledH / 2}px)`;
+    dom.patternLayer.style.transform = `translate(${tx}px, ${ty}px)`;
     dom.patternLayer.style.width = `${scaledW}px`;
     dom.patternLayer.style.height = `${scaledH}px`;
 
@@ -228,51 +263,79 @@ export function updateTransform(ctx: ProjectContext) {
   }
 
   dom.viewportRect.style.display = "none";
-  const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-  dom.calWrapper.style.transform = "none";
-  dom.patternLayer.style.transform = finalMatrix;
-  dom.patternLayer.style.width = `${patternW_px}px`;
-  dom.patternLayer.style.height = `${patternH_px}px`;
+  const finalMatrix3x3 = Engine.getProjectorMatrix3x3(s, totalW, totalH, true);
 
-  if (dom.mirroredLayer) {
-    const mirrorIdx = (s.selectedLineIndex >= 0 && s.selectedLineIndex < s.lines.length)
-      ? s.selectedLineIndex
-      : (s.mirroredLineIndex ?? -1);
-    if (s.isMirroring && mirrorIdx >= 0 && mirrorIdx < s.lines.length && !s.isCalibrating) {
-      const line = s.lines[mirrorIdx];
-      const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
-      const mirroredMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true, F_pattern);
+  const mirrorIdx = (s.selectedLineIndex >= 0 && s.selectedLineIndex < s.lines.length)
+    ? s.selectedLineIndex
+    : (s.mirroredLineIndex ?? -1);
+  const isActiveMirror = !!(s.isMirroring && mirrorIdx >= 0 && mirrorIdx < s.lines.length && !s.isCalibrating);
+  let mirroredMatrix3x3: Engine.Matrix3x3 | null = null;
+  let clipLine: MirrorClipLine | null = null;
+  if (isActiveMirror) {
+    const line = s.lines[mirrorIdx];
+    const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
+    mirroredMatrix3x3 = Engine.getProjectorMatrix3x3(s, totalW, totalH, true, F_pattern);
+    clipLine = getMirrorClipLine(line.points[0], line.points[1], s.mirrorSide || "left");
+  }
 
-      const side = s.mirrorSide || "left";
-      const clipPoly = getMirrorClipPolygon(line.points[0], line.points[1], side, patternW_px, patternH_px);
-      dom.patternLayer.style.clipPath = clipPoly;
-      dom.mirroredLayer.style.clipPath = clipPoly;
+  dom.webglRenderer?.render({
+    workspaceWidth: rect.width,
+    workspaceHeight: rect.height,
+    patternWidth: patternW_px,
+    patternHeight: patternH_px,
+    matrix: finalMatrix3x3,
+    mirroredMatrix: mirroredMatrix3x3,
+    clipLine,
+    theme,
+    lineWeight: s.lineWeight,
+    visible: !s.isCalibrating,
+  });
 
-      dom.mirroredLayer.style.display = "block";
-      dom.mirroredLayer.style.transform = mirroredMatrix;
-      dom.mirroredLayer.style.width = `${patternW_px}px`;
-      dom.mirroredLayer.style.height = `${patternH_px}px`;
+  const webglActive = !!dom.webglRenderer?.hasTexture();
 
-      if (dom.mirroredLayer.innerHTML !== dom.patternLayer.innerHTML) {
-        dom.mirroredLayer.innerHTML = dom.patternLayer.innerHTML;
-      }
-      if (dom.mirroredLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
-        dom.mirroredLayer.style.setProperty("--line-weight", newLineWeight);
-      }
-      if (dom.mirroredLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
-        dom.mirroredLayer.style.setProperty("--quality-filter", newQualityFilter);
-      }
-      if (dom.mirroredLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
-        dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
+  if (!vs.isPanning || !webglActive) {
+    const finalMatrix = toMatrix3dString(finalMatrix3x3);
+    dom.calWrapper.style.transform = "none";
+    dom.patternLayer.style.transform = finalMatrix;
+    dom.patternLayer.style.width = `${patternW_px}px`;
+    dom.patternLayer.style.height = `${patternH_px}px`;
+
+    if (dom.mirroredLayer) {
+      if (isActiveMirror && mirroredMatrix3x3) {
+        const line = s.lines[mirrorIdx];
+        const mirroredMatrix = toMatrix3dString(mirroredMatrix3x3);
+
+        const side = s.mirrorSide || "left";
+        const clipPoly = getMirrorClipPolygon(line.points[0], line.points[1], side, patternW_px, patternH_px);
+        dom.patternLayer.style.clipPath = clipPoly;
+        dom.mirroredLayer.style.clipPath = clipPoly;
+
+        dom.mirroredLayer.style.display = "block";
+        dom.mirroredLayer.style.transform = mirroredMatrix;
+        dom.mirroredLayer.style.width = `${patternW_px}px`;
+        dom.mirroredLayer.style.height = `${patternH_px}px`;
+
+        if (!webglActive && dom.mirroredLayer.innerHTML !== dom.patternLayer.innerHTML) {
+          dom.mirroredLayer.innerHTML = dom.patternLayer.innerHTML;
+        }
+        if (dom.mirroredLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
+          dom.mirroredLayer.style.setProperty("--line-weight", newLineWeight);
+        }
+        if (dom.mirroredLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
+          dom.mirroredLayer.style.setProperty("--quality-filter", newQualityFilter);
+        }
+        if (dom.mirroredLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
+          dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
+        }
+      } else {
+        dom.patternLayer.style.clipPath = "";
+        dom.mirroredLayer.style.clipPath = "";
+        dom.mirroredLayer.style.display = "none";
+        dom.mirroredLayer.innerHTML = "";
       }
     } else {
       dom.patternLayer.style.clipPath = "";
-      dom.mirroredLayer.style.clipPath = "";
-      dom.mirroredLayer.style.display = "none";
-      dom.mirroredLayer.innerHTML = "";
     }
-  } else {
-    dom.patternLayer.style.clipPath = "";
   }
   
   const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
@@ -284,16 +347,18 @@ export function updateTransform(ctx: ProjectContext) {
   if (dom.draftingSvg.innerHTML !== draftResult.innerHTML) dom.draftingSvg.innerHTML = draftResult.innerHTML;
 
   if (!vs.isPanning) {
-    let pumpFrames = 0;
-    const pump = () => {
-      if (pumpFrames++ < 4) {
-        dom.patternLayer.style.opacity = pumpFrames % 2 === 0 ? "0.99" : "1";
-        requestAnimationFrame(pump);
-      } else {
-        dom.patternLayer.style.opacity = "1";
-      }
-    };
-    requestAnimationFrame(pump);
+    if (!webglActive) {
+      let pumpFrames = 0;
+      const pump = () => {
+        if (pumpFrames++ < 4) {
+          dom.patternLayer.style.opacity = pumpFrames % 2 === 0 ? "0.99" : "1";
+          requestAnimationFrame(pump);
+        } else {
+          dom.patternLayer.style.opacity = "1";
+        }
+      };
+      requestAnimationFrame(pump);
+    }
+    ctx.updateWarningBanner();
   }
-  ctx.updateWarningBanner();
 }
