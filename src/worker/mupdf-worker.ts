@@ -29,35 +29,53 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
 
 function normalizeFormat(mime: string): string | undefined {
   if (!mime) return undefined;
-  if (mime.includes("pdf")) return "pdf";
-  if (mime.includes("svg")) return "svg";
-  if (mime.includes("png")) return "png";
-  if (mime.includes("jpeg") || mime.includes("jpg")) return "jpeg";
-  if (mime.includes("gif")) return "gif";
-  if (mime.includes("webp")) return "webp";
-  return mime;
+  const lower = mime.toLowerCase();
+  if (lower.includes("pdf")) return "pdf";
+  if (lower.includes("svg")) return "svg";
+  if (lower.includes("png")) return "png";
+  if (lower.includes("jpeg") || lower.includes("jpg")) return "jpeg";
+  if (lower.includes("gif")) return "gif";
+  if (lower.includes("webp")) return "webp";
+  return undefined;
 }
 
 const ctx: Worker = self as any;
 let mupdf: any = null;
+let mupdfPromise: Promise<any> | null = null;
 
 self.onmessage = async (event) => {
   const { pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
-  const srcFormat = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
 
   try {
+    const srcFormat = normalizeFormat(providedMimeType) || (buffer ? getMuPDFFormat(buffer) : "pdf");
+
     if (srcFormat === "svg") {
       handleSvgMessage(ctx as any, event.data);
       return;
     }
 
+    if (!buffer || buffer.byteLength === 0) {
+      return;
+    }
+
     if (!mupdf) {
-      mupdf = await import("mupdf");
+      if (!mupdfPromise) {
+        mupdfPromise = import("mupdf");
+      }
+      mupdf = await mupdfPromise;
     }
 
     handlePdfMessage(ctx as any, mupdf, srcFormat, event.data);
   } catch (error) {
     console.error("[Worker] Error handling message:", error);
-    ctx.postMessage({ type: "ERROR", error: (error as Error).message });
+    const msg = error instanceof Error ? error.message : String(error);
+    ctx.postMessage({
+      type: "ERROR",
+      error: msg,
+      message: msg,
+      requestType: event.data?.type,
+      sessionId: event.data?.sessionId,
+    });
   }
 };
+

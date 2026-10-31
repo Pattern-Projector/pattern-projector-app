@@ -106,25 +106,27 @@ export async function handleFileSelection(
     state.fileHandle = null;
   }
 
-  // Sniff the actual file type using the first 2048 bytes
+  // Read file into memory once so iPadOS clearing <input>.value or revoking file handles cannot invalidate later reads
+  let fullBuf: ArrayBuffer | null = null;
   let headerBuf: ArrayBuffer | null = null;
   try {
-    headerBuf = await file.slice(0, 2048).arrayBuffer();
+    fullBuf = await file.arrayBuffer();
+    headerBuf = fullBuf.slice(0, 2048);
   } catch (err) {
     try {
-      const fullBuf = await file.arrayBuffer();
-      headerBuf = fullBuf.slice(0, 2048);
+      headerBuf = await file.slice(0, 2048).arrayBuffer();
     } catch (e2) {
       console.warn("Could not read file header:", e2);
     }
   }
-  const realMimeType = (headerBuf ? sniffMimeType(headerBuf) : null) || file.type;
-  const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
+  const realMimeType = (headerBuf ? sniffMimeType(headerBuf) : null) || file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "");
+  const trueFile = new File([fullBuf || file], file.name, { type: realMimeType, lastModified: file.lastModified });
+  const isPdf = realMimeType === "application/pdf" || trueFile.type.includes("pdf");
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
   // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
   let savedFile;
-  if (realMimeType === "application/pdf") {
+  if (isPdf) {
     savedFile = {
       id: "temp",
       name: trueFile.name,
@@ -145,18 +147,35 @@ export async function handleFileSelection(
   if (state.view === "info") {
     state.view = "load";
   }
+
+  // 3. Trigger background rendering for Import view immediately if it's a PDF
+  if (isPdf) {
+    preRenderPDF(trueFile, fullBuf || undefined);
+  }
+
+  // 4. Auto-route: if SVG, set currentSvg and route to project; otherwise route to import
+  if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
+    if (!state.currentSvg) {
+      try {
+        state.currentSvg = fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text();
+      } catch (err) {
+        console.warn("Failed to read SVG text:", err);
+      }
+    }
+    if (switchView) state.view = "project";
+  } else {
+    if (switchView) state.view = "import";
+  }
   reRenderCallback();
 
-  // 3. Kick off background thumbnail generation if missing
-  if (!state.thumbnail) {
+  // 5. Kick off background thumbnail generation if missing (for non-PDF files saved to IDB)
+  if (!isPdf && !state.thumbnail) {
     state.isThumbnailLoading = true;
     reRenderCallback();
 
     let thumbnail = "";
-    if (trueFile.type.includes("pdf")) {
-      thumbnail = await getPDFThumbnail(trueFile);
-    } else if (trueFile.type.includes("svg")) {
-      thumbnail = state.currentSvg || await trueFile.text().catch(() => "");
+    if (trueFile.type.includes("svg")) {
+      thumbnail = state.currentSvg || (fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text().catch(() => ""));
     } else if (trueFile.type.startsWith("image/")) {
       thumbnail = await getImageThumbnail(trueFile);
     }
@@ -168,25 +187,6 @@ export async function handleFileSelection(
       await saveFileToIDB(trueFile, thumbnail);
       reRenderCallback();
     }
-  }
-
-  // 4. Trigger background rendering for Import view if it's a PDF
-  if (trueFile.type.includes("pdf")) {
-    preRenderPDF(trueFile);
-  }
-
-  // 5. Auto-route: if SVG, set currentSvg and route to project; otherwise route to import
-  if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
-    if (!state.currentSvg) {
-      try {
-        state.currentSvg = await trueFile.text();
-      } catch (err) {
-        console.warn("Failed to read SVG text:", err);
-      }
-    }
-    if (switchView) state.view = "project";
-  } else {
-    if (switchView) state.view = "import";
   }
 }
 

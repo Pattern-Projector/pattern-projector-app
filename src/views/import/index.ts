@@ -155,7 +155,9 @@ export function renderImportView(): ViewResult {
       applyHighlightToSVGs();
     },
     onReapplyHighlight: () => {
-      vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
+      if (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path")) {
+        vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
+      }
       applyHighlightToSVGs();
     },
     onUpdateTransform: () => updateTransform()
@@ -445,11 +447,15 @@ export function renderImportView(): ViewResult {
         vs.highlightedElementId = null;
       } else {
         vs.highlightedStyleGroupId = null;
+        if (vs.connectedPathGroups.size === 0) {
+          vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
+        }
       }
       if (viewContainer) {
         viewContainer.classList.toggle("active-tab-styles", vs.elementsMode === "style");
         viewContainer.classList.toggle("active-tab-paths", vs.elementsMode === "path");
       }
+      updateGridLayout(false);
       elementsComponent.update();
       applyHighlightToSVGs();
     },
@@ -522,14 +528,29 @@ export function renderImportView(): ViewResult {
   
   const preview = el("div", { class: "output-preview import-preview-area" }, [zoomWrapper]);
 
+  let lastAppliedZoomScale = -1;
+  let zoomCssUpdateTimer: number | null = null;
+
   const updateTransform = (saveToCache: boolean = true) => {
-    zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
-    zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
-    zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
-    pageGrid.querySelectorAll<HTMLElement>(".page-more-btn").forEach(btn => {
-      btn.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
-      btn.style.removeProperty("transform");
-    });
+    zoomWrapper.style.transform = `translate3d(${vs.panX}px, ${vs.panY}px, 0) scale(${vs.zoomScale})`;
+    if (vs.zoomScale !== lastAppliedZoomScale) {
+      zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
+      if (lastAppliedZoomScale < 0 || saveToCache) {
+        if (zoomCssUpdateTimer !== null) {
+          clearTimeout(zoomCssUpdateTimer);
+          zoomCssUpdateTimer = null;
+        }
+        lastAppliedZoomScale = vs.zoomScale;
+        zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
+      } else {
+        lastAppliedZoomScale = vs.zoomScale;
+        if (zoomCssUpdateTimer !== null) clearTimeout(zoomCssUpdateTimer);
+        zoomCssUpdateTimer = window.setTimeout(() => {
+          zoomCssUpdateTimer = null;
+          zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
+        }, 80);
+      }
+    }
     if (saveToCache && Engine.cachedPrepData) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
     }
@@ -707,11 +728,17 @@ export function renderImportView(): ViewResult {
     }
     settings.pageWidth = data.dimensions.width;
     settings.pageHeight = data.dimensions.height;
+    let stepChanged = false;
     if (stepIndex === 1 && data.pageCount === 1 && outputMode === "svg") {
       const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
       const layersIdx = currentSteps.indexOf("Layers");
-      stepIndex = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 1);
+      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 1);
+      if (nextStep !== stepIndex) {
+        stepIndex = nextStep;
+        stepChanged = true;
+      }
     }
+    if (stepChanged) refreshView();
     if (stepIndex > 0) triggerRender();
     else status.style.display = "none";
   };
@@ -719,12 +746,17 @@ export function renderImportView(): ViewResult {
   const handleLayers = (data: any) => {
     if (stepIndex > 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
     if (currentUpdateLayerList) currentUpdateLayerList();
-    if (stepIndex === 1 && (Engine.cachedPrepData?.pageCount === 1 || settings.pageCount === 1) && outputMode === "svg") {
+    let stepChanged = false;
+    if (stepIndex === 1 && Engine.cachedPrepData?.pageCount === 1 && outputMode === "svg") {
       const currentSteps = getWizardSteps(outputMode, data.layers.length > 0, isImage);
       const layersIdx = currentSteps.indexOf("Layers");
-      if (layersIdx !== -1) {
+      if (layersIdx !== -1 && layersIdx !== stepIndex) {
         stepIndex = layersIdx;
+        stepChanged = true;
       }
+    }
+    if (stepChanged || (stepIndex > 0 && (data.layers?.length || 0) > 0)) {
+      refreshView();
     }
     if (stepIndex > 0) triggerRender();
     else status.style.display = "none";
@@ -820,10 +852,13 @@ export function renderImportView(): ViewResult {
   };
 
   const handleError = (data: any) => {
-    console.error("[ImportView] Worker reported error:", data.message);
-    status.style.display = "flex";
-    loadingText.textContent = `Error: ${data.message}`;
-    alert(`Export failed: ${data.message}`);
+    const msg = data.message || data.error || "Unknown error";
+    console.error("[ImportView] Worker reported error:", msg);
+    status.style.display = "none";
+    if (vs.loadPendingExport || data.requestType === "EXPORT") {
+      vs.loadPendingExport = false;
+      alert(`Export failed: ${msg}`);
+    }
   };
 
   async function handleWorkerData(data: any) {
@@ -1149,7 +1184,7 @@ export function renderImportView(): ViewResult {
     if (!Engine.cachedPrepData?.pageCount || !Engine.cachedPrepData?.layers) {
       startWorkerTasks(Engine.currentPdfBuffer);
     }
-    const expectedPages = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1).length;
+    const expectedPages = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1, settings.currentLineCount).length;
     if (Engine.currentPageSVGs.length !== expectedPages && Engine.cachedPrepData?.pageCount) {
       if (stepIndex > 0) triggerRender();
     }
@@ -1204,7 +1239,7 @@ export function renderImportView(): ViewResult {
       return el("div", { class: "import-choose-container" }, [cardAsIs, cardWarp]);
     }
 
-    const isSinglePage = (Engine.cachedPrepData?.pageCount === 1) || (settings.pageCount === 1);
+    const isSinglePage = Engine.cachedPrepData?.pageCount === 1;
     const getSvgNextStep = () => {
       const steps = getWizardSteps("svg", (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
       const layersIdx = steps.indexOf("Layers");
@@ -1218,7 +1253,9 @@ export function renderImportView(): ViewResult {
         outputMode = "svg";
         targetDestination = "project";
         stepIndex = getSvgNextStep();
+        Engine.fetchLayers(refreshView);
         refreshView();
+        triggerRender();
       }
     }, [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),

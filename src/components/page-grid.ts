@@ -99,6 +99,58 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     });
   };
 
+  const ensureHitTargets = (svgEl: SVGSVGElement, pageIndex: number) => {
+    let elIdx = 0;
+    svgEl.querySelectorAll("[data-style-group-id]").forEach((el) => {
+      if (el.closest(".hit-targets-group")) return;
+      if (!el.hasAttribute("data-element-id")) {
+        el.setAttribute("data-element-id", `p${pageIndex}_e${elIdx}`);
+      }
+      elIdx++;
+    });
+
+    if (svgEl.querySelector(".hit-targets-group")) {
+      const originals = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
+        (el) => !el.closest(".hit-targets-group") && el.tagName.toLowerCase() !== "image" && el.tagName.toLowerCase() !== "use"
+      );
+      const clones = svgEl.querySelectorAll(".hit-targets-group [data-style-group-id]");
+      clones.forEach((clone, cIdx) => {
+        const origId = originals[cIdx]?.getAttribute("data-element-id");
+        if (origId && !clone.hasAttribute("data-element-id")) {
+          clone.setAttribute("data-element-id", origId);
+        }
+      });
+      return;
+    }
+
+    const interactiveElements = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
+      (el) => !el.closest(".hit-targets-group")
+    );
+    if (interactiveElements.length > 0 && interactiveElements.length < 10000) {
+      const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      hitTargetsGroup.setAttribute("class", "hit-targets-group");
+      hitTargetsGroup.style.pointerEvents = "auto";
+
+      interactiveElements.forEach((el) => {
+        const tagName = el.tagName.toLowerCase();
+        if (tagName === "image" || tagName === "use") return;
+
+        const clone = el.cloneNode(true) as SVGElement;
+        clone.removeAttribute("id");
+        clone.style.stroke = "rgba(0, 0, 0, 0)";
+        clone.style.fill = "rgba(0, 0, 0, 0)";
+        const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+        const isPath = tagName === "path";
+        if (hasStroke || isPath) {
+          clone.style.strokeWidth = "24px";
+        }
+        clone.style.pointerEvents = "all";
+        hitTargetsGroup.appendChild(clone);
+      });
+      svgEl.appendChild(hitTargetsGroup);
+    }
+  };
+
   function update(state: PageGridState, refreshContent = true) {
     const { settings, activePrepTab, svgs } = state;
     const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
@@ -109,6 +161,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     element.classList.toggle("active-tab-styles", activePrepTab === "styles");
     element.classList.toggle("active-tab-paths", activePrepTab === "paths");
+    element.classList.toggle("has-overlap", (currentHorizontalMargin || 0) > 0 || (currentVerticalMargin || 0) > 0);
     
     if (settings.currentLineDirection === "column") {
       element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
@@ -174,35 +227,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           svgEl.style.width = "100%";
           svgEl.style.height = "100%";
 
-          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
-          interactiveElements.forEach((el, elIdx) => {
-            if (!el.hasAttribute("data-element-id")) {
-              el.setAttribute("data-element-id", `p${i}_e${elIdx}`);
-            }
-          });
-          if (interactiveElements.length < 10000) {
-            const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-            hitTargetsGroup.setAttribute("class", "hit-targets-group");
-            hitTargetsGroup.style.pointerEvents = "auto";
-
-            interactiveElements.forEach((el) => {
-              const tagName = el.tagName.toLowerCase();
-              if (tagName === "image" || tagName === "use") return;
-              
-              const clone = el.cloneNode(true) as SVGElement;
-              clone.removeAttribute("id");
-              clone.style.stroke = "rgba(0, 0, 0, 0)";
-              clone.style.fill = "rgba(0, 0, 0, 0)";
-              const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-              const isPath = el.tagName.toLowerCase() === "path";
-              if (hasStroke || isPath) {
-                clone.style.strokeWidth = "24px";
-              }
-              clone.style.pointerEvents = "all";
-              hitTargetsGroup.appendChild(clone);
-            });
-            svgEl.appendChild(hitTargetsGroup);
-          }
+          ensureHitTargets(svgEl, i);
 
           const scaleCache = new WeakMap<Element, number>();
           const shapeElements = svgEl.querySelectorAll<SVGElement>(
@@ -226,24 +251,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       } else {
         const svgEl = svgWrapper.querySelector("svg");
         if (svgEl && svgEl.querySelector("[data-style-group-id]:not([data-element-id])")) {
-          let elIdx = 0;
-          svgEl.querySelectorAll("[data-style-group-id]").forEach((el) => {
-            if (el.closest(".hit-targets-group")) return;
-            if (!el.hasAttribute("data-element-id")) {
-              el.setAttribute("data-element-id", `p${i}_e${elIdx}`);
-            }
-            elIdx++;
-          });
-          const originals = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
-            (el) => !el.closest(".hit-targets-group") && el.tagName.toLowerCase() !== "image" && el.tagName.toLowerCase() !== "use"
-          );
-          const clones = svgEl.querySelectorAll(".hit-targets-group [data-style-group-id]");
-          clones.forEach((clone, cIdx) => {
-            const origId = originals[cIdx]?.getAttribute("data-element-id");
-            if (origId && !clone.hasAttribute("data-element-id")) {
-              clone.setAttribute("data-element-id", origId);
-            }
-          });
+          ensureHitTargets(svgEl, i);
         }
       }
 

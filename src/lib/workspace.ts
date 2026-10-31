@@ -27,7 +27,7 @@ export function updateWorkspaceCursor(deps: WorkspaceInteractionDeps) {
   }
 }
 
-export function applyWorkspaceZoom(deps: WorkspaceInteractionDeps, zoomDelta: number, originX: number, originY: number) {
+export function applyWorkspaceZoom(deps: WorkspaceInteractionDeps, zoomDelta: number, originX: number, originY: number, saveToCache: boolean = true) {
   const s = deps.getState();
   const minZ = deps.minZoom || 0.05;
   const maxZ = deps.maxZoom || 20;
@@ -37,7 +37,7 @@ export function applyWorkspaceZoom(deps: WorkspaceInteractionDeps, zoomDelta: nu
   s.panX = originX - ratio * (originX - s.panX);
   s.panY = originY - ratio * (originY - s.panY);
   s.zoomScale = clamped;
-  deps.updateTransform();
+  deps.updateTransform(saveToCache);
 }
 
 export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGestures: Partial<GestureOptions> = {}) {
@@ -53,7 +53,7 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
         if (res === false) preventDefault = true;
       }
       if (!preventDefault) {
-        applyWorkspaceZoom(deps, zoomDelta, midX, midY);
+        applyWorkspaceZoom(deps, zoomDelta, midX, midY, false);
       }
     },
     onPan: (dx, dy) => {
@@ -66,7 +66,7 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
         const s = deps.getState();
         s.panX += dx;
         s.panY += dy;
-        deps.updateTransform();
+        deps.updateTransform(false);
       }
     },
     onPointerDown: (e) => {
@@ -77,6 +77,7 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
       }
       if (!preventPan) {
         deps.getState().isPanning = true;
+        deps.workspace.classList.add("is-panning");
         updateWorkspaceCursor(deps);
       }
       return !preventPan; // return false to underlying gestures.ts to prevent its default if preventPan is true
@@ -87,8 +88,13 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
       }
     },
     onPointerUp: (e, clickDist) => {
+      const wasPanning = deps.getState().isPanning;
       deps.getState().isPanning = false;
+      deps.workspace.classList.remove("is-panning");
       updateWorkspaceCursor(deps);
+      if (wasPanning && clickDist >= 5) {
+        deps.updateTransform(true);
+      }
       if (customGestures.onPointerUp) {
         customGestures.onPointerUp(e, clickDist);
       }

@@ -276,6 +276,8 @@
 .zoom-wrapper {
   transform-origin: 0 0;
   pointer-events: none;
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 
@@ -286,12 +288,14 @@
 }
 
 .page-item {
-  mix-blend-mode: darken;
   min-width: 0;
   min-height: 0;
   position: relative;
   contain: layout style;
-  content-visibility: auto;
+}
+
+.output-preview:not(.is-panning) .page-grid.has-overlap .page-item {
+  mix-blend-mode: darken;
 }
 
 .page-svg-wrapper {
@@ -300,14 +304,25 @@
   pointer-events: auto;
 }
 
+.output-preview.is-panning .page-svg-wrapper,
+.active-tab-stitch .page-svg-wrapper,
+.active-tab-layers .page-svg-wrapper {
+  pointer-events: none;
+}
+
+.output-preview.is-panning .hit-targets-group,
+.active-tab-stitch .hit-targets-group,
+.active-tab-layers .hit-targets-group {
+  display: none;
+}
+
 .page-more-btn {
-  --page-btn-scale: 1;
   --btn-offset-x: 0px;
   --btn-offset-y: 0px;
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(calc(-50% + var(--btn-offset-x)), calc(-50% + var(--btn-offset-y))) scale(var(--page-btn-scale));
+  transform: translate(calc(-50% + var(--btn-offset-x)), calc(-50% + var(--btn-offset-y))) scale(var(--page-btn-scale, 1));
   width: 44px; /* Increased to standard mobile touch target size */
   height: 44px;
   border-radius: 8px; /* Rounded rectangle to match chips */

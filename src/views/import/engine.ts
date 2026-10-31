@@ -5,7 +5,8 @@ import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
 import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
 
-const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
+const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, isTouchDevice ? 2 : 4);
 const workerPool: { w: Worker; busy: boolean }[] = [];
 const taskQueue: {
   pdfBuffer: ArrayBuffer;
@@ -287,28 +288,40 @@ export function debouncedPersist() {
   saveTimeout = window.setTimeout(() => persistState(), 1000);
 }
 
-export function preRenderPDF(file: File) {
+export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
   if (cachedPrepData?.fileName === file.name && cachedPrepData.pdfBuffer) return;
 
+  initEngine();
   resetSession(file.name);
 
   cachedPrepData = {
-    fileName: file.name, pdfBuffer: null, layers: null,
+    fileName: file.name, pdfBuffer: existingBuffer || null, layers: null,
     dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
     viewTransform: null,
   };
+  if (existingBuffer) {
+    currentPdfBuffer = existingBuffer;
+  }
 
-  const reader = new FileReader();
-  reader.onload = async () => {
-    const buf = reader.result as ArrayBuffer;
-    cachedPrepData!.pdfBuffer = buf;
+  const handleBuffer = async (buf: ArrayBuffer) => {
+    if (!cachedPrepData || cachedPrepData.fileName !== file.name) return;
+    cachedPrepData.pdfBuffer = buf;
     if (state.currentFileName === file.name) currentPdfBuffer = buf;
-    
+
+    const mime = file.type || "application/pdf";
+    if (mime === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      mainWorker?.postMessage({ type: "GET_SVG_METADATA", svgString: text, mimeType: mime, sessionId: currentSessionId });
+    } else {
+      mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime, sessionId: currentSessionId });
+      mainWorker?.postMessage({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime, sessionId: currentSessionId });
+    }
+
     const recents = await getAllRecentFiles();
     const match = recents.find(f => f.name === file.name);
     if (match) {
       const fullFile = await getFileById(match.id);
-      if (fullFile?.metadata) {
+      if (fullFile?.metadata && cachedPrepData && cachedPrepData.fileName === file.name) {
         const fileSettings = (fullFile.metadata.importSettings || fullFile.metadata.settings) as any;
         if (fileSettings) {
           Object.assign(settings, fileSettings);
@@ -316,15 +329,15 @@ export function preRenderPDF(file: File) {
           settings.currentVerticalMargin = Math.round(settings.currentVerticalMargin || 0);
           settings.currentOverlap = Math.round(settings.currentOverlap || 0);
 
-          if (settings.pageCount) cachedPrepData!.pageCount = settings.pageCount;
+          if (settings.pageCount) cachedPrepData.pageCount = settings.pageCount;
           if (settings.pageWidth && settings.pageHeight) {
-            cachedPrepData!.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
+            cachedPrepData.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
           }
           if (settings.currentOverlap === undefined) {
             settings.currentOverlap = settings.currentHorizontalMargin;
           }
         }
-        if (fullFile.metadata.layers) cachedPrepData!.layers = fullFile.metadata.layers;
+        if (fullFile.metadata.layers) cachedPrepData.layers = fullFile.metadata.layers;
         if (fullFile.metadata.lineStyles) {
           const styleMap = new Map<string, any>();
           (fullFile.metadata.lineStyles || []).forEach((item: any) => {
@@ -338,22 +351,21 @@ export function preRenderPDF(file: File) {
               styleMap.set(finalId, { ...item, id: finalId, variants: sortedVariants, visible: item.visible ?? true });
             }
           });
-          cachedPrepData!.lineStyles = Array.from(styleMap.values());
+          cachedPrepData.lineStyles = Array.from(styleMap.values());
           isFetchingStyles = false;
         }
+        state.triggerNotify();
       }
     }
-
-    state.triggerNotify();
-
-    if (file.type === "image/svg+xml") {
-      const text = new TextDecoder().decode(buf);
-      mainWorker?.postMessage({ type: "GET_SVG_METADATA", svgString: text, mimeType: file.type, sessionId: currentSessionId });
-    } else {
-      mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type, sessionId: currentSessionId });
-    }
   };
-  reader.readAsArrayBuffer(file);
+
+  if (existingBuffer) {
+    handleBuffer(existingBuffer);
+  } else {
+    const reader = new FileReader();
+    reader.onload = () => handleBuffer(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(file);
+  }
 }
 
 export function fetchStyles(refresh: () => void) {
