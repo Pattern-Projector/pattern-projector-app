@@ -59,6 +59,9 @@ export function renderProjectView(): ViewResult {
   };
 
   const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
+  if (isFreshEntry) {
+    Engine.settings.isCalibrating = true;
+  }
   if (lastFileName !== state.currentFileName) {
     Engine.settings.showLineSettings = false;
     Engine.settings.showGuideline = false;
@@ -72,7 +75,6 @@ export function renderProjectView(): ViewResult {
     Engine.settings.panY = 0;
     Engine.settings.isZoomedOut = false;
     Engine.settings.isMagnifying = false;
-    Engine.settings.isCalibrating = true;
   }
   
   lastView = "project";

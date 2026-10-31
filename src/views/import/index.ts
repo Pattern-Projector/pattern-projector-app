@@ -813,13 +813,31 @@ export function renderImportView(): ViewResult {
       }
       exportData = await convertSvgsToPdf(svgInput, data.dimensions.width, data.dimensions.height, data.fileName);
     }
+    let fileName = `${data.fileName || "pattern"}.${data.format}`;
+    let savedViaHandle = false;
+
+    if (data.format === "svg" && state.fileHandle && (state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
+      try {
+        if ((state.fileHandle as any).name) {
+          fileName = (state.fileHandle as any).name;
+        }
+        const writable = await (state.fileHandle as any).createWritable();
+        await writable.write(exportData);
+        await writable.close();
+        savedViaHandle = true;
+      } catch (err) {
+        console.warn("Could not write to save handle, falling back to download:", err);
+      }
+    }
+
     const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
-    const fileName = `${data.fileName || "pattern"}.${data.format}`;
-    
-    const url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+    if (!savedViaHandle) {
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
 
     const file = new File([exportData], fileName, { type: blob.type });
 
@@ -838,6 +856,8 @@ export function renderImportView(): ViewResult {
         state.triggerNotify();
       });
       if (data.format === "svg" && targetDestination === "project") {
+        const { settings: projectSettings } = await import("@/views/project/engine");
+        projectSettings.isCalibrating = true;
         state.view = "project";
         state.triggerNotify();
       }
@@ -1191,54 +1211,6 @@ export function renderImportView(): ViewResult {
   }
 
   function renderChooseStep(): HTMLElement {
-    if (isImage) {
-      const cardAsIs = el("div", {
-        class: `import-choice-card`,
-        onclick: () => {
-          vs.loadPendingExport = true;
-          status.style.display = "flex";
-          loadingText.textContent = "Importing...";
-          const url = URL.createObjectURL(state.fileData as Blob);
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement("canvas");
-            canvas.width = img.naturalWidth;
-            canvas.height = img.naturalHeight;
-            canvas.getContext("2d")!.drawImage(img, 0, 0);
-            const dataUrl = canvas.toDataURL("image/jpeg", 1.0);
-            const w = img.naturalWidth;
-            const h = img.naturalHeight;
-            const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">\n  <image href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`;
-            const blob = new Blob([svgString], { type: "image/svg+xml" });
-            blob.arrayBuffer().then(buf => {
-              handleExportResult({ format: "svg", data: new Uint8Array(buf), fileName: state.currentFileName.replace(/\.[^/.]+$/, "") });
-            });
-          };
-          img.src = url;
-        }
-      }, [
-        el("span", { class: "material-symbols-rounded" }, ["image"]),
-        el("h3", {}, [t("Import.imageAsIsTitle") || "Import As Is"]),
-        el("p", {}, [t("Import.imageAsIsDescription") || "Import the image directly into the workspace without any perspective correction."]),
-        el("button", { class: "btn-ghost import-choice-btn" }, [t("Import.imageAsIsButton") || "Import →"])
-      ]);
-
-      const cardWarp = el("div", {
-        class: `import-choice-card ${outputMode === "svg" ? "selected" : ""}`,
-        onclick: () => {
-          stepIndex = 1;
-          refreshView();
-        }
-      }, [
-        el("span", { class: "material-symbols-rounded" }, ["transform"]),
-        el("h3", {}, [t("Import.imageWarpTitle") || "Perspective Warp"]),
-        el("p", {}, [t("Import.imageWarpDescription") || "Correct a skewed photo of a pattern by matching the corners to a grid before importing."]),
-        el("button", { class: "btn-primary import-choice-btn" }, [t("Import.imageWarpButton") || "Calibrate →"])
-      ]);
-
-      return el("div", { class: "import-choose-container" }, [cardAsIs, cardWarp]);
-    }
-
     const isSinglePage = Engine.cachedPrepData?.pageCount === 1;
     const getSvgNextStep = () => {
       const steps = getWizardSteps("svg", (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
@@ -1259,9 +1231,7 @@ export function renderImportView(): ViewResult {
       }
     }, [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-      el("h3", {}, [t("Import.projectTitle") || "Project (SVG)"]),
-      el("p", {}, [t("Import.projectDescription") || "Stitch pages and customize line styles before projecting."]),
-      el("button", { class: isProjectSelected ? "btn-primary import-choice-btn" : "btn-ghost import-choice-btn" }, [t("Import.projectButton") || "Import to Project →"])
+      el("h3", {}, ["Project"]),
     ]);
 
     const isPdfSelected = outputMode === "pdf";
@@ -1276,10 +1246,8 @@ export function renderImportView(): ViewResult {
         triggerRender();
       }
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]),
-      el("h3", {}, [t("Import.printTitle") || "Print (PDF)"]),
-      el("p", {}, [t("Import.printDescription") || "Customize line styles and export a PDF for printing."]),
-      el("button", { class: isPdfSelected ? "btn-primary import-choice-btn" : "btn-ghost import-choice-btn" }, [t("Import.printButton") || "Export for Printing →"])
+      el("span", { class: "material-symbols-rounded" }, ["print"]),
+      el("h3", {}, ["Print"]),
     ]);
 
     return el("div", { class: "import-choose-container" }, [cardProject, cardPdf]);
@@ -1303,7 +1271,26 @@ export function renderImportView(): ViewResult {
       stepIndex = index;
       refreshView();
   };
-  const doImport = () => {
+  const goBack = () => {
+      const isSinglePage = Engine.cachedPrepData?.pageCount === 1;
+      if (outputMode === "svg" && isSinglePage && stepIndex === 2) {
+        navigateTo(0);
+      } else {
+        navigateTo(Math.max(0, stepIndex - 1));
+      }
+  };
+  const doImport = async () => {
+      if (outputMode === "svg" && !navigator.webdriver) {
+        const { isFileSystemAccessSupported, promptForSaveHandle } = await import("@/lib/file-system");
+        if (isFileSystemAccessSupported()) {
+          try {
+            await promptForSaveHandle(state.currentFileName.replace(/\.[^/.]+$/, ""));
+          } catch (err: any) {
+            if (err?.name === "AbortError") return;
+          }
+        }
+      }
+
       if (isImage) {
         vs.loadPendingExport = true;
         status.style.display = "flex";
@@ -1471,7 +1458,7 @@ export function renderImportView(): ViewResult {
     toolbar,
     body,
     status,
-    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport),
+    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport, goBack),
   ].filter(Boolean) as HTMLElement[]) as HTMLElement;
 
   return {

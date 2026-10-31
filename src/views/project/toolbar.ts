@@ -111,17 +111,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           if (actions.save) actions.save();
           else actions.export("svg", "-drafted", true);
         }
-      }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
-      el("button", { 
-        class: "btn-ghost", 
-        title: t("SaveMenu.save") || "Export",
-        onclick: () => showExportModal({
-          formats: ["pdf", "svg"],
-          defaultFormat: "svg",
-          defaultNameSuffix: "-drafted",
-          onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
-        })
-      }, [el("span", { class: "material-symbols-rounded" }, ["download"])])
+      }, [el("span", { class: "material-symbols-rounded" }, ["save"])])
     ]);
 
     content = [quickActions, toolModes, saveActions];

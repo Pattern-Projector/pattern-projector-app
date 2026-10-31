@@ -24,7 +24,7 @@
   width: 100%;
 }
 
-.import-step-dot > span:not(.import-step-number) {
+.import-step-dot > span:not(.import-step-number):not(.import-rail-icon) {
   font-size: 0.55rem;
   line-height: 1;
   letter-spacing: 0;
@@ -36,7 +36,7 @@
 
 .import-step-dot {
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: center;
   gap: 0.25rem;
   width: 52px;
@@ -113,18 +113,19 @@
 }
 
 .import-choice-card {
-  flex: 1 1 0;
-  max-width: 210px;
-  min-width: 125px;
+  flex: 0 1 160px;
+  min-width: 120px;
   box-sizing: border-box;
   background: var(--bg-panel);
   border: 2px solid var(--border-color);
   border-radius: 10px;
-  padding: clamp(0.6rem, 1.8vh, 1rem) clamp(0.5rem, 1.5vw, 0.85rem);
+  padding: clamp(1rem, 2.5vh, 1.5rem) clamp(0.75rem, 2vw, 1.25rem);
   cursor: pointer;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
   text-align: center;
   transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
@@ -141,14 +142,14 @@
 }
 
 .import-choice-card .material-symbols-rounded {
-  font-size: clamp(1.75rem, 4.5vh, 2.75rem);
+  font-size: clamp(2rem, 5vh, 2.75rem);
   color: var(--primary-contrast);
-  margin-bottom: clamp(0.2rem, 1vh, 0.6rem);
+  margin: 0;
 }
 
 .import-choice-card h3 {
-  margin: 0 0 clamp(0.15rem, 0.8vh, 0.35rem);
-  font-size: clamp(0.85rem, 2vw, 1.05rem);
+  margin: 0;
+  font-size: clamp(0.95rem, 2vw, 1.1rem);
   line-height: 1.2;
 }
 
@@ -389,7 +390,7 @@ html[data-theme="green"] .page-more-btn.active {
   border-radius: 8px;
   box-shadow: 0 4px 12px rgba(0,0,0,0.15);
   padding: 4px;
-  z-index: 1000;
+  z-index: 2000;
   display: flex;
   flex-direction: column;
   min-width: 180px;
@@ -491,7 +492,17 @@ html[data-theme="green"] .page-more-btn.active {
     transition: filter 0.1s ease-out;
   }
 
-/* Floating wizard button (Next: <step> / Import) */
+/* Floating wizard buttons (Back bottom-left, Next/Save bottom-right) */
+.import-back-btn {
+  position: absolute;
+  left: max(1rem, env(safe-area-inset-left));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-header);
+}
+
 .import-next-btn {
   position: absolute;
   right: max(1rem, env(safe-area-inset-right));
@@ -506,10 +517,4 @@ button.import-rail-import {
   background: none;
   font-family: inherit;
   color: var(--primary-contrast);
-}
-
-@media (max-width: 400px) {
-  .import-next-step {
-    display: none;
-  }
 }

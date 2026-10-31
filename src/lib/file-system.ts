@@ -6,34 +6,51 @@ export function isFileSystemAccessSupported(): boolean {
   return typeof window !== "undefined" && "showSaveFilePicker" in window;
 }
 
+export async function promptForSaveHandle(
+  suggestedName?: string
+): Promise<FileSystemFileHandle | null> {
+  if (!isFileSystemAccessSupported()) return null;
+  try {
+    const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
+    const handle = await (window as any).showSaveFilePicker({
+      suggestedName: `${baseName}.svg`,
+      types: [
+        {
+          description: "SVG Files",
+          accept: { "image/svg+xml": [".svg"] },
+        },
+      ],
+    });
+    state.fileHandle = handle;
+    return handle;
+  } catch (err: any) {
+    if (err.name === "AbortError") throw err;
+    console.error("Save picker failed:", err);
+    return null;
+  }
+}
+
 export async function saveFileDirectly(
   content: string,
   suggestedName?: string
 ): Promise<boolean> {
   let handle = state.fileHandle;
+  if (handle && !(handle as any).name?.toLowerCase().endsWith(".svg")) {
+    handle = null;
+    state.fileHandle = null;
+  }
 
   if (!handle) {
     if (!isFileSystemAccessSupported()) {
       return false;
     }
     try {
-      const defaultName = suggestedName || state.currentFileName || "pattern.svg";
-      handle = await (window as any).showSaveFilePicker({
-        suggestedName: defaultName.endsWith(".svg") ? defaultName : `${defaultName}.svg`,
-        types: [
-          {
-            description: "SVG Files",
-            accept: { "image/svg+xml": [".svg"] },
-          },
-        ],
-      });
-      state.fileHandle = handle;
+      handle = await promptForSaveHandle(suggestedName);
       if (handle?.name) {
         state.currentFileName = handle.name;
       }
     } catch (err: any) {
       if (err.name === "AbortError") return false;
-      console.error("Save picker failed:", err);
       showToast("Could not open file picker");
       return false;
     }

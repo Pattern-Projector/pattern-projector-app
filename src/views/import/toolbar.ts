@@ -609,26 +609,33 @@ export function renderNextButton(
   isImage: boolean,
   onNavigate: (index: number) => void,
   onImport: () => void,
+  onBack?: () => void,
 ): HTMLElement | null {
   if (steps[stepIndex] === "Output") return null;
 
-  const isLast = stepIndex >= steps.length - 1;
-  if (isLast) {
-    const label = isImage || outputMode === "svg" ? "Import" : "Export PDF";
-    return el("button", { class: "btn-primary import-next-btn", onclick: onImport }, [
-      el("span", {}, [label]),
-    ]);
-  }
-
-  return el(
+  const backBtn = el(
     "button",
-    { class: "btn-primary import-next-btn", onclick: () => onNavigate(stepIndex + 1) },
-    [
-      el("span", {}, ["Next"]),
-      el("span", { class: "import-next-step" }, [`: ${steps[stepIndex + 1]}`]),
-      el("span", { class: "material-symbols-rounded" }, ["arrow_forward"]),
-    ],
+    {
+      class: "btn-ghost import-back-btn",
+      onclick: () => (onBack ? onBack() : onNavigate(Math.max(0, stepIndex - 1))),
+    },
+    ["Back"],
   );
+
+  const isLast = stepIndex >= steps.length - 1;
+  const nextStepRaw = steps[stepIndex + 1] || "";
+  const nextStepLabel = nextStepRaw === "Elements" ? "Styles" : nextStepRaw;
+  const nextBtn = isLast
+    ? el("button", { class: "btn-primary import-next-btn", onclick: onImport }, [
+        el("span", {}, ["Save"]),
+      ])
+    : el(
+        "button",
+        { class: "btn-primary import-next-btn", onclick: () => onNavigate(stepIndex + 1) },
+        [el("span", {}, [`Next: ${nextStepLabel}`])],
+      );
+
+  return el("div", { class: "import-bottom-nav" }, [backBtn, nextBtn]);
 }
 
 export function renderImportToolbar(
@@ -650,30 +657,7 @@ export function renderImportToolbar(
   const steps = getWizardSteps(outputMode, hasLayers, isImage);
   const stepName = steps[stepIndex];
 
-  const dots = steps.map((name, idx) => {
-    const isCompleted = idx < stepIndex;
-    const isActive = idx === stepIndex;
-    return el(
-      "div",
-      { 
-        class: `import-step-dot ${isActive ? "active" : ""} ${isCompleted ? "completed" : ""}`,
-        title: name,
-        onclick: () => onNavigate(idx)
-      },
-      [
-        el("span", { class: "import-step-number" }, [
-          isCompleted
-            ? el("span", { class: "material-symbols-rounded", style: "font-size: 14px;" }, ["check"])
-            : String(idx + 1),
-        ]),
-        el("span", {}, [name]),
-      ]
-    );
-  });
-
-  const stepIndicator = el("div", { class: "import-steps-indicator" }, dots);
-
-  const globalActions = [];
+  const globalActions: HTMLElement[] = [];
 
   if (isImage && stepName === "Calibrate") {
     const calibrateControls = renderCalibrateControls(calibrateSettings, actions.refreshView, () => {
@@ -706,24 +690,18 @@ export function renderImportToolbar(
 
   const railItems: HTMLElement[] = [];
   if (stepName !== "Output") {
-    const importLabel = isImage ? "Import" : (outputMode === "svg" ? "Import" : "Export PDF");
     railItems.push(
       el("button", {
         class: "import-step-dot import-rail-import",
-        title: importLabel,
-        "aria-label": importLabel,
+        title: "Save",
+        "aria-label": "Save",
         onclick: onImport,
       }, [
-        isImage || outputMode === "svg"
-          ? el("svg", { class: "import-rail-icon", width: "28", height: "28", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
-              el("path", { d: "M140-160q-24 0-42-18t-18-42v-139q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v139h680v-520H140v141q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63Q80-586.25 80-599v-141q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm379-289H110q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32Q97.25-509 110-509h409l-82-82q-9-9-8.58-21.1.41-12.1 9.58-20.9 9-9 21.5-9t21.5 9l133 133q9 9 9 21t-9 21L480-324q-9 9-21 8.5t-21.39-9.5q-8.61-9-8.61-21.5t9-21.5l81-81Z" })
-            ])
-          : el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, ["picture_as_pdf"]),
-        el("span", {}, [importLabel]),
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, ["save"]),
+        el("span", {}, ["Save"]),
       ])
     );
   }
-  railItems.push(stepIndicator);
 
   state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, railItems);
   state.headerActions = globalActions;

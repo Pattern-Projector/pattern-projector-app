@@ -295,6 +295,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.draftingLines = ps.draftingLines ?? [];
     settings.draftingTexts = ps.draftingTexts ?? [];
     settings.patternScale = 100;
+    settings.isCalibrating = true;
     settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;

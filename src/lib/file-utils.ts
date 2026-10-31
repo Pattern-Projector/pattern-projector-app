@@ -91,6 +91,31 @@ export async function getImageThumbnail(file: File): Promise<string> {
   });
 }
 
+async function convertImageBlobToSvg(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const w = img.naturalWidth || img.width || 1000;
+      const h = img.naturalHeight || img.height || 1000;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d")?.drawImage(img, 0, 0);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+      URL.revokeObjectURL(url);
+      resolve(
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">\n  <image href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`
+      );
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
 export async function handleFileSelection(
   file: File,
   reRenderCallback: () => void,
@@ -120,8 +145,22 @@ export async function handleFileSelection(
     }
   }
   const realMimeType = (headerBuf ? sniffMimeType(headerBuf) : null) || file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "");
-  const trueFile = new File([fullBuf || file], file.name, { type: realMimeType, lastModified: file.lastModified });
+  let trueFile = new File([fullBuf || file], file.name, { type: realMimeType, lastModified: file.lastModified });
   const isPdf = realMimeType === "application/pdf" || trueFile.type.includes("pdf");
+  const isImage = !isPdf && ((realMimeType.startsWith("image/") && !realMimeType.includes("svg")) || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+
+  if (isImage) {
+    try {
+      const svgString = await convertImageBlobToSvg(trueFile);
+      const baseName = file.name.replace(/\.[^/.]+$/, "");
+      const svgBytes = new TextEncoder().encode(svgString);
+      fullBuf = svgBytes.buffer;
+      trueFile = new File([svgBytes], `${baseName}.svg`, { type: "image/svg+xml", lastModified: Date.now() });
+      state.currentSvg = svgString;
+    } catch (err) {
+      console.error("Failed to convert image to SVG:", err);
+    }
+  }
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
   // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
@@ -135,13 +174,13 @@ export async function handleFileSelection(
       data: trueFile
     };
   } else {
-    savedFile = await saveFileToIDB(trueFile);
+    savedFile = await saveFileToIDB(trueFile, state.currentSvg || undefined);
   }
 
   // 2. Update state so buttons/tools are available right away
   state.fileData = savedFile.data;
   state.currentFileName = savedFile.name;
-  state.thumbnail = savedFile.thumbnail || "";
+  state.thumbnail = savedFile.thumbnail || state.currentSvg || "";
   state.isLoading = false;
 
   if (state.view === "info") {

@@ -374,13 +374,17 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const view = renderImportView();
       const cards = view.element.querySelectorAll(".import-choice-card");
       expect(cards.length).toBe(2);
-      expect(cards[0].querySelector("h3")?.textContent).toBe("Project (SVG)");
-      expect(cards[1].querySelector("h3")?.textContent).toBe("Print (PDF)");
+      expect(cards[0].querySelector("h3")?.textContent).toBe("Project");
+      expect(cards[1].querySelector("h3")?.textContent).toBe("Print");
 
       expect(cards[0].classList.contains("selected")).toBe(true);
 
       (cards[0] as HTMLElement).click();
       const nextView = renderImportView();
+      expect(nextView.element.querySelector(".import-back-btn")?.textContent).toBe("Back");
+      expect(nextView.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
+      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
+      expect(state.headerToolbar?.querySelector(".import-steps-indicator")).toBeNull();
       view.destroy();
       nextView.destroy();
     });
