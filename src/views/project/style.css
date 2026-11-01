@@ -36,7 +36,8 @@ html, body {
   display: flex;
   gap: 1rem;
   padding: 0.75rem;
-  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-main);
   z-index: 1000;
   transform: translateZ(0);
@@ -45,7 +46,8 @@ html, body {
 .view-project .calibrate-toolbar,
 .view-project .app-toolbar,
 .view-project .line-settings-toolbar {
-  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .view-project .line-settings-toolbar:not(.scale-menu) {
@@ -67,7 +69,8 @@ html, body {
   align-items: center;
   gap: 0.75rem;
   padding: 0.4rem 0.75rem;
-  background: color-mix(in srgb, var(--bg-header) 60%, transparent);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  backdrop-filter: blur(8px);
   z-index: 1000;
   overflow-x: auto;
   overflow-y: hidden;

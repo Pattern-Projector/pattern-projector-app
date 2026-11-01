@@ -73,8 +73,8 @@ describe("Storage Logic", () => {
   });
 
   it("should enforce MAX_RECENT_FILES limit by deleting oldest", async () => {
-    // MAX_RECENT_FILES is 11 in storage.ts
-    const MAX_RECENT_FILES = 11;
+    // MAX_RECENT_FILES is 12 in storage.ts
+    const MAX_RECENT_FILES = 12;
     for (let i = 0; i < MAX_RECENT_FILES + 2; i++) {
       currentTime += 100;
       const file = new File([`content ${i}`], `file-${i}.pdf`, { type: "application/pdf" });
@@ -87,7 +87,7 @@ describe("Storage Logic", () => {
     const fileNames = recents.map((r) => r.name);
     expect(fileNames).not.toContain("file-0.pdf");
     expect(fileNames).not.toContain("file-1.pdf");
-    expect(fileNames).toContain("file-12.pdf");
+    expect(fileNames).toContain("file-13.pdf");
   });
 
   it("should handle QuotaExceededError by deleting oldest and retrying", async () => {

@@ -4,13 +4,14 @@ import { handleFileSelection } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
 import { renderViewSelector } from "@/components/view-selector";
-import { invalidateLoadViewCache } from "@/views/load";
+import { invalidateLoadViewCache, handleOpenFile } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { settings as projectSettings } from "@/views/project/engine";
+import { LOGO_SVG } from "@/components/icons";
 import "@/components/header/index.css";
 
 
@@ -72,13 +73,29 @@ export function renderHeader() {
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
 
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
+
+  if (state.view === "load") {
+    const openBtn = el(
+      "button",
+      {
+        id: "btn-open",
+        class: "rail-btn-labeled rail-btn-primary",
+        onclick: () => handleOpenFile(),
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["folder_open"]),
+        el("span", { class: "rail-btn-label" }, [t("Core.open") || "Open"]),
+      ],
+    );
+    actions.push(openBtn);
+  }
   
   if (
     state.view === "load" &&
     !isStandalone
   ) {
     const isInstallable = !!deferredInstallPrompt;
-    const looksInstalled = isPwaInstalled && !state.forceShowInstallButton;
+    const looksInstalled = isPwaInstalled && !isInstallable && !state.forceShowInstallButton;
     
     const isUnsupportedDesktop = !isMobile && !isChromium;
 
@@ -128,7 +145,7 @@ export function renderHeader() {
     actions.push(installBtn);
   }
 
-  const headerLeftContent = [
+  const headerLeftContent: HTMLElement[] = [
     el(
       "button",
       {
@@ -138,6 +155,14 @@ export function renderHeader() {
       [el("span", { class: "material-symbols-rounded" }, ["menu"])],
     ),
   ];
+
+  if (state.view === "load") {
+    const logoIcon = el("div", { class: "logo-icon" });
+    logoIcon.innerHTML = LOGO_SVG;
+    const appTitle = el("span", { class: "app-title" }, ["Pattern Projector"]);
+    const brand = el("div", { class: "logo load-brand", id: "logo-home" }, [logoIcon, appTitle]);
+    headerLeftContent.push(brand);
+  }
 
   const toolbarContainer = el(
     "div",

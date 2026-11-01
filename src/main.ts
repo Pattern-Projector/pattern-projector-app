@@ -3,7 +3,6 @@ import { state, type ViewResult } from "@/state";
 import { renderLoadView } from "@/views/load";
 import { renderImportView } from "@/views/import";
 import { renderHeader } from "@/components/header";
-import { renderFooter } from "@/components/footer";
 import { openDocs } from "@/components/sidebar";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getFileById } from "@/lib/storage";
@@ -28,6 +27,10 @@ document.addEventListener(
   },
   { passive: false }
 );
+
+if (typeof screen !== "undefined" && (screen as any).orientation?.lock) {
+  (screen as any).orientation.lock("landscape").catch(() => {});
+}
 
 window.addEventListener("error", (event: any) => {
   const details = [
@@ -131,6 +134,17 @@ async function bootstrap() {
     }
   }
 
+  if ("getInstalledRelatedApps" in navigator) {
+    (navigator as any).getInstalledRelatedApps().then((relatedApps: any[]) => {
+      if (Array.isArray(relatedApps) && relatedApps.length === 0) {
+        if (localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED)) {
+          localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+          state.triggerNotify();
+        }
+      }
+    }).catch(() => {});
+  }
+
   const savedTheme =
     localStorage.getItem(STORAGE_KEYS.THEME) ||
     (window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -193,15 +207,15 @@ async function bootstrap() {
     state.headerToolbar = null;
     state.headerActions = null;
     headerContainer.classList.remove("idle-hidden");
+    headerContainer.dataset.view = state.view;
+    appRoot.dataset.view = state.view;
     document.documentElement.classList.remove("project-idle");
 
     let viewResult: HTMLElement | ViewResult;
-    let showFooter = false;
 
     switch (state.view) {
       case "load":
         viewResult = await renderLoadView();
-        showFooter = true;
         break;
       case "import":
         viewResult = await renderImportView();
@@ -211,7 +225,6 @@ async function bootstrap() {
         break;
       default:
         viewResult = await renderLoadView();
-        showFooter = true;
     }
 
     // Extract element and destroy from ViewResult, or treat as plain element
@@ -225,10 +238,6 @@ async function bootstrap() {
 
     // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());
-
-    if (showFooter) {
-      viewNode.appendChild(renderFooter());
-    }
 
     // Clearing and updating in one step prevents footers or views from stacking if route() overlaps
     viewContainer.replaceChildren(viewNode);

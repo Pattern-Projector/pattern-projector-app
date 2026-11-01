@@ -275,7 +275,25 @@ export async function convertSvgsToPdf(
   return new Uint8Array(doc.output("arraybuffer"));
 }
 
-export function downloadBlob(blob: Blob, fileName: string) {
+export async function downloadBlob(blob: Blob, fileName: string) {
+  const { isNativePlatform, NativeFilePicker, blobToBase64 } = await import("@/lib/native-file-picker");
+  if (isNativePlatform()) {
+    try {
+      const base64 = await blobToBase64(blob);
+      await NativeFilePicker.saveFile({
+        name: fileName,
+        mimeType: blob.type || "application/octet-stream",
+        data: base64,
+      });
+      return;
+    } catch (err: any) {
+      if (err?.message?.includes("cancel") || err === "User cancelled file save") {
+        return;
+      }
+      console.warn("Native file save failed, falling back to download link:", err);
+    }
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

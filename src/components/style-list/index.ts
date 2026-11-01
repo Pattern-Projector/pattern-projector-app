@@ -85,7 +85,7 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected")]);
+    }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keep") || "Keep")]);
 
     const hideSelectedBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
@@ -105,12 +105,19 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [t("LayerMenu.hideSelected") || "Hide Selected"]);
+    }, [t("LayerMenu.hide") || "Hide"]);
+
+    const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
+      el("label", {}, [t("LayerMenu.selected") || "Selected"]),
+      el("div", { class: "selected-btn-group" }, [
+        keepSelectedBtn,
+        hideSelectedBtn
+      ])
+    ]);
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
       toggleAllBtn,
-      keepSelectedBtn,
-      hideSelectedBtn
+      selectedGroup
     ]);
 
     container.appendChild(stickyControls);

@@ -14,7 +14,6 @@ export interface ToolbarActions {
   updateGridLayout: (autoFit?: boolean) => void;
   fitToScreen: () => void;
   refreshView: () => void;
-  rotateImage?: () => void;
 }
 
 export interface ToolbarState {
@@ -79,7 +78,21 @@ export function createPathList(callbacks: PathListCallbacks) {
       disabled: selectedCount === 0,
       title: "Hide Selected",
       onclick: () => callbacks.onDeleteSelected(),
-    }, [selectedCount > 0 ? `Hide Selected (${selectedCount})` : "Hide Selected"]);
+    }, [selectedCount > 0 ? `Hide (${selectedCount})` : "Hide"]);
+
+    const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
+      el("label", {}, [selectedCount > 0 ? `Selected (${selectedCount})` : "Selected"]),
+      el("div", { class: "selected-btn-group" }, [
+        hideBtn,
+        ...(selectedCount > 0 ? [
+          el("button", {
+            class: "btn-ghost keep-selected-btn",
+            title: "Clear Selection",
+            onclick: () => callbacks.onClearSelection(),
+          }, ["Clear"])
+        ] : [])
+      ]),
+    ]);
 
     const undoBtn = el("button", {
       class: `btn-ghost icon-only ${!canUndo ? "disabled" : ""}`,
@@ -95,17 +108,7 @@ export function createPathList(callbacks: PathListCallbacks) {
       onclick: () => callbacks.onRestoreAll(),
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
 
-    const stickyChildren: HTMLElement[] = [mergeBtn, hideBtn];
-    if (selectedCount > 0) {
-      stickyChildren.push(
-        el("button", {
-          class: "btn-ghost keep-selected-btn",
-          title: "Clear Selection",
-          onclick: () => callbacks.onClearSelection(),
-        }, ["Clear Selection"])
-      );
-    }
-    stickyChildren.push(undoBtn, restoreBtn);
+    const stickyChildren: HTMLElement[] = [selectedGroup, mergeBtn, undoBtn, restoreBtn];
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
     container.appendChild(stickyControls);
@@ -212,26 +215,9 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
     redoBtn.disabled = !canRedo;
     redoBtn.classList.toggle("disabled", !canRedo);
 
-    const styleModeBtn = el("button", {
-      class: `layer-chip ${mode === "style" ? "active" : ""}`,
-      title: "Style Mode: Apply edits to all lines/text sharing this style",
-      onclick: () => callbacks.onSetMode("style"),
-    }, ["Styles"]);
-
-    const pathModeBtn = el("button", {
-      class: `layer-chip ${mode === "path" ? "active" : ""}`,
-      title: "Path Mode: Apply edits only to selected lines/text",
-      onclick: () => callbacks.onSetMode("path"),
-    }, ["Paths"]);
-
-    const modeTogglePill = el("div", { class: "mode-toggle-pill" }, [
-      styleModeBtn,
-      pathModeBtn,
-    ]);
-
     const styles = callbacks.getStyles();
     const showAllBtn = el("button", {
-      class: "btn-ghost icon-only",
+      class: "btn-ghost icon-only show-all-btn",
       title: t("LayerMenu.showAll") || "Show All",
       onclick: () => {
         callbacks.onHighlightStyle(null);
@@ -264,7 +250,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           callbacks.onStyleChange();
           render();
         }
-      }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected")]);
+      }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keep") || "Keep")]);
 
       const hideSelectedBtn = el("button", {
         class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
@@ -284,13 +270,19 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           callbacks.onStyleChange();
           render();
         }
-      }, [t("LayerMenu.hideSelected") || "Hide Selected"]);
+      }, [t("LayerMenu.hide") || "Hide"]);
+
+      const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
+        el("label", {}, [t("LayerMenu.selected") || "Selected"]),
+        el("div", { class: "selected-btn-group" }, [
+          keepSelectedBtn,
+          hideSelectedBtn,
+        ]),
+      ]);
 
       const stickyControls = el("div", { class: "shared-sticky-controls" }, [
-        modeTogglePill,
         showAllBtn,
-        keepSelectedBtn,
-        hideSelectedBtn,
+        selectedGroup,
       ]);
       container.appendChild(stickyControls);
       container.appendChild(list);
@@ -338,6 +330,12 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 
         if (inspector.children.length > 0) {
           list.appendChild(inspector);
+        } else if (selectedStyle?.type === "image") {
+          list.appendChild(
+            el("span", { class: "styles-empty-hint" }, [
+              "Images selected"
+            ])
+          );
         } else {
           list.appendChild(
             el("span", { class: "styles-empty-hint" }, [
@@ -358,6 +356,27 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
       const deletedCount = callbacks.getDeletedCount();
       const mergeConnected = callbacks.getMergeConnected();
 
+      const hideBtn = el("button", {
+        class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
+        disabled: selectedCount === 0,
+        title: "Hide Selected",
+        onclick: () => callbacks.onDeleteSelected(),
+      }, [selectedCount > 0 ? `Hide (${selectedCount})` : "Hide"]);
+
+      const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
+        el("label", {}, [selectedCount > 0 ? `Selected (${selectedCount})` : "Selected"]),
+        el("div", { class: "selected-btn-group" }, [
+          hideBtn,
+          ...(selectedCount > 0 ? [
+            el("button", {
+              class: "btn-ghost keep-selected-btn",
+              title: "Clear Selection",
+              onclick: () => callbacks.onClearSelection(),
+            }, ["Clear"])
+          ] : [])
+        ])
+      ]);
+
       const mergeBtn = el("button", {
         class: `layer-chip ${mergeConnected ? "active" : ""}`,
         style: "height: 38px;",
@@ -368,23 +387,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         mergeConnected ? "Link Pages: On" : "Link Pages: Off",
       ]);
 
-      const hideBtn = el("button", {
-        class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
-        disabled: selectedCount === 0,
-        title: "Hide Selected",
-        onclick: () => callbacks.onDeleteSelected(),
-      }, [selectedCount > 0 ? `Hide Selected (${selectedCount})` : "Hide Selected"]);
-
-      const stickyChildren: HTMLElement[] = [modeTogglePill, showAllBtn, mergeBtn, hideBtn];
-      if (selectedCount > 0) {
-        stickyChildren.push(
-          el("button", {
-            class: "btn-ghost keep-selected-btn",
-            title: "Clear Selection",
-            onclick: () => callbacks.onClearSelection(),
-          }, ["Clear Selection"])
-        );
-      }
+      const stickyChildren: HTMLElement[] = [showAllBtn, selectedGroup, mergeBtn];
 
       const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
       container.appendChild(stickyControls);
@@ -460,154 +463,33 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 }
 
 import { getWizardSteps } from "./wizard-steps";
-import { renderCalibrateControls } from "@/components/calibrate-grid";
-import type { ImageEnhanceSettings } from "@/lib/image-unwarp";
 
-export function renderEnhanceMenu(
-  enhanceSettings: ImageEnhanceSettings,
-  onEnhanceChange: (options?: { cropChanged?: boolean; refreshToolbar?: boolean }) => void
-): HTMLElement[] {
-  const cropBtn = el("button", {
-    class: `layer-chip ${enhanceSettings.cropToGrid ? "active" : ""}`,
-    style: "height: 38px;",
-    title: "Crop to the calibrated grid area",
-    onclick: () => {
-      enhanceSettings.cropToGrid = !enhanceSettings.cropToGrid;
-      onEnhanceChange({ cropChanged: true, refreshToolbar: true });
-    },
-  }, [
-    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["crop"]),
-    "Crop to Grid",
-  ]);
+const TAB_META: Record<string, { icon: string; label: string }> = {
+  Layout: { icon: "grid_view", label: "Stitch" },
+  Layers: { icon: "layers", label: "Layers" },
+  Styles: { icon: "line_weight", label: "Styles" },
+  Paths: { icon: "polyline", label: "Paths" },
+};
 
-  const cleanBgBtn = el("button", {
-    class: `layer-chip ${enhanceSettings.cleanBackground ? "active" : ""}`,
-    style: "height: 38px;",
-    title: "Remove shadows and whiten background using SVG blur + divide",
-    onclick: () => {
-      enhanceSettings.cleanBackground = !enhanceSettings.cleanBackground;
-      onEnhanceChange({ cropChanged: false, refreshToolbar: true });
-    },
-  }, [
-    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["auto_fix_high"]),
-    "Clean Background",
-  ]);
-
-  const stickyControls = el("div", {
-    class: "shared-sticky-controls",
-    style: enhanceSettings.cleanBackground ? "" : "border-right: none; padding-right: 0;",
-  }, [cropBtn, cleanBgBtn]);
-
-  const sliderControls: HTMLElement[] = [];
-  if (enhanceSettings.cleanBackground) {
-    sliderControls.push(
-      el("div", { class: "control-group blur-radius-group" }, [
-        el("label", {}, ["Blur Radius"]),
-        renderStepper(enhanceSettings.blurRadius, 1, 200, (val) => {
-          enhanceSettings.blurRadius = val;
-          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
-        }, 2),
-      ]),
-      el("div", { class: "control-group contrast-group" }, [
-        el("label", {}, ["Contrast"]),
-        renderStepper(enhanceSettings.contrast, 1, 10, (val) => {
-          enhanceSettings.contrast = val;
-          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
-        }, 0.25),
-      ]),
-      el("div", { class: "control-group erode-group" }, [
-        el("label", {}, ["Erode"]),
-        renderStepper(enhanceSettings.erode, 0, 10, (val) => {
-          enhanceSettings.erode = val;
-          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
-        }, 0.5),
-      ])
-    );
-  }
-
-  return [
-    el("div", { class: "shared-tab-container styles-tab-container enhance-tab-container" }, [
-      stickyControls,
-      ...sliderControls,
-    ]),
-  ];
-}
-
-
-/**
- * Floating wizard button (bottom right). Reads "Next: <step>" until the last
- * step, where it becomes the primary "Import" / "Export PDF" action.
- * Hidden on the Output (mode choice) step.
- */
-export function renderNextButton(
+/** Rail buttons for switching between the import tools. Order is not significant. */
+function renderImportTabs(
   steps: string[],
   stepIndex: number,
-  outputMode: "svg" | "pdf",
-  isImage: boolean,
   onNavigate: (index: number) => void,
-  onImport: () => void,
-  onBack?: () => void,
-  onPrintMode?: () => void,
-): HTMLElement | null {
-  const currentStepName = steps[stepIndex];
-  if (currentStepName === "Output") return null;
-
-  const buttons: HTMLElement[] = [];
-
-  if (stepIndex > 0) {
-    buttons.push(
-      el(
-        "button",
-        {
-          class: "btn-ghost import-back-btn",
-          onclick: () => (onBack ? onBack() : onNavigate(Math.max(0, stepIndex - 1))),
-        },
-        ["Back"],
-      )
-    );
-  }
-
-  const isLast = stepIndex >= steps.length - 1;
-  const nextStepRaw = steps[stepIndex + 1] || "";
-  const nextStepLabel = nextStepRaw === "Elements" ? "Styles" : nextStepRaw;
-  const isPrinting = outputMode === "pdf";
-  const actionLabel = isPrinting ? "Export PDF" : "Save";
-
-  const nextBtn = isLast
-    ? el("button", { class: "btn-primary import-next-btn", onclick: onImport }, [
-        el("span", {}, [actionLabel]),
-      ])
-    : el(
-        "button",
-        { class: "btn-primary import-next-btn", onclick: () => onNavigate(stepIndex + 1) },
-        [el("span", {}, [`Next: ${nextStepLabel}`])],
-      );
-
-  const nextContainerChildren: HTMLElement[] = [];
-  if (currentStepName === "Layout" && onPrintMode && !isImage) {
-    nextContainerChildren.push(
-      el(
-        "button",
-        {
-          class: `btn-ghost import-print-opt-btn ${isPrinting ? "active" : ""}`,
-          onclick: onPrintMode,
-          title: isPrinting ? "Stitch pattern for projector" : "Skip stitching to print PDF",
-        },
-        [
-          el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, [
-            isPrinting ? "videocam" : "print",
-          ]),
-          el("span", {}, [isPrinting ? "Project Pattern" : "Print Pattern"]),
-        ]
-      )
-    );
-  }
-  nextContainerChildren.push(nextBtn);
-
-  const nextContainer = el("div", { class: "import-next-container" }, nextContainerChildren);
-  buttons.push(nextContainer);
-
-  return el("div", { class: "import-bottom-nav" }, buttons);
+): HTMLElement[] {
+  return steps.map((name, i) => {
+    const meta = TAB_META[name] || { icon: "tune", label: name };
+    return el("button", {
+      class: `import-step-dot import-rail-tab ${i === stepIndex ? "active" : ""}`,
+      title: meta.label,
+      "aria-label": meta.label,
+      "aria-pressed": String(i === stepIndex),
+      onclick: () => onNavigate(i),
+    }, [
+      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [meta.icon]),
+      el("span", {}, [meta.label]),
+    ]);
+  });
 }
 
 export function renderImportToolbar(
@@ -618,107 +500,81 @@ export function renderImportToolbar(
   layerList: HTMLElement,
   lineStyleList: HTMLElement,
   hasLayers: boolean,
-  isImage: boolean,
-  calibrateSettings: any,
   onNavigate: (index: number) => void,
   onImport: () => void,
   pathList?: HTMLElement | { container: HTMLElement; undoBtn?: HTMLElement; redoBtn?: HTMLElement },
-  enhanceSettings?: ImageEnhanceSettings,
-  onEnhanceChange?: (options?: { cropChanged?: boolean; refreshToolbar?: boolean }) => void
+  onPrintMode?: () => void,
 ) {
-  const steps = getWizardSteps(outputMode, hasLayers, isImage);
+  const steps = getWizardSteps(outputMode, hasLayers);
   const stepName = steps[stepIndex];
 
   const globalActions: HTMLElement[] = [];
 
-  if (isImage && stepName === "Calibrate") {
-    const calibrateControls = renderCalibrateControls(calibrateSettings, actions.refreshView, () => {
-      if (calibrateSettings) {
-        const container = document.querySelector(".import-wizard-body") as HTMLElement;
-        const w = container?.clientWidth || window.innerWidth;
-        const h = container?.clientHeight || window.innerHeight;
-        const padding = Math.min(w, h) * 0.05;
-        calibrateSettings.points = [
-          { x: padding, y: padding },
-          { x: w - padding, y: padding },
-          { x: w - padding, y: h - padding },
-          { x: padding, y: h - padding }
-        ];
-      }
-    });
-    
-    const rotateBtn = el("button", {
-      class: "btn-ghost icon-only",
-      title: "Rotate 90°",
-      onclick: () => {
-        if ((actions as any).rotateImage) {
-          (actions as any).rotateImage();
-        }
-      },
-    }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]);
-    
-    globalActions.unshift(...calibrateControls, rotateBtn);
+  const isPrinting = outputMode === "pdf";
+  const bottomItems: HTMLElement[] = [];
+
+  const undoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).undoBtn : undefined;
+  const redoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).redoBtn : undefined;
+  if ((stepName === "Styles" || stepName === "Paths") && undoEl && redoEl) {
+    bottomItems.push(undoEl, redoEl);
   }
 
-  const railItems: HTMLElement[] = [];
-  if (stepName !== "Output") {
-    const isPrinting = outputMode === "pdf";
-    railItems.push(
+  if (onPrintMode) {
+    bottomItems.push(
       el("button", {
-        class: "import-step-dot import-rail-import",
-        title: isPrinting ? "Export PDF" : "Save",
-        "aria-label": isPrinting ? "Export PDF" : "Save",
-        onclick: onImport,
+        class: `import-step-dot import-rail-print ${isPrinting ? "active" : ""}`,
+        title: isPrinting ? "Stitch pattern for projector" : "Skip stitching to print PDF",
+        onclick: onPrintMode,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, [
-          isPrinting ? "download" : "save",
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [
+          isPrinting ? "videocam" : "print",
         ]),
-        el("span", {}, [isPrinting ? "Export" : "Save"]),
+        el("span", {}, [isPrinting ? "Project" : "Print"]),
       ])
     );
-
-    const undoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).undoBtn : undefined;
-    const redoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).redoBtn : undefined;
-    if (stepName === "Elements" && undoEl && redoEl) {
-      railItems.push(undoEl, redoEl);
-    }
   }
 
-  state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, railItems);
-  state.headerActions = globalActions;
+  bottomItems.push(
+    el("button", {
+      class: "import-step-dot import-rail-import",
+      title: isPrinting ? "Export PDF" : "Save",
+      "aria-label": isPrinting ? "Export PDF" : "Save",
+      onclick: onImport,
+    }, [
+      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [
+        isPrinting ? "download" : "save",
+      ]),
+      el("span", {}, [isPrinting ? "Export" : "Save"]),
+    ])
+  );
 
   let content: HTMLElement[] = [];
-  if (stepName === "Output" || stepName === "Import" || stepName === "Export") {
-    content = [];
-  } else if (stepName === "Layout") {
+  if (stepName === "Layout") {
     content = renderStitchMenu(s, actions);
   } else if (stepName === "Layers") {
     content = [layerList];
-  } else if (stepName === "Styles") {
-    content = [lineStyleList];
-  } else if (stepName === "Paths" && pathList) {
-    const pContainer = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).container : pathList;
-    content = [pContainer];
-  } else if (stepName === "Elements") {
+  } else if (stepName === "Styles" || stepName === "Paths") {
     const pContainer = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).container : pathList;
     content = [pContainer || lineStyleList];
-  } else if (stepName === "Enhance" && enhanceSettings && onEnhanceChange) {
-    content = renderEnhanceMenu(enhanceSettings, onEnhanceChange);
-  }
-
-  if (content.length === 0) {
-     return el("div", { class: "app-toolbar", style: "display: none;" });
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scrollContainer, "x");
   attachScrollPersistence(scrollContainer, `import-toolbar-${stepName}`, "x");
 
-
-  return el("div", { class: "app-toolbar" }, [
+  const toolbarElement = el("div", { class: "app-toolbar" }, [
     el("div", { class: "toolbar-section" }, [scrollContainer])
   ]);
+
+  state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
+    el("div", { class: "import-rail-actions" }, renderImportTabs(steps, stepIndex, onNavigate)),
+    el("div", { class: "import-rail-actions import-rail-bottom" }, bottomItems),
+  ]);
+  state.headerActions = globalActions;
+
+  return toolbarElement;
 }
+
 
 export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
   return [

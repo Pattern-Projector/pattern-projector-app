@@ -1,8 +1,10 @@
 import { state } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import { showToast } from "@/lib/dom";
+import { isNativePlatform, NativeFilePicker, blobToBase64 } from "@/lib/native-file-picker";
 
 export function isFileSystemAccessSupported(): boolean {
+  if (isNativePlatform()) return true;
   return typeof window !== "undefined" && "showSaveFilePicker" in window;
 }
 
@@ -17,6 +19,7 @@ export function isDesktopWithFileSystemAccess(): boolean {
 export async function promptForSaveHandle(
   suggestedName?: string
 ): Promise<FileSystemFileHandle | null> {
+  if (isNativePlatform()) return null;
   if (!isFileSystemAccessSupported()) return null;
   try {
     const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
@@ -42,6 +45,36 @@ export async function saveFileDirectly(
   content: string,
   suggestedName?: string
 ): Promise<boolean> {
+  if (isNativePlatform()) {
+    try {
+      const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
+      const fileName = `${baseName}.svg`;
+      const blob = new Blob([content], { type: "image/svg+xml" });
+      const base64 = await blobToBase64(blob);
+      await NativeFilePicker.saveFile({
+        name: fileName,
+        mimeType: "image/svg+xml",
+        data: base64,
+      });
+
+      state.currentSvg = content;
+      state.currentFileName = fileName;
+      const file = new File([content], fileName, { type: "image/svg+xml" });
+      state.fileData = file;
+      await saveFileToIDB(file);
+
+      showToast(`Saved to ${fileName}`);
+      return true;
+    } catch (err: any) {
+      if (err?.message?.includes("cancel") || err === "User cancelled file save") {
+        return false;
+      }
+      console.error("Native save failed:", err);
+      showToast("Failed to save to file");
+      return false;
+    }
+  }
+
   let handle = state.fileHandle;
   if (handle && !(handle as any).name?.toLowerCase().endsWith(".svg")) {
     handle = null;

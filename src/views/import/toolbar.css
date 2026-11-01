@@ -1,6 +1,7 @@
 .prep-toolbar {
   width: 100%;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-main);
   flex-shrink: 0;
   z-index: 1100;
@@ -355,4 +356,36 @@
   color: var(--btn-text) !important;
   opacity: 1;
   font-weight: 700;
+}
+
+.selected-actions-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.selected-actions-group label {
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+  line-height: 1;
+}
+
+.selected-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.selected-btn-group .keep-selected-btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
 }

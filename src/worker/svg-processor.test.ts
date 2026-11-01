@@ -171,5 +171,17 @@ describe("svg-processor", () => {
       const maskElementId = maskMatch?.match(/data-element-id="([^"]+)"/)?.[1];
       expect(outerElementId).toBe(maskElementId);
     });
+
+    it("should normalize font-family to include generic fallback font", () => {
+      const svg = `
+        <svg>
+          <text fill="#231f20" font-size="14" font-family="FuturaPT-Light">
+            <tspan y="-260.95" x="120.03 123.29 128.31 134.37 136.94"> This removes any </tspan>
+          </text>
+        </svg>
+      `;
+      const result = processSvgContent(svg, 0);
+      expect(result).toContain('font-family="FuturaPT-Light, sans-serif"');
+    });
   });
 });

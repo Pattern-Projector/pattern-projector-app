@@ -205,6 +205,22 @@ export function renderProjectView(): ViewResult {
     }
 
     if (calibratingChanged) {
+      if (s.isCalibrating) {
+        const saveCalibrateBtn = el("button", {
+          class: "rail-btn-labeled rail-btn-primary",
+          title: t("Core.save") || "Save",
+          "aria-label": t("Core.save") || "Save",
+          onclick: () => {
+            toolbarCallbacks.startProjecting();
+          },
+        }, [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
+          el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
+        ]);
+        state.headerActions = [saveCalibrateBtn];
+      } else {
+        state.headerActions = null;
+      }
       const railActions = document.querySelector(".app-rail .rail-actions");
       if (railActions) {
         const fileInput = railActions.querySelector("#header-file-input");
@@ -693,11 +709,18 @@ export function renderProjectView(): ViewResult {
   };
 
 
+  const selectAppearanceTab = (tab: "layers" | "styles") => {
+    Engine.settings.showLayers = tab === "layers";
+    Engine.settings.showLineSettings = tab === "styles";
+    ctx.refreshView();
+  };
+
   const lineSettingsCallbacks = {
     onUpdateTransform: () => {
       if (vs.currentUpdateTransform) vs.currentUpdateTransform();
     },
-    onSaveSettings: Engine.saveSettings
+    onSaveSettings: Engine.saveSettings,
+    onSelectTab: selectAppearanceTab,
   };
     
   const guidelineToolbarCallbacks = {
@@ -731,6 +754,7 @@ export function renderProjectView(): ViewResult {
   };
 
   const layersToolbarCallbacks = {
+    onSelectTab: selectAppearanceTab,
     getLayers: () => {
       const raw = PrepEngine.cachedPrepData?.layers || [];
       const seen = new Set<string>();
@@ -798,18 +822,18 @@ export function renderProjectView(): ViewResult {
   }
 
   if (Engine.settings.isCalibrating) {
-    const projectBtn = el("button", {
-      class: "rail-btn-labeled",
-      title: t("Header.project") || "Project",
-      "aria-label": t("Header.project") || "Project",
+    const saveBtn = el("button", {
+      class: "rail-btn-labeled rail-btn-primary",
+      title: t("Core.save") || "Save",
+      "aria-label": t("Core.save") || "Save",
       onclick: () => {
         toolbarCallbacks.startProjecting();
       },
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["videocam"]),
-      el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
+      el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
     ]);
-    state.headerActions = [projectBtn];
+    state.headerActions = [saveBtn];
   }
   
   container.append(toolbar);

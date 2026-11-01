@@ -6,7 +6,7 @@ import { el, isFullscreen, isFullscreenSupported, requestFullscreen } from "@/li
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, renderNextButton, ToolbarActions, createPathList, createElementsList
+  renderImportToolbar, ToolbarActions, createPathList, createElementsList
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
@@ -20,7 +20,6 @@ import * as Interaction from "@/views/import/interaction";
 import { convertSvgsToPdf } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 import { computeConnectedPathGroups } from "./path-connectivity";
-import type { ImageEnhanceSettings } from "@/lib/image-unwarp";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 
 export interface ImportViewState {
@@ -40,10 +39,6 @@ export interface ImportViewState {
   panX: number;
   panY: number;
   isPanning: boolean;
-  cachedImg?: HTMLImageElement;
-  setupLayer?: HTMLElement;
-  calibrateSettings?: any;
-  enhanceSettings: ImageEnhanceSettings;
   overlapDragStart: { x: number; y: number; h: number; v: number; o: number };
   renderTimeout: number | null;
   isReadingFile: boolean;
@@ -96,24 +91,6 @@ export function renderImportView(): ViewResult {
     panY: transform.y || 0,
     isReadingFile: false,
     isPanning: false,
-    cachedImg: isSameCachedFile ? Engine.cachedPrepData?.cachedImg : undefined,
-    setupLayer: isSameCachedFile ? Engine.cachedPrepData?.setupLayer : undefined,
-    calibrateSettings: (isSameCachedFile && Engine.cachedPrepData?.calibrateSettings) || {
-      points: [],
-      width: 8.5,
-      height: 11,
-      unit: "in",
-      calibrationMode: "custom_grid",
-      handleUnitsX: 8.5,
-      handleUnitsY: 11
-    },
-    enhanceSettings: (isSameCachedFile && Engine.cachedPrepData?.enhanceSettings) || {
-      cropToGrid: false,
-      cleanBackground: false,
-      blurRadius: 16,
-      contrast: 3.25,
-      erode: 0,
-    },
     overlapDragStart: { x: 0, y: 0, h: 0, v: 0, o: 0 },
     renderTimeout: null,
     initialTransformX: 0,
@@ -129,16 +106,14 @@ export function renderImportView(): ViewResult {
     else vs.mime = "application/pdf";
   }
 
-  const name = state.currentFileName.toLowerCase();
-  const isImage = (vs.mime.startsWith("image/") || name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif")) && vs.mime !== "image/svg+xml" && !name.endsWith(".svg");
-
   const initialHasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-  const initialSteps = getWizardSteps(outputMode, initialHasLayers, isImage);
+  const initialSteps = getWizardSteps(outputMode, initialHasLayers);
   if (Engine.cachedPrepData?.pageCount === 1 && initialSteps[stepIndex] === "Layout" && outputMode === "svg") {
     const layersIdx = initialSteps.indexOf("Layers");
-    stepIndex = layersIdx !== -1 ? layersIdx : (initialSteps.indexOf("Elements") !== -1 ? initialSteps.indexOf("Elements") : 0);
+    stepIndex = layersIdx !== -1 ? layersIdx : (initialSteps.indexOf("Styles") !== -1 ? initialSteps.indexOf("Styles") : 0);
   }
-  if (initialSteps[stepIndex] === "Elements" || initialSteps[stepIndex] === "Styles") {
+  vs.elementsMode = initialSteps[stepIndex] === "Paths" ? "path" : "style";
+  if (initialSteps[stepIndex] === "Styles" || initialSteps[stepIndex] === "Paths") {
     if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       Engine.populateStylesFromCurrentSVGs();
     }
@@ -172,7 +147,7 @@ export function renderImportView(): ViewResult {
     },
     onReapplyHighlight: () => {
       if (
-        (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path")) &&
+        (vs.activeTab === "paths" || vs.elementsMode === "path") &&
         vs.connectedPathGroups.size === 0
       ) {
         vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
@@ -654,7 +629,7 @@ export function renderImportView(): ViewResult {
 
   const applyHighlightToSVGs = () => {
     const hasLayersForStyles = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles, isImage);
+    const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles);
     const stepNameForStyles = currentStepsForStyles[stepIndex];
     const isElementsStep = stepNameForStyles === "Elements";
     const isStylesStep = stepNameForStyles === "Styles" || (isElementsStep && vs.elementsMode === "style");
@@ -730,20 +705,47 @@ export function renderImportView(): ViewResult {
         (el as SVGElement).style.display = isHidden ? "none" : "";
         if (el.closest(".hit-targets-group")) return;
 
+        let isHovered = false;
+        let isSelected = false;
+        let isCurrentlySelected = false;
+
         if (isPathsStep) {
-          const isHovered = Boolean(elementId && hoveredElementGroup.has(elementId));
-          const isSelected = Boolean(elementId && vs.selectedElementIds.has(elementId));
-          const isCurrentlySelected = Boolean(elementId && selectedElementGroup.has(elementId));
-          el.classList.toggle("highlighted-line", isHovered);
-          el.classList.toggle("bookmarked-line", isSelected);
-          el.classList.toggle("currently-selected-line", isCurrentlySelected);
+          isHovered = Boolean(elementId && hoveredElementGroup.has(elementId));
+          isSelected = Boolean(elementId && vs.selectedElementIds.has(elementId));
+          isCurrentlySelected = Boolean(elementId && selectedElementGroup.has(elementId));
         } else {
-          const isHovered = Boolean(vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId);
-          const isSelected = Boolean(elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId));
-          const isCurrentlySelected = Boolean(isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId);
-          el.classList.toggle("highlighted-line", isHovered);
-          el.classList.toggle("bookmarked-line", isSelected);
-          el.classList.toggle("currently-selected-line", isCurrentlySelected);
+          isHovered = Boolean(vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId);
+          isSelected = Boolean(elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId));
+          isCurrentlySelected = Boolean(isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId);
+        }
+        el.classList.toggle("highlighted-line", isHovered);
+        el.classList.toggle("bookmarked-line", isSelected);
+        el.classList.toggle("currently-selected-line", isCurrentlySelected);
+
+        if (el.tagName.toLowerCase() === "image") {
+          const nextSibling = el.nextElementSibling;
+          const isHighlightRect = nextSibling?.classList.contains("image-highlight-rect");
+          const shouldHighlight = (isSelected || isCurrentlySelected || isHovered) && !isHidden;
+          if (shouldHighlight) {
+            let rect = isHighlightRect ? (nextSibling as SVGRectElement) : null;
+            if (!rect) {
+              rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+              rect.setAttribute("class", "image-highlight-rect");
+              rect.setAttribute("pointer-events", "none");
+              el.parentNode?.insertBefore(rect, el.nextSibling);
+            }
+            rect.setAttribute("x", el.getAttribute("x") || "0");
+            rect.setAttribute("y", el.getAttribute("y") || "0");
+            rect.setAttribute("width", el.getAttribute("width") || "0");
+            rect.setAttribute("height", el.getAttribute("height") || "0");
+            const transform = el.getAttribute("transform");
+            if (transform) rect.setAttribute("transform", transform);
+            else rect.removeAttribute("transform");
+            rect.classList.toggle("bookmarked-image-rect", isSelected || isCurrentlySelected);
+            rect.classList.toggle("hovered-image-rect", isHovered && !isSelected);
+          } else if (isHighlightRect) {
+            nextSibling?.remove();
+          }
         }
 
         const origStrokeWidth = (el as HTMLElement).dataset.origStrokeWidth;
@@ -777,7 +779,7 @@ export function renderImportView(): ViewResult {
 
   const updateGridLayout = (refreshContent = true) => {
     const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const _steps = getWizardSteps(outputMode, _hasLayers, isImage);
+    const _steps = getWizardSteps(outputMode, _hasLayers);
     const currentStepName = _steps[stepIndex];
     vs.activeTab = currentStepName === "Layout" ? "stitch" : currentStepName === "Elements" ? (vs.elementsMode === "path" ? "paths" : "styles") : currentStepName === "Paths" ? "paths" : "styles";
     pageGridComponent.update({
@@ -831,10 +833,10 @@ export function renderImportView(): ViewResult {
     settings.pageWidth = data.dimensions.width;
     settings.pageHeight = data.dimensions.height;
     let stepChanged = false;
-    const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
+    const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0);
     if (currentSteps[stepIndex] === "Layout" && data.pageCount === 1 && outputMode === "svg") {
       const layersIdx = currentSteps.indexOf("Layers");
-      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 0);
+      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Styles") !== -1 ? currentSteps.indexOf("Styles") : 0);
       if (nextStep !== stepIndex) {
         stepIndex = nextStep;
         stepChanged = true;
@@ -848,10 +850,10 @@ export function renderImportView(): ViewResult {
     if (stepIndex >= 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
     if (currentUpdateLayerList) currentUpdateLayerList();
     let stepChanged = false;
-    const currentSteps = getWizardSteps(outputMode, data.layers.length > 0, isImage);
+    const currentSteps = getWizardSteps(outputMode, data.layers.length > 0);
     if (currentSteps[stepIndex] === "Layout" && Engine.cachedPrepData?.pageCount === 1 && outputMode === "svg") {
       const layersIdx = currentSteps.indexOf("Layers");
-      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Elements") !== -1 ? currentSteps.indexOf("Elements") : 0);
+      const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Styles") !== -1 ? currentSteps.indexOf("Styles") : 0);
       if (nextStep !== stepIndex) {
         stepIndex = nextStep;
         stepChanged = true;
@@ -888,9 +890,9 @@ export function renderImportView(): ViewResult {
       if (currentUpdateTransform) currentUpdateTransform();
     }
     
-    const steps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0, isImage);
+    const steps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0);
     const isStitchStep = outputMode === "svg" && steps[stepIndex] === "Layout";
-    const isElementsOrStyles = steps[stepIndex] === "Elements" || steps[stepIndex] === "Styles";
+    const isElementsOrStyles = steps[stepIndex] === "Styles" || steps[stepIndex] === "Paths";
     if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       Engine.populateStylesFromCurrentSVGs();
     }
@@ -961,10 +963,8 @@ export function renderImportView(): ViewResult {
     const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
 
     if (!savedViaHandle) {
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      const { downloadBlob } = await import("@/lib/pdf-export");
+      await downloadBlob(blob, fileName);
     }
 
     const file = new File([exportData], fileName, { type: blob.type });
@@ -1014,162 +1014,14 @@ export function renderImportView(): ViewResult {
     }
   }
 
-  const syncImageCache = () => {
-    if (Engine.cachedPrepData) {
-      Engine.cachedPrepData.calibrateSettings = vs.calibrateSettings;
-      Engine.cachedPrepData.enhanceSettings = vs.enhanceSettings;
-      Engine.cachedPrepData.cachedImg = vs.cachedImg;
-      Engine.cachedPrepData.setupLayer = vs.setupLayer;
-    }
-  };
-
-  const captureSetupDimensions = () => {
-    if (vs.setupLayer && vs.setupLayer.clientWidth > 0 && vs.setupLayer.clientHeight > 0) {
-      vs.calibrateSettings.containerWidth = vs.setupLayer.clientWidth;
-      vs.calibrateSettings.containerHeight = vs.setupLayer.clientHeight;
-    }
-  };
-
-  const invalidateUnwarpCache = () => {
-    captureSetupDimensions();
-    if (Engine.cachedPrepData) {
-      Engine.cachedPrepData.unwarpedData = null;
-      Engine.cachedPrepData.viewTransform = null;
-    }
-    syncImageCache();
-  };
-
-  const getNormalizedCalibrateSettings = () => {
-    captureSetupDimensions();
-    const cw = vs.calibrateSettings.containerWidth || 800;
-    const ch = vs.calibrateSettings.containerHeight || 600;
-    const natW = vs.cachedImg?.naturalWidth || 1000;
-    const natH = vs.cachedImg?.naturalHeight || 1000;
-    const imgRatio = natW / natH;
-    const containerRatio = cw / ch;
-    let renderW: number, renderH: number, offsetX: number, offsetY: number;
-    if (imgRatio > containerRatio) {
-      renderW = cw;
-      renderH = cw / imgRatio;
-      offsetX = 0;
-      offsetY = (ch - renderH) / 2;
-    } else {
-      renderW = ch * imgRatio;
-      renderH = ch;
-      offsetX = (cw - renderW) / 2;
-      offsetY = 0;
-    }
-
-    const rawPoints = vs.calibrateSettings.points?.length >= 4
-      ? vs.calibrateSettings.points
-      : [
-          { x: cw * 0.05, y: ch * 0.05 },
-          { x: cw * 0.95, y: ch * 0.05 },
-          { x: cw * 0.95, y: ch * 0.95 },
-          { x: cw * 0.05, y: ch * 0.95 },
-        ];
-
-    const mappedPoints = rawPoints.map((p: any) => ({
-      x: (p.x - offsetX) / renderW,
-      y: (p.y - offsetY) / renderH,
-    }));
-
-    return {
-      ...vs.calibrateSettings,
-      points: mappedPoints,
-    };
-  };
-
-  const ensureUnwarpedData = async () => {
-    if (Engine.cachedPrepData?.unwarpedData) {
-      return Engine.cachedPrepData.unwarpedData;
-    }
-    if (vs.cachedImg && !vs.cachedImg.complete) {
-      await new Promise<void>((resolve) => {
-        vs.cachedImg!.addEventListener("load", () => resolve(), { once: true });
-        vs.cachedImg!.addEventListener("error", () => resolve(), { once: true });
-      });
-    }
-    const { unwarpImage } = await import("@/lib/image-unwarp");
-    const exportSettings = getNormalizedCalibrateSettings();
-    const unwarped = await unwarpImage(state.fileData as Blob, exportSettings);
-    if (Engine.cachedPrepData) {
-      Engine.cachedPrepData.unwarpedData = unwarped;
-    }
-    return unwarped;
-  };
-
-  const applyUnwarpedPreview = async (unwarped: any, autoFit: boolean) => {
-    const { buildUnwarpedSvg } = await import("@/lib/image-unwarp");
-    const { svgString, widthIn, heightIn } = buildUnwarpedSvg(unwarped, vs.enhanceSettings);
-    settings.pageWidth = widthIn * 96;
-    settings.pageHeight = heightIn * 96;
-    settings.currentLineCount = 1;
-    settings.currentHorizontalMargin = 0;
-    settings.currentVerticalMargin = 0;
-    if (Engine.cachedPrepData) {
-      Engine.cachedPrepData.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
-    }
-    Engine.updateCurrentSVGs([svgString]);
-    updateGridLayout(true);
-    if (autoFit || !Engine.cachedPrepData?.viewTransform) {
-      Interaction.fitToScreen(deps, true);
-    } else {
-      updateTransform();
-    }
-    status.style.display = "none";
-  };
-
   const actions: ToolbarActions = {
     triggerRender: () => { triggerRender(); Engine.debouncedPersist(); }, 
     updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
     fitToScreen: () => Interaction.fitToScreen(deps), 
     refreshView: () => {
-      if (isImage) invalidateUnwarpCache();
       refreshView();
       Engine.debouncedPersist();
     },
-    rotateImage: async () => {
-      if (!state.fileData) return;
-      // Do not show the full-screen loader to avoid flashing the screen
-      try {
-        const { rotateImageBlob } = await import("@/lib/image-unwarp");
-        const newBlob = await rotateImageBlob(state.fileData as Blob, 90);
-        state.fileData = newBlob;
-        
-        import("@/lib/storage").then(({ saveFileToIDB }) => {
-          saveFileToIDB(new File([newBlob], state.currentFileName, { type: newBlob.type || "image/jpeg" })).catch(console.error);
-        });
-
-        if (vs.cachedImg) {
-          const newUrl = URL.createObjectURL(newBlob);
-          const tempImg = new Image();
-          tempImg.onload = () => {
-            if (vs.cachedImg) {
-              URL.revokeObjectURL(vs.cachedImg.src);
-              vs.cachedImg.src = newUrl;
-              
-              const tmp = vs.calibrateSettings.width;
-              vs.calibrateSettings.width = vs.calibrateSettings.height;
-              vs.calibrateSettings.height = tmp;
-              
-              const tmp2 = vs.calibrateSettings.handleUnitsX;
-              vs.calibrateSettings.handleUnitsX = vs.calibrateSettings.handleUnitsY;
-              vs.calibrateSettings.handleUnitsY = tmp2;
-
-              invalidateUnwarpCache();
-
-              if (vs.setupLayer && (vs.setupLayer as any).updateUI) {
-                (vs.setupLayer as any).updateUI();
-              }
-            }
-          };
-          tempImg.src = newUrl;
-        }
-      } catch (err) {
-        console.error("Failed to rotate image:", err);
-      }
-    }
   };
 
   deps = {
@@ -1183,7 +1035,7 @@ export function renderImportView(): ViewResult {
 
   const handleKeyDown = (e: KeyboardEvent) => {
     const hasLayersSteps = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const currentSteps = getWizardSteps(outputMode, hasLayersSteps, isImage);
+    const currentSteps = getWizardSteps(outputMode, hasLayersSteps);
     const currentStepName = currentSteps[stepIndex];
     const isElementsOrPaths =
       currentStepName === "Elements" ||
@@ -1238,8 +1090,6 @@ export function renderImportView(): ViewResult {
         fileName: state.currentFileName, pdfBuffer: buf, layers: null,
         dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
         viewTransform: transform,
-        calibrateSettings: vs.calibrateSettings,
-        enhanceSettings: vs.enhanceSettings,
       });
     }
 
@@ -1271,14 +1121,11 @@ export function renderImportView(): ViewResult {
           fileName: state.currentFileName,
           pdfBuffer: null,
           layers: null,
-          pageCount: isImage ? 1 : 0,
+          pageCount: 0,
           lineStyles: null,
           dimensions: null,
           svgs: null,
           viewTransform: null,
-          calibrateSettings: vs.calibrateSettings,
-          enhanceSettings: vs.enhanceSettings,
-          unwarpedData: null,
         });
         
         const reader = new FileReader();
@@ -1286,12 +1133,10 @@ export function renderImportView(): ViewResult {
         reader.onload = () => { 
           isReadingFile = false;
           const buf = reader.result as ArrayBuffer;
-          let actualMime = sniffMimeType(buf) || (isImage ? "image/jpeg" : "application/pdf");
+          let actualMime = sniffMimeType(buf) || "application/pdf";
           vs.mime = actualMime;
 
-          if (isImage) {
-            syncImageCache();
-          } else if (actualMime === "image/svg+xml") {
+          if (actualMime === "image/svg+xml") {
             const text = new TextDecoder().decode(buf);
             Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
             const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
@@ -1321,7 +1166,7 @@ export function renderImportView(): ViewResult {
         isReadingFile = false;
       }
     }
-  } else if (Engine.currentPdfBuffer && !isImage) {
+  } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
     updateLineStyleList();
     pathListComponent.update();
@@ -1337,24 +1182,17 @@ export function renderImportView(): ViewResult {
 
   const hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
   const navigateTo = (index: number) => {
-      const steps = getWizardSteps(outputMode, hasLayers, isImage);
+      const steps = getWizardSteps(outputMode, hasLayers);
       if (index >= steps.length) return;
-      if (isImage) {
-        captureSetupDimensions();
-        syncImageCache();
-      }
       stepIndex = index;
       const currentStepName = steps[stepIndex];
-      if (currentStepName === "Elements" || currentStepName === "Styles") {
+      if (currentStepName === "Styles" || currentStepName === "Paths") {
         if (!Engine.cachedPrepData?.lineStyles || Engine.cachedPrepData.lineStyles.length === 0) {
           Engine.populateStylesFromCurrentSVGs();
           Engine.fetchStyles(refreshView);
         }
       }
       refreshView();
-  };
-  const goBack = () => {
-      navigateTo(Math.max(0, stepIndex - 1));
   };
   const togglePrintMode = () => {
       outputMode = outputMode === "pdf" ? "svg" : "pdf";
@@ -1367,26 +1205,6 @@ export function renderImportView(): ViewResult {
   const doImport = async () => {
       if (state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
         requestFullscreen();
-      }
-
-      if (isImage) {
-        vs.loadPendingExport = true;
-        status.style.display = "flex";
-        loadingText.textContent = "Unwarping & Importing...";
-        ensureUnwarpedData().then(async (unwarped) => {
-          const { buildUnwarpedSvg } = await import("@/lib/image-unwarp");
-          const { svgString } = buildUnwarpedSvg(unwarped, vs.enhanceSettings);
-          const uint8Array = new TextEncoder().encode(svgString);
-          handleExportResult({
-            format: "svg",
-            data: uint8Array,
-            fileName: state.currentFileName.replace(/\.[^/.]+$/, ""),
-          });
-        }).catch((err) => {
-          console.error("Failed to unwarp image:", err);
-          status.style.display = "none";
-        });
-        return;
       }
 
       if (outputMode === "svg") {
@@ -1414,111 +1232,33 @@ export function renderImportView(): ViewResult {
     layerList,
     styleListComponent.container,
     hasLayers,
-    isImage,
-    vs.calibrateSettings,
     navigateTo,
     doImport,
     pathListComponent,
-    vs.enhanceSettings,
-    (opts) => {
-      syncImageCache();
-      if (opts?.cropChanged && Engine.cachedPrepData) {
-        Engine.cachedPrepData.viewTransform = null;
-      }
-      if (opts?.refreshToolbar) {
-        refreshView();
-      } else if (Engine.cachedPrepData?.unwarpedData) {
-        applyUnwarpedPreview(Engine.cachedPrepData.unwarpedData, Boolean(opts?.cropChanged));
-      }
-    }
+    togglePrintMode,
   );
 
   const body = el("div", { class: "import-wizard-body" }, []);
   const hasLayersBody = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-  const bodySteps = getWizardSteps(outputMode, hasLayersBody, isImage);
+  const bodySteps = getWizardSteps(outputMode, hasLayersBody);
   const stepName = bodySteps[stepIndex];
-  document.querySelector(".app-rail")?.classList.toggle("is-calibrating", stepName === "Calibrate");
-  
-  if (stepName === "Calibrate") {
-    if (!vs.cachedImg) {
-      vs.cachedImg = el("img", {
-        style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;"
-      }) as HTMLImageElement;
-      if (state.fileData) {
-        vs.cachedImg.src = URL.createObjectURL(state.fileData);
-      }
-      syncImageCache();
-    }
-    
-    if (!vs.setupLayer) {
-      import("@/components/calibrate-grid").then(({ renderCalibrateGrid }) => {
-        vs.setupLayer = renderCalibrateGrid(vs.calibrateSettings, {
-          onUpdate: () => invalidateUnwarpCache(),
-          content: [vs.cachedImg!],
-          theme: "light",
-          isLoaded: () => true,
-          hideWarning: true,
-          onResetPoints: (width, height, s) => {
-            const padding = Math.min(width, height) * 0.05;
-            s.points = [
-              { x: padding, y: padding },
-              { x: width - padding, y: padding },
-              { x: width - padding, y: height - padding },
-              { x: padding, y: height - padding }
-            ];
-            (s as any).containerWidth = width;
-            (s as any).containerHeight = height;
-            invalidateUnwarpCache();
-          },
-          onSave: () => invalidateUnwarpCache()
-        });
-        syncImageCache();
-        body.appendChild(vs.setupLayer);
-      });
+
+  if (Engine.currentPageSVGs.length > 0) {
+    updateGridLayout();
+    const isFullyLoaded = !Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
+    if (!Engine.cachedPrepData?.viewTransform) {
+      Interaction.fitToScreen(deps, isFullyLoaded);
     } else {
-      body.appendChild(vs.setupLayer);
-      requestAnimationFrame(() => captureSetupDimensions());
+      updateTransform();
     }
-    if (!isReadingFile) status.style.display = "none";
-  } else if (stepName === "Enhance" && isImage) {
-    if (vs.setupLayer && vs.setupLayer.parentElement) {
-      vs.setupLayer.remove();
+    if (isFullyLoaded && !vs.loadPendingExport && !isReadingFile) {
+      status.style.display = "none";
     }
-    if (!vs.cachedImg && state.fileData) {
-      vs.cachedImg = el("img", {
-        style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;"
-      }) as HTMLImageElement;
-      vs.cachedImg.src = URL.createObjectURL(state.fileData);
-      syncImageCache();
-    }
-    body.appendChild(preview);
-    if (Engine.cachedPrepData?.unwarpedData) {
-      applyUnwarpedPreview(Engine.cachedPrepData.unwarpedData, !Engine.cachedPrepData?.viewTransform);
-    } else {
-      status.style.display = "flex";
-      loadingText.textContent = "Unwarping...";
-      ensureUnwarpedData().then((unwarped) => {
-        applyUnwarpedPreview(unwarped, true);
-      }).catch((err) => {
-        console.error("Failed to unwarp image for preview:", err);
-        status.style.display = "none";
-      });
-    }
-  } else {
-    if (Engine.currentPageSVGs.length > 0) {
-      updateGridLayout();
-      const isFullyLoaded = !Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
-      if (!Engine.cachedPrepData?.viewTransform) {
-        Interaction.fitToScreen(deps, isFullyLoaded);
-      } else {
-        updateTransform();
-      }
-      if (isFullyLoaded && !vs.loadPendingExport && !isReadingFile) {
-        status.style.display = "none";
-      }
-    }
-    body.appendChild(preview);
   }
+  body.appendChild(preview);
+
+  const viewChildren: HTMLElement[] = [body, status];
+  viewChildren.unshift(el("div", { class: "import-panel-strip" }, [toolbar]));
 
   const viewContainer = el("div", { 
     class: `view-import view-prep ${
@@ -1528,12 +1268,7 @@ export function renderImportView(): ViewResult {
       stepName === "Paths" ? "active-tab-paths" :
       stepName === "Layers" ? "active-tab-layers" : ""
     }` 
-  }, [
-    toolbar,
-    body,
-    status,
-    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport, goBack, togglePrintMode),
-  ].filter(Boolean) as HTMLElement[]) as HTMLElement;
+  }, viewChildren.filter(Boolean) as HTMLElement[]) as HTMLElement;
 
   return {
     element: viewContainer,

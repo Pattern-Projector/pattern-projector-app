@@ -81,9 +81,15 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             const fill = textEl.getAttribute("fill") || (textEl as SVGElement).style?.fill || "currentColor";
             const fontFamily = textEl.getAttribute("font-family") || (textEl as SVGElement).style?.fontFamily || "sans-serif";
             const rawSize = textEl.getAttribute("font-size") || (textEl as SVGElement)?.style?.fontSize || "12";
-            const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+            const cleanFont = (fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily).split(",")[0].trim();
             styleGroupId = `text__${fill}__${cleanFont}__${rawSize}__1`.replace(/[^a-zA-Z0-9_-]/g, "_");
             textEl.setAttribute("data-style-group-id", styleGroupId);
+          } else {
+            const tagName = targetElement?.tagName?.toLowerCase() || hitTarget?.tagName?.toLowerCase() || initialTapTarget?.tagName?.toLowerCase();
+            if (tagName === "image" || tagName === "use") {
+              styleGroupId = "images";
+              targetElement?.setAttribute("data-style-group-id", "images");
+            }
           }
         }
         if (styleGroupId) {
@@ -109,15 +115,16 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             const tagName = targetElement?.tagName?.toLowerCase() || hitTarget?.tagName?.toLowerCase() || initialTapTarget?.tagName?.toLowerCase();
             const textEl = targetElement?.closest("text") || hitTarget?.closest("text") || initialTapTarget?.closest("text") || (tagName === "text" ? (targetElement || hitTarget || initialTapTarget) : null);
             const isText = Boolean(textEl);
+            const isImage = tagName === "image" || tagName === "use" || styleGroupId === "images";
             const rawSize = textEl?.getAttribute("font-size") || (textEl as SVGElement)?.style?.fontSize || "12";
             const fontSize = Math.round((parseFloat(rawSize) || 12) * 10) / 10;
             const newStyle: any = {
-              id: `${styleGroupId}:::${isText ? `text[font-size="${fontSize}"]` : 'path'}`,
-              type: isText ? "text" : "path",
+              id: isImage ? "images" : `${styleGroupId}:::${isText ? `text[font-size="${fontSize}"]` : 'path'}`,
+              type: isImage ? "image" : (isText ? "text" : "path"),
               fontSize: isText ? fontSize : undefined,
               visible: true,
               bookmarked: false,
-              variants: [],
+              variants: isImage ? ["image", "use"] : [],
             };
             styles.push(newStyle);
             groupStyles = [newStyle];
@@ -145,32 +152,34 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           }
         }
       } else if (clickDist < 5 && (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path"))) {
-        const targetElement = initialTapTarget?.closest("[data-element-id]");
+        let hitTarget = initialTapTarget;
+        if (!hitTarget || !deps.preview.contains(hitTarget)) {
+          hitTarget = document.elementFromPoint(e.clientX, e.clientY);
+        }
+        const targetElement = hitTarget?.closest("[data-element-id]");
         const elementId = targetElement?.getAttribute("data-element-id");
         if (elementId) {
           const tagName = targetElement?.tagName.toLowerCase();
-          if (tagName !== "image" && tagName !== "use") {
-            const deletedSet = new Set(settings.deletedElementIds || []);
-            const rawGroup =
-              vs.mergeConnectedPaths && tagName === "path"
-                ? vs.connectedPathGroups?.get(elementId) || [elementId]
-                : [elementId];
-            const targetIds = rawGroup.filter((id) => !deletedSet.has(id));
-            if (vs.selectedElementIds.has(elementId)) {
-              targetIds.forEach((id) => vs.selectedElementIds.delete(id));
-              if (vs.selectedElementId && targetIds.includes(vs.selectedElementId)) {
-                vs.selectedElementId = Array.from(vs.selectedElementIds).pop() || null;
-              }
-            } else {
-              targetIds.forEach((id) => vs.selectedElementIds.add(id));
-              vs.selectedElementId = elementId;
+          const deletedSet = new Set(settings.deletedElementIds || []);
+          const rawGroup =
+            vs.mergeConnectedPaths && tagName === "path"
+              ? vs.connectedPathGroups?.get(elementId) || [elementId]
+              : [elementId];
+          const targetIds = rawGroup.filter((id) => !deletedSet.has(id));
+          if (vs.selectedElementIds.has(elementId)) {
+            targetIds.forEach((id) => vs.selectedElementIds.delete(id));
+            if (vs.selectedElementId && targetIds.includes(vs.selectedElementId)) {
+              vs.selectedElementId = Array.from(vs.selectedElementIds).pop() || null;
             }
-            if (Engine.cachedPrepData) {
-              Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
-            }
-            deps.updatePathList?.();
-            deps.applyHighlight?.();
+          } else {
+            targetIds.forEach((id) => vs.selectedElementIds.add(id));
+            vs.selectedElementId = elementId;
           }
+          if (Engine.cachedPrepData) {
+            Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
+          }
+          deps.updatePathList?.();
+          deps.applyHighlight?.();
         }
       }
 

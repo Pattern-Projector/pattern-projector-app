@@ -208,6 +208,42 @@ export function normalizeSeamAllowanceStrokes(svg: string): string {
   return result;
 }
 
+export function normalizeFontFamily(fontFamily: string): string {
+  const trimmed = fontFamily.trim();
+  if (!trimmed) return "sans-serif";
+  if (
+    trimmed.includes("sans-serif") ||
+    trimmed.includes("serif") ||
+    trimmed.includes("monospace") ||
+    trimmed.includes("system-ui")
+  ) {
+    return trimmed;
+  }
+  const clean = trimmed.includes("+") ? trimmed.split("+")[1] : trimmed;
+  const lower = clean.toLowerCase();
+  if (lower.includes("sans")) {
+    return `${clean}, sans-serif`;
+  }
+  if (/(serif|roman|times|georgia|minion|garamond|baskerville|cambria|palatino)/i.test(lower)) {
+    return `${clean}, serif`;
+  }
+  if (/(mono|courier|console|code)/i.test(lower)) {
+    return `${clean}, monospace`;
+  }
+  return `${clean}, sans-serif`;
+}
+
+/**
+ * Normalizes SVG text elements:
+ * Ensures font-family has generic fallback (e.g. sans-serif, serif) so missing embedded PDF fonts
+ * don't fall back to mismatched browser default serif fonts.
+ */
+export function normalizeSvgText(svg: string): string {
+  return svg.replace(/font-family="([^"]+)"/g, (_, family) => {
+    return `font-family="${normalizeFontFamily(family)}"`;
+  });
+}
+
 /** Extracts unique line and text styles using a more efficient single-pass attribute extractor.
  * Returns style groups with their variant selectors as a Set.
  */
@@ -296,7 +332,7 @@ export function extractElementStyles(svg: string): any[] {
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+      const cleanFont = (fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily).split(",")[0].trim();
       const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
 
       const key = existingKey || `text__${normalizeKeyPart(
@@ -391,7 +427,7 @@ export function injectStyleIds(svg: string, pageIndex: number = 0): string {
     } else if (type === "text") {
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
-      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+      const cleanFont = (fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily).split(",")[0].trim();
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       key = `text__${normalizeKeyPart(
@@ -536,6 +572,7 @@ export function processSvgContent(svg: string, pageIndex: number): string {
 
   result = inlineStyles(result);
   result = normalizeSeamAllowanceStrokes(result);
+  result = normalizeSvgText(result);
   result = injectStyleIds(result, pageIndex);
   result = makeIdsUnique(result, pageIndex);
   return result;

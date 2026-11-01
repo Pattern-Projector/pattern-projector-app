@@ -192,9 +192,7 @@ export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = tr
   const { preview, pageGrid, vs, updateTransform } = deps;
   const rect = preview.getBoundingClientRect();
   
-  // Use setupLayer if in calibrate mode (image import)
-  const isCalibrate = Boolean(vs.setupLayer && vs.setupLayer.isConnected);
-  const targetElement = isCalibrate ? vs.setupLayer! : pageGrid;
+  const targetElement = pageGrid;
   
   const gridW = targetElement.scrollWidth, gridH = targetElement.scrollHeight;
   if (gridW <= 0 || gridH <= 0 || rect.width <= 0 || rect.height <= 0) {

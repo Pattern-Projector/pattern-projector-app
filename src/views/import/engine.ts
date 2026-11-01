@@ -88,11 +88,6 @@ export interface ImportCache {
   dimensions: { width: number; height: number } | null;
   svgs: string[] | null;
   viewTransform: { zoom: number; x: number; y: number } | null;
-  calibrateSettings?: any;
-  enhanceSettings?: any;
-  unwarpedData?: any;
-  cachedImg?: HTMLImageElement;
-  setupLayer?: HTMLElement;
 }
 
 export let cachedPrepData: ImportCache | null = null;

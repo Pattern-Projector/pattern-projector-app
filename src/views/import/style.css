@@ -253,8 +253,7 @@
 .view-prep {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 60px); /* Fallback */
-  height: calc(100dvh - 60px);
+  height: 100%;
   overflow: hidden;
   background: var(--bg-app);
   color: var(--text-main);
@@ -488,6 +487,13 @@ html[data-theme="green"] .page-more-btn.active {
     fill: #7e22ce !important;
   }
 
+  image.bookmarked-line,
+  use.bookmarked-line {
+    mix-blend-mode: normal !important;
+    filter: drop-shadow(0 0 8px #7e22ce) drop-shadow(0 0 16px #7e22ce) !important;
+    opacity: 0.8 !important;
+  }
+
   /* Unselected lines that are hovered */
   :not(.bookmarked-line).highlighted-line:not([data-seam-role="mask"]) {
     stroke: var(--contrast) !important;
@@ -500,6 +506,44 @@ html[data-theme="green"] .page-more-btn.active {
     fill: var(--contrast) !important;
   }
 
+  image:not(.bookmarked-line).highlighted-line,
+  use:not(.bookmarked-line).highlighted-line {
+    mix-blend-mode: normal !important;
+    filter: drop-shadow(0 0 6px var(--contrast)) drop-shadow(0 0 12px var(--contrast)) !important;
+    opacity: 0.85 !important;
+  }
+
+  image.currently-selected-line,
+  use.currently-selected-line {
+    mix-blend-mode: normal !important;
+    filter: drop-shadow(0 0 10px #7e22ce) drop-shadow(0 0 20px #7e22ce) !important;
+    opacity: 0.75 !important;
+  }
+
+  .image-highlight-rect {
+    pointer-events: none;
+  }
+
+  .image-highlight-rect.bookmarked-image-rect {
+    stroke: #7e22ce !important;
+    stroke-width: max(
+      3px,
+      calc(3px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
+    ) !important;
+    fill: rgba(126, 34, 206, 0.25) !important;
+    filter: drop-shadow(0 0 6px #7e22ce);
+  }
+
+  .image-highlight-rect.hovered-image-rect {
+    stroke: var(--contrast) !important;
+    stroke-width: max(
+      2px,
+      calc(2px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
+    ) !important;
+    stroke-dasharray: 6 4 !important;
+    fill: rgba(126, 34, 206, 0.1) !important;
+  }
+
   /* Hover and selection emphasis without expensive per-path GPU drop-shadow rasterization */
   .page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse).highlighted-line:not(defs *, clipPath *, .hit-targets-group *, [data-seam-role="mask"]),
   .page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse).currently-selected-line:not(defs *, clipPath *, .hit-targets-group *, [data-seam-role="mask"]) {
@@ -509,72 +553,54 @@ html[data-theme="green"] .page-more-btn.active {
     ) !important;
   }
 
-/* Floating wizard buttons (Back bottom-left, Next/Save bottom-right) */
-.import-back-btn {
-  position: absolute;
-  left: max(1rem, env(safe-area-inset-left));
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  z-index: 50;
-  display: inline-flex;
-  align-items: center;
-  background: var(--bg-header);
-}
-
-.import-next-container {
-  position: absolute;
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  z-index: 50;
+.import-rail-actions {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-
-.import-print-opt-btn {
-  display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  font-size: 0.85rem;
-  padding: 0.4rem 0.85rem;
-  background: var(--bg-header);
-  border: 1px solid var(--border-main);
-  border-radius: 8px;
-  cursor: pointer;
-  white-space: nowrap;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  gap: 0.35rem;
+  width: 100%;
 }
 
-.import-print-opt-btn:hover {
-  background: var(--bg-hover);
-  border-color: var(--primary-contrast);
+.import-rail-actions.import-rail-bottom {
+  margin-top: auto;
+  padding-top: 0.5rem;
 }
 
-.import-print-opt-btn.active {
-  background: var(--primary-contrast);
-  color: var(--btn-text);
-  border-color: var(--primary-contrast);
-}
-
-.import-next-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-button.import-rail-import,
-button.import-rail-undo,
-button.import-rail-redo {
-  background: none;
+button.import-step-dot {
+  background: transparent;
   font-family: inherit;
-  color: var(--primary-contrast);
 }
 
-button.import-rail-undo.disabled,
-button.import-rail-undo:disabled,
-button.import-rail-redo.disabled,
-button.import-rail-redo:disabled {
+button.import-step-dot.disabled,
+button.import-step-dot:disabled {
   opacity: 0.35;
   cursor: default;
   pointer-events: none;
+}
+
+.import-panel-strip {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  min-height: 60px;
+  padding: 0 0.75rem 0 max(0.75rem, env(safe-area-inset-right));
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--border-main);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  overflow-x: auto;
+}
+
+.import-panel-strip > .app-toolbar {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+
+.import-panel-strip .toolbar-menu-content {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }

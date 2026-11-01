@@ -1,112 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
-import { createPathList, createElementsList, renderEnhanceMenu } from "./toolbar";
+import { createPathList, createElementsList } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { showPageMenu } from "./actions";
 import { createStyleList, type LineStyle } from "@/components/style-list";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { createPageGrid } from "@/components/page-grid";
-import { buildEnhanceFilterDefs, buildUnwarpedSvg, type ImageEnhanceSettings, type UnwarpedImageData } from "@/lib/image-unwarp";
+
 
 describe("Import Wizard Steps & Path Deletion", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
   });
-
   describe("getWizardSteps", () => {
-    it("should include Elements step for SVG and PDF modes and Enhance step for images", () => {
-      expect(getWizardSteps("svg", false)).toEqual(["Layout", "Elements"]);
-      expect(getWizardSteps("svg", true)).toEqual(["Layout", "Layers", "Elements"]);
-      expect(getWizardSteps("pdf", false)).toEqual(["Elements"]);
-      expect(getWizardSteps("pdf", true)).toEqual(["Layers", "Elements"]);
-      expect(getWizardSteps("svg", false, true)).toEqual(["Calibrate", "Enhance"]);
-    });
-  });
-
-  describe("Image Enhance SVG Filter & Crop", () => {
-    it("should generate SVG blur + invert + color-dodge divide filter and support crop to grid", () => {
-      const dummyCanvas = document.createElement("canvas");
-      dummyCanvas.width = 100;
-      dummyCanvas.height = 100;
-      const unwarped: UnwarpedImageData = {
-        dataUrl: "data:image/jpeg;base64,full",
-        croppedDataUrl: "data:image/jpeg;base64,cropped",
-        minX: -150,
-        minY: -200,
-        outW: 900,
-        outH: 1200,
-        physW: 600,
-        physH: 600,
-        ppi: 300,
-        scaleDown: 1,
-        outCanvas: dummyCanvas,
-      };
-
-      // Default uncropped, unenhanced
-      const raw = buildUnwarpedSvg(unwarped, {
-        cropToGrid: false,
-        cleanBackground: false,
-        blurRadius: 16,
-        contrast: 3.25,
-        erode: 0,
-      });
-      expect(raw.svgString).toContain('viewBox="-150 -200 900 1200"');
-      expect(raw.svgString).not.toContain("<filter");
-      expect(raw.widthIn).toBe(3);
-      expect(raw.heightIn).toBe(4);
-
-      // Cropped + Clean Background (blur + divide) + Erode
-      const enhanced = buildUnwarpedSvg(unwarped, {
-        cropToGrid: true,
-        cleanBackground: true,
-        blurRadius: 16,
-        contrast: 3.25,
-        erode: 1,
-      });
-      expect(enhanced.svgString).toContain('viewBox="0 0 600 600"');
-      expect(enhanced.svgString).toContain('href="data:image/jpeg;base64,cropped"');
-      expect(enhanced.svgString).toContain('<filter id="enhance-filter"');
-      expect(enhanced.svgString).toContain('<feGaussianBlur in="SourceGraphic" stdDeviation="32"');
-      expect(enhanced.svgString).toContain('<feBlend in="invertedBlur" in2="SourceGraphic" mode="color-dodge" result="divided"');
-      expect(enhanced.svgString).toContain('slope="3.25" intercept="-2.185"');
-      expect(enhanced.svgString).toContain('<feMorphology in="contrasted" operator="erode" radius="1" result="eroded"');
-      expect(enhanced.svgString).toContain('<g filter="url(#enhance-filter)">');
-      expect(enhanced.widthIn).toBe(2);
-      expect(enhanced.heightIn).toBe(2);
-    });
-
-    it("should toggle Crop to Grid and Clean Background and show Blur, Contrast, and Erode steppers in renderEnhanceMenu", () => {
-      const settings: ImageEnhanceSettings = {
-        cropToGrid: false,
-        cleanBackground: false,
-        blurRadius: 16,
-        contrast: 3.25,
-        erode: 0,
-      };
-      const onChange = vi.fn();
-      const elements = renderEnhanceMenu(settings, onChange);
-      const container = elements[0];
-
-      const cropBtn = container.querySelector('button[title*="Crop"]') as HTMLButtonElement;
-      const cleanBtn = container.querySelector('button[title*="SVG blur"]') as HTMLButtonElement;
-
-      expect(cropBtn).toBeTruthy();
-      expect(cleanBtn).toBeTruthy();
-      expect(container.querySelector(".blur-radius-group")).toBeNull();
-
-      cropBtn.click();
-      expect(settings.cropToGrid).toBe(true);
-      expect(onChange).toHaveBeenCalledWith({ cropChanged: true, refreshToolbar: true });
-
-      cleanBtn.click();
-      expect(settings.cleanBackground).toBe(true);
-      expect(onChange).toHaveBeenCalledWith({ cropChanged: false, refreshToolbar: true });
-
-      // Re-render with cleanBackground active to verify Blur Radius, Contrast, & Erode steppers appear
-      const activeElements = renderEnhanceMenu(settings, onChange);
-      expect(activeElements[0].querySelector(".blur-radius-group")).toBeTruthy();
-      expect(activeElements[0].querySelector(".contrast-group")).toBeTruthy();
-      expect(activeElements[0].querySelector(".erode-group")).toBeTruthy();
+    it("should include Elements step for SVG and PDF modes", () => {
+      expect(getWizardSteps("svg", false)).toEqual(["Layout", "Styles", "Paths"]);
+      expect(getWizardSteps("svg", true)).toEqual(["Layout", "Layers", "Styles", "Paths"]);
+      expect(getWizardSteps("pdf", false)).toEqual(["Styles", "Paths"]);
+      expect(getWizardSteps("pdf", true)).toEqual(["Layers", "Styles", "Paths"]);
     });
   });
 
@@ -161,7 +72,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       selectedCount = 3;
       pathList.update();
       expect(deleteBtn().disabled).toBe(false);
-      expect(deleteBtn().textContent).toBe("Hide Selected (3)");
+      expect(deleteBtn().textContent).toBe("Hide (3)");
       expect(pathList.container.querySelector('button[title="Clear Selection"]')).toBeTruthy();
 
       // Batch delete
@@ -293,7 +204,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
 
       const buttons = Array.from(component.container.querySelectorAll("button"));
-      const hideBtn = buttons.find(b => b.textContent?.includes("Hide Selected")) as HTMLButtonElement;
+      const hideBtn = buttons.find(b => b.title === "Hide Selected" || b.textContent === "Hide") as HTMLButtonElement;
       expect(hideBtn).toBeTruthy();
       expect(hideBtn.disabled).toBe(false);
 
@@ -314,7 +225,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       // After clicking, no styles are bookmarked so Hide Selected is disabled
       const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
-        .find(b => b.textContent?.includes("Hide Selected")) as HTMLButtonElement;
+        .find(b => b.title === "Hide Selected" || b.textContent === "Hide") as HTMLButtonElement;
       expect(updatedHideBtn.disabled).toBe(true);
     });
   });
@@ -406,18 +317,20 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
-      expect(view.element.querySelector(".import-print-opt-btn")).toBeTruthy();
-      expect(view.element.querySelector(".import-print-opt-btn")?.textContent).toContain("Print Pattern");
-      expect(view.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Layers");
-      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
-      expect(state.headerToolbar?.querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("save");
-      
-      const printBtn = view.element.querySelector(".import-print-opt-btn") as HTMLButtonElement;
+      const rail = () => state.headerToolbar!;
+      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(4);
+      expect(rail().querySelector(".import-rail-print")).toBeTruthy();
+      expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
+      expect(view.element.querySelector(".import-next-btn")).toBeNull();
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
+      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("save");
+
+      const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
-      expect(updatedView.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
-      expect(state.headerToolbar?.querySelector(".import-rail-import")?.getAttribute("title")).toBe("Export PDF");
-      expect(state.headerToolbar?.querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("download");
+      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(3);
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Export PDF");
+      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("download");
       view.destroy();
       updatedView.destroy();
     });
@@ -444,7 +357,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
-      expect(view.element.querySelector(".import-next-btn")?.textContent).toBe("Next: Styles");
+      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.getAttribute("title")).toBe("Layers");
       view.destroy();
     });
   });
@@ -562,12 +475,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(onUndo).toHaveBeenCalledTimes(1);
 
       // Switch to Path mode
-      const pathChip = Array.from(elList.container.querySelectorAll(".layer-chip")).find(
-        (c) => c.textContent?.includes("Path")
-      ) as HTMLButtonElement;
-      expect(pathChip).toBeTruthy();
-      pathChip.click();
-      expect(mode).toBe("path");
+      mode = "path";
+      elList.update();
 
       // In selection mode with 1 path selected
       selectedCount = 1;
@@ -642,7 +551,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       const hideBtn = Array.from(view.element.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Hide Selected")
+        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
       );
       expect(hideBtn).toBeDefined();
       expect(hideBtn?.hasAttribute("disabled")).toBe(false);
@@ -699,11 +608,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(strokedClone.style.pointerEvents).toBe("stroke");
       expect(strokedClone.style.fill).toBe("none");
 
-      const pathModeBtn = Array.from(view.element.querySelectorAll("button")).find(
-        (b) => b.textContent?.includes("Path")
-      );
-      pathModeBtn?.click();
-
       if (!Element.prototype.setPointerCapture) {
         Element.prototype.setPointerCapture = () => {};
       }
@@ -744,7 +648,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`]);
 
-      const view = renderImportView();
+      let view = renderImportView();
       if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
       if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
 
@@ -783,7 +687,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><text data-style-group-id="${styleId}" data-element-id="e1" font-family="sans-serif" font-size="12"><tspan>Pattern Size</tspan></text></svg>`]);
 
-      const view = renderImportView();
+      let view = renderImportView();
       if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
       if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
 
@@ -799,6 +703,107 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(textStyle).toBeDefined();
       expect(textStyle?.bookmarked).toBe(true);
       expect(view.element.querySelector(".styles-inspector .stepper-input")).not.toBeNull();
+      view.destroy();
+    });
+
+    it("should allow selecting all images in styles mode and a specific image in paths mode", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-image-selection.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+
+      Engine.setCachedPrepData({
+        fileName: "test-image-selection.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [
+          { id: "images", type: "image", visible: true, bookmarked: false, variants: ["image", "use"] },
+          { id: "stroke_000000", type: "path", visible: true, bookmarked: false, variants: ["path"] },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [
+          `<svg viewBox="0 0 500 500">
+            <image data-style-group-id="images" data-element-id="img1" href="data:image/png;base64,123" width="50" height="50"/>
+            <image data-style-group-id="images" data-element-id="img2" href="data:image/png;base64,456" width="50" height="50"/>
+            <path data-style-group-id="stroke_000000" data-element-id="p1" d="M0 0 L10 10"/>
+          </svg>`
+        ],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([
+        `<svg viewBox="0 0 500 500">
+          <image data-style-group-id="images" data-element-id="img1" href="data:image/png;base64,123" width="50" height="50"/>
+          <image data-style-group-id="images" data-element-id="img2" href="data:image/png;base64,456" width="50" height="50"/>
+          <path data-style-group-id="stroke_000000" data-element-id="p1" d="M0 0 L10 10"/>
+        </svg>`
+      ]);
+
+      let view = renderImportView();
+      if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+      if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+
+      // 1. In Styles mode, clicking an image should bookmark the entire images style group
+      let img1 = view.element.querySelector('image[data-element-id="img1"]') as SVGElement;
+      let img2 = view.element.querySelector('image[data-element-id="img2"]') as SVGElement;
+      expect(img1).toBeTruthy();
+      expect(img2).toBeTruthy();
+
+      img1.dispatchEvent(new PointerEvent("pointerdown", { clientX: 25, clientY: 25, bubbles: true }));
+      img1.dispatchEvent(new PointerEvent("pointerup", { clientX: 25, clientY: 25, bubbles: true }));
+
+      const imageStyle = Engine.cachedPrepData?.lineStyles?.find((s: any) => s.id === "images");
+      expect(imageStyle?.bookmarked).toBe(true);
+      expect(img1.classList.contains("bookmarked-line")).toBe(true);
+      expect(img2.classList.contains("bookmarked-line")).toBe(true);
+      expect(view.element.querySelectorAll(".image-highlight-rect").length).toBe(2);
+
+      // Hide Selected in styles mode hides all images
+      const hideStylesBtn = Array.from(view.element.querySelectorAll("button")).find(
+        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
+      );
+      expect(hideStylesBtn).toBeTruthy();
+      hideStylesBtn?.click();
+      expect(img1.style.display).toBe("none");
+      expect(img2.style.display).toBe("none");
+
+      // Switch to Paths mode
+      const pathTab = state.headerToolbar!.querySelector('.import-rail-tab[title="Paths"]') as HTMLButtonElement;
+      expect(pathTab).toBeTruthy();
+      pathTab.click();
+      view.destroy();
+      view = renderImportView();
+      img1 = view.element.querySelector('image[data-element-id="img1"]') as SVGElement;
+      img2 = view.element.querySelector('image[data-element-id="img2"]') as SVGElement;
+
+      // Restore images first
+      const showAllBtn = view.element.querySelector(".show-all-btn") as HTMLButtonElement;
+      expect(showAllBtn).toBeTruthy();
+      showAllBtn.click();
+      expect(img1.style.display).toBe("");
+      expect(img2.style.display).toBe("");
+
+      // 2. In Paths mode, clicking img1 selects only img1
+      img1.dispatchEvent(new PointerEvent("pointerdown", { clientX: 25, clientY: 25, bubbles: true }));
+      img1.dispatchEvent(new PointerEvent("pointerup", { clientX: 25, clientY: 25, bubbles: true }));
+
+      expect(img1.classList.contains("bookmarked-line")).toBe(true);
+      expect(img2.classList.contains("bookmarked-line")).toBe(false);
+
+      // Hide Selected in paths mode hides only img1
+      const hidePathBtn = Array.from(view.element.querySelectorAll("button")).find(
+        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
+      );
+      expect(hidePathBtn).toBeTruthy();
+      hidePathBtn?.click();
+
+      expect(img1.style.display).toBe("none");
+      expect(img2.style.display).toBe("");
+
       view.destroy();
     });
 

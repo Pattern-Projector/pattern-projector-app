@@ -5,6 +5,7 @@ import { showExportModal } from "@/components/export-modal";
 import { renderStepper } from "@/components/stepper";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
+import { getLastAppearanceTab } from "@/components/appearance-tabs";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -73,15 +74,15 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
-        class: `btn-ghost btn-layers ${s.showLayers ? "active" : ""}`, 
-        title: `${t("Core.layers") || "Layers"}`,
-        onclick: () => actions.toggleLayers() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["layers"])]),
-      el("button", { 
-        class: `btn-ghost btn-lineweight ${s.showLineSettings ? "active" : ""}`, 
-        title: `${t("Header.lineWeight") || "Line Weight"} (W)`,
-        onclick: () => actions.toggleLineSettings()
-      }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
+        class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
+        title: `${t("Core.layers") || "Layers"} / ${t("Header.lineWeight") || "Line Weight"} (Y / W)`,
+        onclick: () => {
+          // Close whichever sub-tool is open, otherwise reopen the last used one.
+          const useStyles = s.showLayers ? false : s.showLineSettings ? true : getLastAppearanceTab() === "styles";
+          if (useStyles) actions.toggleLineSettings();
+          else actions.toggleLayers();
+        }
+      }, [el("span", { class: "material-symbols-rounded" }, ["tune"])]),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: `${t("Core.guideline") || "Guideline"} (L)`,

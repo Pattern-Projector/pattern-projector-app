@@ -179,4 +179,22 @@ describe("Sidebar Component", () => {
     expect(modal).not.toBeNull();
     expect(modal?.textContent).toContain("Clearing the cache will remove all loaded patterns");
   });
+
+  it("renders social and source links inside the About section", () => {
+    toggleSidebar();
+    const aboutBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("info")
+    ) as HTMLButtonElement;
+    expect(aboutBtn).toBeDefined();
+    aboutBtn.click();
+
+    const links = Array.from(document.querySelectorAll("a.footer-link")) as HTMLAnchorElement[];
+    expect(links.length).toBe(4);
+    expect(links.map((l) => l.textContent?.trim())).toEqual([
+      "GitHub",
+      "Facebook",
+      "Instagram",
+      "Email",
+    ]);
+  });
 });

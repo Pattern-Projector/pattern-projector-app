@@ -2,11 +2,13 @@ import { el } from "@/lib/dom";
 import { createLayerList, Layer } from "@/components/layer-list";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { renderAppearanceTabs, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
 export interface LayersToolbarActions {
   getLayers: () => Layer[];
   onLayerChange: () => void;
   onToggleAll?: (targetVisible: boolean) => void;
+  onSelectTab?: (tab: AppearanceTab) => void;
 }
 
 export function renderLayersToolbar(
@@ -17,6 +19,7 @@ export function renderLayersToolbar(
     return el("div", { style: "display: none" });
   }
 
+  setLastAppearanceTab("layers");
   const layerListComponent = createLayerList(
     actions.getLayers,
     actions.onLayerChange,
@@ -26,7 +29,10 @@ export function renderLayersToolbar(
   const toolbar = el(
     "div",
     { class: "line-settings-toolbar layers-toolbar" },
-    [layerListComponent.container]
+    [
+      ...(actions.onSelectTab ? [renderAppearanceTabs("layers", actions.onSelectTab)] : []),
+      layerListComponent.container,
+    ]
   );
 
   attachScrollPersistence(toolbar, "layers-toolbar", "x");

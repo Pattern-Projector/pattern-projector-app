@@ -24,62 +24,201 @@ export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
 }
 
+export function formatPatternName(fileName: string): string {
+  const withoutExt = fileName.replace(/\.[^/.]+$/, "");
+  const withSpaces = withoutExt.replace(/[-_.]+/g, " ").replace(/\s+/g, " ").trim();
+  return withSpaces || withoutExt;
+}
+
+export async function handleOpenFile() {
+  const { isNativePlatform, NativeFilePicker, base64ToFile } = await import("@/lib/native-file-picker");
+  if (isNativePlatform()) {
+    try {
+      const result = await NativeFilePicker.pickFile();
+      if (result && result.data) {
+        const file = base64ToFile(result.data, result.name, result.mimeType);
+        await handleFileSelection(file, () => {
+          invalidateLoadViewCache();
+          state.triggerNotify();
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.message?.includes("cancel") || err === "User cancelled file selection") {
+        return;
+      }
+      console.warn("Native file picker failed, falling back:", err);
+    }
+  }
+
+  if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
+    try {
+      const [handle] = await (window as any).showOpenFilePicker({
+        types: [
+          {
+            description: "Pattern Files",
+            accept: {
+              "image/svg+xml": [".svg"],
+              "application/pdf": [".pdf"],
+              "image/*": [".jpg", ".jpeg", ".png", ".webp"]
+            }
+          }
+        ]
+      });
+      if (handle) {
+        state.fileHandle = handle;
+        const file = await handle.getFile();
+        await handleFileSelection(file, () => {
+          invalidateLoadViewCache();
+          state.triggerNotify();
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err.name === "AbortError") return;
+    }
+  }
+  document.getElementById("header-file-input")?.click();
+}
+
+function buildCurlyArrowPaths(x0: number, y0: number, x1: number, y1: number) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const L = Math.hypot(dx, dy) || 1;
+  const ux = dx / L;
+  const uy = dy / L;
+  // Perpendicular vector pointing up-left when going up-right
+  const nx = uy;
+  const ny = -ux;
+
+  const r = Math.min(60, Math.max(30, L * 0.2));
+  const h = r * 1.35;
+
+  const mx = x0 + dx * 0.48;
+  const my = y0 + dy * 0.48;
+  const pmx = mx + nx * r;
+  const pmy = my + ny * r;
+
+  const c1ax = x0 + dx * 0.42 - nx * (r * 0.35);
+  const c1ay = y0 + dy * 0.22 - ny * (r * 0.35);
+  const c1bx = pmx + ux * h;
+  const c1by = pmy + uy * h;
+
+  const c2ax = pmx - ux * h;
+  const c2ay = pmy - uy * h;
+  const c2bx = x1 - dx * 0.08;
+  const c2by = y1 + Math.max(45, Math.abs(dy) * 0.38);
+
+  const lineD = `M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${c1ax.toFixed(1)} ${c1ay.toFixed(1)}, ${c1bx.toFixed(1)} ${c1by.toFixed(1)}, ${pmx.toFixed(1)} ${pmy.toFixed(1)} C ${c2ax.toFixed(1)} ${c2ay.toFixed(1)}, ${c2bx.toFixed(1)} ${c2by.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+
+  const angle = Math.atan2(y1 - c2by, x1 - c2bx);
+  const headLen = 15;
+  const spread = 2.55;
+  const w1x = x1 + headLen * Math.cos(angle - spread);
+  const w1y = y1 + headLen * Math.sin(angle - spread);
+  const w2x = x1 + headLen * Math.cos(angle + spread);
+  const w2y = y1 + headLen * Math.sin(angle + spread);
+  const headD = `M ${w1x.toFixed(1)} ${w1y.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} L ${w2x.toFixed(1)} ${w2y.toFixed(1)}`;
+
+  return { lineD, headD };
+}
+
+function renderEmptyHeroCard() {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("class", "stitched-arrow-svg");
+  svg.setAttribute("aria-hidden", "true");
+
+  const linePath = document.createElementNS(svgNS, "path");
+  linePath.setAttribute("class", "stitched-arrow-line");
+
+  const headPath = document.createElementNS(svgNS, "path");
+  headPath.setAttribute("class", "stitched-arrow-head");
+
+  svg.append(linePath, headPath);
+
+  // Set default path for initial render / JSDOM
+  const initial = buildCurlyArrowPaths(320, 210, 520, 16);
+  svg.setAttribute("viewBox", "0 0 600 400");
+  linePath.setAttribute("d", initial.lineD);
+  headPath.setAttribute("d", initial.headD);
+
+  const contentEl = el(
+    "div",
+    {
+      class: "empty-hero-content",
+      onclick: handleOpenFile,
+    },
+    [
+      el("p", { class: "empty-hero-description" }, [
+        t("Core.emptyHeroDescription") ||
+          "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click to browse files",
+      ]),
+      el(
+        "ol",
+        { class: "empty-hero-steps", onclick: (e: Event) => e.stopPropagation() },
+        [
+          ["folder_open", t("Core.stepOpen") || "Open a pattern"],
+          ["square_foot", t("Core.stepCalibrate") || "Calibrate to your projector"],
+          ["videocam", t("Core.stepProject") || "Project it onto your fabric"],
+        ].map(([icon, text]) =>
+          el("li", {}, [
+            el("span", { class: "material-symbols-rounded" }, [icon]),
+            el("span", {}, [text]),
+          ]),
+        ),
+      ),
+    ],
+  );
+
+  const container = el(
+    "div",
+    {
+      class: "empty-hero-container",
+    },
+    [svg, contentEl],
+  );
+
+  const updateArrow = () => {
+    const cRect = container.getBoundingClientRect();
+    const dRect = contentEl.getBoundingClientRect();
+    if (!cRect.width || !cRect.height) return;
+
+    svg.setAttribute("viewBox", `0 0 ${cRect.width} ${cRect.height}`);
+
+    const openBtn = document.getElementById("btn-open");
+    const bRect = openBtn?.getBoundingClientRect();
+
+    const x0 = dRect.width
+      ? dRect.left - cRect.left + dRect.width * 0.55
+      : cRect.width * 0.52;
+    const y0 = dRect.height
+      ? Math.max(60, dRect.top - cRect.top - 16)
+      : cRect.height * 0.45;
+
+    const x1 = bRect && bRect.width
+      ? bRect.left - cRect.left + bRect.width * 0.5
+      : cRect.width - 80;
+    const y1 = 14;
+
+    const { lineD, headD } = buildCurlyArrowPaths(x0, y0, x1, y1);
+    linePath.setAttribute("d", lineD);
+    headPath.setAttribute("d", headD);
+  };
+
+  requestAnimationFrame(updateArrow);
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(updateArrow);
+    ro.observe(container);
+  }
+
+  return container;
+}
+
 /**
  * Helper to render a card in the grid.
  */
-function renderCard(file: Omit<RecentFile, "data"> | "open") {
-  if (file === "open") {
-    return el(
-      "div",
-      {
-        class: "recent-card open-card",
-        onclick: async () => {
-          if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
-            try {
-              const [handle] = await (window as any).showOpenFilePicker({
-                types: [
-                  {
-                    description: "Pattern Files",
-                    accept: {
-                      "image/svg+xml": [".svg"],
-                      "application/pdf": [".pdf"],
-                      "image/*": [".jpg", ".jpeg", ".png", ".webp"]
-                    }
-                  }
-                ]
-              });
-              if (handle) {
-                state.fileHandle = handle;
-                const file = await handle.getFile();
-                await handleFileSelection(file, () => state.triggerNotify());
-                return;
-              }
-            } catch (err: any) {
-              if (err.name === "AbortError") return;
-            }
-          }
-          document.getElementById("header-file-input")?.click();
-        },
-      },
-      [
-        el("div", { class: "name-area" }, [
-          el("span", { class: "name" }, [t("Core.viewImport") || "Import"]),
-        ]),
-        el("div", { class: "date-area" }, [
-          el("span", { class: "date" }, [t("Core.fileTypes")]),
-        ]),
-        el("div", { class: "thumbnail" }, [
-          el(
-            "span",
-            {
-              class: "material-symbols-rounded",
-            },
-            ["add_circle"],
-          ),
-        ]),
-      ],
-    );
-  }
+function renderCard(file: Omit<RecentFile, "data">) {
 
   const isSelected = file.name === state.currentFileName;
   const isFetching = loadingRecentId === file.id;
@@ -201,15 +340,11 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
     },
     [
       loadingOverlay,
+      el("div", { class: "thumbnail" }, [cardThumb]),
       el("div", { class: "name-area" }, [
-        el("span", { class: "name" }, [file.name]),
+        el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
         deleteBtn,
       ]),
-      el(
-        "div",
-        { class: "thumbnail" },
-        [cardThumb],
-      ),
     ].filter(Boolean) as (Node | string)[],
   );
 }
@@ -224,7 +359,7 @@ async function loadRecentsLazy() {
   try {
     const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg"));
     isRecentCacheStale = false;
-    cachedRecentFiles = allRecents.slice(0, 11);
+    cachedRecentFiles = allRecents.slice(0, 12);
     state.triggerNotify();
   } finally {
     isFetchingRecents = false;
@@ -234,22 +369,61 @@ async function loadRecentsLazy() {
 export function renderLoadView(): ViewResult {
   let isRestoringScroll = true;
   let isDestroyed = false;
+  let dragCounter = 0;
 
   const onScroll = (e: Event) => {
     if (isDestroyed || isRestoringScroll) return;
     lastScrollTop = (e.target as HTMLElement).scrollTop;
   };
 
+  const handleDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter = 0;
+    viewLoad.classList.remove("drag-active");
+    const item = e.dataTransfer?.items?.[0];
+    if (item && "getAsFileSystemHandle" in item) {
+      try {
+        const handle = await (item as any).getAsFileSystemHandle();
+        if (handle && handle.kind === "file") {
+          state.fileHandle = handle as FileSystemFileHandle;
+        }
+      } catch (err) {}
+    }
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      invalidateLoadViewCache();
+      await handleFileSelection(file, () => {
+        invalidateLoadViewCache();
+        state.triggerNotify();
+      });
+    }
+  };
+
   const viewLoad = el(
     "div",
     {
       class: "view-load",
-      ondragover: (e: DragEvent) => e.preventDefault(),
-      ondrop: (e: DragEvent) => e.preventDefault(),
+      ondragover: (e: DragEvent) => {
+        e.preventDefault();
+        if (e.dataTransfer) {
+          e.dataTransfer.dropEffect = "copy";
+        }
+      },
       ondragenter: (e: DragEvent) => {
         e.preventDefault();
+        dragCounter++;
         viewLoad.classList.add("drag-active");
       },
+      ondragleave: (e: DragEvent) => {
+        e.preventDefault();
+        dragCounter = Math.max(0, dragCounter - 1);
+        if (dragCounter === 0 || (e.relatedTarget && !viewLoad.contains(e.relatedTarget as Node))) {
+          dragCounter = 0;
+          viewLoad.classList.remove("drag-active");
+        }
+      },
+      ondrop: handleDrop,
     },
     [],
   );
@@ -263,34 +437,18 @@ export function renderLoadView(): ViewResult {
         class: "material-symbols-rounded",
         style: "font-size: 4rem; margin-bottom: 1rem;",
       },
-      ["upload_file"],
+      ["folder_open"],
     ),
     el("h2", { style: "margin: 0;" }, [t("Core.dropToOpen")]),
     el("p", {}, [t("Core.fileTypes")]),
   ]);
-  dropOverlay.ondragover = (e: DragEvent) => e.preventDefault();
-  dropOverlay.ondragenter = (e: DragEvent) => e.preventDefault();
-  dropOverlay.ondragleave = (e) => {
+  dropOverlay.ondragover = (e: DragEvent) => {
     e.preventDefault();
-    viewLoad.classList.remove("drag-active");
-  };
-  dropOverlay.ondrop = async (e: DragEvent) => {
-    e.preventDefault();
-    viewLoad.classList.remove("drag-active");
-    const item = e.dataTransfer?.items?.[0];
-    if (item && "getAsFileSystemHandle" in item) {
-      try {
-        const handle = await (item as any).getAsFileSystemHandle();
-        if (handle && handle.kind === "file") {
-          state.fileHandle = handle as FileSystemFileHandle;
-        }
-      } catch (err) {}
-    }
-    const file = e.dataTransfer?.files[0];
-    if (file) {
-      await handleFileSelection(file, () => state.triggerNotify());
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "copy";
     }
   };
+  dropOverlay.ondrop = handleDrop;
 
   const recentGridContainer = el("div", { class: "recent-projects" });
 
@@ -316,9 +474,9 @@ export function renderLoadView(): ViewResult {
   });
 
   const buildGrid = (files: Omit<RecentFile, "data">[]) => {
-    const nodes = [renderCard("open")];
+    const nodes: HTMLElement[] = [];
 
-    // Show a loading spot for new patterns being imported
+    // Show a loading spot for new patterns being opened
     const isNewFileLoading = state.isLoading && !state.currentFileName;
     if (isNewFileLoading) {
       nodes.push(el("div", { class: "recent-card skeleton", style: "display: grid; place-items: center;" }, [
@@ -329,7 +487,7 @@ export function renderLoadView(): ViewResult {
     }
 
     // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots
-    const filesToRender = isNewFileLoading ? files.slice(0, 10) : files;
+    const filesToRender = isNewFileLoading ? files.slice(0, 11) : files.slice(0, 12);
     nodes.push(...filesToRender.map((f) => renderCard(f)));
 
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
@@ -340,13 +498,15 @@ export function renderLoadView(): ViewResult {
     const isEmpty = cachedRecentFiles.length === 0 && !isNewFileLoading;
     if (isEmpty) {
       recentGridContainer.classList.add("empty-recent");
+      recentGridContainer.appendChild(renderEmptyHeroCard());
+    } else {
+      recentGridContainer.classList.remove("empty-recent");
+      recentGridContainer.appendChild(buildGrid(cachedRecentFiles));
     }
-    recentGridContainer.appendChild(buildGrid(cachedRecentFiles));
     if (isRecentCacheStale && !isFetchingRecents) loadRecentsLazy();
   } else {
     const skeletonGrid = el("div", { class: "recent-grid" }, [
-      renderCard("open"),
-      ...Array.from({ length: 11 }).map(() =>
+      ...Array.from({ length: 12 }).map(() =>
         el("div", { class: "recent-card skeleton" }),
       ),
     ]);

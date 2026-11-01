@@ -1,6 +1,8 @@
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { createModal } from "@/components/modal";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { state } from "@/state";
 
 export function showOpenInstructions(reason: "open" | "install" | "unsupported" = "open") {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
@@ -26,18 +28,38 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
     message = isIOS || isSafari ? t("Core.openIOS") : t("Core.openDesktop");
   }
 
-  const { close } = createModal({
-    title: title || "",
-    body: message || "",
-    actions: [
+  const modalActions = [
+    el(
+      "button",
+      {
+        class: "btn-primary",
+        onclick: () => close(),
+      },
+      [t("Core.gotIt")]
+    ),
+  ];
+
+  if (reason === "open") {
+    modalActions.unshift(
       el(
         "button",
         {
-          class: "btn-primary",
-          onclick: () => close(),
+          class: "btn-ghost",
+          onclick: () => {
+            localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+            close();
+            state.triggerNotify();
+            showOpenInstructions("install");
+          },
         },
-        [t("Core.gotIt")]
-      ),
-    ]
+        ["Reinstall"]
+      )
+    );
+  }
+
+  const { close } = createModal({
+    title: title || "",
+    body: message || "",
+    actions: modalActions
   });
 }

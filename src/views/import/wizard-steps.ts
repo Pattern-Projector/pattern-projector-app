@@ -1,15 +1,11 @@
-export function getWizardSteps(outputMode: "svg" | "pdf", hasLayers: boolean, isImage: boolean = false): string[] {
-  if (isImage) {
-    return ["Calibrate", "Enhance"];
-  }
-
+export function getWizardSteps(outputMode: "svg" | "pdf", hasLayers: boolean): string[] {
   if (outputMode === "svg") {
     return hasLayers 
-      ? ["Layout", "Layers", "Elements"]
-      : ["Layout", "Elements"];
+      ? ["Layout", "Layers", "Styles", "Paths"]
+      : ["Layout", "Styles", "Paths"];
   } else {
     return hasLayers
-      ? ["Layers", "Elements"]
-      : ["Elements"];
+      ? ["Layers", "Styles", "Paths"]
+      : ["Styles", "Paths"];
   }
 }

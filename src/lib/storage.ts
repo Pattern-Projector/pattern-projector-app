@@ -18,7 +18,7 @@ export interface RecentFile {
 
 const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
-const MAX_RECENT_FILES = 11; // 1 open card + 10 recent files to fit grid nicely
+const MAX_RECENT_FILES = 12;
 
 let idbDisabledCache: boolean | null = null;
 

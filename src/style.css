@@ -74,7 +74,7 @@
   font-family: 'Material Symbols Rounded';
   font-style: normal;
   font-weight: 400;
-  src: url('/fonts/material-symbols-rounded.woff2?v=028e7309') format('woff2');
+  src: url('/fonts/material-symbols-rounded.woff2?v=b10f7570') format('woff2');
 }
 
 .material-symbols-rounded {
@@ -257,6 +257,11 @@ svg {
   overflow: hidden;
 }
 
+#app[data-view="load"],
+#app:has(.app-rail[data-view="load"]) {
+  flex-direction: column;
+}
+
 #header-container {
   /* Left rail */
   position: sticky;
@@ -265,6 +270,12 @@ svg {
   z-index: 1500;
   flex-shrink: 0;
   height: 100%;
+}
+
+#header-container[data-view="load"],
+#header-container:has(.app-rail[data-view="load"]) {
+  width: 100%;
+  height: auto;
 }
 
 #view-container {
@@ -299,41 +310,54 @@ svg {
 
 .recent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 180px));
-  justify-content: center;
-  gap: 1rem;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
   margin-top: 0.5rem;
+  width: 100%;
   overflow: visible; /* Allow cards to lift without clipping */
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .recent-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 240px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .recent-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.5rem;
   }
 }
 
 .recent-card {
   background: var(--card-bg);
   border: 2px solid var(--card-border);
-  border-radius: 10px;
+  border-radius: 12px;
   position: relative;
-  overflow: visible;
+  overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 2px 4px var(--shadow-color);
+  box-shadow: 0 4px 12px var(--shadow-color);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,
     border-color 0.2s ease;
   display: flex;
   flex-direction: column;
-  height: 200px;
+  height: 320px;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .recent-card {
-    height: 260px;
-    border-radius: 12px;
+    height: 340px;
+    border-radius: 14px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .recent-card {
+    height: 360px;
   }
 }
 
@@ -437,7 +461,8 @@ svg {
   position: relative;
   z-index: 1100; /* Higher than workspace content */
   overflow: visible !important;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border-main);
 }
 
