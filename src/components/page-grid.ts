@@ -69,6 +69,33 @@ function getElementLocalScale(
   return total;
 }
 
+function getVisiblePageIndices(
+  gridElement: HTMLElement,
+  itemCount: number
+): Set<number> | null {
+  const preview = gridElement.closest(".output-preview");
+  if (!preview) return null;
+  const pr = preview.getBoundingClientRect();
+  if (pr.width === 0 || pr.height === 0) return null;
+
+  const bufferX = pr.width * 0.5;
+  const bufferY = pr.height * 0.5;
+  const vLeft = pr.left - bufferX;
+  const vRight = pr.right + bufferX;
+  const vTop = pr.top - bufferY;
+  const vBottom = pr.bottom + bufferY;
+
+  const visible = new Set<number>();
+  const children = Array.from(gridElement.children) as HTMLElement[];
+  for (let i = 0; i < Math.min(children.length, itemCount); i++) {
+    const r = children[i].getBoundingClientRect();
+    if (r.right >= vLeft && r.left <= vRight && r.bottom >= vTop && r.top <= vBottom) {
+      visible.add(i);
+    }
+  }
+  return visible;
+}
+
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
   let lastState: PageGridState | null = null;
@@ -381,5 +408,22 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     callbacks.onUpdateTransform();
   }
 
-  return { element, update, updateVirtualization: () => false };
+  // Pages far outside the viewport keep their SVG in the DOM (path
+  // connectivity and highlight state read it) but are not painted. With many
+  // pages, painting them all inside the transformed zoom layer makes the
+  // browser drop tiles, so chunks of the pattern vanish until the next pan.
+  function updateVirtualization(): boolean {
+    if (!lastState) return false;
+    const children = Array.from(element.children) as HTMLElement[];
+    const isStitch = lastState.activePrepTab === "stitch";
+    const visible = isStitch || children.length <= 4
+      ? null
+      : getVisiblePageIndices(element, children.length);
+    children.forEach((p, i) => {
+      p.classList.toggle("page-offscreen", visible ? !visible.has(i) : false);
+    });
+    return false;
+  }
+
+  return { element, update, updateVirtualization };
 }

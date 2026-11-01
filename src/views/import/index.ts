@@ -140,12 +140,12 @@ export function renderImportView(): ViewResult {
     onHighlightStyle: (styleGroupId) => {
       if (vs.activeTab !== "styles") return;
       vs.highlightedStyleGroupId = styleGroupId;
-      applyHighlightToSVGs();
+      applyHoverHighlight("style", styleGroupId);
     },
     onHighlightElement: (elementId) => {
       if (vs.activeTab !== "paths") return;
       vs.highlightedElementId = elementId;
-      applyHighlightToSVGs();
+      applyHoverHighlight("path", elementId);
     },
     onReapplyHighlight: () => {
       if (
@@ -195,7 +195,7 @@ export function renderImportView(): ViewResult {
       onStyleChange: handleStyleChange,
       onHighlightStyle: (styleGroupId) => {
         vs.highlightedStyleGroupId = styleGroupId;
-        applyHighlightToSVGs();
+        applyHoverHighlight("style", styleGroupId);
       },
       getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
       onClearSelection: () => {
@@ -498,7 +498,7 @@ export function renderImportView(): ViewResult {
     getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
     onHighlightStyle: (styleGroupId) => {
       vs.highlightedStyleGroupId = styleGroupId;
-      applyHighlightToSVGs();
+      applyHoverHighlight("style", styleGroupId);
     },
     onStyleChange: handleStyleChange,
     onLiveUpdateStyle: (styleGroupId, isText, val) => {
@@ -569,7 +569,7 @@ export function renderImportView(): ViewResult {
   };
 
   const updateTransform = (saveToCache: boolean = true) => {
-    zoomWrapper.style.transform = `translate3d(${vs.panX}px, ${vs.panY}px, 0) scale(${vs.zoomScale})`;
+    zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
     if (vs.zoomScale !== lastAppliedZoomScale) {
       lastAppliedZoomScale = vs.zoomScale;
       zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
@@ -627,6 +627,43 @@ export function renderImportView(): ViewResult {
     if (pageGridComponent.updateVirtualization?.()) {
       applyHighlightToSVGs();
     }
+  };
+
+  // Hover only toggles the highlight class on the elements that actually
+  // changed. Restyling every element on every mouseover invalidates the whole
+  // composited zoom layer, and WebKit then drops tiles (chunks of the pattern
+  // vanish until a pan forces a full re-raster).
+  let hoverKey: string | null = null;
+  let hoveredEls: Element[] = [];
+  const applyHoverHighlight = (mode: "path" | "style", id: string | null) => {
+    const key = id ? `${mode}:${id}` : null;
+    if (key === hoverKey && hoveredEls.every((el) => el.isConnected)) return;
+    hoverKey = key;
+    hoveredEls.forEach((el) => el.classList.remove("highlighted-line"));
+    hoveredEls = [];
+    if (!id) {
+      if (pageGrid.querySelector(".hovered-image-rect")) applyHighlightToSVGs();
+      return;
+    }
+    let selector: string;
+    if (mode === "path") {
+      const ids = vs.mergeConnectedPaths ? vs.connectedPathGroups.get(id) || [id] : [id];
+      selector = ids.map((i) => `[data-element-id="${CSS.escape(i)}"]`).join(",");
+    } else {
+      const g = CSS.escape(id.replace("#", ""));
+      selector = `[data-style-group-id="${g}"],[data-style-group-id="#${g}"]`;
+    }
+    const matches = Array.from(pageGrid.querySelectorAll(selector)).filter(
+      (el) => !el.closest(".hit-targets-group")
+    );
+    if (matches.some((el) => el.tagName.toLowerCase() === "image")) {
+      // Images use a separate highlight rect; let the full pass handle them.
+      applyHighlightToSVGs();
+      hoveredEls = matches;
+      return;
+    }
+    matches.forEach((el) => el.classList.add("highlighted-line"));
+    hoveredEls = matches;
   };
 
   const applyHighlightToSVGs = () => {
