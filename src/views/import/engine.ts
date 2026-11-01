@@ -450,7 +450,9 @@ export function triggerExport(
   disabledStyleIds: string[],
   format?: "pdf" | "svg",
   stitch: boolean = true,
-  fileName?: string
+  fileName?: string,
+  /** Paths to leave out of the export; defaults to the ones hidden in the Paths tab. */
+  deletedElementIds: string[] = settings.deletedElementIds || []
 ) {
   if (!currentPdfBuffer) return;
 
@@ -469,7 +471,7 @@ export function triggerExport(
   const bufferCopy = currentPdfBuffer.slice(0);
   mainWorker?.postMessage({
     type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
-    enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds || [], cols: settings.currentLineCount,
+    enabledLayers, disabledStyleIds, deletedElementIds, cols: settings.currentLineCount,
     marginPtX: settings.currentHorizontalMargin, marginPtY: settings.currentVerticalMargin, pageRange: settings.currentPageRange,
     lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
     stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),

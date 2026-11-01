@@ -380,3 +380,20 @@ html.dragging-handle-active *,
   cursor: none !important;
 }
 
+
+/* Briefly applied while hit-testing a tap on the pattern (Styles panel line selection).
+   The SVG is normally hidden behind the WebGL canvas with pointer events off. */
+.project-workspace.pp-hit-testing .pattern-layer:not(.magnifier-content):not(.mirrored-layer) > svg {
+  display: block !important;
+}
+.project-workspace.pp-hit-testing .pattern-layer:not(.magnifier-content):not(.mirrored-layer) [data-style-group-id]:not(#_a):not(#_b) {
+  pointer-events: visibleStroke !important;
+  stroke-width: 6px !important; /* wider tap target; never painted */
+}
+.project-workspace.pp-hit-testing.pp-hit-testing-fill .pattern-layer:not(.magnifier-content):not(.mirrored-layer) [data-style-group-id]:not(#_a):not(#_b) {
+  pointer-events: visiblePainted !important;
+}
+.project-workspace.pp-hit-testing .pattern-layer:not(.magnifier-content):not(.mirrored-layer) text[data-style-group-id]:not(#_a):not(#_b),
+.project-workspace.pp-hit-testing .pattern-layer:not(.magnifier-content):not(.mirrored-layer) text[data-style-group-id] tspan:not(#_a):not(#_b) {
+  pointer-events: visible !important;
+}

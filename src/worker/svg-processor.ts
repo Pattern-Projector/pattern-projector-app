@@ -577,3 +577,31 @@ export function processSvgContent(svg: string, pageIndex: number): string {
   result = makeIdsUnique(result, pageIndex);
   return result;
 }
+
+const decodeXmlEntities = (s: string) =>
+  s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+/**
+ * Hides (rather than removes) the Inkscape layer groups MuPDF writes for PDF optional content,
+ * so a layer turned off during import can still be toggled back on in the project view.
+ */
+export function hideLayerGroups(svg: string, hiddenLayerNames: string[]): string {
+  if (!hiddenLayerNames?.length) return svg;
+  const hidden = new Set(hiddenLayerNames.map((n) => n.trim()));
+  return svg.replace(/<g\b([^>]*\binkscape:groupmode="layer"[^>]*)>/g, (match, attrs: string) => {
+    const label = attrs.match(/\binkscape:label="([^"]*)"/)?.[1];
+    if (label === undefined || !hidden.has(decodeXmlEntities(label).trim())) return match;
+    if (/\bstyle="[^"]*display\s*:\s*none/.test(attrs)) return match;
+    const withStyle = /\bstyle="/.test(attrs)
+      ? attrs.replace(/\bstyle="/, 'style="display:none;')
+      : `${attrs} style="display:none"`;
+    return `<g${withStyle}>`;
+  });
+}

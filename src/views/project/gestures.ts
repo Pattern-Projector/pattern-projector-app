@@ -440,13 +440,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
 
-      // Deactivate all toolbars when panning starts
+      // Deactivate drawing toolbars when panning starts. The Styles panel stays open so a tap
+      // on the pattern can select a line (handled in onPointerUp).
       let needsRefresh = false;
-      if (s.showLineSettings) {
-        s.showLineSettings = false;
-        needsRefresh = true;
-      }
-      
+
       if (s.showDraftingToolbar) {
         s.showDraftingToolbar = false;
         s.selectedRectangleIndex = -1;
@@ -804,6 +801,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         vs.panRequestRef = null;
       }
       updateTransform();
+      if (s.showLineSettings && !s.isCalibrating && e.isPrimary && clickDistance < 6) {
+        callbacks.onPatternTap?.(e.clientX, e.clientY);
+      }
     }
   });
 

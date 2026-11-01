@@ -75,10 +75,10 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: `${t("Core.layers") || "Layers"} / ${t("Header.lineWeight") || "Line Weight"} (Y / W)`,
+        title: "Layers / Styles / Paths (Y / W)",
         onclick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
-          const useStyles = s.showLayers ? false : s.showLineSettings ? true : getLastAppearanceTab() === "styles";
+          const useStyles = s.showLayers ? false : s.showLineSettings ? true : getLastAppearanceTab() !== "layers";
           if (useStyles) actions.toggleLineSettings();
           else actions.toggleLayers();
         }

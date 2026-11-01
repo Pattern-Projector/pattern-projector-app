@@ -12,6 +12,14 @@ import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { renderLineSettings } from "@/components/line-settings";
+import { createStyleList } from "@/components/style-list";
+import {
+  applyStyleEdits, applyStyleHighlight, stripTransientMarkup, hitTestPattern,
+  toggleStyleSelection, getSelectedStyleGroupIds, clearStyleSelection,
+  hideElements, undoHide, showAllElements, getHiddenElementCount, canUndoHide,
+} from "./edits";
+import { createProjectPathList } from "@/components/project-path-list";
+import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
 import { getTransformedLineAngle } from "@/components/guideline/overlay";
@@ -128,6 +136,10 @@ export function renderProjectView(): ViewResult {
   let layersToolbarElement: HTMLElement = el("div");
   let guidelineToolbarElement: HTMLElement = el("div");
   let draftingToolbarElement: HTMLElement = el("div");
+  // Style selected in the project Styles panel (tap a line on the pattern to select it).
+  let selectedStyleGroupId: string | null = null;
+  // Paths selected in the project Paths panel.
+  let selectedElementIds = new Set<string>();
 
   const dom: ProjectDOM = {
     container, workspace, calWrapper, patternLayer, mirroredLayer, webglRenderer, magContent, crosshair, magnifier,
@@ -227,6 +239,7 @@ export function renderProjectView(): ViewResult {
         railActions.replaceChildren(...(fileInput ? [fileInput] : []), ...(state.headerActions || []));
       }
     }
+    syncStyleHighlight();
     const newLineSettings = renderLineSettings(s, lineSettingsCallbacks);
     lineSettingsElement.replaceWith(newLineSettings);
     lineSettingsElement = newLineSettings;
@@ -290,6 +303,7 @@ export function renderProjectView(): ViewResult {
 
     const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
     svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
+    stripTransientMarkup(svgEl);
 
     const { totalW, totalH } = getStitchedDimensions();
     let vbMinX = 0;
@@ -620,7 +634,8 @@ export function renderProjectView(): ViewResult {
       updateTransform: () => updateTransform(ctx),
       refreshView: ctx.refreshView,
       getStitchedDimensions,
-      save: handleProjectSave
+      save: handleProjectSave,
+      onPatternTap: (x, y) => handlePatternTap(x, y),
     }
   });
 
@@ -709,13 +724,114 @@ export function renderProjectView(): ViewResult {
   };
 
 
-  const selectAppearanceTab = (tab: "layers" | "styles") => {
+  const selectAppearanceTab = (tab: AppearanceTab) => {
+    setLastAppearanceTab(tab);
     Engine.settings.showLayers = tab === "layers";
-    Engine.settings.showLineSettings = tab === "styles";
+    Engine.settings.showLineSettings = tab !== "layers";
     ctx.refreshView();
   };
 
+  const activeEditTab = (): "styles" | "paths" | null =>
+    Engine.settings.showLineSettings && !Engine.settings.isCalibrating
+      ? (getLastAppearanceTab() === "paths" ? "paths" : "styles")
+      : null;
+
+  /** Shows the current selection on the pattern; clears it when its panel is closed. */
+  function syncStyleHighlight() {
+    const tab = activeEditTab();
+    if (tab !== "styles") {
+      selectedStyleGroupId = null;
+      clearStyleSelection();
+    }
+    if (tab !== "paths") selectedElementIds.clear();
+    const groupIds = tab === "styles" ? getSelectedStyleGroupIds(selectedStyleGroupId) : [];
+    const elementIds = tab === "paths" ? Array.from(selectedElementIds) : [];
+    if (applyStyleHighlight(patternLayer, groupIds, elementIds)) {
+      magContent.innerHTML = "";
+      mirroredLayer.innerHTML = "";
+      webglRenderer.invalidateTexture();
+    }
+  }
+
+  const applyEdits = () => {
+    applyStyleEdits(patternLayer, [magContent, mirroredLayer], () => webglRenderer.invalidateTexture());
+    syncStyleHighlight();
+    PrepEngine.debouncedPersist();
+  };
+
+  const handlePatternTap = (clientX: number, clientY: number) => {
+    const tab = activeEditTab();
+    if (tab === "paths") {
+      const id = hitTestPattern(workspace, patternLayer, clientX, clientY, "data-element-id");
+      if (!id) return;
+      if (selectedElementIds.has(id)) selectedElementIds.delete(id);
+      else selectedElementIds.add(id);
+      pathListComponent.update();
+    } else if (tab === "styles") {
+      const gid = hitTestPattern(workspace, patternLayer, clientX, clientY, "data-style-group-id");
+      if (!gid) return;
+      selectedStyleGroupId = toggleStyleSelection(gid, selectedStyleGroupId);
+      styleListComponent.update();
+    } else {
+      return;
+    }
+    syncStyleHighlight();
+    updateTransform(ctx);
+  };
+
+  const afterPathChange = () => {
+    applyEdits();
+    pathListComponent.update();
+    updateTransform(ctx);
+  };
+  const pathListComponent = createProjectPathList({
+    getSelectedCount: () => selectedElementIds.size,
+    getHiddenCount: getHiddenElementCount,
+    canUndo: canUndoHide,
+    onHideSelected: () => {
+      hideElements(selectedElementIds);
+      selectedElementIds.clear();
+      afterPathChange();
+    },
+    onClearSelection: () => {
+      selectedElementIds.clear();
+      syncStyleHighlight();
+      pathListComponent.update();
+      updateTransform(ctx);
+    },
+    onUndo: () => {
+      undoHide();
+      afterPathChange();
+    },
+    onShowAll: () => {
+      showAllElements();
+      afterPathChange();
+    },
+  });
+
+  const styleListComponent = createStyleList(
+    () => PrepEngine.cachedPrepData?.lineStyles || [],
+    {
+      onStyleChange: applyEdits,
+      onHighlightStyle: () => {},
+      getSelectedStyleGroupId: () => selectedStyleGroupId,
+      onClearSelection: () => {
+        selectedStyleGroupId = null;
+      },
+      // The list sets the font size override on the style before calling this; just re-render.
+      onLiveUpdateStyle: () => applyEdits(),
+    }
+  );
+
   const lineSettingsCallbacks = {
+    getPathList: () => {
+      pathListComponent.update();
+      return pathListComponent.container;
+    },
+    getStyleList: () => {
+      styleListComponent.update();
+      return styleListComponent.container;
+    },
     onUpdateTransform: () => {
       if (vs.currentUpdateTransform) vs.currentUpdateTransform();
     },

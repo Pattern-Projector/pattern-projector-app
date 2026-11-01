@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
 
-export type AppearanceTab = "layers" | "styles";
+export type AppearanceTab = "layers" | "styles" | "paths";
 
 let lastTab: AppearanceTab = "layers";
 
@@ -21,6 +21,7 @@ export function renderAppearanceTabs(
   const tabs: { id: AppearanceTab; icon: string; label: string }[] = [
     { id: "layers", icon: "layers", label: "Layers" },
     { id: "styles", icon: "line_weight", label: "Styles" },
+    { id: "paths", icon: "polyline", label: "Paths" },
   ];
   return el(
     "div",

@@ -63,6 +63,7 @@ const FRAGMENT_SHADER_SRC = `
   uniform sampler2D u_texture;
   uniform float u_hasRecolor;
   uniform vec3 u_recolorRgb;
+  uniform vec3 u_highlightRgb;
   uniform float u_hasClip;
   uniform vec2 u_clipOrigin;
   uniform vec2 u_clipNormal;
@@ -76,11 +77,16 @@ const FRAGMENT_SHADER_SRC = `
     }
     vec4 tex = texture2D(u_texture, v_uv);
     vec3 c = mix(vec3(1.0), tex.rgb, tex.a);
+    // Selected lines are drawn in a magenta marker colour (see SELECTION_MARKER_HEX) so they
+    // keep a colour after the dark/green themes reduce everything else to one hue.
+    // Magenta blended with white or black keeps r == b, which real purples/pinks don't.
+    float marker = smoothstep(0.08, 0.35, min(c.r, c.b) - c.g) * clamp(1.0 - abs(c.r - c.b) * 6.0, 0.0, 1.0);
     c = c * c;
     c = clamp((c - 0.5) * 1.5 + 0.5, 0.0, 1.0);
     if (u_hasRecolor > 0.5) {
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c = (1.0 - lum) * u_recolorRgb;
+      c = mix(c, u_highlightRgb, marker);
     }
     gl_FragColor = vec4(c, 1.0);
   }
@@ -137,6 +143,7 @@ export class WebGLPatternRenderer {
   private uTexture: WebGLUniformLocation | null = null;
   private uHasRecolor: WebGLUniformLocation | null = null;
   private uRecolorRgb: WebGLUniformLocation | null = null;
+  private uHighlightRgb: WebGLUniformLocation | null = null;
   private uHasClip: WebGLUniformLocation | null = null;
   private uClipOrigin: WebGLUniformLocation | null = null;
   private uClipNormal: WebGLUniformLocation | null = null;
@@ -261,6 +268,7 @@ export class WebGLPatternRenderer {
     this.uTexture = gl.getUniformLocation(program, "u_texture");
     this.uHasRecolor = gl.getUniformLocation(program, "u_hasRecolor");
     this.uRecolorRgb = gl.getUniformLocation(program, "u_recolorRgb");
+    this.uHighlightRgb = gl.getUniformLocation(program, "u_highlightRgb");
     this.uHasClip = gl.getUniformLocation(program, "u_hasClip");
     this.uClipOrigin = gl.getUniformLocation(program, "u_clipOrigin");
     this.uClipNormal = gl.getUniformLocation(program, "u_clipNormal");
@@ -537,6 +545,8 @@ export class WebGLPatternRenderer {
 
     gl.uniform2f(this.uResolution, params.workspaceWidth, params.workspaceHeight);
 
+    // Selection colour in the dark themes (the app's dark-theme purple, #c084fc).
+    gl.uniform3f(this.uHighlightRgb, 0.753, 0.518, 0.988);
     if (params.theme === "green") {
       gl.uniform1f(this.uHasRecolor, 1.0);
       gl.uniform3f(this.uRecolorRgb, 0.0, 1.0, 0.0);

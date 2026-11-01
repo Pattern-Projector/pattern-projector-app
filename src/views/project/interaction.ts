@@ -134,6 +134,8 @@ export interface ProjectInteractionContext {
     refreshView: () => void;
     getStitchedDimensions: () => { totalW: number; totalH: number; isSVG: boolean };
     save?: () => void;
+    /** A tap (not a pan) on the pattern while the Styles panel is open. */
+    onPatternTap?: (clientX: number, clientY: number) => void;
   };
 }
 

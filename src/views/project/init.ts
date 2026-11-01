@@ -5,6 +5,7 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
 import { getStitchedDimensions } from "./rendering";
+import { tagSvgForEditing, loadStylesFromSvg, applyStyleEdits } from "./edits";
 
 export const hasRealContent = () => 
   PrepEngine.cachedPrepData?.fileName === state.currentFileName && 
@@ -98,6 +99,7 @@ export const initPattern = async (
         updateCachedPages();
         if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
         adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+        applyStyleEdits(dom.patternLayer, [dom.magContent]);
         updateTransform();
       }
     }
@@ -201,12 +203,13 @@ export const initPattern = async (
       }
       const isMutated = (extractedLayers.length > 0) || text.includes("drafting-annotations");
       const serialized = isMutated && svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
-      const finalText = serialized.replace(/<svg\s/, '<svg class="pattern-page" ');
+      const finalText = tagSvgForEditing(serialized.replace(/<svg\s/, '<svg class="pattern-page" '));
       PrepEngine.updateCurrentSVGs([finalText]);
       dom.patternLayer.innerHTML = finalText;
       if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
       updateCachedPages();
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+      loadStylesFromSvg(finalText);
       vs.renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i)) {
       const dataUrl = await new Promise<string>((resolve, reject) => {

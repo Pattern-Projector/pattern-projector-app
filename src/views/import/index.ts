@@ -21,6 +21,8 @@ import { convertSvgsToPdf } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
+import { hideLayerGroups } from "@/worker/svg-processor";
+import { embedImportEdits } from "@/views/project/edits";
 
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
@@ -913,11 +915,22 @@ export function renderImportView(): ViewResult {
     const hasStyleOverride = lineStyles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
     const hasElementOverride = Boolean(elementOverrides && Object.keys(elementOverrides).length > 0);
 
-    if (data.format === "svg" && exportData && (hasStyleOverride || hasElementOverride)) {
+    if (data.format === "svg" && exportData) {
       decodedSvgString = new TextDecoder().decode(exportData);
-      const adjustedSvg = adjustSvgTextSpacingOnMainThread(decodedSvgString, lineStyles, "svg", elementOverrides);
-      decodedSvgString = adjustedSvg;
-      exportData = new TextEncoder().encode(adjustedSvg);
+      if (hasStyleOverride || hasElementOverride) {
+        decodedSvgString = adjustSvgTextSpacingOnMainThread(decodedSvgString, lineStyles, "svg", elementOverrides);
+      }
+      const hiddenLayerNames = (Engine.cachedPrepData?.layers || [])
+        .filter((l: any) => l.visible === false)
+        .map((l: any) => String(l.name || ""));
+      decodedSvgString = hideLayerGroups(decodedSvgString, hiddenLayerNames);
+      // Styles and paths hidden here stay in the file, hidden, so the project view can show them.
+      decodedSvgString = embedImportEdits(
+        decodedSvgString,
+        lineStyles.filter((s: any) => s.type !== "image"),
+        settings.deletedElementIds || []
+      );
+      exportData = new TextEncoder().encode(decodedSvgString ?? "");
     } else if (data.isSvgIntermediate) {
       status.style.display = "flex";
       loadingText.textContent = "Finalizing PDF...";
@@ -1208,13 +1221,17 @@ export function renderImportView(): ViewResult {
       }
 
       if (outputMode === "svg") {
+        // Render every layer and style into the project SVG. Ones hidden here are marked
+        // hidden in the file (see handleExportResult) so they can be toggled when projecting.
         const layers = Engine.cachedPrepData?.layers || [];
-        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
-        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
+        const enabledLayers = layers.length > 0 ? layers.flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
+        // Hidden embedded images are still dropped: they can be very large.
+        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
         vs.loadPendingExport = true;
         status.style.display = "flex";
         loadingText.textContent = "Importing...";
-        Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined);
+        // Hidden paths are kept in the file too (marked hidden by handleExportResult).
+        Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
       } else {
         const layers = Engine.cachedPrepData?.layers || [];
         const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
