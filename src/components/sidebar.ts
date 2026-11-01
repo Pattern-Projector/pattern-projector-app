@@ -218,8 +218,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ...(fullscreenButton ? [fullscreenButton] : []),
           themeButton,
           menuItem("language", "language"),
-          menuItem("grid_on", "overlays"),
-          menuItem("aspect_ratio", "scale"),
           menuItem("description", "docs"),
           menuItem("settings", "settings"),
           menuItem("favorite", "support"),
@@ -260,64 +258,13 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           );
         });
       case "overlays":
-        const overlayToggle = (key: keyof Engine.ProjectSettings, icon: string, label: string) => {
-          const isActive = !!Engine.settings[key];
-          return el("button", { 
-            class: `menu-item ${isActive ? "active" : ""}`,
-            onclick: () => {
-              (Engine.settings as any)[key] = !isActive;
-              Engine.saveSettings();
-              state.triggerNotify();
-              updateSidebar();
-            }
-          }, [
-            el("span", { class: "material-symbols-rounded" }, [icon]),
-            t(`Header.${label}`),
-            el("span", { 
-              class: "material-symbols-rounded", 
-              style: "margin-left: auto;" 
-            }, [isActive ? "toggle_on" : "toggle_off"]),
-          ]);
-        };
-
-        return [
-          overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
-          overlayToggle("showBorder", "frame_inspect", "overlayOptionBorder"),
-          overlayToggle("showPaper", "description", "overlayOptionPaper"),
-          overlayToggle("showFlipLines", "center_focus_strong", "overlayOptionFliplines"),
-          overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
-        ];
+        return renderOverlayItems();
       case "scale":
-        return [
-          el("button", { 
-            class: "menu-item", 
-            onclick: () => {
-              Engine.settings.showScaleMenu = true;
-              Engine.settings.showLineSettings = false; // Hide others
-              Engine.settings.showGuideline = false;
-              state.triggerNotify();
-              document.querySelector(".sidebar-overlay")?.remove();
-            } 
-          }, [
-            el("span", { class: "material-symbols-rounded" }, ["edit"]),
-            t("Core.editScale")
-          ]),
-          el("button", { 
-            class: "menu-item", 
-            onclick: () => {
-              Engine.session.isScaleWarningDismissed = true;
-              state.triggerNotify();
-              document.querySelector(".sidebar-overlay")?.remove();
-            } 
-          }, [
-            el("span", { class: "material-symbols-rounded" }, ["notifications_off"]),
-            t("Core.hideScaleWarning")
-          ])
-        ];
+        return renderScaleItems();
       case "settings": {
         const isShowLabels = state.showButtonLabels;
         const isAutoFullScreen = state.autoFullScreen;
-        const items = [
+        const items: HTMLElement[] = [
           el("button", {
             class: `menu-item ${isShowLabels ? "active" : ""}`,
             onclick: () => {
@@ -357,6 +304,14 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             ])
           );
         }
+
+        items.push(
+          sectionTitle(t("Core.overlays")),
+          ...renderOverlayItems(),
+          sectionTitle(t("Core.scale")),
+          ...renderScaleItems(),
+          el("hr", { class: "menu-divider" }),
+        );
 
         items.push(
           el("button", {
@@ -462,6 +417,70 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         ];
     }
   };
+
+  /** Overlay toggles (grid, border, paper, fold lines, wrong side), shown under Settings. */
+  const renderOverlayItems = (): HTMLElement[] => {
+    const overlayToggle = (key: keyof Engine.ProjectSettings, icon: string, label: string) => {
+      const isActive = !!Engine.settings[key];
+      return el("button", { 
+        class: `menu-item ${isActive ? "active" : ""}`,
+        onclick: () => {
+          (Engine.settings as any)[key] = !isActive;
+          Engine.saveSettings();
+          state.triggerNotify();
+          updateSidebar();
+        }
+      }, [
+        el("span", { class: "material-symbols-rounded" }, [icon]),
+        t(`Header.${label}`),
+        el("span", { 
+          class: "material-symbols-rounded", 
+          style: "margin-left: auto;" 
+        }, [isActive ? "toggle_on" : "toggle_off"]),
+      ]);
+    };
+
+    return [
+      overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
+      overlayToggle("showBorder", "frame_inspect", "overlayOptionBorder"),
+      overlayToggle("showPaper", "description", "overlayOptionPaper"),
+      overlayToggle("showFlipLines", "center_focus_strong", "overlayOptionFliplines"),
+      overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
+    ];
+  };
+
+  /** Scale pattern actions, shown under Settings. */
+  const renderScaleItems = (): HTMLElement[] => {
+    return [
+      el("button", { 
+        class: "menu-item", 
+        onclick: () => {
+          Engine.settings.showScaleMenu = true;
+          Engine.settings.showLineSettings = false; // Hide others
+          Engine.settings.showGuideline = false;
+          state.triggerNotify();
+          document.querySelector(".sidebar-overlay")?.remove();
+        } 
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["edit"]),
+        t("Core.editScale")
+      ]),
+      el("button", { 
+        class: "menu-item", 
+        onclick: () => {
+          Engine.session.isScaleWarningDismissed = true;
+          state.triggerNotify();
+          document.querySelector(".sidebar-overlay")?.remove();
+        } 
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["notifications_off"]),
+        t("Core.hideScaleWarning")
+      ])
+    ];
+  };
+
+  /** A small heading for a group of items inside a sidebar section. */
+  const sectionTitle = (label: string) => el("div", { class: "menu-section-title" }, [label]);
 
   const menuItem = (icon: string, section: SidebarSection) => {
     const isActive = isMultiSidebarMode() && currentSidebarSection === section;

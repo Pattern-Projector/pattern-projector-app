@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
 
 export interface ProjectPathListCallbacks {
   getSelectedCount: () => number;
@@ -9,6 +10,10 @@ export interface ProjectPathListCallbacks {
   onClearSelection: () => void;
   onUndo: () => void;
   onShowAll: () => void;
+  /** Shared Styles + Paths selection controls; replaces the path-only ones when given. */
+  selectionBar?: SelectionBarCallbacks;
+  /** Undo / redo shown after the selection controls (with selectionBar). */
+  getHistoryButtons?: () => HTMLElement;
 }
 
 /** Paths sub-tool for the project view: tap paths on the pattern, then hide or show them. */
@@ -54,14 +59,22 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
       onclick: () => callbacks.onUndo(),
     }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
 
-    const hint = selectedCount > 0
+    const hint = callbacks.selectionBar
+      ? (selectedCount > 0 ? `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected` : selectionHint("paths"))
+      : selectedCount > 0
       ? `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected`
       : hiddenCount > 0
-      ? `Tap paths or text to select (${hiddenCount} hidden)`
-      : "Tap paths or text on the pattern to select them";
+      ? `Click or tap paths or text to select (${hiddenCount} hidden)`
+      : "Click or tap paths or text on the pattern to select them";
 
+    const sticky = callbacks.selectionBar
+      ? [
+          ...renderSelectionBar(callbacks.selectionBar),
+          ...(callbacks.getHistoryButtons ? [callbacks.getHistoryButtons()] : []),
+        ]
+      : [showAllBtn, selectedGroup, undoBtn];
     container.append(
-      el("div", { class: "shared-sticky-controls" }, [showAllBtn, selectedGroup, undoBtn]),
+      el("div", { class: "shared-sticky-controls" }, sticky),
       el("div", { class: "styles-controls-content" }, [el("span", { class: "styles-empty-hint" }, [hint])]),
     );
   }

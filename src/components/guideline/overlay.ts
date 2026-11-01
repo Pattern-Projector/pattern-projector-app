@@ -1,4 +1,57 @@
 import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS, getFlipAlongLineMatrix } from "@/views/project/engine";
+import { getMirrorClipLine } from "@/views/project/webgl-renderer";
+
+const MIRROR_BUTTON_OFFSET = 28;
+const MIRROR_BUTTON_RADIUS = 11;
+// Larger invisible hit area so the small buttons stay easy to tap.
+const MIRROR_BUTTON_HIT_RADIUS = 18;
+
+/**
+ * Screen positions for the two "mirror this side" buttons beside a guideline's midpoint.
+ * The sides come from the same test the mirror uses (getMirrorClipLine), so each button sits on
+ * the half of the pattern it keeps, however the pattern is rotated or flipped on screen.
+ */
+export function getMirrorSideButtons(
+  line: Line,
+  matrix: Matrix3x3
+): { side: "left" | "right"; x: number; y: number; ux: number; uy: number }[] {
+  const clip = getMirrorClipLine(line.points[0], line.points[1], "left");
+  if (!clip) return [];
+  const mid = {
+    x: (line.points[0].x + line.points[1].x) / 2,
+    y: (line.points[0].y + line.points[1].y) / 2,
+  };
+  const m = transformPointSafe(mid, matrix);
+  const probe = transformPointSafe({ x: mid.x + clip.nx * 10, y: mid.y + clip.ny * 10 }, matrix);
+  if (!m || !probe) return [];
+  const len = Math.hypot(probe.x - m.x, probe.y - m.y);
+  if (len < 1e-6) return [];
+  const dx = (probe.x - m.x) / len;
+  const dy = (probe.y - m.y) / len;
+  return [
+    { side: "left", x: m.x + dx * MIRROR_BUTTON_OFFSET, y: m.y + dy * MIRROR_BUTTON_OFFSET, ux: -dx, uy: -dy },
+    { side: "right", x: m.x - dx * MIRROR_BUTTON_OFFSET, y: m.y - dy * MIRROR_BUTTON_OFFSET, ux: dx, uy: dy },
+  ];
+}
+
+function renderMirrorSideButton(
+  b: { side: "left" | "right"; x: number; y: number; ux: number; uy: number },
+  active: boolean
+): string {
+  // An arrow pointing across the line: "fold this side over".
+  const px = -b.uy;
+  const py = b.ux;
+  const tip = { x: b.x + b.ux * 5, y: b.y + b.uy * 5 };
+  const l = { x: b.x - b.ux * 3.5 + px * 4.5, y: b.y - b.uy * 3.5 + py * 4.5 };
+  const r = { x: b.x - b.ux * 3.5 - px * 4.5, y: b.y - b.uy * 3.5 - py * 4.5 };
+  const title = active ? "Turn mirror off" : "Mirror this side over the line";
+  return `<g class="mirror-side-btn ${active ? "active" : ""}" data-mirror-side="${b.side}" role="button" aria-label="${title}">` +
+    `<title>${title}</title>` +
+    `<circle class="mirror-side-hit" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_HIT_RADIUS}" />` +
+    `<circle class="mirror-side-circle" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_RADIUS}" />` +
+    `<polygon class="mirror-side-icon" points="${tip.x},${tip.y} ${l.x},${l.y} ${r.x},${r.y}" />` +
+    `</g>`;
+}
 
 export interface GuidelineContext {
   isPanning: boolean;
@@ -94,6 +147,15 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
 
       const text = `${line.distance}${line.unit} ${getTransformedLineAngle(line, settings, ctx)}°`;
       paths += `<text class="guideline-text" x="${pArrow.x}" y="${pArrow.y - 20}" text-anchor="middle">${text}</text>`;
+
+      // Mirror buttons on each side of the line. (Not gated on isDrawing: that flag is set when a
+      // line is drawn or dragged but never cleared, so it would hide them for good.)
+      if (settings.showGuideline && !settings.isZoomedOut) {
+        getMirrorSideButtons(line, combinedMatrix).forEach((b) => {
+          const active = !!settings.isMirroring && (settings.mirrorSide || "left") === b.side;
+          paths += renderMirrorSideButton(b, active);
+        });
+      }
     }
   });
 

@@ -1,3 +1,4 @@
+import { evaluateMath } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
 
@@ -230,8 +231,9 @@ export function translatePatternByLine(ctx: ProjectInteractionContext) {
   s.panX += dx;
   s.panY += dy;
 
+  // Reverse the line so the next move goes back the other way. The arrow keeps its index, so it
+  // moves to the other end of the line and keeps pointing the way the next move will go.
   line.points = [p1, p0];
-  line.arrowEndIndex = line.arrowEndIndex === 0 ? 1 : 0;
   s.lines[s.selectedLineIndex] = Engine.updateLineMeasurements(line);
 
   Engine.saveSettings();
@@ -244,8 +246,9 @@ export function updateLineDistance(ctx: ProjectInteractionContext, val: string) 
   if (s.selectedLineIndex < 0) return;
   const line = s.lines[s.selectedLineIndex];
   line.distance = val;
-  const num = parseFloat(val);
-  if (!isNaN(num)) {
+  // Math works here too, e.g. "1+1/2" or "1 1/2" for 1.5. Half-typed input waits until complete.
+  const num = evaluateMath(val, true);
+  if (num !== null && isFinite(num) && num > 0) {
     const p0 = line.points[0];
     const dx = line.points[1].x - p0.x;
     const dy = line.points[1].y - p0.y;
@@ -262,12 +265,21 @@ export function updateLineDistance(ctx: ProjectInteractionContext, val: string) 
   ctx.callbacks.updateTransform();
 }
 
+/** Normalizes an angle (which may be typed as math, e.g. "90+45" or "-30") to 0–360. */
+export function parseLineAngle(val: string): number | null {
+  const raw = evaluateMath(val, true);
+  if (raw === null || !isFinite(raw)) return null;
+  const wrapped = ((raw % 360) + 360) % 360;
+  // Keep 360 as typed instead of wrapping it to 0.
+  return raw !== 0 && wrapped === 0 && Math.abs(raw) % 360 === 0 ? 360 : wrapped;
+}
+
 export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
   const s = Engine.settings;
   if (s.selectedLineIndex < 0) return;
   const line = s.lines[s.selectedLineIndex];
-  const num = parseFloat(val);
-  if (!isNaN(num) && num >= 0 && num <= 360) {
+  const num = parseLineAngle(val);
+  if (num !== null) {
     const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
 
     const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
@@ -295,6 +307,17 @@ export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
   line.angle = val;
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
+}
+
+/** Switches the selected guideline between inches and centimetres; its length is unchanged. */
+export function toggleLineUnit(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+  line.unit = line.unit === "cm" ? "in" : "cm";
+  s.lines[s.selectedLineIndex] = Engine.updateLineMeasurements(line);
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
 }
 
 export function toggleLineSettings(ctx: ProjectInteractionContext) {

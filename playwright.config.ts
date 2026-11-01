@@ -23,6 +23,11 @@ export default defineConfig({
               name: "has-seen-auto-fullscreen-modal",
               value: "true",
             },
+            // Skip the new-user button labels so snapshots stay stable.
+            {
+              name: "label-intro-done",
+              value: "true",
+            },
           ],
         },
       ],

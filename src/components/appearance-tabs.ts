@@ -4,7 +4,7 @@ export type AppearanceTab = "layers" | "styles" | "paths";
 
 let lastTab: AppearanceTab = "layers";
 
-/** The sub-tool most recently shown by the grouped appearance button. */
+/** The sub-tool most recently shown by the grouped show/hide button. */
 export function getLastAppearanceTab(): AppearanceTab {
   return lastTab;
 }
@@ -13,28 +13,48 @@ export function setLastAppearanceTab(tab: AppearanceTab) {
   lastTab = tab;
 }
 
-/** Segmented control for switching between the appearance sub-tools. */
+/** The tab to open: the last one used, unless it is Layers and the file has none. */
+export function resolveAppearanceTab(hasLayers: boolean): AppearanceTab {
+  return !hasLayers && lastTab === "layers" ? "styles" : lastTab;
+}
+
+export interface AppearanceTabsOptions {
+  /** Omit the Layers segment when the file has no layers. Defaults to true. */
+  hasLayers?: boolean;
+}
+
+/**
+ * Segmented control for the show/hide tool: Layers | Styles | Paths.
+ * Labels collapse to icons on small viewports (see toolbar.css); the title keeps the name.
+ */
 export function renderAppearanceTabs(
   active: AppearanceTab,
-  onSelect: (tab: AppearanceTab) => void
+  onSelect: (tab: AppearanceTab) => void,
+  options: AppearanceTabsOptions = {}
 ): HTMLElement {
+  const hasLayers = options.hasLayers !== false;
   const tabs: { id: AppearanceTab; icon: string; label: string }[] = [
-    { id: "layers", icon: "layers", label: "Layers" },
+    ...(hasLayers ? [{ id: "layers" as const, icon: "layers", label: "Layers" }] : []),
     { id: "styles", icon: "line_weight", label: "Styles" },
     { id: "paths", icon: "polyline", label: "Paths" },
   ];
   return el(
     "div",
-    { class: "mode-toggle-pill appearance-tabs" },
+    { class: "mode-toggle-pill appearance-tabs", role: "group", "aria-label": "Show or hide" },
     tabs.map((t) =>
       el(
         "button",
         {
           class: `layer-chip ${t.id === active ? "active" : ""}`,
           title: t.label,
+          "aria-label": t.label,
+          "aria-pressed": String(t.id === active),
           onclick: () => onSelect(t.id),
         },
-        [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [t.icon]), t.label]
+        [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [t.icon]),
+          el("span", { class: "appearance-tab-label" }, [t.label]),
+        ]
       )
     )
   );

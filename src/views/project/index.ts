@@ -16,9 +16,11 @@ import { createStyleList } from "@/components/style-list";
 import {
   applyStyleEdits, applyStyleHighlight, stripTransientMarkup, hitTestPattern,
   toggleStyleSelection, getSelectedStyleGroupIds, clearStyleSelection,
-  hideElements, undoHide, showAllElements, getHiddenElementCount, canUndoHide,
+  hideElements, undoHide, showAllElements, getHiddenElementCount, canUndoHide, baseStyleId,
+  recordEdit, undoEdit, redoEdit, canUndoEdit, canRedoEdit, setEditHistoryListener,
 } from "./edits";
 import { createProjectPathList } from "@/components/project-path-list";
+import { createHistoryButtons, planKeep } from "@/components/selection-bar";
 import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
@@ -220,14 +222,14 @@ export function renderProjectView(): ViewResult {
       if (s.isCalibrating) {
         const saveCalibrateBtn = el("button", {
           class: "rail-btn-labeled rail-btn-primary",
-          title: t("Core.save") || "Save",
-          "aria-label": t("Core.save") || "Save",
+          title: t("Core.saveAndProject"),
+          "aria-label": t("Core.saveAndProject"),
           onclick: () => {
             toolbarCallbacks.startProjecting();
           },
         }, [
           el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-          el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
+          el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
         ]);
         state.headerActions = [saveCalibrateBtn];
       } else {
@@ -692,6 +694,7 @@ export function renderProjectView(): ViewResult {
       }
       ctx.refreshView(); 
     },
+    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
     toggleLayers: () => {
       Engine.settings.showLayers = !Engine.settings.showLayers;
       if (Engine.settings.showLayers) {
@@ -736,16 +739,19 @@ export function renderProjectView(): ViewResult {
       ? (getLastAppearanceTab() === "paths" ? "paths" : "styles")
       : null;
 
-  /** Shows the current selection on the pattern; clears it when its panel is closed. */
+  /**
+   * Shows the current selection on the pattern. Styles and Paths share one selection, so it
+   * survives switching tabs and is only cleared when the show/hide panel closes.
+   */
   function syncStyleHighlight() {
-    const tab = activeEditTab();
-    if (tab !== "styles") {
+    const panelOpen = (Engine.settings.showLineSettings || Engine.settings.showLayers) && !Engine.settings.isCalibrating;
+    if (!panelOpen) {
       selectedStyleGroupId = null;
       clearStyleSelection();
+      selectedElementIds.clear();
     }
-    if (tab !== "paths") selectedElementIds.clear();
-    const groupIds = tab === "styles" ? getSelectedStyleGroupIds(selectedStyleGroupId) : [];
-    const elementIds = tab === "paths" ? Array.from(selectedElementIds) : [];
+    const groupIds = panelOpen ? getSelectedStyleGroupIds(selectedStyleGroupId) : [];
+    const elementIds = panelOpen ? Array.from(selectedElementIds) : [];
     if (applyStyleHighlight(patternLayer, groupIds, elementIds)) {
       magContent.innerHTML = "";
       mirroredLayer.innerHTML = "";
@@ -784,6 +790,81 @@ export function renderProjectView(): ViewResult {
     pathListComponent.update();
     updateTransform(ctx);
   };
+
+  // Shared Styles + Paths selection: Hide, Clear and Show all act on both tabs at once.
+  const projectHistory = createHistoryButtons({
+    canUndo: canUndoEdit,
+    canRedo: canRedoEdit,
+    onUndo: () => undoEdit(),
+    onRedo: () => redoEdit(),
+  });
+  const afterSelectionChange = () => {
+    applyEdits();
+    pathListComponent.update();
+    styleListComponent.update();
+    projectHistory.update();
+    updateTransform(ctx);
+  };
+  setEditHistoryListener(afterSelectionChange);
+  const getHistoryButtons = () => {
+    projectHistory.update();
+    return projectHistory.group;
+  };
+  const projectStyles = () => PrepEngine.cachedPrepData?.lineStyles || [];
+  const selectionBar = {
+    getStyleCount: () => getSelectedStyleGroupIds(selectedStyleGroupId).length,
+    getPathCount: () => selectedElementIds.size,
+    getHiddenCount: () =>
+      new Set(projectStyles().filter((s: any) => s.visible === false).map((s: any) => baseStyleId(s.id))).size +
+      getHiddenElementCount(),
+    onHide: () => {
+      const styleIds = new Set(getSelectedStyleGroupIds(selectedStyleGroupId));
+      recordEdit(() => {
+        projectStyles().forEach((s: any) => {
+          if (styleIds.has(baseStyleId(s.id))) s.visible = false;
+        });
+        if (selectedElementIds.size > 0) hideElements(selectedElementIds);
+      });
+      clearStyleSelection();
+      selectedStyleGroupId = null;
+      selectedElementIds.clear();
+      afterSelectionChange();
+    },
+    // Keep: hide everything that is not selected, styles and paths alike.
+    onKeep: () => {
+      const styleIds = new Set(getSelectedStyleGroupIds(selectedStyleGroupId));
+      const pathIds = new Set(selectedElementIds);
+      if (styleIds.size === 0 && pathIds.size === 0) return;
+      const { visibleStyleIds, hidePathIds } = planKeep(
+        patternLayer.querySelectorAll("[data-element-id]"),
+        styleIds,
+        pathIds
+      );
+      recordEdit(() => {
+        projectStyles().forEach((s: any) => {
+          if (s.visible !== false) s.visible = visibleStyleIds.has(baseStyleId(s.id));
+        });
+        if (hidePathIds.length > 0) hideElements(hidePathIds);
+      });
+      clearStyleSelection();
+      selectedStyleGroupId = null;
+      selectedElementIds.clear();
+      afterSelectionChange();
+    },
+    onClear: () => {
+      clearStyleSelection();
+      selectedStyleGroupId = null;
+      selectedElementIds.clear();
+      afterSelectionChange();
+    },
+    onShowAll: () => {
+      recordEdit(() => {
+        projectStyles().forEach((s: any) => (s.visible = true));
+        showAllElements();
+      });
+      afterSelectionChange();
+    },
+  };
   const pathListComponent = createProjectPathList({
     getSelectedCount: () => selectedElementIds.size,
     getHiddenCount: getHiddenElementCount,
@@ -807,6 +888,8 @@ export function renderProjectView(): ViewResult {
       showAllElements();
       afterPathChange();
     },
+    selectionBar,
+    getHistoryButtons,
   });
 
   const styleListComponent = createStyleList(
@@ -820,6 +903,8 @@ export function renderProjectView(): ViewResult {
       },
       // The list sets the font size override on the style before calling this; just re-render.
       onLiveUpdateStyle: () => applyEdits(),
+      selectionBar,
+      getHistoryButtons,
     }
   );
 
@@ -837,17 +922,19 @@ export function renderProjectView(): ViewResult {
     },
     onSaveSettings: Engine.saveSettings,
     onSelectTab: selectAppearanceTab,
+    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
   };
     
   const guidelineToolbarCallbacks = {
     onDeleteLine: interactions.deleteLine,
     onAlignToCenter: interactions.alignToCenter,
     onFlipAlong: interactions.flipAlong,
-    onToggleMirror: interactions.toggleMirror,
     onTranslatePatternByLine: interactions.translatePatternByLine,
     onAddBookmark: interactions.addBookmark,
     onUpdateLineDistance: interactions.updateLineDistance,
     onUpdateLineAngle: interactions.updateLineAngle,
+    onToggleLineUnit: interactions.toggleLineUnit,
+    onRecenter: interactions.recenter,
     getTransformedLineAngle: (line: any) => getTransformedLineAngle(line, Engine.settings, {
       isPanning: vs.isPanning,
       workspaceRect: workspace.getBoundingClientRect(),
@@ -871,6 +958,7 @@ export function renderProjectView(): ViewResult {
 
   const layersToolbarCallbacks = {
     onSelectTab: selectAppearanceTab,
+    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
     getLayers: () => {
       const raw = PrepEngine.cachedPrepData?.layers || [];
       const seen = new Set<string>();
@@ -940,14 +1028,14 @@ export function renderProjectView(): ViewResult {
   if (Engine.settings.isCalibrating) {
     const saveBtn = el("button", {
       class: "rail-btn-labeled rail-btn-primary",
-      title: t("Core.save") || "Save",
-      "aria-label": t("Core.save") || "Save",
+      title: t("Core.saveAndProject"),
+      "aria-label": t("Core.saveAndProject"),
       onclick: () => {
         toolbarCallbacks.startProjecting();
       },
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-      el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
+      el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
     ]);
     state.headerActions = [saveBtn];
   }

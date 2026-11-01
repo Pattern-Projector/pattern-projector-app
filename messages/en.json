@@ -6,10 +6,7 @@
     "open": "Open",
     "openPattern": "Open Pattern",
     "choosePatternFile": "Choose Pattern File",
-    "stepOpen": "Open a pattern",
-    "stepCalibrate": "Calibrate to your projector",
-    "stepProject": "Project it onto your fabric",
-    "emptyHeroDescription": "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click to browse files",
+    "emptyHeroDescription": "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click/tap to browse files",
     "viewCalibrate": "Calibrate",
     "layers": "Layers",
     "overlays": "Overlays",
@@ -64,7 +61,12 @@
     "reportIssue": "Report Issue",
     "copyError": "Copy Error",
     "downloadObfuscated": "Obfuscate & Save",
-    "unit": "Unit"
+    "unit": "Unit",
+    "save": "Save",
+    "unitCm": "Centimeters",
+    "unitIn": "Inches",
+    "labelsHiddenToast": "Button labels are now hidden. Turn them back on in Settings › Show Button Labels.",
+    "saveAndProject": "Save & Project"
   },
   "General": {
     "close": "Close"
@@ -89,12 +91,12 @@
     "recenter": "Recenter",
     "fullscreen": "Enter full screen",
     "fullscreenExit": "Exit full screen",
-    "lineWeight": "Line weight",
+    "lineWeight": "Line Weight",
     "themeLight": "Light Mode",
     "themeDark": "Dark Mode",
     "themeGreen": "Dark Mode (Green Lines)",
-    "showMovement": "Show move tool",
-    "hideMovement": "Hide move tool",
+    "showMovement": "Show nudge tool",
+    "hideMovement": "Hide nudge tool",
     "magnify": "Magnify",
     "zoomOut": "Zoom out"
   },
@@ -104,14 +106,15 @@
     "topAlignment": "Top",
     "bottomAlignment": "Bottom",
     "pageRange": "Stitch Pages",
+    "pageRangeTooltip": "Add 0s for blank pages, e.g. 1-3,0,0,4",
     "horizontal": "Horizontal Overlap",
     "vertical": "Vertical Overlap",
     "fillLine": {
-      "row": "End Row At This Page",
-      "column": "End Column At This Page"
+      "row": "Fill Rest of Row With Blanks",
+      "column": "Fill Rest of Column With Blanks"
     },
     "deletePage": "Delete Page",
-    "setAsFirstPage": "Set as First Page",
+    "setAsFirstPage": "Remove Pages Before",
     "insertLeft": "Insert Blank Left/Before",
     "insertRight": "Insert Blank Right/After",
     "insertUp": "Insert Blank Above",
@@ -124,19 +127,27 @@
     "exportStitches": "Export Stitched"
   },
   "LayerMenu": {
-    "showAll": "Show all",
+    "showAll": "Show All",
     "hideAll": "Hide all",
     "noLayers": "No layers in this PDF",
-    "keep": "Keep",
+    "keep": "Show Only",
     "hide": "Hide",
     "selected": "Selected",
-    "selectLinesAndTextToKeep": "Select all the lines and text you want to keep or hide, then click \"Keep\" or \"Hide\""
+    "selectLinesAndTextToKeep": "Select all the lines and text you want to keep or hide, then click \"Keep\" or \"Hide\"",
+    "hideSelected": "Hide Selected",
+    "keepSelected": "Show Only the Selection",
+    "clear": "Clear",
+    "clearSelection": "Clear Selection"
   },
   "MovementPad": {
     "up": "Up",
     "down": "Down",
     "left": "Left",
     "right": "Right",
-    "next": "Next corner"
+    "next": "Next Corner",
+    "amount": "Nudge amount"
+  },
+  "Calibration": {
+    "unit": "Unit"
   }
 }

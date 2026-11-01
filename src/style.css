@@ -288,6 +288,46 @@ svg {
   overflow: hidden;
 }
 
+/*
+ * Floating rail (project, including calibration, and import): the rail sits over the view so the
+ * pattern and calibration grid show through its translucent background instead of stopping at its
+ * edge. Toolbars pinned to the view's left edge are shifted by --rail-offset so the rail doesn't
+ * cover them. The library view keeps its top bar.
+ */
+:root {
+  --rail-floating-width: 60px;
+  /* One size and weight for every button and control label, permanent or from "Show Button Labels". */
+  --label-font-size: 0.65rem;
+  --label-font-weight: 700;
+}
+
+#app:has(.app-rail[data-view="project"]),
+#app:has(.app-rail[data-view="import"]) {
+  position: relative;
+}
+
+#header-container:has(.app-rail[data-view="project"]),
+#header-container:has(.app-rail[data-view="import"]) {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  height: 100%;
+}
+
+#app:has(.app-rail[data-view="project"]) #view-container,
+#app:has(.app-rail[data-view="import"]) #view-container {
+  --rail-offset: var(--rail-floating-width);
+}
+
+/* No blur on the floating rail: an 8px blur smears thin calibration-grid and pattern lines away,
+   so they couldn't be seen behind it. A plain 50% tint lets them show through crisply. */
+.app-rail[data-view="project"],
+.app-rail[data-view="import"] {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
 .app-rail {
   /* Ensure header and its dropdowns are above other view content */
   position: relative; /* Needed for z-index to apply */
@@ -496,6 +536,14 @@ svg {
   box-shadow: 4px 4px 0 var(--primary-contrast);
 }
 
+/* Disabled ghost buttons (e.g. Hide / Keep / Clear with nothing selected) look unavailable. */
+.btn-ghost:disabled,
+.btn-ghost.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
 .icon-only {
   padding: 0.5rem !important;
   width: 38px;
@@ -506,15 +554,11 @@ svg {
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip]::before,
 html[data-show-labels="true"] [data-icon-only="true"][title]::before,
 html[data-show-labels="true"] .icon-only[data-tooltip]::before,
-html[data-show-labels="true"] .icon-only[title]::before,
-html[data-show-labels="true"] .app-toolbar .btn-ghost[data-tooltip]::before,
-html[data-show-labels="true"] .app-toolbar .btn-ghost[title]::before,
-html[data-show-labels="true"] .app-rail .btn-ghost[data-tooltip]::before,
-html[data-show-labels="true"] .app-rail .btn-ghost[title]::before {
+html[data-show-labels="true"] .icon-only[title]::before {
   content: attr(data-tooltip);
   display: block;
-  font-size: 0.65rem;
-  font-weight: 600;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
   line-height: 1.1;
   text-align: center;
   white-space: normal;
@@ -528,11 +572,7 @@ html[data-show-labels="true"] .app-rail .btn-ghost[title]::before {
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip],
 html[data-show-labels="true"] [data-icon-only="true"][title],
 html[data-show-labels="true"] .icon-only[data-tooltip],
-html[data-show-labels="true"] .icon-only[title],
-html[data-show-labels="true"] .app-toolbar .btn-ghost[data-tooltip],
-html[data-show-labels="true"] .app-toolbar .btn-ghost[title],
-html[data-show-labels="true"] .app-rail .btn-ghost[data-tooltip],
-html[data-show-labels="true"] .app-rail .btn-ghost[title] {
+html[data-show-labels="true"] .icon-only[title] {
   display: inline-flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -542,6 +582,65 @@ html[data-show-labels="true"] .app-rail .btn-ghost[title] {
   width: auto !important;
   min-width: 38px !important;
   padding: 4px 6px !important;
+}
+
+/* Prefer the short label over the full tooltip when a button has one. */
+html[data-show-labels="true"] [data-label][data-icon-only="true"]::before,
+html[data-show-labels="true"] .icon-only[data-label]::before {
+  content: attr(data-label);
+}
+
+/* The rail is narrow: trim side padding so longer labels like "Guideline" fit on one line. */
+html[data-show-labels="true"] .app-rail [data-icon-only="true"][title],
+html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
+  padding-left: 1px !important;
+  padding-right: 1px !important;
+}
+
+html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before {
+  max-width: calc(var(--rail-floating-width, 60px) - 4px);
+  letter-spacing: -0.01em;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
+   themselves; a label above each icon would overflow them, so they keep tooltips only. */
+html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,
+html[data-show-labels="true"] .movement-pad .icon-only::before {
+  content: none;
+  display: none;
+}
+
+html[data-show-labels="true"] .movement-pad [data-icon-only="true"][title],
+html[data-show-labels="true"] .movement-pad [data-icon-only="true"][data-tooltip] {
+  min-height: 0 !important;
+  height: 44px !important;
+  width: 44px !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+/* Except "Next Corner", whose icon doesn't say what it does: with labels on, its text replaces
+   the icon inside the button. */
+html[data-show-labels="true"] .movement-pad .move-cycle .material-symbols-rounded {
+  display: none;
+}
+
+html[data-show-labels="true"] .movement-pad .move-cycle::after {
+  content: attr(data-label);
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.05;
+  text-align: center;
+  white-space: normal;
+}
+
+/* Buttons already named by their control group's label (e.g. "Drag", "More") need no second label. */
+html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) [data-icon-only="true"]::before,
+html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .icon-only::before {
+  content: none;
+  display: none;
 }
 
 /* Dropdowns */

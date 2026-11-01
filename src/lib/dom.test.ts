@@ -56,4 +56,33 @@ describe("DOM Helper (el)", () => {
     expect(textBtn.getAttribute("data-tooltip")).toBe("Confirm Action");
     expect(textBtn.getAttribute("data-icon-only")).toBeNull();
   });
+
+  describe("button labels for Show Button Labels", () => {
+    it("treats a button as icon-only only when it has no visible text", async () => {
+      const { el } = await import("./dom");
+      const iconOnly = el("button", { title: "Rotate 90 (R)" }, [
+        el("span", { class: "material-symbols-rounded" }, ["rotate_right"]),
+      ]);
+      expect(iconOnly.getAttribute("data-icon-only")).toBe("true");
+
+      const withSpanLabel = el("button", { title: "Exit to your patterns" }, [
+        el("span", { class: "material-symbols-rounded" }, ["logout"]),
+        el("span", {}, ["Exit"]),
+      ]);
+      expect(withSpanLabel.hasAttribute("data-icon-only")).toBe(false);
+
+      const withText = el("button", { title: "Hide Selected" }, ["Hide"]);
+      expect(withText.hasAttribute("data-icon-only")).toBe(false);
+    });
+
+    it("uses a short label: the tooltip without its shortcut, unless one is given", async () => {
+      const { el, shortLabel } = await import("./dom");
+      expect(shortLabel("Rotate 90 (R)")).toBe("Rotate 90");
+      expect(shortLabel("Undo (⌘Z / Ctrl+Z)")).toBe("Undo");
+      expect(shortLabel("Show all")).toBe("Show all");
+      const icon = () => el("span", { class: "material-symbols-rounded" }, ["flip"]);
+      expect(el("button", { title: "Flip Horizontal (H)" }, [icon()]).getAttribute("data-label")).toBe("Flip Horizontal");
+      expect(el("button", { title: "Flip Pattern Along Line (F)", "data-label": "Flip" }, [icon()]).getAttribute("data-label")).toBe("Flip");
+    });
+  });
 });

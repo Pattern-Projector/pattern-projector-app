@@ -1,6 +1,7 @@
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Actions from "./actions";
+import { undoEdit, redoEdit } from "./edits";
 
 export function setupKeyboard(ctx: ProjectInteractionContext) {
   const { elements: { container }, state: vs, callbacks: { updateTransform } } = ctx;
@@ -17,6 +18,19 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
       e.preventDefault();
       ctx.callbacks.save?.();
       return;
+    }
+
+    // Undo / redo for the show/hide tool, same shortcuts as the import view.
+    if ((e.ctrlKey || e.metaKey) && (s.showLineSettings || s.showLayers)) {
+      const k = e.key.toLowerCase();
+      const isRedo = (e.shiftKey && k === "z") || k === "y";
+      const isUndo = !e.shiftKey && k === "z";
+      if (isUndo || isRedo) {
+        e.preventDefault();
+        if (isRedo) redoEdit();
+        else undoEdit();
+        return;
+      }
     }
 
     if (e.key === "Escape") {
@@ -79,7 +93,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     if (key === "w") Actions.toggleLineSettings(ctx);
     if (key === "y") Actions.toggleLayers(ctx);
     if (key === "d") Actions.toggleDraftingToolbar(ctx);
-    if (key === "p") Actions.toggleMovement(ctx);
+    if (key === "n") Actions.toggleMovement(ctx);
 
     const moveUnit = s.moveUnit || s.unit || "in";
     const moveAmount = vs.isShiftKey ? 1 : (moveUnit === "in" ? 1 / 8 : 0.5);

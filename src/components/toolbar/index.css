@@ -44,7 +44,7 @@
   gap: 0.6rem;
   font-weight: 700;
   font-size: 0.75rem;
-  text-transform: uppercase;
+  text-transform: none; /* Title Case labels: easier to read than all caps */
   letter-spacing: 0.05em;
   cursor: pointer;
   border-radius: 8px 0 0 8px;
@@ -117,12 +117,14 @@
 
 .rail-btn-label {
   font-family: inherit;
-  font-weight: 700;
-  font-size: 0.55rem;
-  line-height: 1;
+  font-weight: var(--label-font-weight);
+  font-size: var(--label-font-size);
   letter-spacing: 0;
-  text-transform: uppercase;
-  white-space: nowrap;
+  text-transform: none; /* Title Case labels: easier to read than all caps */
+  /* Wrap long labels (e.g. "Save & Project") between words instead of spilling out. */
+  white-space: normal;
+  text-align: center;
+  line-height: 1.1;
   max-width: 100%;
   overflow: visible;
 }
@@ -205,9 +207,9 @@
 }
 
 .control-group label {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  text-transform: none; /* Title Case labels: easier to read than all caps */
   color: var(--text-muted);
   white-space: nowrap;
 }

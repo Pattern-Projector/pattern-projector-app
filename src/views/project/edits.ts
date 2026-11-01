@@ -30,6 +30,72 @@ let hideHistory: string[][] = [];
 export const getHiddenElementCount = () => hiddenElementIds.size;
 export const canUndoHide = () => hideHistory.length > 0;
 
+/*
+ * Undo / redo for the show/hide tool (style visibility and hidden paths), matching the import
+ * view: each Hide, Keep or Show all is one step.
+ */
+interface EditSnapshot {
+  styles: { id: string; visible?: boolean }[];
+  hidden: string[];
+}
+let undoStack: EditSnapshot[] = [];
+let redoStack: EditSnapshot[] = [];
+let historyListener: (() => void) | null = null;
+
+const takeSnapshot = (): EditSnapshot => ({
+  styles: (PrepEngine.cachedPrepData?.lineStyles || []).map((s: any) => ({ id: s.id, visible: s.visible })),
+  hidden: Array.from(hiddenElementIds),
+});
+
+function restoreSnapshot(snap: EditSnapshot) {
+  const byId = new Map(snap.styles.map((s) => [s.id, s]));
+  (PrepEngine.cachedPrepData?.lineStyles || []).forEach((s: any) => {
+    const saved = byId.get(s.id);
+    if (saved) s.visible = saved.visible;
+  });
+  hiddenElementIds = new Set(snap.hidden);
+  hideHistory = [];
+}
+
+/** Runs a show/hide change as one undoable step. */
+export function recordEdit(change: () => void) {
+  const before = takeSnapshot();
+  change();
+  undoStack.push(before);
+  redoStack = [];
+}
+
+export const canUndoEdit = () => undoStack.length > 0;
+export const canRedoEdit = () => redoStack.length > 0;
+
+export function undoEdit(): boolean {
+  const prev = undoStack.pop();
+  if (!prev) return false;
+  redoStack.push(takeSnapshot());
+  restoreSnapshot(prev);
+  historyListener?.();
+  return true;
+}
+
+export function redoEdit(): boolean {
+  const next = redoStack.pop();
+  if (!next) return false;
+  undoStack.push(takeSnapshot());
+  restoreSnapshot(next);
+  historyListener?.();
+  return true;
+}
+
+/** Called after undo / redo so the view can re-apply edits and refresh its toolbar. */
+export function setEditHistoryListener(listener: (() => void) | null) {
+  historyListener = listener;
+}
+
+export function resetEditHistory() {
+  undoStack = [];
+  redoStack = [];
+}
+
 /** Ensures every styled element carries data-style-group-id / data-element-id (idempotent). */
 export function tagSvgForEditing(svg: string): string {
   if (svg.includes("data-style-group-id=")) return svg;
@@ -69,6 +135,7 @@ function readSavedHiddenElements(svg: string): string[] {
 export function loadStylesFromSvg(svg: string) {
   hiddenElementIds = new Set(readSavedHiddenElements(svg));
   hideHistory = [];
+  resetEditHistory();
   const data = PrepEngine.cachedPrepData;
   if (!data) return;
   const saved = readSavedEdits(svg);

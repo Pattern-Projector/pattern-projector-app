@@ -2,13 +2,15 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { getPageNumbers } from "@/lib/pagination";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
-import { el, isFullscreen, isFullscreenSupported, requestFullscreen } from "@/lib/dom";
+import { el, isFullscreen, isFullscreenSupported, requestFullscreen, showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
   renderImportToolbar, ToolbarActions, createPathList, createElementsList
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
+import { setLastAppearanceTab } from "@/components/appearance-tabs";
+import { planKeep } from "@/components/selection-bar";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
 import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -36,6 +38,8 @@ export interface ImportViewState {
   connectedPathGroups: Map<string, string[]>;
   showStylesAsGrid: boolean;
   loadPendingExport: boolean;
+  /** Leave the import view once the pending save finishes (the old Save behaviour). */
+  exitAfterSave: boolean;
   mime: string;
   zoomScale: number;
   panX: number;
@@ -56,7 +60,15 @@ let targetDestination: "project" = "project";
 const elementsHistory = new ElementsHistory();
 let historyFileName = "";
 
+let previousView = state.view;
 state.onViewChange((newView) => {
+  // Leaving the import view any way (Home, the sidebar, Back, Exit): write the pending edits
+  // now instead of waiting for the debounced save, so the last change isn't dropped.
+  if (previousView === "import" && newView !== "import") {
+    const data = Engine.cachedPrepData;
+    if (data && data.fileName === state.currentFileName) void Engine.persistState();
+  }
+  previousView = newView;
   if (newView !== "import") {
     stepIndex = 0;
     outputMode = "svg";
@@ -87,6 +99,7 @@ export function renderImportView(): ViewResult {
     connectedPathGroups: new Map(),
     showStylesAsGrid: false,
     loadPendingExport: false,
+    exitAfterSave: false,
     mime: (state.fileData && (state.fileData as any).type) ? (state.fileData as any).type : "",
     zoomScale: transform.zoom || 1,
     panX: transform.x || 0,
@@ -309,6 +322,110 @@ export function renderImportView(): ViewResult {
     Engine.debouncedPersist();
   };
 
+  // Styles and Paths share one selection: Hide, Clear and Show all act on both.
+  const baseStyleId = (id: string) => id.split(":::")[0].replace("#", "");
+  const getSelectedStyleIds = (): Set<string> => {
+    const ids = new Set<string>();
+    (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => {
+      if (s.bookmarked && s.visible !== false) ids.add(baseStyleId(s.id));
+    });
+    if (vs.selectedStyleGroupId) ids.add(baseStyleId(vs.selectedStyleGroupId));
+    return ids;
+  };
+  const getHiddenStyleGroupCount = () =>
+    new Set(
+      (Engine.cachedPrepData?.lineStyles || [])
+        .filter((s: any) => s.visible === false)
+        .map((s: any) => baseStyleId(s.id))
+    ).size;
+
+  const hideSelection = () => {
+    const styleIds = getSelectedStyleIds();
+    if (styleIds.size === 0 && vs.selectedElementIds.size === 0) return;
+    (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => {
+      if (styleIds.has(baseStyleId(s.id))) {
+        s.visible = false;
+        s.bookmarked = false;
+      }
+    });
+    vs.selectedStyleGroupId = null;
+    vs.highlightedStyleGroupId = null;
+    if (vs.selectedElementIds.size > 0) {
+      const batch = Array.from(vs.selectedElementIds);
+      vs.deletedElementHistory.push(batch);
+      const existing = new Set(settings.deletedElementIds || []);
+      batch.forEach((id) => existing.add(id));
+      settings.deletedElementIds = Array.from(existing);
+      vs.selectedElementIds.clear();
+      vs.selectedElementId = null;
+      vs.highlightedElementId = null;
+      syncPathCache();
+    }
+    // One snapshot covers both, so a single undo brings everything back.
+    elementsHistory.push(getSnapshot());
+    elementsComponent.update();
+    updateLineStyleList();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
+  const clearSelection = () => {
+    (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => (s.bookmarked = false));
+    vs.selectedStyleGroupId = null;
+    vs.selectedElementIds.clear();
+    vs.selectedElementId = null;
+    syncPathCache();
+    elementsComponent.update();
+    updateLineStyleList();
+    applyHighlightToSVGs();
+  };
+
+  // Keep: hide everything that is not selected (styles and paths), as one undo step.
+  const keepSelection = () => {
+    const styleIds = getSelectedStyleIds();
+    const pathIds = new Set(vs.selectedElementIds);
+    if (styleIds.size === 0 && pathIds.size === 0) return;
+    const { visibleStyleIds, hidePathIds } = planKeep(
+      pageGrid.querySelectorAll("[data-element-id]"),
+      styleIds,
+      pathIds
+    );
+    (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => {
+      if (s.visible !== false) s.visible = visibleStyleIds.has(baseStyleId(s.id));
+      s.bookmarked = false;
+    });
+    if (hidePathIds.length > 0) {
+      vs.deletedElementHistory.push(hidePathIds);
+      const existing = new Set(settings.deletedElementIds || []);
+      hidePathIds.forEach((id) => existing.add(id));
+      settings.deletedElementIds = Array.from(existing);
+    }
+    vs.selectedStyleGroupId = null;
+    vs.highlightedStyleGroupId = null;
+    vs.selectedElementIds.clear();
+    vs.selectedElementId = null;
+    vs.highlightedElementId = null;
+    syncPathCache();
+    elementsHistory.push(getSnapshot());
+    elementsComponent.update();
+    updateLineStyleList();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
+  const showAllHidden = () => {
+    (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => (s.visible = true));
+    settings.deletedElementIds = [];
+    vs.deletedElementHistory = [];
+    vs.highlightedStyleGroupId = null;
+    syncPathCache();
+    elementsHistory.push(getSnapshot());
+    elementsComponent.update();
+    updateLineStyleList();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
   const updateElementStrokeWidth = (val: number) => {
     if (!settings.elementOverrides) settings.elementOverrides = {};
     for (const id of vs.selectedElementIds) {
@@ -471,21 +588,14 @@ export function renderImportView(): ViewResult {
     onRedo,
     getSelectedCount: () => vs.selectedElementIds.size,
     getDeletedCount: () => (settings.deletedElementIds || []).length,
-    getMergeConnected: () => vs.mergeConnectedPaths,
-    onToggleMergeConnected: () => {
-      vs.mergeConnectedPaths = !vs.mergeConnectedPaths;
-      if (vs.mergeConnectedPaths && vs.selectedElementIds.size > 0) {
-        const deletedSet = new Set(settings.deletedElementIds || []);
-        for (const id of Array.from(vs.selectedElementIds)) {
-          const group = vs.connectedPathGroups.get(id) || [id];
-          group.forEach((gid) => {
-            if (!deletedSet.has(gid)) vs.selectedElementIds.add(gid);
-          });
-        }
-        syncPathCache();
-      }
-      elementsComponent.update();
-      applyHighlightToSVGs();
+    selectionBar: {
+      getStyleCount: () => getSelectedStyleIds().size,
+      getPathCount: () => vs.selectedElementIds.size,
+      getHiddenCount: () => getHiddenStyleGroupCount() + (settings.deletedElementIds || []).length,
+      onHide: hideSelection,
+      onKeep: keepSelection,
+      onClear: clearSelection,
+      onShowAll: showAllHidden,
     },
     onDeleteSelected: deleteSelectedPaths,
     onClearSelection: clearSelectedPaths,
@@ -688,7 +798,9 @@ export function renderImportView(): ViewResult {
       return;
     }
     const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-    const bookmarkedGroupIds = isStylesStep
+    // The Styles and Paths selections are shared, so both show while either tab is open.
+    const isSelectionStep = isStylesStep || isPathsStep;
+    const bookmarkedGroupIds = isSelectionStep
       ? new Set(styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", "")))
       : new Set();
     const styleOverrides = new Map<string, { fontSize?: number, strokeWidth?: number }>();
@@ -711,13 +823,14 @@ export function renderImportView(): ViewResult {
         : []
     );
 
-    if (isPathsStep) {
+    if (isSelectionStep) {
       if (!vs.selectedElementId && vs.selectedElementIds.size > 0) {
         vs.selectedElementId = Array.from(vs.selectedElementIds)[0];
       } else if (vs.selectedElementIds.size === 0) {
         vs.selectedElementId = null;
       }
-    } else if (isStylesStep) {
+    }
+    if (isSelectionStep) {
       if (!vs.selectedStyleGroupId && bookmarkedGroupIds.size > 0) {
         vs.selectedStyleGroupId = Array.from(bookmarkedGroupIds)[0];
       } else if (bookmarkedGroupIds.size === 0) {
@@ -726,7 +839,7 @@ export function renderImportView(): ViewResult {
     }
 
     const selectedElementGroup = new Set(
-      isPathsStep && vs.selectedElementId
+      isSelectionStep && vs.selectedElementId
         ? vs.mergeConnectedPaths
           ? vs.connectedPathGroups.get(vs.selectedElementId) || [vs.selectedElementId]
           : [vs.selectedElementId]
@@ -750,13 +863,15 @@ export function renderImportView(): ViewResult {
 
         if (isPathsStep) {
           isHovered = Boolean(elementId && hoveredElementGroup.has(elementId));
-          isSelected = Boolean(elementId && vs.selectedElementIds.has(elementId));
-          isCurrentlySelected = Boolean(elementId && selectedElementGroup.has(elementId));
         } else {
           isHovered = Boolean(vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId);
-          isSelected = Boolean(elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId));
-          isCurrentlySelected = Boolean(isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId);
         }
+        const isPathSelected = Boolean(isSelectionStep && elementId && vs.selectedElementIds.has(elementId));
+        const isStyleSelected = Boolean(elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId));
+        isSelected = isPathSelected || isStyleSelected;
+        isCurrentlySelected =
+          Boolean(isSelectionStep && elementId && selectedElementGroup.has(elementId)) ||
+          Boolean(isSelectionStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId);
         el.classList.toggle("highlighted-line", isHovered);
         el.classList.toggle("bookmarked-line", isSelected);
         el.classList.toggle("currently-selected-line", isCurrentlySelected);
@@ -1019,6 +1134,17 @@ export function renderImportView(): ViewResult {
 
     const file = new File([exportData], fileName, { type: blob.type });
 
+    // Save stays in the import view: the file is written and added to the library, but the
+    // pattern being edited is left as it is so you can keep working. Exit leaves separately.
+    if (!vs.exitAfterSave) {
+      await saveFileToIDB(file, data.format === "svg" ? (decodedSvgString ?? undefined) : undefined);
+      invalidateLoadViewCache();
+      status.style.display = "none";
+      showToast(`Saved ${fileName}`);
+      return;
+    }
+    vs.exitAfterSave = false;
+
     if (data.format === "svg") {
       state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
       state.fileData = file;
@@ -1236,7 +1362,10 @@ export function renderImportView(): ViewResult {
       if (index >= steps.length) return;
       stepIndex = index;
       const currentStepName = steps[stepIndex];
+      if (currentStepName === "Layers") setLastAppearanceTab("layers");
       if (currentStepName === "Styles" || currentStepName === "Paths") {
+        setLastAppearanceTab(currentStepName === "Paths" ? "paths" : "styles");
+        vs.elementsMode = currentStepName === "Paths" ? "path" : "style";
         if (!Engine.cachedPrepData?.lineStyles || Engine.cachedPrepData.lineStyles.length === 0) {
           Engine.populateStylesFromCurrentSVGs();
           Engine.fetchStyles(refreshView);
@@ -1252,8 +1381,9 @@ export function renderImportView(): ViewResult {
       }
       refreshView();
   };
-  const doImport = async () => {
-      if (state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
+  const doImport = async (exitAfter = false) => {
+      vs.exitAfterSave = exitAfter;
+      if (exitAfter && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
         requestFullscreen();
       }
 
@@ -1266,7 +1396,7 @@ export function renderImportView(): ViewResult {
         const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
         vs.loadPendingExport = true;
         status.style.display = "flex";
-        loadingText.textContent = "Importing...";
+        loadingText.textContent = "Saving...";
         // Hidden paths are kept in the file too (marked hidden by handleExportResult).
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
       } else {
@@ -1287,9 +1417,11 @@ export function renderImportView(): ViewResult {
     styleListComponent.container,
     hasLayers,
     navigateTo,
-    doImport,
+    () => doImport(false),
     pathListComponent,
     togglePrintMode,
+    // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
+    () => { state.view = "load"; },
   );
 
   const body = el("div", { class: "import-wizard-body" }, []);

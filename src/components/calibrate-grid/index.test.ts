@@ -287,4 +287,97 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
     expect(cmChip.classList.contains("active")).toBe(true);
     expect(inChip.classList.contains("active")).toBe(false);
   });
+
+  it("lets go of a corner dragged onto the app rail or off the window", async () => {
+    const { isOutsideDragArea } = await import("./index");
+    const rail = document.createElement("header");
+    rail.className = "app-rail";
+    rail.getBoundingClientRect = () => ({ left: 0, top: 0, right: 60, bottom: 600, width: 60, height: 600, x: 0, y: 0, toJSON: () => {} });
+    document.body.appendChild(rail);
+
+    const onUpdate = vi.fn();
+    const onSave = vi.fn();
+    const settings = {
+      unit: "in",
+      width: 24,
+      height: 18,
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 400 },
+        { x: 100, y: 400 },
+      ],
+    } as any;
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => {} });
+    container.setPointerCapture = vi.fn();
+    container.releasePointerCapture = vi.fn();
+    container.hasPointerCapture = vi.fn().mockReturnValue(true);
+
+    // Grab corner 0 at (100, 100) and drag it to (80, 100): still on the grid.
+    container.onpointerdown!({ clientX: 100, clientY: 100, pointerId: 1, target: container, stopPropagation: vi.fn() } as any);
+    container.onpointermove!({ clientX: 80, clientY: 100, pointerId: 1 } as any);
+    expect(settings.points[0]).toEqual({ x: 80, y: 100 });
+
+    // Onto the rail: the drag ends and the corner stays where it was.
+    container.onpointermove!({ clientX: 30, clientY: 100, pointerId: 1 } as any);
+    expect(settings.points[0]).toEqual({ x: 80, y: 100 });
+    expect(container.releasePointerCapture).toHaveBeenCalled();
+    expect(onSave).toHaveBeenCalled();
+
+    // Further moves don't drag it any more.
+    container.onpointermove!({ clientX: 200, clientY: 200, pointerId: 1 } as any);
+    expect(settings.points[0]).toEqual({ x: 80, y: 100 });
+
+    expect(isOutsideDragArea(-1, 10)).toBe(true);
+    expect(isOutsideDragArea(window.innerWidth + 5, 10)).toBe(true);
+    expect(isOutsideDragArea(400, 300)).toBe(false);
+    rail.remove();
+  });
+
+  it("nudges the selected corner with the arrow keys, like the nudge pad", () => {
+    const onUpdate = vi.fn();
+    const onSave = vi.fn();
+    const settings = {
+      unit: "in",
+      width: 24,
+      height: 18,
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 400 },
+        { x: 100, y: 400 },
+      ],
+    } as any;
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    document.body.appendChild(container);
+    Object.defineProperty(container, "offsetParent", { get: () => document.body, configurable: true });
+
+    const press = (key: string, opts: KeyboardEventInit = {}) =>
+      document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...opts }));
+
+    // Nothing selected: corner 1 moves, without having to click the grid first.
+    press("ArrowRight");
+    expect(settings.points[0]).toEqual({ x: 101, y: 100 });
+
+    // Select corner 3 and move it; Shift moves 10px.
+    (container as any).setFocusIndices([2]);
+    press("ArrowUp");
+    press("ArrowLeft", { shiftKey: true });
+    expect(settings.points[2]).toEqual({ x: 490, y: 399 });
+
+    // Held keys speed up like the pad (1px, then 4px after a few repeats).
+    for (let i = 0; i < 7; i++) press("ArrowDown", { repeat: i > 0 });
+    expect(settings.points[2].y).toBeGreaterThan(399 + 7);
+    expect(onSave).toHaveBeenCalled();
+
+    // Typing in a box doesn't move anything.
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    const before = { ...settings.points[2] };
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(settings.points[2]).toEqual(before);
+    input.remove();
+    container.remove();
+  });
 });

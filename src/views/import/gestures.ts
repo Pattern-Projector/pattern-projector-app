@@ -162,7 +162,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           const tagName = targetElement?.tagName.toLowerCase();
           const deletedSet = new Set(settings.deletedElementIds || []);
           const rawGroup =
-            vs.mergeConnectedPaths && tagName === "path"
+            vs.mergeConnectedPaths && tagName === "path" && !e.altKey
               ? vs.connectedPathGroups?.get(elementId) || [elementId]
               : [elementId];
           const targetIds = rawGroup.filter((id) => !deletedSet.has(id));

@@ -14,6 +14,10 @@ export const STORAGE_KEYS = {
   AUTO_FULLSCREEN: "auto-fullscreen",
   HAS_SEEN_AUTO_FULLSCREEN_MODAL: "has-seen-auto-fullscreen-modal",
   SHOW_BUTTON_LABELS: "show-button-labels",
+  /** Project-view sessions seen while button labels were shown for new users. */
+  LABEL_INTRO_SESSIONS: "label-intro-sessions",
+  /** Set once the new-user labels have been turned off (and the toast shown). */
+  LABEL_INTRO_DONE: "label-intro-done",
   IDB_WARNING_DISMISSED: "idb-warning-dismissed",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
 } as const;

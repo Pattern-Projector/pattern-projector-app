@@ -318,7 +318,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
       const rail = () => state.headerToolbar!;
-      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(4);
+      // Stitch + one Show/Hide button for Layers, Styles and Paths.
+      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
+      expect(rail().querySelector(".import-rail-visibility")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
@@ -328,7 +330,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
-      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(3);
+      // Print mode has no Stitch step: just Show/Hide.
+      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(1);
       expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Export PDF");
       expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("download");
       view.destroy();
@@ -357,7 +360,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
-      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.getAttribute("title")).toBe("Layers");
+      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.getAttribute("title")).toBe("Show / Hide");
+      expect(view.element.querySelector(".appearance-tabs .layer-chip.active")?.getAttribute("title")).toBe("Layers");
       view.destroy();
     });
   });
@@ -772,7 +776,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img2.style.display).toBe("none");
 
       // Switch to Paths mode
-      const pathTab = state.headerToolbar!.querySelector('.import-rail-tab[title="Paths"]') as HTMLButtonElement;
+      const pathTab = view.element.querySelector('.appearance-tabs .layer-chip[title="Paths"]') as HTMLButtonElement;
       expect(pathTab).toBeTruthy();
       pathTab.click();
       view.destroy();

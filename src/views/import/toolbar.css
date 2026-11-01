@@ -44,9 +44,9 @@
 }
 
 .control-group label {
-  font-size: 0.65rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  text-transform: none; /* Title Case labels: easier to read than all caps */
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -368,9 +368,9 @@
 }
 
 .selected-actions-group label {
-  font-size: 0.6rem;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  text-transform: none; /* Title Case labels: easier to read than all caps */
   color: var(--text-muted);
   white-space: nowrap;
   line-height: 1;
@@ -388,4 +388,39 @@
   font-size: 0.8rem;
   font-weight: 600;
   white-space: nowrap;
+}
+/* Show/hide segmented control: icons only on small viewports. */
+.appearance-tabs .layer-chip {
+  gap: 0.35rem;
+}
+
+@media (max-width: 700px) {
+  .appearance-tabs .appearance-tab-label {
+    display: none;
+  }
+
+  .appearance-tabs .layer-chip {
+    padding: 0 10px;
+  }
+}
+
+.appearance-tabs-slot {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0.5rem 0 0.5rem 0.5rem;
+}
+
+/* Undo / redo sit together after the selection actions in both views. */
+.history-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+/* Project view only: the projector line weight sits at the far end of the show/hide toolbar. */
+.line-settings-toolbar .line-weight-group {
+  margin-left: auto;
+  flex-shrink: 0;
 }

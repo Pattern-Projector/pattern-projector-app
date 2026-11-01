@@ -9,6 +9,7 @@ export interface LayersToolbarActions {
   onLayerChange: () => void;
   onToggleAll?: (targetVisible: boolean) => void;
   onSelectTab?: (tab: AppearanceTab) => void;
+  hasLayers?: () => boolean;
 }
 
 export function renderLayersToolbar(
@@ -30,7 +31,7 @@ export function renderLayersToolbar(
     "div",
     { class: "line-settings-toolbar layers-toolbar" },
     [
-      ...(actions.onSelectTab ? [renderAppearanceTabs("layers", actions.onSelectTab)] : []),
+      ...(actions.onSelectTab ? [renderAppearanceTabs("layers", actions.onSelectTab, { hasLayers: actions.hasLayers ? actions.hasLayers() : true })] : []),
       layerListComponent.container,
     ]
   );

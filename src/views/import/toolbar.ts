@@ -8,6 +8,18 @@ import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import type { LineStyle } from "@/components/style-list";
+import {
+  renderSelectionBar,
+  createHistoryButtons,
+  selectionHint,
+  type SelectionBarCallbacks,
+} from "@/components/selection-bar";
+import { renderStyleSwatch } from "@/components/style-list";
+import {
+  renderAppearanceTabs,
+  resolveAppearanceTab,
+  type AppearanceTab,
+} from "@/components/appearance-tabs";
 
 export interface ToolbarActions {
   triggerRender: () => void;
@@ -66,7 +78,7 @@ export function createPathList(callbacks: PathListCallbacks) {
     const mergeBtn = el("button", {
       class: `layer-chip ${mergeConnected ? "active" : ""}`,
       style: "height: 38px;",
-      title: "Automatically select connected path segments across stitched pages when you tap a path",
+      title: "Automatically select connected path segments across stitched pages when you click or tap a path",
       onclick: () => callbacks.onToggleMergeConnected?.(),
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [mergeConnected ? "link" : "link_off"]),
@@ -115,8 +127,8 @@ export function createPathList(callbacks: PathListCallbacks) {
     container.appendChild(list);
 
     const baseInstruction = mergeConnected
-      ? 'Tap any path on the pattern to select it across all pages, then click "Hide Selected"'
-      : 'Tap individual path segments or text to select, then click "Hide Selected"';
+      ? 'Click or tap any path on the pattern to select it across all pages, then "Hide Selected"'
+      : 'Click or tap individual path segments or text to select, then "Hide Selected"';
     const hintText = selectedCount > 0
       ? `${selectedCount} ${selectedCount === 1 ? "segment" : "segments"} selected — click "Hide Selected" to hide`
       : deletedCount > 0
@@ -150,11 +162,14 @@ export interface ElementsListCallbacks {
   // Selection
   getSelectedCount: () => number;
   getDeletedCount: () => number;
-  getMergeConnected: () => boolean;
-  onToggleMergeConnected: () => void;
+  /** Connected paths are always linked across pages now; kept optional for older callers. */
+  getMergeConnected?: () => boolean;
+  onToggleMergeConnected?: () => void;
   onDeleteSelected: () => void;
   onClearSelection: () => void;
   onRestoreAll: () => void;
+  /** Shared Styles + Paths selection controls. Falls back to path-only actions when absent. */
+  selectionBar?: SelectionBarCallbacks;
   getSelectedElementDetails: () => {
     hasPath: boolean;
     hasText: boolean;
@@ -179,27 +194,13 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
   const container = el("div", { class: "shared-tab-container styles-tab-container elements-tab-container" });
   const list = el("div", { class: "styles-controls-content" });
 
-  const undoBtn = el("button", {
-    class: "import-step-dot import-rail-undo disabled",
-    title: "Undo (⌘Z / Ctrl+Z)",
-    "aria-label": "Undo",
-    disabled: true,
-    onclick: () => callbacks.onUndo(),
-  }, [
-    el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 24px;" }, ["undo"]),
-    el("span", {}, ["Undo"]),
-  ]) as HTMLButtonElement;
-
-  const redoBtn = el("button", {
-    class: "import-step-dot import-rail-redo disabled",
-    title: "Redo (⇧⌘Z / Ctrl+Y)",
-    "aria-label": "Redo",
-    disabled: true,
-    onclick: () => callbacks.onRedo(),
-  }, [
-    el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 24px;" }, ["redo"]),
-    el("span", {}, ["Redo"]),
-  ]) as HTMLButtonElement;
+  const history = createHistoryButtons({
+    canUndo: callbacks.canUndo,
+    canRedo: callbacks.canRedo,
+    onUndo: callbacks.onUndo,
+    onRedo: callbacks.onRedo,
+  });
+  const { undoBtn, redoBtn } = history;
 
   function render() {
     const savedScrollLeft = list.scrollLeft;
@@ -207,82 +208,34 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
     list.innerHTML = "";
 
     const mode = callbacks.getMode();
-    const canUndo = callbacks.canUndo();
-    const canRedo = callbacks.canRedo();
-
-    undoBtn.disabled = !canUndo;
-    undoBtn.classList.toggle("disabled", !canUndo);
-    redoBtn.disabled = !canRedo;
-    redoBtn.classList.toggle("disabled", !canRedo);
+    history.update();
 
     const styles = callbacks.getStyles();
-    const showAllBtn = el("button", {
-      class: "btn-ghost icon-only show-all-btn",
-      title: t("LayerMenu.showAll") || "Show All",
-      onclick: () => {
+    const selectionBarCallbacks: SelectionBarCallbacks = callbacks.selectionBar || {
+      getStyleCount: () => 0,
+      getPathCount: callbacks.getSelectedCount,
+      getHiddenCount: () =>
+        callbacks.getDeletedCount() + styles.filter((s) => s.visible === false).length,
+      onHide: callbacks.onDeleteSelected,
+      onKeep: () => {},
+      onClear: callbacks.onClearSelection,
+      onShowAll: () => {
         callbacks.onHighlightStyle(null);
         styles.forEach((s) => (s.visible = true));
         callbacks.onRestoreAll();
         callbacks.onStyleChange();
         render();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
+      },
+    };
 
     if (mode === "style") {
       const selectedId = callbacks.getSelectedStyleGroupId() || localSelectedStyleGroupId;
       const anyBookmarked = styles.some((s) => !!s.bookmarked);
       const hasSelection = anyBookmarked || Boolean(selectedId);
 
-      const isIsolateActive = styles.length > 0 && styles.every((s) => (s.visible !== false) === (!!s.bookmarked || (Boolean(selectedId) && s.id.split(":::")[0].replace("#", "") === selectedId)));
-      const keepSelectedBtn = el("button", {
-        class: "btn-ghost keep-selected-btn",
-        title: isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected"),
-        onclick: () => {
-          callbacks.onHighlightStyle(null);
-          if (isIsolateActive) {
-            styles.forEach((s) => (s.visible = true));
-          } else {
-            styles.forEach((s) => {
-              const sid = s.id.split(":::")[0].replace("#", "");
-              s.visible = !!s.bookmarked || (Boolean(selectedId) && sid === selectedId);
-            });
-          }
-          callbacks.onStyleChange();
-          render();
-        }
-      }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keep") || "Keep")]);
-
-      const hideSelectedBtn = el("button", {
-        class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
-        disabled: !hasSelection,
-        title: t("LayerMenu.hideSelected") || "Hide Selected",
-        onclick: () => {
-          callbacks.onHighlightStyle(null);
-          styles.forEach((s) => {
-            const sid = s.id.split(":::")[0].replace("#", "");
-            if (s.bookmarked || (selectedId && sid === selectedId)) {
-              s.visible = false;
-              s.bookmarked = false;
-            }
-          });
-          localSelectedStyleGroupId = null;
-          callbacks.onClearStyleSelection();
-          callbacks.onStyleChange();
-          render();
-        }
-      }, [t("LayerMenu.hide") || "Hide"]);
-
-      const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-        el("label", {}, [t("LayerMenu.selected") || "Selected"]),
-        el("div", { class: "selected-btn-group" }, [
-          keepSelectedBtn,
-          hideSelectedBtn,
-        ]),
-      ]);
-
       const stickyControls = el("div", { class: "shared-sticky-controls" }, [
-        showAllBtn,
-        selectedGroup,
+        ...renderSelectionBar(selectionBarCallbacks),
+        history.group,
       ]);
       container.appendChild(stickyControls);
       container.appendChild(list);
@@ -294,6 +247,10 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 
       if (selectedStyle) {
         const inspector = el("div", { class: "styles-inspector" });
+        inspector.appendChild(el("div", { class: "control-group" }, [
+          el("label", {}, ["Style"]),
+          renderStyleSwatch(selectedStyle),
+        ]));
 
         if (selectedStyle.type === "text") {
           const currentFontSize = selectedStyle.fontSizeOverride !== undefined
@@ -314,6 +271,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           const resetBtn = el("button", {
             class: "btn-ghost icon-only reset-btn",
             title: "Reset to default",
+            "data-label": "Reset",
             onclick: () => {
               selectedStyle.fontSizeOverride = undefined;
               const defVal = selectedStyle.fontSize || 12;
@@ -323,71 +281,20 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
             }
           }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
           inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, ["\u00A0"]),
+            el("label", { class: "label-spacer" }, ["\u00A0"]),
             resetBtn
           ]));
         }
 
-        if (inspector.children.length > 0) {
-          list.appendChild(inspector);
-        } else if (selectedStyle?.type === "image") {
-          list.appendChild(
-            el("span", { class: "styles-empty-hint" }, [
-              "Images selected"
-            ])
-          );
-        } else {
-          list.appendChild(
-            el("span", { class: "styles-empty-hint" }, [
-              "Tap any line or text on the pattern to select its style group"
-            ])
-          );
-        }
+        list.appendChild(inspector);
       } else {
-        list.appendChild(
-          el("span", { class: "styles-empty-hint" }, [
-            "Tap any line or text on the pattern to select its style group"
-          ])
-        );
+        list.appendChild(el("span", { class: "styles-empty-hint" }, [selectionHint("styles")]));
       }
     } else {
       // Selection mode
       const selectedCount = callbacks.getSelectedCount();
       const deletedCount = callbacks.getDeletedCount();
-      const mergeConnected = callbacks.getMergeConnected();
-
-      const hideBtn = el("button", {
-        class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
-        disabled: selectedCount === 0,
-        title: "Hide Selected",
-        onclick: () => callbacks.onDeleteSelected(),
-      }, [selectedCount > 0 ? `Hide (${selectedCount})` : "Hide"]);
-
-      const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-        el("label", {}, [selectedCount > 0 ? `Selected (${selectedCount})` : "Selected"]),
-        el("div", { class: "selected-btn-group" }, [
-          hideBtn,
-          ...(selectedCount > 0 ? [
-            el("button", {
-              class: "btn-ghost keep-selected-btn",
-              title: "Clear Selection",
-              onclick: () => callbacks.onClearSelection(),
-            }, ["Clear"])
-          ] : [])
-        ])
-      ]);
-
-      const mergeBtn = el("button", {
-        class: `layer-chip ${mergeConnected ? "active" : ""}`,
-        style: "height: 38px;",
-        title: "Automatically select connected path segments across stitched pages when you tap a path",
-        onclick: () => callbacks.onToggleMergeConnected(),
-      }, [
-        el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [mergeConnected ? "link" : "link_off"]),
-        mergeConnected ? "Link Pages: On" : "Link Pages: Off",
-      ]);
-
-      const stickyChildren: HTMLElement[] = [showAllBtn, selectedGroup, mergeBtn];
+      const stickyChildren: HTMLElement[] = [...renderSelectionBar(selectionBarCallbacks), history.group];
 
       const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
       container.appendChild(stickyControls);
@@ -411,13 +318,14 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           const resetBtn = el("button", {
             class: "btn-ghost icon-only reset-btn",
             title: "Reset element overrides to style default",
+            "data-label": "Reset",
             onclick: () => {
               callbacks.onResetElementOverrides();
               render();
             }
           }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
           inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, ["\u00A0"]),
+            el("label", { class: "label-spacer" }, ["\u00A0"]),
             resetBtn
           ]));
         }
@@ -432,11 +340,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           );
         }
       } else {
-        const hintText = deletedCount > 0
-          ? `Tap paths or text to select — (${deletedCount} hidden)`
-          : mergeConnected
-          ? 'Tap any path on the pattern to select it across all pages'
-          : 'Tap individual path segments or text to select';
+        const hintText = selectionHint("paths", { linkedPaths: true });
         list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
       }
     }
@@ -466,20 +370,57 @@ import { getWizardSteps } from "./wizard-steps";
 
 const TAB_META: Record<string, { icon: string; label: string }> = {
   Layout: { icon: "grid_view", label: "Stitch" },
-  Layers: { icon: "layers", label: "Layers" },
-  Styles: { icon: "line_weight", label: "Styles" },
-  Paths: { icon: "polyline", label: "Paths" },
 };
 
-/** Rail buttons for switching between the import tools. Order is not significant. */
+/** Wizard steps that live behind the single show/hide rail button. */
+const VISIBILITY_STEPS: Record<string, AppearanceTab> = {
+  Layers: "layers",
+  Styles: "styles",
+  Paths: "paths",
+};
+const STEP_FOR_TAB: Record<AppearanceTab, string> = {
+  layers: "Layers",
+  styles: "Styles",
+  paths: "Paths",
+};
+
+/** Index of the wizard step for a show/hide tab, or -1. */
+export function stepIndexForTab(steps: string[], tab: AppearanceTab): number {
+  return steps.indexOf(STEP_FOR_TAB[tab]);
+}
+
+/** Rail buttons: Stitch, plus one show/hide button for Layers, Styles and Paths. */
 function renderImportTabs(
   steps: string[],
   stepIndex: number,
   onNavigate: (index: number) => void,
+  hasLayers: boolean,
 ): HTMLElement[] {
-  return steps.map((name, i) => {
+  const buttons: HTMLElement[] = [];
+  let visibilityAdded = false;
+  steps.forEach((name, i) => {
+    if (VISIBILITY_STEPS[name]) {
+      if (visibilityAdded) return;
+      visibilityAdded = true;
+      const isActive = Boolean(VISIBILITY_STEPS[steps[stepIndex]]);
+      buttons.push(el("button", {
+        class: `import-step-dot import-rail-tab import-rail-visibility ${isActive ? "active" : ""}`,
+        title: "Show / Hide",
+        "aria-label": "Show / Hide",
+        "aria-pressed": String(isActive),
+        onclick: () => {
+          if (isActive) return;
+          const target = stepIndexForTab(steps, resolveAppearanceTab(hasLayers));
+          onNavigate(target !== -1 ? target : i);
+        },
+      }, [
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["visibility"]),
+        el("span", {}, ["Show / Hide"]),
+      ]));
+      return;
+    }
     const meta = TAB_META[name] || { icon: "tune", label: name };
-    return el("button", {
+    buttons.push(el("button", {
       class: `import-step-dot import-rail-tab ${i === stepIndex ? "active" : ""}`,
       title: meta.label,
       "aria-label": meta.label,
@@ -488,8 +429,9 @@ function renderImportTabs(
     }, [
       el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [meta.icon]),
       el("span", {}, [meta.label]),
-    ]);
+    ]));
   });
+  return buttons;
 }
 
 export function renderImportToolbar(
@@ -504,6 +446,7 @@ export function renderImportToolbar(
   onImport: () => void,
   pathList?: HTMLElement | { container: HTMLElement; undoBtn?: HTMLElement; redoBtn?: HTMLElement },
   onPrintMode?: () => void,
+  onExit?: () => void,
 ) {
   const steps = getWizardSteps(outputMode, hasLayers);
   const stepName = steps[stepIndex];
@@ -513,17 +456,12 @@ export function renderImportToolbar(
   const isPrinting = outputMode === "pdf";
   const bottomItems: HTMLElement[] = [];
 
-  const undoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).undoBtn : undefined;
-  const redoEl = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).redoBtn : undefined;
-  if ((stepName === "Styles" || stepName === "Paths") && undoEl && redoEl) {
-    bottomItems.push(undoEl, redoEl);
-  }
 
   if (onPrintMode) {
     bottomItems.push(
       el("button", {
         class: `import-step-dot import-rail-print ${isPrinting ? "active" : ""}`,
-        title: isPrinting ? "Stitch pattern for projector" : "Skip stitching to print PDF",
+        title: isPrinting ? "Stitch pattern for projector" : "Print PDF pages",
         onclick: onPrintMode,
       }, [
         el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [
@@ -548,6 +486,20 @@ export function renderImportToolbar(
     ])
   );
 
+  if (onExit) {
+    bottomItems.push(
+      el("button", {
+        class: "import-step-dot import-rail-exit",
+        title: "Exit to your patterns",
+        "aria-label": "Exit",
+        onclick: onExit,
+      }, [
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["logout"]),
+        el("span", {}, ["Exit"]),
+      ])
+    );
+  }
+
   let content: HTMLElement[] = [];
   if (stepName === "Layout") {
     content = renderStitchMenu(s, actions);
@@ -562,12 +514,23 @@ export function renderImportToolbar(
   createScrollFade(scrollContainer, "x");
   attachScrollPersistence(scrollContainer, `import-toolbar-${stepName}`, "x");
 
+  // Layers | Styles | Paths stays pinned at the start of the toolbar while the rest scrolls.
+  const visibilityTab = VISIBILITY_STEPS[stepName];
+  const appearanceTabs = visibilityTab
+    ? el("div", { class: "appearance-tabs-slot" }, [
+        renderAppearanceTabs(visibilityTab, (tab) => {
+          const target = stepIndexForTab(steps, tab);
+          if (target !== -1 && target !== stepIndex) onNavigate(target);
+        }, { hasLayers }),
+      ])
+    : null;
+
   const toolbarElement = el("div", { class: "app-toolbar" }, [
-    el("div", { class: "toolbar-section" }, [scrollContainer])
+    el("div", { class: "toolbar-section" }, [...(appearanceTabs ? [appearanceTabs] : []), scrollContainer])
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
-    el("div", { class: "import-rail-actions" }, renderImportTabs(steps, stepIndex, onNavigate)),
+    el("div", { class: "import-rail-actions" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers)),
     el("div", { class: "import-rail-actions import-rail-bottom" }, bottomItems),
   ]);
   state.headerActions = globalActions;
@@ -584,6 +547,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         type: "text",
         value: s.currentPageRange,
         placeholder: "e.g. 1-5,>,6",
+        title: t("StitchMenu.pageRangeTooltip") || "Add 0s for blank pages, e.g. 1-3,0,0,4",
         class: "technical-input",
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;

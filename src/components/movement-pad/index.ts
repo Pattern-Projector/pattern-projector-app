@@ -34,6 +34,42 @@ export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit
   return (!isNaN(parsed) && parsed > 0) ? parsed : (defaultUnit === "in" ? 1 / 8 : 0.5);
 }
 
+/**
+ * Moves calibration corners by `px` screen pixels, keeping the width/height handle (point 4) in
+ * sync. Shared by the nudge pad and the arrow keys. With no corner selected, moves corner 1.
+ * Returns the indices that moved.
+ */
+export function nudgeCalibrationPoints(
+  s: CalibrateSettings,
+  indices: number[],
+  direction: "up" | "down" | "left" | "right",
+  px: number
+): number[] {
+  const validIndices = indices.length > 0 && indices[0] !== -1 ? indices : [0];
+  for (const idx of validIndices) {
+    const p = s.points[idx];
+    if (!p) continue;
+    if (direction === "up") p.y -= px;
+    else if (direction === "down") p.y += px;
+    else if (direction === "left") p.x -= px;
+    else if (direction === "right") p.x += px;
+  }
+  if (validIndices.includes(4) && validIndices.length === 1) {
+    const { u, v } = getNormalizedCoords(s.points[4], s.points);
+    s.width = Math.max(1, s.handleUnitsX / u);
+    s.height = Math.max(1, s.handleUnitsY / v);
+  } else if (s.points.length >= 5) {
+    s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+  }
+  return validIndices;
+}
+
+/** Pixels per step when a nudge is held: 1, then 4, 8, 16 as it repeats (like the pad). */
+export function heldNudgePixels(repeatCount: number): number {
+  const stage = Math.min(PIXEL_LIST.length - 1, Math.floor(repeatCount / REPEAT_PX_COUNT));
+  return PIXEL_LIST[stage];
+}
+
 export function renderMovementPad(s: CalibrateSettings, options: MovementPadOptions): HTMLElement {
   let initialDelayTimer: ReturnType<typeof setTimeout> | null = null;
   let intervalTimer: ReturnType<typeof setInterval> | null = null;
@@ -75,25 +111,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       options.onUpdate();
     } else {
       const indices = options.getFocusIndices ? options.getFocusIndices() : (options.getFocusIdx ? [options.getFocusIdx()] : [0]);
-      const validIndices = indices.length > 0 && indices[0] !== -1 ? indices : [0];
-
-      for (const idx of validIndices) {
-        const p = s.points[idx];
-        if (!p) continue;
-
-        if (direction === "up") p.y -= mult;
-        else if (direction === "down") p.y += mult;
-        else if (direction === "left") p.x -= mult;
-        else if (direction === "right") p.x += mult;
-      }
-
-      if (validIndices.includes(4) && validIndices.length === 1) {
-        const { u, v } = getNormalizedCoords(s.points[4], s.points);
-        s.width = Math.max(1, s.handleUnitsX / u);
-        s.height = Math.max(1, s.handleUnitsY / v);
-      } else if (s.points.length >= 5) {
-        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
-      }
+      const validIndices = nudgeCalibrationPoints(s, indices, direction, mult);
 
       options.onUpdate();
       if (validIndices.length === 1 && s.points[validIndices[0]]) {
@@ -116,8 +134,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
         if (isProj) {
           mult = 1;
         } else {
-          const stage = Math.min(PIXEL_LIST.length - 1, Math.floor(tick / REPEAT_PX_COUNT));
-          mult = PIXEL_LIST[stage];
+          mult = heldNudgePixels(tick);
         }
         moveCurrentPointOrPattern(direction, mult);
       }, REPEAT_MS);
@@ -168,7 +185,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   const cycleBtn = el("button", {
     class: "btn-ghost move-btn move-cycle",
-    title: t("MovementPad.next") || "Next corner",
+    title: t("MovementPad.next"),
+    "data-label": t("MovementPad.next"),
     type: "button",
     onclick: (e: MouseEvent) => {
       e.preventDefault();
@@ -181,7 +199,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     class: "move-amount-input move-cycle",
     type: "text",
     inputmode: "decimal",
-    title: t("MovementPad.amount") || "Move amount",
+    title: t("MovementPad.amount"),
     value: (s as any).moveAmount || (s.unit === "in" ? "1/8" : "0.5"),
     onpointerdown: (e: PointerEvent) => {
       e.stopPropagation();

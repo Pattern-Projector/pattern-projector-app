@@ -5,7 +5,7 @@ import { showExportModal } from "@/components/export-modal";
 import { renderStepper } from "@/components/stepper";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
-import { getLastAppearanceTab } from "@/components/appearance-tabs";
+import { resolveAppearanceTab } from "@/components/appearance-tabs";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -22,6 +22,8 @@ export interface ProjectActions {
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
   toggleLayers: () => void;
+  /** Whether the pattern has layers (the Layers tab is hidden otherwise). */
+  hasLayers?: () => boolean;
   startProjecting: () => void;
   deleteLine: () => void;
   alignToCenter: () => void;
@@ -43,16 +45,19 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("button", { 
         class: "btn-ghost", 
         title: `${t("Header.rotate90") || "Rotate 90"} (R)`,
+        "data-label": "Rotate",
         onclick: () => actions.rotate()
       }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
       el("button", { 
         class: "btn-ghost", 
         title: `${t("Header.flipHorizontal") || "Flip Horizontal"} (H)`,
+        "data-label": "Flip H",
         onclick: () => actions.flipH()
       }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
       el("button", { 
         class: "btn-ghost", 
         title: `${t("Header.flipVertical") || "Flip Vertical"} (V)`,
+        "data-label": "Flip V",
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
@@ -65,24 +70,21 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: `${t("Header.zoomOut") || "Zoom Out"} (Z)`,
         onclick: () => actions.toggleZoomOut()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
-      el("button", { 
-        class: "btn-ghost", 
-        title: `${t("Header.recenter") || "Recenter"} (C)`,
-        onclick: () => actions.recenter() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
+      // Recenter lives in the guideline tool now (C still works everywhere).
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: "Layers / Styles / Paths (Y / W)",
+        title: "Show / Hide (Y / W)",
         onclick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
-          const useStyles = s.showLayers ? false : s.showLineSettings ? true : getLastAppearanceTab() !== "layers";
+          const hasLayers = actions.hasLayers ? actions.hasLayers() : true;
+          const useStyles = s.showLayers ? false : s.showLineSettings ? true : resolveAppearanceTab(hasLayers) !== "layers";
           if (useStyles) actions.toggleLineSettings();
           else actions.toggleLayers();
         }
-      }, [el("span", { class: "material-symbols-rounded" }, ["tune"])]),
+      }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: `${t("Core.guideline") || "Guideline"} (L)`,
@@ -95,7 +97,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: s.showMovement ? `${t("Header.hideMovement") || "Hide move tool"} (P)` : `${t("Header.showMovement") || "Show move tool"} (P)`,
+        title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
+        "data-label": "Nudge",
         onclick: () => {
           s.showMovement = !s.showMovement;
           actions.refreshView();
@@ -121,12 +124,12 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   const globalActions = s.isCalibrating ? [
     el("button", {
       class: "rail-btn-labeled rail-btn-primary btn-save-calibrate",
-      title: t("Core.save") || "Save",
-      "aria-label": t("Core.save") || "Save",
+      title: t("Core.saveAndProject"),
+      "aria-label": t("Core.saveAndProject"),
       onclick: () => actions.startProjecting(),
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-      el("span", { class: "rail-btn-label" }, [t("Core.save") || "Save"]),
+      el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
     ])
   ] : [];
 

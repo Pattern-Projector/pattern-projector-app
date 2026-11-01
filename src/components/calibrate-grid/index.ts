@@ -7,6 +7,14 @@ import { updateSvgGrid } from "./render";
 import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
+import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
+
+const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+};
 
 export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
   const inBtn = el("button", {
@@ -45,7 +53,7 @@ export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, o
   ]);
 }
 
-/** Shared controls for calibration (Reset, Move tool, Unit toggle) */
+/** Shared controls for calibration (Reset, Nudge tool, Unit toggle) */
 export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
   return [
     el("button", { 
@@ -59,7 +67,8 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
     ]),
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
-      title: s.showMovement ? `${t("Header.hideMovement") || "Hide move tool"} (P)` : `${t("Header.showMovement") || "Show move tool"} (P)`,
+      title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
+      "data-label": "Nudge",
       onclick: () => {
         s.showMovement = !s.showMovement;
         onUpdate();
@@ -271,25 +280,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         }
         options.onUpdate?.();
       }
-      if (focusIndices.length > 0 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
-        e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
-        for (const idx of focusIndices) {
-          const p = s.points[idx];
-          if (!p) continue;
-          if (e.key === "ArrowUp") p.y -= step;
-          if (e.key === "ArrowDown") p.y += step;
-          if (e.key === "ArrowLeft") p.x -= step;
-          if (e.key === "ArrowRight") p.x += step;
-        }
-        updateUI();
-        if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
-          const r = container.getBoundingClientRect();
-          options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
-        }
-        options.onSave?.();
-        options.onUpdate?.();
-      }
+      if (ARROW_DIRECTIONS[e.key]) handleArrowKey(e);
     }
   }, [
     ...(options.content || []),
@@ -340,10 +331,44 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
   document.addEventListener("pointerdown", onDocPointerDown);
+
+  // Arrow keys nudge the selected corner (corner 1 if none) exactly like the nudge pad: 1px per
+  // press, speeding up to 16px when held; Shift moves 10px. They work whenever the grid is showing,
+  // not only after clicking it, unless you're typing in a box.
+  let arrowRepeatCount = 0;
+  function handleArrowKey(e: KeyboardEvent) {
+    const direction = ARROW_DIRECTIONS[e.key];
+    if (!direction) return;
+    e.preventDefault();
+    arrowRepeatCount = e.repeat ? arrowRepeatCount + 1 : 0;
+    const px = e.shiftKey ? 10 : heldNudgePixels(arrowRepeatCount);
+    if (focusIndices.length === 0) focusIndices = [0];
+    const moved = nudgeCalibrationPoints(s, focusIndices, direction, px);
+    updateUI();
+    if (moved.length === 1 && s.points[moved[0]]) {
+      const r = container.getBoundingClientRect();
+      options.onDragHandle?.(r.left + s.points[moved[0]].x, r.top + s.points[moved[0]].y, true);
+    }
+    options.onUpdate?.();
+    options.onSave?.();
+  }
+
+  const onDocKeyDown = (e: KeyboardEvent) => {
+    if (!ARROW_DIRECTIONS[e.key] || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!container.isConnected || container.offsetParent === null) return;
+    if (options.isOverlay?.()) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) return;
+    // Keys pressed with the grid focused are handled by its own listener.
+    if (target && container.contains(target)) return;
+    handleArrowKey(e);
+  };
+  document.addEventListener("keydown", onDocKeyDown);
   
   const unsub = state.onViewChange(() => {
     if (!document.body.contains(container)) {
       document.removeEventListener("pointerdown", onDocPointerDown);
+      document.removeEventListener("keydown", onDocKeyDown);
       unsub();
       ro.disconnect();
       return;
@@ -401,6 +426,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   };
 
   container.onpointermove = (e) => {
+    // Dragging a corner onto the floating rail or out of the window lets go of it, leaving the
+    // corner at its last position on the grid.
+    if (dragIndices.length > 0 && isOutsideDragArea(e.clientX, e.clientY)) {
+      if (container.hasPointerCapture?.(e.pointerId)) container.releasePointerCapture(e.pointerId);
+      endDrag();
+      return;
+    }
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
 
@@ -443,7 +475,12 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
 
-  container.onpointerup = () => { 
+  // Pointer-up always settles (as before); cancel and leaving the drag area only end a drag.
+  container.onpointerup = () => endDrag(true);
+  container.onpointercancel = () => endDrag();
+
+  function endDrag(always = false) {
+    if (!always && dragIndices.length === 0) return;
     dragIndices = [];
     updateUI();
     if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
@@ -453,7 +490,16 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       options.onDragHandle?.(0, 0, false);
     }
     options.onSave?.(); 
-  };
+  }
 
   return container;
+}
+
+/** True when a point is off the window or over the app rail, where a corner drag should stop. */
+export function isOutsideDragArea(clientX: number, clientY: number): boolean {
+  if (clientX < 0 || clientY < 0 || clientX >= window.innerWidth || clientY >= window.innerHeight) return true;
+  const rail = document.querySelector(".app-rail");
+  if (!rail) return false;
+  const r = rail.getBoundingClientRect();
+  return clientX >= r.left && clientX < r.right && clientY >= r.top && clientY < r.bottom;
 }

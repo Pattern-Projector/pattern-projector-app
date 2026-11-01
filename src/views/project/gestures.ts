@@ -115,6 +115,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (!e.isPrimary) return false;
 
       const target = e.target as SVGElement;
+
+      // "Mirror this side" buttons beside the selected guideline.
+      const mirrorBtn = target.closest?.("[data-mirror-side]");
+      if (mirrorBtn) {
+        const side = mirrorBtn.getAttribute("data-mirror-side") === "right" ? "right" : "left";
+        Actions.toggleMirror(ctx, side);
+        return false;
+      }
       
       if (target.classList && target.classList.contains("handle")) {
         vs.dragLineIndex = parseInt(target.getAttribute("data-line-index") || "-1");

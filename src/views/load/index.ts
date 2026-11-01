@@ -152,22 +152,8 @@ function renderEmptyHeroCard() {
     [
       el("p", { class: "empty-hero-description" }, [
         t("Core.emptyHeroDescription") ||
-          "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click to browse files",
+          "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click/tap to browse files",
       ]),
-      el(
-        "ol",
-        { class: "empty-hero-steps", onclick: (e: Event) => e.stopPropagation() },
-        [
-          ["folder_open", t("Core.stepOpen") || "Open a pattern"],
-          ["square_foot", t("Core.stepCalibrate") || "Calibrate to your projector"],
-          ["videocam", t("Core.stepProject") || "Project it onto your fabric"],
-        ].map(([icon, text]) =>
-          el("li", {}, [
-            el("span", { class: "material-symbols-rounded" }, [icon]),
-            el("span", {}, [text]),
-          ]),
-        ),
-      ),
     ],
   );
 

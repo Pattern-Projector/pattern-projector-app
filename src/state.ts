@@ -29,7 +29,10 @@ export class AppState {
   forceShowInstallButton: boolean = false;
 
   private _autoFullScreen: boolean = true;
-  private _showButtonLabels: boolean = false;
+  /** null until the person picks "Show Button Labels" themselves. */
+  private _showButtonLabels: boolean | null = null;
+  /** New users see labels for their first few project sessions (see lib/label-intro.ts). */
+  private _labelIntroActive: boolean = false;
 
   constructor() {
     // Load persisted settings from localStorage
@@ -42,6 +45,8 @@ export class AppState {
       if (storedLabels !== null) {
         this._showButtonLabels = storedLabels === "true";
       }
+      this._labelIntroActive =
+        storedLabels === null && localStorage.getItem(STORAGE_KEYS.LABEL_INTRO_DONE) !== "true";
       localStorage.removeItem("menuPosition"); // legacy "move menu to bottom" setting
     } catch (e) {
       // Ignore localStorage errors
@@ -87,13 +92,38 @@ export class AppState {
     this.triggerNotify();
   }
 
+  /** Labels in effect: the person's choice, or the new-user intro while it runs. */
   get showButtonLabels() {
-    return this._showButtonLabels;
+    return this._showButtonLabels ?? this._labelIntroActive;
+  }
+
+  /** True once the person has set "Show Button Labels" either way. */
+  get hasChosenButtonLabels() {
+    return this._showButtonLabels !== null;
+  }
+
+  get isLabelIntroActive() {
+    return this._labelIntroActive && this._showButtonLabels === null;
+  }
+
+  /** Ends the new-user labels (unless the person has chosen to keep them). */
+  endLabelIntro() {
+    if (!this._labelIntroActive) return;
+    this._labelIntroActive = false;
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.showLabels = this.showButtonLabels ? "true" : "false";
+    }
+    this.triggerNotify();
   }
 
   set showButtonLabels(val: boolean) {
     if (this._showButtonLabels === val) return;
+    // An explicit choice either way ends the new-user intro.
     this._showButtonLabels = val;
+    this._labelIntroActive = false;
+    try {
+      localStorage.setItem(STORAGE_KEYS.LABEL_INTRO_DONE, "true");
+    } catch (e) {}
     try {
       localStorage.setItem(STORAGE_KEYS.SHOW_BUTTON_LABELS, val.toString());
     } catch (e) {}

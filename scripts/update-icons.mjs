@@ -62,6 +62,7 @@ const BASE_ICONS = [
   "line_weight",
   "link",
   "link_off",
+  "logout",
   "menu",
   "notifications_off",
   "open_with",
@@ -229,11 +230,15 @@ function scanCodebaseIcons(dir) {
         !entry.name.endsWith(".spec.ts")
       ) {
         const txt = fs.readFileSync(full, "utf8");
-        const re1 = /material-symbols-rounded["'][^>\]]*\]\s*,\s*\[\s*["']([a-z0-9_]+)["']/g;
+        // The class may carry extra names (e.g. "material-symbols-rounded import-rail-icon").
+        const re1 = /material-symbols-rounded[^"'`]*["'][^>\]]*\]\s*,\s*\[\s*["']([a-z0-9_]+)["']/g;
         let m;
         while ((m = re1.exec(txt))) icons.add(m[1]);
         const re2 = /material-symbols-rounded[^>]*>\s*([a-z0-9_]+)\s*</g;
         while ((m = re2.exec(txt))) icons.add(m[1]);
+        // el("span", { class: "material-symbols-rounded extra-class", style: "…" }, ["icon"])
+        const re3 = /material-symbols-rounded[^"'`]*["'][^{}]*\}\s*,\s*\[\s*["']([a-z0-9_]+)["']\s*\]/g;
+        while ((m = re3.exec(txt))) icons.add(m[1]);
       }
     }
   };

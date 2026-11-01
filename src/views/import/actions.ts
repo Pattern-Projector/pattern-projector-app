@@ -105,6 +105,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   const lineCount = settings.currentLineCount;
   const lineIndex = isColFlow ? Math.floor(index / lineCount) : index % lineCount;
   const currentOffset = settings.lineOffsets?.[lineIndex] || 0;
+  const offsetUnit = settings.overlapUnit || "pt";
+  const offsetConversion = offsetUnit === "in" ? 72 : offsetUnit === "cm" ? 72 / 2.54 : 1;
 
   const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
   let currentFirstIndex = flat.findIndex((val) => val !== "0" && val !== ">");
@@ -123,7 +125,10 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage") || "Set as First Page"
+      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage") || "Remove Pages Before"
+    ]),
+    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
+      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)
     ]),
     el("div", { class: "page-divider" }),
     // Relative to visual grid
@@ -146,18 +151,15 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), t("StitchMenu.insertDown")
     ]),
     el("div", { class: "page-divider" }),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
-      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)
-    ]),
-    el("div", { class: "page-divider" }),
     el("div", { 
       class: "menu-item menu-item-static",
       onclick: (e: MouseEvent) => e.stopPropagation()
     }, [
-      el("span", { style: "flex-grow: 1;" }, [isColFlow ? "Shift Row (pt)" : "Shift Col (pt)"]),
-      renderStepper(currentOffset, -Infinity, Infinity, (val) => {
+      el("span", { style: "flex-grow: 1;" }, [`${isColFlow ? "Shift Row" : "Shift Col"} (${offsetUnit})`]),
+      // Offsets are stored in pt; shown and stepped in the stitch menu's overlap unit.
+      renderStepper(Number((currentOffset / offsetConversion).toFixed(2)), -Infinity, Infinity, (val) => {
         settings.lineOffsets = settings.lineOffsets || {};
-        settings.lineOffsets[lineIndex] = val;
+        settings.lineOffsets[lineIndex] = val * offsetConversion;
         deps.actions.updateGridLayout(false);
       }, 1)
     ]),

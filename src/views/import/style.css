@@ -25,18 +25,22 @@
 }
 
 .import-step-dot > span:not(.import-step-number):not(.import-rail-icon) {
-  font-size: 0.55rem;
-  line-height: 1;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.1;
   letter-spacing: 0;
-  text-transform: uppercase;
-  white-space: nowrap;
+  text-transform: none; /* Title Case labels: easier to read than all caps */
+  /* Wrap between words like the project rail's labels, instead of spilling out of the button. */
+  white-space: normal;
+  text-align: center;
   max-width: 100%;
   overflow: visible;
 }
 
 .import-step-dot {
   display: flex;
-  flex-direction: column;
+  /* Label above the icon, matching every other button label in the app. */
+  flex-direction: column-reverse;
   align-items: center;
   gap: 0.25rem;
   width: 52px;
@@ -242,7 +246,7 @@
   flex: 1;
   position: relative;
   overflow: hidden;
-  background-color: var(--color-white, #fff);
+  background-color: var(--bg-app);
   cursor: grab;
   touch-action: none;
 }
@@ -265,7 +269,7 @@
   overflow: hidden;
   cursor: grab;
   z-index: 1; /* Keep below the toolbar (z-index: 100) */
-  background-color: var(--color-white); /* Must be white for 'darken' blend mode to look correct */
+  background-color: var(--bg-app);
   touch-action: none;
 }
 
@@ -290,6 +294,9 @@
 
 .page-grid {
   display: grid;
+  /* Pages blend (darken) only with each other, never with the themed
+     background around them. Each page's svg supplies its own white. */
+  isolation: isolate;
   grid-template-columns: repeat(var(--cols, 1), max-content);
 }
 
@@ -342,6 +349,9 @@
 .page-more-btn {
   --btn-offset-x: 0px;
   --btn-offset-y: 0px;
+  /* Same look in every theme: white chip with the light-theme purple. */
+  --page-btn-bg: #ffffff;
+  --page-btn-fg: #7e22ce;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -349,9 +359,9 @@
   width: 44px; /* Increased to standard mobile touch target size */
   height: 44px;
   border-radius: 8px; /* Rounded rectangle to match chips */
-  border: 1px solid var(--primary-contrast);
-  background: var(--bg-header);
-  color: var(--primary-contrast);
+  border: 1px solid var(--page-btn-fg);
+  background: var(--page-btn-bg);
+  color: var(--page-btn-fg);
   font-weight: 600;
   font-size: 1rem;
   display: none;
@@ -381,28 +391,18 @@
 .page-more-btn:hover {
   --btn-offset-x: -4px;
   --btn-offset-y: -4px;
-  background: var(--bg-app);
-  border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
+  background: var(--page-btn-bg);
+  border-color: var(--page-btn-fg);
+  box-shadow: 4px 4px 0 var(--page-btn-fg);
 }
 
 .page-more-btn:active,
 .page-more-btn.active {
   --btn-offset-x: -2px;
   --btn-offset-y: -2px;
-  background: var(--bg-app);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-}
-
-html[data-theme="dark"] .page-more-btn:hover,
-html[data-theme="green"] .page-more-btn:hover,
-html[data-theme="dark"] .page-more-btn:active,
-html[data-theme="green"] .page-more-btn:active,
-html[data-theme="dark"] .page-more-btn.active,
-html[data-theme="green"] .page-more-btn.active {
-  background: var(--card-bg) !important;
-  color: var(--primary-contrast) !important;
+  background: var(--page-btn-bg);
+  border-color: var(--page-btn-fg);
+  box-shadow: 2px 2px 0 var(--page-btn-fg);
 }
 
 .page-context-menu {
@@ -593,7 +593,7 @@ button.import-step-dot:disabled {
   display: flex;
   align-items: center;
   min-height: 60px;
-  padding: 0 0.75rem 0 max(0.75rem, env(safe-area-inset-right));
+  padding: 0 0.75rem 0 calc(max(0.75rem, env(safe-area-inset-right)) + var(--rail-offset, 0px));
   box-sizing: border-box;
   border-bottom: 2px solid var(--border-main);
   background: color-mix(in srgb, var(--bg-header) 50%, transparent);

@@ -2,6 +2,7 @@ import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
 
 export interface LineStyle {
   id: string;
@@ -23,6 +24,34 @@ export interface StyleListCallbacks {
   onLiveUpdateStyle: (styleGroupId: string, isText: boolean, val: number) => void;
   getSelectedStyleGroupId?: () => string | null;
   onClearSelection?: () => void;
+  /** Shared Styles + Paths selection controls; replaces Hide All / Hide Selected when given. */
+  selectionBar?: SelectionBarCallbacks;
+  /** Undo / redo shown after the selection controls (with selectionBar). */
+  getHistoryButtons?: () => HTMLElement;
+}
+
+/** A small preview of a style (line, fill, text or image) for the inspector. */
+export function renderStyleSwatch(style: LineStyle): HTMLElement {
+  const sampleDiv = el("div", { class: "styles-sample" });
+  if (style.type === "path") {
+    if (style.fill && (!style.stroke || style.stroke === "none")) {
+      sampleDiv.innerHTML = `<svg width="32" height="20"><rect x="4" y="3" width="24" height="14" fill="${style.fill || "#000000"}" rx="2" /></svg>`;
+    } else {
+      const strokeWidth = style.strokeWidthOverride !== undefined ? Number(style.strokeWidthOverride) : (parseFloat(String(style.width)) || 2);
+      const strokeColor = style.stroke && style.stroke !== "currentColor" ? style.stroke : "#000000";
+      sampleDiv.innerHTML = `<svg width="32" height="20"><line x1="0" y1="10" x2="32" y2="10" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${style.dash || ""}" /></svg>`;
+    }
+  } else if (style.type === "text") {
+    const fontSize = style.fontSizeOverride !== undefined ? Number(style.fontSizeOverride) : (parseFloat(String(style.fontSize)) || 12);
+    let displaySize = "0.75rem";
+    if (fontSize > 24) displaySize = "1.1rem";
+    else if (fontSize > 14) displaySize = "0.9rem";
+    const color = style.fill && style.fill !== "currentColor" ? style.fill : "#000000";
+    sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
+  } else if (style.type === "image") {
+    sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #000000;">image</span>`;
+  }
+  return sampleDiv;
 }
 
 export function createStyleList(
@@ -115,10 +144,12 @@ export function createStyleList(
       ])
     ]);
 
-    const stickyControls = el("div", { class: "shared-sticky-controls" }, [
-      toggleAllBtn,
-      selectedGroup
-    ]);
+    const stickyControls = el("div", { class: "shared-sticky-controls" }, callbacks.selectionBar
+      ? [
+          ...renderSelectionBar(callbacks.selectionBar),
+          ...(callbacks.getHistoryButtons ? [callbacks.getHistoryButtons()] : []),
+        ]
+      : [toggleAllBtn, selectedGroup]);
 
     container.appendChild(stickyControls);
     container.appendChild(list);
@@ -130,25 +161,7 @@ export function createStyleList(
     if (selectedStyle) {
       const inspector = el("div", { class: "styles-inspector" });
 
-      const sampleDiv = el("div", { class: "styles-sample" });
-      if (selectedStyle.type === "path") {
-        if (selectedStyle.fill && (!selectedStyle.stroke || selectedStyle.stroke === "none")) {
-          sampleDiv.innerHTML = `<svg width="32" height="20"><rect x="4" y="3" width="24" height="14" fill="${selectedStyle.fill || '#000000'}" rx="2" /></svg>`;
-        } else {
-          const strokeWidth = selectedStyle.strokeWidthOverride !== undefined ? Number(selectedStyle.strokeWidthOverride) : (parseFloat(String(selectedStyle.width)) || 2);
-          const strokeColor = selectedStyle.stroke && selectedStyle.stroke !== "currentColor" ? selectedStyle.stroke : "#000000";
-          sampleDiv.innerHTML = `<svg width="32" height="20"><line x1="0" y1="10" x2="32" y2="10" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${selectedStyle.dash || ''}" /></svg>`;
-        }
-      } else if (selectedStyle.type === "text") {
-        const fontSize = selectedStyle.fontSizeOverride !== undefined ? Number(selectedStyle.fontSizeOverride) : (parseFloat(String(selectedStyle.fontSize)) || 12);
-        let displaySize = "0.75rem";
-        if (fontSize > 24) displaySize = "1.1rem";
-        else if (fontSize > 14) displaySize = "0.9rem";
-        const color = selectedStyle.fill && selectedStyle.fill !== 'currentColor' ? selectedStyle.fill : '#000000';
-        sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
-      } else if (selectedStyle.type === "image") {
-        sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #000000;">image</span>`;
-      }
+      const sampleDiv = renderStyleSwatch(selectedStyle);
 
       inspector.appendChild(el("div", { class: "control-group" }, [
         el("label", {}, ["Style"]),
@@ -181,6 +194,7 @@ export function createStyleList(
         const resetBtn = el("button", {
           class: "btn-ghost icon-only reset-btn",
           title: "Reset to default",
+          "data-label": "Reset",
           onclick: () => {
             selectedStyle.fontSizeOverride = undefined;
             const defVal = selectedStyle.fontSize || 12;
@@ -190,7 +204,7 @@ export function createStyleList(
           }
         }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
         inspector.appendChild(el("div", { class: "control-group" }, [
-          el("label", {}, ["\u00A0"]),
+          el("label", { class: "label-spacer" }, ["\u00A0"]),
           resetBtn
         ]));
       }
@@ -199,7 +213,7 @@ export function createStyleList(
     } else {
       list.appendChild(
         el("span", { class: "styles-empty-hint" }, [
-          t("LayerMenu.selectLinesAndTextToKeep") || 'Select all the lines and text you want to keep or hide, then click "Keep Selected" or "Hide Selection"'
+          callbacks.selectionBar ? selectionHint("styles") : t("LayerMenu.selectLinesAndTextToKeep")
         ])
       );
     }

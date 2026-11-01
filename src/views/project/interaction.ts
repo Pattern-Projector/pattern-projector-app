@@ -158,6 +158,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     addBookmark: () => Actions.addBookmark(ctx),
     updateLineDistance: (val: string) => Actions.updateLineDistance(ctx, val),
     updateLineAngle: (val: string) => Actions.updateLineAngle(ctx, val),
+    toggleLineUnit: () => Actions.toggleLineUnit(ctx),
     toggleDraftingToolbar: () => Actions.toggleDraftingToolbar(ctx),
     setDraftingMode: (mode: "none" | "rectangle" | "line" | "text") => Actions.setDraftingMode(ctx, mode),
     deleteSelected: () => Actions.deleteSelected(ctx),

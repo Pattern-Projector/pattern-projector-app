@@ -102,9 +102,9 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.showGuideline).toBe(false);
 
     Engine.settings.showMovement = false;
-    sendKey("p");
+    sendKey("n");
     expect(Engine.settings.showMovement).toBe(true);
-    sendKey("p");
+    sendKey("n");
     expect(Engine.settings.showMovement).toBe(false);
   });
 
@@ -165,6 +165,70 @@ describe("setupKeyboard", () => {
 
     sendKey("Backspace");
     expect(Engine.settings.rectangles.length).toBe(0);
+  });
+
+  it("moves the arrow to the other end of the guideline when moving the pattern by its length", () => {
+    Engine.settings.showGuideline = true;
+    Engine.settings.lines = [
+      { points: [{ x: 0, y: 0 }, { x: 10, y: 0 }], unit: "in", distance: "1", angle: "0", arrowEndIndex: 1 }
+    ];
+    Engine.settings.selectedLineIndex = 0;
+    const arrowPoint = () => {
+      const line = Engine.settings.lines[0];
+      return line.points[line.arrowEndIndex !== 0 ? 1 : 0];
+    };
+    expect(arrowPoint()).toEqual({ x: 10, y: 0 });
+
+    sendKey("t");
+    expect(arrowPoint()).toEqual({ x: 0, y: 0 });
+
+    sendKey("t");
+    expect(arrowPoint()).toEqual({ x: 10, y: 0 });
+  });
+
+  it("accepts math in the guideline angle and wraps it to 0-360", async () => {
+    const { parseLineAngle } = await import("./actions");
+    expect(parseLineAngle("90+45")).toBe(135);
+    expect(parseLineAngle("-30")).toBe(330);
+    expect(parseLineAngle("360")).toBe(360);
+    expect(parseLineAngle("400")).toBe(40);
+    expect(parseLineAngle("0")).toBe(0);
+    expect(parseLineAngle("90+")).toBeNull();
+    expect(parseLineAngle("abc")).toBeNull();
+  });
+
+  it("accepts math in the guideline length", async () => {
+    const { updateLineDistance } = await import("./actions");
+    Engine.settings.showGuideline = true;
+    Engine.settings.lines = [Engine.createLine({ x: 0, y: 0 }, { x: 96, y: 0 }, "in")];
+    Engine.settings.selectedLineIndex = 0;
+
+    updateLineDistance(ctx as any, "1+1/2");
+    expect(Engine.settings.lines[0].points[1].x).toBeCloseTo(144);
+
+    updateLineDistance(ctx as any, "2 1/4");
+    expect(Engine.settings.lines[0].points[1].x).toBeCloseTo(216);
+
+    // Half-typed input leaves the line alone.
+    updateLineDistance(ctx as any, "3+");
+    expect(Engine.settings.lines[0].points[1].x).toBeCloseTo(216);
+  });
+
+  it("switches a guideline between inches and centimetres without changing its length", async () => {
+    const { toggleLineUnit } = await import("./actions");
+    Engine.settings.showGuideline = true;
+    Engine.settings.lines = [Engine.createLine({ x: 0, y: 0 }, { x: 96, y: 0 }, "in")];
+    Engine.settings.selectedLineIndex = 0;
+    expect(Engine.settings.lines[0].distance).toBe("1.000");
+
+    toggleLineUnit(ctx as any);
+    expect(Engine.settings.lines[0].unit).toBe("cm");
+    expect(Engine.settings.lines[0].distance).toBe("2.540");
+    expect(Engine.settings.lines[0].points[1]).toEqual({ x: 96, y: 0 });
+
+    toggleLineUnit(ctx as any);
+    expect(Engine.settings.lines[0].unit).toBe("in");
+    expect(Engine.settings.lines[0].distance).toBe("1.000");
   });
 
   it("ignores key events when typing inside input elements", () => {

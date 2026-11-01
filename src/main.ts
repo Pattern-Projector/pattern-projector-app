@@ -10,6 +10,7 @@ import { renderProjectView } from "@/views/project";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
+import { initLabelIntro } from "@/lib/label-intro";
 import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
@@ -153,6 +154,7 @@ async function bootstrap() {
   document.documentElement.dataset.theme = savedTheme;
 
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
+  initLabelIntro();
 
   initTooltip();
 

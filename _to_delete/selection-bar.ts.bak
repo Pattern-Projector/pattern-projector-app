@@ -1,0 +1,67 @@
+import { el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
+
+export interface SelectionBarCallbacks {
+  /** Style groups selected in the Styles tab. */
+  getStyleCount: () => number;
+  /** Paths selected in the Paths tab. */
+  getPathCount: () => number;
+  /** Styles and paths currently hidden (enables Show all). */
+  getHiddenCount: () => number;
+  /** Hides every selected style and path in one step. */
+  onHide: () => void;
+  /** Clears both selections. */
+  onClear: () => void;
+  /** Shows every hidden style and path. */
+  onShowAll: () => void;
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** "2 styles, 4 paths" — whatever is selected across the Styles and Paths tabs. */
+export function describeSelection(styleCount: number, pathCount: number): string {
+  const parts: string[] = [];
+  if (styleCount > 0) parts.push(plural(styleCount, "style"));
+  if (pathCount > 0) parts.push(plural(pathCount, "path"));
+  return parts.join(", ");
+}
+
+/**
+ * Shared controls for the Styles and Paths tabs. The selection is shared between the two tabs,
+ * so Hide and Clear act on both and the label always shows the whole selection.
+ */
+export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElement[] {
+  const styleCount = callbacks.getStyleCount();
+  const pathCount = callbacks.getPathCount();
+  const hiddenCount = callbacks.getHiddenCount();
+  const total = styleCount + pathCount;
+  const summary = describeSelection(styleCount, pathCount);
+
+  const showAllBtn = el("button", {
+    class: `btn-ghost icon-only show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
+    disabled: hiddenCount === 0,
+    title: t("LayerMenu.showAll") || "Show All",
+    onclick: () => callbacks.onShowAll(),
+  }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
+
+  const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
+    el("label", summary ? { title: summary } : {}, [total > 0 ? `Selected (${summary})` : (t("LayerMenu.selected") || "Selected")]),
+    el("div", { class: "selected-btn-group" }, [
+      el("button", {
+        class: `btn-ghost keep-selected-btn btn-hide-selection ${total === 0 ? "disabled" : ""}`,
+        disabled: total === 0,
+        title: total > 0 ? `Hide ${summary}` : (t("LayerMenu.hideSelected") || "Hide Selected"),
+        onclick: () => callbacks.onHide(),
+      }, [t("LayerMenu.hide") || "Hide"]),
+      ...(total > 0 ? [
+        el("button", {
+          class: "btn-ghost keep-selected-btn btn-clear-selection",
+          title: "Clear Selection",
+          onclick: () => callbacks.onClear(),
+        }, ["Clear"]),
+      ] : []),
+    ]),
+  ]);
+
+  return [showAllBtn, selectedGroup];
+}

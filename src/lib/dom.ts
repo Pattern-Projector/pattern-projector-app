@@ -1,6 +1,11 @@
 /**
  * Lightweight helper to create DOM elements with attributes
  */
+/** A button label from its tooltip: drops a trailing shortcut such as "(R)" or "(Ctrl+S)". */
+export function shortLabel(tooltip: string): string {
+  return tooltip.replace(/\s*\([^)]*\)\s*$/, "").trim() || tooltip;
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   attrs?: Partial<HTMLElementTagNameMap[K]> | Record<string, any>,
@@ -64,8 +69,25 @@ export function el(
     }
   });
 
-  if (tag === "button" && !hasTextNode && (attrs.title || attrs["data-tooltip"])) {
+  // A button is icon-only when nothing in it reads as text: icon-font glyphs (whose ligature
+  // names are text nodes) and SVGs don't count, but a label in a child <span> does. Only
+  // icon-only buttons get an extra label from "Show Button Labels".
+  const hasVisibleLabel =
+    hasTextNode ||
+    Array.from(element.children).some(
+      (c) =>
+        !c.classList.contains("material-symbols-rounded") &&
+        c.tagName.toLowerCase() !== "svg" &&
+        (c.textContent || "").trim().length > 0
+    );
+  if (tag === "button" && !hasVisibleLabel && (attrs.title || attrs["data-tooltip"])) {
     element.setAttribute("data-icon-only", "true");
+    // "Show Button Labels" shows a short label, not the whole tooltip: by default the tooltip
+    // without its trailing shortcut ("Rotate 90 (R)" -> "Rotate 90"); pass data-label to override.
+    if (!attrs["data-label"]) {
+      const tooltip = String(attrs.title || attrs["data-tooltip"]);
+      element.setAttribute("data-label", shortLabel(tooltip));
+    }
   }
 
   return element;

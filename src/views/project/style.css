@@ -31,7 +31,7 @@ html, body {
 .calibrate-toolbar {
   position: absolute;
   top: 0;
-  left: 0;
+  left: var(--rail-offset, 0px);
   right: 0;
   display: flex;
   gap: 1rem;
@@ -53,10 +53,10 @@ html, body {
 .view-project .line-settings-toolbar:not(.scale-menu) {
   position: absolute;
   top: 0;
-  left: 0;
+  left: var(--rail-offset, 0px);
   right: 0;
-  width: 100%;
-  max-width: 100%;
+  width: auto;
+  max-width: none;
   box-sizing: border-box;
   transform: none;
   border-radius: 0;
@@ -88,6 +88,12 @@ html, body {
 
 .line-settings-toolbar .control-group {
   flex-direction: row;
+  align-items: center;
+}
+
+/* "Selected (…)" sits above Hide / Keep / Clear, as in the import view. */
+.line-settings-toolbar .control-group.selected-actions-group {
+  flex-direction: column;
   align-items: center;
 }
 
@@ -280,6 +286,44 @@ html, body {
 .guidelines-overlay polygon,
 .guidelines-overlay text {
   pointer-events: none !important;
+}
+
+/* "Mirror this side" buttons beside the selected guideline. */
+/* Quiet until you reach for them: small, translucent, sharpening on hover. */
+.guidelines-overlay .mirror-side-btn {
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s ease;
+}
+
+.guidelines-overlay .mirror-side-btn:hover,
+.guidelines-overlay .mirror-side-btn.active {
+  opacity: 1;
+}
+
+.guidelines-overlay .mirror-side-hit {
+  fill: transparent;
+  stroke: none;
+  pointer-events: all;
+}
+
+.guidelines-overlay .mirror-side-circle {
+  fill: color-mix(in srgb, var(--bg-header) 70%, transparent);
+  stroke: var(--primary-ink);
+  stroke-width: 1px;
+  pointer-events: none;
+}
+
+.guidelines-overlay .mirror-side-icon {
+  fill: var(--primary-ink);
+}
+
+.guidelines-overlay .mirror-side-btn.active .mirror-side-circle {
+  fill: var(--primary-ink);
+}
+
+.guidelines-overlay .mirror-side-btn.active .mirror-side-icon {
+  fill: var(--bg-header);
 }
 
 .guidelines-overlay .line-main {

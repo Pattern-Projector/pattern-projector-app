@@ -22,7 +22,7 @@
 
 .warning-banner-container .warning-top {
   top: 0;
-  left: 32px;
+  left: calc(32px + var(--rail-offset, 0px));
   right: 32px;
   height: 32px;
   padding: 0 8px;
@@ -30,13 +30,14 @@
 
 .warning-banner-container .warning-bottom {
   bottom: 0;
-  left: 32px;
+  left: calc(32px + var(--rail-offset, 0px));
   right: 32px;
   height: 32px;
   padding: 0 8px;
 }
 
 .warning-banner-container .warning-left {
+  margin-left: var(--rail-offset, 0px);
   top: 0;
   bottom: 0;
   left: 0;
