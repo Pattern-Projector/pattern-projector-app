@@ -327,13 +327,13 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
       expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("save");
 
+      // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
-      // Print mode has no Stitch step: just Show/Hide.
-      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(1);
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Export PDF");
-      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("download");
+      expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
+      expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();
     });

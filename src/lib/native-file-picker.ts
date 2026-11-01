@@ -1,7 +1,18 @@
-import { registerPlugin, Capacitor } from "@capacitor/core";
+import { registerPlugin, Capacitor, type PluginListenerHandle } from "@capacitor/core";
+
+export interface NativeFile {
+  name: string;
+  mimeType: string;
+  data: string;
+}
 
 export interface NativeFilePickerPlugin {
-  pickFile(): Promise<{ name: string; mimeType: string; data: string }>;
+  pickFile(): Promise<NativeFile>;
+  /**
+   * A pattern opened from outside the app: "Open in Pattern Projector" from Files or another app
+   * (iOS), or "Open with" / "Share" (Android). Fires for files that launched the app, too.
+   */
+  addListener(eventName: "fileOpened", listener: (file: NativeFile) => void): Promise<PluginListenerHandle>;
   saveFile(options: { name: string; mimeType?: string; data: string }): Promise<{ success: boolean; uri?: string; url?: string }>;
 }
 

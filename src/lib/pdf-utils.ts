@@ -28,6 +28,15 @@ export function getLayers(doc: any): Layer[] {
   }
 }
 
+/** Shows only the given layers (MuPDF layer indices); null leaves the document's defaults. */
+export function applyLayerVisibility(doc: any, enabledLayerIndices: number[] | null) {
+  const layerCount = doc.countLayers?.();
+  if (enabledLayerIndices == null || !layerCount || layerCount <= 0) return;
+  for (let i = 0; i < layerCount; i++) {
+    doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
+  }
+}
+
 export function renderWithLayers(
   doc: any,
   enabledLayerIndices: number[] | null,
@@ -44,12 +53,7 @@ export function renderWithLayers(
     const pageWidth = isRotated ? origHeight : origWidth;
     const pageHeight = isRotated ? origWidth : origHeight;
 
-    const layerCount = doc.countLayers?.();
-    if (enabledLayerIndices != null && layerCount && layerCount > 0) {
-      for (let i = 0; i < layerCount; i++) {
-        doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
-      }
-    }
+    applyLayerVisibility(doc, enabledLayerIndices);
 
     const buf = new mupdf.Buffer();
     try {

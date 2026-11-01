@@ -54,56 +54,92 @@ public class NativeFilePicker extends Plugin {
         }
 
         try {
-            ContentResolver resolver = getContext().getContentResolver();
-            String displayName = "pattern";
-            Cursor cursor = resolver.query(uri, null, null, null, null);
-            if (cursor != null) {
-                if (cursor.moveToFirst()) {
-                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (nameIndex >= 0) {
-                        String name = cursor.getString(nameIndex);
-                        if (name != null) displayName = name;
-                    }
-                }
-                cursor.close();
-            }
-
-            String mimeType = resolver.getType(uri);
-            if (mimeType == null) {
-                String lowerName = displayName.toLowerCase();
-                if (lowerName.endsWith(".pdf")) mimeType = "application/pdf";
-                else if (lowerName.endsWith(".svg")) mimeType = "image/svg+xml";
-                else if (lowerName.endsWith(".png")) mimeType = "image/png";
-                else if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) mimeType = "image/jpeg";
-                else if (lowerName.endsWith(".webp")) mimeType = "image/webp";
-                else mimeType = "application/octet-stream";
-            }
-
-            InputStream is = resolver.openInputStream(uri);
-            if (is == null) {
-                call.reject("Unable to open input stream for selected file");
-                return;
-            }
-
-            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            byte[] data = new byte[8192];
-            int nRead;
-            while ((nRead = is.read(data, 0, data.length)) != -1) {
-                buffer.write(data, 0, nRead);
-            }
-            buffer.flush();
-            is.close();
-
-            String base64Data = Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP);
-
-            JSObject ret = new JSObject();
-            ret.put("name", displayName);
-            ret.put("mimeType", mimeType);
-            ret.put("data", base64Data);
-            call.resolve(ret);
+            call.resolve(readUri(uri));
         } catch (Exception e) {
             call.reject("Failed to read file: " + e.getMessage());
         }
+    }
+
+    /** Reads a content URI as { name, mimeType, data (base64) }. */
+    private JSObject readUri(Uri uri) throws Exception {
+        ContentResolver resolver = getContext().getContentResolver();
+        String displayName = "pattern";
+        Cursor cursor = resolver.query(uri, null, null, null, null);
+        if (cursor != null) {
+            if (cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (nameIndex >= 0) {
+                    String name = cursor.getString(nameIndex);
+                    if (name != null) displayName = name;
+                }
+            }
+            cursor.close();
+        }
+
+        String mimeType = resolver.getType(uri);
+        if (mimeType == null) {
+            String lowerName = displayName.toLowerCase();
+            if (lowerName.endsWith(".pdf")) mimeType = "application/pdf";
+            else if (lowerName.endsWith(".svg")) mimeType = "image/svg+xml";
+            else if (lowerName.endsWith(".png")) mimeType = "image/png";
+            else if (lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg")) mimeType = "image/jpeg";
+            else if (lowerName.endsWith(".webp")) mimeType = "image/webp";
+            else mimeType = "application/octet-stream";
+        }
+
+        InputStream is = resolver.openInputStream(uri);
+        if (is == null) throw new Exception("Unable to open input stream for selected file");
+
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] data = new byte[8192];
+        int nRead;
+        while ((nRead = is.read(data, 0, data.length)) != -1) {
+            buffer.write(data, 0, nRead);
+        }
+        buffer.flush();
+        is.close();
+
+        JSObject ret = new JSObject();
+        ret.put("name", displayName);
+        ret.put("mimeType", mimeType);
+        ret.put("data", Base64.encodeToString(buffer.toByteArray(), Base64.NO_WRAP));
+        return ret;
+    }
+
+    // Files opened from outside the app ("Open with" / "Share").
+
+    @Override
+    public void load() {
+        // A file that launched the app.
+        if (getActivity() != null) handleOpenIntent(getActivity().getIntent());
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        handleOpenIntent(intent);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void handleOpenIntent(Intent intent) {
+        if (intent == null) return;
+        Uri uri = null;
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) {
+            uri = intent.getData();
+        } else if (Intent.ACTION_SEND.equals(intent.getAction())) {
+            Object stream = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (stream instanceof Uri) uri = (Uri) stream;
+        }
+        if (uri == null) return;
+        try {
+            // Retained until the web app adds its listener, so a file that launched the app isn't lost.
+            notifyListeners("fileOpened", readUri(uri), true);
+        } catch (Exception e) {
+            android.util.Log.w("NativeFilePicker", "Could not read opened file: " + e.getMessage());
+        }
+        // Don't open the same file again if the activity is recreated.
+        intent.setAction(null);
+        intent.setData(null);
     }
 
     @PluginMethod

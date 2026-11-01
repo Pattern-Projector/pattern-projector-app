@@ -11,6 +11,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initLabelIntro } from "@/lib/label-intro";
+import { initOpenedFiles } from "@/lib/opened-files";
 import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
@@ -97,7 +98,12 @@ window.addEventListener("appinstalled", () => {
   state.triggerNotify(); // Re-render to update or hide button
 });
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+// The native apps bundle every file, so they don't need the offline service worker (and its
+// "ready to be used offline" toast is a web-app tell that app reviewers notice).
+const isNativeApp = !!(window as any).Capacitor?.isNativePlatform?.();
+if (isNativeApp) initOpenedFiles();
+
+if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
   window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker
       .register("/sw.js")

@@ -116,6 +116,29 @@ function drawTileGuides(
  * Converts SVG strings to a high-quality PDF using jsPDF and svg2pdf.js.
  * This ensures that CSS styles (like hidden lines) are correctly respected.
  */
+/**
+ * Removes hidden styles and paths from an SVG page before it becomes a PDF. The export marks them
+ * hidden with CSS (display: none), which browsers honour but svg2pdf.js ignores, so without this
+ * they were still printed.
+ */
+export function removeHiddenSvgElements(
+  svg: string,
+  hiddenStyleGroupIds: string[],
+  hiddenElementIds: string[]
+): string {
+  if (!hiddenStyleGroupIds.length && !hiddenElementIds.length) return svg;
+  const groups = new Set(hiddenStyleGroupIds.map((id) => id.split(":::")[0].replace("#", "")));
+  const elements = new Set(hiddenElementIds);
+  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  if (doc.querySelector("parsererror")) return svg;
+  doc.querySelectorAll("[data-style-group-id], [data-element-id]").forEach((el) => {
+    const group = el.getAttribute("data-style-group-id")?.replace("#", "");
+    const id = el.getAttribute("data-element-id");
+    if ((group && groups.has(group)) || (id && elements.has(id))) el.remove();
+  });
+  return new XMLSerializer().serializeToString(doc.documentElement);
+}
+
 export async function convertSvgsToPdf(
   svgs: string | string[], 
   width: number, 

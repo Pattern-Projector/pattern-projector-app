@@ -1,4 +1,4 @@
-import { getLayers, renderWithLayers } from "@/lib/pdf-utils";
+import { getLayers, renderWithLayers, applyLayerVisibility } from "@/lib/pdf-utils";
 import { getPageNumbers } from "@/lib/pagination";
 import { stitchSVGs } from "@/lib/svg-stitching";
 import {
@@ -280,6 +280,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                           matrix = [1, 0, 0, 1, xOffset - b[0], pdfY - b[1]];
                         }
                       } else {
+                        // Hidden layers stay hidden in the PDF too.
+                        applyLayerVisibility(doc, enabledLayers);
                         sourcePage = doc.loadPage(pageIdx);
                         const b = sourcePage.getBounds();
                         const pdfY = totalHeight - yOffset - pageHeight;
@@ -306,6 +308,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                     
                     const doc = mupdf.Document.openDocument(buffer, srcFormat);
                     try {
+                      // Hidden layers stay hidden in the PDF too.
+                      applyLayerVisibility(doc, enabledLayers);
                       const sourcePage = doc.loadPage(pageIdx);
                       const b = sourcePage.getBounds();
                       const pw = Math.abs(b[2] - b[0]);
@@ -340,6 +344,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
             for (let idx = 0; idx < pagesToRender.length; idx++) {
               const pageIdx = pagesToRender[idx];
               if (pageIdx === -1) {
+                // Blank spacer pages only matter for a stitched layout; a page-by-page PDF skips them.
+                if (!stitch) continue;
                 // Add an empty SVG for gaps in the grid
                 svgs.push(`<svg xmlns="http://www.w3.org/2000/svg" width="${pageWidth}" height="${pageHeight}" viewBox="0 0 ${pageWidth} ${pageHeight}"></svg>`);
                 continue;

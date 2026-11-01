@@ -6,7 +6,11 @@ import UniformTypeIdentifiers
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         super.capacitorDidLoad()
-        bridge?.registerPluginInstance(NativeFilePicker())
+        // Register the app's own file plugin here rather than relying on the generated
+        // capacitor.config.json (whose packageClassList `npx cap sync` rewrites).
+        if bridge?.plugin(withName: "NativeFilePicker") == nil {
+            bridge?.registerPluginInstance(NativeFilePicker())
+        }
     }
 }
 
@@ -21,6 +25,60 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
 
     private var activeCall: CAPPluginCall?
     private var tempFileURL: URL?
+
+    // MARK: Files opened from outside the app ("Open in Pattern Projector", share sheet)
+
+    /// The loaded plugin, so the scene delegate can hand it files.
+    private static weak var shared: NativeFilePicker?
+    /// A file that launched the app before the plugin had loaded.
+    private static var pendingOpenURL: URL?
+
+    public override func load() {
+        NativeFilePicker.shared = self
+        if let url = NativeFilePicker.pendingOpenURL {
+            NativeFilePicker.pendingOpenURL = nil
+            deliverOpenedFile(url)
+        }
+    }
+
+    /// Called by the scene delegate when the app is asked to open a file.
+    static func openFile(_ url: URL) {
+        if let plugin = shared {
+            plugin.deliverOpenedFile(url)
+        } else {
+            pendingOpenURL = url
+        }
+    }
+
+    private func deliverOpenedFile(_ url: URL) {
+        do {
+            let file = try NativeFilePicker.readFile(url)
+            // Retained until the web app adds its listener, so a file that launched the app isn't lost.
+            notifyListeners("fileOpened", data: file, retainUntilConsumed: true)
+        } catch {
+            CAPLog.print("NativeFilePicker: could not read opened file: \(error.localizedDescription)")
+        }
+    }
+
+    /// Reads a picked or opened file as { name, mimeType, data (base64) }.
+    static func readFile(_ url: URL) throws -> [String: Any] {
+        let isSecurityScoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if isSecurityScoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        let fileData = try Data(contentsOf: url)
+        var mimeType = "application/octet-stream"
+        if let utType = UTType(filenameExtension: url.pathExtension) {
+            mimeType = utType.preferredMIMEType ?? "application/octet-stream"
+        }
+        return [
+            "name": url.lastPathComponent,
+            "mimeType": mimeType,
+            "data": fileData.base64EncodedString()
+        ]
+    }
 
     @objc func pickFile(_ call: CAPPluginCall) {
         activeCall = call
@@ -96,28 +154,8 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
             return
         }
 
-        let isSecurityScoped = url.startAccessingSecurityScopedResource()
-        defer {
-            if isSecurityScoped {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
         do {
-            let fileData = try Data(contentsOf: url)
-            let base64 = fileData.base64EncodedString()
-            let name = url.lastPathComponent
-            var mimeType = "application/octet-stream"
-
-            if let utType = UTType(filenameExtension: url.pathExtension) {
-                mimeType = utType.preferredMIMEType ?? "application/octet-stream"
-            }
-
-            call.resolve([
-                "name": name,
-                "mimeType": mimeType,
-                "data": base64
-            ])
+            call.resolve(try NativeFilePicker.readFile(url))
         } catch {
             call.reject("Failed to read file: \(error.localizedDescription)")
         }

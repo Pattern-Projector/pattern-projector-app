@@ -1,4 +1,5 @@
 .view-import {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -598,6 +599,17 @@ button.import-step-dot:disabled {
   border-bottom: 2px solid var(--border-main);
   background: color-mix(in srgb, var(--bg-header) 50%, transparent);
   overflow-x: auto;
+  /* Floats over the pattern like the project view's toolbars, instead of pushing it down. */
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+}
+
+/* Solid buttons on the translucent toolbar so they stay readable over the pattern. */
+.import-panel-strip .btn-ghost {
+  background: var(--bg-header);
 }
 
 .import-panel-strip > .app-toolbar {

@@ -19,7 +19,7 @@ import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
-import { convertSvgsToPdf } from "@/lib/pdf-export";
+import { convertSvgsToPdf, removeHiddenSvgElements } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
@@ -1087,6 +1087,11 @@ export function renderImportView(): ViewResult {
       status.style.display = "flex";
       loadingText.textContent = "Finalizing PDF...";
       let svgInput = data.svgs || data.svg;
+      // Take hidden styles and paths out for real: svg2pdf.js ignores the CSS that hides them.
+      const hiddenStyleIds = lineStyles.filter((s: any) => s.visible === false).map((s: any) => String(s.id));
+      const hiddenPathIds = settings.deletedElementIds || [];
+      const stripHidden = (svg: string) => removeHiddenSvgElements(svg, hiddenStyleIds, hiddenPathIds);
+      svgInput = Array.isArray(svgInput) ? svgInput.map(stripHidden) : stripHidden(svgInput);
       if (Array.isArray(svgInput)) {
         svgInput = svgInput.map((s: string) => adjustSvgTextSpacingOnMainThread(s, lineStyles, "pdf", elementOverrides));
       } else if (typeof svgInput === "string") {
@@ -1137,7 +1142,14 @@ export function renderImportView(): ViewResult {
     // Save stays in the import view: the file is written and added to the library, but the
     // pattern being edited is left as it is so you can keep working. Exit leaves separately.
     if (!vs.exitAfterSave) {
-      await saveFileToIDB(file, data.format === "svg" ? (decodedSvgString ?? undefined) : undefined);
+      if (data.format === "pdf") {
+        // Print: the download above is all. Saving it to the library would replace the original
+        // pattern (or clutter the library with print copies).
+        status.style.display = "none";
+        showToast(`Downloaded ${fileName}`);
+        return;
+      }
+      await saveFileToIDB(file, decodedSvgString ?? undefined);
       invalidateLoadViewCache();
       status.style.display = "none";
       showToast(`Saved ${fileName}`);
@@ -1373,13 +1385,17 @@ export function renderImportView(): ViewResult {
       }
       refreshView();
   };
-  const togglePrintMode = () => {
-      outputMode = outputMode === "pdf" ? "svg" : "pdf";
-      if (outputMode === "pdf") {
-        Engine.fetchLayers(refreshView);
-        Engine.fetchStyles(refreshView);
-      }
-      refreshView();
+  // Print: download a PDF of the original pages, leaving out the layers, styles and paths hidden
+  // here. It's a one-off download: the import isn't changed and nothing is added to the library.
+  const printPdf = () => {
+      const layers = Engine.cachedPrepData?.layers || [];
+      const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
+      const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
+      vs.exitAfterSave = false;
+      status.style.display = "flex";
+      loadingText.textContent = "Preparing PDF...";
+      const baseName = state.currentFileName.replace(/\.[^/.]+$/, "") || "pattern";
+      Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, `${baseName}-print`);
   };
   const doImport = async (exitAfter = false) => {
       vs.exitAfterSave = exitAfter;
@@ -1387,7 +1403,7 @@ export function renderImportView(): ViewResult {
         requestFullscreen();
       }
 
-      if (outputMode === "svg") {
+      {
         // Render every layer and style into the project SVG. Ones hidden here are marked
         // hidden in the file (see handleExportResult) so they can be toggled when projecting.
         const layers = Engine.cachedPrepData?.layers || [];
@@ -1399,13 +1415,6 @@ export function renderImportView(): ViewResult {
         loadingText.textContent = "Saving...";
         // Hidden paths are kept in the file too (marked hidden by handleExportResult).
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
-      } else {
-        const layers = Engine.cachedPrepData?.layers || [];
-        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
-        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
-        status.style.display = "flex";
-        loadingText.textContent = "Exporting...";
-        Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, undefined);
       }
   };
   const toolbar = renderImportToolbar(
@@ -1419,7 +1428,7 @@ export function renderImportView(): ViewResult {
     navigateTo,
     () => doImport(false),
     pathListComponent,
-    togglePrintMode,
+    printPdf,
     // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
     () => { state.view = "load"; },
   );

@@ -119,7 +119,7 @@
   --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
-  --bg-app: #cbd5e1;
+  --bg-app: #c4b7d1; /* Purple-tinted grey (hue of the app purple); 1.9:1 against white surfaces */
   --bg-header: #ffffff;
   --text-main: #0f172a;
   --btn-text: #f8fafc;
@@ -159,7 +159,7 @@ html[data-theme="green"] {
   --color-blue-rgb: 96, 165, 250;
   --color-danger: #f87171;
 
-  --bg-app: #0c0a10; /* Deep midnight purple */
+  --bg-app: #0c0a10; /* Deep midnight purple (green theme; dark overrides below) */
   --bg-header: #000000;
   --text-main: #f8fafc;
   --btn-text: #000000;
@@ -190,6 +190,12 @@ html[data-theme="green"] {
 }
 
 /* Dark mode specific hover refinements */
+/* Dark theme: a lighter midnight purple so cards, toolbars and pages stand out from the
+   background (1.28:1 against black, was 1.07:1). The green projector theme keeps the darker one. */
+html[data-theme="dark"] {
+  --bg-app: #221d2b;
+}
+
 html[data-theme="dark"] .btn-ghost:hover,
 html[data-theme="green"] .btn-ghost:hover,
 html[data-theme="dark"] .menu-item:not(.active):hover,
@@ -318,6 +324,16 @@ svg {
 #app:has(.app-rail[data-view="project"]) #view-container,
 #app:has(.app-rail[data-view="import"]) #view-container {
   --rail-offset: var(--rail-floating-width);
+}
+
+/* Buttons on the floating rail get a solid background so icons and labels stay readable over the
+   pattern, while the rail itself stays a 50% tint you can see through. */
+.app-rail[data-view="project"] .btn-ghost,
+.app-rail[data-view="project"] .rail-btn-labeled:not(.rail-btn-primary),
+.app-rail[data-view="import"] .btn-ghost,
+.app-rail[data-view="import"] .import-step-dot,
+.app-rail .unit-toggle-pill {
+  background: var(--bg-header);
 }
 
 /* No blur on the floating rail: an 8px blur smears thin calibration-grid and pattern lines away,
@@ -860,4 +876,24 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   left: 9px;
   width: 2px;
   height: 20px;
+}
+
+/*
+ * Toolbars over the pattern (project tools, calibrate, import): a plain 50% tint with no blur, like
+ * the floating rail, so the pattern shows through. Their buttons are solid so they stay readable.
+ * Overlays such as modals and the sidebar keep their blur.
+ */
+.app-toolbar,
+.line-settings-toolbar:not(.scale-menu),
+.calibrate-toolbar,
+.prep-toolbar,
+.import-panel-strip {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.line-settings-toolbar:not(.scale-menu) .btn-ghost,
+.calibrate-toolbar .btn-ghost,
+.app-toolbar .btn-ghost {
+  background: var(--bg-header);
 }

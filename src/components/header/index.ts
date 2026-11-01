@@ -142,7 +142,10 @@ export function renderHeader() {
         ]),
       ],
     );
-    actions.push(installBtn);
+    // Install sits to the left of Open.
+    const openIdx = actions.findIndex((a) => a.id === "btn-open");
+    if (openIdx >= 0) actions.splice(openIdx, 0, installBtn);
+    else actions.push(installBtn);
   }
 
   const headerLeftContent: HTMLElement[] = [

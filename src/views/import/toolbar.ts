@@ -445,7 +445,7 @@ export function renderImportToolbar(
   onNavigate: (index: number) => void,
   onImport: () => void,
   pathList?: HTMLElement | { container: HTMLElement; undoBtn?: HTMLElement; redoBtn?: HTMLElement },
-  onPrintMode?: () => void,
+  onPrint?: () => void,
   onExit?: () => void,
 ) {
   const steps = getWizardSteps(outputMode, hasLayers);
@@ -453,21 +453,19 @@ export function renderImportToolbar(
 
   const globalActions: HTMLElement[] = [];
 
-  const isPrinting = outputMode === "pdf";
   const bottomItems: HTMLElement[] = [];
 
 
-  if (onPrintMode) {
+  if (onPrint) {
     bottomItems.push(
       el("button", {
-        class: `import-step-dot import-rail-print ${isPrinting ? "active" : ""}`,
-        title: isPrinting ? "Stitch pattern for projector" : "Print PDF pages",
-        onclick: onPrintMode,
+        class: "import-step-dot import-rail-print",
+        title: "Download a PDF of the pattern to print (hidden layers, styles and paths are left out)",
+        "aria-label": "Print",
+        onclick: onPrint,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [
-          isPrinting ? "videocam" : "print",
-        ]),
-        el("span", {}, [isPrinting ? "Project" : "Print"]),
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["print"]),
+        el("span", {}, ["Print"]),
       ])
     );
   }
@@ -475,14 +473,12 @@ export function renderImportToolbar(
   bottomItems.push(
     el("button", {
       class: "import-step-dot import-rail-import",
-      title: isPrinting ? "Export PDF" : "Save",
-      "aria-label": isPrinting ? "Export PDF" : "Save",
+      title: "Save",
+      "aria-label": "Save",
       onclick: onImport,
     }, [
-      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [
-        isPrinting ? "download" : "save",
-      ]),
-      el("span", {}, [isPrinting ? "Export" : "Save"]),
+      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["save"]),
+      el("span", {}, ["Save"]),
     ])
   );
 
@@ -494,7 +490,7 @@ export function renderImportToolbar(
         "aria-label": "Exit",
         onclick: onExit,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["logout"]),
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["arrow_back"]),
         el("span", {}, ["Exit"]),
       ])
     );

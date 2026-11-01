@@ -123,8 +123,33 @@
   margin-bottom: auto;
 }
 
+/* Start-aligned, not centred: when the tools don't fit (a phone in landscape) a centred column
+   overflows above the top, where it can't be scrolled to, so the first tools were cut off. When
+   there is room the Save group's margin-top: auto lays things out, as before. */
 .app-rail:not([data-view="load"]) .rail-tools .rail-toolbar {
-  justify-content: center;
+  justify-content: flex-start;
+}
+
+/* Short screens (phones in landscape): tighter spacing so fewer tools need scrolling. */
+@media (max-height: 500px) {
+  .app-rail:not([data-view="load"]) .rail-toolbar {
+    gap: 0.2rem;
+  }
+
+  .app-rail:not([data-view="load"]) .rail-tools .toolbar-group {
+    gap: 0.2rem;
+    padding-bottom: 0.25rem;
+    margin-bottom: 0.15rem;
+  }
+
+  .app-rail:not([data-view="load"]) .logo svg {
+    width: 32px;
+    height: 32px;
+  }
+
+  .app-rail:not([data-view="load"]) {
+    padding: 0.25rem 0;
+  }
 }
 
 .rail-tools {
@@ -196,8 +221,9 @@
 
 .logo svg {
   color: var(--primary-contrast);
-  width: 32px;
-  height: 32px;
+  /* 40px with the cube's lines at about 1.7px, close to the app's Material icons. */
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   display: block;
 }
@@ -243,7 +269,8 @@
 .sidebar-drawer {
   width: min(400px, 100%);
   height: 100%;
-  background: var(--bg-app);
+  /* Solid white / black like the rail and toolbars (the rail is the same colour at 50%). */
+  background: var(--bg-header);
   box-shadow: none;
   border-right: 1px solid var(--border-main);
   display: flex;
