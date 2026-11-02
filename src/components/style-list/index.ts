@@ -30,30 +30,6 @@ export interface StyleListCallbacks {
   getHistoryButtons?: () => HTMLElement;
 }
 
-/** A small preview of a style (line, fill, text or image) for the inspector. */
-export function renderStyleSwatch(style: LineStyle): HTMLElement {
-  const sampleDiv = el("div", { class: "styles-sample" });
-  if (style.type === "path") {
-    if (style.fill && (!style.stroke || style.stroke === "none")) {
-      sampleDiv.innerHTML = `<svg width="32" height="20"><rect x="4" y="3" width="24" height="14" fill="${style.fill || "#000000"}" rx="2" /></svg>`;
-    } else {
-      const strokeWidth = style.strokeWidthOverride !== undefined ? Number(style.strokeWidthOverride) : (parseFloat(String(style.width)) || 2);
-      const strokeColor = style.stroke && style.stroke !== "currentColor" ? style.stroke : "#000000";
-      sampleDiv.innerHTML = `<svg width="32" height="20"><line x1="0" y1="10" x2="32" y2="10" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${style.dash || ""}" /></svg>`;
-    }
-  } else if (style.type === "text") {
-    const fontSize = style.fontSizeOverride !== undefined ? Number(style.fontSizeOverride) : (parseFloat(String(style.fontSize)) || 12);
-    let displaySize = "0.75rem";
-    if (fontSize > 24) displaySize = "1.1rem";
-    else if (fontSize > 14) displaySize = "0.9rem";
-    const color = style.fill && style.fill !== "currentColor" ? style.fill : "#000000";
-    sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
-  } else if (style.type === "image") {
-    sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #000000;">image</span>`;
-  }
-  return sampleDiv;
-}
-
 export function createStyleList(
   getStyles: () => LineStyle[],
   callbacks: StyleListCallbacks
@@ -161,13 +137,6 @@ export function createStyleList(
     if (selectedStyle) {
       const inspector = el("div", { class: "styles-inspector" });
 
-      const sampleDiv = renderStyleSwatch(selectedStyle);
-
-      inspector.appendChild(el("div", { class: "control-group" }, [
-        el("label", {}, ["Style"]),
-        sampleDiv
-      ]));
-
       if (selectedStyle.type === "text") {
         const currentFontSize = selectedStyle.fontSizeOverride !== undefined
           ? Number(selectedStyle.fontSizeOverride)
@@ -175,13 +144,6 @@ export function createStyleList(
         const stepper = renderStepper(currentFontSize, 4, 144, (val) => {
           selectedStyle.fontSizeOverride = val;
           callbacks.onLiveUpdateStyle(selectedId!, true, val);
-          const spanEl = sampleDiv.querySelector("span");
-          if (spanEl) {
-            let displaySize = "0.75rem";
-            if (val > 24) displaySize = "1.1rem";
-            else if (val > 14) displaySize = "0.9rem";
-            spanEl.style.fontSize = displaySize;
-          }
           callbacks.onStyleChange();
         }, 1);
         inspector.appendChild(el("div", { class: "control-group" }, [
@@ -209,7 +171,7 @@ export function createStyleList(
         ]));
       }
 
-      list.appendChild(inspector);
+      if (inspector.children.length > 0) list.appendChild(inspector);
     } else {
       list.appendChild(
         el("span", { class: "styles-empty-hint" }, [

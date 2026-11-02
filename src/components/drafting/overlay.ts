@@ -1,5 +1,5 @@
 import { type ProjectSettings, type Rectangle, PDF_TO_CSS_UNITS } from "@/views/project/engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, type Matrix3x3 } from "@/views/project/engine";
+import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, type Matrix3x3 } from "@/views/project/engine";
 
 export interface DraftingOverlayContext {
   isPanning: boolean;
@@ -26,12 +26,8 @@ export function renderDraftingOverlay(
 
   let combinedMatrix: Matrix3x3;
   if (settings.isZoomedOut) {
-    const fitScale = Math.min((ctx.workspaceRect.width - 60) / patternW_px, (ctx.workspaceRect.height - 160) / patternH_px);
-    const T1: Matrix3x3 = [1, 0, ctx.workspaceRect.width / 2, 0, 1, ctx.workspaceRect.height / 2 + 40, 0, 0, 1];
-    const S: Matrix3x3 = [fitScale, 0, 0, 0, fitScale, 0, 0, 0, 1];
-    const T2: Matrix3x3 = [1, 0, -patternW_px / 2, 0, 1, -patternH_px / 2, 0, 0, 1];
-    const S_pdf: Matrix3x3 = [PDF_TO_CSS_UNITS, 0, 0, 0, 0, 0, 0, 1];
-    combinedMatrix = mmul(T1, mmul(S, mmul(T2, S_pdf)));
+    // Same overview as the pattern: rotated and flipped as on the mat.
+    combinedMatrix = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
   } else {
     const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
     const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);

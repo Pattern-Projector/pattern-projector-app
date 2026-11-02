@@ -205,10 +205,6 @@ export function updateTransform(ctx: ProjectContext) {
   const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
   const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
   
-  let fitScale = 1;
-  if (s.isZoomedOut) {
-    fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
-  }
 
   const newLineWeight = `${s.lineWeight}px`;
   if (dom.patternLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
@@ -240,11 +236,8 @@ export function updateTransform(ctx: ProjectContext) {
   };
 
   if (s.isZoomedOut) {
-    const scaledW = patternW_px * fitScale;
-    const scaledH = patternH_px * fitScale;
-    const tx = rect.width / 2 - scaledW / 2;
-    const ty = rect.height / 2 + 40 - scaledH / 2;
-    const zoomOutMatrix: Engine.Matrix3x3 = [fitScale, 0, tx, 0, fitScale, ty, 0, 0, 1];
+    // The overview shows the pattern rotated and flipped as on the mat.
+    const { matrix: zoomOutMatrix, fitScale, center } = Engine.getZoomedOutView(s, rect, totalW, totalH);
     dom.webglRenderer?.render({
       workspaceWidth: rect.width,
       workspaceHeight: rect.height,
@@ -259,22 +252,20 @@ export function updateTransform(ctx: ProjectContext) {
     });
 
     dom.calWrapper.style.transform = "none";
-    dom.patternLayer.style.transform = `translate(${tx}px, ${ty}px)`;
-    dom.patternLayer.style.width = `${scaledW}px`;
-    dom.patternLayer.style.height = `${scaledH}px`;
+    dom.patternLayer.style.transform = toMatrix3dString(zoomOutMatrix);
+    dom.patternLayer.style.width = `${patternW_px}px`;
+    dom.patternLayer.style.height = `${patternH_px}px`;
 
+    // The projected area, drawn upright since the overview is already in the mat's orientation.
     const unitFactor = s.unit === "in" ? 1 : 2.54, pxToUnits = unitFactor / 96;
     const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom, matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;
-    const rad = (-s.rotation * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
     const ux = -s.panX / s.zoom, uy = -s.panY / s.zoom;
-    let rx = ux * cos - uy * sin, ry = ux * sin + uy * cos;
-    if (s.flipH) rx = -rx; if (s.flipV) ry = -ry;
 
     dom.viewportRect.style.display = "block";
     dom.viewportRect.style.width = `${matW_screen}px`; dom.viewportRect.style.height = `${matH_screen}px`;
-    const cx = rect.width / 2 + (rx / pxToUnits) * fitScale;
-    const cy = rect.height / 2 + 40 + (ry / pxToUnits) * fitScale;
-    dom.viewportRect.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotate(${-s.rotation}deg) scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`;
+    const cx = center.x + (ux / pxToUnits) * fitScale;
+    const cy = center.y + (uy / pxToUnits) * fitScale;
+    dom.viewportRect.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
     
     const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
     dom.guidelinesSvg.style.display = overlayResult.display;

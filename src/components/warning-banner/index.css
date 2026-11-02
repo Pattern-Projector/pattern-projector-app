@@ -1,6 +1,8 @@
 .warning-banner-container {
   position: absolute;
   inset: 0;
+  /* Starts below an open toolbar (set by the project view) rather than underneath it. */
+  top: var(--toolbar-offset, 0px);
   pointer-events: none;
   z-index: 100;
   overflow: hidden;

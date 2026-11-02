@@ -586,6 +586,35 @@ export function resetPoints(width: number, height: number, customSettings = sett
   ];
 }
 
+/**
+ * The zoomed-out overview: the whole pattern fitted to the workspace, rotated and flipped the
+ * way it is projected on the mat. `matrix` maps pattern px to workspace px; `center` is where
+ * the pattern's centre lands, and offsets from it are in mat-aligned px times `fitScale`.
+ */
+export function getZoomedOutView(
+  s: ProjectSettings,
+  rect: { width: number; height: number },
+  totalW: number,
+  totalH: number
+): { matrix: Matrix3x3; fitScale: number; center: Point } {
+  const w = totalW * PDF_TO_CSS_UNITS;
+  const h = totalH * PDF_TO_CSS_UNITS;
+  const rad = (s.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
+  // Fit the rotated pattern's bounding box.
+  const boxW = cos * w + sin * h;
+  const boxH = sin * w + cos * h;
+  const fitScale = Math.min((rect.width - 60) / boxW, (rect.height - 160) / boxH);
+  const center = { x: rect.width / 2, y: rect.height / 2 + 40 };
+  const matrix = mmul(
+    matTranslate(center.x, center.y),
+    mmul(matScale(fitScale, fitScale),
+      mmul(matRotate(s.rotation),
+        mmul(matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1), matTranslate(-w / 2, -h / 2))))
+  );
+  return { matrix, fitScale, center };
+}
+
 export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, extraTransform?: Matrix3x3): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;

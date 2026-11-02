@@ -14,7 +14,6 @@ import {
   selectionHint,
   type SelectionBarCallbacks,
 } from "@/components/selection-bar";
-import { renderStyleSwatch } from "@/components/style-list";
 import {
   renderAppearanceTabs,
   resolveAppearanceTab,
@@ -247,10 +246,6 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 
       if (selectedStyle) {
         const inspector = el("div", { class: "styles-inspector" });
-        inspector.appendChild(el("div", { class: "control-group" }, [
-          el("label", {}, ["Style"]),
-          renderStyleSwatch(selectedStyle),
-        ]));
 
         if (selectedStyle.type === "text") {
           const currentFontSize = selectedStyle.fontSizeOverride !== undefined
@@ -286,7 +281,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
           ]));
         }
 
-        list.appendChild(inspector);
+        if (inspector.children.length > 0) list.appendChild(inspector);
       } else {
         list.appendChild(el("span", { class: "styles-empty-hint" }, [selectionHint("styles")]));
       }

@@ -201,13 +201,33 @@ export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = tr
     requestAnimationFrame(() => fitToScreen(deps, saveToCache));
     return;
   }
-  const padding = 40;
-  let scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
-  
-  const minWidthScale = (rect.width * 0.33) / gridW;
+  // The rail and toolbar float over the preview, so fit the pattern into the space they leave:
+  // just below the toolbar and to the right of the rail.
+  const { left: insetLeft, top: insetTop } = getFloatingInsets(preview, rect);
+  const gap = 16;
+  const availW = rect.width - insetLeft - gap * 2;
+  const availH = rect.height - insetTop - gap * 2;
+  let scale = Math.min(availW / gridW, availH / gridH);
+
+  const minWidthScale = (availW * 0.33) / gridW;
   vs.zoomScale = Math.max(scale, minWidthScale, 0.05);
 
-  vs.panX = padding / 2; vs.panY = padding / 2;
+  vs.panX = insetLeft + gap;
+  vs.panY = insetTop + gap;
   updateTransform(saveToCache);
+}
+
+/** How far the floating rail (left) and import toolbar (top) cover the preview, in px. */
+export function getFloatingInsets(preview: HTMLElement, rect: DOMRect = preview.getBoundingClientRect()) {
+  const overlap = (el: Element | null | undefined, edge: "right" | "bottom") => {
+    if (!el) return 0;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return 0;
+    return Math.max(0, edge === "right" ? r.right - rect.left : r.bottom - rect.top);
+  };
+  return {
+    left: overlap(document.querySelector(".app-rail"), "right"),
+    top: overlap(preview.closest(".view-import")?.querySelector(".import-panel-strip"), "bottom"),
+  };
 }
 

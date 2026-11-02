@@ -274,7 +274,26 @@ export function renderProjectView(): ViewResult {
     (dom.calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform(ctx);
     updateLoaderVisibility();
+    syncToolbarOffset();
+    requestAnimationFrame(syncToolbarOffset);
   };
+
+  /**
+   * How far the open toolbar reaches down from the top of the view, as --toolbar-offset, so the
+   * warning banner frame starts below it instead of underneath it.
+   */
+  function syncToolbarOffset() {
+    const viewTop = container.getBoundingClientRect().top;
+    let bottom = 0;
+    container.querySelectorAll(".line-settings-toolbar:not(.scale-menu), .calibrate-toolbar").forEach((el) => {
+      const r = (el as HTMLElement).getBoundingClientRect();
+      if (r.height > 0 && r.top - viewTop < 4) bottom = Math.max(bottom, r.bottom - viewTop);
+    });
+    const value = `${Math.round(bottom)}px`;
+    if (container.style.getPropertyValue("--toolbar-offset") !== value) {
+      container.style.setProperty("--toolbar-offset", value);
+    }
+  }
 
   const updateCachedPages = () => {
     vs.cachedPages = Array.from(patternLayer.querySelectorAll('.pattern-page')).map(el => {
@@ -846,9 +865,7 @@ export function renderProjectView(): ViewResult {
         });
         if (hidePathIds.length > 0) hideElements(hidePathIds);
       });
-      clearStyleSelection();
-      selectedStyleGroupId = null;
-      selectedElementIds.clear();
+      // The selection stays: what you kept is still selected afterwards.
       afterSelectionChange();
     },
     onClear: () => {

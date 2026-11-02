@@ -392,7 +392,6 @@ export function renderImportView(): ViewResult {
     );
     (Engine.cachedPrepData?.lineStyles || []).forEach((s: any) => {
       if (s.visible !== false) s.visible = visibleStyleIds.has(baseStyleId(s.id));
-      s.bookmarked = false;
     });
     if (hidePathIds.length > 0) {
       vs.deletedElementHistory.push(hidePathIds);
@@ -400,10 +399,8 @@ export function renderImportView(): ViewResult {
       hidePathIds.forEach((id) => existing.add(id));
       settings.deletedElementIds = Array.from(existing);
     }
-    vs.selectedStyleGroupId = null;
+    // The selection stays: what you kept is still selected afterwards.
     vs.highlightedStyleGroupId = null;
-    vs.selectedElementIds.clear();
-    vs.selectedElementId = null;
     vs.highlightedElementId = null;
     syncPathCache();
     elementsHistory.push(getSnapshot());

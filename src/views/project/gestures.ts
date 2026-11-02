@@ -424,23 +424,15 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const { totalW, totalH } = getStitchedDimensions();
 
         const rect = workspace.getBoundingClientRect();
-        const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-        const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
-        const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
-        const px = (e.clientX - rect.left - rect.width / 2) / fitScale;
-        const py = (e.clientY - rect.top - (rect.height / 2 + 40)) / fitScale;
+        // The overview is in the mat's orientation, so a tap's offset from the pattern's centre
+        // maps straight to a pan: no rotation or flip to undo.
+        const { fitScale, center } = Engine.getZoomedOutView(s, rect, totalW, totalH);
+        const px = (e.clientX - rect.left - center.x) / fitScale;
+        const py = (e.clientY - rect.top - center.y) / fitScale;
         const unitFactor = s.unit === "in" ? 1 : 2.54;
         const pxToUnits = unitFactor / 96;
-        const rad = (s.rotation * Math.PI) / 180;
-        const cos = Math.cos(rad), sin = Math.sin(rad);
-        const mZoom: Engine.Matrix3x3 = [s.savedZoom, 0, 0, 0, s.savedZoom, 0, 0, 0, 1];
-        const mRotate: Engine.Matrix3x3 = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
-        const mFlip: Engine.Matrix3x3 = [s.flipH ? -1 : 1, 0, 0, 0, s.flipV ? -1 : 1, 0, 0, 0, 1];
-        const mUnits: Engine.Matrix3x3 = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1];
-        const transform = Engine.mmul(mZoom, Engine.mmul(mRotate, Engine.mmul(mFlip, mUnits)));
-        const displacement = Engine.transformPoint({ x: px, y: py }, transform);
-        s.panX = -displacement.x;
-        s.panY = -displacement.y;
+        s.panX = -px * pxToUnits * s.savedZoom;
+        s.panY = -py * pxToUnits * s.savedZoom;
         s.zoom = s.savedZoom;
         s.isZoomedOut = false;
         refreshView();

@@ -36,13 +36,18 @@
 }
 
 .guideline-toolbar .btn-ghost:disabled {
-  opacity: 0.4;
+  /* Opaque but clearly unavailable: muted colour instead of see-through. */
+  opacity: 1;
+  color: var(--disabled-fg) !important;
   pointer-events: none;
   cursor: not-allowed;
 }
 
 .guideline-toolbar .technical-input:disabled {
-  opacity: 0.4;
+  /* Opaque but clearly unavailable: muted colour instead of see-through. */
+  opacity: 1;
+  color: var(--disabled-fg) !important;
+  border-color: var(--disabled-fg);
   cursor: not-allowed;
 }
 

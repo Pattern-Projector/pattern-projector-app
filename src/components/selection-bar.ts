@@ -62,12 +62,13 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
   const summary = describeSelection(styleCount, pathCount);
   const none = total === 0;
 
+  // Text, not an eye icon: the eye already means the Show/Hide tool itself.
   const showAllBtn = el("button", {
-    class: `btn-ghost icon-only show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
+    class: `btn-ghost keep-selected-btn show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
     disabled: hiddenCount === 0,
-    title: t("LayerMenu.showAll"),
+    title: "Show everything you've hidden",
     onclick: () => callbacks.onShowAll(),
-  }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
+  }, [t("LayerMenu.showAll")]);
 
   const action = (cls: string, title: string, label: string, onclick: () => void) =>
     el("button", {
