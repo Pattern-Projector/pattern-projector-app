@@ -18,7 +18,7 @@ export default mergeConfig(
           "src/**/*.spec.ts",
           "src/**/*.test.ts",
           "src/env.d.ts",
-          "src/worker/mupdf-worker.ts",
+          "src/worker/pdf-worker.ts",
         ],
       },
     },

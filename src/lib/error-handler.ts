@@ -136,11 +136,9 @@ async function downloadObfuscatedPattern() {
     } else {
       if (blob) {
          try {
-           const mupdf = await import("mupdf");
+           const { withDocument } = await import("@/worker/pdf-engine");
            const arrayBuffer = await blob.arrayBuffer();
-           const doc = mupdf.Document.openDocument(new Uint8Array(arrayBuffer), "application/pdf");
-           const { renderWithLayers } = await import("@/lib/pdf-utils");
-           const svgString = renderWithLayers(doc, null, 0, mupdf);
+           const svgString = await withDocument(arrayBuffer, "pdf", (doc) => doc.renderSvg(0, { enabledLayers: null }));
            const scrambled = scrambleSvg(svgString);
            const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
            downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);

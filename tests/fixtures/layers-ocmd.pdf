@@ -1,0 +1,80 @@
+%PDF-1.7
+%µ¶
+% Written by MuPDF 1.28.1
+
+1 0 obj
+<</Type/Catalog/Pages 2 0 R/Info<</Producer(MuPDF 1.28.1)>>/OCProperties<</OCGs[3 0 R 4 0 R 5 0 R 6 0 R]/D<</OFF[5 0 R]/Order[3 0 R 4 0 R 5 0 R 6 0 R]>>>>>>
+endobj
+
+2 0 obj
+<</Type/Pages/Count 1/Kids[11 0 R]>>
+endobj
+
+3 0 obj
+<</Type/OCG/Name(Size A)>>
+endobj
+
+4 0 obj
+<</Type/OCG/Name(Size B)>>
+endobj
+
+5 0 obj
+<</Type/OCG/Name(Size C \(off\))>>
+endobj
+
+6 0 obj
+<</Type/OCG/Name(Text)>>
+endobj
+
+7 0 obj
+<</Type/OCMD/OCGs[3 0 R 4 0 R]/P/AnyOn>>
+endobj
+
+8 0 obj
+<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>
+endobj
+
+9 0 obj
+<</Font<</F1 8 0 R>>/Properties<</A 3 0 R/B 4 0 R/C 5 0 R/T 6 0 R/AB 7 0 R>>>>
+endobj
+
+10 0 obj
+<</Length 341>>
+stream
+
+0 g 0 0 300 2 re f
+/OC /A BDC 1 0 0 RG 3 w 20 20 m 280 20 l S EMC
+/OC /B BDC 0 0 1 RG 3 w 20 50 m 280 50 l S
+  /OC /T BDC BT /F1 12 Tf 20 60 Td (Text inside B) Tj ET EMC
+EMC
+/OC /C BDC 0 0.6 0 RG 3 w 20 80 m 280 80 l S EMC
+/OC /AB BDC 0.5 0 0.5 RG [6 3] 0 d 3 w 20 110 m 280 110 l S EMC
+q /OC /A BDC 0 0 0 RG 1 w 20 140 m 280 140 l S Q EMC
+
+endstream
+endobj
+
+11 0 obj
+<</Type/Page/MediaBox[0 0 300 200]/Rotate 0/Resources 9 0 R/Contents 10 0 R/Parent 2 0 R>>
+endobj
+
+xref
+0 12
+0000000000 65535 f 
+0000000042 00000 n 
+0000000215 00000 n 
+0000000268 00000 n 
+0000000311 00000 n 
+0000000354 00000 n 
+0000000405 00000 n 
+0000000446 00000 n 
+0000000503 00000 n 
+0000000592 00000 n 
+0000000687 00000 n 
+0000001079 00000 n 
+
+trailer
+<</Size 12/Root 1 0 R>>
+startxref
+1187
+%%EOF

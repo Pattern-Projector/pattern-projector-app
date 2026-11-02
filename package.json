@@ -44,7 +44,7 @@
     "@capacitor/core": "^8.5.2",
     "@capacitor/ios": "^8.5.2",
     "jspdf": "^4.2.1",
-    "mupdf": "^1.27.0",
+    "pdfjs-dist": "6.4.299",
     "svg2pdf.js": "^2.7.0"
   }
 }

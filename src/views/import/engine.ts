@@ -1,7 +1,7 @@
 import { getPageNumbers } from "@/lib/pagination";
 export { stitchSVGs } from "@/lib/svg-stitching";
 import { state } from "@/state";
-import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
+import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
 import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
@@ -22,7 +22,7 @@ function getWorkerFromPool() {
   const available = workerPool.find((slot) => !slot.busy);
   if (available) { available.busy = true; return available; }
   if (workerPool.length < MAX_WORKERS) {
-    const w = new MupdfWorker();
+    const w = new PdfWorker();
     const slot = { w, busy: true };
     workerPool.push(slot);
     return slot;
@@ -208,7 +208,7 @@ export function initEngine(onMessage?: (data: any) => void) {
   if (onMessage) externalHandler = onMessage;
   if (!workerInitialized && typeof window !== "undefined" && typeof Worker !== "undefined") {
     workerInitialized = true;
-    mainWorker = new MupdfWorker();
+    mainWorker = new PdfWorker();
     mainWorker.onmessage = (event) => {
       const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
       if (cachedPrepData) {

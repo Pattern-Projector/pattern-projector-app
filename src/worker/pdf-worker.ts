@@ -4,9 +4,9 @@ import { handleSvgMessage } from "./svg-actions";
 
 /**
  * Detects the document format from the buffer signature.
- * Returns format strings recognizable by MuPDF's openDocument.
+ * Returns the format string the PDF engine expects ("pdf", "png", …).
  */
-function getMuPDFFormat(buffer: ArrayBuffer): string {
+function detectFormat(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer.slice(0, 12));
   const signature = Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -40,14 +40,20 @@ function normalizeFormat(mime: string): string | undefined {
 }
 
 const ctx: Worker = self as any;
-let mupdf: any = null;
-let mupdfPromise: Promise<any> | null = null;
 
-self.onmessage = async (event) => {
+// Messages are handled one at a time, in order: rendering is async now, and a slow page must not
+// let a later request's reply overtake an earlier one.
+let queue: Promise<void> = Promise.resolve();
+
+self.onmessage = (event) => {
+  queue = queue.then(() => handle(event)).catch(() => {});
+};
+
+async function handle(event: MessageEvent) {
   const { pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
 
   try {
-    const srcFormat = normalizeFormat(providedMimeType) || (buffer ? getMuPDFFormat(buffer) : "pdf");
+    const srcFormat = normalizeFormat(providedMimeType) || (buffer ? detectFormat(buffer) : "pdf");
 
     if (srcFormat === "svg") {
       handleSvgMessage(ctx as any, event.data);
@@ -58,14 +64,7 @@ self.onmessage = async (event) => {
       return;
     }
 
-    if (!mupdf) {
-      if (!mupdfPromise) {
-        mupdfPromise = import("mupdf");
-      }
-      mupdf = await mupdfPromise;
-    }
-
-    handlePdfMessage(ctx as any, mupdf, srcFormat, event.data);
+    await handlePdfMessage(ctx as any, srcFormat, event.data);
   } catch (error) {
     console.error("[Worker] Error handling message:", error);
     const msg = error instanceof Error ? error.message : String(error);
@@ -77,5 +76,4 @@ self.onmessage = async (event) => {
       sessionId: event.data?.sessionId,
     });
   }
-};
-
+}

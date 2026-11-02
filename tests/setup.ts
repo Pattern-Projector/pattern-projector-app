@@ -1,7 +1,14 @@
 import { vi } from "vitest";
 import "fake-indexeddb/auto";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { setPdfjsAssetBase } from "@/worker/pdf-engine";
 
-// Mocking the global URL object for MuPDF blobs
+// pdf.js's fonts, CMaps and wasm straight from node_modules (the app serves them at /pdfjs/).
+setPdfjsAssetBase(pathToFileURL(path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")) + path.sep).href);
+
+// Mocking the global URL object for blob URLs
 global.URL.createObjectURL = vi.fn(() => "blob:mock-url");
 global.URL.revokeObjectURL = vi.fn();
 

@@ -1,6 +1,6 @@
 import { state, type ViewMode } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
-import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
+import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { preRenderPDF, resetSession } from "@/views/import/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
@@ -22,7 +22,7 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
 
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
-    const tempWorker = new MupdfWorker();
+    const tempWorker = new PdfWorker();
     let timeoutId: number | null = null;
     
     const cleanup = (result: string) => {

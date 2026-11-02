@@ -6,7 +6,7 @@ Fast and accurate pattern projection: stitch, edit, and project sewing patterns.
 
 - **Atkinson Hyperlegible Next**: Created by the Braille Institute of America, Inc. and Applied Design Works, licensed under the [SIL Open Font License 1.1](http://scripts.sil.org/OFL).
 - **Material Symbols Rounded**: Created by Google LLC, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
-- **MuPDF.js**: Created by Artifex Software, Inc., licensed under the [AGPL-3.0](https://www.gnu.org/licenses/agpl-3.0.html).
+- **PDF.js**: Created by Mozilla and contributors, licensed under the [Apache License 2.0](https://github.com/mozilla/pdf.js/blob/master/LICENSE). Bundled with its standard fonts, CMaps and wasm decoders (OpenJPEG, JBIG2, QCMS), whose licenses ship in `pdfjs/wasm/`.
 - **Paper.js**: Created by Jürg Lehni & Jonathan Puckey, licensed under the [MIT License](https://github.com/paperjs/paper.js/blob/develop/LICENSE.md).
 - **jsPDF**: Created by James Hall & contributors, licensed under the [MIT License](https://github.com/parallax/jsPDF/blob/master/LICENSE).
 - **svg2pdf.js**: Created by yWorks GmbH & contributors, licensed under the [MIT License](https://github.com/yWorks/svg2pdf.js/blob/master/LICENSE).
