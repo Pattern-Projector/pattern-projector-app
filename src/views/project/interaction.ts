@@ -126,6 +126,16 @@ export interface ProjectInteractionContext {
     dragDraftingLineIndex?: number;
     dragDraftingLineHandleIndex?: number;
     dragDraftingTextIndex?: number;
+    /** Turning or resizing a drafted text by its lollipop or corner handles. */
+    textTransform?: {
+      kind: "rotate" | "scale";
+      index: number;
+      center: { x: number; y: number };
+      startAngle: number;
+      startRotation: number;
+      startDist: number;
+      startFontSize: number;
+    } | null;
     isShiftKey: boolean;
     isDrawingNewLine: boolean;
   };
@@ -136,6 +146,8 @@ export interface ProjectInteractionContext {
     save?: () => void;
     /** A tap (not a pan) on the pattern while the Styles panel is open. */
     onPatternTap?: (clientX: number, clientY: number) => void;
+    /** Start typing into a drafted text on the pattern. */
+    editDraftingText?: (index: number) => void;
   };
 }
 
@@ -170,6 +182,13 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     updateDraftingTextFontSize: (size: string) => Actions.updateDraftingTextFontSize(ctx, size),
     addDraftingTextAt: (x: number, y: number, text?: string) => Actions.addDraftingTextAt(ctx, x, y, text),
     updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),
+    setDraftingTextContent: (index: number, text: string) => Actions.setDraftingTextContent(ctx, index, text),
+    finishDraftingTextEdit: (index: number) => Actions.finishDraftingTextEdit(ctx, index),
+    addDraftingTextAtCenter: (text: string) => Actions.addDraftingTextAtCenter(ctx, text),
+    editSelectedDraftingText: () => {
+      const i = Engine.settings.selectedDraftingTextIndex;
+      if (i >= 0) ctx.callbacks.editDraftingText?.(i);
+    },
     toggleLineSettings: () => Actions.toggleLineSettings(ctx),
     toggleLayers: () => Actions.toggleLayers(ctx),
     cancelOrDeselect: () => Actions.cancelOrDeselect(ctx),

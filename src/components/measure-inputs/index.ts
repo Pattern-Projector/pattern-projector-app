@@ -7,6 +7,7 @@ import {
   getPerspectiveMatrix,
   getZoomedOutView,
   transformPointSafe,
+  draftingLineLength,
 } from "@/views/project/engine";
 import { getTransformedLineAngle } from "@/components/guideline/overlay";
 import "./style.css";
@@ -206,7 +207,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
       const bend = (ctrl.x - (a.x + b.x) / 2) * n.x + (ctrl.y - (a.y + b.y) / 2) * n.y;
       // Away from the bend; for a straight line, whichever side is up on screen.
       if (bend > 1 || (Math.abs(bend) <= 1 && n.y > 0)) n = { x: -n.x, y: -n.y };
-      const len = Math.hypot(dl.x2 - dl.x1, dl.y2 - dl.y1);
+      const len = draftingLineLength(dl);
       groups.push({
         key: `dline:${di}`,
         anchor: mid,

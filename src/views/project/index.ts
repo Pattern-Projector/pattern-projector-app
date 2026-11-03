@@ -25,6 +25,8 @@ import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
 import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
+import { DraftingTextEditor } from "@/components/drafting/text-editor";
+import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal, showOnePageModal } from "./modals";
 import { updateTransform, getStitchedDimensions } from "./rendering";
@@ -413,26 +415,26 @@ export function renderProjectView(): ViewResult {
         const tx = toSvgX(textObj.x);
         const ty = toSvgY(textObj.y);
         const fs = toSvgH(textObj.fontSize);
-        const lines = textObj.text.split("\n");
-        const maxChars = Math.max(1, ...lines.map((l) => l.length));
-        const halfW = maxChars * fs * 0.35 + fs * 0.5;
-        const topH = fs;
-        const botH = Math.max(1, lines.length) * fs * 1.2;
-        expandBounds(tx - halfW, ty - topH, 0);
-        expandBounds(tx + halfW, ty + botH, 0);
+        const box = Engine.draftingTextBox(textObj);
+        const lines = box.lines;
+        for (const [bx, by] of [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]) {
+          const p = Engine.draftingTextToPattern(textObj, { x: bx, y: by });
+          expandBounds(toSvgX(p.x), toSvgY(p.y), 0);
+        }
 
         const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
         textEl.setAttribute("x", tx.toString());
         textEl.setAttribute("y", ty.toString());
         textEl.setAttribute("font-size", fs.toString());
-        textEl.setAttribute("font-family", "sans-serif");
+        textEl.setAttribute("font-family", Engine.DRAFTING_TEXT_FONT);
+        if (textObj.rotation) textEl.setAttribute("transform", `rotate(${textObj.rotation} ${tx} ${ty})`);
         textEl.setAttribute("fill", "#000");
         textEl.setAttribute("text-anchor", "middle");
         textEl.setAttribute("dominant-baseline", "middle");
         lines.forEach((l, i) => {
           const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
           tspan.setAttribute("x", tx.toString());
-          if (i > 0) tspan.setAttribute("dy", "1.2em");
+          if (i > 0) tspan.setAttribute("dy", `${Engine.DRAFTING_TEXT_LINE_HEIGHT}em`);
           tspan.textContent = l;
           textEl.appendChild(tspan);
         });
@@ -537,12 +539,11 @@ export function renderProjectView(): ViewResult {
       expandPx(l.cx ?? (l.x1 + l.x2) / 2, l.cy ?? (l.y1 + l.y2) / 2, pad);
     });
     Engine.settings.draftingTexts.forEach((tObj) => {
-      const fs = tObj.fontSize;
-      const lines = tObj.text.split("\n");
-      const maxChars = Math.max(1, ...lines.map((l) => l.length));
-      const halfW = maxChars * fs * 0.35 + fs * 0.5;
-      expandPx(tObj.x - halfW, tObj.y - fs, 0);
-      expandPx(tObj.x + halfW, tObj.y + Math.max(1, lines.length) * fs * 1.2, 0);
+      const box = Engine.draftingTextBox(tObj);
+      for (const [bx, by] of [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]) {
+        const p = Engine.draftingTextToPattern(tObj, { x: bx, y: by });
+        expandPx(p.x, p.y, 0);
+      }
     });
 
     const shiftPxX = -minPxX;
@@ -657,8 +658,21 @@ export function renderProjectView(): ViewResult {
       getStitchedDimensions,
       save: handleProjectSave,
       onPatternTap: (x, y) => handlePatternTap(x, y),
+      editDraftingText: (index) => textEditor.start(index),
     }
   });
+
+  // Typing drafted text in place, over the text on the pattern.
+  const textEditor = new DraftingTextEditor({
+    getText: (i) => Engine.settings.draftingTexts[i],
+    getViewMatrix: () => getDraftingViewMatrix(Engine.settings, {
+      workspaceRect: workspace.getBoundingClientRect(),
+      ...getStitchedDimensions(),
+    }),
+    onChange: (i, text) => interactions.setDraftingTextContent(i, text),
+    onDone: (i) => interactions.finishDraftingTextEdit(i),
+  }, [draftingSvg]);
+  workspace.append(textEditor.root);
 
 
   const measureInputs = new MeasureInputs(
@@ -964,9 +978,8 @@ export function renderProjectView(): ViewResult {
   const draftingToolbarCallbacks = {
     onSetMode: interactions.setDraftingMode,
     onAddRectangleAtCenter: interactions.addRectangleAtCenter,
-    onUpdateDraftingLineDimensions: interactions.updateDraftingLineDimensions,
-    onUpdateDraftingTextFontSize: interactions.updateDraftingTextFontSize,
-    onUpdateDraftingTextContent: interactions.updateDraftingTextContent,
+    onAddDraftingTextAtCenter: interactions.addDraftingTextAtCenter,
+    onEditDraftingText: interactions.editSelectedDraftingText,
     onDeleteSelected: interactions.deleteSelected
   };
 
@@ -1146,6 +1159,7 @@ export function renderProjectView(): ViewResult {
       webglRenderer.destroy();
       interactions.destroy();
       measureInputs.destroy();
+      textEditor.destroy();
       window.removeEventListener("resize", onViewportResize);
       window.removeEventListener("fullscreenchange", onViewportResize);
       if (document.body.contains(magnifier)) {

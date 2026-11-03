@@ -1,0 +1,32 @@
+.drafting-text-editor-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 17;
+}
+
+/* Laid over the drafted text in its own size and angle (see text-editor.ts): no chrome of its
+   own except a caret, so typing looks like editing the text on the pattern. */
+.drafting-text-editor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+  white-space: pre;
+  text-align: center;
+  background: transparent;
+  color: var(--primary-contrast);
+  caret-color: var(--primary-contrast);
+  pointer-events: auto;
+}
+
+.drafting-text-editor::selection {
+  background: rgba(var(--color-purple-rgb), 0.25);
+}

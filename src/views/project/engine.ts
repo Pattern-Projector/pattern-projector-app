@@ -30,12 +30,124 @@ export interface DraftingLine {
   lineWeight?: number;
 }
 
+/**
+ * Length of a drafted line along the line itself, in pattern units: a straight line's length,
+ * or for a curved one (a quadratic Bézier through its control point) the length of the curve.
+ */
+export function draftingLineLength(line: DraftingLine): number {
+  const { x1, y1, x2, y2 } = line;
+  if (line.cx === undefined || line.cy === undefined) return Math.hypot(x2 - x1, y2 - y1);
+  const { cx, cy } = line;
+  // Sum of short chords; 256 is far more than enough for the gentle curves people draw.
+  const N = 256;
+  let len = 0, px = x1, py = y1;
+  for (let i = 1; i <= N; i++) {
+    const t = i / N, u = 1 - t;
+    const x = u * u * x1 + 2 * u * t * cx + t * t * x2;
+    const y = u * u * y1 + 2 * u * t * cy + t * t * y2;
+    len += Math.hypot(x - px, y - py);
+    px = x; py = y;
+  }
+  return len;
+}
+
+/**
+ * Makes a drafted line `length` long (pattern units) by scaling it about its start, so a curve
+ * keeps its shape. A zero-length line becomes a horizontal one.
+ */
+export function setDraftingLineLength(line: DraftingLine, length: number): void {
+  const current = draftingLineLength(line);
+  if (!(current > 0)) {
+    line.x2 = line.x1 + length;
+    line.y2 = line.y1;
+    delete line.cx;
+    delete line.cy;
+    return;
+  }
+  const k = length / current;
+  line.x2 = line.x1 + (line.x2 - line.x1) * k;
+  line.y2 = line.y1 + (line.y2 - line.y1) * k;
+  if (line.cx !== undefined && line.cy !== undefined) {
+    line.cx = line.x1 + (line.cx - line.x1) * k;
+    line.cy = line.y1 + (line.cy - line.y1) * k;
+  }
+}
+
 export interface DraftingText {
   id: string;
+  /** Where the text sits: the middle of its first line, in pattern units. */
   x: number; y: number;
   text: string;
+  /** In pattern units (96 per inch). */
   fontSize: number;
   unit: "in" | "cm";
+  /** Clockwise, in degrees, around (x, y). */
+  rotation?: number;
+}
+
+export const DRAFTING_TEXT_FONT = "sans-serif";
+export const DRAFTING_TEXT_LINE_HEIGHT = 1.2;
+
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+
+/** Width of one line of drafted text at `fontSize`; an estimate where there's no canvas (tests). */
+export function measureDraftingTextLine(text: string, fontSize: number): number {
+  if (measureCtx === undefined) {
+    try {
+      measureCtx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
+    } catch {
+      measureCtx = null;
+    }
+  }
+  if (measureCtx) {
+    measureCtx.font = `100px ${DRAFTING_TEXT_FONT}`;
+    return (measureCtx.measureText(text).width / 100) * fontSize;
+  }
+  return text.length * fontSize * 0.55;
+}
+
+/**
+ * The box around a drafted text in its own frame: origin at (x, y), before rotation, in
+ * pattern units. Lines are centred; the first line's middle is at y = 0 and each next line
+ * is DRAFTING_TEXT_LINE_HEIGHT lower (as the text is drawn and exported).
+ */
+export function draftingTextBox(t: DraftingText): { x0: number; y0: number; x1: number; y1: number; lines: string[] } {
+  const lines = (t.text || "").split("\n");
+  const fs = t.fontSize;
+  const w = Math.max(fs * 0.6, ...lines.map((l) => measureDraftingTextLine(l, fs)));
+  const pad = fs * 0.15;
+  const half = (DRAFTING_TEXT_LINE_HEIGHT * fs) / 2;
+  return {
+    x0: -w / 2 - pad,
+    x1: w / 2 + pad,
+    y0: -half - pad,
+    y1: (lines.length - 1) * DRAFTING_TEXT_LINE_HEIGHT * fs + half + pad,
+    lines,
+  };
+}
+
+/** Maps a point in a text's own frame (see draftingTextBox) to pattern units. */
+export function draftingTextToPattern(t: DraftingText, p: { x: number; y: number }): { x: number; y: number } {
+  const r = ((t.rotation || 0) * Math.PI) / 180;
+  const c = Math.cos(r), s = Math.sin(r);
+  return { x: t.x + p.x * c - p.y * s, y: t.y + p.x * s + p.y * c };
+}
+
+/** The middle of a text's box, in pattern units: what it rotates and scales around. */
+export function draftingTextCenter(t: DraftingText): { x: number; y: number } {
+  const b = draftingTextBox(t);
+  return draftingTextToPattern(t, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 });
+}
+
+/** Sets a text's rotation or font size while keeping its box's middle where it is. */
+export function transformDraftingTextAboutCenter(t: DraftingText, change: { rotation?: number; fontSize?: number }) {
+  const c = draftingTextCenter(t);
+  if (change.rotation !== undefined) t.rotation = ((change.rotation % 360) + 360) % 360;
+  if (change.fontSize !== undefined) t.fontSize = change.fontSize;
+  const b = draftingTextBox(t);
+  const off = draftingTextToPattern({ ...t, x: 0, y: 0 }, { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 });
+  t.x = c.x - off.x;
+  t.y = c.y - off.y;
 }
 
 export interface CalibrateSettings {

@@ -96,3 +96,46 @@ describe("project-engine matrix math", () => {
     expect(settings.draftingTexts).toEqual([]);
   });
 });
+
+describe("drafted line length", () => {
+  it("is the straight length, or the length along the curve", async () => {
+    const { draftingLineLength } = await import("./engine");
+    expect(draftingLineLength({ x1: 0, y1: 0, x2: 30, y2: 40, unit: "in" })).toBeCloseTo(50, 6);
+    // A control point on the chord is still straight.
+    expect(draftingLineLength({ x1: 0, y1: 0, x2: 100, y2: 0, cx: 50, cy: 0, unit: "in" })).toBeCloseTo(100, 4);
+    // Quadratic from (0,0) via (50,50) to (100,0): exact length ≈ 114.779.
+    expect(draftingLineLength({ x1: 0, y1: 0, x2: 100, y2: 0, cx: 50, cy: 50, unit: "in" })).toBeCloseTo(114.779, 2);
+  });
+
+  it("sets the length along the curve, keeping the shape and the start", async () => {
+    const { draftingLineLength, setDraftingLineLength } = await import("./engine");
+    const line = { x1: 10, y1: 20, x2: 110, y2: 20, cx: 60, cy: 70, unit: "in" as const };
+    setDraftingLineLength(line, 300);
+    expect(draftingLineLength(line)).toBeCloseTo(300, 4);
+    expect([line.x1, line.y1]).toEqual([10, 20]);
+    // Same shape: the control point stays in the same place relative to the chord.
+    expect((line.cx - 10) / (line.x2 - 10)).toBeCloseTo(0.5, 9);
+    expect((line.cy - 20) / (line.x2 - 10)).toBeCloseTo(0.5, 9);
+  });
+});
+
+describe("drafted text box", () => {
+  it("turns and resizes around the middle of its box", async () => {
+    const { draftingTextCenter, transformDraftingTextAboutCenter, draftingTextBox } = await import("./engine");
+    const t: import("./engine").DraftingText = { id: "a", x: 100, y: 200, text: "Front\nCut 2", fontSize: 40, unit: "in" };
+    const c0 = draftingTextCenter(t);
+    transformDraftingTextAboutCenter(t, { rotation: 90 });
+    expect(draftingTextCenter(t).x).toBeCloseTo(c0.x, 6);
+    expect(draftingTextCenter(t).y).toBeCloseTo(c0.y, 6);
+    transformDraftingTextAboutCenter(t, { fontSize: 80 });
+    expect(draftingTextCenter(t).x).toBeCloseTo(c0.x, 6);
+    expect(draftingTextCenter(t).y).toBeCloseTo(c0.y, 6);
+    expect(t.rotation).toBe(90);
+    // Two lines: the box reaches one line height below the first.
+    const b = draftingTextBox(t);
+    expect(b.lines).toEqual(["Front", "Cut 2"]);
+    expect(b.y1 - b.y0).toBeCloseTo(2 * 1.2 * 80 + 2 * 0.15 * 80, 6);
+    transformDraftingTextAboutCenter(t, { rotation: -30 });
+    expect(t.rotation).toBe(330);
+  });
+});

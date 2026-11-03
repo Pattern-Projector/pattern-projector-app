@@ -79,6 +79,8 @@ export function updateProjectMagnifier(
   }
 }
 
+let lastTextTap: { index: number; time: number; x: number; y: number } | null = null;
+
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
   const { workspace, magnifier, magContent, guidelinesSvg, draftingSvg } = elements;
@@ -274,18 +276,49 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
-      const dTextIndexAttr = target.getAttribute("data-drafting-text-index");
-      if (dTextIndexAttr !== null && target.classList && target.classList.contains("drafting-text-hit-target")) {
+      // A selected text's lollipop (turn) and corner (resize) handles.
+      const textHandle = target.closest?.(".drafting-text-rotate, .drafting-text-scale") as Element | null;
+      if (textHandle) {
+        const index = parseInt(textHandle.getAttribute("data-drafting-text-index") || "-1");
+        const textObj = s.draftingTexts[index];
+        if (textObj) {
+          vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+          const r = workspace.getBoundingClientRect();
+          const { totalW, totalH } = getStitchedDimensions();
+          const matPt = Engine.transformPoint({ x: e.clientX - r.left, y: e.clientY - r.top }, vs.invCal);
+          const p = Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(s, totalW, totalH));
+          const center = Engine.draftingTextCenter(textObj);
+          vs.textTransform = {
+            kind: textHandle.classList.contains("drafting-text-rotate") ? "rotate" : "scale",
+            index,
+            center,
+            startAngle: Math.atan2(p.y - center.y, p.x - center.x),
+            startRotation: textObj.rotation || 0,
+            startDist: Math.max(1e-6, Math.hypot(p.x - center.x, p.y - center.y)),
+            startFontSize: textObj.fontSize,
+          };
+          s.isDrawing = true;
+          workspace.classList.add("dragging-handle");
+          document.documentElement.classList.add("dragging-handle-active");
+          return true;
+        }
+      }
+
+      const dTextTarget = target.closest?.(".drafting-text-hit-target") as Element | null;
+      const dTextIndexAttr = dTextTarget?.getAttribute("data-drafting-text-index") ?? null;
+      if (dTextIndexAttr !== null) {
         const textIndex = parseInt(dTextIndexAttr);
         if (textIndex >= 0) {
           if (s.selectedDraftingTextIndex === textIndex) {
-            if (e.detail === 2) {
-              const input = document.querySelector(".toolbar-text-input") as HTMLInputElement;
-              if (input) {
-                input.focus();
-                input.select();
-              }
-              return true;
+            // A second tap soon after the first types into it. (Not dblclick: with the pointer
+            // captured by the workspace, that event never names the text.)
+            const now = performance.now();
+            const last = lastTextTap;
+            lastTextTap = { index: textIndex, time: now, x: e.clientX, y: e.clientY };
+            if (last && last.index === textIndex && now - last.time < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
+              lastTextTap = null;
+              callbacks.editDraftingText?.(textIndex);
+              return false;
             }
             vs.dragDraftingTextIndex = textIndex;
             s.isDrawing = true;
@@ -412,12 +445,12 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
         if (target.tagName.toLowerCase() === "text" || target.tagName.toLowerCase() === "tspan") {
           target.style.display = "none";
-          let initialText = target.textContent || "New Text";
-          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y, initialText);
+          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y, target.textContent || "");
         } else {
+          // Start typing right where the tap was.
           Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y);
         }
-        return true;
+        return false;
       }
 
       if (s.isZoomedOut) {
@@ -669,6 +702,33 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return false;
       }
 
+      if (vs.textTransform && s.isDrawing) {
+        const tt = vs.textTransform;
+        const textObj = s.draftingTexts[tt.index];
+        if (textObj) {
+          const { totalW, totalH } = getStitchedDimensions();
+          const matPt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
+          const p = Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(s, totalW, totalH));
+          if (tt.kind === "rotate") {
+            let deg = tt.startRotation + ((Math.atan2(p.y - tt.center.y, p.x - tt.center.x) - tt.startAngle) * 180) / Math.PI;
+            // Snap to every 15° when close (Shift: always), so square and 45° are easy to hit.
+            const snapped = Math.round(deg / 15) * 15;
+            if (e.shiftKey || Math.abs(deg - snapped) < 3) deg = snapped;
+            Engine.transformDraftingTextAboutCenter(textObj, { rotation: deg });
+          } else {
+            const k = Math.hypot(p.x - tt.center.x, p.y - tt.center.y) / tt.startDist;
+            Engine.transformDraftingTextAboutCenter(textObj, { fontSize: Math.max(4, tt.startFontSize * k) });
+          }
+          if (vs.drawRequestRef === null) {
+            vs.drawRequestRef = requestAnimationFrame(() => {
+              updateDraftingView();
+              vs.drawRequestRef = null;
+            });
+          }
+        }
+        return false;
+      }
+
       if (s.showDraftingToolbar && s.isDrawing && vs.dragDraftingTextIndex !== undefined && vs.dragDraftingTextIndex >= 0) {
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH } = getStitchedDimensions();
@@ -785,6 +845,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         vs.dragDraftingLineIndex = -1;
         vs.dragDraftingLineHandleIndex = -1;
         vs.dragDraftingTextIndex = -1;
+        vs.textTransform = null;
         workspace.classList.remove("dragging-handle");
         document.documentElement.classList.remove("dragging-handle-active");
         if (vs.isDrawingNewLine) {

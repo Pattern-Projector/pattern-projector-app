@@ -445,15 +445,47 @@ export function deleteSelected(ctx: ProjectInteractionContext) {
   }
 }
 
+/** Text upright on screen whatever way the pattern is turned. */
+function uprightTextRotation(s: Engine.ProjectSettings): number {
+  return (((360 - (s.rotation || 0)) % 360) + 360) % 360;
+}
+
+/** Adds a text at a point on the pattern and starts typing into it there. */
 export function addDraftingTextAt(ctx: ProjectInteractionContext, x: number, y: number, text?: string) {
   const s = Engine.settings;
   s.draftingTexts.push({
     id: crypto.randomUUID(),
     x,
     y,
-    text: text || "New Text",
+    text: text ?? "",
     fontSize: 72,
-    unit: s.unit
+    unit: s.unit,
+    rotation: uprightTextRotation(s),
+  });
+  const index = s.draftingTexts.length - 1;
+  s.selectedDraftingTextIndex = index;
+  s.selectedDraftingLineIndex = -1;
+  s.selectedRectangleIndex = -1;
+  s.draftingMode = "none";
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+  requestAnimationFrame(() => ctx.callbacks.editDraftingText?.(index));
+}
+
+/** Adds typed text in the middle of the projected area (the toolbar's text box). */
+export function addDraftingTextAtCenter(ctx: ProjectInteractionContext, text: string) {
+  const s = Engine.settings;
+  if (!text.trim()) return;
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+  const p = Engine.transformPoint({ x: s.width / 2, y: s.height / 2 }, Engine.getMatToPatternMatrix(s, totalW, totalH));
+  s.draftingTexts.push({
+    id: crypto.randomUUID(),
+    x: p.x,
+    y: p.y,
+    text,
+    fontSize: 72,
+    unit: s.unit,
+    rotation: uprightTextRotation(s),
   });
   s.selectedDraftingTextIndex = s.draftingTexts.length - 1;
   s.selectedDraftingLineIndex = -1;
@@ -461,14 +493,27 @@ export function addDraftingTextAt(ctx: ProjectInteractionContext, x: number, y: 
   s.draftingMode = "none";
   Engine.saveSettings();
   ctx.callbacks.refreshView();
-  // Focus the input in the toolbar after it renders
-  requestAnimationFrame(() => {
-    const input = document.querySelector(".toolbar-text-input") as HTMLInputElement;
-    if (input) {
-      input.focus();
-      input.select();
-    }
-  });
+}
+
+/** While typing on the pattern: keeps the text even when it's briefly empty. */
+export function setDraftingTextContent(ctx: ProjectInteractionContext, index: number, text: string) {
+  const t = Engine.settings.draftingTexts[index];
+  if (!t) return;
+  t.text = text;
+  ctx.callbacks.updateTransform();
+}
+
+/** Typing finished: a text left empty is removed. */
+export function finishDraftingTextEdit(ctx: ProjectInteractionContext, index: number) {
+  const s = Engine.settings;
+  const t = s.draftingTexts[index];
+  if (t && !t.text.trim()) {
+    s.draftingTexts.splice(index, 1);
+    if (s.selectedDraftingTextIndex === index) s.selectedDraftingTextIndex = -1;
+    else if (s.selectedDraftingTextIndex > index) s.selectedDraftingTextIndex--;
+  }
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
 }
 
 export function updateDraftingTextContent(ctx: ProjectInteractionContext, text: string) {
@@ -562,15 +607,8 @@ export function updateDraftingLineDimensions(ctx: ProjectInteractionContext, len
     const numL = parseFloat(lengthVal);
     if (!isNaN(numL) && numL > 0) {
       const dist_px = numL * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
-      const dx = line.x2 - line.x1;
-      const dy = line.y2 - line.y1;
-      const currentLen = Math.hypot(dx, dy);
-      if (currentLen > 0) {
-        line.x2 = line.x1 + (dx / currentLen) * dist_px;
-        line.y2 = line.y1 + (dy / currentLen) * dist_px;
-      } else {
-        line.x2 = line.x1 + dist_px;
-      }
+      // Along the curve for a curved line; it's scaled about its start so it keeps its shape.
+      Engine.setDraftingLineLength(line, dist_px);
     }
   }
   

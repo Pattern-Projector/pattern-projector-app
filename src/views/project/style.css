@@ -441,3 +441,11 @@ html.dragging-handle-active *,
 .project-workspace.pp-hit-testing .pattern-layer:not(.magnifier-content):not(.mirrored-layer) text[data-style-group-id] tspan:not(#_a):not(#_b) {
   pointer-events: visible !important;
 }
+
+/* Drafting toolbar: the text to add in Text mode. */
+.line-settings-toolbar .drafting-text-input {
+  width: 15rem;
+  max-width: 45vw;
+  min-width: 8rem;
+  flex-shrink: 1;
+}

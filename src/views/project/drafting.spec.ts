@@ -281,10 +281,6 @@ test.describe('Project View', () => {
       await page.mouse.up();
       await page.waitForTimeout(500);
       
-      // Update line thickness to see it clearly
-      await page.fill('.line-settings-toolbar .control-group:has-text("Weight") .stepper-input', '5');
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(200);
 
       await expect(page).toHaveScreenshot('project-view-drafting-line.png', {
         fullPage: true,
@@ -389,9 +385,10 @@ test.describe('Project View', () => {
       await page.mouse.click(clickX, clickY);
       await page.waitForTimeout(200);
       
-      // Focus input (should be focused automatically, but just to be sure we can type)
-      // Actually we will just type. But the input might need focus in playwright if it lost it
-      await page.fill('.line-settings-toolbar input[type="text"]', 'Drafting Tools Rule');
+      // Typing starts right where the click was.
+      await page.waitForSelector('.drafting-text-editor');
+      await page.keyboard.type('Drafting Tools Rule');
+      await page.keyboard.press('Enter');
       await page.waitForTimeout(500);
 
       await expect(page).toHaveScreenshot('project-view-drafting-text.png', {

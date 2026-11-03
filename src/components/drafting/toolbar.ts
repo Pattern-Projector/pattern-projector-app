@@ -7,37 +7,38 @@ import type { ProjectSettings } from "@/views/project/engine";
 export interface DraftingToolbarActions {
   onSetMode: (mode: "none" | "rectangle" | "line" | "text") => void;
   onAddRectangleAtCenter: (w: string, h: string, unit: "in" | "cm") => void;
-  onUpdateDraftingLineDimensions: (length: string, weight: string) => void;
-  onUpdateDraftingTextFontSize: (size: string) => void;
-  onUpdateDraftingTextContent: (text: string) => void;
+  onAddDraftingTextAtCenter: (text: string) => void;
+  onEditDraftingText: () => void;
   onDeleteSelected: () => void;
 }
 
 export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolbarActions): HTMLElement {
   const container = el("div", { class: "line-settings-toolbar", style: `display: ${s.showDraftingToolbar && !s.isCalibrating ? "flex" : "none"}` });
 
-  const rectBtn = el("button", {
-    class: `btn-ghost ${s.draftingMode === "rectangle" ? "active" : ""}`,
-    title: `${t("Core.rectangle") || "Rectangle"} (1)`,
-    onclick: () => actions.onSetMode(s.draftingMode === "rectangle" ? "none" : "rectangle")
-  }, [el("span", { class: "material-symbols-rounded" }, ["crop_square"])]);
-
-  const lineBtn = el("button", {
-    class: `btn-ghost ${s.draftingMode === "line" ? "active" : ""}`,
-    title: `${t("Core.line") || "Line"} (2)`,
-    onclick: () => actions.onSetMode(s.draftingMode === "line" ? "none" : "line")
-  }, [el("span", { class: "material-symbols-rounded" }, ["horizontal_rule"])]);
-
-  const textBtn = el("button", {
-    class: `btn-ghost ${s.draftingMode === "text" ? "active" : ""}`,
-    title: `${t("Core.text") || "Text"} (3)`,
-    onclick: () => actions.onSetMode(s.draftingMode === "text" ? "none" : "text")
-  }, [el("span", { class: "material-symbols-rounded" }, ["title"])]);
-
-  container.append(rectBtn, lineBtn, textBtn);
+  // Rectangle | Line | Text, styled like the show/hide control: labels when there's room,
+  // icons only on small screens (see .appearance-tabs in toolbar.css).
+  const modes: { id: "rectangle" | "line" | "text"; icon: string; label: string; key: string }[] = [
+    { id: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", key: "1" },
+    { id: "line", icon: "horizontal_rule", label: t("Core.line") || "Line", key: "2" },
+    { id: "text", icon: "title", label: t("Core.text") || "Text", key: "3" },
+  ];
+  container.append(el(
+    "div",
+    { class: "mode-toggle-pill appearance-tabs drafting-tabs", role: "group", "aria-label": "Drafting tool" },
+    modes.map((m) => el("button", {
+      class: `layer-chip ${s.draftingMode === m.id ? "active" : ""}`,
+      title: `${m.label} (${m.key})`,
+      "aria-label": m.label,
+      "aria-pressed": String(s.draftingMode === m.id),
+      onclick: () => actions.onSetMode(s.draftingMode === m.id ? "none" : m.id),
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [m.icon]),
+      el("span", { class: "appearance-tab-label" }, [m.label]),
+    ]))
+  ));
 
   // A selected rectangle's width and height, and a drafted line's length, are edited beside the
-  // shape itself (src/components/measure-inputs); the toolbar keeps the rest.
+  // shape itself (src/components/measure-inputs), so for those the toolbar only offers Delete.
   const delBtn = () => el("button", {
     class: "btn-ghost",
     title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
@@ -47,48 +48,38 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   if (s.selectedRectangleIndex >= 0) {
     container.append(delBtn());
   } else if (s.selectedDraftingLineIndex >= 0) {
-    const line = s.draftingLines[s.selectedDraftingLineIndex];
-    const wStepper = renderStepper(line.lineWeight || 2, 0.5, null, (val) => {
-      actions.onUpdateDraftingLineDimensions("", val.toString());
-    }, 0.5);
-
+    container.append(delBtn());
+  } else if (s.selectedDraftingTextIndex >= 0) {
+    // Turn and resize with the handles on the text; type by double-tapping it or with Edit.
     container.append(
-      el("div", { class: "control-group" }, [
-        el("label", {}, [t("Header.lineWeight") || "Weight:"]),
-        wStepper
-      ]),
+      el("button", {
+        class: "btn-ghost",
+        title: "Edit text (double-tap the text)",
+        "data-label": "Edit",
+        onclick: () => actions.onEditDraftingText(),
+      }, [el("span", { class: "material-symbols-rounded" }, ["edit"])]),
       delBtn()
     );
-  } else if (s.selectedDraftingTextIndex >= 0) {
-    const textObj = s.draftingTexts[s.selectedDraftingTextIndex];
-    
-    const textInput = el("input", {
+  } else if (s.draftingMode === "text") {
+    const input = el("input", {
       type: "text",
-      class: "toolbar-text-input technical-input",
-      style: "width: 150px;",
-      value: textObj.text,
-      oninput: (e: Event) => actions.onUpdateDraftingTextContent((e.target as HTMLInputElement).value)
+      class: "toolbar-text-input technical-input drafting-text-input",
+      placeholder: "Type text, or tap the pattern",
+      "aria-label": "Text to add",
+    }) as HTMLInputElement;
+    const add = () => {
+      if (!input.value.trim()) return;
+      actions.onAddDraftingTextAtCenter(input.value);
+    };
+    input.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        add();
+      }
     });
-
-    const sStepper = renderStepper(textObj.fontSize, 1, null, (val) => {
-      actions.onUpdateDraftingTextFontSize(val.toString());
-    }, 1);
-
-    const delBtn = el("button", {
-      class: "btn-ghost",
-      title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
-      onclick: () => actions.onDeleteSelected()
-    }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
-
     container.append(
-      el("div", { class: "control-group" }, [
-        textInput
-      ]),
-      el("div", { class: "control-group" }, [
-        el("label", {}, [t("Header.fontSize") || "Size:"]),
-        sStepper
-      ]),
-      delBtn
+      input,
+      el("button", { class: "btn-primary", onclick: add }, [t("Core.add") || "Add"])
     );
   } else if (s.draftingMode === "rectangle") {
     // Mode is rectangle, no selection. Show inputs to add at center.

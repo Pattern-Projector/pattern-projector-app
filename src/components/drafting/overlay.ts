@@ -1,4 +1,11 @@
 import { type ProjectSettings, type Rectangle, PDF_TO_CSS_UNITS } from "@/views/project/engine";
+import {
+  type DraftingText,
+  draftingTextBox,
+  draftingTextToPattern,
+  DRAFTING_TEXT_FONT,
+  DRAFTING_TEXT_LINE_HEIGHT,
+} from "@/views/project/engine";
 import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, type Matrix3x3 } from "@/views/project/engine";
 
 export interface DraftingOverlayContext {
@@ -175,45 +182,89 @@ export function renderDraftingOverlay(
 
   settings.draftingTexts.forEach((textItem, index) => {
     const isSelected = settings.selectedDraftingTextIndex === index;
-    const strokeColor = isSelected ? "var(--primary-contrast)" : "transparent";
+    const A = getDraftingTextScreenMatrix(textItem, combinedMatrix);
+    if (!A) return;
+    const box = draftingTextBox(textItem);
+    const isEditing = draftingTextEditState.index === index;
+    const fs = textItem.fontSize;
     const textColor = isSelected ? "var(--primary-contrast)" : "black";
-
-    const p = { x: textItem.x, y: textItem.y };
-    const tp = transformPointSafe(p, combinedMatrix);
-    if (!tp) return;
-
-    // zoomScale approximation
-    const zoomScale = combinedMatrix[0] / PDF_TO_CSS_UNITS; 
-    const fontSize = textItem.fontSize * zoomScale;
-
     const hitPointerEvents = interactable ? "all" : "none";
-    const hitCursor = isSelected ? "move" : "pointer";
-    
-    innerHTML += `<g
-      class="drafting-text-hit-target"
-      data-drafting-text-index="${index}"
-      style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor};"
-    >`;
 
-    // Subtle background when selected for easier dragging
-    if (isSelected) {
-      innerHTML += `<rect x="${tp.x - fontSize*2}" y="${tp.y - fontSize}" width="${fontSize*4}" height="${fontSize*2}" fill="rgba(0,0,0,0)" style="pointer-events: all;"/>`;
-      innerHTML += `<circle cx="${tp.x}" cy="${tp.y}" r="${fontSize/2}" fill="var(--bg-hover)" style="pointer-events: none;" />`;
+    // The text in its own frame (pattern units), placed on screen by one matrix, so it zooms,
+    // rotates and keystones with the pattern.
+    innerHTML += `<g class="drafting-text-hit-target" data-drafting-text-index="${index}" transform="matrix(${A.join(" ")})" style="pointer-events: ${hitPointerEvents}; cursor: ${isSelected ? "move" : "pointer"};">`;
+    innerHTML += `<rect x="${box.x0}" y="${box.y0}" width="${box.x1 - box.x0}" height="${box.y1 - box.y0}" fill="rgba(0,0,0,0)" stroke="none" style="pointer-events: ${hitPointerEvents};"/>`;
+    if (!isEditing) {
+      innerHTML += `<text x="0" y="0" font-size="${fs}" font-family="${DRAFTING_TEXT_FONT}" fill="${textColor}" text-anchor="middle" dominant-baseline="middle" style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== "none" ? `filter: ${ctx.themeFilter};` : ""}">`;
+      box.lines.forEach((line, i) => {
+        innerHTML += `<tspan x="0" ${i > 0 ? `dy="${DRAFTING_TEXT_LINE_HEIGHT}em"` : ""}>${escapeXml(line) || " "}</tspan>`;
+      });
+      innerHTML += `</text>`;
     }
-
-    innerHTML += `<text
-      x="${tp.x}" y="${tp.y}"
-      font-size="${fontSize}px"
-      fill="${textColor}"
-      stroke="${strokeColor}"
-      stroke-width="0.5"
-      alignment-baseline="middle"
-      text-anchor="middle"
-      style="${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
-    >${textItem.text}</text>`;
-
     innerHTML += `</g>`;
+
+    if (isSelected && interactable) {
+      const toScreen = (x: number, y: number) => ({ x: A[0] * x + A[2] * y + A[4], y: A[1] * x + A[3] * y + A[5] });
+      const c = [toScreen(box.x0, box.y0), toScreen(box.x1, box.y0), toScreen(box.x1, box.y1), toScreen(box.x0, box.y1)];
+      innerHTML += `<polygon class="drafting-text-outline" points="${c.map((p) => `${p.x},${p.y}`).join(" ")}" fill="none" stroke="var(--primary-contrast)" stroke-width="1.5" stroke-dasharray="5 4" style="pointer-events: none;"/>`;
+
+      if (!isEditing) {
+        // Lollipop: a stick out of the top edge with a round handle that turns the text.
+        const top = toScreen((box.x0 + box.x1) / 2, box.y0);
+        const mid = toScreen((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
+        let ux = top.x - mid.x, uy = top.y - mid.y;
+        const ul = Math.hypot(ux, uy) || 1;
+        ux /= ul; uy /= ul;
+        const knob = { x: top.x + ux * TEXT_LOLLIPOP_LENGTH, y: top.y + uy * TEXT_LOLLIPOP_LENGTH };
+        innerHTML += `<line x1="${top.x}" y1="${top.y}" x2="${knob.x}" y2="${knob.y}" stroke="var(--primary-contrast)" stroke-width="1.5" style="pointer-events: none;"/>`;
+        innerHTML += `<g class="drafting-text-rotate" data-drafting-text-index="${index}" style="pointer-events: auto; cursor: grab;">` +
+          `<title>Rotate</title>` +
+          `<circle cx="${knob.x}" cy="${knob.y}" r="20" fill="rgba(0,0,0,0)" stroke="none"/>` +
+          `<circle cx="${knob.x}" cy="${knob.y}" r="8" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="2"/>` +
+          `</g>`;
+        // Corners resize (the font size), around the middle of the box.
+        c.forEach((p, corner) => {
+          innerHTML += `<g class="drafting-text-scale" data-drafting-text-index="${index}" data-corner="${corner}" style="pointer-events: auto; cursor: ${corner % 2 === 0 ? "nwse-resize" : "nesw-resize"};">` +
+            `<title>Resize</title>` +
+            `<circle cx="${p.x}" cy="${p.y}" r="18" fill="rgba(0,0,0,0)" stroke="none"/>` +
+            `<rect x="${p.x - 5}" y="${p.y - 5}" width="10" height="10" rx="2" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="2"/>` +
+            `</g>`;
+        });
+      }
+    }
   });
 
   return { display: "block", innerHTML };
+}
+
+const TEXT_LOLLIPOP_LENGTH = 28;
+
+/** Which drafted text is being typed into on the pattern (its SVG text is hidden meanwhile). */
+export const draftingTextEditState = { index: -1 };
+
+/**
+ * The 2D matrix [a b c d e f] from a text's own frame (see draftingTextBox) to the screen.
+ * Taken at the text's anchor, so under keystone it's exact there and close across the text.
+ */
+export function getDraftingTextScreenMatrix(t: DraftingText, m: Matrix3x3): [number, number, number, number, number, number] | null {
+  const d = Math.max(1, t.fontSize);
+  const o = transformPointSafe(draftingTextToPattern(t, { x: 0, y: 0 }), m);
+  const px = transformPointSafe(draftingTextToPattern(t, { x: d, y: 0 }), m);
+  const py = transformPointSafe(draftingTextToPattern(t, { x: 0, y: d }), m);
+  if (!o || !px || !py) return null;
+  return [(px.x - o.x) / d, (px.y - o.y) / d, (py.x - o.x) / d, (py.y - o.y) / d, o.x, o.y];
+}
+
+/** The pattern-to-screen matrix the drafting overlay draws with. */
+export function getDraftingViewMatrix(settings: ProjectSettings, ctx: { workspaceRect: { width: number; height: number }; totalW: number; totalH: number }): Matrix3x3 {
+  if (settings.isZoomedOut) {
+    return getZoomedOutView(settings, ctx.workspaceRect as DOMRect, ctx.totalW, ctx.totalH).matrix;
+  }
+  const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
+  const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
+  return mmul(calMatrix, U_old);
+}
+
+function escapeXml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
