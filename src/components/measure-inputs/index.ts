@@ -1,0 +1,448 @@
+import { evaluateMath } from "@/components/stepper";
+import {
+  type ProjectSettings,
+  type Matrix3x3,
+  mmul,
+  getPatternToMatMatrix,
+  getPerspectiveMatrix,
+  getZoomedOutView,
+  transformPointSafe,
+} from "@/views/project/engine";
+import { getTransformedLineAngle } from "@/components/guideline/overlay";
+import "./style.css";
+
+/**
+ * Editable measurements drawn beside what they measure: a selected guideline's length and angle
+ * at its arrow end, a selected rectangle's width and height along its edges, a selected drafted
+ * line's length beside its middle. They replace the static labels that used to sit there, and
+ * the unit (cm / in) is part of the box: tap it to switch, or type it ("5in", "12.5 cm").
+ *
+ * The overlays are rebuilt from HTML on every view update, which would take the focus away from
+ * an input mid-typing, so the inputs live in their own layer and are only moved, not recreated.
+ */
+
+export type Unit = "in" | "cm";
+
+export interface MeasureFieldSpec {
+  key: string;
+  value: string;
+  /** A unit button for lengths; "°" is shown as a plain suffix. */
+  unit: Unit | "°";
+  label: string;
+  /** While typing: apply the value if it's complete (math like "1+1/2" works). */
+  onLive?: (expr: string) => void;
+  /** Enter or leaving the box. `unit` is set when one was typed. */
+  onCommit: (num: number, unit: Unit | null) => void;
+  onToggleUnit?: () => void;
+}
+
+export interface MeasureGroupSpec {
+  key: string;
+  /** Screen point the box is placed beside, and the direction (unit vector) to move it away in. */
+  anchor: { x: number; y: number };
+  dir: { x: number; y: number };
+  gap: number;
+  tone: "guide" | "draft";
+  fields: MeasureFieldSpec[];
+}
+
+export interface MeasureActions {
+  updateLineDistance: (val: string) => void;
+  updateLineAngle: (val: string) => void;
+  toggleLineUnit: () => void;
+  updateRectangleDimensions: (w: string, h: string) => void;
+  updateRectangleUnit: (unit: Unit) => void;
+  updateDraftingLineDimensions: (length: string, weight: string) => void;
+  updateDraftingLineUnit: (unit: Unit) => void;
+}
+
+export interface MeasureViewContext {
+  isPanning: boolean;
+  workspaceRect: { width: number; height: number };
+  totalW: number;
+  totalH: number;
+  isSVG: boolean;
+}
+
+/** "12.5cm", "5 in", '3"', "90°", "1 1/2" → the number and the unit typed, if any. */
+export function parseMeasure(text: string): { expr: string; num: number | null; unit: Unit | null } {
+  const m = text.trim().match(/^(.*?)\s*(cm|in|inch|inches|"|″|°)?\s*$/i);
+  const expr = (m?.[1] ?? text).trim();
+  const u = m?.[2]?.toLowerCase();
+  const unit: Unit | null = !u || u === "°" ? null : u === "cm" ? "cm" : "in";
+  const num = evaluateMath(expr, true);
+  return { expr, num: num !== null && isFinite(num) ? num : null, unit };
+}
+
+const round = (n: number, digits = 2) => String(Number(n.toFixed(digits)));
+const pxToUnit = (px: number, unit: Unit) => (px / 96) * (unit === "cm" ? 2.54 : 1);
+
+function normalize(x: number, y: number, fallback = { x: 0, y: -1 }) {
+  const len = Math.hypot(x, y);
+  return len > 1e-6 ? { x: x / len, y: y / len } : fallback;
+}
+
+function viewMatrix(settings: ProjectSettings, ctx: MeasureViewContext): Matrix3x3 {
+  if (settings.isZoomedOut) {
+    return getZoomedOutView(settings, ctx.workspaceRect as DOMRect, ctx.totalW, ctx.totalH).matrix;
+  }
+  const U = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
+  return mmul(getPerspectiveMatrix(settings.points, settings.width, settings.height), U);
+}
+
+/** The boxes to show for the current selection, in workspace (screen) coordinates. */
+export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewContext, actions: MeasureActions): MeasureGroupSpec[] {
+  if (settings.isCalibrating) return [];
+  const m = viewMatrix(settings, ctx);
+  const groups: MeasureGroupSpec[] = [];
+
+  // Guideline: length and angle together, past the arrow end.
+  const li = settings.selectedLineIndex;
+  if (li >= 0 && li < settings.lines.length) {
+    const line = settings.lines[li];
+    const p0 = transformPointSafe(line.points[0], m);
+    const p1 = transformPointSafe(line.points[1], m);
+    if (p0 && p1) {
+      const arrowAt1 = line.arrowEndIndex !== 0;
+      const tip = arrowAt1 ? p1 : p0;
+      const tail = arrowAt1 ? p0 : p1;
+      groups.push({
+        key: `guide:${li}`,
+        anchor: tip,
+        dir: normalize(tip.x - tail.x, tip.y - tail.y),
+        gap: 30,
+        tone: "guide",
+        fields: [
+          {
+            key: `guide:${li}:len`,
+            value: String(line.distance),
+            unit: line.unit,
+            label: "Guideline length",
+            onLive: (expr) => actions.updateLineDistance(expr),
+            onCommit: (num, unit) => {
+              if (unit && unit !== line.unit) actions.toggleLineUnit();
+              if (num > 0) actions.updateLineDistance(round(num, 3));
+            },
+            onToggleUnit: () => actions.toggleLineUnit(),
+          },
+          {
+            key: `guide:${li}:angle`,
+            value: String(getTransformedLineAngle(line, settings, ctx)),
+            unit: "°",
+            label: "Guideline angle in degrees",
+            onLive: (expr) => actions.updateLineAngle(expr),
+            onCommit: (num) => actions.updateLineAngle(String(num)),
+          },
+        ],
+      });
+    }
+  }
+
+  const interactable = settings.showDraftingToolbar && !ctx.isPanning;
+
+  // Rectangle: width above the top edge, height beside the right edge.
+  const ri = settings.selectedRectangleIndex;
+  if (interactable && ri >= 0 && ri < settings.rectangles.length) {
+    const r = settings.rectangles[ri];
+    const c = transformPointSafe({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, m);
+    const top = transformPointSafe({ x: r.x + r.w / 2, y: r.y }, m);
+    const right = transformPointSafe({ x: r.x + r.w, y: r.y + r.h / 2 }, m);
+    if (c && top && right) {
+      const setUnit = (unit: Unit | null) => {
+        if (unit && unit !== r.unit) actions.updateRectangleUnit(unit);
+      };
+      const toggle = () => actions.updateRectangleUnit(r.unit === "cm" ? "in" : "cm");
+      groups.push({
+        key: `rect:${ri}:w`,
+        anchor: top,
+        dir: normalize(top.x - c.x, top.y - c.y),
+        gap: 12,
+        tone: "draft",
+        fields: [{
+          key: `rect:${ri}:w`,
+          value: round(pxToUnit(r.w, r.unit)),
+          unit: r.unit,
+          label: "Rectangle width",
+          onCommit: (num, unit) => {
+            setUnit(unit);
+            if (num > 0) actions.updateRectangleDimensions(String(num), "");
+          },
+          onToggleUnit: toggle,
+        }],
+      });
+      groups.push({
+        key: `rect:${ri}:h`,
+        anchor: right,
+        dir: normalize(right.x - c.x, right.y - c.y, { x: 1, y: 0 }),
+        gap: 12,
+        tone: "draft",
+        fields: [{
+          key: `rect:${ri}:h`,
+          value: round(pxToUnit(r.h, r.unit)),
+          unit: r.unit,
+          label: "Rectangle height",
+          onCommit: (num, unit) => {
+            setUnit(unit);
+            if (num > 0) actions.updateRectangleDimensions("", String(num));
+          },
+          onToggleUnit: toggle,
+        }],
+      });
+    }
+  }
+
+  // Drafted line: length beside the middle of the curve, on the side away from its bend.
+  const di = settings.selectedDraftingLineIndex;
+  if (interactable && di >= 0 && di < settings.draftingLines.length) {
+    const dl = settings.draftingLines[di];
+    const cx = dl.cx ?? (dl.x1 + dl.x2) / 2;
+    const cy = dl.cy ?? (dl.y1 + dl.y2) / 2;
+    const a = transformPointSafe({ x: dl.x1, y: dl.y1 }, m);
+    const b = transformPointSafe({ x: dl.x2, y: dl.y2 }, m);
+    const mid = transformPointSafe({ x: 0.25 * dl.x1 + 0.5 * cx + 0.25 * dl.x2, y: 0.25 * dl.y1 + 0.5 * cy + 0.25 * dl.y2 }, m);
+    const ctrl = transformPointSafe({ x: cx, y: cy }, m);
+    if (a && b && mid && ctrl) {
+      let n = normalize(-(b.y - a.y), b.x - a.x);
+      const bend = (ctrl.x - (a.x + b.x) / 2) * n.x + (ctrl.y - (a.y + b.y) / 2) * n.y;
+      // Away from the bend; for a straight line, whichever side is up on screen.
+      if (bend > 1 || (Math.abs(bend) <= 1 && n.y > 0)) n = { x: -n.x, y: -n.y };
+      const len = Math.hypot(dl.x2 - dl.x1, dl.y2 - dl.y1);
+      groups.push({
+        key: `dline:${di}`,
+        anchor: mid,
+        dir: n,
+        gap: 14,
+        tone: "draft",
+        fields: [{
+          key: `dline:${di}:len`,
+          value: round(pxToUnit(len, dl.unit)),
+          unit: dl.unit,
+          label: "Line length",
+          onCommit: (num, unit) => {
+            if (unit && unit !== dl.unit) actions.updateDraftingLineUnit(unit);
+            if (num > 0) actions.updateDraftingLineDimensions(String(num), "");
+          },
+          onToggleUnit: () => actions.updateDraftingLineUnit(dl.unit === "cm" ? "in" : "cm"),
+        }],
+      });
+    }
+  }
+
+  return groups;
+}
+
+interface FieldEl {
+  wrap: HTMLElement;
+  input: HTMLInputElement;
+  unit: HTMLElement;
+  spec: MeasureFieldSpec;
+}
+
+interface GroupEl {
+  el: HTMLElement;
+  fields: Map<string, FieldEl>;
+  spec: MeasureGroupSpec;
+}
+
+/** Keeps the measurement boxes in a layer over the workspace in step with getGroups(). */
+export class MeasureInputs {
+  readonly root: HTMLElement;
+  private groups = new Map<string, GroupEl>();
+  private observer: MutationObserver | null = null;
+  private onViewport = () => this.sync();
+  private frame: number | null = null;
+
+  constructor(private getGroups: () => MeasureGroupSpec[], watch: Element[] = []) {
+    this.root = document.createElement("div");
+    this.root.className = "measure-inputs";
+    // Taps and wheel in a box must not reach the workspace (pan, deselect, draw).
+    for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "touchstart", "mousedown", "dblclick"]) {
+      this.root.addEventListener(type, (e) => {
+        if ((e.target as HTMLElement).closest?.(".measure-group")) e.stopPropagation();
+      }, { passive: true });
+    }
+    if (typeof MutationObserver !== "undefined" && watch.length) {
+      // The overlays redraw whenever the view or the selection changes; follow them.
+      this.observer = new MutationObserver(() => this.scheduleSync());
+      for (const w of watch) this.observer.observe(w, { childList: true, attributes: true, attributeFilter: ["style"] });
+    }
+    window.visualViewport?.addEventListener("resize", this.onViewport);
+    window.visualViewport?.addEventListener("scroll", this.onViewport);
+  }
+
+  private scheduleSync() {
+    if (this.frame !== null) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = null;
+      this.sync();
+    });
+  }
+
+  sync() {
+    let specs: MeasureGroupSpec[] = [];
+    try {
+      specs = this.getGroups();
+    } catch {
+      specs = [];
+    }
+    const seen = new Set<string>();
+    for (const spec of specs) {
+      seen.add(spec.key);
+      let g = this.groups.get(spec.key);
+      if (!g) {
+        const el = document.createElement("div");
+        g = { el, fields: new Map(), spec };
+        this.groups.set(spec.key, g);
+        this.root.appendChild(el);
+      }
+      g.spec = spec;
+      g.el.className = `measure-group tone-${spec.tone}`;
+      this.syncFields(g);
+      this.place(g);
+    }
+    for (const [key, g] of this.groups) {
+      if (!seen.has(key)) {
+        g.el.remove();
+        this.groups.delete(key);
+      }
+    }
+  }
+
+  private syncFields(g: GroupEl) {
+    const keys = new Set(g.spec.fields.map((f) => f.key));
+    for (const [key, f] of g.fields) {
+      if (!keys.has(key)) {
+        f.wrap.remove();
+        g.fields.delete(key);
+      }
+    }
+    g.spec.fields.forEach((spec, i) => {
+      let f = g.fields.get(spec.key);
+      if (!f) {
+        f = this.createField(spec);
+        g.fields.set(spec.key, f);
+      }
+      f.spec = spec;
+      // Keep the spec's order. Only move a box when it's out of place: moving the focused one
+      // would take the focus (and the keyboard) away.
+      if (g.el.children[i] !== f.wrap) g.el.insertBefore(f.wrap, g.el.children[i] ?? null);
+      if (document.activeElement !== f.input && f.input.value !== spec.value) {
+        f.input.value = spec.value;
+        sizeInput(f.input);
+      }
+      f.input.setAttribute("aria-label", spec.label);
+      const unitText = spec.unit;
+      if (f.unit.textContent !== unitText) f.unit.textContent = unitText;
+      if (spec.unit !== "°") {
+        f.unit.title = spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres";
+        f.unit.setAttribute("aria-label", f.unit.title);
+      }
+    });
+  }
+
+  private createField(spec: MeasureFieldSpec): FieldEl {
+    const wrap = document.createElement("label");
+    wrap.className = "measure-field";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.className = "measure-input";
+    input.value = spec.value;
+    sizeInput(input);
+
+    const isAngle = spec.unit === "°";
+    const unit = document.createElement(isAngle ? "span" : "button");
+    unit.className = isAngle ? "measure-suffix" : "measure-unit";
+    if (!isAngle) (unit as HTMLButtonElement).type = "button";
+    unit.textContent = spec.unit;
+    wrap.append(input, unit);
+
+    const field: FieldEl = { wrap, input, unit, spec };
+    let original = spec.value;
+    let cancelled = false;
+
+    input.addEventListener("focus", () => {
+      original = input.value;
+      cancelled = false;
+      input.select();
+      this.sync();
+    });
+    input.addEventListener("input", () => {
+      sizeInput(input);
+      const p = parseMeasure(input.value);
+      const s = field.spec;
+      // Live only in the box's own unit; a typed unit switch waits for Enter.
+      if (s.onLive && p.num !== null && (!p.unit || p.unit === s.unit)) s.onLive(p.expr);
+    });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        input.blur();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        cancelled = true;
+        input.value = original;
+        const p = parseMeasure(original);
+        if (field.spec.onLive && p.num !== null) field.spec.onLive(p.expr);
+        input.blur();
+      }
+    });
+    input.addEventListener("blur", () => {
+      if (!cancelled) {
+        const p = parseMeasure(input.value);
+        if (p.num !== null) field.spec.onCommit(p.num, p.unit);
+      }
+      // Show the settled value (math replaced by its result).
+      requestAnimationFrame(() => this.sync());
+    });
+
+    if (!isAngle) {
+      // Keep the focus where it is (a tap on the unit shouldn't close the keyboard).
+      unit.addEventListener("mousedown", (e) => e.preventDefault());
+      unit.addEventListener("click", (e) => {
+        e.preventDefault();
+        field.spec.onToggleUnit?.();
+        this.sync();
+      });
+    }
+    return field;
+  }
+
+  private place(g: GroupEl) {
+    const el = g.el;
+    const { anchor, dir, gap } = g.spec;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const reach = gap + Math.abs(dir.x) * (w / 2) + Math.abs(dir.y) * (h / 2);
+    let left = anchor.x + dir.x * reach - w / 2;
+    let top = anchor.y + dir.y * reach - h / 2;
+
+    // Stay on screen, and above the on-screen keyboard while typing.
+    const margin = 8;
+    const W = this.root.clientWidth || window.innerWidth;
+    let H = this.root.clientHeight || window.innerHeight;
+    const vv = window.visualViewport;
+    if (vv && el.contains(document.activeElement)) {
+      const rootTop = this.root.getBoundingClientRect().top;
+      H = Math.min(H, vv.offsetTop + vv.height - rootTop);
+    }
+    left = Math.max(margin, Math.min(left, W - w - margin));
+    top = Math.max(margin, Math.min(top, H - h - margin));
+    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  }
+
+  destroy() {
+    this.observer?.disconnect();
+    if (this.frame !== null) cancelAnimationFrame(this.frame);
+    window.visualViewport?.removeEventListener("resize", this.onViewport);
+    window.visualViewport?.removeEventListener("scroll", this.onViewport);
+    this.root.remove();
+    this.groups.clear();
+  }
+}
+
+function sizeInput(input: HTMLInputElement) {
+  input.style.width = `${Math.max(2, input.value.length) + 0.5}ch`;
+}

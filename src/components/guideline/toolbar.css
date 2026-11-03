@@ -12,25 +12,6 @@
   font-weight: bold;
 }
 
-.guideline-toolbar .distance-input {
-  width: 70px;
-  margin-left: 0.5rem;
-  text-align: center;
-}
-
-.guideline-toolbar .angle-input {
-  width: 50px;
-  margin-left: 0.5rem;
-  text-align: center;
-}
-
-.guideline-toolbar .input-group {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  font-size: 0.9rem;
-}
-
 .guideline-toolbar .flip-icon {
   transform: rotate(45deg);
 }
@@ -41,24 +22,6 @@
   color: var(--disabled-fg) !important;
   pointer-events: none;
   cursor: not-allowed;
-}
-
-.guideline-toolbar .technical-input:disabled {
-  /* Opaque but clearly unavailable: muted colour instead of see-through. */
-  opacity: 1;
-  color: var(--disabled-fg) !important;
-  border-color: var(--disabled-fg);
-  cursor: not-allowed;
-}
-
-
-/* cm / in toggle next to the line length. */
-.guideline-toolbar .unit-toggle-btn {
-  height: 32px;
-  min-width: 2.5rem;
-  padding: 0 0.5rem;
-  justify-content: center;
-  font-size: 0.85rem;
 }
 
 /* Bookmark and the line count sit at the far right of the guideline toolbar. */

@@ -1,7 +1,6 @@
 import { el } from "@/lib/dom";
-import { ProjectSettings, Line } from "@/views/project/engine";
+import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import { evaluateMath } from "@/components/stepper";
 import { t } from "@/lib/i18n";
 import "@/components/guideline/toolbar.css";
 
@@ -11,11 +10,7 @@ export interface GuidelineToolbarActions {
   onFlipAlong: () => void;
   onTranslatePatternByLine: () => void;
   onAddBookmark: () => void;
-  onUpdateLineDistance: (val: string) => void;
-  onUpdateLineAngle: (val: string) => void;
-  onToggleLineUnit?: () => void;
   onRecenter?: () => void;
-  getTransformedLineAngle: (line: Line) => number;
 }
 
 export function renderGuidelineToolbar(
@@ -30,67 +25,6 @@ export function renderGuidelineToolbar(
     ? settings.lines[settings.selectedLineIndex]
     : null;
   
-  const distanceInput = el("input", {
-    type: "text",
-    value: selectedLine ? selectedLine.distance : "",
-    disabled: !selectedLine,
-    class: "technical-input distance-input",
-    title: "Length. Math works, e.g. 1+1/2",
-    oninput: (e: Event) => {
-      const val = (e.target as HTMLInputElement).value;
-      actions.onUpdateLineDistance(val);
-    }
-  }) as HTMLInputElement;
-  // On Enter or leaving the box, replace typed math (e.g. "1+1/2") with its result.
-  const settleDistance = () => {
-    const num = evaluateMath(distanceInput.value, true);
-    if (num === null || !(num > 0)) return;
-    const value = String(Number(num.toFixed(3)));
-    distanceInput.value = value;
-    actions.onUpdateLineDistance(value);
-  };
-  distanceInput.addEventListener("change", settleDistance);
-  distanceInput.addEventListener("keydown", (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
-      settleDistance();
-      distanceInput.blur();
-    }
-  });
-
-  const angleInput = el("input", {
-    type: "text",
-    value: selectedLine ? actions.getTransformedLineAngle(selectedLine).toString() : "",
-    disabled: !selectedLine,
-    class: "technical-input angle-input",
-    title: "Angle in degrees. Math works, e.g. 90+45",
-    oninput: (e: Event) => {
-      const val = (e.target as HTMLInputElement).value;
-      actions.onUpdateLineAngle(val);
-    },
-  }) as HTMLInputElement;
-  // On Enter or leaving the box, replace typed math (e.g. "90+45") with its result.
-  const settleAngle = () => {
-    const raw = evaluateMath(angleInput.value, true);
-    if (raw === null || !selectedLine) return;
-    actions.onUpdateLineAngle(angleInput.value);
-    angleInput.value = actions.getTransformedLineAngle(selectedLine).toString();
-  };
-  angleInput.addEventListener("change", settleAngle);
-  angleInput.addEventListener("keydown", (e: KeyboardEvent) => {
-    if (e.key === "Enter") {
-      settleAngle();
-      angleInput.blur();
-    }
-  });
-
-  const lineUnit = selectedLine ? selectedLine.unit : settings.unit;
-  const unitBtn = el("button", {
-    class: `btn-ghost unit-toggle-btn ${!selectedLine ? "disabled" : ""}`,
-    disabled: !selectedLine || !actions.onToggleLineUnit,
-    title: lineUnit === "cm" ? "Switch to inches" : "Switch to centimetres",
-    onclick: () => actions.onToggleLineUnit?.(),
-  }, [lineUnit]);
-
   const bookmarkBtn = el("button", {
     class: `btn-ghost ${settings.isMirroring ? "disabled" : ""}`,
     disabled: !!settings.isMirroring,
@@ -146,17 +80,10 @@ export function renderGuidelineToolbar(
     el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
   ])]);
 
-  // Most important on the left: the selected line's measurements, then the everyday actions,
+  // Length and angle are edited beside the line itself (src/components/measure-inputs).
+  // The everyday actions on the left,
   // then Delete (kept away from them), and the rarely needed Bookmark and line count at the end.
   const toolbar = el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
-    el("div", { class: "input-group" }, [
-      distanceInput,
-      unitBtn,
-    ]),
-    el("div", { class: "input-group" }, [
-      angleInput,
-      el("span", {}, ["°"]),
-    ]),
     moveBtn,
     flipBtn,
     alignBtn,

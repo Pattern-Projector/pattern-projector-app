@@ -137,8 +137,7 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
       paths += `<circle class="handle selected" cx="${p0.x}" cy="${p0.y}" r="24" data-line-index="${index}" data-handle-index="0" style="fill: rgba(0,0,0,0); stroke: rgba(0,0,0,0); pointer-events: all; cursor: pointer;" />`;
       paths += `<circle class="handle selected" cx="${p1.x}" cy="${p1.y}" r="24" data-line-index="${index}" data-handle-index="1" style="fill: rgba(0,0,0,0); stroke: rgba(0,0,0,0); pointer-events: all; cursor: pointer;" />`;
 
-      const text = `${line.distance}${line.unit} ${getTransformedLineAngle(line, settings, ctx)}°`;
-      paths += `<text class="guideline-text" x="${pArrow.x}" y="${pArrow.y - 20}" text-anchor="middle">${text}</text>`;
+      // Length and angle are editable boxes beside the arrow end (src/components/measure-inputs).
 
       // Mirror buttons on each side of the line. (Not gated on isDrawing: that flag is set when a
       // line is drawn or dragged but never cleared, so it would hide them for good.)

@@ -24,7 +24,7 @@ import { createHistoryButtons, planKeep } from "@/components/selection-bar";
 import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
-import { getTransformedLineAngle } from "@/components/guideline/overlay";
+import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal, showOnePageModal } from "./modals";
 import { updateTransform, getStitchedDimensions } from "./rendering";
@@ -661,6 +661,16 @@ export function renderProjectView(): ViewResult {
   });
 
 
+  const measureInputs = new MeasureInputs(
+    () => getMeasureGroups(Engine.settings, {
+      isPanning: vs.isPanning,
+      workspaceRect: workspace.getBoundingClientRect(),
+      ...getStitchedDimensions(),
+    }, interactions),
+    [guidelinesSvg, draftingSvg]
+  );
+  workspace.append(measureInputs.root);
+
   const proceedToProject = () => {
     isTransitioningToProject = true;
     updateLoaderVisibility();
@@ -948,26 +958,13 @@ export function renderProjectView(): ViewResult {
     onFlipAlong: interactions.flipAlong,
     onTranslatePatternByLine: interactions.translatePatternByLine,
     onAddBookmark: interactions.addBookmark,
-    onUpdateLineDistance: interactions.updateLineDistance,
-    onUpdateLineAngle: interactions.updateLineAngle,
-    onToggleLineUnit: interactions.toggleLineUnit,
     onRecenter: interactions.recenter,
-    getTransformedLineAngle: (line: any) => getTransformedLineAngle(line, Engine.settings, {
-      isPanning: vs.isPanning,
-      workspaceRect: workspace.getBoundingClientRect(),
-      totalW: getStitchedDimensions().totalW,
-      totalH: getStitchedDimensions().totalH,
-      isSVG: getStitchedDimensions().isSVG
-    })
   };
     
   const draftingToolbarCallbacks = {
     onSetMode: interactions.setDraftingMode,
     onAddRectangleAtCenter: interactions.addRectangleAtCenter,
-    onUpdateRectangleDimensions: interactions.updateRectangleDimensions,
-    onUpdateRectangleUnit: interactions.updateRectangleUnit,
     onUpdateDraftingLineDimensions: interactions.updateDraftingLineDimensions,
-    onUpdateDraftingLineUnit: interactions.updateDraftingLineUnit,
     onUpdateDraftingTextFontSize: interactions.updateDraftingTextFontSize,
     onUpdateDraftingTextContent: interactions.updateDraftingTextContent,
     onDeleteSelected: interactions.deleteSelected
@@ -1148,6 +1145,7 @@ export function renderProjectView(): ViewResult {
     destroy: () => {
       webglRenderer.destroy();
       interactions.destroy();
+      measureInputs.destroy();
       window.removeEventListener("resize", onViewportResize);
       window.removeEventListener("fullscreenchange", onViewportResize);
       if (document.body.contains(magnifier)) {

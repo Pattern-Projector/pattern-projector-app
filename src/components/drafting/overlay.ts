@@ -34,14 +34,6 @@ export function renderDraftingOverlay(
     combinedMatrix = mmul(calMatrix, U_old);
   }
 
-  const getDimensionText = (val_px: number, unit: "in" | "cm") => {
-    let num = val_px / 96;
-    if (unit === "cm") {
-      num *= 2.54;
-    }
-    return `${num.toFixed(1)}${unit}`;
-  };
-
   settings.rectangles.forEach((rect, index) => {
     const isSelected = settings.selectedRectangleIndex === index;
     const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
@@ -86,19 +78,7 @@ export function renderDraftingOverlay(
 
     // Only render handles and labels if selected and interactable
     if (isSelected && interactable) {
-      // Dimension labels
-      const labelW = getDimensionText(rect.w, rect.unit);
-      const labelH = getDimensionText(rect.h, rect.unit);
-      
-      const midTop = transformPointSafe({ x: rect.x + rect.w / 2, y: rect.y }, combinedMatrix);
-      const midRight = transformPointSafe({ x: rect.x + rect.w, y: rect.y + rect.h / 2 }, combinedMatrix);
-
-      if (midTop && midRight) {
-        innerHTML += `
-          <text class="drafting-text" x="${midTop.x}" y="${midTop.y - 10}" text-anchor="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelW}</text>
-          <text class="drafting-text" x="${midRight.x + 10}" y="${midRight.y}" text-anchor="start" alignment-baseline="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelH}</text>
-        `;
-      }
+      // Width and height are editable boxes along the edges (src/components/measure-inputs).
 
       // Handles: 0=TL, 1=TR, 2=BR, 3=BL, 4=Center
       const handleRadius = "8";

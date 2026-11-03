@@ -363,9 +363,10 @@ test.describe('Project View', () => {
       fullPage: true,
     });
 
-    // Case 4: Change the line length via the toolbar input
-    const distanceInput = page.locator('.guideline-toolbar .distance-input');
+    // Case 4: Change the line length in the box beside the line
+    const distanceInput = page.locator('.measure-group.tone-guide .measure-input').first();
     await distanceInput.fill('10');
+    await distanceInput.press('Enter');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('project-view-guideline-length-changed.png', {

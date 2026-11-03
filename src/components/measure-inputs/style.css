@@ -1,0 +1,89 @@
+/* Measurement boxes beside the selected guideline / rectangle / drafted line. They are projected
+   onto the fabric, so at rest they look like the labels they replace: no fill, just text and a
+   dashed underline that says "editable". Only while typing do they get a solid background. */
+.measure-inputs {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 16;
+}
+
+.measure-group {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  pointer-events: auto;
+  color: var(--primary-ink);
+  font: 600 16px/1 system-ui, -apple-system, sans-serif;
+  /* A halo so the numbers stay readable over pattern lines. */
+  text-shadow: 0 0 3px var(--bg-header), 0 0 3px var(--bg-header), 0 0 2px var(--bg-header);
+  white-space: nowrap;
+}
+
+.measure-group.tone-draft {
+  color: var(--primary-contrast);
+}
+
+.measure-field {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 1.5px solid transparent;
+  border-bottom: 1.5px dashed currentColor;
+  border-radius: 6px 6px 0 0;
+  cursor: text;
+}
+
+.measure-field:focus-within {
+  background: var(--bg-header);
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+  text-shadow: none;
+}
+
+.measure-input {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  text-shadow: inherit;
+  min-width: 2ch;
+}
+
+.measure-unit,
+.measure-suffix {
+  color: inherit;
+  font: inherit;
+  opacity: 0.8;
+  text-shadow: inherit;
+}
+
+.measure-suffix {
+  padding-left: 1px;
+}
+
+.measure-unit {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 8px 2px 8px 4px;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.measure-unit:hover,
+.measure-unit:focus-visible {
+  opacity: 1;
+}

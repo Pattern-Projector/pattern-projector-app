@@ -62,6 +62,8 @@ function f(n: number, digits = 3): string {
 const fm = (m: M) => `matrix(${m.map((v, i) => f(v, i < 4 ? 6 : 3)).join(" ")})`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+/** A character worth keeping as text: not U+FFFD or private-use (those draw as boxes). */
+const isReadable = (c: string) => !/^[\uFFFD\uE000-\uF8FF]$/u.test(c) && !/^[\u{F0000}-\u{10FFFF}]$/u.test(c) && !/^\s$/.test(c);
 // Characters XML 1.0 allows in text.
 const XML_OK = /^[\t\n\r -퟿-�\u{10000}-\u{10FFFF}]$/u;
 
@@ -725,6 +727,10 @@ export class SvgGraphics {
     const chars: string[] = [];
     const xs: number[] = [];
     const ys: number[] = [];
+    // Glyphs with no usable character (fonts without a character map give control codes or
+    // private-use code points): drawn as their outlines instead, since as text they would show
+    // as nothing or as boxes.
+    const outlines: { fontChar: string; gx: number; gy: number }[] = [];
     let x = 0;
     let prevEnd: number | null = null;
     for (const glyph of glyphs) {
@@ -742,7 +748,11 @@ export class SvgGraphics {
       // (subset fonts often leave the space out).
       const unicode = String(glyph.unicode ?? "");
       if (glyph.isInFont || font.missingFile || (unicode && /^\s+$/.test(unicode))) {
-        const text = [...unicode].filter((c) => XML_OK.test(c));
+        let text = [...unicode].filter((c) => XML_OK.test(c));
+        if (glyph.isInFont && !text.some(isReadable) && !/^\s+$/.test(unicode)) {
+          outlines.push({ fontChar: glyph.fontChar, gx, gy });
+          text = [];
+        }
         // Many PDFs have no space characters: words are separated by moving the next one over
         // (TJ adjustments). Put a space where that gap is wider than a fifth of the font size, as
         // MuPDF does, so the text reads as words and tools that ignore per-character positions
@@ -766,14 +776,15 @@ export class SvgGraphics {
     }
     if (vertical) s.y -= x; else s.x += x * textHScale;
 
-    if (!this.visible || chars.length === 0) return;
+    if (!this.visible || (chars.length === 0 && outlines.length === 0)) return;
     const mode = s.textRenderingMode;
     if (mode & TextRenderingMode.ADD_TO_PATH_FLAG) this.shared.approx("text clip");
     const fillStroke = mode & TextRenderingMode.FILL_STROKE_MASK;
     if (fillStroke === TextRenderingMode.INVISIBLE) return;
     const doFill = fillStroke === TextRenderingMode.FILL || fillStroke === TextRenderingMode.FILL_STROKE;
     const doStroke = fillStroke === TextRenderingMode.STROKE || fillStroke === TextRenderingMode.FILL_STROKE;
-    if (chars.every((c) => c === " ")) return;
+    if (outlines.length) this.paintGlyphOutlines(font, outlines, T, fontSize, doFill, doStroke);
+    if (chars.length === 0 || chars.every((c) => c === " ")) return;
 
     // Text is written the way MuPDF writes it: the run's first character as the <text>'s
     // translation, the characters' positions relative to it on a <tspan>. svg2pdf.js (the app's
@@ -825,6 +836,45 @@ export class SvgGraphics {
     const yAttr = sameY ? f(py[0]) : py.map((v) => f(v)).join(" ");
     const content = esc(chars.join(""));
     this.emit(`<text${transform} xml:space="preserve" ${attrs.join(" ")}><tspan x="${xAttr}" y="${yAttr}">${content}</tspan></text>`);
+  }
+
+  /**
+   * Draws glyphs as filled/stroked paths from pdf.js's glyph outlines (sent to commonObjs as
+   * "<font>_path_<char>" because fonts are loaded with disableFontFace). One <path> per run.
+   */
+  private paintGlyphOutlines(font: any, outlines: { fontChar: string; gx: number; gy: number }[], T: M, fontSize: number, doFill: boolean, doStroke: boolean) {
+    const s = this.state;
+    const pl = this.placement(T);
+    const parts: string[] = [];
+    for (const { fontChar, gx, gy } of outlines) {
+      const id = `${font.loadedName}_path_${fontChar}`;
+      if (!this.shared.commonObjs.has(id)) continue;
+      const path = this.shared.commonObjs.get(id)?.path;
+      if (!path) continue;
+      // Outline units are ems, y up: place at the glyph origin, scaled by the font size.
+      const glyphMatrix: M = [fontSize, 0, 0, -fontSize, gx, gy];
+      parts.push(this.pathData(path, pl.attr ? glyphMatrix : mul(T, glyphMatrix)));
+    }
+    if (!parts.length) {
+      this.shared.approx("glyph without character or outline");
+      return;
+    }
+    const attrs: string[] = [];
+    let any = false;
+    const fill = doFill ? this.paintAttr(s.fill, pl.elementMatrix) : null;
+    if (fill) {
+      any = true;
+      attrs.push(`fill="${fill}"`);
+      if (s.fillAlpha < 1) attrs.push(`fill-opacity="${f(s.fillAlpha)}"`);
+    } else attrs.push(`fill="none"`);
+    const stroke = doStroke ? this.paintAttr(s.stroke, pl.elementMatrix) : null;
+    if (stroke) {
+      any = true;
+      attrs.push(...this.strokeAttrs(s, stroke, pl.attr ? 1 / (s.textMatrixScale || 1) : conformalScale(s.ctm) || 1));
+    }
+    if (!any) return;
+    if (s.blend !== "normal") attrs.push(`style="mix-blend-mode:${s.blend}"`);
+    this.emit(`<path${pl.attr} ${attrs.join(" ")} d="${parts.join("")}"/>`);
   }
 
   private showType3Text(glyphs: any[]) {
