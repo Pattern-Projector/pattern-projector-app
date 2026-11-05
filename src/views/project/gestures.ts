@@ -80,6 +80,8 @@ export function updateProjectMagnifier(
 }
 
 let lastTextTap: { index: number; time: number; x: number; y: number } | null = null;
+/** Where a selected drafted line was, and where the drag started, while it's moved by its body. */
+let draftingLineMove: { start: { x: number; y: number }; x1: number; y1: number; x2: number; y2: number; cx?: number; cy?: number } | null = null;
 
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
@@ -206,7 +208,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (rectIndexAttr !== null && target.classList && target.classList.contains("rect-hit-target")) {
         const rectIndex = parseInt(rectIndexAttr);
         if (rectIndex >= 0) {
-          if (s.selectedRectangleIndex === rectIndex) {
+          if (s.showDraftingToolbar && s.selectedRectangleIndex === rectIndex) {
             vs.dragRectIndex = rectIndex;
             vs.dragRectHandleIndex = 4; // center handle moves it
             s.isDrawing = true;
@@ -232,6 +234,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedDraftingLineIndex = -1;
             s.selectedDraftingTextIndex = -1;
             s.showDraftingToolbar = true;
+            // Selecting opens the drafting tool on this shape (not a drawing mode).
+            s.draftingMode = "none";
+            s.isWaitingToDrawNewRectangle = false;
+            s.showLayers = false;
+            s.isWaitingToDrawNewLine = false;
         s.showGuideline = false;
         s.showLineSettings = false;
             s.isWaitingToDrawNewRectangle = false;
@@ -261,13 +268,33 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (dLineIndexAttr !== null && target.classList && target.classList.contains("drafting-line-hit-target")) {
         const lineIndex = parseInt(dLineIndexAttr);
         if (lineIndex >= 0) {
-          if (s.selectedDraftingLineIndex === lineIndex) {
-             // drag entire line could go here, but for now just handles
+          if (s.showDraftingToolbar && s.selectedDraftingLineIndex === lineIndex) {
+            // Dragging a selected line by its body moves the whole line (handle 3).
+            vs.dragDraftingLineIndex = lineIndex;
+            vs.dragDraftingLineHandleIndex = 3;
+            s.isDrawing = true;
+            workspace.classList.add("dragging-handle");
+            document.documentElement.classList.add("dragging-handle-active");
+            vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+            const r = workspace.getBoundingClientRect();
+            const { totalW, totalH } = getStitchedDimensions();
+            const matPt = Engine.transformPoint({ x: e.clientX - r.left, y: e.clientY - r.top }, vs.invCal);
+            const start = Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(s, totalW, totalH));
+            const dl = s.draftingLines[lineIndex];
+            draftingLineMove = { start, x1: dl.x1, y1: dl.y1, x2: dl.x2, y2: dl.y2, cx: dl.cx, cy: dl.cy };
+            vs.isDrawingNewLine = true;
+            updateDraftingView();
+            return true;
           } else {
             s.selectedDraftingLineIndex = lineIndex;
             s.selectedRectangleIndex = -1;
             s.selectedDraftingTextIndex = -1;
             s.showDraftingToolbar = true;
+            // Selecting opens the drafting tool on this shape (not a drawing mode).
+            s.draftingMode = "none";
+            s.isWaitingToDrawNewRectangle = false;
+            s.showLayers = false;
+            s.isWaitingToDrawNewLine = false;
         s.showGuideline = false;
         s.showLineSettings = false;
             refreshView();
@@ -309,7 +336,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (dTextIndexAttr !== null) {
         const textIndex = parseInt(dTextIndexAttr);
         if (textIndex >= 0) {
-          if (s.selectedDraftingTextIndex === textIndex) {
+          if (s.showDraftingToolbar && s.selectedDraftingTextIndex === textIndex) {
             // A second tap soon after the first types into it. (Not dblclick: with the pointer
             // captured by the workspace, that event never names the text.)
             const now = performance.now();
@@ -341,6 +368,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedRectangleIndex = -1;
             s.selectedDraftingLineIndex = -1;
             s.showDraftingToolbar = true;
+            // Selecting opens the drafting tool on this shape (not a drawing mode).
+            s.draftingMode = "none";
+            s.isWaitingToDrawNewRectangle = false;
+            s.showLayers = false;
+            s.isWaitingToDrawNewLine = false;
         s.showGuideline = false;
         s.showLineSettings = false;
             refreshView();
@@ -639,6 +671,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         let patternPt = Engine.transformPoint(matPt, matToPattern);
 
         const line = s.draftingLines[vs.dragDraftingLineIndex];
+        if (vs.dragDraftingLineHandleIndex === 3 && draftingLineMove) {
+          const m = draftingLineMove;
+          const dx = patternPt.x - m.start.x, dy = patternPt.y - m.start.y;
+          line.x1 = m.x1 + dx; line.y1 = m.y1 + dy;
+          line.x2 = m.x2 + dx; line.y2 = m.y2 + dy;
+          if (m.cx !== undefined && m.cy !== undefined) {
+            line.cx = m.cx + dx; line.cy = m.cy + dy;
+          }
+          if (vs.drawRequestRef === null) {
+            vs.drawRequestRef = requestAnimationFrame(() => {
+              updateDraftingView();
+              vs.drawRequestRef = null;
+            });
+          }
+          return false;
+        }
         if (vs.isShiftKey) {
           const p0 = vs.dragDraftingLineHandleIndex === 1 ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
           const dx2 = patternPt.x - p0.x;

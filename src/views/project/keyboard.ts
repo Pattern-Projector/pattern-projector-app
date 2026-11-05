@@ -44,7 +44,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         Actions.deleteLine(ctx);
         e.preventDefault();
         return;
-      } else if (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0) {
+      } else if (s.showDraftingToolbar && (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0)) {
         Actions.deleteSelected(ctx);
         e.preventDefault();
         return;

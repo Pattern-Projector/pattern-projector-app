@@ -22,14 +22,20 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     { id: "line", icon: "horizontal_rule", label: t("Core.line") || "Line", key: "2" },
     { id: "text", icon: "title", label: t("Core.text") || "Text", key: "3" },
   ];
+  // The segment for what's showing: the drawing mode, or else the kind of shape selected.
+  const selectedKind =
+    s.selectedRectangleIndex >= 0 ? "rectangle" :
+    s.selectedDraftingLineIndex >= 0 ? "line" :
+    s.selectedDraftingTextIndex >= 0 ? "text" : null;
+  const activeMode = s.draftingMode !== "none" ? s.draftingMode : selectedKind;
   container.append(el(
     "div",
     { class: "mode-toggle-pill appearance-tabs drafting-tabs", role: "group", "aria-label": "Drafting tool" },
     modes.map((m) => el("button", {
-      class: `layer-chip ${s.draftingMode === m.id ? "active" : ""}`,
+      class: `layer-chip ${activeMode === m.id ? "active" : ""}`,
       title: `${m.label} (${m.key})`,
       "aria-label": m.label,
-      "aria-pressed": String(s.draftingMode === m.id),
+      "aria-pressed": String(activeMode === m.id),
       onclick: () => actions.onSetMode(s.draftingMode === m.id ? "none" : m.id),
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [m.icon]),

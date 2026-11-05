@@ -163,6 +163,13 @@ describe("setupKeyboard", () => {
     ];
     Engine.settings.selectedRectangleIndex = 0;
 
+    // A leftover selection with the drafting tool closed isn't deleted.
+    Engine.settings.showDraftingToolbar = false;
+    sendKey("Backspace");
+    expect(Engine.settings.rectangles.length).toBe(1);
+
+    // Selected (the drafting tool opens with it): deleted.
+    Engine.settings.showDraftingToolbar = true;
     sendKey("Backspace");
     expect(Engine.settings.rectangles.length).toBe(0);
   });

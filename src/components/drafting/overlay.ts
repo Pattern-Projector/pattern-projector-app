@@ -24,7 +24,11 @@ export function renderDraftingOverlay(
   if (settings.isCalibrating) {
     return { display: "none", innerHTML: "" };
   }
-  const interactable = settings.showDraftingToolbar && !ctx.isPanning;
+  // Drafted shapes can always be tapped, like guidelines: the first tap selects one (and opens
+  // the drafting toolbar), then it can be dragged or edited. A selection only counts while the
+  // drafting toolbar is open; other tools close it without clearing the index.
+  const interactable = !ctx.isPanning;
+  const toolbarOpen = settings.showDraftingToolbar;
   const { isPanning, totalW, totalH } = ctx;
   let innerHTML = "";
   
@@ -42,7 +46,7 @@ export function renderDraftingOverlay(
   }
 
   settings.rectangles.forEach((rect, index) => {
-    const isSelected = settings.selectedRectangleIndex === index;
+    const isSelected = toolbarOpen && settings.selectedRectangleIndex === index;
     const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
     // Fixed, like drafted lines' default: the Line Width setting is for the pattern's lines only.
     const strokeWidth = 2;
@@ -115,7 +119,7 @@ export function renderDraftingOverlay(
   });
 
   settings.draftingLines.forEach((line, index) => {
-    const isSelected = settings.selectedDraftingLineIndex === index;
+    const isSelected = toolbarOpen && settings.selectedDraftingLineIndex === index;
     const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
     const strokeWidth = line.lineWeight || 2;
 
@@ -182,7 +186,7 @@ export function renderDraftingOverlay(
   });
 
   settings.draftingTexts.forEach((textItem, index) => {
-    const isSelected = settings.selectedDraftingTextIndex === index;
+    const isSelected = toolbarOpen && settings.selectedDraftingTextIndex === index;
     const A = getDraftingTextScreenMatrix(textItem, combinedMatrix);
     if (!A) return;
     const box = draftingTextBox(textItem);
