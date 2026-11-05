@@ -155,9 +155,20 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4));
       const maxHitClones = isConstrainedDevice ? 150 : 1500;
       const shouldCloneHitTargets = interactiveElements.length <= maxHitClones;
-      const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      hitTargetsGroup.setAttribute("class", "hit-targets-group");
-      hitTargetsGroup.style.pointerEvents = "auto";
+      // Each wide tap target sits right after its line, in a .hit-targets-group of its own, so it
+      // shares the line's transforms, clip paths and masks. (Gathered at the top level of the
+      // page, as before, a target lost those and landed somewhere else: with the pdf.js
+      // converter's nested groups, often on the next line over, and clipped-away text caught taps
+      // on other pages.)
+      let added = 0;
+      const placeHitTarget = (el: Element, clone: SVGElement) => {
+        const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        group.setAttribute("class", "hit-targets-group");
+        group.style.pointerEvents = "auto";
+        group.appendChild(clone);
+        el.after(group);
+        added++;
+      };
 
       interactiveElements.forEach((el) => {
         const tagName = el.tagName.toLowerCase();
@@ -180,7 +191,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             (t as SVGElement).style.fill = "rgba(0, 0, 0, 0)";
             (t as SVGElement).style.pointerEvents = "all";
           });
-          hitTargetsGroup.appendChild(clone);
+          placeHitTarget(el, clone);
           return;
         }
 
@@ -248,11 +259,14 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             clone.style.strokeWidth = "24px";
             clone.style.pointerEvents = "all";
           }
-          hitTargetsGroup.appendChild(clone);
+          placeHitTarget(el, clone);
         }
       });
-      if (hitTargetsGroup.childNodes.length > 0) {
-        svgEl.appendChild(hitTargetsGroup);
+      if (added === 0) {
+        // Marks the page as done, so the targets aren't built again.
+        const marker = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        marker.setAttribute("class", "hit-targets-group");
+        svgEl.appendChild(marker);
       }
     }
   };

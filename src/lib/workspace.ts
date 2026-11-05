@@ -53,7 +53,9 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
         if (res === false) preventDefault = true;
       }
       if (!preventDefault) {
-        applyWorkspaceZoom(deps, zoomDelta, midX, midY, false);
+        // Remember the new view: switching tabs rebuilds the view from the remembered one, so an
+        // unsaved zoom snapped back (or re-fit to the screen) on the next tab change.
+        applyWorkspaceZoom(deps, zoomDelta, midX, midY, true);
       }
     },
     onPan: (dx, dy) => {

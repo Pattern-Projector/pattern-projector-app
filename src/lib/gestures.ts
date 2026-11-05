@@ -56,7 +56,11 @@ export function setupGestures(options: GestureOptions) {
     }
     
     pointerDownPos = { x: e.clientX, y: e.clientY };
-    options.element.setPointerCapture(e.pointerId);
+    try {
+      options.element.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer is already gone (e.g. a touch that ended): nothing to capture.
+    }
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     
     if (activePointers.size === 2) {
@@ -68,8 +72,43 @@ export function setupGestures(options: GestureOptions) {
     }
   };
 
+  /**
+   * Ends a drag that has left the pattern area: over a menu or toolbar, off the edge, or out of
+   * the window. Without this, letting go over a menu was never seen here, the pointer stayed
+   * "down", and moving back over the pattern kept dragging it.
+   */
+  const endPointer = (e: PointerEvent) => {
+    if (!activePointers.has(e.pointerId)) return;
+    activePointers.delete(e.pointerId);
+    try {
+      if (options.element.hasPointerCapture?.(e.pointerId)) options.element.releasePointerCapture(e.pointerId);
+    } catch {
+      // already released
+    }
+    // Infinity: not a tap.
+    options.onPointerUp?.(e, Infinity);
+  };
+
+  const hasLeftElement = (e: PointerEvent): boolean => {
+    const rect = options.element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false; // not laid out: nothing to compare against
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return true;
+    // Inside the area but under something else (a menu, toolbar or panel drawn over it).
+    const under = typeof document.elementFromPoint === "function" ? document.elementFromPoint(e.clientX, e.clientY) : null;
+    return !!under && !options.element.contains(under);
+  };
+
   const onPointerMove = (e: PointerEvent) => {
     if (!activePointers.has(e.pointerId)) return;
+    // The mouse button was let go somewhere we didn't hear about (e.g. outside the window).
+    if (e.pointerType === "mouse" && e.buttons === 0) {
+      endPointer(e);
+      return;
+    }
+    if (activePointers.size === 1 && hasLeftElement(e)) {
+      endPointer(e);
+      return;
+    }
     
     const lastPos = activePointers.get(e.pointerId)!;
     const dx = e.clientX - lastPos.x;
@@ -121,8 +160,10 @@ export function setupGestures(options: GestureOptions) {
   options.element.addEventListener("pointermove", onPointerMove as EventListener);
   options.element.addEventListener("pointerup", onPointerUp as EventListener);
   options.element.addEventListener("pointercancel", onPointerUp as EventListener);
+  options.element.addEventListener("lostpointercapture", endPointer as EventListener);
   
   return () => {
+    options.element.removeEventListener("lostpointercapture", endPointer as EventListener);
     options.element.removeEventListener("wheel", onWheel as EventListener);
     options.element.removeEventListener("pointerdown", onPointerDown as EventListener);
     options.element.removeEventListener("pointermove", onPointerMove as EventListener);
