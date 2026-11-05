@@ -1,0 +1,60 @@
+import { describe, it, expect, vi } from "vitest";
+import { renderGuidelineToolbar, GuidelineToolbarActions } from "./toolbar";
+import { ProjectSettings } from "@/views/project/engine";
+
+describe("guideline toolbar", () => {
+  const defaultSettings: ProjectSettings = {
+    showGuideline: true,
+    isCalibrating: false,
+    selectedLineIndex: -1,
+    lines: [],
+    isMirroring: false,
+    mirrorSide: null,
+    mirrorDistance: 0,
+    unit: "in",
+  } as unknown as ProjectSettings;
+
+  const createActions = (overrides?: Partial<GuidelineToolbarActions>): GuidelineToolbarActions => ({
+    onDeleteLine: vi.fn(),
+    onAlignToCenter: vi.fn(),
+    onFlipAlong: vi.fn(),
+    onTranslatePatternByLine: vi.fn(),
+    onAddBookmark: vi.fn(),
+    ...overrides,
+  });
+
+  it("renders a reset button with restart_alt icon and Reset label when onReset is provided", () => {
+    const onReset = vi.fn();
+    const toolbar = renderGuidelineToolbar(defaultSettings, createActions({ onReset }));
+    const resetBtn = toolbar.querySelector(".btn-reset") as HTMLButtonElement;
+
+    expect(resetBtn).not.toBeNull();
+    expect(resetBtn.getAttribute("title")).toBe("Reset (C)");
+    expect(resetBtn.getAttribute("data-label")).toBe("Reset");
+    const icon = resetBtn.querySelector(".material-symbols-rounded");
+    expect(icon?.textContent).toBe("restart_alt");
+
+    resetBtn.click();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders a reset button when onRecenter is provided (backwards compatibility)", () => {
+    const onRecenter = vi.fn();
+    const toolbar = renderGuidelineToolbar(defaultSettings, createActions({ onRecenter }));
+    const resetBtn = toolbar.querySelector(".btn-reset") as HTMLButtonElement;
+
+    expect(resetBtn).not.toBeNull();
+    expect(resetBtn.getAttribute("title")).toBe("Reset (C)");
+    expect(resetBtn.getAttribute("data-label")).toBe("Reset");
+    const icon = resetBtn.querySelector(".material-symbols-rounded");
+    expect(icon?.textContent).toBe("restart_alt");
+
+    resetBtn.click();
+    expect(onRecenter).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not render a reset button when neither onReset nor onRecenter is provided", () => {
+    const toolbar = renderGuidelineToolbar(defaultSettings, createActions());
+    expect(toolbar.querySelector(".btn-reset")).toBeNull();
+  });
+});

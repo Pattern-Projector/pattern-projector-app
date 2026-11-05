@@ -83,6 +83,23 @@ let lastTextTap: { index: number; time: number; x: number; y: number } | null = 
 /** Where a selected drafted line was, and where the drag started, while it's moved by its body. */
 let draftingLineMove: { start: { x: number; y: number }; x1: number; y1: number; x2: number; y2: number; cx?: number; cy?: number } | null = null;
 
+/**
+ * A press on a guideline or drafted shape that isn't being edited yet. Dragging it moves the
+ * shape without selecting it; letting go without dragging selects it (the old tap behaviour).
+ */
+type MoveKind = "guideline" | "rect" | "draftingLine" | "draftingText";
+let pendingMove: {
+  kind: MoveKind;
+  index: number;
+  client: { x: number; y: number };
+  start: { x: number; y: number };
+  orig: any;
+  moved: boolean;
+  select: () => void;
+} | null = null;
+/** How far (screen px) a press has to travel before it counts as a drag rather than a tap. */
+const MOVE_THRESHOLD_PX = 5;
+
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
   const { workspace, magnifier, magContent, guidelinesSvg, draftingSvg } = elements;
@@ -104,6 +121,94 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const overlayResult = renderDraftingOverlay(Engine.settings, ctx as any);
     if (draftingSvg.style.display !== overlayResult.display) draftingSvg.style.display = overlayResult.display;
     if (draftingSvg.innerHTML !== overlayResult.innerHTML) draftingSvg.innerHTML = overlayResult.innerHTML;
+  };
+
+  const clientToPattern = (clientX: number, clientY: number) => {
+    const r = workspace.getBoundingClientRect();
+    const { totalW, totalH } = getStitchedDimensions();
+    const matPt = Engine.transformPoint({ x: clientX - r.left, y: clientY - r.top }, vs.invCal);
+    return Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(Engine.settings, totalW, totalH));
+  };
+
+  const renderGuidelinesNow = () => {
+    const overlayResult = renderGuidelinesOverlay(Engine.settings, {
+      isPanning: vs.isPanning,
+      workspaceRect: workspace.getBoundingClientRect(),
+      totalW: getStitchedDimensions().totalW,
+      totalH: getStitchedDimensions().totalH,
+      isSVG: getStitchedDimensions().isSVG,
+    });
+    if (guidelinesSvg.style.display !== overlayResult.display) guidelinesSvg.style.display = overlayResult.display;
+    if (guidelinesSvg.innerHTML !== overlayResult.innerHTML) guidelinesSvg.innerHTML = overlayResult.innerHTML;
+  };
+
+  const beginMove = (e: PointerEvent, kind: MoveKind, index: number, select: () => void) => {
+    const s = Engine.settings;
+    vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+    const source =
+      kind === "guideline" ? s.lines[index]
+      : kind === "rect" ? s.rectangles[index]
+      : kind === "draftingLine" ? s.draftingLines[index]
+      : s.draftingTexts[index];
+    pendingMove = {
+      kind,
+      index,
+      client: { x: e.clientX, y: e.clientY },
+      start: clientToPattern(e.clientX, e.clientY),
+      orig: JSON.parse(JSON.stringify(source)),
+      moved: false,
+      select,
+    };
+  };
+
+  const applyMove = (e: PointerEvent) => {
+    const m = pendingMove;
+    if (!m) return;
+    const s = Engine.settings;
+    if (!m.moved) {
+      if (Math.hypot(e.clientX - m.client.x, e.clientY - m.client.y) < MOVE_THRESHOLD_PX) return;
+      m.moved = true;
+      workspace.classList.add("dragging-handle");
+      document.documentElement.classList.add("dragging-handle-active");
+    }
+    const p = clientToPattern(e.clientX, e.clientY);
+    const dx = p.x - m.start.x;
+    const dy = p.y - m.start.y;
+    const o = m.orig;
+    if (m.kind === "guideline") {
+      const line = s.lines[m.index];
+      if (!line) return;
+      // Moving doesn't change the length or angle, so the measurements stay as they are.
+      line.points = [
+        { x: o.points[0].x + dx, y: o.points[0].y + dy },
+        { x: o.points[1].x + dx, y: o.points[1].y + dy },
+      ];
+    } else if (m.kind === "rect") {
+      const r = s.rectangles[m.index];
+      if (!r) return;
+      r.x = o.x + dx;
+      r.y = o.y + dy;
+    } else if (m.kind === "draftingLine") {
+      const l = s.draftingLines[m.index];
+      if (!l) return;
+      l.x1 = o.x1 + dx; l.y1 = o.y1 + dy;
+      l.x2 = o.x2 + dx; l.y2 = o.y2 + dy;
+      if (o.cx !== undefined && o.cy !== undefined) {
+        l.cx = o.cx + dx; l.cy = o.cy + dy;
+      }
+    } else {
+      const t = s.draftingTexts[m.index];
+      if (!t) return;
+      t.x = o.x + dx;
+      t.y = o.y + dy;
+    }
+    if (vs.drawRequestRef === null) {
+      vs.drawRequestRef = requestAnimationFrame(() => {
+        if (m.kind === "guideline") renderGuidelinesNow();
+        else updateDraftingView();
+        vs.drawRequestRef = null;
+      });
+    }
   };
 
   const cleanupGestures = setupGestures({
@@ -160,13 +265,16 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (lineIndexAttr !== null && target.classList && target.classList.contains("line-hit-target")) {
         const lineIndex = parseInt(lineIndexAttr);
         if (lineIndex >= 0) {
-          s.selectedLineIndex = lineIndex;
-          s.showGuideline = true;
-        s.showDraftingToolbar = false;
-        s.showLineSettings = false;
-          s.isWaitingToDrawNewLine = false;
-          refreshView();
-          return false;
+          // Drag to move it (selected or not); tap to select it.
+          beginMove(e, "guideline", lineIndex, () => {
+            s.selectedLineIndex = lineIndex;
+            s.showGuideline = true;
+            s.showDraftingToolbar = false;
+            s.showLineSettings = false;
+            s.isWaitingToDrawNewLine = false;
+            refreshView();
+          });
+          return true;
         }
       }
 
@@ -230,20 +338,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             return true;
           } else {
-            s.selectedRectangleIndex = rectIndex;
-            s.selectedDraftingLineIndex = -1;
-            s.selectedDraftingTextIndex = -1;
-            s.showDraftingToolbar = true;
-            // Selecting opens the drafting tool on this shape (not a drawing mode).
-            s.draftingMode = "none";
-            s.isWaitingToDrawNewRectangle = false;
-            s.showLayers = false;
-            s.isWaitingToDrawNewLine = false;
-        s.showGuideline = false;
-        s.showLineSettings = false;
-            s.isWaitingToDrawNewRectangle = false;
-            refreshView();
-            return false;
+            // Not selected: drag to move it without selecting; tap to select it.
+            beginMove(e, "rect", rectIndex, () => {
+              s.selectedRectangleIndex = rectIndex;
+              s.selectedDraftingLineIndex = -1;
+              s.selectedDraftingTextIndex = -1;
+              s.showDraftingToolbar = true;
+              // Selecting opens the drafting tool on this shape (not a drawing mode).
+              s.draftingMode = "none";
+              s.isWaitingToDrawNewRectangle = false;
+              s.showLayers = false;
+              s.isWaitingToDrawNewLine = false;
+              s.showGuideline = false;
+              s.showLineSettings = false;
+              refreshView();
+            });
+            return true;
           }
         }
       }
@@ -286,19 +396,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             return true;
           } else {
-            s.selectedDraftingLineIndex = lineIndex;
-            s.selectedRectangleIndex = -1;
-            s.selectedDraftingTextIndex = -1;
-            s.showDraftingToolbar = true;
-            // Selecting opens the drafting tool on this shape (not a drawing mode).
-            s.draftingMode = "none";
-            s.isWaitingToDrawNewRectangle = false;
-            s.showLayers = false;
-            s.isWaitingToDrawNewLine = false;
-        s.showGuideline = false;
-        s.showLineSettings = false;
-            refreshView();
-            return false;
+            // Not selected: drag to move it without selecting; tap to select it.
+            beginMove(e, "draftingLine", lineIndex, () => {
+              s.selectedDraftingLineIndex = lineIndex;
+              s.selectedRectangleIndex = -1;
+              s.selectedDraftingTextIndex = -1;
+              s.showDraftingToolbar = true;
+              // Selecting opens the drafting tool on this shape (not a drawing mode).
+              s.draftingMode = "none";
+              s.isWaitingToDrawNewRectangle = false;
+              s.showLayers = false;
+              s.isWaitingToDrawNewLine = false;
+              s.showGuideline = false;
+              s.showLineSettings = false;
+              refreshView();
+            });
+            return true;
           }
         }
       }
@@ -364,19 +477,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             return true;
           } else {
-            s.selectedDraftingTextIndex = textIndex;
-            s.selectedRectangleIndex = -1;
-            s.selectedDraftingLineIndex = -1;
-            s.showDraftingToolbar = true;
-            // Selecting opens the drafting tool on this shape (not a drawing mode).
-            s.draftingMode = "none";
-            s.isWaitingToDrawNewRectangle = false;
-            s.showLayers = false;
-            s.isWaitingToDrawNewLine = false;
-        s.showGuideline = false;
-        s.showLineSettings = false;
-            refreshView();
-            return false;
+            // Not selected: drag to move it without selecting; tap to select it.
+            beginMove(e, "draftingText", textIndex, () => {
+              s.selectedDraftingTextIndex = textIndex;
+              s.selectedRectangleIndex = -1;
+              s.selectedDraftingLineIndex = -1;
+              s.showDraftingToolbar = true;
+              // Selecting opens the drafting tool on this shape (not a drawing mode).
+              s.draftingMode = "none";
+              s.isWaitingToDrawNewRectangle = false;
+              s.showLayers = false;
+              s.isWaitingToDrawNewLine = false;
+              s.showGuideline = false;
+              s.showLineSettings = false;
+              refreshView();
+            });
+            return true;
           }
         }
       }
@@ -556,6 +672,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       const s = Engine.settings;
       if (s.isMagnifying) {
         updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
+        return false;
+      }
+      if (pendingMove) {
+        applyMove(e);
         return false;
       }
       const rect =
@@ -854,6 +974,24 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           workspace.classList.remove("magnifying");
           magnifier.style.display = "none";
           refreshView();
+        }
+        return;
+      }
+      if (pendingMove) {
+        const m = pendingMove;
+        pendingMove = null;
+        if (vs.drawRequestRef !== null) {
+          cancelAnimationFrame(vs.drawRequestRef);
+          vs.drawRequestRef = null;
+        }
+        workspace.classList.remove("dragging-handle");
+        document.documentElement.classList.remove("dragging-handle-active");
+        if (m.moved) {
+          Engine.saveSettings();
+          refreshView();
+        } else if (clickDistance !== Infinity) {
+          // Infinity: the pointer left the pattern area, which isn't a tap.
+          m.select();
         }
         return;
       }

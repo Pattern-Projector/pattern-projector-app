@@ -70,7 +70,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: `${t("Header.zoomOut") || "Zoom Out"} (Z)`,
         onclick: () => actions.toggleZoomOut()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
-      // Recenter lives in the guideline tool now (C still works everywhere).
+      // Reset lives in the guideline tool now (C still works everywhere).
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [

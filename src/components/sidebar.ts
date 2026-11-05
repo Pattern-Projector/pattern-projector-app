@@ -172,22 +172,30 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           green: t("Header.themeGreen"),
         };
 
-        const themeButton = el("button", {
-          class: "menu-item btn-theme-toggle",
-          title: themeTitles[currentTheme],
-          onclick: () => {
-            const nextTheme =
-              themes[(themes.indexOf(currentTheme as any) + 1) % themes.length];
-            document.documentElement.dataset.theme = nextTheme;
-            localStorage.setItem(STORAGE_KEYS.THEME, nextTheme);
-            currentSidebarSection = "main";
-            state.triggerNotify();
-            updateSidebar();
-          }
-        }, [
-          el("span", { class: "material-symbols-rounded" }, [themeIcons[currentTheme]]),
-          themeTitles[currentTheme],
-          el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
+        const themeSwitcher = el("div", { class: "menu-item menu-item-static theme-switcher-item" }, [
+          el("span", { class: "theme-label" }, [`${t("Header.theme") || "Theme"}:`]),
+          el("div", {
+            class: "mode-toggle-pill appearance-tabs theme-toggle-pill",
+            role: "group",
+            "aria-label": t("Header.theme") || "Theme",
+          }, themes.map((th) =>
+            el("button", {
+              class: `layer-chip btn-theme-toggle ${th === currentTheme ? "active" : ""}`,
+              title: themeTitles[th],
+              "aria-label": themeTitles[th],
+              "aria-pressed": String(th === currentTheme),
+              onclick: () => {
+                document.documentElement.dataset.theme = th;
+                localStorage.setItem(STORAGE_KEYS.THEME, th);
+                currentSidebarSection = "main";
+                state.triggerNotify();
+                updateSidebar();
+              },
+            }, [
+              el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [themeIcons[th]]),
+              el("span", { class: "appearance-tab-label" }, [th]),
+            ])
+          )),
         ]);
 
         const fullscreenActive = isFullscreen();
@@ -216,11 +224,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         return [
           ...navSection,
           ...(fullscreenButton ? [fullscreenButton] : []),
-          themeButton,
+          themeSwitcher,
           menuItem("language", "language"),
-          menuItem("description", "docs"),
           menuItem("settings", "settings"),
-          menuItem("favorite", "support"),
           menuItem("info", "about"),
         ];
       }

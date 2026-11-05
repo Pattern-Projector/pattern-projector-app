@@ -10,6 +10,7 @@ export interface GuidelineToolbarActions {
   onFlipAlong: () => void;
   onTranslatePatternByLine: () => void;
   onAddBookmark: () => void;
+  onReset?: () => void;
   onRecenter?: () => void;
 }
 
@@ -54,12 +55,14 @@ export function renderGuidelineToolbar(
     el("path", { d: "m179-187.12h602", "stroke-width": "83.761" })
   ])]);
 
-  const recenterBtn = actions.onRecenter
+  const onReset = actions.onReset ?? actions.onRecenter;
+  const resetBtn = onReset
     ? el("button", {
-        class: "btn-ghost btn-recenter",
-        title: `${t("Header.recenter")} (C)`,
-        onclick: () => actions.onRecenter?.(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
+        class: "btn-ghost btn-reset btn-recenter",
+        title: `${t("Header.reset")} (C)`,
+        "data-label": "Reset",
+        onclick: () => onReset(),
+      }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])])
     : null;
 
   const flipBtn = el("button", {
@@ -87,7 +90,7 @@ export function renderGuidelineToolbar(
     moveBtn,
     flipBtn,
     alignBtn,
-    ...(recenterBtn ? [recenterBtn] : []),
+    ...(resetBtn ? [resetBtn] : []),
     delBtn,
     el("div", { class: "guideline-toolbar-end" }, [
       bookmarkBtn,

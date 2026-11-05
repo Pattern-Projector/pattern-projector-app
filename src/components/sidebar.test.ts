@@ -198,4 +198,42 @@ describe("Sidebar Component", () => {
       "Email",
     ]);
   });
+
+  it("does not include documentation or support/donations in the sidebar menu", () => {
+    toggleSidebar();
+    const items = Array.from(document.querySelectorAll(".menu-item")).map((el) => el.textContent);
+    expect(items.some((t) => t?.includes("Documentation"))).toBe(false);
+    expect(items.some((t) => t?.includes("Support"))).toBe(false);
+  });
+
+  it("renders the theme switcher as a segmented control with format Theme: [light|dark|green]", () => {
+    document.documentElement.dataset.theme = "light";
+    toggleSidebar();
+
+    const themeSwitcher = document.querySelector(".theme-switcher-item");
+    expect(themeSwitcher).not.toBeNull();
+    expect(themeSwitcher?.querySelector(".theme-label")?.textContent).toBe("Theme:");
+
+    const pill = themeSwitcher?.querySelector(".mode-toggle-pill");
+    expect(pill).not.toBeNull();
+
+    const chips = Array.from(pill?.querySelectorAll(".layer-chip") || []) as HTMLButtonElement[];
+    expect(chips.map((c) => c.querySelector(".appearance-tab-label")?.textContent)).toEqual(["light", "dark", "green"]);
+
+    const lightChip = chips[0];
+    const darkChip = chips[1];
+    const greenChip = chips[2];
+
+    expect(lightChip.classList.contains("active")).toBe(true);
+    expect(darkChip.classList.contains("active")).toBe(false);
+    expect(greenChip.classList.contains("active")).toBe(false);
+
+    darkChip.click();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("theme")).toBe("dark");
+
+    const updatedChips = Array.from(document.querySelectorAll(".theme-toggle-pill .layer-chip"));
+    expect(updatedChips[1].classList.contains("active")).toBe(true);
+    expect(updatedChips[0].classList.contains("active")).toBe(false);
+  });
 });

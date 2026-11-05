@@ -993,6 +993,7 @@ export function renderProjectView(): ViewResult {
     onFlipAlong: interactions.flipAlong,
     onTranslatePatternByLine: interactions.translatePatternByLine,
     onAddBookmark: interactions.addBookmark,
+    onReset: interactions.recenter,
     onRecenter: interactions.recenter,
   };
     
