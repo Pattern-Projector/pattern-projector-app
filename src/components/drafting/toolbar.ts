@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
-import { renderDropdown } from "@/components/dropdown";
+import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
 import type { ProjectSettings } from "@/views/project/engine";
 
 export interface DraftingToolbarActions {
@@ -90,14 +90,11 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     const wStepper = renderStepper(addW, 1, null, (val) => { addW = val; }, 1);
     const hStepper = renderStepper(addH, 1, null, (val) => { addH = val; }, 1);
     
-    const unitDropdown = renderDropdown(
-      [
-        { value: "in", label: "in" },
-        { value: "cm", label: "cm" }
-      ],
-      addUnit,
-      (val) => { addUnit = val as "in" | "cm"; }
-    );
+    const unitDropdown = renderUnitToggle({
+      value: addUnit,
+      units: IN_CM,
+      onChange: (unit) => { addUnit = unit; },
+    });
 
     const addBtn = el("button", {
       class: "btn-primary",

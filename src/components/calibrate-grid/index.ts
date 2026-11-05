@@ -8,6 +8,7 @@ import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/l
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
+import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -17,40 +18,17 @@ const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
 };
 
 export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
-  const inBtn = el("button", {
-    type: "button",
-    class: `unit-chip ${s.unit === "in" ? "active" : ""}`,
-    title: t("Core.unitIn") || "Inches",
-    onclick: () => {
-      if (s.unit !== "in") {
-        s.unit = "in";
-        inBtn.classList.add("active");
-        cmBtn.classList.remove("active");
-        onUpdate();
-        onSave?.();
-      }
-    }
-  }, ["in"]);
-
-  const cmBtn = el("button", {
-    type: "button",
-    class: `unit-chip ${s.unit === "cm" ? "active" : ""}`,
-    title: t("Core.unitCm") || "Centimeters",
-    onclick: () => {
-      if (s.unit !== "cm") {
-        s.unit = "cm";
-        cmBtn.classList.add("active");
-        inBtn.classList.remove("active");
-        onUpdate();
-        onSave?.();
-      }
-    }
-  }, ["cm"]);
-
-  return el("div", { class: "unit-toggle-pill mode-toggle-pill calibrate-unit-btn" }, [
-    inBtn,
-    cmBtn
-  ]);
+  return renderUnitToggle({
+    value: s.unit,
+    units: IN_CM,
+    orientation: "vertical",
+    className: "calibrate-unit-btn",
+    onChange: (unit) => {
+      s.unit = unit;
+      onUpdate();
+      onSave?.();
+    },
+  });
 }
 
 /** Shared controls for calibration (Reset, Nudge tool, Unit toggle) */

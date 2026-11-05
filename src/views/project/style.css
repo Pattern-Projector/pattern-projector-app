@@ -150,6 +150,20 @@ html, body {
   cursor: grabbing !important;
 }
 
+/* Drafting tools: the line tool draws with a crosshair (while drawing too), the text tool shows
+   where typing will start. */
+.view-project .project-workspace.drafting-line,
+.view-project .project-workspace.drafting-line:active,
+.view-project .project-workspace.drafting-line.drawing,
+.view-project .project-workspace.drafting-line.drawing * {
+  cursor: crosshair !important;
+}
+
+.view-project .project-workspace.drafting-text,
+.view-project .project-workspace.drafting-text:active {
+  cursor: text !important;
+}
+
 .calibration-offset {
   position: absolute;
   top: 0;

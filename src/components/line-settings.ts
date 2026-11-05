@@ -23,10 +23,12 @@ export function renderLineSettings(
   // The Styles and Paths sub-tools share this toolbar.
   const tab: AppearanceTab = getLastAppearanceTab() === "paths" ? "paths" : "styles";
   setLastAppearanceTab(tab);
-  // Same toolbar as the import view's Styles / Paths modes, plus the projector's line weight
-  // at the end (a display setting, not an action on the selection).
-  const lineWeight = el("div", { class: "control-group line-weight-group" }, [
-    el("label", {}, [t("Header.lineWeight")]),
+  // Same toolbar as the import view's Styles / Paths modes. The Styles tab also has the
+  // projector's line width, first so it's always on screen (the style list stretches to fill
+  // the rest). It sets the width of every line in the pattern and erodes (thickens the dark
+  // parts of) images to match; nothing else.
+  const lineWidth = el("div", { class: "control-group line-weight-group" }, [
+    el("label", {}, [t("Header.lineWeight") || "Line Width"]),
     renderStepper(settings.lineWeight, 1, 10, (val) => {
       settings.lineWeight = val;
       actions.onUpdateTransform();
@@ -34,7 +36,7 @@ export function renderLineSettings(
     })
   ]);
   const list = tab === "paths" ? actions.getPathList?.() : actions.getStyleList?.();
-  const content: HTMLElement[] = [...(list ? [list] : []), lineWeight];
+  const content: HTMLElement[] = tab === "styles" ? [lineWidth, ...(list ? [list] : [])] : list ? [list] : [];
   const toolbar = el("div", { class: `line-settings-toolbar ${tab === "paths" ? "paths-toolbar" : ""}` }, [
     ...(actions.onSelectTab ? [renderAppearanceTabs(tab, actions.onSelectTab, { hasLayers: actions.hasLayers ? actions.hasLayers() : true })] : []),
     ...content,

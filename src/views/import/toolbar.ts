@@ -2,6 +2,7 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
+import { renderUnitToggle } from "@/components/unit-toggle";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -579,18 +580,14 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               actions.updateGridLayout(false);
             }, stepAmount);
           })(),
-          renderDropdown(
-            [
-              { value: "pt", label: "pt" },
-              { value: "cm", label: "cm" },
-              { value: "in", label: "in" },
-            ],
-            s.overlapUnit || "pt",
-            (val) => {
-              s.overlapUnit = val as any;
+          renderUnitToggle({
+            value: (s.overlapUnit || "pt") as "pt" | "in" | "cm",
+            units: [{ value: "pt" }, { value: "in" }, { value: "cm" }],
+            onChange: (unit) => {
+              s.overlapUnit = unit;
               actions.refreshView();
-            }
-          )
+            },
+          })
         ])
       ]),
       el("div", { class: "control-group" }, [

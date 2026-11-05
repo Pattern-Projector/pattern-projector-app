@@ -1,4 +1,5 @@
 import { el, makeDraggable } from "@/lib/dom";
+import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
 import { t } from "@/lib/i18n";
 import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
@@ -225,17 +226,13 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     el("span", { class: "material-symbols-rounded" }, ["drag_indicator"])
   ]);
 
-  const unitBtn = el("button", {
-    class: "btn-ghost move-btn move-unit",
-    title: t("Calibration.unit") || "Unit",
-    type: "button",
-    onclick: (e: MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const currentMoveUnit = s.moveUnit || s.unit || "in";
-      const newMoveUnit = currentMoveUnit === "in" ? "cm" : "in";
+  const unitBtn = renderUnitToggle({
+    value: (s.moveUnit || s.unit || "in") as "in" | "cm",
+    units: IN_CM,
+    orientation: "vertical",
+    className: "move-unit",
+    onChange: (newMoveUnit) => {
       s.moveUnit = newMoveUnit;
-
       if (s.moveAmount === "1/8" && newMoveUnit === "cm") {
         s.moveAmount = "0.5";
       } else if (s.moveAmount === "0.5" && newMoveUnit === "in") {
@@ -244,8 +241,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       updatePadState();
       options.onUpdate();
       options.onSave?.();
-    }
-  }, [s.moveUnit || s.unit || "in"]);
+    },
+  });
 
   const pad = el("div", { class: "movement-pad" }, [
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up") || "Up", "move-up"),
@@ -260,7 +257,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   const updatePadState = () => {
     const moveUnit = s.moveUnit || s.unit || "in";
-    unitBtn.textContent = moveUnit;
+    (unitBtn as any).setValue(moveUnit);
     const isProj = options.isProjecting ? options.isProjecting() : false;
     if (isProj) {
       cycleBtn.style.display = "none";

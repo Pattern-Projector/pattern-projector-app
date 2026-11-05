@@ -163,7 +163,7 @@ describe("Sidebar Component", () => {
     expect(autoFsBtn).toBeUndefined();
   });
 
-  it("shows Clear Cache option in settings and opens warning modal when clicked", async () => {
+  it("shows Delete all data in settings and opens a red delete confirmation when clicked", async () => {
     toggleSidebar();
     const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
       (el) => el.textContent?.includes("settings")
@@ -177,7 +177,8 @@ describe("Sidebar Component", () => {
 
     const modal = document.querySelector(".modal-overlay");
     expect(modal).not.toBeNull();
-    expect(modal?.textContent).toContain("Clearing the cache will remove all loaded patterns");
+    expect(modal?.textContent).toContain("permanently deletes everything Pattern Projector has saved");
+    expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Delete all data");
   });
 
   it("renders social and source links inside the About section", () => {

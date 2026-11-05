@@ -43,9 +43,9 @@ test.describe('Project View', () => {
 
     const overlays = [
       { icon: 'grid_on', name: 'grid' },
-      { icon: 'frame_inspect', name: 'border' },
+      { icon: 'crop_square', name: 'border' },
       { icon: 'description', name: 'paper' },
-      { icon: 'center_focus_strong', name: 'fliplines' },
+      { icon: 'add', name: 'fliplines' },
       { icon: 'texture', name: 'wrongside' }
     ];
 
@@ -56,7 +56,7 @@ test.describe('Project View', () => {
     await page.waitForTimeout(200);
     
     for (const overlay of overlays) {
-      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:has-text("${overlay.icon}"))`;
+      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:text-is("${overlay.icon}"))`;
       const isActive = await page.locator(btnSelector).evaluate((node) => node.classList.contains('active')).catch(() => false);
       if (isActive) {
         await page.click(btnSelector);
@@ -76,7 +76,7 @@ test.describe('Project View', () => {
       await page.waitForTimeout(200);
       
       // Toggle overlay ON
-      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:has-text("${overlay.icon}"))`;
+      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:text-is("${overlay.icon}"))`;
       await page.click(btnSelector); // We know it's OFF, so this turns it ON
       
       // Close sidebar

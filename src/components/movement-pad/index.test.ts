@@ -58,32 +58,34 @@ describe("movement-pad", () => {
     const handle = pad.querySelector(".movement-pad-handle");
     expect(handle).not.toBeNull();
     const buttons = pad.querySelectorAll("button");
-    expect(buttons.length).toBe(6); // 4 directional + cycle corner + unit toggle
+    expect(buttons.length).toBe(7); // 4 directional + cycle corner + in / cm chips
   });
 
   it("toggles unit between in and cm and adjusts default amounts", () => {
     const pad = createPad();
-    const unitBtn = pad.querySelector(".move-unit") as HTMLButtonElement;
-    expect(unitBtn).not.toBeNull();
-    expect(unitBtn.style.display).toBe("none"); // Hidden in calibrate mode
+    const unitToggle = pad.querySelector(".move-unit") as HTMLElement;
+    expect(unitToggle).not.toBeNull();
+    expect(unitToggle.style.display).toBe("none"); // Hidden in calibrate mode
 
     isProjectingMode = true;
     (pad as any).updatePadState();
-    expect(unitBtn.style.display).toBe("inline-flex"); // Visible in projecting mode
-    expect(unitBtn.textContent).toBe("in");
+    expect(unitToggle.style.display).toBe("inline-flex"); // Visible in projecting mode
+    const [inChip, cmChip] = Array.from(unitToggle.querySelectorAll(".unit-chip")) as HTMLButtonElement[];
+    const active = () => (unitToggle.querySelector(".unit-chip.active") as HTMLElement).textContent;
+    expect(active()).toBe("in");
 
-    unitBtn.click();
+    cmChip.click();
     expect(settings.moveUnit).toBe("cm");
     expect(settings.unit).toBe("in"); // Calibration unit remains untouched!
     expect(settings.calibrationMode).toBe("custom_grid"); // Calibration mode remains untouched!
     expect(settings.moveAmount).toBe("0.5");
-    expect(unitBtn.textContent).toBe("cm");
+    expect(active()).toBe("cm");
 
-    unitBtn.click();
+    inChip.click();
     expect(settings.moveUnit).toBe("in");
     expect(settings.unit).toBe("in");
     expect(settings.moveAmount).toBe("1/8");
-    expect(unitBtn.textContent).toBe("in");
+    expect(active()).toBe("in");
   });
 
   it("converts pan distance correctly when moveUnit differs from calibration unit", () => {

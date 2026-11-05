@@ -554,8 +554,9 @@ export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: strin
   const cx = patternW_px / 2;
   const cy = patternH_px / 2;
 
-  const w_px = numW * 96 * (s.unit === "cm" ? 1 / 2.54 : 1);
-  const h_px = numH * 96 * (s.unit === "cm" ? 1 / 2.54 : 1);
+  // In the unit picked next to the sizes (it used to use the calibration unit regardless).
+  const w_px = numW * 96 * (unit === "cm" ? 1 / 2.54 : 1);
+  const h_px = numH * 96 * (unit === "cm" ? 1 / 2.54 : 1);
 
   const rect: Engine.Rectangle = {
     x: cx - w_px / 2,

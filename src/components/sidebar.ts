@@ -318,8 +318,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             class: "menu-item btn-clear-cache",
             onclick: async () => {
               const confirmed = await confirm(
-                "Clearing the cache will remove all loaded patterns and saved calibration data from this browser. Are you sure you want to proceed?",
-                "Clear Cache"
+                "This permanently deletes everything Pattern Projector has saved in this browser: all your patterns and the changes you've made to them, your calibration, and your settings. It can't be undone.",
+                "Delete all data?",
+                { confirmLabel: "Delete all data", danger: true }
               );
               if (confirmed) {
                 await clearAllRecentFiles();
@@ -329,19 +330,22 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                     await Promise.all(keys.map((k) => caches.delete(k)));
                   } catch (e) {}
                 }
+                // Calibration, settings and everything else kept in local storage.
+                try {
+                  localStorage.clear();
+                  sessionStorage.clear();
+                } catch (e) {}
                 invalidateLoadViewCache();
                 state.currentFileName = "";
                 state.fileData = null as any;
                 state.thumbnail = "";
-                state.silentSetView("load");
-                state.triggerNotify();
-                const overlay = document.querySelector(".sidebar-overlay");
-                if (overlay) overlay.remove();
+                // Start fresh: settings already loaded into memory would otherwise be saved back.
+                location.reload();
               }
             }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["delete_sweep"]),
-            "Clear Cache",
+            el("span", { class: "material-symbols-rounded" }, ["delete_forever"]),
+            "Delete all data",
           ])
         );
 
@@ -442,9 +446,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
     return [
       overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
-      overlayToggle("showBorder", "frame_inspect", "overlayOptionBorder"),
+      overlayToggle("showBorder", "crop_square", "overlayOptionBorder"),
       overlayToggle("showPaper", "description", "overlayOptionPaper"),
-      overlayToggle("showFlipLines", "center_focus_strong", "overlayOptionFliplines"),
+      overlayToggle("showFlipLines", "add", "overlayOptionFliplines"),
       overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
     ];
   };

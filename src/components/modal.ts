@@ -76,7 +76,14 @@ export async function alert(message: string, title?: string): Promise<void> {
   });
 }
 
-export async function confirm(message: string, title?: string): Promise<boolean> {
+export interface ConfirmOptions {
+  /** The confirm button's text (default "Confirm"), e.g. "Delete". */
+  confirmLabel?: string;
+  /** A destructive action: the confirm button is red. */
+  danger?: boolean;
+}
+
+export async function confirm(message: string, title?: string, options: ConfirmOptions = {}): Promise<boolean> {
   return new Promise((resolve) => {
     let result = false;
     const { close } = createModal({
@@ -90,12 +97,12 @@ export async function confirm(message: string, title?: string): Promise<boolean>
           }
         }, [t("Core.cancel") || "Cancel"]),
         el("button", {
-          class: "btn-primary",
+          class: options.danger ? "btn-primary btn-danger" : "btn-primary",
           onclick: () => {
             result = true;
             close();
           }
-        }, [t("Core.confirm") || "Confirm"])
+        }, [options.confirmLabel || t("Core.confirm") || "Confirm"])
       ],
       onClose: () => resolve(result)
     });

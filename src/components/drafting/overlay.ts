@@ -44,7 +44,8 @@ export function renderDraftingOverlay(
   settings.rectangles.forEach((rect, index) => {
     const isSelected = settings.selectedRectangleIndex === index;
     const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
-    const strokeWidth = settings.lineWeight || 2;
+    // Fixed, like drafted lines' default: the Line Width setting is for the pattern's lines only.
+    const strokeWidth = 2;
 
     const p1 = { x: rect.x, y: rect.y };
     const p2 = { x: rect.x + rect.w, y: rect.y };

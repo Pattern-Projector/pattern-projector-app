@@ -245,7 +245,10 @@ function renderCard(file: Omit<RecentFile, "data">) {
       title: t("Core.deletePattern"),
       onclick: async (e: Event) => {
         e.stopPropagation();
-        if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?")) {
+        if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?", undefined, {
+          confirmLabel: t("Core.delete") || "Delete",
+          danger: true,
+        })) {
           await deleteFileFromIDB(file.id);
           if (state.currentFileName === file.name) {
             state.currentFileName = "";

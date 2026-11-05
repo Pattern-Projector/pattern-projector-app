@@ -74,7 +74,7 @@
   font-family: 'Material Symbols Rounded';
   font-style: normal;
   font-weight: 400;
-  src: url('/fonts/material-symbols-rounded.woff2?v=b10f7570') format('woff2');
+  src: url('/fonts/material-symbols-rounded.woff2?v=2463db9e') format('woff2');
 }
 
 .material-symbols-rounded {
@@ -533,6 +533,25 @@ svg {
 .btn-primary:hover {
   transform: translate(-4px, -4px);
   box-shadow: 4px 4px 0 var(--primary-contrast);
+}
+
+/* Destructive confirm buttons (Delete, Delete all data): a deep red with white text in the light
+   theme, a lighter red with dark text in the dark and green themes (both readable). */
+.btn-primary.btn-danger {
+  --btn-danger-bg: #dc2626;
+  --btn-danger-text: #ffffff;
+  background: var(--btn-danger-bg);
+  color: var(--btn-danger-text);
+}
+
+html[data-theme="dark"] .btn-primary.btn-danger,
+html[data-theme="green"] .btn-primary.btn-danger {
+  --btn-danger-bg: #f87171;
+  --btn-danger-text: #000000;
+}
+
+.btn-primary.btn-danger:hover {
+  box-shadow: 4px 4px 0 var(--btn-danger-bg);
 }
 
 .btn-ghost {
