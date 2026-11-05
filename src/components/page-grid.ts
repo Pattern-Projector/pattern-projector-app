@@ -128,6 +128,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     });
   };
 
+  const DEFINITION_SELECTOR = "defs, mask, clipPath, pattern, marker, symbol";
   const ensureHitTargets = (svgEl: SVGSVGElement, pageIndex: number) => {
     let elIdx = 0;
     svgEl.querySelectorAll("[data-style-group-id]").forEach((el) => {
@@ -142,8 +143,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       return;
     }
 
+    // Not shapes inside definitions (masks, clip paths...): they're positioned relative to what
+    // they shape, so a copy at the top level would land somewhere else and catch the wrong taps.
     const interactiveElements = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
-      (el) => !el.closest(".hit-targets-group")
+      (el) => !el.closest(".hit-targets-group") && !el.closest(DEFINITION_SELECTOR)
     );
     if (interactiveElements.length > 0) {
       const isConstrainedDevice =

@@ -247,14 +247,41 @@ export function normalizeSvgText(svg: string): string {
 /** Extracts unique line and text styles using a more efficient single-pass attribute extractor.
  * Returns style groups with their variant selectors as a Set.
  */
+/**
+ * Character ranges of definitions: <defs>, <mask>, <clipPath>, <pattern>, <marker> and <symbol>
+ * contents. Shapes there aren't drawn where they sit (a mask's shapes only shape something else),
+ * so they get no style group, element ID, tap target or selection.
+ */
+export function definitionRanges(svg: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  const re = /<(\/?)(defs|mask|clipPath|pattern|marker|symbol)\b[^>]*?(\/?)>/g;
+  let depth = 0;
+  let start = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(svg)) !== null) {
+    if (m[3] === "/") continue; // <defs/>
+    if (m[1] !== "/") {
+      if (depth++ === 0) start = m.index;
+    } else if (depth > 0 && --depth === 0) {
+      ranges.push([start, m.index + m[0].length]);
+    }
+  }
+  if (depth > 0) ranges.push([start, svg.length]);
+  return ranges;
+}
+
+const inRanges = (ranges: [number, number][], i: number) => ranges.some(([a, b]) => i >= a && i < b);
+
 export function extractElementStyles(svg: string): any[] {
   const styleGroups = new Map<string, any>();
   const elementRegex = /<(path|line|polyline|polygon|rect|circle|ellipse|text|image|use)\s+([^>]*?)>/g;
   let match;
 
+  const defs = definitionRanges(svg);
   while ((match = elementRegex.exec(svg)) !== null) {
     const [, type, attrs] = match;
     if (attrs.includes('data-seam-role="mask"')) continue;
+    if (defs.length && inRanges(defs, match.index)) continue;
 
     if (type !== "text" && type !== "image" && type !== "use") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
@@ -389,7 +416,9 @@ export function injectStyleIds(svg: string, pageIndex: number = 0): string {
   let lastOuterKey = "";
   let lastOuterElementId = "";
 
-  return svg.replace(/<(path|line|polyline|polygon|rect|circle|ellipse|text|image|use)\s+([^>]*?)>/g, (match, type, attrs) => {
+  const defs = definitionRanges(svg);
+  return svg.replace(/<(path|line|polyline|polygon|rect|circle|ellipse|text|image|use)\s+([^>]*?)>/g, (match, type, attrs, offset: number) => {
+    if (defs.length && inRanges(defs, offset)) return match;
     let key = "";
     const isSeamMask = attrs.includes('data-seam-role="mask"');
     const isSeamOuter = attrs.includes('data-seam-role="outer"');

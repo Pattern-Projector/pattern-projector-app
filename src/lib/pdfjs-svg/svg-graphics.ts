@@ -666,11 +666,12 @@ export class SvgGraphics {
       const { id, smask } = this.maskInfo.pop()!;
       const content = this.closeFrame(fr);
       const alpha = smask.subtype === "Alpha";
+      // The colour the mask starts from. pdf.js gives it as "#rrggbb" (older versions: [r, g, b]).
+      // Black is the SVG default (outside the content, a luminosity mask is 0), so it needs no rect.
       let backdrop = "";
-      const bc = smask.backdrop;
-      if (!alpha && bc && (bc[0] || bc[1] || bc[2])) {
-        const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
-        backdrop = `<rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="#${hex(bc[0])}${hex(bc[1])}${hex(bc[2])}"/>`;
+      const backdropColor = maskBackdropColor(smask.backdrop);
+      if (!alpha && backdropColor && backdropColor !== "#000000") {
+        backdrop = `<rect x="-1e5" y="-1e5" width="2e5" height="2e5" fill="${backdropColor}"/>`;
       }
       if (smask.transferMap) this.shared.approx("soft mask transfer function");
       this.shared.defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="-1e5" y="-1e5" width="2e5" height="2e5"${alpha ? ` style="mask-type:alpha"` : ""}>${backdrop}${content}</mask>`);
@@ -1171,4 +1172,15 @@ async function maskToPngDataUrl(img: any, color: string): Promise<string> {
     }
   }
   return "data:image/png;base64," + base64(await encodePng(out, w, h, 4));
+}
+
+/** A soft mask's backdrop colour as "#rrggbb", or null if missing or unreadable. */
+export function maskBackdropColor(bc: unknown): string | null {
+  if (typeof bc === "string") return /^#[0-9a-f]{6}$/i.test(bc) ? bc.toLowerCase() : null;
+  if (bc && typeof (bc as ArrayLike<number>).length === "number" && (bc as ArrayLike<number>).length >= 3) {
+    const v = Array.from(bc as ArrayLike<number>).slice(0, 3).map(Number);
+    if (v.some((x) => !Number.isFinite(x))) return null;
+    return "#" + v.map((x) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, "0")).join("");
+  }
+  return null;
 }

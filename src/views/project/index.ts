@@ -795,12 +795,33 @@ export function renderProjectView(): ViewResult {
     }
     const groupIds = panelOpen ? getSelectedStyleGroupIds(selectedStyleGroupId) : [];
     const elementIds = panelOpen ? Array.from(selectedElementIds) : [];
-    if (applyStyleHighlight(patternLayer, groupIds, elementIds)) {
+    // With WebGL the highlight is a recolour in the shader (an ID texture plus a lookup of
+    // what's selected), so selecting doesn't touch the SVG or rasterize the pattern again.
+    // Without it, the SVG itself is restyled.
+    const viaWebGL = webglRenderer.isSupported();
+    if (applyStyleHighlight(patternLayer, viaWebGL ? [] : groupIds, viaWebGL ? [] : elementIds)) {
       magContent.innerHTML = "";
       mirroredLayer.innerHTML = "";
       webglRenderer.invalidateTexture();
     }
+    if (viaWebGL) {
+      webglRenderer.setIdsWanted(panelOpen && Engine.settings.showLineSettings);
+      webglRenderer.setSelection(groupIds, elementIds);
+    }
   }
+
+  /**
+   * The style group or path under a tap: read from the renderer's ID textures when they're
+   * ready (no work for the browser), else by hit-testing the pattern SVG.
+   */
+  const pickOnPattern = (clientX: number, clientY: number, attr: "data-style-group-id" | "data-element-id"): string | null => {
+    const picked = webglRenderer.pickAt(clientX, clientY);
+    if (picked !== undefined) {
+      const id = picked && (attr === "data-element-id" ? picked.elementId : picked.groupId);
+      return id || null;
+    }
+    return hitTestPattern(workspace, patternLayer, clientX, clientY, attr);
+  };
 
   const applyEdits = () => {
     applyStyleEdits(patternLayer, [magContent, mirroredLayer], () => webglRenderer.invalidateTexture());
@@ -811,13 +832,13 @@ export function renderProjectView(): ViewResult {
   const handlePatternTap = (clientX: number, clientY: number) => {
     const tab = activeEditTab();
     if (tab === "paths") {
-      const id = hitTestPattern(workspace, patternLayer, clientX, clientY, "data-element-id");
+      const id = pickOnPattern(clientX, clientY, "data-element-id");
       if (!id) return;
       if (selectedElementIds.has(id)) selectedElementIds.delete(id);
       else selectedElementIds.add(id);
       pathListComponent.update();
     } else if (tab === "styles") {
-      const gid = hitTestPattern(workspace, patternLayer, clientX, clientY, "data-style-group-id");
+      const gid = pickOnPattern(clientX, clientY, "data-style-group-id");
       if (!gid) return;
       selectedStyleGroupId = toggleStyleSelection(gid, selectedStyleGroupId);
       styleListComponent.update();
