@@ -9,6 +9,8 @@ import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
+import { installShortcutSheetKey } from "@/components/shortcut-sheet";
+import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initLabelIntro } from "@/lib/label-intro";
 import { initOpenedFiles } from "@/lib/opened-files";
@@ -163,6 +165,9 @@ async function bootstrap() {
   initLabelIntro();
 
   initTooltip();
+  installShortcutSheetKey(() =>
+    state.view === "import" ? "import" : state.view === "project" && ProjectEngine.settings.isCalibrating ? "calibrate" : "project"
+  );
 
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");

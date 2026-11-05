@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { withShortcut } from "@/lib/shortcuts";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { t } from "@/lib/i18n";
@@ -39,7 +40,7 @@ export function renderGuidelineToolbar(
   const delBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: "Delete Line (Del/⌫)",
+    title: withShortcut("Delete Line", "delete"),
     "data-label": "Delete",
     onclick: () => actions.onDeleteLine()
   }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
@@ -47,7 +48,7 @@ export function renderGuidelineToolbar(
   const alignBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: "Align to Center (A)",
+    title: withShortcut("Align to Center", "alignCenter"),
     "data-label": "Align",
     onclick: () => actions.onAlignToCenter()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
@@ -59,7 +60,7 @@ export function renderGuidelineToolbar(
   const resetBtn = onReset
     ? el("button", {
         class: "btn-ghost btn-reset btn-recenter",
-        title: `${t("Header.reset")} (C)`,
+        title: withShortcut(t("Header.reset"), "recenter"),
         "data-label": "Reset",
         onclick: () => onReset(),
       }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])])
@@ -68,7 +69,7 @@ export function renderGuidelineToolbar(
   const flipBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: "Flip Pattern Along Line (F)",
+    title: withShortcut("Flip Pattern Along Line", "flipAlong"),
     "data-label": "Flip",
     onclick: () => actions.onFlipAlong()
   }, [el("span", { class: "material-symbols-rounded flip-icon" }, ["flip"])]);
@@ -76,7 +77,7 @@ export function renderGuidelineToolbar(
   const moveBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: "Move Pattern by Line Length (T)",
+    title: withShortcut("Move Pattern by Line Length", "moveByLine"),
     "data-label": "Step",
     onclick: () => actions.onTranslatePatternByLine()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [

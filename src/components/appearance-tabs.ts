@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { withShortcut } from "@/lib/shortcuts";
 
 export type AppearanceTab = "layers" | "styles" | "paths";
 
@@ -46,7 +47,7 @@ export function renderAppearanceTabs(
         "button",
         {
           class: `layer-chip ${t.id === active ? "active" : ""}`,
-          title: t.label,
+          title: withShortcut(t.label, t.id),
           "aria-label": t.label,
           "aria-pressed": String(t.id === active),
           onclick: () => onSelect(t.id),

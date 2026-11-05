@@ -2,114 +2,135 @@ import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Actions from "./actions";
 import { undoEdit, redoEdit } from "./edits";
+import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 
+/** The project view's keys. Which key does what lives in `@/lib/shortcuts`. */
 export function setupKeyboard(ctx: ProjectInteractionContext) {
-  const { elements: { container }, state: vs, callbacks: { updateTransform } } = ctx;
+  const { elements: { container }, state: vs } = ctx;
+
+  /** Runs a shortcut; returns false when it doesn't apply right now (the key is left alone). */
+  const run = (id: ShortcutId, e: KeyboardEvent): boolean => {
+    const s = Engine.settings;
+    const guidelineSelected = s.showGuideline && s.selectedLineIndex >= 0;
+    const draftedSelected = s.showDraftingToolbar &&
+      (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0);
+
+    switch (id) {
+      case "save":
+        ctx.callbacks.save?.();
+        return true;
+      case "undo":
+      case "redo":
+        // Edits in the show/hide panel are the ones that can be undone.
+        if (!s.showLineSettings && !s.showLayers) return false;
+        if (id === "redo") redoEdit();
+        else undoEdit();
+        return true;
+      case "cancel":
+        Actions.cancelOrDeselect(ctx);
+        return true;
+      case "delete":
+        if (guidelineSelected) Actions.deleteLine(ctx);
+        else if (draftedSelected) Actions.deleteSelected(ctx);
+        else return false;
+        return true;
+
+      case "fit":
+        Actions.toggleZoomOut(ctx);
+        return true;
+      case "actualSize":
+        Actions.actualSize(ctx);
+        return true;
+      case "magnify":
+        Actions.toggleMagnify(ctx);
+        return true;
+
+      case "guideline":
+        Actions.toggleGuideline(ctx);
+        return true;
+      case "drafting":
+        Actions.toggleDraftingToolbar(ctx);
+        return true;
+      case "rectangle":
+        Actions.toggleDraftingTool(ctx, "rectangle");
+        return true;
+      case "line":
+        Actions.toggleDraftingTool(ctx, "line");
+        return true;
+      case "text":
+        Actions.toggleDraftingTool(ctx, "text");
+        return true;
+      case "movement":
+        Actions.toggleMovement(ctx);
+        return true;
+
+      case "layers":
+      case "styles":
+      case "paths":
+        Actions.toggleAppearanceTab(ctx, id);
+        return true;
+
+      case "rotateCW":
+        Actions.rotate(ctx);
+        return true;
+      case "rotateCCW":
+        Actions.rotateCounterClockwise(ctx);
+        return true;
+      case "flipH":
+        Actions.flipH(ctx);
+        return true;
+      case "flipV":
+        Actions.flipV(ctx);
+        return true;
+      case "recenter":
+        Actions.recenter(ctx);
+        return true;
+      case "nudge":
+      case "nudgeLarge":
+      case "nudgeFine": {
+        const unit = s.moveUnit || s.unit || "in";
+        const step = unit === "in"
+          ? { nudge: 1 / 8, nudgeLarge: 1, nudgeFine: 1 / 32 }[id]
+          : { nudge: 0.5, nudgeLarge: 1, nudgeFine: 0.1 }[id];
+        const direction = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as const)[
+          e.key as "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
+        ];
+        Actions.nudgePattern(ctx, direction, step, unit);
+        return true;
+      }
+
+      case "alignCenter":
+        if (!guidelineSelected) return false;
+        Actions.alignToCenter(ctx);
+        return true;
+      case "flipAlong":
+        if (!guidelineSelected) return false;
+        Actions.flipAlong(ctx);
+        return true;
+      case "moveByLine":
+        if (!guidelineSelected) return false;
+        Actions.translatePatternByLine(ctx);
+        return true;
+
+      default:
+        return false;
+    }
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Shift" || e.shiftKey) {
       vs.isShiftKey = true;
     }
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable) return;
+    // Listens on the window, so keys work wherever focus is (after clicking a toolbar button,
+    // say), not only with the pattern focused. Not while typing, or with a dialog or menu open.
+    if (!container.isConnected || e.defaultPrevented) return;
+    const target = e.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target?.isContentEditable) return;
+    if (document.querySelector(".modal-overlay, .sidebar-overlay")) return;
     if (Engine.settings.isCalibrating) return;
-    
-    const s = Engine.settings;
-    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
-      e.preventDefault();
-      ctx.callbacks.save?.();
-      return;
-    }
 
-    // Undo / redo for the show/hide tool, same shortcuts as the import view.
-    if ((e.ctrlKey || e.metaKey) && (s.showLineSettings || s.showLayers)) {
-      const k = e.key.toLowerCase();
-      const isRedo = (e.shiftKey && k === "z") || k === "y";
-      const isUndo = !e.shiftKey && k === "z";
-      if (isUndo || isRedo) {
-        e.preventDefault();
-        if (isRedo) redoEdit();
-        else undoEdit();
-        return;
-      }
-    }
-
-    if (e.key === "Escape") {
-      Actions.cancelOrDeselect(ctx);
-      e.preventDefault();
-      return;
-    }
-
-    if (e.key === "Delete" || e.key === "Backspace") {
-      if (s.showGuideline && s.selectedLineIndex >= 0) {
-        Actions.deleteLine(ctx);
-        e.preventDefault();
-        return;
-      } else if (s.showDraftingToolbar && (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0)) {
-        Actions.deleteSelected(ctx);
-        e.preventDefault();
-        return;
-      }
-    }
-
-    const key = e.key.toLowerCase();
-
-    if (s.showGuideline && s.selectedLineIndex >= 0) {
-      if (key === "a") {
-        Actions.alignToCenter(ctx);
-        return;
-      }
-      if (key === "f") {
-        Actions.flipAlong(ctx);
-        return;
-      }
-      if (key === "t") {
-        Actions.translatePatternByLine(ctx);
-        return;
-      }
-    }
-
-    if (s.showDraftingToolbar) {
-      if (key === "1") {
-        Actions.setDraftingMode(ctx, s.draftingMode === "rectangle" ? "none" : "rectangle");
-        return;
-      }
-      if (key === "2") {
-        Actions.setDraftingMode(ctx, s.draftingMode === "line" ? "none" : "line");
-        return;
-      }
-      if (key === "3") {
-        Actions.setDraftingMode(ctx, s.draftingMode === "text" ? "none" : "text");
-        return;
-      }
-    }
-
-    if (key === "r") Actions.rotate(ctx);
-    if (key === "h") Actions.flipH(ctx);
-    if (key === "v") Actions.flipV(ctx);
-    if (key === "c") Actions.recenter(ctx);
-    if (key === "l") Actions.toggleGuideline(ctx);
-    if (key === "m") Actions.toggleMagnify(ctx);
-    if (key === "z") Actions.toggleZoomOut(ctx);
-    if (key === "w") Actions.toggleLineSettings(ctx);
-    if (key === "y") Actions.toggleLayers(ctx);
-    if (key === "d") Actions.toggleDraftingToolbar(ctx);
-    if (key === "n") Actions.toggleMovement(ctx);
-
-    const moveUnit = s.moveUnit || s.unit || "in";
-    const moveAmount = vs.isShiftKey ? 1 : (moveUnit === "in" ? 1 / 8 : 0.5);
-    if (key === "arrowup") {
-      Actions.nudgePattern(ctx, "up", moveAmount, moveUnit);
-      e.preventDefault();
-    } else if (key === "arrowdown") {
-      Actions.nudgePattern(ctx, "down", moveAmount, moveUnit);
-      e.preventDefault();
-    } else if (key === "arrowleft") {
-      Actions.nudgePattern(ctx, "left", moveAmount, moveUnit);
-      e.preventDefault();
-    } else if (key === "arrowright") {
-      Actions.nudgePattern(ctx, "right", moveAmount, moveUnit);
-      e.preventDefault();
-    }
+    const id = findShortcut(e, "project");
+    if (id && run(id, e)) e.preventDefault();
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
@@ -119,11 +140,11 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
   };
 
   container.tabIndex = 0;
-  container.onkeydown = onKeyDown;
-  container.onkeyup = onKeyUp;
-  
+  window.addEventListener("keydown", onKeyDown);
+  window.addEventListener("keyup", onKeyUp);
+
   return () => {
-    container.onkeydown = null;
-    container.onkeyup = null;
+    window.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keyup", onKeyUp);
   };
 }

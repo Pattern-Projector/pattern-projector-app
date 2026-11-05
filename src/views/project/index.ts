@@ -659,6 +659,7 @@ export function renderProjectView(): ViewResult {
       save: handleProjectSave,
       onPatternTap: (x, y) => handlePatternTap(x, y),
       editDraftingText: (index) => textEditor.start(index),
+      hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
     }
   });
 

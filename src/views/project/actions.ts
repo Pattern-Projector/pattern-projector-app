@@ -1,6 +1,7 @@
 import { evaluateMath } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
+import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
 export function rotate(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
@@ -9,6 +10,21 @@ export function rotate(ctx: ProjectInteractionContext) {
   s.panX = -s.panY;
   s.panY = oldPanX;
   s.rotation = (s.rotation + 90) % 360;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+/** A quarter turn the other way (three clockwise turns, so flips stay consistent). */
+export function rotateCounterClockwise(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  for (let i = 0; i < 3; i++) {
+    const oldPanX = s.panX;
+    s.panX = -s.panY;
+    s.panY = oldPanX;
+    s.rotation = (s.rotation + 90) % 360;
+  }
   ctx.callbacks.updateTransform();
   Engine.saveSettings();
   ctx.callbacks.refreshView();
@@ -420,6 +436,52 @@ export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "
     s.isWaitingToDrawNewRectangle = false;
   }
   ctx.callbacks.refreshView();
+}
+
+/**
+ * A drafting tool's shortcut (R, P, T): opens the drafting toolbar in that mode, or turns the
+ * mode off when it's already on.
+ */
+export function toggleDraftingTool(ctx: ProjectInteractionContext, mode: "rectangle" | "line" | "text") {
+  const s = Engine.settings;
+  if (!s.showDraftingToolbar) {
+    toggleDraftingToolbar(ctx);
+    setDraftingMode(ctx, mode);
+    return;
+  }
+  setDraftingMode(ctx, s.draftingMode === mode ? "none" : mode);
+}
+
+/**
+ * A show/hide tab's shortcut: opens the panel on that tab, or closes the panel when it's
+ * already showing that tab.
+ */
+export function toggleAppearanceTab(ctx: ProjectInteractionContext, tab: AppearanceTab) {
+  const s = Engine.settings;
+  const showing = tab === "layers" ? s.showLayers : s.showLineSettings && getLastAppearanceTab() === tab;
+  if (showing) {
+    s.showLayers = false;
+    s.showLineSettings = false;
+    ctx.callbacks.refreshView();
+    return;
+  }
+  if (tab === "layers" && ctx.callbacks.hasLayers && !ctx.callbacks.hasLayers()) return;
+  setLastAppearanceTab(tab);
+  if (tab === "layers") {
+    if (!s.showLayers) toggleLayers(ctx);
+    else ctx.callbacks.refreshView();
+  } else if (!s.showLineSettings) {
+    toggleLineSettings(ctx);
+  } else {
+    ctx.callbacks.refreshView();
+  }
+}
+
+/** Back to the pattern at its true size: leaves the zoomed-out overview and the magnifier. */
+export function actualSize(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.isZoomedOut) toggleZoomOut(ctx);
+  if (s.isMagnifying) toggleMagnify(ctx);
 }
 
 export function deleteSelected(ctx: ProjectInteractionContext) {

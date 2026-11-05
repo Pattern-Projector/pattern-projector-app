@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
 import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
 import type { ProjectSettings } from "@/views/project/engine";
+import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 
 export interface DraftingToolbarActions {
   onSetMode: (mode: "none" | "rectangle" | "line" | "text") => void;
@@ -17,10 +18,10 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
   // Rectangle | Line | Text, styled like the show/hide control: labels when there's room,
   // icons only on small screens (see .appearance-tabs in toolbar.css).
-  const modes: { id: "rectangle" | "line" | "text"; icon: string; label: string; key: string }[] = [
-    { id: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", key: "1" },
-    { id: "line", icon: "horizontal_rule", label: t("Core.line") || "Line", key: "2" },
-    { id: "text", icon: "title", label: t("Core.text") || "Text", key: "3" },
+  const modes: { id: "rectangle" | "line" | "text"; icon: string; label: string; shortcut: ShortcutId }[] = [
+    { id: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", shortcut: "rectangle" },
+    { id: "line", icon: "horizontal_rule", label: t("Core.line") || "Line", shortcut: "line" },
+    { id: "text", icon: "title", label: t("Core.text") || "Text", shortcut: "text" },
   ];
   // The segment for what's showing: the drawing mode, or else the kind of shape selected.
   const selectedKind =
@@ -33,7 +34,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     { class: "mode-toggle-pill appearance-tabs drafting-tabs", role: "group", "aria-label": "Drafting tool" },
     modes.map((m) => el("button", {
       class: `layer-chip ${activeMode === m.id ? "active" : ""}`,
-      title: `${m.label} (${m.key})`,
+      title: withShortcut(m.label, m.shortcut),
       "aria-label": m.label,
       "aria-pressed": String(activeMode === m.id),
       onclick: () => actions.onSetMode(s.draftingMode === m.id ? "none" : m.id),
@@ -47,7 +48,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   // shape itself (src/components/measure-inputs), so for those the toolbar only offers Delete.
   const delBtn = () => el("button", {
     class: "btn-ghost",
-    title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
+    title: withShortcut(t("Core.delete") || "Delete", "delete"),
     onclick: () => actions.onDeleteSelected()
   }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
 

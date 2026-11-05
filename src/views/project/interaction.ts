@@ -148,6 +148,8 @@ export interface ProjectInteractionContext {
     onPatternTap?: (clientX: number, clientY: number) => void;
     /** Start typing into a drafted text on the pattern. */
     editDraftingText?: (index: number) => void;
+    /** Whether the pattern has layers (the Layers tab is hidden otherwise). */
+    hasLayers?: () => boolean;
   };
 }
 

@@ -1,0 +1,89 @@
+.modal-content.shortcut-sheet-modal {
+  max-width: 960px;
+  width: calc(100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+  padding: 1.5rem;
+  gap: 0.75rem;
+}
+
+.modal-content.shortcut-sheet-modal h2 {
+  margin: 0;
+}
+
+.modal-content.shortcut-sheet-modal .modal-actions {
+  margin-top: 0;
+}
+
+/* Three columns when there's room, so the whole list fits without scrolling; it scrolls on
+   small screens. min-height: 0 lets it shrink inside the dialog instead of overflowing it. */
+.shortcut-sheet {
+  min-height: 0;
+  overflow-y: auto;
+  columns: 3 230px;
+  column-gap: 2rem;
+  margin: 0 -0.25rem;
+  padding: 0 0.25rem;
+}
+
+.shortcut-group {
+  break-inside: avoid;
+  margin-bottom: 1rem;
+}
+
+.shortcut-group h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.shortcut-group dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.3rem 0.75rem;
+  margin: 0;
+  align-items: center;
+}
+
+.shortcut-group dt {
+  color: var(--text-main);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.shortcut-context {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.shortcut-group dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.shortcut-or {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.shortcut-group kbd {
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  min-width: 1.6em;
+  text-align: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-main);
+  border-bottom-width: 2px;
+  background: var(--bg-app);
+  background: color-mix(in srgb, var(--bg-header) 85%, var(--text-main));
+  color: var(--text-main);
+}

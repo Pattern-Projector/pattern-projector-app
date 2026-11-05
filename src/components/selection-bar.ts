@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { withShortcut } from "@/lib/shortcuts";
 import { t } from "@/lib/i18n";
 
 /**
@@ -100,8 +101,8 @@ export function createHistoryButtons(callbacks: HistoryCallbacks) {
       onclick,
     }, [el("span", { class: "material-symbols-rounded" }, [icon])]) as HTMLButtonElement;
 
-  const undoBtn = button("Undo (⌘Z / Ctrl+Z)", "undo", () => callbacks.onUndo());
-  const redoBtn = button("Redo (⇧⌘Z / Ctrl+Y)", "redo", () => callbacks.onRedo());
+  const undoBtn = button(withShortcut("Undo", "undo"), "undo", () => callbacks.onUndo());
+  const redoBtn = button(withShortcut("Redo", "redo"), "redo", () => callbacks.onRedo());
   const group = el("div", { class: "history-btn-group" }, [undoBtn, redoBtn]);
 
   const update = () => {

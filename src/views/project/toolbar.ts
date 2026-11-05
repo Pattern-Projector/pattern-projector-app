@@ -6,6 +6,7 @@ import { renderStepper } from "@/components/stepper";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
+import { withShortcut } from "@/lib/shortcuts";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -44,30 +45,30 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const quickActions = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: "btn-ghost", 
-        title: `${t("Header.rotate90") || "Rotate 90"} (R)`,
+        title: withShortcut(t("Header.rotate90") || "Rotate 90", "rotateCW"),
         "data-label": "Rotate",
         onclick: () => actions.rotate()
       }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: `${t("Header.flipHorizontal") || "Flip Horizontal"} (H)`,
+        title: withShortcut(t("Header.flipHorizontal") || "Flip Horizontal", "flipH"),
         "data-label": "Flip H",
         onclick: () => actions.flipH()
       }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: `${t("Header.flipVertical") || "Flip Vertical"} (V)`,
+        title: withShortcut(t("Header.flipVertical") || "Flip Vertical", "flipV"),
         "data-label": "Flip V",
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
         class: `btn-ghost btn-magnify ${s.isMagnifying ? "active" : ""}`, 
-        title: `${t("Header.magnify") || "Magnify"} (M)`,
+        title: withShortcut(t("Header.magnify") || "Magnify", "magnify"),
         onclick: () => actions.toggleMagnify()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
       el("button", { 
         class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
-        title: `${t("Header.zoomOut") || "Zoom Out"} (Z)`,
+        title: withShortcut(t("Header.zoomOut") || "Zoom Out", "fit"),
         onclick: () => actions.toggleZoomOut()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
       // Reset lives in the guideline tool now (C still works everywhere).
@@ -76,7 +77,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: "Show / Hide (Y / W)",
+        title: "Show / Hide",
         onclick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
           const hasLayers = actions.hasLayers ? actions.hasLayers() : true;
@@ -87,17 +88,17 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
-        title: `${t("Core.guideline") || "Guideline"} (L)`,
+        title: withShortcut(t("Core.guideline") || "Guideline", "guideline"),
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
         class: `btn-ghost btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
-        title: `${t("Core.draft") || "Drafting"} (D)`,
+        title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
         onclick: () => actions.toggleDraftingToolbar() 
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
+        title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
         "data-label": "Nudge",
         onclick: () => {
           s.showMovement = !s.showMovement;
@@ -110,7 +111,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const saveActions = el("div", { class: "toolbar-group save-actions" }, [
       el("button", {
         class: "btn-ghost",
-        title: "Save (Ctrl+S)",
+        title: withShortcut("Save", "save"),
         onclick: () => {
           if (actions.save) actions.save();
           else actions.export("svg", "-drafted", true);

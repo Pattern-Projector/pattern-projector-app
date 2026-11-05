@@ -50,14 +50,15 @@ describe("selection bar", () => {
 describe("appearance tabs", () => {
   it("omits the Layers segment when the file has no layers", () => {
     const withLayers = renderAppearanceTabs("styles", () => {});
-    expect(Array.from(withLayers.querySelectorAll("button")).map((b) => b.title)).toEqual(["Layers", "Styles", "Paths"]);
+    expect(Array.from(withLayers.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual(["Layers", "Styles", "Paths"]);
     const without = renderAppearanceTabs("styles", () => {}, { hasLayers: false });
-    expect(Array.from(without.querySelectorAll("button")).map((b) => b.title)).toEqual(["Styles", "Paths"]);
+    expect(Array.from(without.querySelectorAll("button")).map((b) => b.getAttribute("aria-label"))).toEqual(["Styles", "Paths"]);
   });
 
-  it("keeps a label for small screens to hide and the name in the tooltip", () => {
+  it("keeps a label for small screens to hide, and the name and shortcut in the tooltip", () => {
     const tabs = renderAppearanceTabs("paths", () => {});
-    const paths = tabs.querySelector('button[title="Paths"]')!;
+    const paths = tabs.querySelector('button[aria-label="Paths"]') as HTMLButtonElement;
+    expect(paths.title).toMatch(/^Paths \((⌘⇧P|Ctrl\+Shift\+P)\)$/);
     expect(paths.classList.contains("active")).toBe(true);
     expect(paths.querySelector(".appearance-tab-label")?.textContent).toBe("Paths");
   });

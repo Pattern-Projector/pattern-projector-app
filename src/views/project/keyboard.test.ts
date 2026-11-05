@@ -55,16 +55,28 @@ describe("setupKeyboard", () => {
     container.remove();
   });
 
-  const sendKey = (key: string, shiftKey = false, target: HTMLElement = container) => {
-    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true });
+  const sendKey = (
+    key: string,
+    shiftKey = false,
+    target: HTMLElement = container,
+    mods: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean } = {},
+  ) => {
+    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true, ...mods });
     Object.defineProperty(event, "target", { value: target, enumerable: true });
     container.dispatchEvent(event);
+    return event;
   };
+  const sendMod = (key: string, shiftKey = false) => sendKey(key, shiftKey, container, { metaKey: true });
 
-  it("handles basic transform shortcuts (r, h, v, c, m, z, w, d)", () => {
+  it("handles the pattern and view shortcuts (⌘] ⌘[, H, V, C, Z, 5, 1, D, G, N)", () => {
     expect(Engine.settings.rotation).toBe(0);
-    sendKey("r");
+    sendMod("]");
     expect(Engine.settings.rotation).toBe(90);
+    sendMod("[");
+    expect(Engine.settings.rotation).toBe(0);
+    sendMod("[");
+    expect(Engine.settings.rotation).toBe(270);
+    sendMod("]");
 
     expect(Engine.settings.flipH).toBe(false);
     sendKey("h");
@@ -80,25 +92,29 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.flipV).toBe(false);
 
     expect(Engine.settings.isMagnifying).toBe(false);
-    sendKey("m");
+    sendKey("z");
     expect(Engine.settings.isMagnifying).toBe(true);
+    sendKey("z");
+    expect(Engine.settings.isMagnifying).toBe(false);
 
     expect(Engine.settings.isZoomedOut).toBe(false);
-    sendKey("z");
+    sendKey("5");
     expect(Engine.settings.isZoomedOut).toBe(true);
-
-    expect(Engine.settings.showLineSettings).toBe(false);
-    sendKey("w");
-    expect(Engine.settings.showLineSettings).toBe(true);
+    sendKey("1");
+    expect(Engine.settings.isZoomedOut).toBe(false);
+    sendMod("0");
+    expect(Engine.settings.isZoomedOut).toBe(true);
+    sendMod("1");
+    expect(Engine.settings.isZoomedOut).toBe(false);
 
     expect(Engine.settings.showDraftingToolbar).toBe(false);
     sendKey("d");
     expect(Engine.settings.showDraftingToolbar).toBe(true);
 
     expect(Engine.settings.showGuideline).toBe(false);
-    sendKey("l");
+    sendKey("g");
     expect(Engine.settings.showGuideline).toBe(true);
-    sendKey("l");
+    sendKey("g");
     expect(Engine.settings.showGuideline).toBe(false);
 
     Engine.settings.showMovement = false;
@@ -106,6 +122,50 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.showMovement).toBe(true);
     sendKey("n");
     expect(Engine.settings.showMovement).toBe(false);
+  });
+
+  it("leaves browser shortcuts alone: a letter with ⌘ or Ctrl isn't the plain letter", () => {
+    const reload = sendKey("r", false, container, { metaKey: true });
+    expect(Engine.settings.draftingMode).toBe("none");
+    expect(reload.defaultPrevented).toBe(false);
+
+    const find = sendKey("f", false, container, { ctrlKey: true });
+    expect(find.defaultPrevented).toBe(false);
+  });
+
+  it("opens the show/hide panel on a tab with ⌘⇧S / ⌘⇧P, and closes it on a second press", async () => {
+    const { getLastAppearanceTab } = await import("@/components/appearance-tabs");
+    Engine.settings.showGuideline = true;
+
+    sendMod("s", true);
+    expect(Engine.settings.showLineSettings).toBe(true);
+    expect(Engine.settings.showGuideline).toBe(false);
+    expect(getLastAppearanceTab()).toBe("styles");
+
+    sendMod("p", true);
+    expect(Engine.settings.showLineSettings).toBe(true);
+    expect(getLastAppearanceTab()).toBe("paths");
+
+    sendMod("p", true);
+    expect(Engine.settings.showLineSettings).toBe(false);
+
+    // Layers: only when the pattern has layers.
+    ctx.callbacks.hasLayers = () => false;
+    sendMod("l", true);
+    expect(Engine.settings.showLayers).toBe(false);
+    ctx.callbacks.hasLayers = () => true;
+    sendMod("l", true);
+    expect(Engine.settings.showLayers).toBe(true);
+    expect(Engine.settings.showLineSettings).toBe(false);
+  });
+
+  it("saves with ⌘S and doesn't treat ⌘⇧S as save", () => {
+    const save = vi.fn();
+    ctx.callbacks.save = save;
+    sendMod("s");
+    expect(save).toHaveBeenCalledTimes(1);
+    sendMod("s", true);
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("handles panning with arrow keys and fast panning with shift", () => {
@@ -121,19 +181,28 @@ describe("setupKeyboard", () => {
     sendKey("ArrowLeft", true);
     expect(ctx.state.isShiftKey).toBe(true);
     expect(Engine.settings.panX).toBeCloseTo(-7 / 8);
+
+    // Alt: a fine step.
+    sendKey("ArrowRight", false, container, { altKey: true });
+    expect(Engine.settings.panX).toBeCloseTo(-7 / 8 + 1 / 32);
   });
 
-  it("handles drafting tool numbers (1, 2, 3) when drafting toolbar is active", () => {
-    Engine.settings.showDraftingToolbar = true;
+  it("opens the drafting tool in a mode with R, P and T, and turns the mode off on a second press", () => {
+    expect(Engine.settings.showDraftingToolbar).toBe(false);
 
-    sendKey("1");
+    sendKey("r");
+    expect(Engine.settings.showDraftingToolbar).toBe(true);
     expect(Engine.settings.draftingMode).toBe("rectangle");
 
-    sendKey("2");
+    sendKey("p");
     expect(Engine.settings.draftingMode).toBe("line");
 
-    sendKey("3");
+    sendKey("t");
     expect(Engine.settings.draftingMode).toBe("text");
+
+    sendKey("t");
+    expect(Engine.settings.draftingMode).toBe("none");
+    expect(Engine.settings.showDraftingToolbar).toBe(true);
   });
 
   it("handles Escape to cancel / deselect", () => {
@@ -186,10 +255,10 @@ describe("setupKeyboard", () => {
     };
     expect(arrowPoint()).toEqual({ x: 10, y: 0 });
 
-    sendKey("t");
+    sendKey("T", true);
     expect(arrowPoint()).toEqual({ x: 0, y: 0 });
 
-    sendKey("t");
+    sendKey("T", true);
     expect(arrowPoint()).toEqual({ x: 10, y: 0 });
   });
 
@@ -243,8 +312,14 @@ describe("setupKeyboard", () => {
     document.body.appendChild(input);
 
     const initialRotation = Engine.settings.rotation;
-    sendKey("r", false, input);
-    expect(Engine.settings.rotation).toBe(initialRotation);
+    sendMod("]");
+    const afterShortcut = Engine.settings.rotation;
+    expect(afterShortcut).not.toBe(initialRotation);
+    sendKey("]", false, input, { metaKey: true });
+    expect(Engine.settings.rotation).toBe(afterShortcut);
+    sendKey("g", false, input);
+    expect(Engine.settings.showGuideline).toBe(false);
+    Engine.settings.rotation = initialRotation;
 
     input.remove();
   });

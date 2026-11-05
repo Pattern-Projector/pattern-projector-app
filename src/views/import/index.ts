@@ -6,9 +6,11 @@ import { el, isFullscreen, isFullscreenSupported, requestFullscreen, showToast }
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions, createPathList, createElementsList
+  renderImportToolbar, ToolbarActions, createPathList, createElementsList, stepIndexForTab
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
+import { findShortcut } from "@/lib/shortcuts";
+import { applyWorkspaceZoom } from "@/lib/workspace";
 import { setLastAppearanceTab } from "@/components/appearance-tabs";
 import { planKeep } from "@/components/selection-bar";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
@@ -1218,7 +1220,16 @@ export function renderImportView(): ViewResult {
   };
   const cleanupGestures = Interaction.setupPrepInteractions(deps);
 
+  // Keys: which key does what lives in @/lib/shortcuts, shared with the project view.
   const handleKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
+    if (document.querySelector(".modal-overlay, .sidebar-overlay")) return;
+
+    const id = findShortcut(e, "import");
+    if (!id) return;
+
     const hasLayersSteps = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const currentSteps = getWizardSteps(outputMode, hasLayersSteps);
     const currentStepName = currentSteps[stepIndex];
@@ -1228,31 +1239,53 @@ export function renderImportView(): ViewResult {
       currentStepName === "Paths" ||
       vs.activeTab === "styles" ||
       vs.activeTab === "paths";
-    if (!isElementsOrPaths) return;
+    const zoomAtCenter = (factor: number) => {
+      const rect = preview.getBoundingClientRect();
+      applyWorkspaceZoom({ workspace: preview, getState: () => vs, updateTransform }, factor, rect.width / 2, rect.height / 2);
+    };
 
-    const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
-    if (tag === "input" || tag === "textarea") return;
-
-    const isUndo = (e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "u" || e.code === "KeyZ" || e.code === "KeyU");
-    const isRedo = (e.metaKey || e.ctrlKey) && ((e.shiftKey && (e.key.toLowerCase() === "z" || e.code === "KeyZ")) || e.key.toLowerCase() === "y" || e.code === "KeyY");
-
-    if (e.key === "Delete" || e.key === "Backspace") {
-      if (vs.selectedElementIds.size > 0 && (vs.elementsMode === "path" || currentStepName === "Paths")) {
-        e.preventDefault();
-        deleteSelectedPaths();
+    let handled = true;
+    switch (id) {
+      case "delete":
+        if (isElementsOrPaths && vs.selectedElementIds.size > 0 && (vs.elementsMode === "path" || currentStepName === "Paths")) deleteSelectedPaths();
+        else handled = false;
+        break;
+      case "cancel":
+        if (isElementsOrPaths && vs.selectedElementIds.size > 0) clearSelectedPaths();
+        else handled = false;
+        break;
+      case "undo":
+        if (isElementsOrPaths) onUndo();
+        else handled = false;
+        break;
+      case "redo":
+        if (isElementsOrPaths) onRedo();
+        else handled = false;
+        break;
+      case "zoomIn":
+        zoomAtCenter(1.25);
+        break;
+      case "zoomOut":
+        zoomAtCenter(0.8);
+        break;
+      case "fit":
+        Interaction.fitToScreen(deps);
+        break;
+      case "actualSize":
+        zoomAtCenter(1 / vs.zoomScale);
+        break;
+      case "layers":
+      case "styles":
+      case "paths": {
+        const target = stepIndexForTab(currentSteps, id);
+        if (target !== -1 && target !== stepIndex) navigateTo(target);
+        else handled = target !== -1;
+        break;
       }
-    } else if (e.key === "Escape") {
-      if (vs.selectedElementIds.size > 0) {
-        e.preventDefault();
-        clearSelectedPaths();
-      }
-    } else if (isUndo) {
-      e.preventDefault();
-      onUndo();
-    } else if (isRedo) {
-      e.preventDefault();
-      onRedo();
+      default:
+        handled = false;
     }
+    if (handled) e.preventDefault();
   };
   window.addEventListener("keydown", handleKeyDown);
 
