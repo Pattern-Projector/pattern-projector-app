@@ -9,6 +9,7 @@ export interface RecentFile {
     settings?: unknown;
     layers?: unknown[];
     lineStyles?: unknown[];
+    pageSizes?: { width: number; height: number }[];
     projectSettings?: unknown;
     traceSettings?: unknown;
     editSettings?: unknown;

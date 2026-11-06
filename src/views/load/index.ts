@@ -263,7 +263,17 @@ async function loadRecentsLazy() {
   }
 }
 
+function ensureRecolorFilter() {
+  if (typeof document === "undefined" || document.getElementById("recolor-green")) return;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("style", "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<defs><filter id="recolor-green" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="0 0 0 0 0 -0.2126 -0.7152 -0.0722 0 1 0 0 0 0 0 0 0 0 1 0" /></filter></defs>`;
+  document.body.appendChild(svg);
+}
+
 export function renderLoadView(): ViewResult {
+  ensureRecolorFilter();
   let isRestoringScroll = true;
   let isDestroyed = false;
   let dragCounter = 0;

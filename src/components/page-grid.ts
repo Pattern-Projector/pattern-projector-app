@@ -13,6 +13,7 @@ export interface PageGridState {
     lineOffsets: Record<number, number>;
     currentPageRange?: string;
     pageCount?: number;
+    pageRotation?: number;
   };
   activePrepTab: "stitch" | "layers" | "styles" | "paths";
   svgs: string[];
@@ -280,6 +281,18 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     pageHeight: number
   ) {
     if ((p as any)._mountedMode === "svg" && (p as any)._svgContent === svg) {
+      const svgEl = svgWrapper.querySelector("svg");
+      if (svgEl) {
+        const vbAttr = svgEl.getAttribute("viewBox");
+        let svgScale = 1;
+        if (vbAttr) {
+          const parts = vbAttr.trim().split(/[\s,]+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0 && pageWidth > 0 && pageHeight > 0) {
+            svgScale = Math.min(pageWidth / parts[2], pageHeight / parts[3]);
+          }
+        }
+        svgEl.style.setProperty("--svg-scale", String(svgScale));
+      }
       return;
     }
     (p as any)._svgContent = svg;
@@ -333,7 +346,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
   function update(state: PageGridState, refreshContent = true) {
     lastState = state;
     const { settings, activePrepTab, svgs } = state;
-    const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
+    let { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin, pageRotation } = settings;
+    if (pageRotation === 90 || pageRotation === 270) {
+      [pageWidth, pageHeight] = [pageHeight, pageWidth];
+    }
     const pageWidthPt = pageWidth * (72 / 96);
     const pageHeightPt = pageHeight * (72 / 96);
     const trackWidth = `${pageWidthPt - currentHorizontalMargin}pt`, trackHeight = `${pageHeightPt - currentVerticalMargin}pt`;
@@ -401,8 +417,11 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       const svg = svgs[i];
       if (svg) {
         const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
-        if (svgWrapper && (refreshContent || (p as any)._svgContent !== svg)) {
+        const sizeChanged = (p as any)._mountedPageWidth !== pageWidth || (p as any)._mountedPageHeight !== pageHeight;
+        if (svgWrapper && (refreshContent || sizeChanged || (p as any)._svgContent !== svg)) {
           mountPageSvg(p, svgWrapper, svg, i, pageWidth, pageHeight);
+          (p as any)._mountedPageWidth = pageWidth;
+          (p as any)._mountedPageHeight = pageHeight;
         }
       }
       

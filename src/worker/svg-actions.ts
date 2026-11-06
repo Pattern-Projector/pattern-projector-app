@@ -77,11 +77,19 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
         type: "METADATA",
         pageCount: 1,
         dimensions: { width, height },
+        pageSizes: [{ width, height }],
         svgs: [metaSvg],
         sessionId,
       });
       // Also send a RESULT for immediate display in Prep view
-      ctx.postMessage({ type: "RESULT", svgs: [metaSvg], renderIndividual: true, mimeType: "image/svg+xml", sessionId });
+      ctx.postMessage({
+        type: "RESULT",
+        svgs: [metaSvg],
+        renderIndividual: true,
+        mimeType: "image/svg+xml",
+        sessionId,
+        dimensions: { width, height },
+      });
       break;
     }
 
@@ -109,7 +117,13 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
         renderSvg = filterSvgByElements(renderSvg, eventData.deletedElementIds);
       }
       renderSvg = applyStyleOverridesToSvg(renderSvg, eventData.styleOverrides);
-      ctx.postMessage({ type: "RESULT", svgs: [renderSvg], renderIndividual: true, mimeType: "image/svg+xml" });
+      ctx.postMessage({
+        type: "RESULT",
+        svgs: [renderSvg],
+        renderIndividual: true,
+        mimeType: "image/svg+xml",
+        dimensions: { width, height },
+      });
       break;
     }
 

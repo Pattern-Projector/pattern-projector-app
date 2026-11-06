@@ -926,6 +926,64 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       view.destroy();
     });
+
+    it("should dynamically calculate page dimensions based only on pages in the active page range", async () => {
+      const Engine = await import("./engine");
+      const { handlePageAction } = await import("./actions");
+
+      Engine.setCachedPrepData({
+        fileName: "multi-size.pdf",
+        pdfBuffer: new ArrayBuffer(0),
+        layers: [],
+        pageCount: 4,
+        lineStyles: [],
+        dimensions: { width: 1200, height: 1800 },
+        pageSizes: [
+          { width: 1200, height: 1800 }, // Page 1: oversized sheet
+          { width: 600, height: 800 },   // Page 2: standard page
+          { width: 600, height: 800 },   // Page 3: standard page
+          { width: 600, height: 800 },   // Page 4: standard page
+        ],
+        svgs: [],
+        viewTransform: null,
+      });
+
+      // Range includes all 4 pages
+      Engine.settings.currentPageRange = "1-4";
+      Engine.settings.pageCount = 4;
+      Engine.settings.currentLineCount = 2;
+      Engine.updateRangeDimensions();
+
+      expect(Engine.settings.pageWidth).toBe(1200);
+      expect(Engine.settings.pageHeight).toBe(1800);
+      expect(Engine.cachedPrepData?.dimensions).toEqual({ width: 1200, height: 1800 });
+
+      // Removing page 1: range becomes "2-4"
+      Engine.settings.currentPageRange = "2-4";
+      Engine.updateRangeDimensions();
+
+      expect(Engine.settings.pageWidth).toBe(600);
+      expect(Engine.settings.pageHeight).toBe(800);
+      expect(Engine.cachedPrepData?.dimensions).toEqual({ width: 600, height: 800 });
+
+      // Adding page 1 back: range expands back to "1-4"
+      Engine.settings.currentPageRange = "1-4";
+      Engine.updateRangeDimensions();
+
+      expect(Engine.settings.pageWidth).toBe(1200);
+      expect(Engine.settings.pageHeight).toBe(1800);
+
+      // Trigger deletion via handlePageAction
+      const deps: any = {
+        pageGrid: document.createElement("div"),
+        actions: { triggerRender: vi.fn(), updateGridLayout: vi.fn() },
+      };
+      // Delete page index 0 (page 1)
+      handlePageAction(deps, 0, "delete");
+      expect(Engine.settings.currentPageRange).toBe("2-4");
+      expect(Engine.settings.pageWidth).toBe(600);
+      expect(Engine.settings.pageHeight).toBe(800);
+    });
   });
 });
 

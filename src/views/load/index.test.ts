@@ -80,5 +80,14 @@ describe("Load View", () => {
       unsub();
       view.destroy();
     });
+
+    it("ensures the recolor-green SVG filter is mounted for green theme thumbnails", () => {
+      expect(document.getElementById("recolor-green")).toBeNull();
+      const view = renderLoadView();
+      const filter = document.getElementById("recolor-green");
+      expect(filter).not.toBeNull();
+      expect(filter?.tagName.toLowerCase()).toBe("filter");
+      view.destroy();
+    });
   });
 });

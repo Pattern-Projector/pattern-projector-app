@@ -51,6 +51,26 @@
   white-space: nowrap;
 }
 
+/* Stitch toolbar: center labels horizontally only above icons */
+.stitch-toolbar .control-group.stitch-icon-group,
+.stitch-toolbar .control-group:has(> .icon-only),
+.view-prep.active-tab-stitch .control-group.stitch-icon-group,
+.view-prep.active-tab-stitch .control-group:has(> .icon-only),
+.view-import.active-tab-stitch .control-group.stitch-icon-group,
+.view-import.active-tab-stitch .control-group:has(> .icon-only) {
+  align-items: center;
+}
+
+.stitch-toolbar .control-group.stitch-icon-group label,
+.stitch-toolbar .control-group:has(> .icon-only) label,
+.view-prep.active-tab-stitch .control-group.stitch-icon-group label,
+.view-prep.active-tab-stitch .control-group:has(> .icon-only) label,
+.view-import.active-tab-stitch .control-group.stitch-icon-group label,
+.view-import.active-tab-stitch .control-group:has(> .icon-only) label {
+  text-align: center;
+  width: 100%;
+}
+
 .technical-input {
   height: 38px; /* Ensure height matches standard */
   font-family: monospace;

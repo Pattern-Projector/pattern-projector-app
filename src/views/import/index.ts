@@ -656,8 +656,11 @@ export function renderImportView(): ViewResult {
       webglRenderer.invalidateTexture();
       return;
     }
-    const pageWidth = Engine.cachedPrepData?.dimensions?.width || 1000;
-    const pageHeight = Engine.cachedPrepData?.dimensions?.height || 1000;
+    let pageWidth = Engine.cachedPrepData?.dimensions?.width || settings.pageWidth || 1000;
+    let pageHeight = Engine.cachedPrepData?.dimensions?.height || settings.pageHeight || 1000;
+    if (settings.pageRotation === 90 || settings.pageRotation === 270) {
+      [pageWidth, pageHeight] = [pageHeight, pageWidth];
+    }
     const pageWidthPt = pageWidth * (72 / 96);
     const pageHeightPt = pageHeight * (72 / 96);
     const stitched = Engine.stitchSVGs(
@@ -693,12 +696,18 @@ export function renderImportView(): ViewResult {
     preview.classList.toggle("active-tab-stitch", isStitchTab);
 
     if (webglActive) {
-      const pageWidthPt = (Engine.cachedPrepData?.dimensions?.width || 1000) * (72 / 96);
-      const pageHeightPt = (Engine.cachedPrepData?.dimensions?.height || 1000) * (72 / 96);
-      const cols = Engine.settings.currentLineCount || 1;
-      const rows = Math.ceil(Engine.currentPageSVGs.length / cols);
-      const totalWPt = cols * pageWidthPt - (cols - 1) * (Engine.settings.currentHorizontalMargin || 0);
-      const totalHPt = rows * pageHeightPt - (rows - 1) * (Engine.settings.currentVerticalMargin || 0);
+      let pageWidth = Engine.cachedPrepData?.dimensions?.width || settings.pageWidth || 1000;
+      let pageHeight = Engine.cachedPrepData?.dimensions?.height || settings.pageHeight || 1000;
+      if (settings.pageRotation === 90 || settings.pageRotation === 270) {
+        [pageWidth, pageHeight] = [pageHeight, pageWidth];
+      }
+      const pageWidthPt = pageWidth * (72 / 96);
+      const pageHeightPt = pageHeight * (72 / 96);
+      const isCol = settings.currentLineDirection === "column";
+      const cols = isCol ? (settings.currentLineCount || 1) : Math.ceil(Engine.currentPageSVGs.length / (settings.currentLineCount || 1));
+      const rows = isCol ? Math.ceil(Engine.currentPageSVGs.length / (settings.currentLineCount || 1)) : (settings.currentLineCount || 1);
+      const totalWPt = cols * pageWidthPt - (cols - 1) * (settings.currentHorizontalMargin || 0);
+      const totalHPt = rows * pageHeightPt - (rows - 1) * (settings.currentVerticalMargin || 0);
       const patternWidthPx = totalWPt * (96 / 72);
       const patternHeightPx = totalHPt * (96 / 72);
 
@@ -931,6 +940,7 @@ export function renderImportView(): ViewResult {
   };
 
   const updateGridLayout = (refreshContent = true) => {
+    Engine.updateRangeDimensions();
     const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const _steps = getWizardSteps(outputMode, _hasLayers);
     const currentStepName = _steps[stepIndex];
@@ -952,6 +962,9 @@ export function renderImportView(): ViewResult {
     vs.highlightedStyleGroupId = null;
     vs.highlightedElementId = null;
     applyHighlightToSVGs();
+
+    Engine.updateRangeDimensions();
+    updateGridLayout(false);
 
     const expectedPages = Engine.cachedPrepData?.pageCount
       ? getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount).length
@@ -982,9 +995,9 @@ export function renderImportView(): ViewResult {
     if (Engine.cachedPrepData) {
       Engine.cachedPrepData.pageCount = data.pageCount;
       Engine.cachedPrepData.dimensions = data.dimensions;
+      Engine.cachedPrepData.pageSizes = data.pageSizes;
     }
-    settings.pageWidth = data.dimensions.width;
-    settings.pageHeight = data.dimensions.height;
+    Engine.updateRangeDimensions();
     let stepChanged = false;
     const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0);
     if (currentSteps[stepIndex] === "Layout" && data.pageCount === 1 && outputMode === "svg") {
@@ -1026,6 +1039,11 @@ export function renderImportView(): ViewResult {
   };
 
   const handleResult = (data: any) => {
+    if (data.dimensions) {
+      if (Engine.cachedPrepData) Engine.cachedPrepData.dimensions = data.dimensions;
+      settings.pageWidth = data.dimensions.width;
+      settings.pageHeight = data.dimensions.height;
+    }
     const isFirst = !Engine.cachedPrepData?.viewTransform || (vs.panX === 0 && vs.panY === 0 && vs.zoomScale === 1);
     Engine.updateCurrentSVGs(data.svgs || [data.svg]);
     if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];

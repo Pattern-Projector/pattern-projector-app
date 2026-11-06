@@ -597,8 +597,8 @@ button.import-step-dot:disabled {
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  min-height: 60px;
-  padding: 0 0.75rem 0 calc(max(0.75rem, env(safe-area-inset-right)) + var(--rail-offset, 0px));
+  min-height: calc(60px + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(0.75rem + env(safe-area-inset-right, 0px)) 0 calc(0.75rem + var(--rail-offset, 0px));
   box-sizing: border-box;
   border-bottom: 2px solid var(--border-main);
   background: color-mix(in srgb, var(--bg-header) 50%, transparent);

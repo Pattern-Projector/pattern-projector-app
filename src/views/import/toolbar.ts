@@ -517,7 +517,7 @@ export function renderImportToolbar(
       ])
     : null;
 
-  const toolbarElement = el("div", { class: "app-toolbar" }, [
+  const toolbarElement = el("div", { class: `app-toolbar ${stepName === "Layout" ? "stitch-toolbar" : ""}`.trim() }, [
     el("div", { class: "toolbar-section" }, [...(appearanceTabs ? [appearanceTabs] : []), scrollContainer])
   ]);
 
@@ -590,10 +590,10 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           })
         ])
       ]),
-      el("div", { class: "control-group" }, [
+      el("div", { class: "control-group stitch-icon-group" }, [
         el("label", {}, ["Drag"]),
         el("button", {
-          class: `btn-ghost stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
+          class: `btn-ghost icon-only stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
           style: "height: 38px; width: 38px; display: grid; place-content: center;",
           title: t("StitchMenu.dragOverlap") || "Drag pages to adjust overlap",
           onclick: (e: MouseEvent) => {
@@ -613,12 +613,12 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         ]),
       ]),
     ]),
-    el("div", { class: "control-group" }, [
+    el("div", { class: "control-group stitch-icon-group" }, [
       el("label", {}, ["More"]),
       el(
         "button",
         {
-          class: `btn-ghost toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
+          class: `btn-ghost icon-only toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
           title: t("StitchMenu.advancedOptions") || "Advanced options",
           onclick: () => {
             s.showAdvancedStitch = !s.showAdvancedStitch;
@@ -696,7 +696,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               }, stepAmount);
             })()
           ]),
-          el("div", { class: "control-group" }, [
+          el("div", { class: "control-group stitch-icon-group" }, [
             el("label", {}, ["Rotate"]),
             el("button", {
               class: "btn-ghost icon-only",

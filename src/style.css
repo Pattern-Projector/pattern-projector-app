@@ -315,7 +315,7 @@ textarea,
  * cover them. The library view keeps its top bar.
  */
 :root {
-  --rail-floating-width: 60px;
+  --rail-floating-width: calc(60px + env(safe-area-inset-left, 0px));
   /* Disabled controls: the text colour blended into the solid header colour, so they look
      unavailable while staying opaque (readable over the pattern), in light and dark themes. */
   --disabled-fg: color-mix(in srgb, var(--text-main) 35%, var(--bg-header));
@@ -796,6 +796,8 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  box-sizing: border-box;
   z-index: 2000;
 }
 

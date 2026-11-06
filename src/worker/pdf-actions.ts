@@ -36,14 +36,27 @@ export async function handlePdfMessage(ctx: WorkerContext, srcFormat: string, ev
     }
 
     case "GET_METADATA": {
-      const { pageCount, dimensions } = await withDocument(buffer, srcFormat, async (doc) => {
-        const pages = Array.from({ length: Math.min(doc.pageCount, 100) }, (_, i) => i);
-        return { pageCount: doc.pageCount, dimensions: await maxPageSize(doc, pages) };
+      const { pageCount, dimensions, pageSizes } = await withDocument(buffer, srcFormat, async (doc) => {
+        const pageSizes: { width: number; height: number }[] = [];
+        for (let i = 0; i < doc.pageCount; i++) {
+          const s = await doc.pageSize(i);
+          pageSizes.push({
+            width: (s.width || 595) * PT_TO_PX,
+            height: (s.height || 842) * PT_TO_PX,
+          });
+        }
+        let width = 0, height = 0;
+        for (const s of pageSizes) {
+          width = Math.max(width, s.width);
+          height = Math.max(height, s.height);
+        }
+        if (width === 0 || height === 0) {
+          width = 595 * PT_TO_PX;
+          height = 842 * PT_TO_PX;
+        }
+        return { pageCount: doc.pageCount, dimensions: { width, height }, pageSizes };
       });
-      if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
-      dimensions.width *= PT_TO_PX;
-      dimensions.height *= PT_TO_PX;
-      ctx.postMessage({ type: "METADATA", pageCount, dimensions, sessionId: eventData.sessionId });
+      ctx.postMessage({ type: "METADATA", pageCount, dimensions, pageSizes, sessionId: eventData.sessionId });
       break;
     }
 
@@ -102,17 +115,31 @@ function gridSize(count: number, cols: number, lineDirection: string) {
   };
 }
 
-/** Page size for the layout: the import view's grid dimensions, or the largest page, rotated. */
+/** Page size for the layout: the largest page among the given pages, or grid dimensions, rotated. */
 async function layoutPageSize(doc: EngineDocument, pages: number[], gridDimensions: any, pageRotation: number) {
-  let rawWidth = gridDimensions ? gridDimensions.width / PT_TO_PX : 0;
-  let rawHeight = gridDimensions ? gridDimensions.height / PT_TO_PX : 0;
+  let rawWidth = 0;
+  let rawHeight = 0;
+  const validPages = (pages || []).filter((p) => p !== undefined && p !== -1);
+  if (validPages.length > 0) {
+    const s = await maxPageSize(doc, validPages);
+    rawWidth = s.width;
+    rawHeight = s.height;
+  }
   if (rawWidth === 0 || rawHeight === 0) {
-    const s = await maxPageSize(doc, pages);
-    rawWidth = Math.max(1, s.width);
-    rawHeight = Math.max(1, s.height);
+    rawWidth = gridDimensions ? gridDimensions.width / PT_TO_PX : 0;
+    rawHeight = gridDimensions ? gridDimensions.height / PT_TO_PX : 0;
+  }
+  if (rawWidth === 0 || rawHeight === 0) {
+    rawWidth = 595;
+    rawHeight = 842;
   }
   const isRotated = pageRotation === 90 || pageRotation === 270;
-  return { pageWidth: isRotated ? rawHeight : rawWidth, pageHeight: isRotated ? rawWidth : rawHeight };
+  return {
+    rawWidth,
+    rawHeight,
+    pageWidth: isRotated ? rawHeight : rawWidth,
+    pageHeight: isRotated ? rawWidth : rawHeight,
+  };
 }
 
 /**
@@ -128,8 +155,7 @@ async function exportPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   const pagesToRender = (getPageNumbers(pageRange || "", doc.pageCount, cols) || []).filter((p) => p !== undefined);
   if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
 
-  const firstPage = pagesToRender[0] === -1 ? 0 : pagesToRender[0];
-  const { pageWidth, pageHeight } = await layoutPageSize(doc, gridDimensions ? [] : [firstPage], gridDimensions, pageRotation);
+  const { pageWidth, pageHeight } = await layoutPageSize(doc, pagesToRender, gridDimensions, pageRotation);
   const { numCols, numRows } = gridSize(pagesToRender.length, cols, lineDirection);
   const totalWidth = numCols * pageWidth - (numCols - 1) * marginPtX;
   const totalHeight = numRows * pageHeight - (numRows - 1) * marginPtY;
@@ -192,7 +218,7 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
 
   const pageCount = providedPageCount || doc.pageCount;
   const pagesToRender = getPageNumbers(pageRange || "", pageCount, cols);
-  const { pageWidth, pageHeight } = await layoutPageSize(doc, pagesToRender, gridDimensions, pageRotation);
+  const { rawWidth, rawHeight, pageWidth, pageHeight } = await layoutPageSize(doc, pagesToRender, gridDimensions, pageRotation);
 
   const svgs: string[] = [];
   for (let idx = 0; idx < pagesToRender.length; idx++) {
@@ -214,11 +240,24 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   }
 
   if (renderIndividual) {
-    ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true, mimeType: "image/svg+xml", sessionId: eventData.sessionId });
+    ctx.postMessage({
+      type: "RESULT",
+      svgs,
+      renderIndividual: true,
+      mimeType: "image/svg+xml",
+      sessionId: eventData.sessionId,
+      dimensions: { width: rawWidth * PT_TO_PX, height: rawHeight * PT_TO_PX },
+    });
     return;
   }
   const { numCols } = gridSize(pagesToRender.length, cols, lineDirection);
   const stitched = stitchSVGs(svgs, numCols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
   // The project view expects an array of svgs, even if it's 1 stitched.
-  ctx.postMessage({ type: "RESULT", svgs: [stitched], renderIndividual: false, mimeType: "image/svg+xml" });
+  ctx.postMessage({
+    type: "RESULT",
+    svgs: [stitched],
+    renderIndividual: false,
+    mimeType: "image/svg+xml",
+    dimensions: { width: rawWidth * PT_TO_PX, height: rawHeight * PT_TO_PX },
+  });
 }

@@ -86,8 +86,54 @@ export interface ImportCache {
   selectedElementIds?: string[];
   deletedElementHistory?: string[][];
   dimensions: { width: number; height: number } | null;
+  pageSizes?: { width: number; height: number }[] | null;
   svgs: string[] | null;
   viewTransform: { zoom: number; x: number; y: number } | null;
+}
+
+export function updateRangeDimensions(): { width: number; height: number } | null {
+  if (!cachedPrepData) {
+    return { width: settings.pageWidth, height: settings.pageHeight };
+  }
+  const pageSizes = cachedPrepData.pageSizes;
+  if (!pageSizes || pageSizes.length === 0) {
+    if (cachedPrepData.dimensions) {
+      settings.pageWidth = cachedPrepData.dimensions.width;
+      settings.pageHeight = cachedPrepData.dimensions.height;
+      return cachedPrepData.dimensions;
+    }
+    return { width: settings.pageWidth, height: settings.pageHeight };
+  }
+
+  const pageCount = cachedPrepData.pageCount || pageSizes.length;
+  const pagesToRender = getPageNumbers(settings.currentPageRange || "1-", pageCount, settings.currentLineCount);
+  const validPages = (pagesToRender || []).filter((p) => p !== undefined && p >= 0 && p < pageSizes.length);
+
+  let maxWidth = 0;
+  let maxHeight = 0;
+
+  for (const pageIdx of validPages) {
+    const s = pageSizes[pageIdx];
+    if (s) {
+      if (s.width > maxWidth) maxWidth = s.width;
+      if (s.height > maxHeight) maxHeight = s.height;
+    }
+  }
+
+  if (maxWidth === 0 || maxHeight === 0) {
+    for (const s of pageSizes) {
+      if (s.width > maxWidth) maxWidth = s.width;
+      if (s.height > maxHeight) maxHeight = s.height;
+    }
+  }
+
+  if (maxWidth > 0 && maxHeight > 0) {
+    settings.pageWidth = maxWidth;
+    settings.pageHeight = maxHeight;
+    cachedPrepData.dimensions = { width: maxWidth, height: maxHeight };
+    return cachedPrepData.dimensions;
+  }
+  return null;
 }
 
 export let cachedPrepData: ImportCache | null = null;
@@ -157,6 +203,8 @@ export function requestRender(
 
     incrementSession();
 
+    updateRangeDimensions();
+
     const pagesToRender = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount, settings.currentLineCount);
     let { pageWidth, pageHeight, pageRotation } = settings;
     pageRotation = pageRotation || 0;
@@ -185,7 +233,7 @@ export function requestRender(
         return;
       }
       
-      if (externalHandler) externalHandler({ type: "RESULT", svgs: data.svgs });
+      if (externalHandler) externalHandler({ type: "RESULT", svgs: data.svgs, dimensions: data.dimensions });
     } catch (err) {
       console.error(`[Engine] Render failed for session ${taskId}:`, err);
     }
@@ -210,14 +258,13 @@ export function initEngine(onMessage?: (data: any) => void) {
     workerInitialized = true;
     mainWorker = new PdfWorker();
     mainWorker.onmessage = (event) => {
-      const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
+      const { type, layers, pageCount, dimensions, pageSizes, styles: incomingStyles } = event.data;
       if (cachedPrepData) {
         if (type === "METADATA") {
-          Object.assign(cachedPrepData, { pageCount, dimensions });
-          settings.pageWidth = dimensions?.width ?? settings.pageWidth;
-          settings.pageHeight = dimensions?.height ?? settings.pageHeight;
+          Object.assign(cachedPrepData, { pageCount, dimensions, pageSizes });
           settings.pageCount = pageCount;
           if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
+          updateRangeDimensions();
         } else if (type === "LAYERS") {
           if (cachedPrepData.layers && layers) {
             cachedPrepData.layers = layers.map((l: any) => {
@@ -276,6 +323,7 @@ export async function persistState() {
       ...s,
       variants: Array.isArray(s.variants) ? s.variants : Array.from(s.variants || [])
     })) : undefined,
+    pageSizes: cachedPrepData.pageSizes ? cachedPrepData.pageSizes.map(s => ({ ...s })) : undefined,
   };
 
   await updateFileMetadata(state.currentFileName, {
@@ -283,6 +331,7 @@ export async function persistState() {
     layers: metadata.layers,
     lineStyles: metadata.lineStyles,
     importSettings: metadata.settings,
+    pageSizes: metadata.pageSizes,
   });
 }
 
@@ -300,7 +349,7 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
 
   cachedPrepData = {
     fileName: file.name, pdfBuffer: existingBuffer || null, layers: null,
-    dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
+    dimensions: null, pageSizes: null, lineStyles: null, pageCount: 0, svgs: null,
     viewTransform: null,
   };
   if (existingBuffer) {
@@ -340,6 +389,10 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
           if (settings.currentOverlap === undefined) {
             settings.currentOverlap = settings.currentHorizontalMargin;
           }
+        }
+        if (fullFile.metadata.pageSizes) {
+          cachedPrepData.pageSizes = fullFile.metadata.pageSizes;
+          updateRangeDimensions();
         }
         if (fullFile.metadata.layers) cachedPrepData.layers = fullFile.metadata.layers;
         if (fullFile.metadata.lineStyles) {

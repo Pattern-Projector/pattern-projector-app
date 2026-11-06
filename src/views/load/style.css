@@ -67,15 +67,16 @@
 [data-theme="green"] .thumbnail img,
 [data-theme="green"] .thumbnail-preview svg,
 [data-theme="green"] .thumbnail-preview img {
-  /* Invert to white lines, then shift white towards green */
-  filter: invert(1) sepia(1) saturate(10) hue-rotate(90deg);
+  /* Invert black lines to #00ff00 green lines and white background to black */
+  filter: invert(1) sepia(1) saturate(20) hue-rotate(50deg);
+  filter: url(#recolor-green);
 }
 
 .recent-projects {
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-  padding: 1.25rem 1.5rem 2rem 1.5rem;
+  padding: calc(1.25rem + env(safe-area-inset-top, 0px)) calc(1.5rem + env(safe-area-inset-right, 0px)) calc(2rem + env(safe-area-inset-bottom, 0px)) calc(1.5rem + env(safe-area-inset-left, 0px));
   box-sizing: border-box;
 }
 
@@ -86,7 +87,7 @@
   justify-content: center;
   align-items: center;
   box-sizing: border-box;
-  padding: 0;
+  padding: env(safe-area-inset-top, 0px) calc(1.5rem + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(1.5rem + env(safe-area-inset-left, 0px));
   max-width: none;
   width: 100%;
   position: relative;

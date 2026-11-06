@@ -44,6 +44,7 @@ export function handlePageAction(deps: PrepInteractionDeps, index: number, actio
     const rangeInput = document.querySelector(".technical-input") as HTMLInputElement;
     if (rangeInput) rangeInput.value = settings.currentPageRange;
 
+    Engine.updateRangeDimensions();
     deps.actions.updateGridLayout?.(true);
 
     if (beforeRect && (beforeRect.width > 0 || beforeRect.height > 0)) {
@@ -86,6 +87,7 @@ export function handlePageAction(deps: PrepInteractionDeps, index: number, actio
   // Manually update the toolbar input to reflect the changes
   const rangeInput = document.querySelector(".technical-input") as HTMLInputElement;
   if (rangeInput) rangeInput.value = settings.currentPageRange;
+  Engine.updateRangeDimensions();
   deps.actions.triggerRender();
 }
 
