@@ -10,7 +10,7 @@ import {
 } from "@/lib/shortcuts";
 import "./index.css";
 
-const GROUP_ORDER: ShortcutGroup[] = ["Calibration", "Tools", "Show / hide", "Pattern", "Guideline", "View", "General"];
+const GROUP_ORDER: ShortcutGroup[] = ["Calibration", "Tools", "Show & hide", "Pattern", "Guideline", "View", "General"];
 
 let openSheet: { close: () => void } | null = null;
 

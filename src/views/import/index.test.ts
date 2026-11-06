@@ -852,6 +852,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(Engine.cachedPrepData?.viewTransform?.zoom).toBe(2.5);
       expect(Engine.settings.isDraggingOverlap).toBe(true);
       expect(dragBtn.classList.contains("active")).toBe(true);
+      const preview = stitchView.element.querySelector(".output-preview") as HTMLElement;
+      expect(preview.classList.contains("is-dragging-overlap")).toBe(true);
 
       stitchView.destroy();
     });

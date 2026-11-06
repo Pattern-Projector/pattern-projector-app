@@ -725,7 +725,7 @@ export function renderImportView(): ViewResult {
         clipLine: null,
         theme: "light",
         lineWeight: 1,
-        visible: isStitchTab && webglRenderer.hasTexture(),
+        visible: isStitchTab && !settings.isDraggingOverlap && webglRenderer.hasTexture(),
       });
     } else if (webglRenderer.isSupported()) {
       webglRenderer.render({
@@ -940,6 +940,7 @@ export function renderImportView(): ViewResult {
   };
 
   const updateGridLayout = (refreshContent = true) => {
+    preview.classList.toggle("is-dragging-overlap", Boolean(settings.isDraggingOverlap));
     Engine.updateRangeDimensions();
     const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const _steps = getWizardSteps(outputMode, _hasLayers);

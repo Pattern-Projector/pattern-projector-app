@@ -12,7 +12,7 @@
 /** Where a shortcut works. "calibrate" is the project view while its grid is being lined up. */
 export type ShortcutScope = "project" | "import" | "calibrate";
 
-export type ShortcutGroup = "General" | "View" | "Tools" | "Show / hide" | "Pattern" | "Guideline" | "Calibration";
+export type ShortcutGroup = "General" | "View" | "Tools" | "Show & hide" | "Pattern" | "Guideline" | "Calibration";
 
 export interface KeyCombo {
   /** `KeyboardEvent.key`: a lowercase letter or digit, a symbol, or a named key ("Escape"). */
@@ -71,10 +71,10 @@ export const SHORTCUTS = [
   { id: "text", label: "Add text", group: "Tools", scopes: PROJECT, keys: [k("t")] },
   { id: "movement", label: "Movement pad", group: "Tools", scopes: PROJECT, keys: [k("n")] },
 
-  // Show / hide
-  { id: "layers", label: "Layers", group: "Show / hide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
-  { id: "styles", label: "Styles", group: "Show / hide", scopes: BOTH, keys: [k("s", { mod: true, shift: true })] },
-  { id: "paths", label: "Paths", group: "Show / hide", scopes: BOTH, keys: [k("p", { mod: true, shift: true })] },
+  // Show & hide
+  { id: "layers", label: "Layers", group: "Show & hide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
+  { id: "styles", label: "Styles", group: "Show & hide", scopes: BOTH, keys: [k("s", { mod: true, shift: true })] },
+  { id: "paths", label: "Paths", group: "Show & hide", scopes: BOTH, keys: [k("p", { mod: true, shift: true })] },
 
   // Pattern
   { id: "rotateCW", label: "Rotate 90° clockwise", group: "Pattern", scopes: PROJECT, keys: [k("]", { mod: true })] },

@@ -306,6 +306,11 @@
   min-height: 0;
   position: relative;
   contain: layout style;
+  background-color: var(--color-white);
+}
+
+.import-preview-area.webgl-ready.active-tab-stitch:not(.is-dragging-overlap) .page-item {
+  background-color: transparent;
 }
 
 
