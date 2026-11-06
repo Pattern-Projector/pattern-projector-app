@@ -2,6 +2,10 @@
 
 Fast and accurate pattern projection: stitch, edit, and project sewing patterns.
 
+## License
+
+[MIT](LICENSE) © 2026 Courtney Pattison.
+
 ## Credits and Licenses
 
 - **Atkinson Hyperlegible Next**: Created by the Braille Institute of America, Inc. and Applied Design Works, licensed under the [SIL Open Font License 1.1](http://scripts.sil.org/OFL).
@@ -20,7 +24,7 @@ Original Project: [Pattern Projector](https://github.com/Pattern-Projector/patte
 
 ## New Features
 - Auto fullscreen option
-- New share alike license
+- MIT license
 
 ### Load
 - Recently opened patterns

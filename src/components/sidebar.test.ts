@@ -190,7 +190,7 @@ describe("Sidebar Component", () => {
     expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Delete all data");
   });
 
-  it("renders social and source links inside the About section", () => {
+  it("renders a description, then the website, YouTube, social and source links in the About section", () => {
     toggleSidebar();
     const aboutBtn = Array.from(document.querySelectorAll(".menu-item")).find(
       (el) => el.textContent?.includes("info")
@@ -199,13 +199,39 @@ describe("Sidebar Component", () => {
     aboutBtn.click();
 
     const links = Array.from(document.querySelectorAll("a.footer-link")) as HTMLAnchorElement[];
-    expect(links.length).toBe(4);
     expect(links.map((l) => l.textContent?.trim())).toEqual([
-      "GitHub",
+      "Website",
+      "YouTube",
       "Facebook",
       "Instagram",
+      "GitHub",
+      "Buy me a coffee",
+      "Donate with PayPal",
       "Email",
     ]);
+    // Learn | community | give back | contact.
+    expect(document.querySelectorAll(".about-divider")).toHaveLength(3);
+    expect(links[0].href).toBe("https://www.patternprojector.com/");
+    expect(links[1].href).toBe("https://www.youtube.com/@PatternProjector");
+    // A short description comes first.
+    const about = document.querySelector(".about-text")!;
+    expect(about.querySelectorAll("p")).toHaveLength(3);
+    expect(about.textContent).toContain("free, open-source app for sewing");
+  });
+
+  it("leaves the donation links out of the iOS and Android apps (the stores don't allow it)", () => {
+    (window as any).Capacitor = { isNativePlatform: () => true };
+    try {
+      toggleSidebar();
+      (Array.from(document.querySelectorAll(".menu-item")).find((el) => el.textContent?.includes("info")) as HTMLButtonElement).click();
+      const labels = Array.from(document.querySelectorAll("a.footer-link")).map((l) => l.textContent?.trim());
+      expect(labels).toContain("Website");
+      expect(labels).not.toContain("Buy me a coffee");
+      expect(labels).not.toContain("Donate with PayPal");
+      expect(document.querySelector('a[href*="buymeacoffee"], a[href*="paypal"]')).toBeNull();
+    } finally {
+      delete (window as any).Capacitor;
+    }
   });
 
   it("does not include documentation or support/donations in the sidebar menu", () => {

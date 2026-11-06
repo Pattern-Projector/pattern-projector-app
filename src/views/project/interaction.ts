@@ -7,6 +7,15 @@ import { setupProjectGestures } from "./gestures";
 
 const IDLE_TIMEOUT = 8000;
 
+/**
+ * A tool's toolbar is open (show/hide, guideline, drafting, scale): the menus stay up while
+ * it's in use, however long that takes. (Not the nudge pad: it's open by default on touch
+ * screens, so counting it would mean the menus never hide there.)
+ */
+export function isToolbarOpen(s: Engine.ProjectSettings = Engine.settings): boolean {
+  return Boolean(s.showLineSettings || s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu);
+}
+
 export function setupIdleTimer(ctx: ProjectInteractionContext) {
   let timeoutId: number | null = null;
   let isIdle = false;
@@ -20,7 +29,7 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
     const hasPattern = !!(state.currentFileName || (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0));
     const isModalOpen = !!document.querySelector(".modal-backdrop, .sidebar-overlay");
     const isInputFocused = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-    const shouldHide = idle && isProjectView && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused;
+    const shouldHide = idle && isProjectView && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused && !isToolbarOpen(s);
 
     const headerContainer = getHeaderContainer();
 

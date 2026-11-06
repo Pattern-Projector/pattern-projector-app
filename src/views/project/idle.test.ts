@@ -51,6 +51,11 @@ describe("setupIdleTimer", () => {
 
     Engine.settings.isCalibrating = false;
     Engine.settings.isZoomedOut = false;
+    Engine.settings.showLineSettings = false;
+    Engine.settings.showLayers = false;
+    Engine.settings.showGuideline = false;
+    Engine.settings.showDraftingToolbar = false;
+    Engine.settings.showScaleMenu = false;
     state.currentFileName = "test-pattern.pdf";
     state.silentSetView("project");
   });
@@ -88,6 +93,33 @@ describe("setupIdleTimer", () => {
     expect(headerContainer.classList.contains("idle-hidden")).toBe(true);
 
     timer.cleanup();
+  });
+
+  it("keeps the menus (and cursor) while a toolbar is open, and hides them again once it's closed", () => {
+    const toolbars = ["showLineSettings", "showLayers", "showGuideline", "showDraftingToolbar", "showScaleMenu"] as const;
+    for (const key of toolbars) {
+      Engine.settings[key] = true;
+      const timer = setupIdleTimer(ctx);
+      vi.advanceTimersByTime(20000);
+      expect(container.classList.contains("idle-hidden"), key).toBe(false);
+      expect(container.classList.contains("idle-cursor-none"), key).toBe(false);
+      expect(headerContainer.classList.contains("idle-hidden"), key).toBe(false);
+
+      // Closed (a tap): the usual 8 seconds, then hidden.
+      Engine.settings[key] = false;
+      window.dispatchEvent(new Event("pointerdown"));
+      vi.advanceTimersByTime(8000);
+      expect(container.classList.contains("idle-hidden"), key).toBe(true);
+      timer.cleanup();
+    }
+
+    // The nudge pad alone doesn't keep them up (it's open by default on touch screens).
+    Engine.settings.showMovement = true;
+    const timer = setupIdleTimer(ctx);
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+    timer.cleanup();
+    Engine.settings.showMovement = false;
   });
 
   it("resets idle timeout on user interaction", () => {

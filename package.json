@@ -24,7 +24,7 @@
     "type": "git",
     "url": "git+https://github.com/Pattern-Projector/pattern-projector-app.git"
   },
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "devDependencies": {
     "@axe-core/playwright": "^4.11.2",
     "@capacitor/assets": "^3.0.5",

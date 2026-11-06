@@ -19,13 +19,13 @@ test.describe("Global Layout", () => {
     await expect(page.locator("#header-file-input")).toBeAttached();
   });
 
-  test("footer should contain AGPL source link and social links", async ({
+  test("footer should contain the source link and social links", async ({
     page,
   }) => {
     const footer = page.locator(".app-footer");
     await expect(footer).toBeVisible();
 
-    // AGPL Compliance check
+    // The source code link.
     const githubLink = page.locator('a[title*="GitHub"]');
     await expect(githubLink).toHaveAttribute(
       "href",

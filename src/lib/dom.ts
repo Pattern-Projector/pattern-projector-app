@@ -193,6 +193,11 @@ export function makeDraggable(
   };
 }
 
+/** Running inside the iOS or Android app (Capacitor), not a browser or an installed web app. */
+export function isNativeApp(): boolean {
+  return typeof window !== "undefined" && Boolean((window as any).Capacitor?.isNativePlatform?.());
+}
+
 export function isStandalonePWA(): boolean {
   if (typeof window === "undefined") return false;
   if ((navigator as any).standalone === true) return true;
