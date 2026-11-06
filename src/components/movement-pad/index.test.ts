@@ -52,11 +52,10 @@ describe("movement-pad", () => {
     });
   }
 
-  it("renders movement pad with drag handle and directional buttons", () => {
+  it("renders movement pad with directional buttons and no separate grabber", () => {
     const pad = createPad();
     expect(pad.classList.contains("movement-pad")).toBe(true);
-    const handle = pad.querySelector(".movement-pad-handle");
-    expect(handle).not.toBeNull();
+    expect(pad.querySelector(".movement-pad-handle")).toBeNull();
     const buttons = pad.querySelectorAll("button");
     expect(buttons.length).toBe(7); // 4 directional + cycle corner + in / cm chips
   });
@@ -202,14 +201,28 @@ describe("movement-pad", () => {
     expect(settings.panY).toBe(0);
   });
 
-  it("handles dragging the movement pad to different spots", () => {
+  it("moves when its background is dragged, past a small threshold, but not from its buttons", () => {
     const pad = createPad();
-    const handle = pad.querySelector(".movement-pad-handle") as HTMLElement;
-    // Simulate pointerdown on handle
-    handle.dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 100, bubbles: true, pointerId: 1 }));
-    handle.dispatchEvent(new PointerEvent("pointermove", { clientX: 150, clientY: 200, bubbles: true, pointerId: 1 }));
-    handle.dispatchEvent(new PointerEvent("pointerup", { clientX: 150, clientY: 200, bubbles: true, pointerId: 1 }));
+    const press = (target: Element, type: string, x: number, y: number) =>
+      target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }));
 
+    // A press that barely moves: stays put.
+    press(pad, "pointerdown", 100, 100);
+    press(pad, "pointermove", 102, 101);
+    press(pad, "pointerup", 102, 101);
+    expect(pad.style.left).toBe("");
+
+    // From a button: the button's, not a drag.
+    const up = pad.querySelector(".move-up")!;
+    press(up, "pointerdown", 100, 100);
+    press(pad, "pointermove", 150, 200);
+    press(up, "pointerup", 150, 200);
+    expect(pad.style.left).toBe("");
+
+    // From the background: moves.
+    press(pad, "pointerdown", 100, 100);
+    press(pad, "pointermove", 150, 200);
+    press(pad, "pointerup", 150, 200);
     expect(pad.style.left).toBeTruthy();
     expect(pad.style.top).toBeTruthy();
   });

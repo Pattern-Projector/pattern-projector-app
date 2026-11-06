@@ -95,6 +95,9 @@ export function el(
 
 /**
  * Enables pointer drag-to-reposition for floating elements within viewport boundaries.
+ * `threshold`: how far (px) the pointer must move before the element does, so a press that just
+ * misses a control doesn't nudge it. `ignore`: presses on these targets never start a drag (the
+ * element's own buttons, when the whole element is the handle).
  */
 export function makeDraggable(
   element: HTMLElement,
@@ -103,38 +106,51 @@ export function makeDraggable(
     onDragStart?: () => void;
     onDragEnd?: () => void;
     draggingClass?: string;
+    threshold?: number;
+    ignore?: (target: Element) => boolean;
   }
 ): () => void {
+  let pressed = false;
   let isDragging = false;
   let dragStartPointer = { x: 0, y: 0 };
   let dragStartOffset = { left: 0, top: 0 };
   const draggingClass = options?.draggingClass || "is-dragging";
+  const threshold = options?.threshold ?? 0;
 
-  const onPointerDown = (e: PointerEvent) => {
+  const startDragging = () => {
     isDragging = true;
-    dragStartPointer = { x: e.clientX, y: e.clientY };
     const rect = element.getBoundingClientRect();
     dragStartOffset = { left: rect.left, top: rect.top };
-
     element.style.right = "auto";
     element.style.bottom = "auto";
     element.style.transform = "none";
     element.style.left = `${dragStartOffset.left}px`;
     element.style.top = `${dragStartOffset.top}px`;
+    element.classList.add(draggingClass);
+    options?.onDragStart?.();
+  };
 
+  const onPointerDown = (e: PointerEvent) => {
+    const target = e.target as Element | null;
+    if (target && options?.ignore?.(target)) return;
+    pressed = true;
+    dragStartPointer = { x: e.clientX, y: e.clientY };
     try {
       handle.setPointerCapture(e.pointerId);
     } catch {}
-    element.classList.add(draggingClass);
-    options?.onDragStart?.();
+    if (threshold <= 0) startDragging();
     e.preventDefault();
     e.stopPropagation();
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (!isDragging) return;
+    if (!pressed) return;
     const dx = e.clientX - dragStartPointer.x;
     const dy = e.clientY - dragStartPointer.y;
+    if (!isDragging) {
+      if (Math.hypot(dx, dy) < threshold) return;
+      startDragging();
+    }
     let newLeft = dragStartOffset.left + dx;
     let newTop = dragStartOffset.top + dy;
 
@@ -148,14 +164,16 @@ export function makeDraggable(
   };
 
   const onPointerUp = (e: PointerEvent) => {
+    if (!pressed) return;
+    pressed = false;
+    try {
+      if (handle.hasPointerCapture(e.pointerId)) {
+        handle.releasePointerCapture(e.pointerId);
+      }
+    } catch {}
     if (isDragging) {
       isDragging = false;
       element.classList.remove(draggingClass);
-      try {
-        if (handle.hasPointerCapture(e.pointerId)) {
-          handle.releasePointerCapture(e.pointerId);
-        }
-      } catch {}
       options?.onDragEnd?.();
     }
   };

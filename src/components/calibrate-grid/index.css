@@ -45,6 +45,9 @@
   transform: rotate(90deg);
 }
 
+/* One floating panel: an outline round a see-through background (50%, like the floating rail,
+   and no blur, so the lines behind stay sharp), with solid buttons. Drag the background to move
+   it (src/components/movement-pad). */
 .movement-pad {
   position: fixed;
   top: 50%;
@@ -55,58 +58,28 @@
   grid-template-columns: repeat(3, 44px);
   grid-template-rows: repeat(3, 44px);
   gap: 8px;
-  background: transparent;
-  border: none;
+  padding: 8px;
+  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  border: 1px solid var(--primary-contrast, #7e22ce);
+  border-radius: 12px;
   box-shadow: none;
-  padding: 0;
+  cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   pointer-events: auto;
 }
 
-.movement-pad-handle {
-  grid-column: 3;
-  grid-row: 1;
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background: transparent;
-  color: var(--primary, #7e22ce);
-  cursor: grab;
-  touch-action: none;
-  box-sizing: border-box;
-  position: relative;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s,
-    border-color 0.2s,
-    background 0.2s,
-    color 0.2s;
-}
-
-.movement-pad-handle:hover {
-  transform: translate(-4px, -4px);
-  border-color: var(--primary, #7e22ce);
-  box-shadow: 4px 4px 0 var(--primary, #7e22ce);
-  background-color: var(--bg-hover, rgba(126, 34, 206, 0.08));
-}
-
-.movement-pad-handle .material-symbols-rounded {
-  font-size: 24px;
-}
-
-.movement-pad.is-dragging .movement-pad-handle,
-.movement-pad-handle:active {
+.movement-pad.is-dragging {
   cursor: grabbing;
-  transform: translate(-2px, -2px);
-  border-color: var(--primary, #7e22ce);
-  box-shadow: 2px 2px 0 var(--primary, #7e22ce);
-  background-color: var(--bg-hover, rgba(126, 34, 206, 0.14));
+}
+
+.movement-pad :is(button, input, .segmented) {
+  cursor: pointer;
+}
+
+.movement-pad .move-amount-input {
+  cursor: text;
 }
 
 .movement-pad .move-btn {

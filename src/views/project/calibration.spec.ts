@@ -470,21 +470,19 @@ test.describe('Project View', () => {
       fullPage: true,
     });
 
-    // Test dragging the movement pad
-    const handle = page.locator('.movement-pad-handle');
+    // Drag the movement pad by its background (the empty top-right corner).
     const initialBox = await page.locator('.movement-pad').boundingBox();
     if (initialBox) {
-      const handleBox = await handle.boundingBox();
-      if (handleBox) {
-        await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(handleBox.x + handleBox.width / 2 - 200, handleBox.y + handleBox.height / 2 + 100);
-        await page.mouse.up();
-        const newBox = await page.locator('.movement-pad').boundingBox();
-        expect(newBox).not.toBeNull();
-        if (newBox) {
-          expect(newBox.x).toBeLessThan(initialBox.x);
-        }
+      const x = initialBox.x + initialBox.width - 30;
+      const y = initialBox.y + 30;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x - 200, y + 100, { steps: 5 });
+      await page.mouse.up();
+      const newBox = await page.locator('.movement-pad').boundingBox();
+      expect(newBox).not.toBeNull();
+      if (newBox) {
+        expect(newBox.x).toBeLessThan(initialBox.x);
       }
     }
   });

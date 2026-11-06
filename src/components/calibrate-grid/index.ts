@@ -164,6 +164,28 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false, () => {});
 
+  /**
+   * Opening calibration starts with the top-left corner selected, so the nudge pad and arrow keys
+   * work straight away: the corner nearest the top left of the screen (with the projector turned
+   * or flipped, that needn't be the first corner).
+   */
+  let topLeftPending = false;
+  const selectTopLeftCorner = () => {
+    // No corners yet (a fresh pattern): select one once they're placed.
+    if (s.points.length < 4) {
+      topLeftPending = true;
+      focusIndices = [];
+      return;
+    }
+    topLeftPending = false;
+    let best = 0;
+    s.points.forEach((p, i) => {
+      if (p.x + p.y < s.points[best].x + s.points[best].y) best = i;
+    });
+    focusIndices = [best];
+  };
+  let wasCalibrating = false;
+
   const updateUI = () => {
     const isLoaded = options.isLoaded ? options.isLoaded() : true;
     if (isLoaded && s.points.length === 0) {
@@ -174,6 +196,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         options.onSave?.(); // Ensure we save the generated points!
       }
     }
+    if (topLeftPending && s.points.length >= 4 && ((s as any).isCalibrating ?? true)) selectTopLeftCorner();
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i);
@@ -279,9 +302,14 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     updateUI();
   });
 
+
   const updateHandlesVisibility = () => {
     const isLoaded = options.isLoaded ? options.isLoaded() : true;
     const isCal = (s as any).isCalibrating ?? true;
+    const opening = isCal && !wasCalibrating;
+    wasCalibrating = isCal;
+    if (!isCal) topLeftPending = false;
+    if (opening) selectTopLeftCorner();
     if (isCal && isLoaded && s.points.length === 0) {
       requestAnimationFrame(() => {
         const width = container.clientWidth;
@@ -302,7 +330,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   ro.observe(container); // Start observing immediately
 
   const onDocPointerDown = (e: PointerEvent) => {
-    if (!container.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.(".movement-pad")) {
+    // A press elsewhere deselects. Not the nudge pad (it moves the selection), nor a dialog or the
+    // menu on top (dismissing the one that opens with calibration would drop the top-left corner).
+    if (!container.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.(".movement-pad, .modal-overlay, .sidebar-overlay")) {
       if (focusIndices.length > 0) {
         focusIndices = [];
         updateUI();

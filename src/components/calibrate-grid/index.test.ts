@@ -82,6 +82,41 @@ describe("renderCalibrateGrid interaction", () => {
     } as any;
   });
 
+  it("starts with the top-left corner selected each time calibration opens", () => {
+    // Turned projector: the corner nearest the top left of the screen is the third one.
+    settings.points = [
+      { x: 500, y: 400 },
+      { x: 100, y: 400 },
+      { x: 100, y: 100 },
+      { x: 500, y: 100 },
+    ];
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave }) as any;
+    expect(container.getFocusIdx()).toBe(2);
+
+    // Another corner chosen, then out of calibration and back in: top left again.
+    container.setFocusIdx(0);
+    (settings as any).isCalibrating = false;
+    container.updateHandlesVisibility();
+    (settings as any).isCalibrating = true;
+    container.updateHandlesVisibility();
+    expect(container.getFocusIdx()).toBe(2);
+
+    // A fresh pattern: no corners when calibration opens, so the top left is picked once they're placed.
+    settings.points = [] as any;
+    (settings as any).isCalibrating = false;
+    container.updateHandlesVisibility();
+    (settings as any).isCalibrating = true;
+    container.updateHandlesVisibility();
+    settings.points = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }] as any;
+    container.updateUI();
+    expect(container.getFocusIdx()).toBe(0);
+
+    // Staying in calibration keeps whatever is chosen.
+    container.setFocusIdx(1);
+    container.updateHandlesVisibility();
+    expect(container.getFocusIdx()).toBe(1);
+  });
+
   it("pans the entire grid when dragging inside the quad", () => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
     container.getBoundingClientRect = () => ({

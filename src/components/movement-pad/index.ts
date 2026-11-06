@@ -217,15 +217,6 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }) as HTMLInputElement;
 
-  const dragHandle = el("div", {
-    class: "movement-pad-handle",
-    title: "Drag to move",
-    role: "button",
-    tabindex: "0"
-  }, [
-    el("span", { class: "material-symbols-rounded" }, ["drag_indicator"])
-  ]);
-
   const unitBtn = renderUnitToggle({
     value: (s.moveUnit || s.unit || "in") as "in" | "cm",
     units: IN_CM,
@@ -244,9 +235,9 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
   });
 
-  const pad = el("div", { class: "movement-pad" }, [
+  // Moved by dragging its background (anywhere that isn't a control).
+  const pad = el("div", { class: "movement-pad", title: "Drag to move" }, [
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up") || "Up", "move-up"),
-    dragHandle,
     createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left") || "Left", "move-left"),
     cycleBtn,
     amountInput,
@@ -275,8 +266,12 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   updatePadState();
 
-  // Dragging logic
-  makeDraggable(pad, dragHandle);
+  // Drag anywhere on the background to move it. Not from its controls, and only once the
+  // pointer has moved a little, so a press that just misses a button doesn't move the pad.
+  makeDraggable(pad, pad, {
+    threshold: 5,
+    ignore: (target) => !!target.closest("button, input, .segmented"),
+  });
 
   (pad as any).handleStop = handleStop;
   (pad as any).cycleCorner = cycleCorner;
