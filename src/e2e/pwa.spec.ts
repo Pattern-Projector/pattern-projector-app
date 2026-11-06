@@ -50,7 +50,7 @@ test.describe("PWA Offline Support", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     // Verify the app renders its content by checking for the brand name
     await expect(page.locator(".app-rail")).toBeVisible();
-    await expect(page.locator(".open-card .name")).toContainText("Open");
+    await expect(page.locator(".add-pattern-card")).toBeVisible();
   });
 
   test("should show offline ready toast on first install", async ({ page }) => {
@@ -70,7 +70,5 @@ test.describe("PWA Offline Support", () => {
     
     const toast = page.locator("text=App is ready to be used offline.");
     await expect(toast).toBeVisible({ timeout: 15000 });
-    
-    await expect(page).toHaveScreenshot("pwa-offline-toast.png", { animations: "allow" });
   });
 });

@@ -217,6 +217,7 @@ export function isStandalonePWA(): boolean {
 
 export function showToast(message: string, durationMs: number = 3000): void {
   const toast = document.createElement("div");
+  toast.className = "toast";
   toast.textContent = message;
   toast.style.cssText = `
     position: fixed;
