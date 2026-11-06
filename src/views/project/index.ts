@@ -5,7 +5,7 @@ import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
-import { renderProjectToolbar, renderSaveAndProjectButton } from "@/views/project/toolbar";
+import { renderProjectToolbar } from "@/views/project/toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
@@ -136,15 +136,16 @@ export function renderProjectView(): ViewResult {
   });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   // Always says when the pattern is mirrored, and turns it off in one tap.
-  const mirrorChip = el("div", { class: "mirror-chip", role: "status", style: "display: none;" }, [
+  const mirrorChip = el("button", {
+    type: "button",
+    class: "mirror-chip",
+    title: "Turn off mirror",
+    "aria-label": "Turn off mirror",
+    style: "display: none;",
+    onclick: () => interactions.turnOffMirror(),
+  }, [
     el("span", { class: "mirror-chip-label" }, ["Mirrored"]),
-    el("button", {
-      type: "button",
-      class: "mirror-chip-close",
-      // No tooltip: "Mirrored ×" says it, and a tooltip would add a "Show labels" caption here.
-      "aria-label": "Turn off mirror",
-      onclick: () => interactions.turnOffMirror(),
-    }, [el("span", { class: "material-symbols-rounded" }, ["close"])]),
+    el("span", { class: "mirror-chip-close material-symbols-rounded", "aria-hidden": "true" }, ["close"]),
   ]);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, mirrorChip, projectLoader]);
   document.body.appendChild(magnifier);
@@ -252,15 +253,11 @@ export function renderProjectView(): ViewResult {
     }
 
     if (calibratingChanged) {
-      if (s.isCalibrating) {
-        state.headerActions = [renderSaveAndProjectButton(() => toolbarCallbacks.startProjecting())];
-      } else {
-        state.headerActions = null;
-      }
+      state.headerActions = null;
       const railActions = document.querySelector(".app-rail .rail-actions");
       if (railActions) {
         const fileInput = railActions.querySelector("#header-file-input");
-        railActions.replaceChildren(...(fileInput ? [fileInput] : []), ...(state.headerActions || []));
+        railActions.replaceChildren(...(fileInput ? [fileInput] : []));
       }
     }
     syncStyleHighlight();
@@ -336,7 +333,8 @@ export function renderProjectView(): ViewResult {
     theme: document.documentElement.dataset.theme as any || "light",
     isLoaded: () => Engine.settingsLoaded,
     onSave: () => Engine.saveSettings(),
-    onResetPoints: (w, h, s) => Engine.resetPoints(w, h, s as any)
+    onResetPoints: (w, h, s) => Engine.resetPoints(w, h, s as any),
+    onSaveAndProject: () => toolbarCallbacks.startProjecting()
   });
   dom.calibrateGridNode = calibrateGridNode;
   calWrapper.appendChild(calibrateGridNode);
@@ -1110,9 +1108,6 @@ export function renderProjectView(): ViewResult {
     mainArea.prepend(filtersSvg);
   }
 
-  if (Engine.settings.isCalibrating) {
-    state.headerActions = [renderSaveAndProjectButton(() => toolbarCallbacks.startProjecting())];
-  }
   
   container.append(toolbar);
   container.append(lineSettingsElement);

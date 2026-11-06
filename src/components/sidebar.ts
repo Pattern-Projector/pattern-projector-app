@@ -11,7 +11,6 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import * as Engine from "@/views/project/engine";
 import { isViewSupported } from "@/lib/file-utils";
-import { LOGO_SVG } from "@/components/icons";
 import { confirm } from "@/components/modal";
 import { clearAllRecentFiles } from "@/lib/storage";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -568,12 +567,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
     );
   };
 
-  const renderLogo = () => {
-    const logoIcon = el("div", { class: "logo-icon" });
-    logoIcon.innerHTML = LOGO_SVG;
-    return el("div", { class: "logo", id: "logo-home", style: "margin-left: auto;" }, [logoIcon]);
-  };
-
   const renderSidebar = () => {
     const multiMode = isMultiSidebarMode();
     const drawers: Node[] = [];
@@ -605,7 +598,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                 t("Core.brand") || "Pattern Projector",
               ]),
-              renderLogo(),
             ]),
             el("div", { class: "sidebar-content" }, renderSectionContent("main")),
           ],
@@ -710,7 +702,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                     ) || (currentSidebarSection === "main" ? "Pattern Projector" : ""),
                   ],
                 ),
-                currentSidebarSection === "main" ? renderLogo() : null,
               ].filter(Boolean) as Node[],
             ),
             el(

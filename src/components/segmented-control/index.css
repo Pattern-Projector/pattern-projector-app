@@ -11,6 +11,17 @@
   box-sizing: border-box;
   flex-shrink: 0;
   height: 38px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.segmented:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+}
+
+.segmented:active {
+  transform: translate(0, 0);
+  box-shadow: none;
 }
 
 .segmented .segmented-option {

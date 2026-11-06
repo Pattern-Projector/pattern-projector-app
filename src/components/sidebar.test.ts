@@ -276,7 +276,7 @@ describe("Sidebar Component", () => {
     expect(updatedChips[0].classList.contains("active")).toBe(false);
   });
 
-  it("renders close button on the left, title, and right-aligned logo", () => {
+  it("renders close button on the left and title", () => {
     Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 1024 });
     state.silentSetView("load");
     toggleSidebar();
@@ -285,7 +285,7 @@ describe("Sidebar Component", () => {
     expect(mainHeader).not.toBeNull();
 
     const headerChildren = Array.from(mainHeader!.children);
-    expect(headerChildren.length).toBe(3);
+    expect(headerChildren.length).toBe(2);
 
     // First child is close button with chevron_left
     const closeBtn = headerChildren[0] as HTMLButtonElement;
@@ -296,11 +296,7 @@ describe("Sidebar Component", () => {
     const titleEl = headerChildren[1] as HTMLElement;
     expect(titleEl.tagName).toBe("H2");
     expect(titleEl.textContent).toContain("Pattern Projector");
-
-    // Third child is right-aligned logo
-    const logoEl = headerChildren[2] as HTMLElement;
-    expect(logoEl.classList.contains("logo")).toBe(true);
-    expect(logoEl.style.marginLeft).toBe("auto");
+    expect(mainHeader?.querySelector(".logo")).toBeNull();
 
     // Open secondary section and verify secondary header layout: [closeBtn, h2]
     const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
@@ -321,7 +317,7 @@ describe("Sidebar Component", () => {
     expect(document.querySelector(".sidebar-overlay")).toBeNull();
   });
 
-  it("renders close/back button, title, and right-aligned logo in single drawer mode", () => {
+  it("renders close/back button and title in single drawer mode", () => {
     Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 600 });
     state.silentSetView("load");
     toggleSidebar();
@@ -330,13 +326,13 @@ describe("Sidebar Component", () => {
     expect(header).not.toBeNull();
 
     const headerChildren = Array.from(header!.children);
-    // button (close), h2 (Pattern Projector), logo
+    expect(headerChildren.length).toBe(2);
+    // button (close), h2 (Pattern Projector)
     expect(headerChildren[0].tagName).toBe("BUTTON");
     expect(headerChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
     expect(headerChildren[1].tagName).toBe("H2");
     expect(headerChildren[1].textContent).toContain("Pattern Projector");
-    expect(headerChildren[2].classList.contains("logo")).toBe(true);
-    expect((headerChildren[2] as HTMLElement).style.marginLeft).toBe("auto");
+    expect(header?.querySelector(".logo")).toBeNull();
 
     // Navigate to sub-section
     const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(

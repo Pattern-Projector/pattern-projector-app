@@ -168,17 +168,34 @@
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  width: 100%;
+  text-align: center;
+  align-items: center;
 }
 
 .open-card-title {
   color: var(--primary) !important;
   font-weight: 700 !important;
   font-size: 1rem !important;
+  text-align: center;
+  width: 100%;
 }
 
 .open-card-subtitle {
   font-size: 0.78rem;
   color: var(--text-muted);
+  text-align: center;
+  width: 100%;
+  line-height: 1.35;
+}
+
+.open-card-filetypes {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  opacity: 0.8;
+  text-align: center;
+  width: 100%;
+  line-height: 1.35;
 }
 
 /* "Add pattern": the first card. A button, so it reads like the cards around it. */
@@ -219,10 +236,12 @@
 
 .add-pattern-card .open-card-footer {
   justify-content: center;
+  text-align: center;
 }
 
 .add-pattern-card .open-card-text {
   align-items: center;
+  text-align: center;
 }
 
 /* No patterns yet: the only card, larger and in the middle of the page. */
@@ -259,6 +278,10 @@
 
 .add-pattern-card.is-hero .open-card-subtitle {
   font-size: 0.95rem;
+}
+
+.add-pattern-card.is-hero .open-card-filetypes {
+  font-size: 0.85rem;
 }
 
 .btn-delete-card {

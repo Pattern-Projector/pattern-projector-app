@@ -36,17 +36,6 @@ export interface ProjectActions {
   updateLineAngle: (angle: string) => void;
 }
 
-/** Save & Project, at the top of the rail while calibrating: words only, no icon. */
-export function renderSaveAndProjectButton(onClick: () => void): HTMLElement {
-  return el("button", {
-    class: "rail-btn-labeled rail-btn-text rail-btn-primary btn-save-calibrate",
-    title: t("Core.saveAndProject"),
-    "aria-label": t("Core.saveAndProject"),
-    onclick: onClick,
-  }, [
-    el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
-  ]);
-}
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
   let content: HTMLElement[] = [];
@@ -134,7 +123,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     content = [quickActions, toolModes, saveActions];
   }
 
-  const globalActions = s.isCalibrating ? [renderSaveAndProjectButton(() => actions.startProjecting())] : [];
+  const globalActions: HTMLElement[] = [];
 
   return renderToolbar(content, globalActions);
 }

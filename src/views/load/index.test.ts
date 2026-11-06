@@ -37,9 +37,9 @@ describe("Load View", () => {
       expect(card).not.toBeNull();
       expect(card?.classList.contains("is-hero")).toBe(true);
       expect(view.element.querySelectorAll(".recent-card")).toHaveLength(1);
-      expect(card?.textContent).toContain("Add pattern");
-      expect(card?.textContent).toContain("PDF, SVG, JPEG, or PNG");
-      expect(card?.textContent).toContain("drag and drop");
+      expect(card?.textContent).toContain("New Pattern");
+      expect(card?.textContent).toContain("Drop here or browse files");
+      expect(card?.textContent).toContain("PDF, SVG, JPEG, PNG");
       expect(Array.from(card!.querySelectorAll(".material-symbols-rounded")).map((i) => i.textContent)).toEqual(["apparel", "add"]);
 
       unsub();

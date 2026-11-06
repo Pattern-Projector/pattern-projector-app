@@ -106,6 +106,12 @@
   box-shadow: 2px 2px 0 var(--primary-contrast);
 }
 
+.rail-btn-labeled:active,
+.rail-btn-labeled.rail-btn-primary:active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
 /* Words only, no icon (Reset and Save & Project while calibrating). */
 .rail-btn-labeled.rail-btn-text {
   padding: 0.55rem 0.15rem;

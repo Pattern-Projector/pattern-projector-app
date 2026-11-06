@@ -89,7 +89,7 @@ function renderAddPatternCard(hero: boolean) {
   return el("button", {
     type: "button",
     class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
-    "aria-label": t("Core.addPattern") || "Add pattern",
+    "aria-label": t("Core.newPattern") || "New Pattern",
     onclick: () => handleOpenFile(),
   }, [
     el("div", { class: "thumbnail open-card-thumb" }, [
@@ -100,10 +100,9 @@ function renderAddPatternCard(hero: boolean) {
     ]),
     el("div", { class: "name-area open-card-footer" }, [
       el("div", { class: "open-card-text" }, [
-        el("span", { class: "open-card-title" }, [t("Core.addPattern") || "Add pattern"]),
-        el("span", { class: "open-card-subtitle" }, [
-          `${t("Core.fileTypes") || "PDF, SVG, JPEG, or PNG"}. ${t("Core.orDragAndDrop") || "Or drag and drop a file anywhere."}`,
-        ]),
+        el("span", { class: "open-card-title" }, [t("Core.newPattern") || "New Pattern"]),
+        el("span", { class: "open-card-subtitle" }, [t("Core.dropOrBrowse") || "Drop here or browse files"]),
+        el("span", { class: "open-card-filetypes" }, [t("Core.fileTypesList") || "PDF, SVG, JPEG, PNG"]),
       ]),
     ]),
   ]);

@@ -419,4 +419,142 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
     input.remove();
     container.remove();
   });
+
+  describe("center Save & Project button", () => {
+    let settings: CalibrateSettings;
+    let onUpdate: ReturnType<typeof vi.fn>;
+    let onSave: ReturnType<typeof vi.fn>;
+    let onSaveAndProject: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      onUpdate = vi.fn();
+      onSave = vi.fn();
+      onSaveAndProject = vi.fn();
+      settings = {
+        isCalibrating: true,
+        calibrationMode: "custom_grid",
+        width: 10,
+        height: 8,
+        unit: "in",
+        showMovement: false,
+        handleUnitsX: 2,
+        handleUnitsY: 2,
+        points: [
+          { x: 100, y: 100 },
+          { x: 500, y: 100 },
+          { x: 500, y: 400 },
+          { x: 100, y: 400 },
+        ],
+      } as any;
+    });
+
+    it("renders and positions center button at quad perspective center", () => {
+      const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
+      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
+      expect(centerBtn).not.toBeNull();
+      expect(centerBtn.style.display).toBe("inline-flex");
+      expect(centerBtn.textContent).toContain("Save & Project");
+
+      // For quad (100,100) to (500,400), center is (300, 250)
+      expect(centerBtn.style.left).toBe("300px");
+      expect(centerBtn.style.top).toBe("250px");
+    });
+
+    it("hides center button when in overlay mode", () => {
+      const container = renderCalibrateGrid(settings, { 
+        onUpdate, 
+        onSave, 
+        onSaveAndProject, 
+        isOverlay: () => true 
+      });
+      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
+      expect(centerBtn.style.display).toBe("none");
+    });
+
+    it("triggers onSaveAndProject on tap / click without drag", () => {
+      const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
+      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
+      container.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      });
+      container.setPointerCapture = vi.fn();
+
+      // Pointerdown on center button
+      container.onpointerdown!({
+        clientX: 300,
+        clientY: 250,
+        pointerId: 1,
+        target: centerBtn,
+        focus: vi.fn(),
+        stopPropagation: vi.fn(),
+      } as any);
+
+      // Pointerup without moving > 5px
+      container.onpointerup!({} as any);
+
+      expect(onSaveAndProject).toHaveBeenCalledTimes(1);
+    });
+
+    it("pans quad and suppresses onSaveAndProject when dragging > 5px from center button", () => {
+      const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
+      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
+      container.getBoundingClientRect = () => ({
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      });
+      container.setPointerCapture = vi.fn();
+
+      // Pointerdown on center button
+      container.onpointerdown!({
+        clientX: 300,
+        clientY: 250,
+        pointerId: 1,
+        target: centerBtn,
+        focus: vi.fn(),
+        stopPropagation: vi.fn(),
+      } as any);
+
+      // Jitter <= 5px should NOT move points yet
+      container.onpointermove!({
+        clientX: 302,
+        clientY: 251,
+      } as any);
+      expect(settings.points[0]).toEqual({ x: 100, y: 100 });
+      expect(container.classList.contains("is-dragging-grid")).toBe(false);
+
+      // Drag > 5px (dx = 40, dy = 30)
+      container.onpointermove!({
+        clientX: 340,
+        clientY: 280,
+      } as any);
+
+      expect(container.classList.contains("is-dragging-grid")).toBe(true);
+      expect(settings.points[0]).toEqual({ x: 140, y: 130 });
+      expect(settings.points[1]).toEqual({ x: 540, y: 130 });
+      expect(settings.points[2]).toEqual({ x: 540, y: 430 });
+      expect(settings.points[3]).toEqual({ x: 140, y: 430 });
+
+      // Pointer up after drag
+      container.onpointerup!({} as any);
+
+      expect(container.classList.contains("is-dragging-grid")).toBe(false);
+      expect(onSaveAndProject).not.toHaveBeenCalled();
+      expect(onSave).toHaveBeenCalled();
+    });
+  });
 });

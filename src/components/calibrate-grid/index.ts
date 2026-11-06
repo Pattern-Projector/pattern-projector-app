@@ -129,7 +129,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   isOverlay?: () => boolean, 
   hideGrid?: boolean,
   hideWarning?: boolean,
-  onDragHandle?: (x: number, y: number, isDragging: boolean) => void 
+  onDragHandle?: (x: number, y: number, isDragging: boolean) => void,
+  onSaveAndProject?: () => void
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
@@ -137,6 +138,16 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   let dragOffsets: { x: number, y: number }[] = [];
   let startDragPos = { x: 0, y: 0 };
   let startPoints: { x: number, y: number }[] = [];
+  let isCenterBtnDown = false;
+  let hasDragged = false;
+  let lastSaveAndProjectTime = 0;
+
+  const handleSaveAndProject = () => {
+    const now = Date.now();
+    if (now - lastSaveAndProjectTime < 500) return;
+    lastSaveAndProjectTime = now;
+    options.onSaveAndProject?.();
+  };
 
   let isUpdatingWidth = false;
   let isUpdatingHeight = false;
@@ -161,6 +172,23 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
+  const centerBtn = el("button", {
+    type: "button",
+    class: "calibrate-center-btn btn-save-calibrate",
+    title: t("Core.saveAndProject") || "Save & Project",
+    "aria-label": t("Core.saveAndProject") || "Save & Project",
+    onclick: (e: MouseEvent) => {
+      if (hasDragged) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      handleSaveAndProject();
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded" }, ["check"]),
+    el("span", { class: "center-btn-label" }, [t("Core.saveAndProject") || "Save & Project"]),
+  ]);
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false);
 
@@ -233,6 +261,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
+    const showCenterBtn = isGrid && isCal && pts.length >= 4 && !!options.onSaveAndProject;
+    centerBtn.style.display = showCenterBtn ? "inline-flex" : "none";
+
     if (isGrid && pts.length >= 4) {
       const midTop = getPointInQuad(pts, 0.5, 0);
       const midLeft = getPointInQuad(pts, 0, 0.5);
@@ -242,6 +273,14 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
       hOverlay.style.left = `${midLeft.x + 25}px`;
       hOverlay.style.top = `${midLeft.y}px`;
+
+      if (showCenterBtn) {
+        const center = getPointInQuad(pts, 0.5, 0.5);
+        const cx = Number.isFinite(center.x) ? center.x : (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+        const cy = Number.isFinite(center.y) ? center.y : (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+        centerBtn.style.left = `${cx}px`;
+        centerBtn.style.top = `${cy}px`;
+      }
 
       const wInput = wOverlay.querySelector("input") as HTMLInputElement;
       const hInput = hOverlay.querySelector("input") as HTMLInputElement;
@@ -290,6 +329,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     svgOverlay,
     wOverlay,
     hOverlay,
+    centerBtn,
     warningBanner
   ]) as HTMLElement;
 
@@ -411,6 +451,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         document.activeElement instanceof HTMLTextAreaElement) return;
 
     
+    const centerTarget = (e.target as HTMLElement)?.closest?.(".calibrate-center-btn");
+    isCenterBtnDown = !!centerTarget;
+    hasDragged = false;
+
     container.focus();
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -460,6 +504,18 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
     let dx = x - startDragPos.x;
     let dy = y - startDragPos.y;
+
+    if (isCenterBtnDown && !hasDragged) {
+      if (Math.hypot(dx, dy) > 5) {
+        hasDragged = true;
+        container.classList.add("is-dragging-grid");
+      } else {
+        return;
+      }
+    } else {
+      container.classList.add("is-dragging-grid");
+    }
+
     if (dragIndices.length === 2) {
       const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
       const isLR = (dragIndices.includes(0) && dragIndices.includes(3)) || (dragIndices.includes(1) && dragIndices.includes(2));
@@ -487,10 +543,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   // Pointer-up always settles (as before); cancel and leaving the drag area only end a drag.
   container.onpointerup = () => endDrag(true);
-  container.onpointercancel = () => endDrag();
+  container.onpointercancel = () => {
+    isCenterBtnDown = false;
+    hasDragged = false;
+    container.classList.remove("is-dragging-grid");
+    endDrag();
+  };
 
   function endDrag(always = false) {
     if (!always && dragIndices.length === 0) return;
+    if (isCenterBtnDown && !hasDragged) {
+      handleSaveAndProject();
+    }
+    isCenterBtnDown = false;
+    hasDragged = false;
+    container.classList.remove("is-dragging-grid");
     dragIndices = [];
     updateUI();
     if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
@@ -501,6 +568,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
     options.onSave?.(); 
   }
+
+  (container as any).centerBtn = centerBtn;
 
   return container;
 }
