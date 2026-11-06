@@ -249,4 +249,79 @@ describe("Sidebar Component", () => {
     expect(updatedChips[1].classList.contains("active")).toBe(true);
     expect(updatedChips[0].classList.contains("active")).toBe(false);
   });
+
+  it("renders close button on the left, title, and right-aligned logo", () => {
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 1024 });
+    state.silentSetView("load");
+    toggleSidebar();
+
+    const mainHeader = document.querySelector(".sidebar-main .sidebar-header");
+    expect(mainHeader).not.toBeNull();
+
+    const headerChildren = Array.from(mainHeader!.children);
+    expect(headerChildren.length).toBe(3);
+
+    // First child is close button with chevron_left
+    const closeBtn = headerChildren[0] as HTMLButtonElement;
+    expect(closeBtn.tagName).toBe("BUTTON");
+    expect(closeBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+
+    // Second child is the title
+    const titleEl = headerChildren[1] as HTMLElement;
+    expect(titleEl.tagName).toBe("H2");
+    expect(titleEl.textContent).toContain("Pattern Projector");
+
+    // Third child is right-aligned logo
+    const logoEl = headerChildren[2] as HTMLElement;
+    expect(logoEl.classList.contains("logo")).toBe(true);
+    expect(logoEl.style.marginLeft).toBe("auto");
+
+    // Open secondary section and verify secondary header layout: [closeBtn, h2]
+    const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
+      (el) => el.textContent?.includes("language")
+    ) as HTMLButtonElement;
+    langBtn.click();
+
+    const secondaryHeader = document.querySelector(".sidebar-secondary .sidebar-header");
+    expect(secondaryHeader).not.toBeNull();
+    const secChildren = Array.from(secondaryHeader!.children);
+    expect(secChildren.length).toBe(2);
+    expect(secChildren[0].tagName).toBe("BUTTON");
+    expect(secChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+    expect(secChildren[1].tagName).toBe("H2");
+
+    // Clicking close button removes the overlay
+    closeBtn.click();
+    expect(document.querySelector(".sidebar-overlay")).toBeNull();
+  });
+
+  it("renders close/back button, title, and right-aligned logo in single drawer mode", () => {
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 600 });
+    state.silentSetView("load");
+    toggleSidebar();
+
+    const header = document.querySelector(".sidebar-header");
+    expect(header).not.toBeNull();
+
+    const headerChildren = Array.from(header!.children);
+    // button (close), h2 (Pattern Projector), logo
+    expect(headerChildren[0].tagName).toBe("BUTTON");
+    expect(headerChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+    expect(headerChildren[1].tagName).toBe("H2");
+    expect(headerChildren[1].textContent).toContain("Pattern Projector");
+    expect(headerChildren[2].classList.contains("logo")).toBe(true);
+    expect((headerChildren[2] as HTMLElement).style.marginLeft).toBe("auto");
+
+    // Navigate to sub-section
+    const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("language")
+    ) as HTMLButtonElement;
+    langBtn.click();
+
+    const subHeaderChildren = Array.from(document.querySelector(".sidebar-header")!.children);
+    // button (back), h2 (Language)
+    expect(subHeaderChildren[0].tagName).toBe("BUTTON");
+    expect(subHeaderChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("arrow_back");
+    expect(subHeaderChildren[1].tagName).toBe("H2");
+  });
 });

@@ -20,7 +20,7 @@ import docsSections from "@/docs.md";
 type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
 let currentSidebarSection: SidebarSection = "main";
 
-const MULTI_SIDEBAR_MIN_WIDTH = 800;
+const MULTI_SIDEBAR_MIN_WIDTH = 720;
 
 function isMultiSidebarMode(): boolean {
   return window.innerWidth >= MULTI_SIDEBAR_MIN_WIDTH;
@@ -519,7 +519,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   const renderLogo = () => {
     const logoIcon = el("div", { class: "logo-icon" });
     logoIcon.innerHTML = LOGO_SVG;
-    return el("div", { class: "logo", id: "logo-home" }, [logoIcon]);
+    return el("div", { class: "logo", id: "logo-home", style: "margin-left: auto;" }, [logoIcon]);
   };
 
   const renderSidebar = () => {
@@ -535,24 +535,25 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
           [
             el("div", { class: "sidebar-header" }, [
-              renderLogo(),
-              el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
-                t("Core.menu"),
-              ]),
               el(
                 "button",
                 {
                   class: "btn-ghost",
                   style:
-                    "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
+                    "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
                   title: t("General.close"),
+                  "aria-label": t("General.close") || "Close",
                   onclick: (e: Event) => {
                     e.stopPropagation();
                     document.querySelector(".sidebar-overlay")?.remove();
                   },
                 },
-                [el("span", { class: "material-symbols-rounded" }, ["close"])],
+                [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
               ),
+              el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
+                t("Core.brand") || "Pattern Projector",
+              ]),
+              renderLogo(),
             ]),
             el("div", { class: "sidebar-content" }, renderSectionContent("main")),
           ],
@@ -569,24 +570,25 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             [
               el("div", { class: "sidebar-header" }, [
-                el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
-                  t(`Core.${currentSidebarSection}`),
-                ]),
                 el(
                   "button",
                   {
                     class: "btn-ghost",
                     style:
-                      "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
+                      "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
                     title: t("General.close"),
+                    "aria-label": t("General.close") || "Close",
                     onclick: (e: Event) => {
                       e.stopPropagation();
                       currentSidebarSection = "main";
                       updateSidebar();
                     },
                   },
-                  [el("span", { class: "material-symbols-rounded" }, ["close"])],
+                  [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
                 ),
+                el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
+                  t(`Core.${currentSidebarSection}`),
+                ]),
               ]),
               el(
                 "div",
@@ -614,7 +616,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                       "button",
                       {
                         class: "btn-ghost",
-                        style: "padding: 0 0.5rem; height: 32px;",
+                        style: "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
+                        title: t("General.back") || "Back",
+                        "aria-label": t("General.back") || "Back",
                         onclick: (e: Event) => {
                           e.stopPropagation();
                           currentSidebarSection = "main";
@@ -627,26 +631,34 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                         ]),
                       ],
                     )
-                  : renderLogo(),
-                el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
-                  t(
-                    `Core.${currentSidebarSection === "main" ? "menu" : currentSidebarSection}`,
-                  ),
-                ]),
+                  : el(
+                      "button",
+                      {
+                        class: "btn-ghost",
+                        style:
+                          "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
+                        title: t("General.close"),
+                        "aria-label": t("General.close") || "Close",
+                        onclick: (e: Event) => {
+                          e.stopPropagation();
+                          document.querySelector(".sidebar-overlay")?.remove();
+                        },
+                      },
+                      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
+                    ),
                 el(
-                  "button",
+                  "h2",
                   {
-                    class: "btn-ghost",
                     style:
-                      "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
-                    title: t("General.close"),
-                    onclick: (e: Event) => {
-                      e.stopPropagation();
-                      document.querySelector(".sidebar-overlay")?.remove();
-                    },
+                      "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;",
                   },
-                  [el("span", { class: "material-symbols-rounded" }, ["close"])],
+                  [
+                    t(
+                      `Core.${currentSidebarSection === "main" ? "brand" : currentSidebarSection}`,
+                    ) || (currentSidebarSection === "main" ? "Pattern Projector" : ""),
+                  ],
                 ),
+                currentSidebarSection === "main" ? renderLogo() : null,
               ].filter(Boolean) as Node[],
             ),
             el(

@@ -26,6 +26,7 @@ const BASE_ICONS = [
   "crop_square",
   "dark_mode",
   "delete",
+  "delete_forever",
   "delete_sweep",
   "description",
   "download",
