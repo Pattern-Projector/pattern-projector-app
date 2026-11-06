@@ -826,14 +826,27 @@ export class WebGLPatternRenderer {
     const p = this.lastParams;
     const maps = this.idMaps;
     if (!gl || !p || !maps || this.idMapsKey !== this.syncedKey) return undefined;
-    const inv = invert3x3(p.matrix);
-    if (!inv) return undefined;
     const rect = this.canvas.getBoundingClientRect();
     const sx = clientX - rect.left, sy = clientY - rect.top;
-    const toPattern = (x: number, y: number) => {
-      const w = inv[6] * x + inv[7] * y + inv[8];
-      return { x: (inv[0] * x + inv[1] * y + inv[2]) / w, y: (inv[3] * x + inv[4] * y + inv[5]) / w };
+    const mapper = (m: Matrix3x3) => {
+      const inv = invert3x3(m);
+      if (!inv) return null;
+      return (x: number, y: number) => {
+        const w = inv[6] * x + inv[7] * y + inv[8];
+        return { x: (inv[0] * x + inv[1] * y + inv[2]) / w, y: (inv[3] * x + inv[4] * y + inv[5]) / w };
+      };
     };
+    let toPattern = mapper(p.matrix);
+    if (!toPattern) return undefined;
+    // Mirrored: both passes draw only the kept side of the pattern, the second one reflected. A
+    // point the first pass doesn't cover (it's on the far side of the line) is showing the
+    // reflection, so read it back through the mirrored matrix to find the same path.
+    if (p.clipLine && p.mirroredMatrix) {
+      const q = toPattern(sx, sy);
+      if ((q.x - p.clipLine.ax) * p.clipLine.nx + (q.y - p.clipLine.ay) * p.clipLine.ny < 0) {
+        toPattern = mapper(p.mirroredMatrix) ?? toPattern;
+      }
+    }
     const pt = toPattern(sx, sy);
     const px1 = toPattern(sx + 1, sy);
     const unitsPerScreenPx = Math.hypot(px1.x - pt.x, px1.y - pt.y);

@@ -129,4 +129,25 @@ describe("renderStepper", () => {
     expect(oninput).toHaveBeenCalledWith(0.6);
     stepper.remove();
   });
+
+  it("stops stepping on release even when something above the stepper stops the pointerup", () => {
+    vi.useFakeTimers();
+    const oninput = vi.fn();
+    const layer = document.createElement("div");
+    // Like the measurement layer over the pattern: it keeps pointer events from the workspace.
+    layer.addEventListener("pointerup", (e) => e.stopPropagation());
+    const stepper = renderStepper(5, 0, null, oninput, 0.25);
+    layer.appendChild(stepper);
+    document.body.appendChild(layer);
+    const addBtn = stepper.querySelectorAll("button")[1];
+
+    addBtn.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 7, bubbles: true }));
+    addBtn.dispatchEvent(new PointerEvent("pointerup", { pointerId: 7, bubbles: true }));
+    vi.advanceTimersByTime(2000);
+
+    expect(oninput).toHaveBeenCalledTimes(1);
+    expect(oninput).toHaveBeenLastCalledWith(5.25);
+    layer.remove();
+    vi.useRealTimers();
+  });
 });

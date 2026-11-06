@@ -81,124 +81,32 @@ export async function handleOpenFile() {
   document.getElementById("header-file-input")?.click();
 }
 
-function buildCurlyArrowPaths(x0: number, y0: number, x1: number, y1: number) {
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const L = Math.hypot(dx, dy) || 1;
-  const ux = dx / L;
-  const uy = dy / L;
-  // Perpendicular vector pointing up-left when going up-right
-  const nx = uy;
-  const ny = -ux;
-
-  const r = Math.min(60, Math.max(30, L * 0.2));
-  const h = r * 1.35;
-
-  const mx = x0 + dx * 0.48;
-  const my = y0 + dy * 0.48;
-  const pmx = mx + nx * r;
-  const pmy = my + ny * r;
-
-  const c1ax = x0 + dx * 0.42 - nx * (r * 0.35);
-  const c1ay = y0 + dy * 0.22 - ny * (r * 0.35);
-  const c1bx = pmx + ux * h;
-  const c1by = pmy + uy * h;
-
-  const c2ax = pmx - ux * h;
-  const c2ay = pmy - uy * h;
-  const c2bx = x1 - dx * 0.08;
-  const c2by = y1 + Math.max(45, Math.abs(dy) * 0.38);
-
-  const lineD = `M ${x0.toFixed(1)} ${y0.toFixed(1)} C ${c1ax.toFixed(1)} ${c1ay.toFixed(1)}, ${c1bx.toFixed(1)} ${c1by.toFixed(1)}, ${pmx.toFixed(1)} ${pmy.toFixed(1)} C ${c2ax.toFixed(1)} ${c2ay.toFixed(1)}, ${c2bx.toFixed(1)} ${c2by.toFixed(1)}, ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-
-  const angle = Math.atan2(y1 - c2by, x1 - c2bx);
-  const headLen = 15;
-  const spread = 2.55;
-  const w1x = x1 + headLen * Math.cos(angle - spread);
-  const w1y = y1 + headLen * Math.sin(angle - spread);
-  const w2x = x1 + headLen * Math.cos(angle + spread);
-  const w2y = y1 + headLen * Math.sin(angle + spread);
-  const headD = `M ${w1x.toFixed(1)} ${w1y.toFixed(1)} L ${x1.toFixed(1)} ${y1.toFixed(1)} L ${w2x.toFixed(1)} ${w2y.toFixed(1)}`;
-
-  return { lineD, headD };
-}
-
-function renderEmptyHeroCard() {
-  const svgNS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(svgNS, "svg");
-  svg.setAttribute("class", "stitched-arrow-svg");
-  svg.setAttribute("aria-hidden", "true");
-
-  const linePath = document.createElementNS(svgNS, "path");
-  linePath.setAttribute("class", "stitched-arrow-line");
-
-  const headPath = document.createElementNS(svgNS, "path");
-  headPath.setAttribute("class", "stitched-arrow-head");
-
-  svg.append(linePath, headPath);
-
-  // Set default path for initial render / JSDOM
-  const initial = buildCurlyArrowPaths(320, 210, 520, 16);
-  svg.setAttribute("viewBox", "0 0 600 400");
-  linePath.setAttribute("d", initial.lineD);
-  headPath.setAttribute("d", initial.headD);
-
-  const contentEl = el(
-    "div",
-    {
-      class: "empty-hero-content",
-      onclick: handleOpenFile,
-    },
-    [
-      el("p", { class: "empty-hero-description" }, [
-        t("Core.emptyHeroDescription") ||
-          "Drag and drop your PDF, SVG, JPEG, or PNG pattern anywhere, or click/tap to browse files",
+/**
+ * The first card in the grid: add a pattern, by tapping it (the file picker) or by dropping a
+ * file anywhere on the page. With no patterns yet it's the only card, larger and centred.
+ */
+function renderAddPatternCard(hero: boolean) {
+  return el("button", {
+    type: "button",
+    class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
+    "aria-label": t("Core.addPattern") || "Add pattern",
+    onclick: () => handleOpenFile(),
+  }, [
+    el("div", { class: "thumbnail open-card-thumb" }, [
+      el("div", { class: "open-card-icon-badge" }, [
+        el("span", { class: "material-symbols-rounded add-pattern-apparel" }, ["apparel"]),
+        el("span", { class: "material-symbols-rounded add-pattern-plus" }, ["add"]),
       ]),
-    ],
-  );
-
-  const container = el(
-    "div",
-    {
-      class: "empty-hero-container",
-    },
-    [svg, contentEl],
-  );
-
-  const updateArrow = () => {
-    const cRect = container.getBoundingClientRect();
-    const dRect = contentEl.getBoundingClientRect();
-    if (!cRect.width || !cRect.height) return;
-
-    svg.setAttribute("viewBox", `0 0 ${cRect.width} ${cRect.height}`);
-
-    const openBtn = document.getElementById("btn-open");
-    const bRect = openBtn?.getBoundingClientRect();
-
-    const x0 = dRect.width
-      ? dRect.left - cRect.left + dRect.width * 0.55
-      : cRect.width * 0.52;
-    const y0 = dRect.height
-      ? Math.max(60, dRect.top - cRect.top - 16)
-      : cRect.height * 0.45;
-
-    const x1 = bRect && bRect.width
-      ? bRect.left - cRect.left + bRect.width * 0.5
-      : cRect.width - 80;
-    const y1 = 14;
-
-    const { lineD, headD } = buildCurlyArrowPaths(x0, y0, x1, y1);
-    linePath.setAttribute("d", lineD);
-    headPath.setAttribute("d", headD);
-  };
-
-  requestAnimationFrame(updateArrow);
-  if (typeof ResizeObserver !== "undefined") {
-    const ro = new ResizeObserver(updateArrow);
-    ro.observe(container);
-  }
-
-  return container;
+    ]),
+    el("div", { class: "name-area open-card-footer" }, [
+      el("div", { class: "open-card-text" }, [
+        el("span", { class: "open-card-title" }, [t("Core.addPattern") || "Add pattern"]),
+        el("span", { class: "open-card-subtitle" }, [
+          `${t("Core.fileTypes") || "PDF, SVG, JPEG, or PNG"}. ${t("Core.orDragAndDrop") || "Or drag and drop a file anywhere."}`,
+        ]),
+      ]),
+    ]),
+  ]);
 }
 
 /**
@@ -478,6 +386,8 @@ export function renderLoadView(): ViewResult {
     // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots
     const filesToRender = isNewFileLoading ? files.slice(0, 11) : files.slice(0, 12);
     nodes.push(...filesToRender.map((f) => renderCard(f)));
+    // "Add pattern" always comes first.
+    nodes.unshift(renderAddPatternCard(false));
 
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
   };
@@ -487,7 +397,7 @@ export function renderLoadView(): ViewResult {
     const isEmpty = cachedRecentFiles.length === 0 && !isNewFileLoading;
     if (isEmpty) {
       recentGridContainer.classList.add("empty-recent");
-      recentGridContainer.appendChild(renderEmptyHeroCard());
+      recentGridContainer.appendChild(renderAddPatternCard(true));
     } else {
       recentGridContainer.classList.remove("empty-recent");
       recentGridContainer.appendChild(buildGrid(cachedRecentFiles));

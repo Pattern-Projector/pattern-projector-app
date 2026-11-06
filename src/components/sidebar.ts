@@ -95,19 +95,36 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         const fileName = state.currentFileName;
         const mimeType = state.fileData?.type;
 
-        // Navigation section
+        // Navigation section: Patterns, then (for an open pattern) Calibration and Projection,
+        // in the order you use them.
         const navItems = [];
         navItems.push(
           el("button", {
             class: `menu-item ${state.view === "load" ? "active" : ""}`,
             onclick: () => { toggleSidebar(); state.view = "load"; }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["home"]),
-            t("Core.viewLoad") || "Home"
+            el("span", { class: "material-symbols-rounded" }, ["apparel"]),
+            t("Core.navPatterns") || "Patterns"
           ])
         );
 
-
+        if (state.view === "project") {
+          navItems.push(
+            el("button", {
+              class: `menu-item ${Engine.settings.isCalibrating ? "active" : ""}`,
+              onclick: () => {
+                toggleSidebar();
+                if (!Engine.settings.isCalibrating) {
+                  Engine.settings.isCalibrating = true;
+                  state.triggerNotify();
+                }
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["square_foot"]),
+              t("Core.navCalibration") || "Calibration"
+            ])
+          );
+        }
 
         const canProject = isViewSupported("project", fileName, mimeType);
         if (canProject) {
@@ -127,33 +144,12 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-              t("Header.project") || "Project"
+              t("Core.navProjection") || "Projection"
             ])
           );
         }
 
-        if (state.view === "project") {
-          navItems.push(
-            el("button", {
-              class: `menu-item ${Engine.settings.isCalibrating ? "active" : ""}`,
-              onclick: () => {
-                toggleSidebar();
-                if (!Engine.settings.isCalibrating) {
-                  Engine.settings.isCalibrating = true;
-                  state.triggerNotify();
-                }
-              }
-            }, [
-              el("span", { class: "material-symbols-rounded" }, ["square_foot"]),
-              t("Core.viewCalibrate") || "Calibrate"
-            ])
-          );
-        }
-
-        const navSection = [
-          ...navItems,
-          el("hr", { class: "menu-divider" })
-        ];
+        const navSection = [...navItems];
 
         const themes = ["light", "dark", "green"] as const;
         const currentTheme =
@@ -173,7 +169,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         };
 
         const themeSwitcher = el("div", { class: "menu-item menu-item-static theme-switcher-item" }, [
-          el("span", { class: "theme-label" }, [`${t("Header.theme") || "Theme"}:`]),
           el("div", {
             class: "mode-toggle-pill appearance-tabs theme-toggle-pill",
             role: "group",
@@ -223,8 +218,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
         return [
           ...navSection,
-          ...(fullscreenButton ? [fullscreenButton] : []),
           themeSwitcher,
+          ...(fullscreenButton ? [fullscreenButton] : []),
           menuItem("language", "language"),
           menuItem("settings", "settings"),
           menuItem("info", "about"),

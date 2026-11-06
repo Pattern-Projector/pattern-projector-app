@@ -6,7 +6,9 @@ import {
   DRAFTING_TEXT_FONT,
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, type Matrix3x3 } from "@/views/project/engine";
+import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
+import { draftingLinePathD, draftingSegmentCount, type PenNode } from "@/views/project/engine";
+import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
 export interface DraftingOverlayContext {
   isPanning: boolean;
@@ -27,23 +29,52 @@ export function renderDraftingOverlay(
   // Drafted shapes can always be tapped, like guidelines: the first tap selects one (and opens
   // the drafting toolbar), then it can be dragged or edited. A selection only counts while the
   // drafting toolbar is open; other tools close it without clearing the index.
-  const interactable = !ctx.isPanning;
+  // Not while mirrored: drafted marks are shown (reflected with the pattern) but not edited.
   const toolbarOpen = settings.showDraftingToolbar;
+  // With the pen out, taps put down points, even on top of other shapes.
+  const penMode = toolbarOpen && settings.draftingMode === "line";
+  const interactable = !ctx.isPanning && !getActiveMirror(settings) && !penMode;
   const { isPanning, totalW, totalH } = ctx;
-  let innerHTML = "";
-  
+
   const patternW_px = totalW * PDF_TO_CSS_UNITS;
   const patternH_px = totalH * PDF_TO_CSS_UNITS;
 
-  let combinedMatrix: Matrix3x3;
-  if (settings.isZoomedOut) {
-    // Same overview as the pattern: rotated and flipped as on the mat.
-    combinedMatrix = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
-  } else {
-    const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
+  /** Pattern to screen, optionally reflected first (in pattern space) like the mirrored pattern. */
+  const viewMatrix = (reflect?: Matrix3x3): Matrix3x3 => {
+    if (settings.isZoomedOut) {
+      // Same overview as the pattern: rotated and flipped as on the mat.
+      const zoomOut = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
+      return reflect ? mmul(zoomOut, reflect) : zoomOut;
+    }
+    const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH, reflect);
     const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-    combinedMatrix = mmul(calMatrix, U_old);
-  }
+    return mmul(calMatrix, U_old);
+  };
+
+  const mirror = getActiveMirror(settings);
+  if (!mirror) return { display: "block", innerHTML: drawShapes(viewMatrix()) };
+
+  // Mirrored: the marks go with the pattern. The kept side shows them as drawn; the other side
+  // shows the kept side's marks reflected across the line, and marks drawn on that side are
+  // hidden (as the pattern there is), until the mirror is turned off.
+  const main = viewMatrix();
+  const keep = mirrorHalfPlanes(mirror.line.points, mirror.side, main);
+  if (!keep) return { display: "block", innerHTML: drawShapes(main) };
+  const reflected = viewMatrix(getFlipAlongLineMatrix(mirror.line.points));
+  const poly = (pts: { x: number; y: number }[]) => pts.map((p) => `${p.x},${p.y}`).join(" ");
+  return {
+    display: "block",
+    innerHTML:
+      `<defs>` +
+      `<clipPath id="drafting-mirror-keep"><polygon points="${poly(keep.kept)}"/></clipPath>` +
+      `<clipPath id="drafting-mirror-reflect"><polygon points="${poly(keep.replaced)}"/></clipPath>` +
+      `</defs>` +
+      `<g clip-path="url(#drafting-mirror-keep)">${drawShapes(main)}</g>` +
+      `<g class="drafting-mirrored" clip-path="url(#drafting-mirror-reflect)">${drawShapes(reflected)}</g>`,
+  };
+
+  function drawShapes(combinedMatrix: Matrix3x3): string {
+  let innerHTML = "";
 
   settings.rectangles.forEach((rect, index) => {
     const isSelected = toolbarOpen && settings.selectedRectangleIndex === index;
@@ -119,70 +150,76 @@ export function renderDraftingOverlay(
   });
 
   settings.draftingLines.forEach((line, index) => {
-    const isSelected = toolbarOpen && settings.selectedDraftingLineIndex === index;
+    const isPen = settings.penLineIndex === index;
+    const isSelected = toolbarOpen && (settings.selectedDraftingLineIndex === index || isPen);
     const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
     const strokeWidth = line.lineWeight || 2;
+    const toScreen = (p: { x: number; y: number }) => transformPointSafe(p, combinedMatrix);
+    const pathD = draftingLinePathD(line, toScreen);
+    const lineInteractable = interactable;
 
-    const p1 = { x: line.x1, y: line.y1 };
-    const p2 = { x: line.x2, y: line.y2 };
-    
-    // Calculate or use existing control point
-    const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
-    const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
-    const pc = { x: cx, y: cy };
-
-    const tp1 = transformPointSafe(p1, combinedMatrix);
-    const tp2 = transformPointSafe(p2, combinedMatrix);
-    const tpc = transformPointSafe(pc, combinedMatrix);
-    if (!tp1 || !tp2 || !tpc) return;
-
-    const hitPointerEvents = interactable ? "stroke" : "none";
-    const hitCursor = isSelected ? "move" : "pointer";
-    const pathD = `M ${tp1.x} ${tp1.y} Q ${tpc.x} ${tpc.y} ${tp2.x} ${tp2.y}`;
-
-    // Hit target
-    innerHTML += `<path
-      class="drafting-line-hit-target"
-      data-drafting-line-index="${index}"
-      d="${pathD}"
-      fill="none"
-      stroke="rgba(0,0,0,0)"
-      stroke-width="32"
-      style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor}; stroke: rgba(0,0,0,0) !important; stroke-width: 32px !important;"
-    />`;
-
-    // Visible line
-    innerHTML += `<path
-      d="${pathD}"
-      fill="none"
-      stroke="${strokeColor}"
-      stroke-width="${strokeWidth}"
-      style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
-    />`;
-
-    if (isSelected && interactable) {
-      const handleRadius = "8";
-      const handles = [
-        { id: 0, cx: tp1.x, cy: tp1.y },
-        { id: 1, cx: tp2.x, cy: tp2.y },
-        { id: 2, cx: tpc.x, cy: tpc.y, isCenter: true } // Control point
-      ];
-
-      handles.forEach(h => {
-        innerHTML += `<circle 
-          class="drafting-line-handle"
-          data-drafting-line-index="${index}"
-          data-drafting-line-handle-index="${h.id}"
-          cx="${h.cx}" 
-          cy="${h.cy}" 
-          r="${handleRadius}"
-          fill="var(--bg-header)"
-          stroke="var(--primary-contrast)"
-          stroke-width="2"
-          style="pointer-events: auto; cursor: crosshair;"
-        />`;
-      });
+    if (pathD) {
+      const hitPointerEvents = lineInteractable && !isPen ? "stroke" : "none";
+      const hitCursor = isSelected ? "grab" : "pointer";
+      innerHTML += `<path class="drafting-line-hit-target" data-drafting-line-index="${index}" d="${pathD}" fill="none" stroke="rgba(0,0,0,0)" stroke-width="32" style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor}; stroke: rgba(0,0,0,0) !important; stroke-width: 32px !important;" />`;
+      innerHTML += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== "none" ? `filter: ${ctx.themeFilter};` : ""}" />`;
     }
+
+    // A node's handles: a thin line out to a round knob on each side that has one.
+    const handlesOf = (n: PenNode, i: number, draggable: boolean) => {
+      const at = toScreen(n);
+      if (!at) return "";
+      let out = "";
+      for (const which of ["in", "out"] as const) {
+        const h = n[which];
+        const sh = h && toScreen(h);
+        if (!sh) continue;
+        out += `<line x1="${at.x}" y1="${at.y}" x2="${sh.x}" y2="${sh.y}" stroke="var(--primary-contrast)" stroke-width="1" style="pointer-events: none;"/>`;
+        out += draggable
+          ? `<g class="drafting-line-handle" data-drafting-line-index="${index}" data-drafting-line-part="${which}:${i}" style="pointer-events: auto; cursor: grab;">` +
+            `<title>Drag to reshape the curve</title>` +
+            `<circle cx="${sh.x}" cy="${sh.y}" r="16" fill="rgba(0,0,0,0)" stroke="none"/>` +
+            `<circle cx="${sh.x}" cy="${sh.y}" r="5" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="2"/>` +
+            `</g>`
+          : `<circle cx="${sh.x}" cy="${sh.y}" r="4" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="1.5" style="pointer-events: none;"/>`;
+      }
+      return out;
+    };
+
+    if (isPen) {
+      // Drawing: its nodes, and the first one ringed once tapping it would close the shape.
+      // Taps put down nodes, so none of this takes taps.
+      line.nodes.forEach((n, i) => {
+        const sp = toScreen(n);
+        if (!sp) return;
+        const closable = i === 0 && line.nodes.length >= 3;
+        innerHTML += `<circle class="${closable ? "drafting-pen-close" : "drafting-pen-point"}" cx="${sp.x}" cy="${sp.y}" r="${closable ? 9 : 5}" fill="${closable ? "var(--bg-header)" : "var(--primary-contrast)"}" stroke="var(--primary-contrast)" stroke-width="2" style="pointer-events: none;"/>`;
+      });
+      return;
+    }
+
+    if (!(isSelected && lineInteractable)) return;
+
+    // Selected: drag a node to move it (its handles come too). Pull on a segment to curve it;
+    // that segment's two control points then show, to fine-tune it.
+    if (draftingSegmentState.line === index && draftingSegmentState.segment >= 0 && draftingSegmentState.segment < draftingSegmentCount(line)) {
+      const k = draftingSegmentState.segment;
+      const a = line.nodes[k], b = line.nodes[(k + 1) % line.nodes.length];
+      innerHTML += handlesOf({ x: a.x, y: a.y, out: a.out }, k, true);
+      innerHTML += handlesOf({ x: b.x, y: b.y, in: b.in }, (k + 1) % line.nodes.length, true);
+    }
+    line.nodes.forEach((n, i) => {
+      const sp = toScreen(n);
+      if (!sp) return;
+      const smooth = !!(n.in || n.out);
+      innerHTML += `<g class="drafting-line-handle" data-drafting-line-index="${index}" data-drafting-line-part="point:${i}" style="pointer-events: auto; cursor: crosshair;">` +
+        `<title>Drag to move</title>` +
+        `<circle cx="${sp.x}" cy="${sp.y}" r="18" fill="rgba(0,0,0,0)" stroke="none"/>` +
+        (smooth
+          ? `<circle cx="${sp.x}" cy="${sp.y}" r="7" fill="var(--primary-contrast)" stroke="var(--bg-header)" stroke-width="2"/>`
+          : `<rect x="${sp.x - 6}" y="${sp.y - 6}" width="12" height="12" fill="var(--primary-contrast)" stroke="var(--bg-header)" stroke-width="2"/>`) +
+        `</g>`;
+    });
   });
 
   settings.draftingTexts.forEach((textItem, index) => {
@@ -239,13 +276,52 @@ export function renderDraftingOverlay(
     }
   });
 
-  return { display: "block", innerHTML };
+  return innerHTML;
+  }
+}
+
+/**
+ * The screen on each side of the mirror line, as two big polygons: the side whose pattern is
+ * kept (shown as drawn) and the side that's replaced by the reflection.
+ */
+function mirrorHalfPlanes(
+  points: [{ x: number; y: number }, { x: number; y: number }],
+  side: "left" | "right",
+  m: Matrix3x3,
+): { kept: { x: number; y: number }[]; replaced: { x: number; y: number }[] } | null {
+  const clip = getMirrorClipLine(points[0], points[1], side);
+  if (!clip) return null;
+  const a = transformPointSafe(points[0], m);
+  const b = transformPointSafe(points[1], m);
+  // A point just inside the kept side (the clip normal points into it), to tell which screen side.
+  const k = transformPointSafe({ x: clip.ax + clip.nx * 10, y: clip.ay + clip.ny * 10 }, m);
+  if (!a || !b || !k) return null;
+  let ux = b.x - a.x, uy = b.y - a.y;
+  const len = Math.hypot(ux, uy);
+  if (len < 1e-6) return null;
+  ux /= len; uy /= len;
+  let vx = -uy, vy = ux;
+  if ((k.x - a.x) * vx + (k.y - a.y) * vy < 0) { vx = -vx; vy = -vy; }
+  const L = 1e5;
+  const half = (sx: number, sy: number) => [
+    { x: a.x - ux * L, y: a.y - uy * L },
+    { x: a.x + ux * L, y: a.y + uy * L },
+    { x: a.x + ux * L + sx * L, y: a.y + uy * L + sy * L },
+    { x: a.x - ux * L + sx * L, y: a.y - uy * L + sy * L },
+  ];
+  return { kept: half(vx, vy), replaced: half(-vx, -vy) };
 }
 
 const TEXT_LOLLIPOP_LENGTH = 28;
 
 /** Which drafted text is being typed into on the pattern (its SVG text is hidden meanwhile). */
 export const draftingTextEditState = { index: -1 };
+
+/**
+ * The segment of the selected drafted line whose control points are showing: the one last
+ * pulled into a curve or tapped. (Only one at a time, so a line with many curves stays tidy.)
+ */
+export const draftingSegmentState = { line: -1, segment: -1 };
 
 /**
  * The 2D matrix [a b c d e f] from a text's own frame (see draftingTextBox) to the screen.

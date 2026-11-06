@@ -87,3 +87,20 @@
 .measure-unit:focus-visible {
   opacity: 1;
 }
+
+/* A rectangle's width and height: steppers like the calibration grid's, along each edge. */
+.measure-group.measure-stepper-group {
+  font: inherit;
+  text-shadow: none;
+  transform-origin: center;
+}
+
+.measure-group.is-vertical .stepper-input {
+  /* The group is turned a quarter turn; keep the number upright. */
+  transform: rotate(90deg);
+}
+
+.measure-group.is-vertical .stepper-btn:first-child .material-symbols-rounded {
+  transform: rotate(90deg);
+  display: inline-block;
+}

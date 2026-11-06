@@ -202,17 +202,21 @@ export function renderStepper(
 
     activePointerId = e.pointerId;
 
-    // Listen at document level so we always catch the release,
-    // even if the pointer leaves the button or the browser doesn't
-    // deliver pointerup/pointercancel to the button itself.
+    // Listen on the window, in the capture phase, so we always catch the release: even if the
+    // pointer leaves the button, the browser doesn't deliver pointerup/pointercancel to the
+    // button itself, or something on the way stops it (the measurement layer over the pattern
+    // does, so the workspace doesn't see it). Missing it would keep the value stepping.
     const onRelease = (ev: PointerEvent) => {
       if (ev.pointerId === activePointerId) stopHold();
     };
-    document.addEventListener('pointerup', onRelease);
-    document.addEventListener('pointercancel', onRelease);
+    const onBlur = () => stopHold();
+    window.addEventListener('pointerup', onRelease, true);
+    window.addEventListener('pointercancel', onRelease, true);
+    window.addEventListener('blur', onBlur);
     cleanupDocListeners = () => {
-      document.removeEventListener('pointerup', onRelease);
-      document.removeEventListener('pointercancel', onRelease);
+      window.removeEventListener('pointerup', onRelease, true);
+      window.removeEventListener('pointercancel', onRelease, true);
+      window.removeEventListener('blur', onBlur);
     };
 
     const step = () => {

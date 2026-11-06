@@ -74,7 +74,7 @@
   font-family: 'Material Symbols Rounded';
   font-style: normal;
   font-weight: 400;
-  src: url('/fonts/material-symbols-rounded.woff2?v=2463db9e') format('woff2');
+  src: url('/fonts/material-symbols-rounded.woff2?v=cb95ae42') format('woff2');
 }
 
 .material-symbols-rounded {
@@ -247,9 +247,34 @@ textarea {
   font-family: inherit;
 }
 
-svg {
+/* No scrollbars anywhere. Everything still scrolls (wheel, trackpad, touch, keys); the bars
+   just aren't drawn. */
+* {
+  scrollbar-width: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* No text selection anywhere, so dragging on the pattern or long-pressing a button never
+   highlights text. Fields you type in are the exception (they need it to edit, and on iOS to
+   take focus at all). */
+*,
+*::before,
+*::after {
   -webkit-user-select: none;
   user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable="false"]),
+[contenteditable]:not([contenteditable="false"]) * {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 #app {
@@ -263,11 +288,6 @@ svg {
   overflow: hidden;
 }
 
-#app[data-view="load"],
-#app:has(.app-rail[data-view="load"]) {
-  flex-direction: column;
-}
-
 #header-container {
   /* Left rail */
   position: sticky;
@@ -276,12 +296,6 @@ svg {
   z-index: 1500;
   flex-shrink: 0;
   height: 100%;
-}
-
-#header-container[data-view="load"],
-#header-container:has(.app-rail[data-view="load"]) {
-  width: 100%;
-  height: auto;
 }
 
 #view-container {

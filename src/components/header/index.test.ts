@@ -33,18 +33,12 @@ describe("Header Component", () => {
     expect(header.querySelector(".rail-tools .rail-toolbar")).not.toBeNull();
   });
 
-  it("renders logo, Pattern Projector text, and Open button on the load view only", () => {
+  it("has no Open button, logo or app name on the load view (the Add pattern card opens files)", () => {
     state.view = "load";
     const headerLoad = renderHeader();
-    expect(headerLoad.querySelector(".load-brand")).not.toBeNull();
-    expect(headerLoad.querySelector(".load-brand .app-title")?.textContent).toBe("Pattern Projector");
-    expect(headerLoad.querySelector("#btn-open")).not.toBeNull();
-    expect(headerLoad.querySelector("#btn-open .rail-btn-label")?.textContent).toBe("Open");
+    expect(headerLoad.querySelector(".load-brand")).toBeNull();
+    expect(headerLoad.textContent).not.toContain("Pattern Projector");
+    expect(headerLoad.querySelector("#btn-open")).toBeNull();
     expect(headerLoad.querySelector("#btn-install")).not.toBeNull();
-
-    state.view = "project";
-    const headerProject = renderHeader();
-    expect(headerProject.querySelector(".load-brand")).toBeNull();
-    expect(headerProject.querySelector("#btn-open")).toBeNull();
   });
 });

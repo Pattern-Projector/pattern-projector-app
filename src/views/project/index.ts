@@ -5,7 +5,7 @@ import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
-import { renderProjectToolbar } from "@/views/project/toolbar";
+import { renderProjectToolbar, renderSaveAndProjectButton } from "@/views/project/toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib/calibration-context";
@@ -93,7 +93,9 @@ export function renderProjectView(): ViewResult {
   const mirroredLayer = el("div", { class: "pattern-layer mirrored-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none; pointer-events: none;" });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const crosshair = el("div", { class: "magnifier-crosshair" });
-  const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, crosshair]);
+  // The mirrored half of the pattern in the magnifier (see setMagnifierView).
+  const magMirror = el("div", { class: "magnifier-content pattern-layer magnifier-mirror", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none;" });
+  const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, magMirror, crosshair]);
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
   const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
   const draftingSvg = el("svg", { class: "drafting-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 14;" }) as SVGElement;
@@ -132,7 +134,18 @@ export function renderProjectView(): ViewResult {
     updateLoaderVisibility();
   });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, projectLoader]);
+  // Always says when the pattern is mirrored, and turns it off in one tap.
+  const mirrorChip = el("div", { class: "mirror-chip", role: "status", style: "display: none;" }, [
+    el("span", { class: "mirror-chip-label" }, ["Mirrored"]),
+    el("button", {
+      type: "button",
+      class: "mirror-chip-close",
+      // No tooltip: "Mirrored ×" says it, and a tooltip would add a "Show labels" caption here.
+      "aria-label": "Turn off mirror",
+      onclick: () => interactions.turnOffMirror(),
+    }, [el("span", { class: "material-symbols-rounded" }, ["close"])]),
+  ]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, mirrorChip, projectLoader]);
   document.body.appendChild(magnifier);
 
   let toolbar: HTMLElement = el("div");
@@ -222,18 +235,7 @@ export function renderProjectView(): ViewResult {
 
     if (calibratingChanged) {
       if (s.isCalibrating) {
-        const saveCalibrateBtn = el("button", {
-          class: "rail-btn-labeled rail-btn-primary",
-          title: t("Core.saveAndProject"),
-          "aria-label": t("Core.saveAndProject"),
-          onclick: () => {
-            toolbarCallbacks.startProjecting();
-          },
-        }, [
-          el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-          el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
-        ]);
-        state.headerActions = [saveCalibrateBtn];
+        state.headerActions = [renderSaveAndProjectButton(() => toolbarCallbacks.startProjecting())];
       } else {
         state.headerActions = null;
       }
@@ -273,6 +275,7 @@ export function renderProjectView(): ViewResult {
       movementPad.style.display = s.showMovement ? "grid" : "none";
       (movementPad as any).updatePadState?.();
     }
+    mirrorChip.style.display = Engine.getActiveMirror(s) ? "flex" : "none";
     (dom.calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform(ctx);
     updateLoaderVisibility();
@@ -391,23 +394,21 @@ export function renderProjectView(): ViewResult {
         annotationsGroup.appendChild(rectEl);
       });
       Engine.settings.draftingLines.forEach((line) => {
-        const x1 = toSvgX(line.x1);
-        const y1 = toSvgY(line.y1);
-        const x2 = toSvgX(line.x2);
-        const y2 = toSvgY(line.y2);
-        const cx = toSvgX(line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2);
-        const cy = toSvgY(line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2);
+        const toSvg = (p: { x: number; y: number }) => ({ x: toSvgX(p.x), y: toSvgY(p.y) });
+        const d = Engine.draftingLinePathD(line, toSvg);
+        if (!d) return;
         const pad = (line.lineWeight || 2) * Math.max(scaleX, scaleY);
-        expandBounds(x1, y1, pad);
-        expandBounds(x2, y2, pad);
-        expandBounds(cx, cy, pad);
+        Engine.draftingLineExtent(line).forEach((p) => {
+          const q = toSvg(p);
+          expandBounds(q.x, q.y, pad);
+        });
 
         const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        const d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
         pathEl.setAttribute("d", d);
         pathEl.setAttribute("fill", "none");
         pathEl.setAttribute("stroke", "#000");
         pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
+        pathEl.setAttribute("stroke-linejoin", "round");
         pathEl.setAttribute("vector-effect", "non-scaling-stroke");
         annotationsGroup.appendChild(pathEl);
       });
@@ -534,9 +535,7 @@ export function renderProjectView(): ViewResult {
     });
     Engine.settings.draftingLines.forEach((l) => {
       const pad = l.lineWeight || 2;
-      expandPx(l.x1, l.y1, pad);
-      expandPx(l.x2, l.y2, pad);
-      expandPx(l.cx ?? (l.x1 + l.x2) / 2, l.cy ?? (l.y1 + l.y2) / 2, pad);
+      Engine.draftingLineExtent(l).forEach((p) => expandPx(p.x, p.y, pad));
     });
     Engine.settings.draftingTexts.forEach((tObj) => {
       const box = Engine.draftingTextBox(tObj);
@@ -567,12 +566,7 @@ export function renderProjectView(): ViewResult {
 
       if (Math.abs(shiftPxX) > 1e-3 || Math.abs(shiftPxY) > 1e-3) {
         Engine.settings.rectangles.forEach((r) => { r.x += shiftPxX; r.y += shiftPxY; });
-        Engine.settings.draftingLines.forEach((l) => {
-          l.x1 += shiftPxX; l.y1 += shiftPxY;
-          l.x2 += shiftPxX; l.y2 += shiftPxY;
-          if (l.cx !== undefined) l.cx += shiftPxX;
-          if (l.cy !== undefined) l.cy += shiftPxY;
-        });
+        Engine.settings.draftingLines.forEach((l) => Engine.translateDraftingLine(l, shiftPxX, shiftPxY));
         Engine.settings.draftingTexts.forEach((tObj) => { tObj.x += shiftPxX; tObj.y += shiftPxY; });
         Engine.settings.lines.forEach((gLine) => {
           gLine.points[0].x += shiftPxX; gLine.points[0].y += shiftPxY;
@@ -676,12 +670,26 @@ export function renderProjectView(): ViewResult {
   workspace.append(textEditor.root);
 
 
+  // A rectangle resized with its steppers on the canvas: redraw the toolbar's steppers to match,
+  // once the clicks or typing pause (redrawing on every step would be wasted work).
+  let toolbarRefreshTimer: number | null = null;
+  const measureActions = {
+    ...interactions,
+    onRectangleEdited: () => {
+      if (toolbarRefreshTimer !== null) clearTimeout(toolbarRefreshTimer);
+      toolbarRefreshTimer = window.setTimeout(() => {
+        toolbarRefreshTimer = null;
+        ctx.refreshView();
+      }, 200);
+    },
+  };
+
   const measureInputs = new MeasureInputs(
     () => getMeasureGroups(Engine.settings, {
       isPanning: vs.isPanning,
       workspaceRect: workspace.getBoundingClientRect(),
       ...getStitchedDimensions(),
-    }, interactions),
+    }, measureActions),
     [guidelinesSvg, draftingSvg]
   );
   workspace.append(measureInputs.root);
@@ -802,6 +810,7 @@ export function renderProjectView(): ViewResult {
     const viaWebGL = webglRenderer.isSupported();
     if (applyStyleHighlight(patternLayer, viaWebGL ? [] : groupIds, viaWebGL ? [] : elementIds)) {
       magContent.innerHTML = "";
+      magMirror.innerHTML = "";
       mirroredLayer.innerHTML = "";
       webglRenderer.invalidateTexture();
     }
@@ -825,7 +834,7 @@ export function renderProjectView(): ViewResult {
   };
 
   const applyEdits = () => {
-    applyStyleEdits(patternLayer, [magContent, mirroredLayer], () => webglRenderer.invalidateTexture());
+    applyStyleEdits(patternLayer, [magContent, magMirror, mirroredLayer], () => webglRenderer.invalidateTexture());
     syncStyleHighlight();
     PrepEngine.debouncedPersist();
   };
@@ -989,6 +998,7 @@ export function renderProjectView(): ViewResult {
   };
     
   const guidelineToolbarCallbacks = {
+    onTurnOffMirror: () => interactions.turnOffMirror(),
     onDeleteLine: interactions.deleteLine,
     onAlignToCenter: interactions.alignToCenter,
     onFlipAlong: interactions.flipAlong,
@@ -1003,7 +1013,12 @@ export function renderProjectView(): ViewResult {
     onAddRectangleAtCenter: interactions.addRectangleAtCenter,
     onAddDraftingTextAtCenter: interactions.addDraftingTextAtCenter,
     onEditDraftingText: interactions.editSelectedDraftingText,
-    onDeleteSelected: interactions.deleteSelected
+    onDeleteSelected: interactions.deleteSelected,
+    onUpdateRectangleDimensions: (w: string, h: string) => interactions.updateRectangleDimensions(w, h),
+    onUpdateRectangleUnit: interactions.updateRectangleUnit,
+    onTurnOffMirror: () => interactions.turnOffMirror(),
+    onPenDone: (close?: boolean) => interactions.finishPen(!!close),
+    onPenUndo: () => interactions.penUndoPoint(),
   };
 
   const layersToolbarCallbacks = {
@@ -1076,18 +1091,7 @@ export function renderProjectView(): ViewResult {
   }
 
   if (Engine.settings.isCalibrating) {
-    const saveBtn = el("button", {
-      class: "rail-btn-labeled rail-btn-primary",
-      title: t("Core.saveAndProject"),
-      "aria-label": t("Core.saveAndProject"),
-      onclick: () => {
-        toolbarCallbacks.startProjecting();
-      },
-    }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-      el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
-    ]);
-    state.headerActions = [saveBtn];
+    state.headerActions = [renderSaveAndProjectButton(() => toolbarCallbacks.startProjecting())];
   }
   
   container.append(toolbar);
@@ -1159,7 +1163,7 @@ export function renderProjectView(): ViewResult {
           try {
             const parsed = JSON.parse(draftingJson);
             if (Array.isArray(parsed.rectangles)) Engine.settings.rectangles = parsed.rectangles;
-            if (Array.isArray(parsed.draftingLines)) Engine.settings.draftingLines = parsed.draftingLines;
+            if (Array.isArray(parsed.draftingLines)) Engine.settings.draftingLines = Engine.normalizeDraftingLines(parsed.draftingLines);
             if (Array.isArray(parsed.draftingTexts)) Engine.settings.draftingTexts = parsed.draftingTexts;
           } catch {
             // ignore malformed JSON

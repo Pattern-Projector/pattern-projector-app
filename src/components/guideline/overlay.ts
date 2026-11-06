@@ -143,7 +143,7 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
       // line is drawn or dragged but never cleared, so it would hide them for good.)
       if (settings.showGuideline && !settings.isZoomedOut) {
         getMirrorSideButtons(line, combinedMatrix).forEach((b) => {
-          const active = !!settings.isMirroring && (settings.mirrorSide || "left") === b.side;
+          const active = !!settings.isMirroring && settings.mirroredLineIndex === index && (settings.mirrorSide || "left") === b.side;
           paths += renderMirrorSideButton(b, active);
         });
       }

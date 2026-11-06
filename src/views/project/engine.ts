@@ -22,55 +22,362 @@ export interface Rectangle {
   unit: "in" | "cm";
 }
 
+/**
+ * A point on a drafted line, with the handles that shape the curve on either side of it (as in
+ * Inkscape or Affinity's pen). No handles: a corner, with straight segments unless the
+ * neighbour's handle bends them. `smooth`: the two handles stay in line, so the curve has no
+ * kink there.
+ */
+export interface PenNode {
+  x: number;
+  y: number;
+  /** Shapes the segment coming in from the previous node. */
+  in?: Point | null;
+  /** Shapes the segment going out to the next node. */
+  out?: Point | null;
+  smooth?: boolean;
+}
+
+/**
+ * A drafted line, drawn with the pen: nodes joined in order by straight or curved (cubic Bézier)
+ * segments, optionally closed back to the first node. All in pattern units (96 per inch).
+ */
 export interface DraftingLine {
-  x1: number; y1: number;
-  x2: number; y2: number;
-  cx?: number; cy?: number; // Optional control point for quadratic bezier curves
+  nodes: PenNode[];
+  closed?: boolean;
   unit: "in" | "cm";
   lineWeight?: number;
 }
 
+const finitePoint = (p: any): Point | null => (p && isFinite(p.x) && isFinite(p.y) ? { x: p.x, y: p.y } : null);
+
 /**
- * Length of a drafted line along the line itself, in pattern units: a straight line's length,
- * or for a curved one (a quadratic Bézier through its control point) the length of the curve.
+ * A drafted line as saved, in any of its forms: the pen's nodes; the earlier pen's points with
+ * one bend (quadratic control point) per segment; or the line tool's single segment (x1, y1,
+ * x2, y2 and an optional control point cx, cy). Bends become the same curve as handles.
  */
-export function draftingLineLength(line: DraftingLine): number {
-  const { x1, y1, x2, y2 } = line;
-  if (line.cx === undefined || line.cy === undefined) return Math.hypot(x2 - x1, y2 - y1);
-  const { cx, cy } = line;
-  // Sum of short chords; 256 is far more than enough for the gentle curves people draw.
-  const N = 256;
-  let len = 0, px = x1, py = y1;
-  for (let i = 1; i <= N; i++) {
-    const t = i / N, u = 1 - t;
-    const x = u * u * x1 + 2 * u * t * cx + t * t * x2;
-    const y = u * u * y1 + 2 * u * t * cy + t * t * y2;
-    len += Math.hypot(x - px, y - py);
-    px = x; py = y;
+export function normalizeDraftingLine(raw: any): DraftingLine | null {
+  if (!raw || typeof raw !== "object") return null;
+  const unit: "in" | "cm" = raw.unit === "cm" ? "cm" : "in";
+  const extra = raw.lineWeight !== undefined ? { lineWeight: raw.lineWeight } : {};
+  const done = (nodes: PenNode[], closed: boolean): DraftingLine | null => {
+    if (nodes.length < 2) return null;
+    return { nodes, ...(closed && nodes.length >= 3 ? { closed: true } : {}), unit, ...extra };
+  };
+
+  if (Array.isArray(raw.nodes)) {
+    const nodes: PenNode[] = raw.nodes.filter((n: any) => finitePoint(n)).map((n: any) => ({
+      x: n.x, y: n.y,
+      ...(finitePoint(n.in) ? { in: finitePoint(n.in) } : {}),
+      ...(finitePoint(n.out) ? { out: finitePoint(n.out) } : {}),
+      ...(n.smooth ? { smooth: true } : {}),
+    }));
+    return done(nodes, !!raw.closed);
+  }
+
+  // Points joined by quadratic segments: control c between a and b is the cubic with handles
+  // a + 2/3(c - a) and b + 2/3(c - b).
+  const fromQuadratics = (points: Point[], bends: (Point | null)[], closed: boolean) => {
+    const nodes: PenNode[] = points.map((p) => ({ x: p.x, y: p.y }));
+    bends.forEach((c, i) => {
+      if (!c) return;
+      const a = nodes[i], b = nodes[(i + 1) % nodes.length];
+      if (!a || !b) return;
+      a.out = { x: a.x + (2 / 3) * (c.x - a.x), y: a.y + (2 / 3) * (c.y - a.y) };
+      b.in = { x: b.x + (2 / 3) * (c.x - b.x), y: b.y + (2 / 3) * (c.y - b.y) };
+    });
+    return done(nodes, closed);
+  };
+  if (Array.isArray(raw.points)) {
+    const points = raw.points.map(finitePoint).filter((p: Point | null): p is Point => !!p);
+    const bends = Array.isArray(raw.bends) ? raw.bends.map(finitePoint) : [];
+    return fromQuadratics(points, bends, !!raw.closed);
+  }
+  if ([raw.x1, raw.y1, raw.x2, raw.y2].every((v) => typeof v === "number" && isFinite(v))) {
+    const bend = typeof raw.cx === "number" && typeof raw.cy === "number" ? { x: raw.cx, y: raw.cy } : null;
+    return fromQuadratics([{ x: raw.x1, y: raw.y1 }, { x: raw.x2, y: raw.y2 }], [bend], false);
+  }
+  return null;
+}
+
+export function normalizeDraftingLines(raw: unknown): DraftingLine[] {
+  return Array.isArray(raw) ? raw.map(normalizeDraftingLine).filter((l): l is DraftingLine => l !== null) : [];
+}
+
+/** How many segments the line has (a closed line has one more, back to the start). */
+export function draftingSegmentCount(line: DraftingLine): number {
+  const n = line.nodes.length;
+  if (n < 2) return 0;
+  return line.closed ? n : n - 1;
+}
+
+/** Segment i, from node i to the next: its ends, its two control points, and if it's straight. */
+export function draftingSegment(line: DraftingLine, i: number): { a: Point; c1: Point; c2: Point; b: Point; straight: boolean } {
+  const A = line.nodes[i];
+  const B = line.nodes[(i + 1) % line.nodes.length];
+  const a = { x: A.x, y: A.y }, b = { x: B.x, y: B.y };
+  return { a, b, c1: A.out ?? a, c2: B.in ?? b, straight: !A.out && !B.in };
+}
+
+function cubicAt(a: Point, c1: Point, c2: Point, b: Point, t: number): Point {
+  const u = 1 - t;
+  const k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
+  return { x: k0 * a.x + k1 * c1.x + k2 * c2.x + k3 * b.x, y: k0 * a.y + k1 * c1.y + k2 * c2.y + k3 * b.y };
+}
+
+function segmentLength(line: DraftingLine, i: number): number {
+  const { a, c1, c2, b, straight } = draftingSegment(line, i);
+  if (straight) return Math.hypot(b.x - a.x, b.y - a.y);
+  // Sum of short chords; 128 per segment is far more than enough for the curves people draw.
+  const N = 128;
+  let len = 0, prev = a;
+  for (let k = 1; k <= N; k++) {
+    const p = cubicAt(a, c1, c2, b, k / N);
+    len += Math.hypot(p.x - prev.x, p.y - prev.y);
+    prev = p;
   }
   return len;
 }
 
+/** Length along the line, curves included (a closed line's perimeter), in pattern units. */
+export function draftingLineLength(line: DraftingLine): number {
+  let len = 0;
+  for (let i = 0; i < draftingSegmentCount(line); i++) len += segmentLength(line, i);
+  return len;
+}
+
 /**
- * Makes a drafted line `length` long (pattern units) by scaling it about its start, so a curve
+ * Where along the line half its length is, and the direction it runs there (for placing its
+ * measurement beside it).
+ */
+export function draftingLineHalfway(line: DraftingLine): { point: Point; tangent: Point } {
+  const count = draftingSegmentCount(line);
+  const total = draftingLineLength(line);
+  let walked = 0;
+  for (let i = 0; i < count; i++) {
+    const len = segmentLength(line, i);
+    if (walked + len >= total / 2 || i === count - 1) {
+      const t = len > 0 ? Math.min(1, Math.max(0, (total / 2 - walked) / len)) : 0.5;
+      const { a, c1, c2, b } = draftingSegment(line, i);
+      const point = cubicAt(a, c1, c2, b, t);
+      const ahead = cubicAt(a, c1, c2, b, Math.min(1, t + 1e-3));
+      const behind = cubicAt(a, c1, c2, b, Math.max(0, t - 1e-3));
+      return { point, tangent: { x: ahead.x - behind.x, y: ahead.y - behind.y } };
+    }
+    walked += len;
+  }
+  const n = line.nodes[0] ?? { x: 0, y: 0 };
+  return { point: { x: n.x, y: n.y }, tangent: { x: 1, y: 0 } };
+}
+
+/** Applies `f` to every point of the line: its nodes and their handles. */
+function mapDraftingLine(line: DraftingLine, f: (p: Point) => Point): void {
+  line.nodes = line.nodes.map((n) => {
+    const p = f(n);
+    return {
+      x: p.x, y: p.y,
+      ...(n.in ? { in: f(n.in) } : {}),
+      ...(n.out ? { out: f(n.out) } : {}),
+      ...(n.smooth ? { smooth: true } : {}),
+    };
+  });
+}
+
+/**
+ * Makes a drafted line `length` long (pattern units) by scaling it about its first node, so it
  * keeps its shape. A zero-length line becomes a horizontal one.
  */
 export function setDraftingLineLength(line: DraftingLine, length: number): void {
   const current = draftingLineLength(line);
+  const o = line.nodes[0];
+  if (!o) return;
   if (!(current > 0)) {
-    line.x2 = line.x1 + length;
-    line.y2 = line.y1;
-    delete line.cx;
-    delete line.cy;
+    line.nodes = [{ x: o.x, y: o.y }, { x: o.x + length, y: o.y }];
+    delete line.closed;
     return;
   }
   const k = length / current;
-  line.x2 = line.x1 + (line.x2 - line.x1) * k;
-  line.y2 = line.y1 + (line.y2 - line.y1) * k;
-  if (line.cx !== undefined && line.cy !== undefined) {
-    line.cx = line.x1 + (line.cx - line.x1) * k;
-    line.cy = line.y1 + (line.cy - line.y1) * k;
+  const ox = o.x, oy = o.y;
+  mapDraftingLine(line, (p) => ({ x: ox + (p.x - ox) * k, y: oy + (p.y - oy) * k }));
+}
+
+/** Moves the whole line. */
+export function translateDraftingLine(line: DraftingLine, dx: number, dy: number): void {
+  mapDraftingLine(line, (p) => ({ x: p.x + dx, y: p.y + dy }));
+}
+
+/** Moves node i to `p`, its handles with it. */
+export function moveDraftingNode(line: DraftingLine, i: number, p: Point): void {
+  const n = line.nodes[i];
+  if (!n) return;
+  const dx = p.x - n.x, dy = p.y - n.y;
+  n.x = p.x;
+  n.y = p.y;
+  if (n.in) n.in = { x: n.in.x + dx, y: n.in.y + dy };
+  if (n.out) n.out = { x: n.out.x + dx, y: n.out.y + dy };
+}
+
+/**
+ * Sets one handle of node i. On a smooth node the other handle turns to stay in line (keeping
+ * its own length), so the curve stays smooth through the node.
+ */
+export function setDraftingHandle(line: DraftingLine, i: number, which: "in" | "out", p: Point): void {
+  const n = line.nodes[i];
+  if (!n) return;
+  n[which] = { x: p.x, y: p.y };
+  const other = which === "in" ? "out" : "in";
+  const o = n[other];
+  if (!n.smooth || !o) return;
+  const dx = p.x - n.x, dy = p.y - n.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return;
+  const keep = Math.hypot(o.x - n.x, o.y - n.y);
+  n[other] = { x: n.x - (dx / len) * keep, y: n.y - (dy / len) * keep };
+}
+
+/** Pulls handles out of node i towards `p` (as the pen does when you drag): a smooth node. */
+export function pullDraftingHandles(line: DraftingLine, i: number, p: Point): void {
+  const n = line.nodes[i];
+  if (!n) return;
+  n.out = { x: p.x, y: p.y };
+  n.in = { x: 2 * n.x - p.x, y: 2 * n.y - p.y };
+  n.smooth = true;
+}
+
+/**
+ * Corner ↔ smooth (double-tap a node). Smooth: handles along the line between its neighbours,
+ * a third of the way to each. Corner: no handles.
+ */
+export function toggleDraftingNodeSmooth(line: DraftingLine, i: number): void {
+  const n = line.nodes[i];
+  if (!n) return;
+  if (n.in || n.out) {
+    delete n.in;
+    delete n.out;
+    delete n.smooth;
+    return;
   }
+  const count = line.nodes.length;
+  const prev = i > 0 ? line.nodes[i - 1] : line.closed ? line.nodes[count - 1] : null;
+  const next = i < count - 1 ? line.nodes[i + 1] : line.closed ? line.nodes[0] : null;
+  const from = prev ?? n, to = next ?? n;
+  let dx = to.x - from.x, dy = to.y - from.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return;
+  dx /= len; dy /= len;
+  if (prev) {
+    const d = Math.hypot(n.x - prev.x, n.y - prev.y) / 3;
+    n.in = { x: n.x - dx * d, y: n.y - dy * d };
+  }
+  if (next) {
+    const d = Math.hypot(next.x - n.x, next.y - n.y) / 3;
+    n.out = { x: n.x + dx * d, y: n.y + dy * d };
+  }
+  n.smooth = true;
+}
+
+/** The point on the line nearest `p`: which segment, how far along it (t, 0–1), and how far off. */
+export function nearestOnDraftingLine(line: DraftingLine, p: Point): { segment: number; t: number; point: Point; distance: number } | null {
+  let best: { segment: number; t: number; point: Point; distance: number } | null = null;
+  for (let i = 0; i < draftingSegmentCount(line); i++) {
+    // Straight segments with their controls a third of the way along, so `t` is the same one
+    // pullDraftingSegment uses.
+    const { a, b } = draftingSegment(line, i);
+    const { c1, c2 } = draftingSegmentControls(line, i);
+    const N = 64;
+    for (let k = 0; k <= N; k++) {
+      const t = k / N;
+      const q = cubicAt(a, c1, c2, b, t);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (!best || d < best.distance) best = { segment: i, t, point: q, distance: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Curves segment i by pulling on it: the point that was at `t` moves by `delta`, as when you
+ * drag a segment with Inkscape's node tool. `from` is the segment's control points when the pull
+ * started (a straight segment's are a third of the way along). Sets the handles of the nodes at
+ * either end; the nodes stay put.
+ */
+export function pullDraftingSegment(
+  line: DraftingLine,
+  i: number,
+  from: { c1: Point; c2: Point },
+  t: number,
+  delta: Point,
+): void {
+  const A = line.nodes[i];
+  const B = line.nodes[(i + 1) % line.nodes.length];
+  if (!A || !B) return;
+  // How the pull is shared between the two handles: all on the near one close to an end, evenly
+  // in the middle, easing between.
+  const tt = Math.min(1 - 1e-3, Math.max(1e-3, t));
+  let w: number;
+  if (tt <= 1 / 6) w = 0;
+  else if (tt <= 0.5) w = Math.pow((6 * tt - 1) / 2, 3) / 2;
+  else if (tt <= 5 / 6) w = (1 - Math.pow((6 * (1 - tt) - 1) / 2, 3)) / 2 + 0.5;
+  else w = 1;
+  const k0 = (1 - w) / (3 * tt * (1 - tt) * (1 - tt));
+  const k1 = w / (3 * tt * tt * (1 - tt));
+  A.out = { x: from.c1.x + delta.x * k0, y: from.c1.y + delta.y * k0 };
+  B.in = { x: from.c2.x + delta.x * k1, y: from.c2.y + delta.y * k1 };
+}
+
+/** Segment i's control points as they are, a straight one's a third of the way along it. */
+export function draftingSegmentControls(line: DraftingLine, i: number): { c1: Point; c2: Point } {
+  const { a, b, c1, c2, straight } = draftingSegment(line, i);
+  if (!straight) return { c1, c2 };
+  return {
+    c1: { x: a.x + (b.x - a.x) / 3, y: a.y + (b.y - a.y) / 3 },
+    c2: { x: a.x + (2 * (b.x - a.x)) / 3, y: a.y + (2 * (b.y - a.y)) / 3 },
+  };
+}
+
+/** Makes segment i straight again (removes the handles on its side of each end). */
+export function straightenDraftingSegment(line: DraftingLine, i: number): void {
+  const A = line.nodes[i];
+  const B = line.nodes[(i + 1) % line.nodes.length];
+  if (A) { delete A.out; if (!A.in) delete A.smooth; }
+  if (B) { delete B.in; if (!B.out) delete B.smooth; }
+}
+
+/** Every point that bounds the line: its nodes and their handles. */
+export function draftingLineExtent(line: DraftingLine): Point[] {
+  const pts: Point[] = [];
+  for (const n of line.nodes) {
+    pts.push({ x: n.x, y: n.y });
+    if (n.in) pts.push(n.in);
+    if (n.out) pts.push(n.out);
+  }
+  return pts;
+}
+
+/** The line as SVG path data, each point mapped by `map` (e.g. to the screen). */
+export function draftingLinePathD(line: DraftingLine, map: (p: Point) => Point | null = (p) => p): string | null {
+  if (line.nodes.length === 0) return null;
+  const f = (p: Point) => {
+    const q = map(p);
+    return q ? `${q.x} ${q.y}` : null;
+  };
+  const start = f(line.nodes[0]);
+  if (!start) return null;
+  let d = `M ${start}`;
+  for (let i = 0; i < draftingSegmentCount(line); i++) {
+    const { c1, c2, b, straight } = draftingSegment(line, i);
+    const end = f(b);
+    if (!end) return null;
+    if (straight) {
+      d += ` L ${end}`;
+    } else {
+      const k1 = f(c1), k2 = f(c2);
+      if (!k1 || !k2) return null;
+      d += ` C ${k1} ${k2} ${end}`;
+    }
+  }
+  if (line.closed) d += " Z";
+  return d;
 }
 
 export interface DraftingText {
@@ -211,6 +518,8 @@ export interface ProjectSettings extends CalibrateSettings {
   draftingLines: DraftingLine[];
   draftingTexts: DraftingText[];
   selectedDraftingLineIndex: number;
+  /** The drafted line the pen is adding points to, or -1. */
+  penLineIndex: number;
   selectedDraftingTextIndex: number;
   textModalState: {
     isOpen: boolean;
@@ -292,6 +601,7 @@ export const settings: ProjectSettings = {
   draftingLines: [],
   draftingTexts: [],
   selectedDraftingLineIndex: -1,
+  penLineIndex: -1,
   selectedDraftingTextIndex: -1,
   textModalState: { isOpen: false, text: "", x: 0, y: 0 },
 };
@@ -316,6 +626,7 @@ function stripPatternSpecificFields(obj: any) {
   delete obj.selectedLineIndex;
   delete obj.selectedRectangleIndex;
   delete obj.selectedDraftingLineIndex;
+  delete obj.penLineIndex;
   delete obj.selectedDraftingTextIndex;
   delete obj.showDraftingToolbar;
   delete obj.draftingMode;
@@ -414,6 +725,7 @@ export function resetPatternState() {
   settings.selectedLineIndex = -1;
   settings.selectedRectangleIndex = -1;
   settings.selectedDraftingLineIndex = -1;
+  settings.penLineIndex = -1;
   settings.selectedDraftingTextIndex = -1;
   settings.showDraftingToolbar = false;
   settings.draftingMode = "none";
@@ -449,7 +761,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.lineWeight = ps.lineWeight ?? defaultLineWeight;
     settings.lines = ps.lines ?? [];
     settings.rectangles = ps.rectangles ?? [];
-    settings.draftingLines = ps.draftingLines ?? [];
+    settings.draftingLines = normalizeDraftingLines(ps.draftingLines);
     settings.draftingTexts = ps.draftingTexts ?? [];
     settings.patternScale = 100;
     settings.isCalibrating = true;
@@ -457,6 +769,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
     settings.selectedDraftingLineIndex = -1;
+    settings.penLineIndex = -1;
     settings.selectedDraftingTextIndex = -1;
     settings.showDraftingToolbar = false;
     settings.draftingMode = "none";
@@ -480,6 +793,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
     settings.selectedDraftingLineIndex = -1;
+    settings.penLineIndex = -1;
     settings.selectedDraftingTextIndex = -1;
     settings.showDraftingToolbar = false;
     settings.draftingMode = "none";
@@ -818,6 +1132,18 @@ export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: numb
 
   let rotation = (rad * 180) / Math.PI;
   s.rotation = (rotation % 360 + 360) % 360;
+}
+
+/**
+ * The mirror in effect: the guideline it reflects across (the one it was turned on with, not
+ * whichever guideline is selected now) and the side that's kept. Null when not mirroring.
+ */
+export function getActiveMirror(s: Pick<ProjectSettings, "isMirroring" | "isCalibrating" | "lines" | "mirroredLineIndex" | "mirrorSide">):
+  { index: number; line: Line; side: "left" | "right" } | null {
+  if (!s.isMirroring || s.isCalibrating) return null;
+  const index = s.mirroredLineIndex ?? -1;
+  if (index < 0 || index >= s.lines.length) return null;
+  return { index, line: s.lines[index], side: s.mirrorSide || "left" };
 }
 
 export function getFlipAlongLineMatrix(line: [Point, Point]): Matrix3x3 {

@@ -60,4 +60,23 @@ describe("getMeasureGroups", () => {
     expect(h.fields[0].value).toBe("1");
     expect(h.dir.x).toBeCloseTo(1);
   });
+
+  it("uses steppers for a rectangle, the height one turned to run up its side", () => {
+    const s: any = base();
+    s.rectangles = [{ x: 100, y: 100, w: 96 * 2, h: 96, unit: "in" }];
+    s.selectedRectangleIndex = 0;
+    s.showDraftingToolbar = true;
+    const a = { ...actions(), onRectangleEdited: vi.fn() };
+    const [w, h] = getMeasureGroups(s, view, a);
+    expect(w.fields[0]).toMatchObject({ kind: "stepper", step: 0.25 });
+    expect(w.vertical).toBe(false);
+    expect(h.vertical).toBe(true);
+
+    h.fields[0].onCommit(3, null);
+    expect(a.updateRectangleDimensions).toHaveBeenCalledWith("", "3");
+    expect(a.onRectangleEdited).toHaveBeenCalled();
+
+    s.rectangles[0].unit = "cm";
+    expect(getMeasureGroups(s, view, a)[0].fields[0].step).toBe(0.5);
+  });
 });

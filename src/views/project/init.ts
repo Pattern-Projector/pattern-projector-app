@@ -52,7 +52,8 @@ export const initPattern = async (
       const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
       dom.patternLayer.innerHTML = stitchedSvg;
       updateCachedPages();
-      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
+      dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
+      if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
       
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
 
@@ -97,7 +98,8 @@ export const initPattern = async (
         const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
         dom.patternLayer.innerHTML = stitchedSvg;
         updateCachedPages();
-        if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
+        dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
+        if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
         adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
         applyStyleEdits(dom.patternLayer, [dom.magContent]);
         updateTransform();
@@ -144,7 +146,7 @@ export const initPattern = async (
                 Engine.settings.rectangles = parsed.rectangles;
               }
               if (Engine.settings.draftingLines.length === 0 && Array.isArray(parsed.draftingLines)) {
-                Engine.settings.draftingLines = parsed.draftingLines;
+                Engine.settings.draftingLines = Engine.normalizeDraftingLines(parsed.draftingLines);
               }
               if (Engine.settings.draftingTexts.length === 0 && Array.isArray(parsed.draftingTexts)) {
                 Engine.settings.draftingTexts = parsed.draftingTexts;
@@ -206,7 +208,8 @@ export const initPattern = async (
       const finalText = tagSvgForEditing(serialized.replace(/<svg\s/, '<svg class="pattern-page" '));
       PrepEngine.updateCurrentSVGs([finalText]);
       dom.patternLayer.innerHTML = finalText;
-      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
+      dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
+      if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
       updateCachedPages();
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       loadStylesFromSvg(finalText);
@@ -232,7 +235,8 @@ export const initPattern = async (
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [svg], viewTransform: null });
       PrepEngine.updateCurrentSVGs([svg]);
       dom.patternLayer.innerHTML = svg;
-      if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = "";
+      dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
+      if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
       updateCachedPages();
       vs.renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {

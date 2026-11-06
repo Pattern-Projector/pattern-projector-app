@@ -36,6 +36,18 @@ export interface ProjectActions {
   updateLineAngle: (angle: string) => void;
 }
 
+/** Save & Project, at the top of the rail while calibrating: words only, no icon. */
+export function renderSaveAndProjectButton(onClick: () => void): HTMLElement {
+  return el("button", {
+    class: "rail-btn-labeled rail-btn-text rail-btn-primary btn-save-calibrate",
+    title: t("Core.saveAndProject"),
+    "aria-label": t("Core.saveAndProject"),
+    onclick: onClick,
+  }, [
+    el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
+  ]);
+}
+
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
   let content: HTMLElement[] = [];
 
@@ -71,6 +83,16 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Header.zoomOut") || "Zoom Out", "fit"),
         onclick: () => actions.toggleZoomOut()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
+      el("button", { 
+        class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
+        title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
+        "data-label": "Nudge",
+        onclick: () => {
+          s.showMovement = !s.showMovement;
+          actions.refreshView();
+          Engine.saveSettings();
+        }
+      }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
       // Reset lives in the guideline tool now (C still works everywhere).
     ]);
 
@@ -96,19 +118,9 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
         onclick: () => actions.toggleDraftingToolbar() 
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
-      el("button", { 
-        class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
-        "data-label": "Nudge",
-        onclick: () => {
-          s.showMovement = !s.showMovement;
-          actions.refreshView();
-          Engine.saveSettings();
-        }
-      }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])])
     ]);
 
-    const saveActions = el("div", { class: "toolbar-group save-actions" }, [
+    const saveActions = el("div", { class: "toolbar-group" }, [
       el("button", {
         class: "btn-ghost",
         title: withShortcut("Save", "save"),
@@ -122,17 +134,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     content = [quickActions, toolModes, saveActions];
   }
 
-  const globalActions = s.isCalibrating ? [
-    el("button", {
-      class: "rail-btn-labeled rail-btn-primary btn-save-calibrate",
-      title: t("Core.saveAndProject"),
-      "aria-label": t("Core.saveAndProject"),
-      onclick: () => actions.startProjecting(),
-    }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["save"]),
-      el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
-    ])
-  ] : [];
+  const globalActions = s.isCalibrating ? [renderSaveAndProjectButton(() => actions.startProjecting())] : [];
 
   return renderToolbar(content, globalActions);
 }

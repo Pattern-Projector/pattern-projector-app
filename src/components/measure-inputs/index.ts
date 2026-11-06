@@ -1,4 +1,4 @@
-import { evaluateMath } from "@/components/stepper";
+import { evaluateMath, renderStepper } from "@/components/stepper";
 import {
   type ProjectSettings,
   type Matrix3x3,
@@ -8,6 +8,7 @@ import {
   getZoomedOutView,
   transformPointSafe,
   draftingLineLength,
+  draftingLineHalfway,
 } from "@/views/project/engine";
 import { getTransformedLineAngle } from "@/components/guideline/overlay";
 import "./style.css";
@@ -35,6 +36,13 @@ export interface MeasureFieldSpec {
   /** Enter or leaving the box. `unit` is set when one was typed. */
   onCommit: (num: number, unit: Unit | null) => void;
   onToggleUnit?: () => void;
+  /**
+   * "stepper": a − value + stepper like the calibration grid's (the unit is set in the
+   * toolbar, so none is shown). Each change is committed as it happens. Defaults to a text box.
+   */
+  kind?: "text" | "stepper";
+  step?: number;
+  min?: number;
 }
 
 export interface MeasureGroupSpec {
@@ -45,6 +53,8 @@ export interface MeasureGroupSpec {
   gap: number;
   tone: "guide" | "draft";
   fields: MeasureFieldSpec[];
+  /** Turned a quarter turn to run along an upright edge (a stepper beside the height). */
+  vertical?: boolean;
 }
 
 export interface MeasureActions {
@@ -55,6 +65,8 @@ export interface MeasureActions {
   updateRectangleUnit: (unit: Unit) => void;
   updateDraftingLineDimensions: (length: string, weight: string) => void;
   updateDraftingLineUnit: (unit: Unit) => void;
+  /** After a rectangle's size changes on the canvas, so the toolbar shows it too. */
+  onRectangleEdited?: () => void;
 }
 
 export interface MeasureViewContext {
@@ -141,72 +153,67 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
 
   const interactable = settings.showDraftingToolbar && !ctx.isPanning;
 
-  // Rectangle: width above the top edge, height beside the right edge.
+  // Rectangle: steppers like the calibration grid's, the width above the top edge and the
+  // height beside the right edge, each turned to run along its edge. The unit is in the toolbar.
   const ri = settings.selectedRectangleIndex;
   if (interactable && ri >= 0 && ri < settings.rectangles.length) {
     const r = settings.rectangles[ri];
     const c = transformPointSafe({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, m);
     const top = transformPointSafe({ x: r.x + r.w / 2, y: r.y }, m);
     const right = transformPointSafe({ x: r.x + r.w, y: r.y + r.h / 2 }, m);
-    if (c && top && right) {
-      const setUnit = (unit: Unit | null) => {
-        if (unit && unit !== r.unit) actions.updateRectangleUnit(unit);
-      };
-      const toggle = () => actions.updateRectangleUnit(r.unit === "cm" ? "in" : "cm");
+    const tl = transformPointSafe({ x: r.x, y: r.y }, m);
+    const tr = transformPointSafe({ x: r.x + r.w, y: r.y }, m);
+    const br = transformPointSafe({ x: r.x + r.w, y: r.y + r.h }, m);
+    if (c && top && right && tl && tr && br) {
+      const upright = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
+      const step = r.unit === "cm" ? 0.5 : 0.25;
+      const stepper = (which: "w" | "h", label: string, px: number): MeasureFieldSpec => ({
+        key: `rect:${ri}:${which}`,
+        value: round(pxToUnit(px, r.unit)),
+        unit: r.unit,
+        label,
+        kind: "stepper",
+        step,
+        min: 0.1,
+        onCommit: (num) => {
+          if (!(num > 0)) return;
+          actions.updateRectangleDimensions(which === "w" ? String(num) : "", which === "h" ? String(num) : "");
+          actions.onRectangleEdited?.();
+        },
+      });
       groups.push({
         key: `rect:${ri}:w`,
         anchor: top,
         dir: normalize(top.x - c.x, top.y - c.y),
-        gap: 12,
+        gap: 10,
         tone: "draft",
-        fields: [{
-          key: `rect:${ri}:w`,
-          value: round(pxToUnit(r.w, r.unit)),
-          unit: r.unit,
-          label: "Rectangle width",
-          onCommit: (num, unit) => {
-            setUnit(unit);
-            if (num > 0) actions.updateRectangleDimensions(String(num), "");
-          },
-          onToggleUnit: toggle,
-        }],
+        vertical: upright(tl, tr),
+        fields: [stepper("w", "Rectangle width", r.w)],
       });
       groups.push({
         key: `rect:${ri}:h`,
         anchor: right,
         dir: normalize(right.x - c.x, right.y - c.y, { x: 1, y: 0 }),
-        gap: 12,
+        gap: 10,
         tone: "draft",
-        fields: [{
-          key: `rect:${ri}:h`,
-          value: round(pxToUnit(r.h, r.unit)),
-          unit: r.unit,
-          label: "Rectangle height",
-          onCommit: (num, unit) => {
-            setUnit(unit);
-            if (num > 0) actions.updateRectangleDimensions("", String(num));
-          },
-          onToggleUnit: toggle,
-        }],
+        vertical: upright(tr, br),
+        fields: [stepper("h", "Rectangle height", r.h)],
       });
     }
   }
 
-  // Drafted line: length beside the middle of the curve, on the side away from its bend.
+  // Drafted line: its length (along curves; a closed shape's perimeter), beside the point half
+  // way along it. Not while the pen is still adding points.
   const di = settings.selectedDraftingLineIndex;
-  if (interactable && di >= 0 && di < settings.draftingLines.length) {
+  if (interactable && di >= 0 && di < settings.draftingLines.length && settings.penLineIndex !== di) {
     const dl = settings.draftingLines[di];
-    const cx = dl.cx ?? (dl.x1 + dl.x2) / 2;
-    const cy = dl.cy ?? (dl.y1 + dl.y2) / 2;
-    const a = transformPointSafe({ x: dl.x1, y: dl.y1 }, m);
-    const b = transformPointSafe({ x: dl.x2, y: dl.y2 }, m);
-    const mid = transformPointSafe({ x: 0.25 * dl.x1 + 0.5 * cx + 0.25 * dl.x2, y: 0.25 * dl.y1 + 0.5 * cy + 0.25 * dl.y2 }, m);
-    const ctrl = transformPointSafe({ x: cx, y: cy }, m);
-    if (a && b && mid && ctrl) {
-      let n = normalize(-(b.y - a.y), b.x - a.x);
-      const bend = (ctrl.x - (a.x + b.x) / 2) * n.x + (ctrl.y - (a.y + b.y) / 2) * n.y;
-      // Away from the bend; for a straight line, whichever side is up on screen.
-      if (bend > 1 || (Math.abs(bend) <= 1 && n.y > 0)) n = { x: -n.x, y: -n.y };
+    const half = draftingLineHalfway(dl);
+    const mid = transformPointSafe(half.point, m);
+    const ahead = transformPointSafe({ x: half.point.x + half.tangent.x * 0.01, y: half.point.y + half.tangent.y * 0.01 }, m);
+    if (mid && ahead && dl.nodes.length >= 2) {
+      let n = normalize(-(ahead.y - mid.y), ahead.x - mid.x);
+      // Whichever side is up on screen.
+      if (n.y > 0) n = { x: -n.x, y: -n.y };
       const len = draftingLineLength(dl);
       groups.push({
         key: `dline:${di}`,
@@ -218,7 +225,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           key: `dline:${di}:len`,
           value: round(pxToUnit(len, dl.unit)),
           unit: dl.unit,
-          label: "Line length",
+          label: dl.closed ? "Perimeter" : "Line length",
           onCommit: (num, unit) => {
             if (unit && unit !== dl.unit) actions.updateDraftingLineUnit(unit);
             if (num > 0) actions.updateDraftingLineDimensions(String(num), "");
@@ -235,7 +242,8 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
 interface FieldEl {
   wrap: HTMLElement;
   input: HTMLInputElement;
-  unit: HTMLElement;
+  /** The unit button or suffix (text boxes only). */
+  unit: HTMLElement | null;
   spec: MeasureFieldSpec;
 }
 
@@ -297,7 +305,8 @@ export class MeasureInputs {
         this.root.appendChild(el);
       }
       g.spec = spec;
-      g.el.className = `measure-group tone-${spec.tone}`;
+      const isStepper = spec.fields.some((f) => f.kind === "stepper");
+      g.el.className = `measure-group tone-${spec.tone}${isStepper ? " measure-stepper-group" : ""}${spec.vertical ? " is-vertical" : ""}`;
       this.syncFields(g);
       this.place(g);
     }
@@ -319,8 +328,14 @@ export class MeasureInputs {
     }
     g.spec.fields.forEach((spec, i) => {
       let f = g.fields.get(spec.key);
+      // A field that changed kind (or a stepper whose step changed with the unit) is rebuilt.
+      if (f && (f.spec.kind !== spec.kind || f.spec.step !== spec.step) && document.activeElement !== f.input) {
+        f.wrap.remove();
+        g.fields.delete(spec.key);
+        f = undefined;
+      }
       if (!f) {
-        f = this.createField(spec);
+        f = spec.kind === "stepper" ? this.createStepperField(spec) : this.createField(spec);
         g.fields.set(spec.key, f);
       }
       f.spec = spec;
@@ -329,9 +344,10 @@ export class MeasureInputs {
       if (g.el.children[i] !== f.wrap) g.el.insertBefore(f.wrap, g.el.children[i] ?? null);
       if (document.activeElement !== f.input && f.input.value !== spec.value) {
         f.input.value = spec.value;
-        sizeInput(f.input);
+        if (spec.kind !== "stepper") sizeInput(f.input);
       }
       f.input.setAttribute("aria-label", spec.label);
+      if (!f.unit) return;
       const unitText = spec.unit;
       if (f.unit.textContent !== unitText) f.unit.textContent = unitText;
       if (spec.unit !== "°") {
@@ -339,6 +355,25 @@ export class MeasureInputs {
         f.unit.setAttribute("aria-label", f.unit.title);
       }
     });
+  }
+
+  /** A − value + stepper (the calibration grid's), committing each change as it happens. */
+  private createStepperField(spec: MeasureFieldSpec): FieldEl {
+    const field = { spec } as FieldEl;
+    const stepper = renderStepper(
+      Number(spec.value) || 0,
+      spec.min ?? null,
+      null,
+      (val) => field.spec.onCommit(val, null),
+      spec.step ?? 1,
+    );
+    stepper.classList.add("measure-stepper");
+    field.wrap = stepper;
+    field.input = stepper.querySelector("input") as HTMLInputElement;
+    field.unit = null;
+    // Show the settled value once you're done typing.
+    field.input.addEventListener("blur", () => requestAnimationFrame(() => this.sync()));
+    return field;
   }
 
   private createField(spec: MeasureFieldSpec): FieldEl {
@@ -414,8 +449,12 @@ export class MeasureInputs {
   private place(g: GroupEl) {
     const el = g.el;
     const { anchor, dir, gap } = g.spec;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
+    // Turned a quarter turn about its centre: on screen it's as wide as it is tall unturned.
+    const boxW = el.offsetWidth;
+    const boxH = el.offsetHeight;
+    const vertical = !!g.spec.vertical;
+    const w = vertical ? boxH : boxW;
+    const h = vertical ? boxW : boxH;
     const reach = gap + Math.abs(dir.x) * (w / 2) + Math.abs(dir.y) * (h / 2);
     let left = anchor.x + dir.x * reach - w / 2;
     let top = anchor.y + dir.y * reach - h / 2;
@@ -431,7 +470,14 @@ export class MeasureInputs {
     }
     left = Math.max(margin, Math.min(left, W - w - margin));
     top = Math.max(margin, Math.min(top, H - h - margin));
-    el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    if (vertical) {
+      // Place the unturned box so its centre lands on the turned box's centre.
+      const x = left + w / 2 - boxW / 2;
+      const y = top + h / 2 - boxH / 2;
+      el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) rotate(-90deg)`;
+    } else {
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    }
   }
 
   destroy() {

@@ -256,7 +256,7 @@ describe("updateSvgGrid SVG styles", () => {
 });
 
 describe("renderCalibrateControls & renderUnitSelector", () => {
-  it("uses restart_alt for Reset button and a segmented control for in/cm toggle", async () => {
+  it("shows Reset as a word (no icon) and a segmented control for in/cm toggle", async () => {
     const { renderCalibrateControls, renderUnitSelector } = await import("./index");
     const onUpdate = vi.fn();
     const onReset = vi.fn();
@@ -264,8 +264,12 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
     const settings: any = { unit: "in", showMovement: false };
 
     const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
-    const resetBtn = controls[0] as HTMLButtonElement;
-    expect(resetBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("restart_alt");
+    // Under Save & Project: in/cm, the nudge tool, then Reset (outlined).
+    expect((controls[0] as HTMLElement).querySelector(".unit-chip")).not.toBeNull();
+    expect((controls[1] as HTMLElement).textContent).toBe("open_with");
+    const resetBtn = controls[2] as HTMLButtonElement;
+    expect(resetBtn.classList.contains("rail-btn-outline")).toBe(true);
+    expect(resetBtn.querySelector(".material-symbols-rounded")).toBeNull();
     expect(resetBtn.textContent).toContain("Reset");
 
     resetBtn.click();

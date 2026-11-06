@@ -180,66 +180,84 @@
   color: var(--text-muted);
 }
 
-/* Empty State & Stitched Curly Arrow styling */
-.empty-hero-container {
-  position: relative;
+/* "Add pattern": the first card. A button, so it reads like the cards around it. */
+.recent-card.add-pattern-card {
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  padding: 0;
   width: 100%;
-  flex: 1;
+}
+
+.add-pattern-card .open-card-icon-badge {
+  position: relative;
+  width: 96px;
+  height: 96px;
+}
+
+.add-pattern-card .add-pattern-apparel {
+  font-size: 3.5rem !important;
+}
+
+/* The + sits on the garment's shoulder, like a badge. */
+.add-pattern-card .add-pattern-plus {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2rem 1.5rem;
-  box-sizing: border-box;
-  min-height: calc(100vh - 120px);
+  font-size: 22px !important;
+  background: var(--primary-contrast);
+  color: var(--btn-text) !important;
+  box-shadow: 0 0 0 3px var(--card-bg);
 }
 
-.stitched-arrow-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  overflow: visible;
+.add-pattern-card .open-card-footer {
+  justify-content: center;
 }
 
-.stitched-arrow-line {
-  fill: none;
-  stroke: var(--primary-contrast);
-  stroke-width: 3;
-  stroke-dasharray: 8 7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.85;
-}
-
-.stitched-arrow-head {
-  fill: none;
-  stroke: var(--primary-contrast);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.9;
-}
-
-.empty-hero-content {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
+.add-pattern-card .open-card-text {
   align-items: center;
-  text-align: center;
-  cursor: pointer;
-  padding: 1rem;
 }
 
-.empty-hero-description {
-  margin: 0;
-  font-size: 1.15rem;
-  font-weight: 500;
-  color: var(--text-color);
-  max-width: 460px;
-  line-height: 1.5;
+/* No patterns yet: the only card, larger and in the middle of the page. */
+.recent-card.add-pattern-card.is-hero {
+  width: min(480px, calc(100% - 3rem));
+  height: min(440px, calc(100% - 3rem));
+  margin: auto;
+}
+
+.add-pattern-card.is-hero .open-card-icon-badge {
+  width: 140px;
+  height: 140px;
+}
+
+.add-pattern-card.is-hero .add-pattern-apparel {
+  font-size: 5.5rem !important;
+}
+
+.add-pattern-card.is-hero .add-pattern-plus {
+  width: 42px;
+  height: 42px;
+  font-size: 30px !important;
+  right: 10px;
+  bottom: 10px;
+}
+
+.add-pattern-card.is-hero .open-card-footer {
+  padding: 1.25rem 1.5rem !important;
+}
+
+.add-pattern-card.is-hero .open-card-title {
+  font-size: 1.35rem !important;
+}
+
+.add-pattern-card.is-hero .open-card-subtitle {
+  font-size: 0.95rem;
 }
 
 .btn-delete-card {

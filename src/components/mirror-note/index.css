@@ -1,0 +1,24 @@
+.mirror-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.25rem;
+  color: var(--text-main);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.mirror-note > .material-symbols-rounded {
+  font-size: 20px;
+  color: var(--primary-contrast);
+}
+
+.mirror-note-text {
+  white-space: normal;
+  line-height: 1.2;
+}
+
+.mirror-note-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

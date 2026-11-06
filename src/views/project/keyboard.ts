@@ -30,9 +30,16 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         Actions.cancelOrDeselect(ctx);
         return true;
       case "delete":
-        if (guidelineSelected) Actions.deleteLine(ctx);
+        // Drawing with the pen: take back the last point.
+        if (Actions.getPenLine(s)) Actions.penUndoPoint(ctx);
+        else if (guidelineSelected) Actions.deleteLine(ctx);
         else if (draftedSelected) Actions.deleteSelected(ctx);
         else return false;
+        return true;
+
+      case "penDone":
+        if (!Actions.getPenLine(s)) return false;
+        Actions.finishPen(ctx);
         return true;
 
       case "fit":

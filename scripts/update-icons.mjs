@@ -9,6 +9,7 @@ const FONT_PATH = path.resolve("public/fonts/material-symbols-rounded.woff2");
 const BASE_ICONS = [
   "add",
   "add_circle",
+  "apparel",
   "arrow_back",
   "arrow_downward",
   "arrow_upward",

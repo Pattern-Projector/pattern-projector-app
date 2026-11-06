@@ -149,8 +149,8 @@
   overflow-y: hidden !important;
   width: 100%;
   scroll-behavior: smooth;
-  scrollbar-width: thin;
-  padding-bottom: 8px; /* Extra breathing room for scrollbar */
+  scrollbar-width: none;
+  padding-bottom: 8px; /* Space below the list (it used to hold a scrollbar). */
 }
 
 .shared-tab-container {
@@ -389,19 +389,23 @@
   font-weight: 600;
   white-space: nowrap;
 }
-/* Show/hide segmented control: icons only on small viewports. */
+/* The segmented controls for Layers | Styles | Paths and Rectangle | Pen | Text: icons only,
+   with their names when "Show button labels" is on (the name is always in the tooltip). The
+   theme switcher in the menu keeps its names (header/index.css). */
 .appearance-tabs .layer-chip {
   gap: 0.35rem;
 }
 
-@media (max-width: 700px) {
-  .appearance-tabs .appearance-tab-label {
-    display: none;
-  }
+.appearance-tabs .appearance-tab-label {
+  display: none;
+}
 
-  .appearance-tabs .layer-chip {
-    padding: 0 10px;
-  }
+html[data-show-labels="true"] .appearance-tabs .appearance-tab-label {
+  display: inline;
+}
+
+html:not([data-show-labels="true"]) .appearance-tabs .layer-chip {
+  padding: 0 10px;
 }
 
 .appearance-tabs-slot {

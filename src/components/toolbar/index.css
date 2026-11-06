@@ -106,6 +106,16 @@
   box-shadow: 2px 2px 0 var(--primary-contrast);
 }
 
+/* Words only, no icon (Reset and Save & Project while calibrating). */
+.rail-btn-labeled.rail-btn-text {
+  padding: 0.55rem 0.15rem;
+}
+
+/* Outlined (Reset while calibrating). */
+.rail-btn-labeled.rail-btn-outline {
+  border-color: var(--primary-contrast);
+}
+
 .rail-btn-labeled .material-symbols-rounded {
   font-size: 28px !important;
   height: 28px;
@@ -308,7 +318,7 @@
   overflow-y: hidden !important;
   width: 100%;
   scroll-behavior: smooth;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   padding-bottom: 4px;
   align-items: center;
   gap: 0.5rem;

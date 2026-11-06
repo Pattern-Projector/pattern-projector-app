@@ -262,6 +262,87 @@ describe("setupKeyboard", () => {
     expect(arrowPoint()).toEqual({ x: 10, y: 0 });
   });
 
+  it("keeps the mirror on the line it was turned on with, and stops drafting while mirrored", async () => {
+    const { toggleMirror, turnOffMirror, setDraftingMode } = await import("./actions");
+    Engine.settings.showGuideline = true;
+    Engine.settings.lines = [
+      Engine.createLine({ x: 0, y: 0 }, { x: 0, y: 96 }, "in"),
+      Engine.createLine({ x: 96, y: 0 }, { x: 96, y: 96 }, "in"),
+    ];
+    Engine.settings.selectedLineIndex = 0;
+    Engine.settings.showDraftingToolbar = true;
+    Engine.settings.draftingMode = "rectangle";
+    Engine.settings.rectangles = [{ x: 0, y: 0, w: 10, h: 10, unit: "in" }];
+    Engine.settings.selectedRectangleIndex = 0;
+
+    toggleMirror(ctx, "left");
+    expect(Engine.getActiveMirror(Engine.settings)?.index).toBe(0);
+    expect(Engine.settings.draftingMode).toBe("none");
+    expect(Engine.settings.selectedRectangleIndex).toBe(-1);
+
+    // Selecting the other guideline doesn't move the mirror.
+    Engine.settings.selectedLineIndex = 1;
+    expect(Engine.getActiveMirror(Engine.settings)?.index).toBe(0);
+
+    // No drawing while mirrored.
+    setDraftingMode(ctx, "line");
+    expect(Engine.settings.draftingMode).toBe("none");
+    sendKey("r");
+    expect(Engine.settings.draftingMode).toBe("none");
+
+    // The other line's mirror button switches to it; the same one again turns it off.
+    toggleMirror(ctx, "left");
+    expect(Engine.getActiveMirror(Engine.settings)?.index).toBe(1);
+    toggleMirror(ctx, "left");
+    expect(Engine.getActiveMirror(Engine.settings)).toBeNull();
+
+    toggleMirror(ctx, "right");
+    turnOffMirror(ctx);
+    expect(Engine.settings.isMirroring).toBe(false);
+    expect(Engine.settings.isWaitingToDrawNewLine).toBe(true);
+    setDraftingMode(ctx, "line");
+    expect(Engine.settings.draftingMode).toBe("line");
+  });
+
+  it("draws with the pen: points, undo, Enter to finish (a one-point line is dropped), Esc too", async () => {
+    const { penAddPoint, finishPen } = await import("./actions");
+    Engine.settings.draftingLines = [];
+    Engine.settings.showDraftingToolbar = false;
+    Engine.settings.draftingMode = "none";
+    Engine.settings.penLineIndex = -1;
+    sendKey("p");
+    expect(Engine.settings.draftingMode).toBe("line");
+
+    penAddPoint(ctx, { x: 0, y: 0 });
+    penAddPoint(ctx, { x: 96, y: 0 });
+    penAddPoint(ctx, { x: 96, y: 96 });
+    expect(Engine.settings.draftingLines[0].nodes).toHaveLength(3);
+
+    sendKey("Backspace");
+    expect(Engine.settings.draftingLines[0].nodes).toHaveLength(2);
+
+    sendKey("Enter");
+    expect(Engine.settings.penLineIndex).toBe(-1);
+    expect(Engine.settings.draftingMode).toBe("none");
+    expect(Engine.settings.selectedDraftingLineIndex).toBe(0);
+
+    // A second line with a single point doesn't stay.
+    sendKey("p");
+    penAddPoint(ctx, { x: 10, y: 10 });
+    sendKey("Escape");
+    expect(Engine.settings.draftingLines).toHaveLength(1);
+
+    // Closing makes a shape: one more segment, back to the start.
+    sendKey("p");
+    penAddPoint(ctx, { x: 0, y: 0 });
+    penAddPoint(ctx, { x: 50, y: 0 });
+    penAddPoint(ctx, { x: 50, y: 50 });
+    finishPen(ctx, { close: true });
+    const shape = Engine.settings.draftingLines[1];
+    expect(shape.closed).toBe(true);
+    expect(shape.nodes).toHaveLength(3);
+  });
+
   it("accepts math in the guideline angle and wraps it to 0-360", async () => {
     const { parseLineAngle } = await import("./actions");
     expect(parseLineAngle("90+45")).toBe(135);

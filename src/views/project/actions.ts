@@ -207,6 +207,19 @@ export function flipAlong(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
+/** Back to the pattern as it is (the "Mirrored ×" chip, and the notes in tools that can't mirror). */
+export function turnOffMirror(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (!s.isMirroring) return;
+  s.isMirroring = false;
+  s.mirroredLineIndex = -1;
+  // A guideline tool that's open can draw new lines again.
+  if (s.showGuideline) s.isWaitingToDrawNewLine = true;
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
 export function toggleMirror(ctx: ProjectInteractionContext, side: "left" | "right" = "left") {
   const s = Engine.settings;
   const targetIdx = s.selectedLineIndex >= 0 ? s.selectedLineIndex : (s.mirroredLineIndex ?? -1);
@@ -214,7 +227,8 @@ export function toggleMirror(ctx: ProjectInteractionContext, side: "left" | "rig
     s.isMirroring = false;
     s.mirroredLineIndex = -1;
   } else {
-    if (s.isMirroring && s.mirrorSide === side) {
+    // The same side of the same line again turns it off; another line or side switches to it.
+    if (s.isMirroring && s.mirrorSide === side && s.mirroredLineIndex === targetIdx) {
       s.isMirroring = false;
       s.mirroredLineIndex = -1;
     } else {
@@ -223,6 +237,13 @@ export function toggleMirror(ctx: ProjectInteractionContext, side: "left" | "rig
       s.mirroredLineIndex = targetIdx;
       s.selectedLineIndex = targetIdx;
       s.isWaitingToDrawNewLine = false;
+      // Drafted marks can't be drawn or edited while mirrored: stop any drawing and selection.
+      if (getPenLine(s)) finishPen(ctx, { refresh: false });
+      s.draftingMode = "none";
+      s.isWaitingToDrawNewRectangle = false;
+      s.selectedRectangleIndex = -1;
+      s.selectedDraftingLineIndex = -1;
+      s.selectedDraftingTextIndex = -1;
     }
   }
   ctx.callbacks.updateTransform();
@@ -362,6 +383,12 @@ export function cancelOrDeselect(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   let changed = false;
 
+  // Esc while drawing with the pen just finishes the line (keeping it), like Done.
+  if (getPenLine(s)) {
+    finishPen(ctx);
+    return;
+  }
+
   if (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0) {
     s.selectedRectangleIndex = -1;
     s.selectedDraftingLineIndex = -1;
@@ -418,6 +445,7 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
     s.showLineSettings = false;
     s.showLayers = false;
   } else {
+    if (getPenLine(s)) finishPen(ctx, { refresh: false });
     s.draftingMode = "none";
     s.isWaitingToDrawNewRectangle = false;
   }
@@ -426,6 +454,10 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
 
 export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "rectangle" | "line" | "text") {
   const s = Engine.settings;
+  // Mirrored: no drawing (the drafting toolbar explains why).
+  if (Engine.getActiveMirror(s)) mode = "none";
+  // Another tool (or none): the line being drawn is finished as it is.
+  if (getPenLine(s)) finishPen(ctx, { refresh: false });
   s.draftingMode = mode;
   s.selectedRectangleIndex = -1;
   s.selectedDraftingLineIndex = -1;
@@ -484,6 +516,71 @@ export function actualSize(ctx: ProjectInteractionContext) {
   if (s.isMagnifying) toggleMagnify(ctx);
 }
 
+/** The line the pen is drawing, if it's still there. */
+export function getPenLine(s: Engine.ProjectSettings = Engine.settings): Engine.DraftingLine | null {
+  return s.penLineIndex >= 0 && s.penLineIndex < s.draftingLines.length ? s.draftingLines[s.penLineIndex] : null;
+}
+
+/**
+ * Pen: adds a node to the line being drawn, or starts a new line with it. Returns where it
+ * went, so a drag can pull handles out of it until it's let go.
+ */
+export function penAddPoint(ctx: ProjectInteractionContext, p: { x: number; y: number }): { line: number; point: number } {
+  const s = Engine.settings;
+  let line = getPenLine(s);
+  if (!line) {
+    line = { nodes: [], unit: s.unit };
+    s.draftingLines.push(line);
+    s.penLineIndex = s.draftingLines.length - 1;
+  }
+  line.nodes.push({ x: p.x, y: p.y });
+  s.selectedDraftingLineIndex = s.penLineIndex;
+  s.selectedRectangleIndex = -1;
+  s.selectedDraftingTextIndex = -1;
+  return { line: s.penLineIndex, point: line.nodes.length - 1 };
+}
+
+/** Pen: takes back the last node (the whole line once it's down to nothing). */
+export function penUndoPoint(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  const line = getPenLine(s);
+  if (!line) return;
+  line.nodes.pop();
+  if (line.nodes.length === 0) {
+    s.draftingLines.splice(s.penLineIndex, 1);
+    s.penLineIndex = -1;
+    s.selectedDraftingLineIndex = -1;
+  }
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+/**
+ * Pen: done with this line (Done, Enter, Esc, a double tap, or tapping the first node to close
+ * it). A line needs two nodes to stay. It's left selected, to reshape or move, and the pen is
+ * put down; pick Pen again for the next line.
+ */
+export function finishPen(ctx: ProjectInteractionContext, options: { close?: boolean; refresh?: boolean } = {}) {
+  const s = Engine.settings;
+  const line = getPenLine(s);
+  const index = s.penLineIndex;
+  s.penLineIndex = -1;
+  if (s.draftingMode === "line") s.draftingMode = "none";
+  if (!line) {
+    if (options.refresh !== false) ctx.callbacks.refreshView();
+    return;
+  }
+  if (line.nodes.length < 2) {
+    s.draftingLines.splice(index, 1);
+    s.selectedDraftingLineIndex = -1;
+  } else {
+    if (options.close && line.nodes.length >= 3) line.closed = true;
+    s.selectedDraftingLineIndex = index;
+  }
+  Engine.saveSettings();
+  if (options.refresh !== false) ctx.callbacks.refreshView();
+}
+
 export function deleteSelected(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   let changed = false;
@@ -493,6 +590,8 @@ export function deleteSelected(ctx: ProjectInteractionContext) {
     changed = true;
   } else if (s.selectedDraftingLineIndex >= 0) {
     s.draftingLines.splice(s.selectedDraftingLineIndex, 1);
+    if (s.penLineIndex === s.selectedDraftingLineIndex) s.penLineIndex = -1;
+    else if (s.penLineIndex > s.selectedDraftingLineIndex) s.penLineIndex--;
     s.selectedDraftingLineIndex = -1;
     changed = true;
   } else if (s.selectedDraftingTextIndex >= 0) {

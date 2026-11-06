@@ -66,7 +66,8 @@ export const SHORTCUTS = [
   { id: "guideline", label: "Guideline", group: "Tools", scopes: PROJECT, keys: [k("g")] },
   { id: "drafting", label: "Drafting", group: "Tools", scopes: PROJECT, keys: [k("d")] },
   { id: "rectangle", label: "Draw rectangle", group: "Tools", scopes: PROJECT, keys: [k("r")] },
-  { id: "line", label: "Draw line", group: "Tools", scopes: PROJECT, keys: [k("p")] },
+  { id: "line", label: "Pen (draw lines)", group: "Tools", scopes: PROJECT, keys: [k("p")] },
+  { id: "penDone", label: "Finish the line", group: "Tools", scopes: PROJECT, context: "Drawing with the pen", keys: [k("Enter")] },
   { id: "text", label: "Add text", group: "Tools", scopes: PROJECT, keys: [k("t")] },
   { id: "movement", label: "Movement pad", group: "Tools", scopes: PROJECT, keys: [k("n")] },
 

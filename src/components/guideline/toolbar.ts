@@ -4,6 +4,7 @@ import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { t } from "@/lib/i18n";
 import "@/components/guideline/toolbar.css";
+import { renderMirrorNote } from "@/components/mirror-note";
 
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
@@ -13,6 +14,7 @@ export interface GuidelineToolbarActions {
   onAddBookmark: () => void;
   onReset?: () => void;
   onRecenter?: () => void;
+  onTurnOffMirror?: () => void;
 }
 
 export function renderGuidelineToolbar(
@@ -30,7 +32,7 @@ export function renderGuidelineToolbar(
   const bookmarkBtn = el("button", {
     class: `btn-ghost ${settings.isMirroring ? "disabled" : ""}`,
     disabled: !!settings.isMirroring,
-    title: settings.isMirroring ? "Mirror active (turn off mirror to add guidelines)" : "Bookmark Center (Drop 1in Guideline)",
+    title: settings.isMirroring ? "Turn off mirror to add guidelines" : "Bookmark Center (Drop 1in Guideline)",
     "data-label": "Bookmark",
     onclick: () => actions.onAddBookmark()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
@@ -93,6 +95,10 @@ export function renderGuidelineToolbar(
     alignBtn,
     ...(resetBtn ? [resetBtn] : []),
     delBtn,
+    // While mirrored, new guidelines can't be drawn (the far side is a reflection): say so.
+    ...(settings.isMirroring && actions.onTurnOffMirror
+      ? [renderMirrorNote("New guidelines are off while mirrored", actions.onTurnOffMirror)]
+      : []),
     el("div", { class: "guideline-toolbar-end" }, [
       bookmarkBtn,
       el("div", { class: "toolbar-text" }, [

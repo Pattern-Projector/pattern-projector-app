@@ -80,7 +80,7 @@ describe("project-engine matrix math", () => {
     const { STORAGE_KEYS } = await import("@/lib/storage-keys");
 
     settings.rectangles = [{ x: 10, y: 10, w: 50, h: 50, unit: "in" }];
-    settings.draftingLines = [{ x1: 0, y1: 0, x2: 100, y2: 100, unit: "in" }];
+    settings.draftingLines = [{ nodes: [{ x: 0, y: 0 }, { x: 100, y: 100 }], unit: "in" }];
     settings.draftingTexts = [{ id: "t1", x: 5, y: 5, text: "Test", fontSize: 12, unit: "in" }];
 
     await saveSettings();
@@ -97,25 +97,96 @@ describe("project-engine matrix math", () => {
   });
 });
 
-describe("drafted line length", () => {
-  it("is the straight length, or the length along the curve", async () => {
-    const { draftingLineLength } = await import("./engine");
-    expect(draftingLineLength({ x1: 0, y1: 0, x2: 30, y2: 40, unit: "in" })).toBeCloseTo(50, 6);
-    // A control point on the chord is still straight.
-    expect(draftingLineLength({ x1: 0, y1: 0, x2: 100, y2: 0, cx: 50, cy: 0, unit: "in" })).toBeCloseTo(100, 4);
-    // Quadratic from (0,0) via (50,50) to (100,0): exact length ≈ 114.779.
-    expect(draftingLineLength({ x1: 0, y1: 0, x2: 100, y2: 0, cx: 50, cy: 50, unit: "in" })).toBeCloseTo(114.779, 2);
+describe("drafted lines (the pen)", () => {
+  const line = (pts: number[][], closed = false) => ({
+    nodes: pts.map(([x, y]) => ({ x, y })) as import("./engine").PenNode[],
+    ...(closed ? { closed } : {}),
+    unit: "in" as const,
   });
 
-  it("sets the length along the curve, keeping the shape and the start", async () => {
-    const { draftingLineLength, setDraftingLineLength } = await import("./engine");
-    const line = { x1: 10, y1: 20, x2: 110, y2: 20, cx: 60, cy: 70, unit: "in" as const };
-    setDraftingLineLength(line, 300);
-    expect(draftingLineLength(line)).toBeCloseTo(300, 4);
-    expect([line.x1, line.y1]).toEqual([10, 20]);
-    // Same shape: the control point stays in the same place relative to the chord.
-    expect((line.cx - 10) / (line.x2 - 10)).toBeCloseTo(0.5, 9);
-    expect((line.cy - 20) / (line.x2 - 10)).toBeCloseTo(0.5, 9);
+  it("measures straight segments, curves, and the way round a closed shape", async () => {
+    const { draftingLineLength } = await import("./engine");
+    expect(draftingLineLength(line([[0, 0], [30, 40]]))).toBeCloseTo(50, 6);
+    // A closed 30×40 right triangle: 30 + 50 + 40.
+    expect(draftingLineLength(line([[0, 0], [30, 0], [0, 40]], true))).toBeCloseTo(120, 6);
+    // Handles along the chord are still straight.
+    const along = line([[0, 0], [90, 0]]);
+    along.nodes[0].out = { x: 30, y: 0 };
+    along.nodes[1].in = { x: 60, y: 0 };
+    expect(draftingLineLength(along)).toBeCloseTo(90, 4);
+  });
+
+  it("pulls out smooth handles, keeps them in line when one is dragged, and moves them with the node", async () => {
+    const { pullDraftingHandles, setDraftingHandle, moveDraftingNode } = await import("./engine");
+    const l = line([[0, 0], [100, 0], [200, 0]]);
+    pullDraftingHandles(l, 1, { x: 130, y: 40 });
+    expect(l.nodes[1]).toMatchObject({ out: { x: 130, y: 40 }, in: { x: 70, y: -40 }, smooth: true });
+
+    // Turn the out handle straight up; the in handle turns to point straight down, same length.
+    setDraftingHandle(l, 1, "out", { x: 100, y: 10 });
+    expect(l.nodes[1].in!.x).toBeCloseTo(100, 9);
+    expect(l.nodes[1].in!.y).toBeCloseTo(-50, 9);
+
+    moveDraftingNode(l, 1, { x: 110, y: 5 });
+    expect(l.nodes[1].out).toEqual({ x: 110, y: 15 });
+  });
+
+  it("switches a node between a corner and a smooth curve", async () => {
+    const { toggleDraftingNodeSmooth } = await import("./engine");
+    const l = line([[0, 0], [90, 90], [180, 0]]);
+    toggleDraftingNodeSmooth(l, 1);
+    // Handles run parallel to the line between its neighbours, a third of the way to each.
+    expect(l.nodes[1].in!.y).toBeCloseTo(90, 9);
+    expect(l.nodes[1].out!.x).toBeCloseTo(90 + Math.hypot(90, 90) / 3, 9);
+    expect(l.nodes[1].smooth).toBe(true);
+    toggleDraftingNodeSmooth(l, 1);
+    expect(l.nodes[1]).toEqual({ x: 90, y: 90 });
+  });
+
+  it("curves a segment by pulling on it: the grabbed point follows, and it can be straightened", async () => {
+    const { nearestOnDraftingLine, pullDraftingSegment, draftingSegmentControls, draftingSegment, straightenDraftingSegment } = await import("./engine");
+    const l = line([[0, 0], [90, 0], [90, 90]]);
+    const near = nearestOnDraftingLine(l, { x: 30, y: 2 })!;
+    expect(near.segment).toBe(0);
+    expect(near.t).toBeCloseTo(1 / 3, 1);
+
+    pullDraftingSegment(l, 0, draftingSegmentControls(l, 0), near.t, { x: 0, y: 40 });
+    // The point that was grabbed is now 40 lower.
+    const { a, c1, c2, b } = draftingSegment(l, 0);
+    const t = near.t, u = 1 - t;
+    const y = u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y;
+    expect(y).toBeCloseTo(40, 6);
+    // The nodes stay put; the second segment isn't touched.
+    expect([l.nodes[0].x, l.nodes[0].y, l.nodes[1].x, l.nodes[1].y]).toEqual([0, 0, 90, 0]);
+    expect(l.nodes[1].out).toBeUndefined();
+
+    straightenDraftingSegment(l, 0);
+    expect(draftingSegment(l, 0).straight).toBe(true);
+  });
+
+  it("sets the length by scaling about the first node, keeping the shape", async () => {
+    const { draftingLineLength, setDraftingLineLength, pullDraftingHandles } = await import("./engine");
+    const l = line([[10, 20], [110, 20]]);
+    pullDraftingHandles(l, 1, { x: 140, y: 50 });
+    setDraftingLineLength(l, 300);
+    expect(draftingLineLength(l)).toBeCloseTo(300, 4);
+    expect(l.nodes[0]).toEqual({ x: 10, y: 20 });
+  });
+
+  it("reads lines saved by the old line tool and the earlier pen as the same curves", async () => {
+    const { normalizeDraftingLines, draftingLinePathD, draftingLineLength } = await import("./engine");
+    const [old, curved, earlierPen, bad] = normalizeDraftingLines([
+      { x1: 0, y1: 0, x2: 100, y2: 0, unit: "cm", lineWeight: 3 },
+      { x1: 0, y1: 0, x2: 100, y2: 0, cx: 50, cy: 50, unit: "in" },
+      { points: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 40 }], bends: [null, null, null], closed: true, unit: "in" },
+      { x1: "nope" },
+    ]);
+    expect(old).toEqual({ nodes: [{ x: 0, y: 0 }, { x: 100, y: 0 }], unit: "cm", lineWeight: 3 });
+    // The quadratic through (50,50) from (0,0) to (100,0) is ≈ 114.779 long.
+    expect(draftingLineLength(curved)).toBeCloseTo(114.779, 2);
+    expect(earlierPen.closed).toBe(true);
+    expect(draftingLinePathD(earlierPen)).toBe("M 0 0 L 30 0 L 0 40 L 0 0 Z");
+    expect(bad).toBeUndefined();
   });
 });
 

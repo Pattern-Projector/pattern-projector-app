@@ -94,6 +94,50 @@ export function getStitchedDimensions() {
   return { totalW, totalH, isSVG };
 }
 
+/**
+ * Points the magnifier at a spot: its copy of the pattern, 4× and centred on the spot, and when
+ * the pattern is mirrored a second copy reflected across the mirror line, each clipped to its
+ * side the same way as the projection.
+ */
+export function setMagnifierView(
+  magContent: HTMLElement,
+  s: Engine.ProjectSettings,
+  totalW: number,
+  totalH: number,
+  local: { x: number; y: number },
+  half: number,
+) {
+  const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
+  if (finalMatrix === "none") return;
+  const prefix = `translate(${half}px, ${half}px) scale(4) translate(${-local.x}px, ${-local.y}px) `;
+  magContent.style.transform = prefix + finalMatrix;
+
+  const mirrorEl = magContent.parentElement?.querySelector<HTMLElement>(".magnifier-mirror");
+  const mirror = Engine.getActiveMirror(s);
+  if (!mirrorEl || !mirror) {
+    magContent.style.clipPath = "";
+    if (mirrorEl) mirrorEl.style.display = "none";
+    return;
+  }
+  const w = totalW * Engine.PDF_TO_CSS_UNITS;
+  const h = totalH * Engine.PDF_TO_CSS_UNITS;
+  // "Has it been filled?" by its first child: reading innerHTML would serialize the whole
+  // pattern on every move of the magnifier.
+  if (!mirrorEl.firstChild && magContent.firstChild) mirrorEl.innerHTML = magContent.innerHTML;
+  for (const prop of ["--theme-filter", "--line-weight"]) {
+    const value = magContent.style.getPropertyValue(prop);
+    if (mirrorEl.style.getPropertyValue(prop) !== value) mirrorEl.style.setProperty(prop, value);
+  }
+  const clip = getMirrorClipPolygon(mirror.line.points[0], mirror.line.points[1], mirror.side, w, h);
+  magContent.style.clipPath = clip;
+  mirrorEl.style.clipPath = clip;
+  mirrorEl.style.display = "block";
+  mirrorEl.style.width = `${w}px`;
+  mirrorEl.style.height = `${h}px`;
+  const flip = Engine.getFlipAlongLineMatrix(mirror.line.points);
+  mirrorEl.style.transform = prefix + toMatrix3dString(Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
+}
+
 let lastFilterTheme = "";
 
 export function updateFilters(dom: ProjectContext["dom"]) {
@@ -147,7 +191,7 @@ export function updateTransform(ctx: ProjectContext) {
     dom.patternLayer.style.display = s.isCalibrating ? "none" : "block";
   }
   const needMagnifier = !s.isCalibrating && (s.isMagnifying || s.showGuideline || s.showDraftingToolbar);
-  if (needMagnifier && dom.magContent.innerHTML === "" && dom.patternLayer.innerHTML !== "") {
+  if (needMagnifier && !dom.magContent.firstChild && dom.patternLayer.firstChild) {
     dom.magContent.innerHTML = dom.patternLayer.innerHTML;
   }
   const newMagDisplay = needMagnifier ? "block" : "none";
@@ -235,8 +279,49 @@ export function updateTransform(ctx: ProjectContext) {
     themeFilter: fullThemeFilter
   };
 
+  // The line the mirror was turned on with, even when another guideline is selected. The
+  // reflection is in pattern space, so the same one applies to the projection and the overview.
+  const mirror = Engine.getActiveMirror(s);
+  const mirrorFlip = mirror ? Engine.getFlipAlongLineMatrix(mirror.line.points) : null;
+  const clipLine: MirrorClipLine | null = mirror ? getMirrorClipLine(mirror.line.points[0], mirror.line.points[1], mirror.side) : null;
+
+  /** The mirrored copy for the SVG (non-WebGL) path: clipped to the side being replaced. */
+  const syncMirroredLayer = (mirroredMatrix3x3: Engine.Matrix3x3 | null, webglActive: boolean) => {
+    if (!dom.mirroredLayer) {
+      dom.patternLayer.style.clipPath = "";
+      return;
+    }
+    if (mirror && mirroredMatrix3x3) {
+      const clipPoly = getMirrorClipPolygon(mirror.line.points[0], mirror.line.points[1], mirror.side, patternW_px, patternH_px);
+      dom.patternLayer.style.clipPath = clipPoly;
+      dom.mirroredLayer.style.clipPath = clipPoly;
+      dom.mirroredLayer.style.display = "block";
+      dom.mirroredLayer.style.transform = toMatrix3dString(mirroredMatrix3x3);
+      dom.mirroredLayer.style.width = `${patternW_px}px`;
+      dom.mirroredLayer.style.height = `${patternH_px}px`;
+      // Filled once; it's emptied whenever the pattern or its styles change.
+      if (!webglActive && !dom.mirroredLayer.firstChild && dom.patternLayer.firstChild) {
+        dom.mirroredLayer.innerHTML = dom.patternLayer.innerHTML;
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
+        dom.mirroredLayer.style.setProperty("--line-weight", newLineWeight);
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
+        dom.mirroredLayer.style.setProperty("--quality-filter", newQualityFilter);
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
+        dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
+      }
+    } else {
+      dom.patternLayer.style.clipPath = "";
+      dom.mirroredLayer.style.clipPath = "";
+      dom.mirroredLayer.style.display = "none";
+      dom.mirroredLayer.innerHTML = "";
+    }
+  };
+
   if (s.isZoomedOut) {
-    // The overview shows the pattern rotated and flipped as on the mat.
+    // The overview shows the pattern rotated and flipped as on the mat, and mirrored as projected.
     const { matrix: zoomOutMatrix, fitScale, center } = Engine.getZoomedOutView(s, rect, totalW, totalH);
     dom.webglRenderer?.render({
       workspaceWidth: rect.width,
@@ -244,8 +329,8 @@ export function updateTransform(ctx: ProjectContext) {
       patternWidth: patternW_px,
       patternHeight: patternH_px,
       matrix: zoomOutMatrix,
-      mirroredMatrix: null,
-      clipLine: null,
+      mirroredMatrix: mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null,
+      clipLine,
       theme,
       lineWeight: s.lineWeight,
       visible: !s.isCalibrating,
@@ -274,29 +359,14 @@ export function updateTransform(ctx: ProjectContext) {
     const draftResult = renderDraftingOverlay(Engine.settings, guidelineCtx);
     dom.draftingSvg.style.display = draftResult.display;
     dom.draftingSvg.innerHTML = draftResult.innerHTML;
-    dom.patternLayer.style.clipPath = "";
-    if (dom.mirroredLayer) {
-      dom.mirroredLayer.style.clipPath = "";
-      dom.mirroredLayer.style.display = "none";
-    }
+    syncMirroredLayer(mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null, !!dom.webglRenderer?.hasTexture());
     return;
   }
 
   dom.viewportRect.style.display = "none";
   const finalMatrix3x3 = Engine.getProjectorMatrix3x3(s, totalW, totalH, true);
 
-  const mirrorIdx = (s.selectedLineIndex >= 0 && s.selectedLineIndex < s.lines.length)
-    ? s.selectedLineIndex
-    : (s.mirroredLineIndex ?? -1);
-  const isActiveMirror = !!(s.isMirroring && mirrorIdx >= 0 && mirrorIdx < s.lines.length && !s.isCalibrating);
-  let mirroredMatrix3x3: Engine.Matrix3x3 | null = null;
-  let clipLine: MirrorClipLine | null = null;
-  if (isActiveMirror) {
-    const line = s.lines[mirrorIdx];
-    const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
-    mirroredMatrix3x3 = Engine.getProjectorMatrix3x3(s, totalW, totalH, true, F_pattern);
-    clipLine = getMirrorClipLine(line.points[0], line.points[1], s.mirrorSide || "left");
-  }
+  const mirroredMatrix3x3 = mirrorFlip ? Engine.getProjectorMatrix3x3(s, totalW, totalH, true, mirrorFlip) : null;
 
   dom.webglRenderer?.render({
     workspaceWidth: rect.width,
@@ -320,42 +390,7 @@ export function updateTransform(ctx: ProjectContext) {
     dom.patternLayer.style.width = `${patternW_px}px`;
     dom.patternLayer.style.height = `${patternH_px}px`;
 
-    if (dom.mirroredLayer) {
-      if (isActiveMirror && mirroredMatrix3x3) {
-        const line = s.lines[mirrorIdx];
-        const mirroredMatrix = toMatrix3dString(mirroredMatrix3x3);
-
-        const side = s.mirrorSide || "left";
-        const clipPoly = getMirrorClipPolygon(line.points[0], line.points[1], side, patternW_px, patternH_px);
-        dom.patternLayer.style.clipPath = clipPoly;
-        dom.mirroredLayer.style.clipPath = clipPoly;
-
-        dom.mirroredLayer.style.display = "block";
-        dom.mirroredLayer.style.transform = mirroredMatrix;
-        dom.mirroredLayer.style.width = `${patternW_px}px`;
-        dom.mirroredLayer.style.height = `${patternH_px}px`;
-
-        if (!webglActive && dom.mirroredLayer.innerHTML !== dom.patternLayer.innerHTML) {
-          dom.mirroredLayer.innerHTML = dom.patternLayer.innerHTML;
-        }
-        if (dom.mirroredLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
-          dom.mirroredLayer.style.setProperty("--line-weight", newLineWeight);
-        }
-        if (dom.mirroredLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
-          dom.mirroredLayer.style.setProperty("--quality-filter", newQualityFilter);
-        }
-        if (dom.mirroredLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
-          dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
-        }
-      } else {
-        dom.patternLayer.style.clipPath = "";
-        dom.mirroredLayer.style.clipPath = "";
-        dom.mirroredLayer.style.display = "none";
-        dom.mirroredLayer.innerHTML = "";
-      }
-    } else {
-      dom.patternLayer.style.clipPath = "";
-    }
+    syncMirroredLayer(mirroredMatrix3x3, webglActive);
   }
   
   const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);

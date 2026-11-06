@@ -6,6 +6,8 @@ import type { ProjectInteractionContext } from "./interaction";
 import { state } from "@/state";
 import * as Actions from "./actions";
 import { getMagnifierPosition } from "@/lib/magnifier";
+import { setMagnifierView } from "./rendering";
+import { draftingSegmentState } from "@/components/drafting/overlay";
 
 export function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
@@ -33,7 +35,7 @@ export function updateProjectMagnifier(
 
     const patternLayer = workspace.querySelector(".pattern-layer") as HTMLElement | null;
     if (patternLayer) {
-      if (!magContent.innerHTML && patternLayer.innerHTML) {
+      if (!magContent.firstChild && patternLayer.firstChild) {
         magContent.innerHTML = patternLayer.innerHTML;
       }
       const themeFilter = patternLayer.style.getPropertyValue("--theme-filter");
@@ -51,12 +53,8 @@ export function updateProjectMagnifier(
     const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
     magContent.style.width = `${patternW_px}px`;
     magContent.style.height = `${patternH_px}px`;
-    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-    if (finalMatrix !== "none") {
-      const rect = workspace.getBoundingClientRect();
-      const localX = clientX - rect.left, localY = clientY - rect.top;
-      magContent.style.transform = `translate(${magHalf}px, ${magHalf}px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
-    }
+    const rect = workspace.getBoundingClientRect();
+    setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
     if (s.isMagnifying && !showGuidelineMagnifier && !isTouch) {
       // Center the lens on the cursor; hide crosshair and system cursor
       magnifier.style.left = `${clientX - magHalf}px`;
@@ -80,12 +78,31 @@ export function updateProjectMagnifier(
 }
 
 let lastTextTap: { index: number; time: number; x: number; y: number } | null = null;
-/** Where a selected drafted line was, and where the drag started, while it's moved by its body. */
-let draftingLineMove: { start: { x: number; y: number }; x1: number; y1: number; x2: number; y2: number; cx?: number; cy?: number } | null = null;
+/**
+ * Dragging part of a selected drafted line: a node (moves it, handles and all), one of the
+ * shown control points (fine-tunes the curve), or a segment itself (pulls it into a curve: the
+ * grabbed point follows the pointer). `orig` is the line as the drag started.
+ */
+type LinePart =
+  | { kind: "point"; i: number }
+  | { kind: "in"; i: number }
+  | { kind: "out"; i: number }
+  | { kind: "segment"; i: number; t: number; from: { c1: { x: number; y: number }; c2: { x: number; y: number } } };
+let lineDrag: { index: number; part: LinePart; orig: Engine.DraftingLine; start: { x: number; y: number }; client: { x: number; y: number }; moved: boolean } | null = null;
+/**
+ * The pen's node being placed: it goes down where the press starts and follows the pointer
+ * (with the magnifier) until it's let go. `closes`: the press started on the first node of a
+ * line of 3+.
+ */
+let penPress: { index: number; closes: boolean } | null = null;
+/** The last tap on a selected line's segment, to spot a double tap (straightens it). */
+let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
+/** Screen distance (px) that counts as "on" a point when placing one with the pen. */
+const PEN_SNAP_PX = 20;
 
 /**
- * A press on a guideline or drafted shape that isn't being edited yet. Dragging it moves the
- * shape without selecting it; letting go without dragging selects it (the old tap behaviour).
+ * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
+ * dragging selects it; dragging pans the pattern (see beginMove).
  */
 type MoveKind = "guideline" | "rect" | "draftingLine" | "draftingText";
 let pendingMove: {
@@ -96,6 +113,8 @@ let pendingMove: {
   orig: any;
   moved: boolean;
   select: () => void;
+  /** Not selected: a drag pans the whole pattern (the shape goes with it) instead of moving it. */
+  panOnDrag: boolean;
 } | null = null;
 /** How far (screen px) a press has to travel before it counts as a drag rather than a tap. */
 const MOVE_THRESHOLD_PX = 5;
@@ -130,6 +149,52 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     return Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(Engine.settings, totalW, totalH));
   };
 
+  const patternToClient = (p: { x: number; y: number }) => {
+    const r = workspace.getBoundingClientRect();
+    const { totalW, totalH } = getStitchedDimensions();
+    const m = Engine.mmul(
+      Engine.getPerspectiveMatrix(Engine.settings.points, Engine.settings.width, Engine.settings.height),
+      Engine.getPatternToMatMatrix(Engine.settings, totalW, totalH),
+    );
+    const q = Engine.transformPoint(p, m);
+    return { x: q.x + r.left, y: q.y + r.top };
+  };
+
+  /** Starts dragging part of a drafted line (see lineDrag). */
+  const startLineDrag = (e: PointerEvent, index: number, part: LinePart) => {
+    const s = Engine.settings;
+    const line = s.draftingLines[index];
+    vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+    lineDrag = { index, part, orig: JSON.parse(JSON.stringify(line)), start: clientToPattern(e.clientX, e.clientY), client: { x: e.clientX, y: e.clientY }, moved: false };
+    vs.dragDraftingLineIndex = index;
+    vs.dragDraftingLineHandleIndex = 0;
+    s.selectedDraftingLineIndex = index;
+    s.isDrawing = true;
+    s.showDraftingToolbar = true;
+    s.showGuideline = false;
+    s.showLineSettings = false;
+    vs.isDrawingNewLine = true; // "something is being dragged"
+    workspace.classList.add("dragging-handle");
+    document.documentElement.classList.add("dragging-handle-active");
+    updateDraftingView();
+  };
+
+  /** The small magnifier beside the pointer while placing or moving a point. */
+  const updateMagnifierAt = (e: PointerEvent) => {
+    const s = Engine.settings;
+    const { totalW, totalH } = getStitchedDimensions();
+    magnifier.style.display = "block";
+    magnifier.style.width = "200px";
+    magnifier.style.height = "200px";
+    const magPos = getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: 200, magHeight: 200 });
+    magnifier.style.left = `${magPos.left}px`;
+    magnifier.style.top = `${magPos.top}px`;
+    magContent.style.width = `${totalW * Engine.PDF_TO_CSS_UNITS}px`;
+    magContent.style.height = `${totalH * Engine.PDF_TO_CSS_UNITS}px`;
+    const rect = workspace.getBoundingClientRect();
+    setMagnifierView(magContent, s, totalW, totalH, { x: e.clientX - rect.left, y: e.clientY - rect.top }, 100);
+  };
+
   const renderGuidelinesNow = () => {
     const overlayResult = renderGuidelinesOverlay(Engine.settings, {
       isPanning: vs.isPanning,
@@ -142,7 +207,13 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     if (guidelinesSvg.innerHTML !== overlayResult.innerHTML) guidelinesSvg.innerHTML = overlayResult.innerHTML;
   };
 
-  const beginMove = (e: PointerEvent, kind: MoveKind, index: number, select: () => void) => {
+  /**
+   * A press on a guideline or drafted shape. Letting go without dragging selects it (selection
+   * happens on release, so a press never selects by itself). Dragging pans the whole pattern
+   * when it isn't selected, and moves just the shape when it is (guidelines; drafted shapes that
+   * are selected have their own drags).
+   */
+  const beginMove = (e: PointerEvent, kind: MoveKind, index: number, select: () => void, panOnDrag = true) => {
     const s = Engine.settings;
     vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
     const source =
@@ -158,7 +229,21 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       orig: JSON.parse(JSON.stringify(source)),
       moved: false,
       select,
+      panOnDrag,
     };
+  };
+
+  /** Starts panning the pattern as if the press had been on empty space at (clientX, clientY). */
+  const startPanAt = (clientX: number, clientY: number) => {
+    const s = Engine.settings;
+    vs.isPanning = true;
+    workspace.classList.add("is-panning");
+    vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+    const rect = workspace.getBoundingClientRect();
+    vs.lastObservedRect = { w: rect.width, h: rect.height };
+    vs.workspaceOffset = { left: rect.left, top: rect.top };
+    const pt = Engine.transformPoint({ x: clientX - rect.left, y: clientY - rect.top }, vs.invCal);
+    vs.startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
   };
 
   const applyMove = (e: PointerEvent) => {
@@ -167,6 +252,12 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const s = Engine.settings;
     if (!m.moved) {
       if (Math.hypot(e.clientX - m.client.x, e.clientY - m.client.y) < MOVE_THRESHOLD_PX) return;
+      if (m.panOnDrag) {
+        // Hand over to panning, from where the press started (onDrag carries on with it).
+        pendingMove = null;
+        startPanAt(m.client.x, m.client.y);
+        return;
+      }
       m.moved = true;
       workspace.classList.add("dragging-handle");
       document.documentElement.classList.add("dragging-handle-active");
@@ -191,11 +282,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     } else if (m.kind === "draftingLine") {
       const l = s.draftingLines[m.index];
       if (!l) return;
-      l.x1 = o.x1 + dx; l.y1 = o.y1 + dy;
-      l.x2 = o.x2 + dx; l.y2 = o.y2 + dy;
-      if (o.cx !== undefined && o.cy !== undefined) {
-        l.cx = o.cx + dx; l.cy = o.cy + dy;
-      }
+      const moved: Engine.DraftingLine = JSON.parse(JSON.stringify(o));
+      Engine.translateDraftingLine(moved, dx, dy);
+      l.nodes = moved.nodes;
     } else {
       const t = s.draftingTexts[m.index];
       if (!t) return;
@@ -265,7 +354,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (lineIndexAttr !== null && target.classList && target.classList.contains("line-hit-target")) {
         const lineIndex = parseInt(lineIndexAttr);
         if (lineIndex >= 0) {
-          // Drag to move it (selected or not); tap to select it.
+          // Tap to select it. Drag: moves it when it's selected, else pans the pattern.
+          const isSelected = s.showGuideline && s.selectedLineIndex === lineIndex;
           beginMove(e, "guideline", lineIndex, () => {
             s.selectedLineIndex = lineIndex;
             s.showGuideline = true;
@@ -273,7 +363,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.showLineSettings = false;
             s.isWaitingToDrawNewLine = false;
             refreshView();
-          });
+          }, !isSelected);
           return true;
         }
       }
@@ -338,7 +428,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             return true;
           } else {
-            // Not selected: drag to move it without selecting; tap to select it.
+            // Not selected: tap to select it; a drag pans the pattern (it goes with it).
             beginMove(e, "rect", rectIndex, () => {
               s.selectedRectangleIndex = rectIndex;
               s.selectedDraftingLineIndex = -1;
@@ -358,20 +448,17 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
-      if (target.classList && target.classList.contains("drafting-line-handle")) {
-        vs.dragDraftingLineIndex = parseInt(target.getAttribute("data-drafting-line-index") || "-1");
-        vs.dragDraftingLineHandleIndex = parseInt(target.getAttribute("data-drafting-line-handle-index") || "-1");
-        s.selectedDraftingLineIndex = vs.dragDraftingLineIndex;
-        s.isDrawing = true;
-        s.showDraftingToolbar = true;
-        s.showGuideline = false;
-        s.showLineSettings = false;
-        workspace.classList.add("dragging-handle");
-        document.documentElement.classList.add("dragging-handle-active");
-        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-        vs.isDrawingNewLine = true; // repurpose for general dragging
-        updateDraftingView();
-        return true;
+      // A selected drafted line's node (drag to move it) or a shown control point (drag to
+      // fine-tune the curve).
+      const lineHandle = target.closest?.(".drafting-line-handle") as Element | null;
+      if (lineHandle) {
+        const index = parseInt(lineHandle.getAttribute("data-drafting-line-index") || "-1");
+        const [kind, iStr] = (lineHandle.getAttribute("data-drafting-line-part") || "").split(":");
+        const i = parseInt(iStr);
+        if (s.draftingLines[index] && (kind === "point" || kind === "in" || kind === "out")) {
+          startLineDrag(e, index, { kind, i });
+          return true;
+        }
       }
 
       const dLineIndexAttr = target.getAttribute("data-drafting-line-index");
@@ -379,24 +466,29 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const lineIndex = parseInt(dLineIndexAttr);
         if (lineIndex >= 0) {
           if (s.showDraftingToolbar && s.selectedDraftingLineIndex === lineIndex) {
-            // Dragging a selected line by its body moves the whole line (handle 3).
-            vs.dragDraftingLineIndex = lineIndex;
-            vs.dragDraftingLineHandleIndex = 3;
-            s.isDrawing = true;
-            workspace.classList.add("dragging-handle");
-            document.documentElement.classList.add("dragging-handle-active");
+            // Selected: pull on a segment to curve it (a tap shows its control points, a double
+            // tap straightens it).
             vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-            const r = workspace.getBoundingClientRect();
-            const { totalW, totalH } = getStitchedDimensions();
-            const matPt = Engine.transformPoint({ x: e.clientX - r.left, y: e.clientY - r.top }, vs.invCal);
-            const start = Engine.transformPoint(matPt, Engine.getMatToPatternMatrix(s, totalW, totalH));
-            const dl = s.draftingLines[lineIndex];
-            draftingLineMove = { start, x1: dl.x1, y1: dl.y1, x2: dl.x2, y2: dl.y2, cx: dl.cx, cy: dl.cy };
-            vs.isDrawingNewLine = true;
-            updateDraftingView();
-            return true;
+            const line = s.draftingLines[lineIndex];
+            const near = Engine.nearestOnDraftingLine(line, clientToPattern(e.clientX, e.clientY));
+            if (near) {
+              const now = performance.now();
+              const last = lastSegmentTap;
+              lastSegmentTap = { line: lineIndex, segment: near.segment, time: now, x: e.clientX, y: e.clientY };
+              if (last && last.line === lineIndex && last.segment === near.segment && now - last.time < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
+                lastSegmentTap = null;
+                Engine.straightenDraftingSegment(line, near.segment);
+                Engine.saveSettings();
+                refreshView();
+                return false;
+              }
+              draftingSegmentState.line = lineIndex;
+              draftingSegmentState.segment = near.segment;
+              startLineDrag(e, lineIndex, { kind: "segment", i: near.segment, t: near.t, from: Engine.draftingSegmentControls(line, near.segment) });
+              return true;
+            }
           } else {
-            // Not selected: drag to move it without selecting; tap to select it.
+            // Not selected: tap to select it; a drag pans the pattern (it goes with it).
             beginMove(e, "draftingLine", lineIndex, () => {
               s.selectedDraftingLineIndex = lineIndex;
               s.selectedRectangleIndex = -1;
@@ -477,7 +569,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             return true;
           } else {
-            // Not selected: drag to move it without selecting; tap to select it.
+            // Not selected: tap to select it; a drag pans the pattern (it goes with it).
             beginMove(e, "draftingText", textIndex, () => {
               s.selectedDraftingTextIndex = textIndex;
               s.selectedRectangleIndex = -1;
@@ -558,27 +650,18 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return true;
       }
 
-      if (s.showDraftingToolbar && s.draftingMode === "line" && e.button === 0) {
-        const rect = workspace.getBoundingClientRect();
-        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        const { totalW, totalH } = getStitchedDimensions();
+      // Pen: a press drops a node, which follows the pointer (with the magnifier) until it's let
+      // go. Pressing on the first node of a line of 3+ closes the shape; see onPointerUp.
+      if (s.showDraftingToolbar && s.draftingMode === "line" && (e.button === 0 || e.pointerType !== "mouse")) {
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-        const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-        const patternPt = Engine.transformPoint(matPt, matToPattern);
-
-        const newLine: Engine.DraftingLine = { x1: patternPt.x, y1: patternPt.y, x2: patternPt.x, y2: patternPt.y, unit: s.unit };
-        s.draftingLines.push(newLine);
-        s.selectedDraftingLineIndex = s.draftingLines.length - 1;
-        s.selectedRectangleIndex = -1;
-        s.selectedDraftingTextIndex = -1;
-        vs.dragDraftingLineIndex = s.selectedDraftingLineIndex;
-        vs.dragDraftingLineHandleIndex = 1; // P2
-        s.isDrawing = true;
-        vs.isDrawingNewLine = true;
-        workspace.classList.add("dragging-handle");
-        document.documentElement.classList.add("dragging-handle-active");
-        updateDraftingView();
+        const p = clientToPattern(e.clientX, e.clientY);
+        const pen = Actions.getPenLine(s);
+        const first = pen && pen.nodes.length >= 3 ? patternToClient(pen.nodes[0]) : null;
+        const closes = !!first && Math.hypot(first.x - e.clientX, first.y - e.clientY) <= PEN_SNAP_PX;
+        const placed = Actions.penAddPoint(ctx, closes && pen ? pen.nodes[0] : p);
+        updateMagnifierAt(e);
+        penPress = { index: placed.line, closes };
+        startLineDrag(e, placed.line, { kind: "point", i: placed.point });
         return true;
       }
 
@@ -676,7 +759,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
       if (pendingMove) {
         applyMove(e);
-        return false;
+        // Still a press on a shape (a tap so far, or moving a selected guideline).
+        if (pendingMove) return false;
       }
       const rect =
         vs.isPanning && vs.lastObservedRect && vs.lastObservedRect.w > 0 && vs.workspaceOffset
@@ -783,87 +867,28 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return false;
       }
 
-      if (s.showDraftingToolbar && s.isDrawing && vs.dragDraftingLineIndex !== undefined && vs.dragDraftingLineIndex >= 0 && vs.dragDraftingLineHandleIndex !== undefined && vs.dragDraftingLineHandleIndex >= 0) {
-        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        const { totalW, totalH } = getStitchedDimensions();
-        const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-        let patternPt = Engine.transformPoint(matPt, matToPattern);
-
-        const line = s.draftingLines[vs.dragDraftingLineIndex];
-        if (vs.dragDraftingLineHandleIndex === 3 && draftingLineMove) {
-          const m = draftingLineMove;
-          const dx = patternPt.x - m.start.x, dy = patternPt.y - m.start.y;
-          line.x1 = m.x1 + dx; line.y1 = m.y1 + dy;
-          line.x2 = m.x2 + dx; line.y2 = m.y2 + dy;
-          if (m.cx !== undefined && m.cy !== undefined) {
-            line.cx = m.cx + dx; line.cy = m.cy + dy;
-          }
-          if (vs.drawRequestRef === null) {
-            vs.drawRequestRef = requestAnimationFrame(() => {
-              updateDraftingView();
-              vs.drawRequestRef = null;
-            });
-          }
-          return false;
+      if (lineDrag && s.isDrawing) {
+        const drag = lineDrag;
+        const line = s.draftingLines[drag.index];
+        if (!line) return false;
+        if (!drag.moved && Math.hypot(e.clientX - drag.client.x, e.clientY - drag.client.y) < MOVE_THRESHOLD_PX && !penPress) return false;
+        drag.moved = true;
+        const p = clientToPattern(e.clientX, e.clientY);
+        let magnify = false;
+        if (drag.part.kind === "segment") {
+          Engine.pullDraftingSegment(line, drag.part.i, drag.part.from, drag.part.t, { x: p.x - drag.start.x, y: p.y - drag.start.y });
+        } else if (drag.part.kind === "point") {
+          // Moving a node, or placing the pen's new one: with the magnifier, for precision.
+          Engine.moveDraftingNode(line, drag.part.i, p);
+          magnify = true;
+        } else {
+          Engine.setDraftingHandle(line, drag.part.i, drag.part.kind, p);
         }
-        if (vs.isShiftKey) {
-          const p0 = vs.dragDraftingLineHandleIndex === 1 ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
-          const dx2 = patternPt.x - p0.x;
-          const dy2 = patternPt.y - p0.y;
-          const distVal = Math.hypot(dx2, dy2);
-          let a = Math.atan2(-dy2, dx2);
-          const degrees = (a * 180) / Math.PI;
-          const snappedDegrees = Math.round(degrees / 45) * 45;
-          const snappedRad = (snappedDegrees * Math.PI) / 180;
-          patternPt = {
-            x: p0.x + distVal * Math.cos(snappedRad),
-            y: p0.y - distVal * Math.sin(snappedRad),
-          };
-        }
-
-        if (vs.dragDraftingLineHandleIndex === 0) {
-          line.x1 = patternPt.x;
-          line.y1 = patternPt.y;
-        } else if (vs.dragDraftingLineHandleIndex === 1) {
-          line.x2 = patternPt.x;
-          line.y2 = patternPt.y;
-        } else if (vs.dragDraftingLineHandleIndex === 2) {
-          line.cx = patternPt.x;
-          line.cy = patternPt.y;
-        }
-
         if (vs.drawRequestRef === null) {
           vs.drawRequestRef = requestAnimationFrame(() => {
             updateDraftingView();
-            if (vs.dragDraftingLineHandleIndex !== 2) {
-              magnifier.style.display = "block";
-              magnifier.style.width = "200px";
-              magnifier.style.height = "200px";
-              const magPos = getMagnifierPosition({
-                cursorX: e.clientX,
-                cursorY: e.clientY,
-                magWidth: 200,
-                magHeight: 200,
-              });
-              magnifier.style.left = `${magPos.left}px`;
-              magnifier.style.top = `${magPos.top}px`;
-              
-              const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-              const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-              const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
-              magContent.style.width = `${patternW_px}px`;
-              magContent.style.height = `${patternH_px}px`;
-              if (finalMatrix !== "none") {
-                const rect = workspace.getBoundingClientRect();
-                const localX = e.clientX - rect.left;
-                const localY = e.clientY - rect.top;
-                magContent.style.transform = `translate(100px, 100px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
-              }
-            } else {
-              magnifier.style.display = "none";
-            }
-
+            if (magnify) updateMagnifierAt(e);
+            else magnifier.style.display = "none";
             vs.drawRequestRef = null;
           });
         }
@@ -1014,6 +1039,51 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return;
       }
       
+      if (lineDrag) {
+        if (vs.drawRequestRef !== null) {
+          cancelAnimationFrame(vs.drawRequestRef);
+          vs.drawRequestRef = null;
+        }
+        const drag = lineDrag;
+        const press = penPress;
+        lineDrag = null;
+        penPress = null;
+        s.isDrawing = false;
+        vs.isDrawingNewLine = false;
+        vs.dragDraftingLineIndex = -1;
+        vs.dragDraftingLineHandleIndex = -1;
+        magnifier.style.display = "none";
+        workspace.classList.remove("dragging-handle");
+        document.documentElement.classList.remove("dragging-handle-active");
+
+        const line = s.draftingLines[drag.index];
+        if (press && line && drag.part.kind === "point") {
+          const placed = line.nodes[drag.part.i];
+          const at = placed ? patternToClient(placed) : null;
+          const first = patternToClient(line.nodes[0]);
+          if (press.closes && at && Math.hypot(at.x - first.x, at.y - first.y) <= PEN_SNAP_PX) {
+            // Pressed (and let go) on the first node: close the shape. The press isn't a node.
+            line.nodes.pop();
+            Actions.finishPen(ctx, { close: true });
+            return;
+          }
+          const before = line.nodes.length >= 2 ? line.nodes[line.nodes.length - 2] : null;
+          if (before && placed) {
+            const at = patternToClient(placed);
+            const prev = patternToClient(before);
+            if (Math.hypot(at.x - prev.x, at.y - prev.y) <= 8) {
+              // A second tap on the node just placed (a double tap): done.
+              line.nodes.pop();
+              Actions.finishPen(ctx);
+              return;
+            }
+          }
+        }
+        Engine.saveSettings();
+        refreshView();
+        return;
+      }
+
       if (s.showDraftingToolbar && s.isDrawing) {
         if (vs.drawRequestRef !== null) {
           cancelAnimationFrame(vs.drawRequestRef);
@@ -1022,7 +1092,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         magnifier.style.display = "none";
         
-        if (vs.isDrawingNewLine && (s.draftingMode === "line" || s.draftingMode === "rectangle")) {
+        if (vs.isDrawingNewLine && s.draftingMode === "rectangle") {
           s.draftingMode = "none";
         }
 

@@ -421,14 +421,16 @@ html.dragging-handle-active *,
 .view-project .calibrate-toolbar,
 .view-project .line-settings-toolbar,
 .view-project .guideline-toolbar,
-.view-project .scale-menu {
+.view-project .scale-menu,
+.view-project .mirror-chip {
   transition: opacity 0.3s ease;
 }
 
 .view-project.idle-hidden .calibrate-toolbar,
 .view-project.idle-hidden .line-settings-toolbar,
 .view-project.idle-hidden .guideline-toolbar,
-.view-project.idle-hidden .scale-menu {
+.view-project.idle-hidden .scale-menu,
+.view-project.idle-hidden .mirror-chip {
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -462,4 +464,54 @@ html.dragging-handle-active *,
   max-width: 45vw;
   min-width: 8rem;
   flex-shrink: 1;
+}
+
+/* "Mirrored ×": shown whenever the pattern is mirrored across a guideline. */
+/* Bottom right: out of the way of the toolbars and of the guideline's measurements, which sit
+   past its ends (often the middle of the screen). */
+.mirror-chip {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 999px;
+  background: var(--bg-header);
+  color: var(--primary-contrast);
+  font-weight: 600;
+  font-size: 0.9rem;
+  box-shadow: 0 2px 8px var(--shadow-color);
+}
+
+.mirror-chip-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.mirror-chip-close:hover {
+  background: var(--bg-hover);
+}
+
+.mirror-chip-close .material-symbols-rounded {
+  font-size: 20px;
+}
+
+/* The pen's "Tap to add points" hint in the drafting toolbar. */
+.drafting-hint {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding: 0 0.25rem;
 }

@@ -31,18 +31,13 @@ export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, o
   });
 }
 
-/** Shared controls for calibration (Reset, Nudge tool, Unit toggle) */
+/**
+ * Shared controls for calibration, under Save & Project: the unit, the nudge tool, then Reset
+ * (last, and outlined, so it's not hit by mistake).
+ */
 export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
   return [
-    el("button", { 
-      class: "rail-btn-labeled btn-reset-calibrate", 
-      title: t("Header.delete") || "Reset",
-      "aria-label": t("Header.delete") || "Reset",
-      onclick: () => { onReset(); onUpdate(); },
-    }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["restart_alt"]),
-      el("span", { class: "rail-btn-label" }, ["Reset"])
-    ]),
+    renderUnitSelector(s, onUpdate, onSave),
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
       title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
@@ -53,7 +48,14 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
         onSave?.();
       }
     }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
-    renderUnitSelector(s, onUpdate, onSave),
+    el("button", { 
+      class: "rail-btn-labeled rail-btn-text rail-btn-outline btn-reset-calibrate", 
+      title: t("Header.delete") || "Reset",
+      "aria-label": t("Header.delete") || "Reset",
+      onclick: () => { onReset(); onUpdate(); },
+    }, [
+      el("span", { class: "rail-btn-label" }, ["Reset"])
+    ]),
   ];
 }
 

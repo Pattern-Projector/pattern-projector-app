@@ -26,7 +26,8 @@ export interface AppearanceTabsOptions {
 
 /**
  * Segmented control for the show/hide tool: Layers | Styles | Paths.
- * Labels collapse to icons on small viewports (see toolbar.css); the title keeps the name.
+ * Icons only, with their names when "Show button labels" is on (see views/import/toolbar.css);
+ * the tooltip always has the name.
  */
 export function renderAppearanceTabs(
   active: AppearanceTab,

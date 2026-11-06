@@ -15,12 +15,12 @@ describe("Sidebar Component", () => {
     if (overlay) overlay.remove();
   });
 
-  it("does not show calibrate option when view is load", () => {
+  it("does not show calibration option when view is load", () => {
     state.silentSetView("load");
     toggleSidebar();
 
     const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibrate")
+      (el) => el.textContent?.includes("Calibration")
     );
     expect(calibrateBtn).toBeUndefined();
   });
@@ -33,10 +33,10 @@ describe("Sidebar Component", () => {
     toggleSidebar();
 
     const projectBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Project")
+      (el) => el.textContent?.includes("Projection")
     );
     const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibrate")
+      (el) => el.textContent?.includes("Calibration")
     );
 
     expect(projectBtn).toBeDefined();
@@ -58,10 +58,10 @@ describe("Sidebar Component", () => {
     toggleSidebar();
 
     const projectBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Project")
+      (el) => el.textContent?.includes("Projection")
     );
     const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibrate")
+      (el) => el.textContent?.includes("Calibration")
     );
 
     expect(calibrateBtn?.classList.contains("active")).toBe(true);
@@ -71,6 +71,15 @@ describe("Sidebar Component", () => {
 
     expect(Engine.settings.isCalibrating).toBe(false);
     expect(notifySpy).toHaveBeenCalled();
+  });
+
+  it("lists Patterns, then Calibration, then Projection", () => {
+    state.silentSetView("project");
+    toggleSidebar();
+    const labels = Array.from(document.querySelectorAll(".sidebar-overlay .menu-item"))
+      .map((el) => el.textContent?.trim() || "")
+      .filter((text) => /Patterns|Calibration|Projection/.test(text));
+    expect(labels).toEqual(["apparelPatterns", "square_footCalibration", "videocamProjection"]);
   });
 
   it("opens an additional sidebar to the right on wide screens and collapses it when choosing another main option", () => {
@@ -206,13 +215,17 @@ describe("Sidebar Component", () => {
     expect(items.some((t) => t?.includes("Support"))).toBe(false);
   });
 
-  it("renders the theme switcher as a segmented control with format Theme: [light|dark|green]", () => {
+  it("renders the theme switcher as a segmented control [light|dark|green], above full screen and with no label", () => {
     document.documentElement.dataset.theme = "light";
     toggleSidebar();
 
     const themeSwitcher = document.querySelector(".theme-switcher-item");
     expect(themeSwitcher).not.toBeNull();
-    expect(themeSwitcher?.querySelector(".theme-label")?.textContent).toBe("Theme:");
+    expect(themeSwitcher?.querySelector(".theme-label")).toBeNull();
+    const fullscreen = document.querySelector(".btn-fullscreen-toggle");
+    if (fullscreen) {
+      expect(themeSwitcher!.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
 
     const pill = themeSwitcher?.querySelector(".mode-toggle-pill");
     expect(pill).not.toBeNull();

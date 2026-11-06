@@ -22,7 +22,7 @@ describe("Load View", () => {
   });
 
   describe("renderLoadView", () => {
-    it("renders empty description and stitched curly arrow when no patterns are loaded yet", async () => {
+    it("shows just a large, centred Add pattern card when no patterns are loaded yet", async () => {
       vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue([]);
 
       let view = renderLoadView();
@@ -33,18 +33,20 @@ describe("Load View", () => {
       // Allow lazy loading of recents to complete
       await new Promise((r) => setTimeout(r, 50));
 
-      const container = view.element.querySelector(".empty-hero-container");
-      expect(container).not.toBeNull();
-      expect(container?.querySelector(".empty-hero-description")?.textContent).toContain("Drag and drop");
-      expect(container?.querySelector(".stitched-arrow-svg")).not.toBeNull();
-      expect(container?.querySelector(".stitched-arrow-line")?.getAttribute("d")).toContain("C");
-      expect(container?.querySelector(".stitched-arrow-head")?.getAttribute("d")).toContain("L");
+      const card = view.element.querySelector(".add-pattern-card");
+      expect(card).not.toBeNull();
+      expect(card?.classList.contains("is-hero")).toBe(true);
+      expect(view.element.querySelectorAll(".recent-card")).toHaveLength(1);
+      expect(card?.textContent).toContain("Add pattern");
+      expect(card?.textContent).toContain("PDF, SVG, JPEG, or PNG");
+      expect(card?.textContent).toContain("drag and drop");
+      expect(Array.from(card!.querySelectorAll(".material-symbols-rounded")).map((i) => i.textContent)).toEqual(["apparel", "add"]);
 
       unsub();
       view.destroy();
     });
 
-    it("renders up to 12 pattern cards without an open card and with name-area at bottom", async () => {
+    it("renders the Add pattern card and up to 12 pattern cards, each with its name at the bottom", async () => {
       const mockFiles = Array.from({ length: 14 }, (_, i) => ({
         id: String(i + 1),
         name: `summer_dress-pattern-${i + 1}.svg`,
@@ -61,11 +63,13 @@ describe("Load View", () => {
 
       await new Promise((r) => setTimeout(r, 50));
 
+      // Add pattern first (normal size), then the 12 most recent patterns.
       const cards = view.element.querySelectorAll(".recent-card");
-      expect(cards.length).toBe(12);
-      expect(view.element.querySelector(".open-card")).toBeNull();
+      expect(cards.length).toBe(13);
+      expect(cards[0].classList.contains("add-pattern-card")).toBe(true);
+      expect(cards[0].classList.contains("is-hero")).toBe(false);
 
-      const fileCard = cards[0];
+      const fileCard = cards[1];
       const children = Array.from(fileCard.children).filter((c) => !c.classList.contains("loading-overlay"));
       // Thumbnail is first child
       expect(children[0].classList.contains("thumbnail")).toBe(true);
