@@ -82,9 +82,11 @@
   border-radius: 4px;
 }
 
-.warning-banner-container .warning-link:hover {
-  text-decoration-thickness: 3px;
-  background: color-mix(in srgb, var(--bg-header) 18%, transparent);
+@media (hover: hover) {
+  .warning-banner-container .warning-link:hover {
+    text-decoration-thickness: 3px;
+    background: color-mix(in srgb, var(--bg-header) 18%, transparent);
+  }
 }
 
 .warning-banner-container .warning-link:focus-visible {

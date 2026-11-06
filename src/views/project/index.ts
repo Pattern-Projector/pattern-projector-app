@@ -12,6 +12,7 @@ import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type Warn
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
+import { withShortcut } from "@/lib/shortcuts";
 import { renderLineSettings } from "@/components/line-settings";
 import { createStyleList } from "@/components/style-list";
 import {
@@ -110,7 +111,13 @@ export function renderProjectView(): ViewResult {
     getFocusIdx: () => (dom.calibrateGridNode as any)?.getFocusIdx?.() ?? -1,
     setFocusIdx: (idx) => (dom.calibrateGridNode as any)?.setFocusIdx?.(idx),
     getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
-    setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices)
+    setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices),
+    onClose: () => {
+      Engine.settings.showMovement = false;
+      Engine.saveSettings();
+      ctx.refreshView();
+    },
+    closeTitle: withShortcut(t("Header.hideMovement"), "movement"),
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const projectLoader = el("div", { class: "full-page-loader", style: "display: none;" }, [

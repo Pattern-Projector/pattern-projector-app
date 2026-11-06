@@ -55,11 +55,13 @@
   transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
 }
 
-.import-step-dot:hover {
-  transform: translate(-2px, -2px);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  color: var(--primary-contrast);
+@media (hover: hover) {
+  .import-step-dot:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--primary-contrast);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+  }
 }
 
 .import-step-dot.active {
@@ -135,9 +137,11 @@
   transition: border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
 
-.import-choice-card:hover {
-  border-color: var(--primary-contrast);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .import-choice-card:hover {
+    border-color: var(--primary-contrast);
+    transform: translateY(-2px);
+  }
 }
 
 .import-choice-card.selected {
@@ -395,16 +399,20 @@
   display: none;
 }
 
-.page-item:hover .page-more-btn {
-  opacity: 1;
+@media (hover: hover) {
+  .page-item:hover .page-more-btn {
+    opacity: 1;
+  }
 }
 
-.page-more-btn:hover {
-  --btn-offset-x: -4px;
-  --btn-offset-y: -4px;
-  background: var(--page-btn-bg);
-  border-color: var(--page-btn-fg);
-  box-shadow: 4px 4px 0 var(--page-btn-fg);
+@media (hover: hover) {
+  .page-more-btn:hover {
+    --btn-offset-x: -4px;
+    --btn-offset-y: -4px;
+    background: var(--page-btn-bg);
+    border-color: var(--page-btn-fg);
+    box-shadow: 4px 4px 0 var(--page-btn-fg);
+  }
 }
 
 .page-more-btn:active,
@@ -443,8 +451,10 @@
   border-radius: 4px;
 }
 
-.page-context-menu .menu-item:hover:not(:disabled):not(.disabled) {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .page-context-menu .menu-item:hover:not(:disabled):not(.disabled) {
+    background: var(--bg-hover);
+  }
 }
 
 .page-context-menu .menu-item:disabled,
@@ -607,15 +617,16 @@ button.import-step-dot:disabled {
   display: flex;
   align-items: center;
   min-height: calc(60px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) calc(0.75rem + env(safe-area-inset-right, 0px)) 0 calc(0.75rem + var(--rail-offset, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(0.75rem + env(safe-area-inset-right, 0px)) 0 0.75rem;
   box-sizing: border-box;
   border-bottom: 2px solid var(--border-main);
   background: color-mix(in srgb, var(--bg-header) 50%, transparent);
   overflow-x: auto;
-  /* Floats over the pattern like the project view's toolbars, instead of pushing it down. */
+  /* Floats over the pattern like the project view's toolbars, instead of pushing it down. Starts
+     at the rail's right edge (not behind it), so scrolled tools don't slide under the rail. */
   position: absolute;
   top: 0;
-  left: 0;
+  left: var(--rail-offset, 0px);
   right: 0;
   z-index: 20;
 }

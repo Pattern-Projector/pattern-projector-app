@@ -27,7 +27,7 @@ test.describe("App Modals", () => {
     // 4. Verify confirm modal appears
     const modal = page.locator(".modal-overlay");
     await expect(modal).toBeVisible();
-    await expect(modal.locator("p")).toContainText("Are you sure you want to delete this pattern?");
+    await expect(modal.locator("p")).toContainText("Are you sure you want to delete “layered pattern”?");
 
     // 5. Cancel deletion
     await modal.getByRole("button", { name: "Cancel" }).click();

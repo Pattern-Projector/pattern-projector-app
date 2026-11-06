@@ -53,9 +53,11 @@
   white-space: nowrap;
 }
 
-.tab-btn:hover:not(.active) {
-  background: var(--bg-hover);
-  color: var(--primary-contrast);
+@media (hover: hover) {
+  .tab-btn:hover:not(.active) {
+    background: var(--bg-hover);
+    color: var(--primary-contrast);
+  }
 }
 
 .tab-btn.active {
@@ -86,11 +88,13 @@
   font-family: inherit;
 }
 
-.rail-btn-labeled:hover {
-  transform: translate(-2px, -2px);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  color: var(--primary-contrast);
+@media (hover: hover) {
+  .rail-btn-labeled:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--primary-contrast);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+  }
 }
 
 .rail-btn-labeled.rail-btn-primary {
@@ -99,11 +103,13 @@
   color: var(--btn-text);
 }
 
-.rail-btn-labeled.rail-btn-primary:hover {
-  background: var(--primary-contrast);
-  border-color: var(--primary-contrast);
-  color: var(--btn-text);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .rail-btn-labeled.rail-btn-primary:hover {
+    background: var(--primary-contrast);
+    border-color: var(--primary-contrast);
+    color: var(--btn-text);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+  }
 }
 
 .rail-btn-labeled:active,
@@ -243,10 +249,12 @@
   opacity: 0.6;
 }
 
-.layer-chip:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  opacity: 1;
+@media (hover: hover) {
+  .layer-chip:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    opacity: 1;
+  }
 }
 
 .layer-chip.toggle-all {

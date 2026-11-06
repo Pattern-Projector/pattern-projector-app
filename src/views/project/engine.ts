@@ -606,6 +606,35 @@ export const settings: ProjectSettings = {
   textModalState: { isOpen: false, text: "", x: 0, y: 0 },
 };
 
+/**
+ * One thing is selected at a time: a guideline, a drafted line, a rectangle or a text. Selecting
+ * one (an index of 0 or more) deselects the other three, wherever in the code that happens.
+ */
+export const SELECTION_KEYS = [
+  "selectedLineIndex",
+  "selectedRectangleIndex",
+  "selectedDraftingLineIndex",
+  "selectedDraftingTextIndex",
+] as const;
+
+(function makeSelectionExclusive() {
+  const values = {} as Record<(typeof SELECTION_KEYS)[number], number>;
+  for (const key of SELECTION_KEYS) {
+    values[key] = settings[key];
+    Object.defineProperty(settings, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => values[key],
+      set: (value: number) => {
+        values[key] = value;
+        if (value >= 0) {
+          for (const other of SELECTION_KEYS) if (other !== key) values[other] = -1;
+        }
+      },
+    });
+  }
+})();
+
 function stripPatternSpecificFields(obj: any) {
   if (!obj || typeof obj !== "object") return;
   delete obj.isCalibrating;

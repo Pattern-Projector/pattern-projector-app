@@ -14,9 +14,11 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.segmented:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .segmented:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+  }
 }
 
 .segmented:active {
@@ -52,9 +54,11 @@
   opacity: 0.6;
 }
 
-.segmented .segmented-option:not(.active):hover {
-  opacity: 1;
-  background: rgba(0, 0, 0, 0.05) !important;
+@media (hover: hover) {
+  .segmented .segmented-option:not(.active):hover {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.05) !important;
+  }
 }
 
 .segmented .segmented-option.active {
@@ -117,4 +121,20 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
 
 .segmented.segmented-fill .segmented-option {
   flex: 1 1 0;
+}
+
+/* On a touch screen: 40px-tall options, however small the control (a mouse keeps the compact
+   sizes above). */
+@media (pointer: coarse) {
+  .segmented,
+  .segmented.segmented-sm {
+    height: auto;
+    min-height: 46px;
+  }
+
+  .segmented .segmented-option,
+  .segmented.segmented-sm .segmented-option {
+    height: 40px;
+    min-width: 40px;
+  }
 }

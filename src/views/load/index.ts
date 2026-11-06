@@ -152,7 +152,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       title: t("Core.deletePattern"),
       onclick: async (e: Event) => {
         e.stopPropagation();
-        if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?", undefined, {
+        if (await confirm(t("Core.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
           confirmLabel: t("Core.delete") || "Delete",
           danger: true,
         })) {

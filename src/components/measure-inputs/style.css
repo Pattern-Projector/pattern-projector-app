@@ -89,9 +89,14 @@
   text-underline-offset: 3px;
 }
 
-.measure-unit:hover,
 .measure-unit:focus-visible {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .measure-unit:hover {
+    opacity: 1;
+  }
 }
 
 /* A rectangle's width and height: steppers like the calibration grid's, along each edge. */

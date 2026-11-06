@@ -18,6 +18,10 @@ export interface MovementPadOptions {
   onUpdate: () => void;
   onSave?: () => void;
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void;
+  /** Hides the pad (its close button, top right). No button without it. */
+  onClose?: () => void;
+  /** The close button's tooltip. */
+  closeTitle?: string;
 }
 
 export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit: "in" | "cm" = "in"): number {
@@ -236,8 +240,23 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }, [state.unit || "in"]);
 
+  // Top right, the usual place for a close button (that corner of the grid is free).
+  const closeBtn = options.onClose
+    ? el("button", {
+        type: "button",
+        class: "btn-ghost move-btn move-close",
+        title: options.closeTitle || t("Header.hideMovement"),
+        onclick: (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+          options.onClose?.();
+        },
+      }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
+    : null;
+
   // Moved by dragging its background (anywhere that isn't a control).
   const pad = el("div", { class: "movement-pad", title: "Drag to move" }, [
+    closeBtn,
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up") || "Up", "move-up"),
     createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left") || "Left", "move-left"),
     cycleBtn,

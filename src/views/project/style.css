@@ -263,9 +263,13 @@ html, body {
   stroke-width: 2px;
 }
 
+/* The invisible band you tap to pick a guideline: 48px wide, and solid. It used to inherit the
+   visible line's 4px dashes, and a dash's gaps don't take taps, so half the line (in 4px
+   stripes) couldn't be selected. */
 .guidelines-overlay line.line-hit-target {
   stroke: transparent !important;
   stroke-width: 48px !important;
+  stroke-dasharray: none !important;
   pointer-events: stroke !important;
 }
 
@@ -287,9 +291,11 @@ html, body {
   paint-order: stroke;
 }
 
-.guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
-  stroke: var(--primary-ink);
-  stroke-width: 3px;
+@media (hover: hover) {
+  .guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
+    stroke: var(--primary-ink);
+    stroke-width: 3px;
+  }
 }
 
 .guidelines-overlay line:not(.line-hit-target) {
@@ -309,9 +315,14 @@ html, body {
   transition: opacity 0.15s ease;
 }
 
-.guidelines-overlay .mirror-side-btn:hover,
 .guidelines-overlay .mirror-side-btn.active {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  .guidelines-overlay .mirror-side-btn:hover {
+    opacity: 1;
+  }
 }
 
 .guidelines-overlay .mirror-side-hit {
@@ -352,10 +363,12 @@ html, body {
   transition: stroke 0.15s ease-in-out, fill 0.15s ease-in-out;
 }
 
-.guidelines-overlay circle.handle:hover {
-  fill: rgba(var(--primary-rgb), 0.15); /* Leave hover fill using UI token */
-  stroke: var(--primary-ink);
-  stroke-width: 2px;
+@media (hover: hover) {
+  .guidelines-overlay circle.handle:hover {
+    fill: rgba(var(--primary-rgb), 0.15); /* Leave hover fill using UI token */
+    stroke: var(--primary-ink);
+    stroke-width: 2px;
+  }
 }
 
 .guidelines-overlay circle.handle.selected {
@@ -388,8 +401,10 @@ html, body {
   transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
-.toolbar-input:hover {
-  border-color: var(--primary) !important;
+@media (hover: hover) {
+  .toolbar-input:hover {
+    border-color: var(--primary) !important;
+  }
 }
 
 .toolbar-input:focus {
@@ -421,7 +436,8 @@ html.dragging-handle-active *,
 .view-project .line-settings-toolbar,
 .view-project .guideline-toolbar,
 .view-project .scale-menu,
-.view-project .mirror-chip {
+.view-project .mirror-chip,
+.view-project .movement-pad {
   transition: opacity 0.3s ease;
 }
 
@@ -429,7 +445,8 @@ html.dragging-handle-active *,
 .view-project.idle-hidden .line-settings-toolbar,
 .view-project.idle-hidden .guideline-toolbar,
 .view-project.idle-hidden .scale-menu,
-.view-project.idle-hidden .mirror-chip {
+.view-project.idle-hidden .mirror-chip,
+.view-project.idle-hidden .movement-pad {
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -497,10 +514,12 @@ html.dragging-handle-active *,
   text-shadow: 0 0 2px var(--bg-header);
 }
 
-.mirror-chip:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  background: color-mix(in srgb, var(--bg-header) 70%, transparent);
+@media (hover: hover) {
+  .mirror-chip:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    background: color-mix(in srgb, var(--bg-header) 70%, transparent);
+  }
 }
 
 .mirror-chip:active {

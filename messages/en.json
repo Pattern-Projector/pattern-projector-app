@@ -34,7 +34,7 @@
     "noFileTooltip": "Open a {fileTypes} to enable this tool",
     "imageType": "Image",
     "deletePattern": "Delete pattern",
-    "confirmDelete": "Are you sure you want to delete this pattern?",
+    "confirmDelete": "Are you sure you want to delete “{name}”?",
     "menu": "Pattern Projector",
     "docs": "Documentation",
     "settings": "Settings",

@@ -290,11 +290,11 @@ describe("setupKeyboard", () => {
       Engine.createLine({ x: 0, y: 0 }, { x: 0, y: 96 }, "in"),
       Engine.createLine({ x: 96, y: 0 }, { x: 96, y: 96 }, "in"),
     ];
-    Engine.settings.selectedLineIndex = 0;
     Engine.settings.showDraftingToolbar = true;
     Engine.settings.draftingMode = "rectangle";
     Engine.settings.rectangles = [{ x: 0, y: 0, w: 10, h: 10, unit: "in" }];
     Engine.settings.selectedRectangleIndex = 0;
+    Engine.settings.selectedLineIndex = 0; // deselects the rectangle: one selection at a time
 
     toggleMirror(ctx, "left");
     expect(Engine.getActiveMirror(Engine.settings)?.index).toBe(0);

@@ -196,17 +196,21 @@ html[data-theme="dark"] {
   --bg-app: #221d2b;
 }
 
-html[data-theme="dark"] .btn-ghost:not(.active):hover,
-html[data-theme="green"] .btn-ghost:not(.active):hover,
-html[data-theme="dark"] .menu-item:not(.active):hover,
-html[data-theme="green"] .menu-item:not(.active):hover {
-  background: var(--card-bg) !important;
-  color: var(--primary-contrast) !important;
+@media (hover: hover) {
+  html[data-theme="dark"] .btn-ghost:not(.active):hover,
+  html[data-theme="green"] .btn-ghost:not(.active):hover,
+  html[data-theme="dark"] .menu-item:not(.active):hover,
+  html[data-theme="green"] .menu-item:not(.active):hover {
+    background: var(--card-bg) !important;
+    color: var(--primary-contrast) !important;
+  }
 }
 
-html[data-theme="dark"] .dropdown-item:not(.active):hover,
-html[data-theme="green"] .dropdown-item:not(.active):hover {
-  background: rgba(255, 255, 255, 0.1) !important;
+@media (hover: hover) {
+  html[data-theme="dark"] .dropdown-item:not(.active):hover,
+  html[data-theme="green"] .dropdown-item:not(.active):hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+  }
 }
 
 *,
@@ -433,14 +437,16 @@ textarea,
   }
 }
 
-.recent-card:hover {
-  transform: translate(-4px, -4px);
-  border-width: 2px;
-  z-index: 10;
-  border-color: var(--primary-contrast);
-  box-shadow:
-    2px 2px 0 var(--primary-contrast),
-    4px 4px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .recent-card:hover {
+    transform: translate(-4px, -4px);
+    border-width: 2px;
+    z-index: 10;
+    border-color: var(--primary-contrast);
+    box-shadow:
+      2px 2px 0 var(--primary-contrast),
+      4px 4px 0 var(--primary-contrast);
+  }
 }
 
 .recent-card.active-card {
@@ -543,9 +549,11 @@ textarea,
   z-index: 1200;
 }
 
-.btn-primary:hover {
-  transform: translate(-4px, -4px);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .btn-primary:hover {
+    transform: translate(-4px, -4px);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+  }
 }
 
 /* Destructive confirm buttons (Delete, Delete all data): a deep red with white text in the light
@@ -563,8 +571,10 @@ html[data-theme="green"] .btn-primary.btn-danger {
   --btn-danger-text: #000000;
 }
 
-.btn-primary.btn-danger:hover {
-  box-shadow: 4px 4px 0 var(--btn-danger-bg);
+@media (hover: hover) {
+  .btn-primary.btn-danger:hover {
+    box-shadow: 4px 4px 0 var(--btn-danger-bg);
+  }
 }
 
 .btn-ghost {
@@ -574,18 +584,27 @@ html[data-theme="green"] .btn-primary.btn-danger {
   color: var(--primary-contrast);
 }
 
-.btn-ghost:hover {
-  transform: translate(-4px, -4px);
-  border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .btn-ghost:hover {
+    transform: translate(-4px, -4px);
+    border-color: var(--primary-contrast);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+  }
 }
 
 /* A toggle that's on (nudge pad, guideline, magnify...): filled, like the menu's selected item. */
-.btn-ghost.active,
-.btn-ghost.active:hover {
+.btn-ghost.active {
   background: var(--primary-contrast);
   color: var(--btn-text);
   border-color: var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .btn-ghost.active:hover {
+    background: var(--primary-contrast);
+    color: var(--btn-text);
+    border-color: var(--primary-contrast);
+  }
 }
 
 .btn-ghost.active:active {
@@ -730,9 +749,11 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
     background 0.2s;
 }
 
-.dropdown-trigger:hover {
-  transform: translate(-4px, -4px);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
+@media (hover: hover) {
+  .dropdown-trigger:hover {
+    transform: translate(-4px, -4px);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+  }
 }
 
 .dropdown-menu {
@@ -770,12 +791,14 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   background: var(--bg-header);
 }
 
-.dropdown-item:hover:not(.disabled) {
-  transform: translate(-4px, -4px);
-  border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
-  color: var(--primary-contrast);
-  z-index: 1;
+@media (hover: hover) {
+  .dropdown-item:hover:not(.disabled) {
+    transform: translate(-4px, -4px);
+    border-color: var(--primary-contrast);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+    z-index: 1;
+  }
 }
 
 .dropdown-item.disabled {
@@ -976,4 +999,34 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 .calibrate-toolbar .btn-ghost,
 .app-toolbar .btn-ghost {
   background: var(--bg-header);
+}
+
+/* Touch targets. The rail's buttons are at least 44x44 (Apple's minimum for touch; the rail is
+   60px wide, so they fit). With "Show Button Labels" on, its own 38px minimum would win, hence
+   the longer selectors. */
+.app-rail .btn-ghost,
+.app-rail .rail-btn-labeled,
+html[data-show-labels="true"] .app-rail [data-icon-only="true"][title],
+html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
+  min-width: 44px !important;
+  min-height: 44px !important;
+  justify-content: center;
+}
+
+/* On a touch screen, every button is at least 40px tall (toolbars too); a mouse keeps the
+   compact sizes. */
+@media (pointer: coarse) {
+  .btn-ghost,
+  .btn-primary {
+    min-height: 40px;
+  }
+
+  /* Icon-only buttons in the toolbars: 44 wide (with labels on, theirs is 38, hence the rest). */
+  .btn-ghost[data-icon-only="true"],
+  .btn-ghost.icon-only,
+  html[data-show-labels="true"] .btn-ghost[data-icon-only="true"][title],
+  html[data-show-labels="true"] .btn-ghost[data-icon-only="true"][data-tooltip] {
+    min-width: 44px !important;
+    justify-content: center;
+  }
 }

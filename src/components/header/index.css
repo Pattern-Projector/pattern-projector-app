@@ -50,6 +50,17 @@
   margin-bottom: auto;
 }
 
+/* The menu button sits as close to the tools as the tools are to each other: an empty actions
+   box would add a second gap, and the tools already keep 6px above the first button (for its
+   hover lift), so the gap itself is 2px. */
+.rail-actions:empty {
+  display: none;
+}
+
+.app-rail:not([data-view="load"]) .rail-content {
+  gap: 2px;
+}
+
 /* Start-aligned, not centred: when the tools don't fit (a phone in landscape) a centred column
    overflows above the top, where it can't be scrolled to, so the first tools were cut off. When
    there is room the Save group's margin-top: auto lays things out, as before. */
@@ -262,11 +273,13 @@
   border-radius: 8px;
 }
 
-.menu-item:hover {
-  transform: translate(-4px, -4px);
-  border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
-  color: var(--primary-contrast);
+@media (hover: hover) {
+  .menu-item:hover {
+    transform: translate(-4px, -4px);
+    border-color: var(--primary-contrast);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+  }
 }
 
 .menu-item.active {
@@ -295,11 +308,13 @@
   cursor: default;
 }
 
-.theme-switcher-item.menu-item:hover {
-  transform: none !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
+@media (hover: hover) {
+  .theme-switcher-item.menu-item:hover {
+    transform: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    color: var(--text-muted) !important;
+  }
 }
 
 
@@ -314,11 +329,13 @@
     box-shadow: none;
     gap: 0.25rem;
   }
+  @media (hover: hover) {
   .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger:hover {
-    transform: none;
-    box-shadow: none;
-    opacity: 0.8;
-  }
+      transform: none;
+      box-shadow: none;
+      opacity: 0.8;
+    }
+}
 }
 
 @media (max-width: 1100px) {
@@ -332,11 +349,13 @@
     box-shadow: none;
     gap: 0.25rem;
   }
+  @media (hover: hover) {
   .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger:hover {
-    transform: none;
-    box-shadow: none;
-    opacity: 0.8;
-  }
+      transform: none;
+      box-shadow: none;
+      opacity: 0.8;
+    }
+}
 }
 
 @container app (max-width: 850px) {
@@ -350,11 +369,13 @@
     box-shadow: none;
     gap: 0.25rem;
   }
+  @media (hover: hover) {
   .view-selector-dropdown .dropdown-trigger:hover {
-    transform: none;
-    box-shadow: none;
-    opacity: 0.8;
-  }
+      transform: none;
+      box-shadow: none;
+      opacity: 0.8;
+    }
+}
 }
 
 @media (max-width: 850px) {
@@ -368,11 +389,13 @@
     box-shadow: none;
     gap: 0.25rem;
   }
+  @media (hover: hover) {
   .view-selector-dropdown .dropdown-trigger:hover {
-    transform: none;
-    box-shadow: none;
-    opacity: 0.8;
-  }
+      transform: none;
+      box-shadow: none;
+      opacity: 0.8;
+    }
+}
 }
 
 /* Group headings inside a sidebar section (e.g. Overlays and Scale Pattern under Settings). */

@@ -124,9 +124,11 @@
   background: color-mix(in srgb, var(--primary) 5%, var(--card-bg));
 }
 
-.recent-card.open-card:hover {
-  border-color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
+@media (hover: hover) {
+  .recent-card.open-card:hover {
+    border-color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
+  }
 }
 
 .open-card-thumb {
@@ -144,9 +146,11 @@
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
-.recent-card.open-card:hover .open-card-icon-badge {
-  transform: scale(1.08);
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
+@media (hover: hover) {
+  .recent-card.open-card:hover .open-card-icon-badge {
+    transform: scale(1.08);
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
 }
 
 .open-card-icon-badge .material-symbols-rounded {
@@ -295,9 +299,11 @@
     transform 0.2s;
 }
 
-.btn-delete-card:hover {
-  color: var(--color-danger);
-  transform: scale(1.1);
+@media (hover: hover) {
+  .btn-delete-card:hover {
+    color: var(--color-danger);
+    transform: scale(1.1);
+  }
 }
 
 .recent-card .name-area {

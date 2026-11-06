@@ -28,10 +28,16 @@
   padding-right: 1px;
 }
 
-.stepper:hover,
 .stepper:focus-within {
   transform: translate(-4px, -4px);
   box-shadow: 4px 4px 0 var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .stepper:hover {
+    transform: translate(-4px, -4px);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+  }
 }
 
 .stepper button {
@@ -47,8 +53,10 @@
   transition: background 0.2s;
 }
 
-.stepper button:hover {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .stepper button:hover {
+    background: var(--bg-hover);
+  }
 }
 
 .stepper-input {
@@ -97,8 +105,10 @@
   cursor: pointer;
 }
 
-.stepper .stepper-unit.is-clickable:hover {
-  background: var(--bg-hover);
+@media (hover: hover) {
+  .stepper .stepper-unit.is-clickable:hover {
+    background: var(--bg-hover);
+  }
 }
 
 .stepper .stepper-unit.is-clickable:active {
@@ -114,4 +124,14 @@
   font-weight: 600;
   text-transform: none;
   pointer-events: none;
+}
+/* On a touch screen: a 44px-tall stepper with a 40px-wide unit, so each part is easy to hit. */
+@media (pointer: coarse) {
+  .stepper {
+    height: 44px;
+  }
+
+  .stepper .stepper-unit.is-clickable {
+    min-width: 40px;
+  }
 }
