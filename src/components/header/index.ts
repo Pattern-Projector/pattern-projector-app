@@ -80,7 +80,11 @@ export function renderHeader() {
     const isInstallable = !!deferredInstallPrompt;
     const looksInstalled = isPwaInstalled && !isInstallable && !state.forceShowInstallButton;
     
-    const isUnsupportedDesktop = !isMobile && !isChromium;
+    // Safari 17+ on the Mac installs web apps too (File > Add to Dock).
+    const safariVersion = /^((?!chrome|android).)*safari/i.test(navigator.userAgent)
+      ? Number(/Version\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0)
+      : 0;
+    const isUnsupportedDesktop = !isMobile && !isChromium && safariVersion < 17;
 
     const installBtn = el(
       "button",

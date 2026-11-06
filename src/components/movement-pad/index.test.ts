@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderMovementPad, evaluateMoveAmount, PIXEL_LIST } from "./index";
 import { isTouchScreenDevice, type CalibrateSettings } from "@/views/project/engine";
+import { state } from "@/state";
 
 describe("movement-pad", () => {
   let settings: CalibrateSettings & { panX?: number; panY?: number };
@@ -12,6 +13,7 @@ describe("movement-pad", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    state.unit = "in";
     focusIdx = 0;
     updateCalled = false;
     saveCalled = false;
@@ -57,40 +59,37 @@ describe("movement-pad", () => {
     expect(pad.classList.contains("movement-pad")).toBe(true);
     expect(pad.querySelector(".movement-pad-handle")).toBeNull();
     const buttons = pad.querySelectorAll("button");
-    expect(buttons.length).toBe(7); // 4 directional + cycle corner + in / cm chips
+    expect(buttons.length).toBe(6); // 4 directional + cycle corner + unit toggle button
   });
 
-  it("toggles unit between in and cm and adjusts default amounts", () => {
+  it("displays unit indicator matching state.unit and adjusts default amounts", () => {
     const pad = createPad();
-    const unitToggle = pad.querySelector(".move-unit") as HTMLElement;
-    expect(unitToggle).not.toBeNull();
-    expect(unitToggle.style.display).toBe("none"); // Hidden in calibrate mode
+    const unitIndicator = pad.querySelector(".move-unit") as HTMLButtonElement;
+    expect(unitIndicator).not.toBeNull();
+    expect(unitIndicator.style.display).toBe("none"); // Hidden in calibrate mode
 
     isProjectingMode = true;
     (pad as any).updatePadState();
-    expect(unitToggle.style.display).toBe("inline-flex"); // Visible in projecting mode
-    const [inChip, cmChip] = Array.from(unitToggle.querySelectorAll(".segmented-option")) as HTMLButtonElement[];
-    const active = () => (unitToggle.querySelector(".segmented-option.active") as HTMLElement).textContent;
-    expect(active()).toBe("in");
+    expect(unitIndicator.style.display).toBe("inline-flex"); // Visible in projecting mode
+    expect(unitIndicator.textContent).toBe("in");
 
-    cmChip.click();
-    expect(settings.moveUnit).toBe("cm");
+    unitIndicator.click();
+    expect(state.unit).toBe("cm");
+    expect(updateCalled).toBe(true);
+    expect(unitIndicator.textContent).toBe("cm");
     expect(settings.unit).toBe("in"); // Calibration unit remains untouched!
     expect(settings.calibrationMode).toBe("custom_grid"); // Calibration mode remains untouched!
-    expect(settings.moveAmount).toBe("0.5");
-    expect(active()).toBe("cm");
 
-    inChip.click();
-    expect(settings.moveUnit).toBe("in");
+    state.unit = "in";
+    (pad as any).updatePadState();
+    expect(unitIndicator.textContent).toBe("in");
     expect(settings.unit).toBe("in");
-    expect(settings.moveAmount).toBe("1/8");
-    expect(active()).toBe("in");
   });
 
-  it("converts pan distance correctly when moveUnit differs from calibration unit", () => {
+  it("converts pan distance correctly when state.unit differs from calibration unit", () => {
     isProjectingMode = true;
     settings.unit = "in";
-    settings.moveUnit = "cm";
+    state.unit = "cm";
     settings.moveAmount = "2.54"; // 2.54 cm = 1.0 inch
     const pad = createPad();
 

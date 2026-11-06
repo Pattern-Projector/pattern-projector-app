@@ -51,4 +51,17 @@ describe("AppState", () => {
     expect(state.headerToolbar).toBeNull();
     expect(state.headerActions).toBeNull();
   });
+
+  it("should notify unit listeners without triggering full view change notify", () => {
+    const state = new AppState();
+    const viewCb = vi.fn();
+    const unitCb = vi.fn();
+    state.onViewChange(viewCb);
+    state.onUnitChange(unitCb);
+
+    state.unit = "cm";
+    expect(unitCb).toHaveBeenCalledWith("cm");
+    expect(viewCb).not.toHaveBeenCalled();
+    expect(state.unit).toBe("cm");
+  });
 });

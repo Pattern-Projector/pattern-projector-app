@@ -8,7 +8,6 @@ import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/l
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
-import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -17,27 +16,12 @@ const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowRight: "right",
 };
 
-export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
-  return renderUnitToggle({
-    value: s.unit,
-    units: IN_CM,
-    orientation: "vertical",
-    className: "calibrate-unit-btn",
-    onChange: (unit) => {
-      s.unit = unit;
-      onUpdate();
-      onSave?.();
-    },
-  });
-}
-
 /**
- * Shared controls for calibration, under Save & Project: the unit, the nudge tool, then Reset
+ * Shared controls for calibration, under Save & Project: the nudge tool, then Reset
  * (last, and outlined, so it's not hit by mistake).
  */
 export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
   return [
-    renderUnitSelector(s, onUpdate, onSave),
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
       title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
@@ -152,6 +136,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   let isUpdatingWidth = false;
   let isUpdatingHeight = false;
 
+  const toggleCalibrateUnit = () => {
+    s.unit = s.unit === "cm" ? "in" : "cm";
+    updateUI();
+    options.onUpdate?.();
+    options.onSave?.();
+  };
+
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
     isUpdatingWidth = true;
@@ -159,6 +150,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     isUpdatingWidth = false;
     options.onUpdate?.();
     options.onSave?.();
+  }, 1, false, undefined, {
+    unit: s.unit,
+    onToggleUnit: toggleCalibrateUnit,
   });
   const heightStepper = renderStepper(s.height, 1, 1000, (val) => {
     s.height = val;
@@ -167,7 +161,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     isUpdatingHeight = false;
     options.onUpdate?.();
     options.onSave?.();
-  }, 1, true);
+  }, 1, true, undefined, {
+    unit: s.unit,
+    onToggleUnit: toggleCalibrateUnit,
+  });
 
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
@@ -282,6 +279,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         centerBtn.style.top = `${cy}px`;
       }
 
+      (widthStepper as any).setUnit?.(s.unit);
+      (heightStepper as any).setUnit?.(s.unit);
       const wInput = wOverlay.querySelector("input") as HTMLInputElement;
       const hInput = hOverlay.querySelector("input") as HTMLInputElement;
       if (wInput && !isUpdatingWidth && document.activeElement !== wInput) wInput.value = s.width.toString();
@@ -443,8 +442,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   container.onpointerdown = (e) => {
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
-    if ((e.target as HTMLElement)?.closest?.(".movement-pad")) return;
-    if ((e.target as HTMLElement)?.closest?.(".calibrate-stepper")) return;
+    const targetEl = e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement;
+    if (targetEl?.closest?.(".movement-pad")) return;
+    if (targetEl?.closest?.(".calibrate-stepper")) return;
     // If a text input has focus (soft keyboard is open), the tap that dismisses
     // the keyboard should not start a pan/drag.
     if (document.activeElement instanceof HTMLInputElement ||

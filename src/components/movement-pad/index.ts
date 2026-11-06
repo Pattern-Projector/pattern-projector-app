@@ -1,5 +1,5 @@
 import { el, makeDraggable } from "@/lib/dom";
-import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
+import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
@@ -106,7 +106,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     const isProj = options.isProjecting ? options.isProjecting() : false;
 
     if (isProj) {
-      const moveUnit = s.moveUnit || s.unit || "in";
+      const moveUnit = state.unit || "in";
       const step = evaluateMoveAmount(s.moveAmount, moveUnit) * mult;
       nudgePattern(s as any, direction, step, moveUnit);
       options.onUpdate();
@@ -201,7 +201,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     type: "text",
     inputmode: "decimal",
     title: t("MovementPad.amount"),
-    value: (s as any).moveAmount || (s.unit === "in" ? "1/8" : "0.5"),
+    value: (s as any).moveAmount || (state.unit === "in" ? "1/8" : "0.5"),
     onpointerdown: (e: PointerEvent) => {
       e.stopPropagation();
     },
@@ -217,23 +217,24 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }) as HTMLInputElement;
 
-  const unitBtn = renderUnitToggle({
-    value: (s.moveUnit || s.unit || "in") as "in" | "cm",
-    units: IN_CM,
-    orientation: "vertical",
-    className: "move-unit",
-    onChange: (newMoveUnit) => {
-      s.moveUnit = newMoveUnit;
-      if (s.moveAmount === "1/8" && newMoveUnit === "cm") {
-        s.moveAmount = "0.5";
-      } else if (s.moveAmount === "0.5" && newMoveUnit === "in") {
-        s.moveAmount = "1/8";
+  const unitIndicator = el("button", {
+    type: "button",
+    class: "btn-ghost move-btn move-unit",
+    title: t("Calibration.unit") || "Unit",
+    onclick: (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const isProj = options.isProjecting ? options.isProjecting() : false;
+      if (isProj) {
+        state.unit = state.unit === "cm" ? "in" : "cm";
+      } else {
+        s.unit = s.unit === "cm" ? "in" : "cm";
       }
       updatePadState();
       options.onUpdate();
       options.onSave?.();
-    },
-  });
+    }
+  }, [state.unit || "in"]);
 
   // Moved by dragging its background (anywhere that isn't a control).
   const pad = el("div", { class: "movement-pad", title: "Drag to move" }, [
@@ -243,24 +244,26 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     amountInput,
     createMoveBtn("right", "keyboard_arrow_right", t("MovementPad.right") || "Right", "move-right"),
     createMoveBtn("down", "keyboard_arrow_down", t("MovementPad.down") || "Down", "move-down"),
-    unitBtn,
+    unitIndicator,
   ]);
 
   const updatePadState = () => {
-    const moveUnit = s.moveUnit || s.unit || "in";
-    (unitBtn as any).setValue(moveUnit);
     const isProj = options.isProjecting ? options.isProjecting() : false;
+    const moveUnit = isProj ? (state.unit || "in") : s.unit;
+    unitIndicator.textContent = moveUnit;
+    unitIndicator.title = moveUnit === "cm" ? "Switch to inches" : "Switch to centimetres";
+    unitIndicator.setAttribute("aria-label", unitIndicator.title);
     if (isProj) {
       cycleBtn.style.display = "none";
       amountInput.style.display = "inline-flex";
-      unitBtn.style.display = "inline-flex";
+      unitIndicator.style.display = "inline-flex";
       if (document.activeElement !== amountInput) {
         amountInput.value = s.moveAmount || (moveUnit === "in" ? "1/8" : "0.5");
       }
     } else {
       cycleBtn.style.display = "inline-flex";
       amountInput.style.display = "none";
-      unitBtn.style.display = "none";
+      unitIndicator.style.display = "none";
     }
   };
 

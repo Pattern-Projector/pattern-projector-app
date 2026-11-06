@@ -16,6 +16,7 @@ export class AppState {
   private _view: ViewMode = "load";
   private _currentFileName: string = "";
   private listeners: Array<(view: ViewMode) => void> = [];
+  private unitListeners: Array<(unit: "in" | "cm") => void> = [];
 
   fileData: Blob | null = null;
   fileHandle: FileSystemFileHandle | null = null;
@@ -33,6 +34,7 @@ export class AppState {
   private _showButtonLabels: boolean | null = null;
   /** New users see labels for their first few project sessions (see lib/label-intro.ts). */
   private _labelIntroActive: boolean = false;
+  private _unit: "in" | "cm" = "in";
 
   constructor() {
     // Load persisted settings from localStorage
@@ -47,6 +49,10 @@ export class AppState {
       }
       this._labelIntroActive =
         storedLabels === null && localStorage.getItem(STORAGE_KEYS.LABEL_INTRO_DONE) !== "true";
+      const storedUnit = localStorage.getItem(STORAGE_KEYS.UNIT);
+      if (storedUnit === "in" || storedUnit === "cm") {
+        this._unit = storedUnit;
+      }
       localStorage.removeItem("menuPosition"); // legacy "move menu to bottom" setting
     } catch (e) {
       // Ignore localStorage errors
@@ -131,6 +137,26 @@ export class AppState {
       document.documentElement.dataset.showLabels = val ? "true" : "false";
     }
     this.triggerNotify();
+  }
+
+  get unit(): "in" | "cm" {
+    return this._unit;
+  }
+
+  set unit(val: "in" | "cm") {
+    if (this._unit === val) return;
+    this._unit = val;
+    try {
+      localStorage.setItem(STORAGE_KEYS.UNIT, val);
+    } catch (e) {}
+    this.unitListeners.forEach((fn) => fn(val));
+  }
+
+  onUnitChange(callback: (unit: "in" | "cm") => void) {
+    this.unitListeners.push(callback);
+    return () => {
+      this.unitListeners = this.unitListeners.filter((cb) => cb !== callback);
+    };
   }
 
   // "Silent" update: Changes view WITHOUT touching Browser History

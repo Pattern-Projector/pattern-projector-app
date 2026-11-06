@@ -35,14 +35,18 @@ const base = () => ({
 const view = { isPanning: false, workspaceRect: { width: 1000, height: 1000 }, totalW: 960, totalH: 960, isSVG: true };
 
 describe("getMeasureGroups", () => {
-  it("puts a guideline's length and angle past its arrow end, and a typed unit switches first", () => {
+  it("puts a guideline's length and angle steppers past its arrow end, and a typed unit switches first", () => {
     const s: any = base();
     s.lines = [{ points: [{ x: 0, y: 480 }, { x: 192, y: 480 }], distance: "2", unit: "in", arrowEndIndex: 1 }];
     s.selectedLineIndex = 0;
     const a = actions();
     const [g] = getMeasureGroups(s, view, a);
-    expect(g.fields.map((f) => [f.value, f.unit])).toEqual([["2", "in"], ["0", "°"]]);
+    expect(g.fields.map((f) => [f.value, f.unit, f.kind])).toEqual([["2", "in", "stepper"], ["0", "°", "stepper"]]);
+    expect(g.fields[0].step).toBe(0.25);
+    expect(g.fields[1].step).toBe(1);
     expect(g.dir.x).toBeCloseTo(1);
+    g.fields[0].onToggleUnit?.();
+    expect(a.toggleLineUnit).toHaveBeenCalledTimes(1);
     g.fields[0].onCommit(5, "cm");
     expect(a.toggleLineUnit).toHaveBeenCalledBefore(a.updateLineDistance as any);
     expect(a.updateLineDistance).toHaveBeenCalledWith("5");
@@ -71,6 +75,9 @@ describe("getMeasureGroups", () => {
     expect(w.fields[0]).toMatchObject({ kind: "stepper", step: 0.25 });
     expect(w.vertical).toBe(false);
     expect(h.vertical).toBe(true);
+
+    w.fields[0].onToggleUnit?.();
+    expect(a.updateRectangleUnit).toHaveBeenCalledWith("cm");
 
     h.fields[0].onCommit(3, null);
     expect(a.updateRectangleDimensions).toHaveBeenCalledWith("", "3");

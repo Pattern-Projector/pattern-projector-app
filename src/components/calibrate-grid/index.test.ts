@@ -290,19 +290,19 @@ describe("updateSvgGrid SVG styles", () => {
   });
 });
 
-describe("renderCalibrateControls & renderUnitSelector", () => {
-  it("shows Reset as a word (no icon) and a segmented control for in/cm toggle", async () => {
-    const { renderCalibrateControls, renderUnitSelector } = await import("./index");
+describe("renderCalibrateControls & stepper unit toggle", () => {
+  it("shows Nudge and Reset in calibrate controls", async () => {
+    const { renderCalibrateControls } = await import("./index");
     const onUpdate = vi.fn();
     const onReset = vi.fn();
     const onSave = vi.fn();
     const settings: any = { unit: "in", showMovement: false };
 
     const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
-    // Under Save & Project: in/cm, the nudge tool, then Reset (outlined).
-    expect((controls[0] as HTMLElement).querySelector(".segmented-option")).not.toBeNull();
-    expect((controls[1] as HTMLElement).textContent).toBe("open_with");
-    const resetBtn = controls[2] as HTMLButtonElement;
+    // Under Save & Project: the nudge tool, then Reset (outlined).
+    expect(controls.length).toBe(2);
+    expect((controls[0] as HTMLElement).textContent).toBe("open_with");
+    const resetBtn = controls[1] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(true);
     expect(resetBtn.querySelector(".material-symbols-rounded")).toBeNull();
     expect(resetBtn.textContent).toContain("Reset");
@@ -310,21 +310,50 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
     resetBtn.click();
     expect(onReset).toHaveBeenCalled();
     expect(onUpdate).toHaveBeenCalled();
+  });
 
-    const unitSelector = renderUnitSelector(settings, onUpdate, onSave);
-    expect(unitSelector.classList.contains("segmented")).toBe(true);
+  it("toggles unit when clicking unit toggle on width/height steppers", async () => {
+    const onUpdate = vi.fn();
+    const onSave = vi.fn();
+    const settings: any = {
+      isCalibrating: true,
+      calibrationMode: "custom_grid",
+      width: 20,
+      height: 15,
+      unit: "in",
+      showMovement: false,
+      handleUnitsX: 2,
+      handleUnitsY: 2,
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 400 },
+        { x: 100, y: 400 },
+      ],
+    };
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    document.body.appendChild(container);
 
-    const inChip = unitSelector.querySelector(".segmented-option:first-child") as HTMLButtonElement;
-    const cmChip = unitSelector.querySelector(".segmented-option:last-child") as HTMLButtonElement;
-    expect(inChip.classList.contains("active")).toBe(true);
-    expect(cmChip.classList.contains("active")).toBe(false);
+    const widthUnitBtn = container.querySelector(".width-stepper .stepper-unit") as HTMLButtonElement;
+    const heightUnitBtn = container.querySelector(".height-stepper .stepper-unit") as HTMLButtonElement;
+    expect(widthUnitBtn).not.toBeNull();
+    expect(heightUnitBtn).not.toBeNull();
+    expect(widthUnitBtn.textContent).toBe("in");
+    expect(heightUnitBtn.textContent).toBe("in");
 
-    cmChip.click();
+    widthUnitBtn.click();
     expect(settings.unit).toBe("cm");
     expect(onUpdate).toHaveBeenCalled();
     expect(onSave).toHaveBeenCalled();
-    expect(cmChip.classList.contains("active")).toBe(true);
-    expect(inChip.classList.contains("active")).toBe(false);
+    expect(widthUnitBtn.textContent).toBe("cm");
+    expect(heightUnitBtn.textContent).toBe("cm");
+
+    heightUnitBtn.click();
+    expect(settings.unit).toBe("in");
+    expect(widthUnitBtn.textContent).toBe("in");
+    expect(heightUnitBtn.textContent).toBe("in");
+
+    container.remove();
   });
 
   it("lets go of a corner dragged onto the app rail or off the window", async () => {

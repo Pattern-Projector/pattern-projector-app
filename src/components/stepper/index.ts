@@ -115,6 +115,12 @@ export function evaluateMath(raw: string, allowTrailingDot = false): number | nu
   return result;
 }
 
+export interface StepperUnitOptions {
+  unit?: string;
+  onToggleUnit?: () => void;
+  title?: string;
+}
+
 /**
  * Reusable Stepper component for numerical inputs.
  * @param vertical - When true, rotates the decrease button icon 90° (for height dimensions).
@@ -126,7 +132,8 @@ export function renderStepper(
   oninput: (val: number) => void,
   stepAmount: number = 1,
   vertical: boolean = false,
-  formatValue?: (val: number) => string
+  formatValue?: (val: number) => string,
+  unitOptions?: StepperUnitOptions
 ) {
   let lastValidValue = value;
 
@@ -234,25 +241,76 @@ export function renderStepper(
 
   const decreaseIconStyle = vertical ? "transform: rotate(90deg); display: inline-block;" : "";
 
-  return el("div", { class: "stepper" }, [
-    el(
-      "button",
+  let currentUnit = unitOptions?.unit;
+  let unitEl: HTMLElement | null = null;
+  const isClickable = !!unitOptions?.onToggleUnit;
+
+  if (currentUnit) {
+    unitEl = el(
+      isClickable ? "button" : "span",
       {
-        class: "stepper-btn",
-        onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
-        oncontextmenu: (e: Event) => e.preventDefault(),
+        ...(isClickable ? { type: "button" } : {}),
+        class: `stepper-unit ${isClickable ? "is-clickable" : "stepper-unit-inside"}`,
+        title: unitOptions?.title ?? (currentUnit === "in" ? "Switch to cm" : currentUnit === "cm" ? "Switch to inches" : undefined),
+        onpointerdown: (e: PointerEvent) => {
+          e.stopPropagation();
+        },
+        onclick: (e: MouseEvent) => {
+          if (unitOptions?.onToggleUnit) {
+            e.preventDefault();
+            e.stopPropagation();
+            unitOptions.onToggleUnit();
+          }
+        },
       },
-      [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
-    ),
-    input,
-    el(
-      "button",
-      {
-        class: "stepper-btn",
-        onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
-        oncontextmenu: (e: Event) => e.preventDefault(),
-      },
-      [el("span", { class: "material-symbols-rounded" }, ["add"])],
-    ),
-  ]);
+      [currentUnit]
+    );
+  }
+
+  const container = el(
+    "div",
+    {
+      class: `stepper ${currentUnit ? (isClickable ? "has-unit" : "has-inside-unit") : ""}`,
+    },
+    [
+      el(
+        "button",
+        {
+          class: "stepper-btn",
+          onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
+          oncontextmenu: (e: Event) => e.preventDefault(),
+        },
+        [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
+      ),
+      input,
+      ...(unitEl && !isClickable ? [unitEl] : []),
+      el(
+        "button",
+        {
+          class: "stepper-btn",
+          onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
+          oncontextmenu: (e: Event) => e.preventDefault(),
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["add"])],
+      ),
+      ...(unitEl && isClickable ? [unitEl] : []),
+    ]
+  );
+
+  (container as any).setUnit = (newUnit: string) => {
+    currentUnit = newUnit;
+    if (unitEl) {
+      unitEl.textContent = newUnit;
+      if (unitOptions?.onToggleUnit) {
+        unitEl.title = newUnit === "in" ? "Switch to cm" : newUnit === "cm" ? "Switch to inches" : "";
+      }
+    }
+  };
+
+  (container as any).setValue = (newVal: number) => {
+    lastValidValue = newVal;
+    input.value = formatValue ? formatValue(newVal) : newVal.toString();
+  };
+
+  return container;
 }

@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderDraftingToolbar, type DraftingToolbarActions } from "./toolbar";
 import { settings as defaults } from "@/views/project/engine";
+import { state } from "@/state";
 
 const actions = (): DraftingToolbarActions => ({
   onSetMode: vi.fn(),
@@ -19,7 +20,10 @@ const inputs = (bar: HTMLElement) =>
   Array.from(bar.querySelectorAll<HTMLInputElement>(".stepper-input")).map((i) => [i.getAttribute("aria-label"), i.value]);
 
 describe("drafting toolbar: rectangle", () => {
-  it("keeps the width, height and in/cm in the toolbar while a rectangle is selected", () => {
+  beforeEach(() => {
+    state.unit = "in";
+  });
+  it("keeps the width and height steppers in the toolbar while a rectangle is selected", () => {
     const s = base();
     s.rectangles = [{ x: 0, y: 0, w: 96 * 2, h: 96 * 1.5, unit: "in" }];
     s.selectedRectangleIndex = 0;
@@ -27,34 +31,49 @@ describe("drafting toolbar: rectangle", () => {
     const bar = renderDraftingToolbar(s, a);
 
     expect(inputs(bar)).toEqual([["Rectangle width", "2"], ["Rectangle height", "1.5"]]);
-    expect(bar.querySelector(".unit-toggle .segmented-option.active")?.textContent).toBe("in");
+    expect(bar.querySelector(".unit-toggle")).toBeNull();
+
+    const unitBtn = bar.querySelector(".control-group .stepper-unit") as HTMLButtonElement;
+    expect(unitBtn).not.toBeNull();
+    expect(unitBtn.textContent).toBe("in");
+    unitBtn.click();
+    expect(a.onUpdateRectangleUnit).toHaveBeenCalledWith("cm");
 
     const w = bar.querySelector<HTMLInputElement>('[aria-label="Rectangle width"]')!;
     w.value = "4";
     w.dispatchEvent(new Event("input"));
     expect(a.onUpdateRectangleDimensions).toHaveBeenCalledWith("4", "");
-
-    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
-    expect(a.onUpdateRectangleUnit).toHaveBeenCalledWith("cm");
   });
 
-  it("with none selected, sets the size and unit of the next rectangle and keeps them between redraws", () => {
+  it("with none selected, sets the size of the next rectangle and keeps them between redraws", () => {
     const s = base();
     s.draftingMode = "rectangle";
     const a = actions();
     let bar = renderDraftingToolbar(s, a);
 
     const h = bar.querySelector<HTMLInputElement>('[aria-label="Rectangle height"]')!;
-    h.value = "4";
+    h.value = "6";
     h.dispatchEvent(new Event("input"));
-    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
-    // Same size in the other unit.
-    expect(inputs(bar)).toEqual([["Rectangle width", "10.16"], ["Rectangle height", "10.16"]]);
 
     bar = renderDraftingToolbar(s, a);
-    expect(inputs(bar)).toEqual([["Rectangle width", "10.16"], ["Rectangle height", "10.16"]]);
+    expect(inputs(bar)).toEqual([["Rectangle width", "4"], ["Rectangle height", "6"]]);
     Array.from(bar.querySelectorAll("button")).find((b) => b.textContent === "Add")!.click();
-    expect(a.onAddRectangleAtCenter).toHaveBeenCalledWith("10.16", "10.16", "cm");
+    expect(a.onAddRectangleAtCenter).toHaveBeenCalledWith("4", "6", "in");
+  });
+
+  it("toggles unit when clicking unit button with no rectangle selected", () => {
+    state.unit = "in";
+    const s = base();
+    s.draftingMode = "rectangle";
+    const a = actions();
+    const bar = renderDraftingToolbar(s, a);
+
+    const unitBtn = bar.querySelector(".control-group .stepper-unit") as HTMLButtonElement;
+    expect(unitBtn).not.toBeNull();
+    expect(unitBtn.textContent).toBe("in");
+    unitBtn.click();
+    expect(state.unit).toBe("cm");
+    expect(a.onSetMode).toHaveBeenCalledWith("rectangle");
   });
 });
 
@@ -65,15 +84,14 @@ describe("drafting toolbar: layout", () => {
     expect(pen.querySelector(".segmented-icon")?.textContent).toBe("ink_pen");
   });
 
-  it("for a selected line: in/cm, duplicate and delete, then the hint after all of them", () => {
+  it("for a selected line: duplicate and delete, then the hint after all of them", () => {
     const s = base();
     s.draftingLines = [{ nodes: [{ x: 0, y: 0 }, { x: 96, y: 0 }], unit: "in" }];
     s.selectedDraftingLineIndex = 0;
     const a = actions();
     const bar = renderDraftingToolbar(s, a);
+    expect(bar.querySelector(".unit-toggle")).toBeNull();
     expect(bar.lastElementChild?.classList.contains("drafting-hint")).toBe(true);
-    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
-    expect(a.onUpdateDraftingLineUnit).toHaveBeenCalledWith("cm");
     (bar.querySelector('button[title^="Duplicate"]') as HTMLButtonElement).click();
     expect(a.onDuplicateSelected).toHaveBeenCalled();
   });

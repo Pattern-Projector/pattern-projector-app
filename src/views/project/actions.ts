@@ -1,4 +1,5 @@
 import { evaluateMath } from "@/components/stepper";
+import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
 import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
@@ -180,7 +181,7 @@ export function addBookmark(ctx: ProjectInteractionContext) {
   const p0 = { x: patternCenter.x - halfLen, y: patternCenter.y };
   const p1 = { x: patternCenter.x + halfLen, y: patternCenter.y };
 
-  const newLine = Engine.createLine(p0, p1, s.unit);
+  const newLine = Engine.createLine(p0, p1, state.unit);
   s.lines.push(newLine);
   s.selectedLineIndex = s.lines.length - 1;
   s.isWaitingToDrawNewLine = false;
@@ -352,6 +353,7 @@ export function toggleLineUnit(ctx: ProjectInteractionContext) {
   if (s.selectedLineIndex < 0) return;
   const line = s.lines[s.selectedLineIndex];
   line.unit = line.unit === "cm" ? "in" : "cm";
+  state.unit = line.unit;
   s.lines[s.selectedLineIndex] = Engine.updateLineMeasurements(line);
   Engine.saveSettings();
   ctx.callbacks.refreshView();
@@ -529,7 +531,7 @@ export function penAddPoint(ctx: ProjectInteractionContext, p: { x: number; y: n
   const s = Engine.settings;
   let line = getPenLine(s);
   if (!line) {
-    line = { nodes: [], unit: s.unit };
+    line = { nodes: [], unit: state.unit };
     s.draftingLines.push(line);
     s.penLineIndex = s.draftingLines.length - 1;
   }
@@ -652,7 +654,7 @@ export function addDraftingTextAt(ctx: ProjectInteractionContext, x: number, y: 
     y,
     text: text ?? "",
     fontSize: 72,
-    unit: s.unit,
+    unit: state.unit,
     rotation: uprightTextRotation(s),
   });
   const index = s.draftingTexts.length - 1;
@@ -677,7 +679,7 @@ export function addDraftingTextAtCenter(ctx: ProjectInteractionContext, text: st
     y: p.y,
     text,
     fontSize: 72,
-    unit: s.unit,
+    unit: state.unit,
     rotation: uprightTextRotation(s),
   });
   s.selectedDraftingTextIndex = s.draftingTexts.length - 1;
@@ -727,6 +729,7 @@ export function updateDraftingTextContent(ctx: ProjectInteractionContext, text: 
 
 export function updateRectangleUnit(ctx: ProjectInteractionContext, unit: "in" | "cm") {
   const s = Engine.settings;
+  state.unit = unit;
   if (s.selectedRectangleIndex >= 0) {
     s.rectangles[s.selectedRectangleIndex].unit = unit;
     Engine.saveSettings();
@@ -734,7 +737,7 @@ export function updateRectangleUnit(ctx: ProjectInteractionContext, unit: "in" |
   }
 }
 
-export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: string, hVal: string, unit: "in" | "cm" = Engine.settings.unit) {
+export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: string, hVal: string, unit: "in" | "cm" = state.unit) {
   const s = Engine.settings;
   const numW = parseFloat(wVal);
   const numH = parseFloat(hVal);
@@ -819,6 +822,7 @@ export function updateDraftingLineDimensions(ctx: ProjectInteractionContext, len
 
 export function updateDraftingLineUnit(ctx: ProjectInteractionContext, unit: "in" | "cm") {
   const s = Engine.settings;
+  state.unit = unit;
   if (s.selectedDraftingLineIndex >= 0) {
     s.draftingLines[s.selectedDraftingLineIndex].unit = unit;
     Engine.saveSettings();

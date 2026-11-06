@@ -196,8 +196,8 @@ html[data-theme="dark"] {
   --bg-app: #221d2b;
 }
 
-html[data-theme="dark"] .btn-ghost:hover,
-html[data-theme="green"] .btn-ghost:hover,
+html[data-theme="dark"] .btn-ghost:not(.active):hover,
+html[data-theme="green"] .btn-ghost:not(.active):hover,
 html[data-theme="dark"] .menu-item:not(.active):hover,
 html[data-theme="green"] .menu-item:not(.active):hover {
   background: var(--card-bg) !important;
@@ -345,9 +345,9 @@ textarea,
 
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
    pattern, while the rail itself stays a 50% tint you can see through. */
-.app-rail[data-view="project"] .btn-ghost,
+.app-rail[data-view="project"] .btn-ghost:not(.active),
 .app-rail[data-view="project"] .rail-btn-labeled:not(.rail-btn-primary),
-.app-rail[data-view="import"] .btn-ghost,
+.app-rail[data-view="import"] .btn-ghost:not(.active),
 .app-rail[data-view="import"] .import-step-dot,
 .app-rail .segmented {
   background: var(--bg-header);
@@ -411,7 +411,6 @@ textarea,
   position: relative;
   overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 4px 12px var(--shadow-color);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,
@@ -575,17 +574,23 @@ html[data-theme="green"] .btn-primary.btn-danger {
   color: var(--primary-contrast);
 }
 
-.btn-ghost.active {
-  color: var(--primary-contrast);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  transform: translate(-2px, -2px);
-}
-
 .btn-ghost:hover {
   transform: translate(-4px, -4px);
   border-color: var(--primary-contrast);
   box-shadow: 4px 4px 0 var(--primary-contrast);
+}
+
+/* A toggle that's on (nudge pad, guideline, magnify...): filled, like the menu's selected item. */
+.btn-ghost.active,
+.btn-ghost.active:hover {
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  border-color: var(--primary-contrast);
+}
+
+.btn-ghost.active:active {
+  transform: none;
+  box-shadow: none;
 }
 
 /* Disabled ghost buttons (e.g. Hide / Keep / Clear with nothing selected) look unavailable. */
@@ -811,7 +816,39 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   flex-direction: column;
   gap: 1.5rem;
   border: 1px solid var(--border-main);
-  box-shadow: 0 25px 50px -12px var(--shadow-color);
+}
+
+/* Install instructions (src/components/install-prompt.ts): numbered steps, each showing the
+   browser button to look for, drawn the way the browser draws it. */
+.install-steps {
+  margin: 0;
+  padding-left: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  line-height: 1.6;
+}
+
+.install-steps li::marker {
+  font-weight: 700;
+  color: var(--primary-contrast);
+}
+
+.install-step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0.1rem;
+  vertical-align: middle;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  color: var(--primary-contrast);
+}
+
+.install-step-icon .material-symbols-rounded {
+  font-size: 20px;
 }
 
 .modal-actions {
@@ -879,7 +916,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   inset: 0;
   border-radius: 50%;
   border: 3px solid var(--primary-contrast);
-  box-shadow: 0 0 20px var(--shadow-color);
   pointer-events: none;
   z-index: 2000;
 }

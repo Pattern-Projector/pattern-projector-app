@@ -43,11 +43,12 @@ test.describe("Project Calibration", () => {
     await heightInput.press("Enter");
     await expect(heightInput).toHaveValue("8");
 
-    // Toggle unit to cm
-    const cmBtn = page.locator(".calibrate-unit-btn button:has-text('cm')");
-    await expect(cmBtn).toBeVisible();
-    await cmBtn.click();
-    await expect(cmBtn).toHaveClass(/active/);
+    // Toggle unit to cm via stepper unit button
+    const unitBtn = page.locator(".width-stepper .stepper-unit");
+    await expect(unitBtn).toBeVisible();
+    await expect(unitBtn).toHaveText("in");
+    await unitBtn.click();
+    await expect(unitBtn).toHaveText("cm");
   });
 
   test("should allow dragging calibration handle", async ({ page }) => {

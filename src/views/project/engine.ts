@@ -887,7 +887,7 @@ export function nudgePattern(
   s: ProjectSettings,
   direction: "up" | "down" | "left" | "right",
   amount: number,
-  moveUnit: "in" | "cm" = s.moveUnit || s.unit || "in"
+  moveUnit: "in" | "cm" = state.unit || s.unit || "in"
 ) {
   let stepInCalUnits = amount;
   if (moveUnit === "cm" && s.unit === "in") {
@@ -909,7 +909,7 @@ export function panPattern(
   s: ProjectSettings,
   dx: number,
   dy: number,
-  moveUnit: "in" | "cm" = s.moveUnit || s.unit || "in"
+  moveUnit: "in" | "cm" = state.unit || s.unit || "in"
 ) {
   let scale = 1;
   if (moveUnit === "cm" && s.unit === "in") {
@@ -1193,7 +1193,7 @@ export function updateLineMeasurements(line: Line, isConstrained = false): Line 
   return { ...line, distance, angle };
 }
 
-export function createLine(p0: Point, p1: Point, unit: "in" | "cm"): Line {
+export function createLine(p0: Point, p1: Point, unit: "in" | "cm" = state.unit): Line {
   const line: Line = {
     points: [p0, p1],
     distance: "0",

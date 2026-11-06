@@ -276,6 +276,14 @@ describe("Sidebar Component", () => {
     expect(updatedChips[0].classList.contains("active")).toBe(false);
   });
 
+  it("does not render a standalone unit switcher in sidebar", () => {
+    state.unit = "in";
+    toggleSidebar();
+
+    const unitSwitcher = document.querySelector(".unit-switcher-item");
+    expect(unitSwitcher).toBeNull();
+  });
+
   it("renders close button on the left and title", () => {
     Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 1024 });
     state.silentSetView("load");

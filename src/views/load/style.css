@@ -122,14 +122,11 @@
 .recent-card.open-card {
   border: 2px dashed var(--primary);
   background: color-mix(in srgb, var(--primary) 5%, var(--card-bg));
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 .recent-card.open-card:hover {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 .open-card-thumb {

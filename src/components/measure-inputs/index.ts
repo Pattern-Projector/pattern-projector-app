@@ -131,6 +131,9 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
             value: String(line.distance),
             unit: line.unit,
             label: "Guideline length",
+            kind: "stepper",
+            step: line.unit === "cm" ? 0.5 : 0.25,
+            min: 0.1,
             onLive: (expr) => actions.updateLineDistance(expr),
             onCommit: (num, unit) => {
               if (unit && unit !== line.unit) actions.toggleLineUnit();
@@ -143,6 +146,8 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
             value: String(getTransformedLineAngle(line, settings, ctx)),
             unit: "°",
             label: "Guideline angle in degrees",
+            kind: "stepper",
+            step: 1,
             onLive: (expr) => actions.updateLineAngle(expr),
             onCommit: (num) => actions.updateLineAngle(String(num)),
           },
@@ -154,7 +159,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
   const interactable = settings.showDraftingToolbar && !ctx.isPanning;
 
   // Rectangle: steppers like the calibration grid's, the width above the top edge and the
-  // height beside the right edge, each turned to run along its edge. The unit is in the toolbar.
+  // height beside the right edge, each turned to run along its edge.
   const ri = settings.selectedRectangleIndex;
   if (interactable && ri >= 0 && ri < settings.rectangles.length) {
     const r = settings.rectangles[ri];
@@ -180,6 +185,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           actions.updateRectangleDimensions(which === "w" ? String(num) : "", which === "h" ? String(num) : "");
           actions.onRectangleEdited?.();
         },
+        onToggleUnit: () => actions.updateRectangleUnit(r.unit === "cm" ? "in" : "cm"),
       });
       groups.push({
         key: `rect:${ri}:w`,
@@ -226,13 +232,13 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           value: round(pxToUnit(len, dl.unit)),
           unit: dl.unit,
           label: dl.closed ? "Perimeter" : "Line length",
-          // A stepper like the rectangle's; the unit is in the toolbar.
           kind: "stepper",
           step: dl.unit === "cm" ? 0.5 : 0.25,
           min: 0.1,
           onCommit: (num) => {
             if (num > 0) actions.updateDraftingLineDimensions(String(num), "");
           },
+          onToggleUnit: () => actions.updateDraftingLineUnit(dl.unit === "cm" ? "in" : "cm"),
         }],
       });
     }
@@ -330,8 +336,8 @@ export class MeasureInputs {
     }
     g.spec.fields.forEach((spec, i) => {
       let f = g.fields.get(spec.key);
-      // A field that changed kind (or a stepper whose step changed with the unit) is rebuilt.
-      if (f && (f.spec.kind !== spec.kind || f.spec.step !== spec.step) && document.activeElement !== f.input) {
+      // A field that changed kind (or a stepper whose step/unit changed) is rebuilt.
+      if (f && (f.spec.kind !== spec.kind || f.spec.step !== spec.step || f.spec.unit !== spec.unit) && document.activeElement !== f.input) {
         f.wrap.remove();
         g.fields.delete(spec.key);
         f = undefined;
@@ -345,21 +351,31 @@ export class MeasureInputs {
       // would take the focus (and the keyboard) away.
       if (g.el.children[i] !== f.wrap) g.el.insertBefore(f.wrap, g.el.children[i] ?? null);
       if (document.activeElement !== f.input && f.input.value !== spec.value) {
-        f.input.value = spec.value;
-        if (spec.kind !== "stepper") sizeInput(f.input);
+        if (spec.kind === "stepper") {
+          (f.wrap as any).setValue?.(Number(spec.value) || 0);
+        } else {
+          f.input.value = spec.value;
+          sizeInput(f.input);
+        }
       }
       f.input.setAttribute("aria-label", spec.label);
-      if (!f.unit) return;
-      const unitText = spec.unit;
-      if (f.unit.textContent !== unitText) f.unit.textContent = unitText;
-      if (spec.unit !== "°") {
-        f.unit.title = spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres";
-        f.unit.setAttribute("aria-label", f.unit.title);
+      if (spec.kind === "stepper") {
+        if (spec.unit) {
+          (f.wrap as any).setUnit?.(spec.unit);
+        }
+      } else {
+        if (!f.unit) return;
+        const unitText = spec.unit;
+        if (f.unit.textContent !== unitText) f.unit.textContent = unitText;
+        if (spec.unit !== "°") {
+          f.unit.title = spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres";
+          f.unit.setAttribute("aria-label", f.unit.title);
+        }
       }
     });
   }
 
-  /** A − value + stepper (the calibration grid's), committing each change as it happens. */
+  /** A − value + stepper, committing each change as it happens. */
   private createStepperField(spec: MeasureFieldSpec): FieldEl {
     const field = { spec } as FieldEl;
     const stepper = renderStepper(
@@ -368,11 +384,18 @@ export class MeasureInputs {
       null,
       (val) => field.spec.onCommit(val, null),
       spec.step ?? 1,
+      false,
+      undefined,
+      spec.unit ? {
+        unit: spec.unit,
+        onToggleUnit: spec.onToggleUnit,
+        title: spec.unit === "°" ? undefined : (spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres"),
+      } : undefined,
     );
     stepper.classList.add("measure-stepper");
     field.wrap = stepper;
     field.input = stepper.querySelector("input") as HTMLInputElement;
-    field.unit = null;
+    field.unit = stepper.querySelector(".stepper-unit") as HTMLElement | null;
     // Show the settled value once you're done typing.
     field.input.addEventListener("blur", () => requestAnimationFrame(() => this.sync()));
     return field;

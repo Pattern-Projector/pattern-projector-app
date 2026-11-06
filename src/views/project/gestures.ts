@@ -613,7 +613,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         const patternPt = Engine.transformPoint(matPt, matToPattern);
 
-        const newLine = Engine.createLine(patternPt, patternPt, s.unit);
+        const newLine = Engine.createLine(patternPt, patternPt, state.unit);
         s.lines.push(newLine);
         s.selectedLineIndex = s.lines.length - 1;
         vs.dragLineIndex = s.selectedLineIndex;

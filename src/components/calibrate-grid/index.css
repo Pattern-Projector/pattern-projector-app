@@ -45,6 +45,15 @@
   transform: rotate(90deg);
 }
 
+.height-stepper .stepper-unit {
+  transform: rotate(90deg);
+  border-left: none;
+  border-bottom: 1px solid var(--primary-contrast);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+
 /* One floating panel: an outline round a see-through background (50%, like the floating rail,
    and no blur, so the lines behind stay sharp), with solid buttons. Drag the background to move
    it (src/components/movement-pad). */
@@ -82,6 +91,8 @@
   cursor: text;
 }
 
+/* The app's ghost icon button (src/style.css .btn-ghost), with a solid background in every
+   state: the pad sits over the pattern, which mustn't show through the buttons. */
 .movement-pad .move-btn {
   width: 44px;
   height: 44px;
@@ -90,22 +101,27 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  border: 2px solid var(--primary, #7e22ce);
-  background: var(--card-bg, #ffffff);
-  color: var(--text-main, #0f172a);
+  border: 1px solid var(--primary-contrast);
+  background: var(--bg-header);
+  color: var(--primary-contrast);
   cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
+/* Like the rail's buttons: a small lift and offset outline (the pad's buttons are close together). */
 .movement-pad .move-btn:hover {
-  background: var(--bg-hover, rgba(126, 34, 206, 0.08));
+  background: var(--bg-header);
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
 }
 
 .movement-pad .move-btn:active {
-  background: var(--primary, #7e22ce);
-  color: var(--btn-text, #ffffff);
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  transform: none;
+  box-shadow: none;
 }
 
 .movement-pad .move-amount-input {
@@ -118,9 +134,9 @@
   font-weight: 600;
   text-align: center;
   color: var(--text-main, #0f172a);
-  border: 2px solid var(--primary, #7e22ce);
+  border: 1px solid var(--primary-contrast);
   border-radius: 8px;
-  background: var(--card-bg, #ffffff);
+  background: var(--bg-header);
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
@@ -160,9 +176,17 @@
 .movement-pad .move-unit {
   grid-column: 3;
   grid-row: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
   font-weight: 700;
   font-size: 0.85rem;
   text-transform: lowercase;
+  color: var(--primary-contrast);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
 }
 
 /* The in / cm control: src/components/segmented-control/units.ts. */

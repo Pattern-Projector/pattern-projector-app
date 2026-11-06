@@ -230,7 +230,6 @@ export function showToast(message: string, durationMs: number = 3000): void {
     border-radius: 8px;
     font-family: inherit;
     font-weight: 500;
-    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
     z-index: 10000;
     opacity: 0;
     transition: opacity 0.3s ease-in-out;

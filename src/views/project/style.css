@@ -62,7 +62,6 @@ html, body {
   border-radius: 0;
   border: none;
   border-bottom: 1px solid var(--border-main);
-  box-shadow: 0 2px 8px var(--shadow-color);
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;

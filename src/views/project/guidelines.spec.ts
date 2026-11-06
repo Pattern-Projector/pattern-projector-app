@@ -66,11 +66,16 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.locator('.guideline-toolbar button[title*="Bookmark"]').click();
 
     // Measure input should be visible for the selected guideline
-    const distanceInput = page.locator(".measure-group.tone-guide input.measure-input").first();
+    const distanceInput = page.locator(".measure-group.tone-guide input").first();
     await expect(distanceInput).toBeVisible();
     await distanceInput.fill("10");
     await distanceInput.press("Enter");
     await expect(distanceInput).toHaveValue("10");
+
+    // Stepper unit toggle should be visible
+    const unitBtn = page.locator(".measure-group.tone-guide .stepper-unit").first();
+    await expect(unitBtn).toBeVisible();
+    await expect(unitBtn).toHaveText("in");
   });
 
   test("should pan pattern using arrow keys", async ({ page }) => {
@@ -80,6 +85,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.waitForSelector(".view-project");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+    await page.waitForFunction(() => !!document.querySelector<HTMLElement>(".pattern-layer")?.style.transform);
 
     const patternLayer = page.locator(".pattern-layer").first();
     const initialTransform = await patternLayer.evaluate((el: HTMLElement) => el.style.transform);

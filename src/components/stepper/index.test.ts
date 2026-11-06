@@ -150,4 +150,55 @@ describe("renderStepper", () => {
     layer.remove();
     vi.useRealTimers();
   });
+
+  it("renders attached unit toggle button and handles clicks", () => {
+    const oninput = vi.fn();
+    const onToggleUnit = vi.fn();
+    const stepper = renderStepper(24, 1, 1000, oninput, 1, false, undefined, {
+      unit: "in",
+      onToggleUnit,
+    });
+    document.body.appendChild(stepper);
+
+    expect(stepper.classList.contains("has-unit")).toBe(true);
+    const unitBtn = stepper.querySelector(".stepper-unit") as HTMLButtonElement;
+    expect(unitBtn).not.toBeNull();
+    expect(unitBtn.tagName.toLowerCase()).toBe("button");
+    expect(unitBtn.textContent).toBe("in");
+
+    unitBtn.click();
+    expect(onToggleUnit).toHaveBeenCalledTimes(1);
+
+    (stepper as any).setUnit?.("cm");
+    expect(unitBtn.textContent).toBe("cm");
+    expect(unitBtn.title).toBe("Switch to inches");
+
+    (stepper as any).setValue?.(30);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+    expect(input.value).toBe("30");
+
+    stepper.remove();
+  });
+
+  it("renders static unit span when onToggleUnit is not provided", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(45, null, null, oninput, 1, false, undefined, {
+      unit: "°",
+    });
+    document.body.appendChild(stepper);
+
+    expect(stepper.classList.contains("has-inside-unit")).toBe(true);
+    expect(stepper.classList.contains("has-unit")).toBe(false);
+    const unitSpan = stepper.querySelector(".stepper-unit") as HTMLElement;
+    expect(unitSpan).not.toBeNull();
+    expect(unitSpan.tagName.toLowerCase()).toBe("span");
+    expect(unitSpan.classList.contains("stepper-unit-inside")).toBe(true);
+    expect(unitSpan.textContent).toBe("°");
+
+    // Inside unit should be placed before the add button (inside the stepper)
+    const addBtn = stepper.querySelectorAll("button")[1];
+    expect(unitSpan.nextElementSibling).toBe(addBtn);
+
+    stepper.remove();
+  });
 });

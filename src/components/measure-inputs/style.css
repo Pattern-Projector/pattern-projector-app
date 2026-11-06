@@ -28,6 +28,12 @@
   color: var(--primary-contrast);
 }
 
+.measure-group.tone-guide {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
 .measure-field {
   display: flex;
   align-items: center;
@@ -103,4 +109,13 @@
 .measure-group.is-vertical .stepper-btn:first-child .material-symbols-rounded {
   transform: rotate(90deg);
   display: inline-block;
+}
+
+.measure-group.is-vertical .stepper-unit {
+  transform: rotate(90deg);
+  border-left: none;
+  border-bottom: 1px solid var(--primary-contrast);
+  width: 38px;
+  height: 38px;
+  padding: 0;
 }

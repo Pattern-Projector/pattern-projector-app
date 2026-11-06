@@ -19,10 +19,6 @@
     "openIOS": "To open Pattern Projector as an app, look for it in your Home Screen or App Library.",
     "openDesktop": "Look for the 'Open in app' button in your browser's address bar to switch to the standalone app.",
     "installInstructions": "Install Instructions",
-    "installDesktop": "Click the Install button in your browser's address bar.",
-    "installIOS": "Tap the Share button in Safari, then select 'Add to Home Screen'.",
-    "installSafariMac": "In Safari, click 'File' in the menu bar and select 'Add to Dock...'.",
-    "installAndroid": "Tap the browser menu (⋮) and select 'Install app' or 'Add to Home screen'.",
     "installUnsupported": "Chrome and Edge are the recommended browsers. You can install the app from those.",
     "gotIt": "Got it",
     "cancel": "Cancel",
@@ -181,5 +177,20 @@
     "adjustScale": "Adjust scale",
     "scaleIs": "Scale is",
     "resetScale": "Reset to 100%"
+  },
+  "Install": {
+    "iosSafari26More": "Tap <more/> beside the address bar.",
+    "iosSafari26Share": "Tap <share/> <b>Share</b>.",
+    "iphoneShare": "Tap <share/> <b>Share</b> in the toolbar at the bottom of the screen.",
+    "ipadShare": "Tap <share/> <b>Share</b> at the top right, beside the address bar.",
+    "iosOtherShare": "Tap <share/> <b>Share</b>. In Chrome it's at the right end of the address bar. In other browsers, look in the menu.",
+    "iosAddToHome": "Scroll down the list and tap <add/> <b>Add to Home Screen</b>.",
+    "iosAdd": "Tap <b>Add</b>.",
+    "macFile": "In the menu bar, choose <b>File</b>, then <b>Add to Dock</b>.",
+    "macShare": "Or click <share/> <b>Share</b> in Safari's toolbar, then <b>Add to Dock</b>.",
+    "androidMenu": "Tap <menu/> at the top right of the browser.",
+    "androidInstall": "Tap <b>Install app</b> or <b>Add to Home screen</b>.",
+    "desktopIcon": "Click <install/> at the right end of the address bar.",
+    "desktopMenu": "Don't see it? Open the browser's menu, <menu/> in Chrome or <more/> in Edge, and look for <b>Install</b>."
   }
 }

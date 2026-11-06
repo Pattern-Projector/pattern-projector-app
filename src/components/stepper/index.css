@@ -12,6 +12,22 @@
   flex-shrink: 0;
 }
 
+.stepper.has-unit {
+  max-width: 185px;
+}
+
+.stepper.has-inside-unit {
+  max-width: 140px;
+}
+
+.stepper.has-inside-unit .stepper-input {
+  text-align: right;
+  width: 40px;
+  min-width: 30px;
+  max-width: 50px;
+  padding-right: 1px;
+}
+
 .stepper:hover,
 .stepper:focus-within {
   transform: translate(-4px, -4px);
@@ -55,4 +71,47 @@
 .stepper-input::-webkit-inner-spin-button {
   -webkit-appearance: none !important;
   margin: 0;
+}
+
+.stepper .stepper-unit {
+  background: none;
+  border: none;
+  border-left: 1px solid var(--primary-contrast);
+  color: var(--primary-contrast);
+  padding: 0 0.5rem;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: lowercase;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background 0.2s, color 0.2s;
+  box-sizing: border-box;
+}
+
+.stepper .stepper-unit.is-clickable {
+  cursor: pointer;
+}
+
+.stepper .stepper-unit.is-clickable:hover {
+  background: var(--bg-hover);
+}
+
+.stepper .stepper-unit.is-clickable:active {
+  background: var(--primary-contrast);
+  color: var(--btn-text, #ffffff);
+}
+
+.stepper .stepper-unit.stepper-unit-inside {
+  border-left: none;
+  padding: 0 6px 0 0;
+  color: var(--text-main);
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: none;
+  pointer-events: none;
 }

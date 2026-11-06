@@ -1,12 +1,13 @@
 import { el } from "@/lib/dom";
+import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
-import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { getActiveMirror } from "@/views/project/engine";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
 export interface DraftingToolbarActions {
   onSetMode: (mode: "none" | "rectangle" | "line" | "text") => void;
@@ -38,19 +39,28 @@ const nextRect: { w: number; h: number; unit: Unit | null } = { w: 0, h: 0, unit
 
 /** Until it's changed: 4 in, or 10 cm, square (big enough to see, small enough to fit). */
 function initNextRect(unit: Unit) {
-  if (nextRect.unit) return;
-  nextRect.unit = unit;
-  nextRect.w = nextRect.h = unit === "cm" ? 10 : 4;
+  if (nextRect.unit === unit) return;
+  if (nextRect.unit !== null) {
+    const factor = PX_PER_UNIT[nextRect.unit] / PX_PER_UNIT[unit];
+    nextRect.w = roundSize(nextRect.w * factor);
+    nextRect.h = roundSize(nextRect.h * factor);
+    nextRect.unit = unit;
+  } else {
+    nextRect.unit = unit;
+    nextRect.w = nextRect.h = unit === "cm" ? 10 : 4;
+  }
 }
 
 /** The size a tap with the rectangle tool (or Add) makes, in its unit. */
-export function getNextRectangle(s: Pick<ProjectSettings, "unit">): { w: number; h: number; unit: Unit } {
-  initNextRect(s.unit);
+export function getNextRectangle(s?: Pick<ProjectSettings, "unit">): { w: number; h: number; unit: Unit } {
+  initNextRect(state.unit);
   return { w: nextRect.w, h: nextRect.h, unit: nextRect.unit! };
 }
 
 export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolbarActions): HTMLElement {
   const container = el("div", { class: "line-settings-toolbar", style: `display: ${s.showDraftingToolbar && !s.isCalibrating ? "flex" : "none"}` });
+  // Redrawn on every change: keep where it was scrolled to, so pressing a button doesn't jump it back.
+  attachScrollPersistence(container, "drafting-toolbar", "x");
 
   // Mirrored: anything drawn on the reflected side would be saved against the hidden pattern
   // underneath and land somewhere else once the mirror is off, so drafting waits. Say why, and
@@ -107,9 +117,8 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
       hint = "Drag to draw another, or tap to place one this size.";
     }
   } else if (selectedLine) {
-    // Its length is edited beside the line (src/components/measure-inputs); its unit is here.
+    // Its length and unit are edited beside the line (src/components/measure-inputs).
     container.append(
-      renderUnitToggle({ value: selectedLine.unit, units: IN_CM, onChange: (u) => actions.onUpdateDraftingLineUnit?.(u) }),
       dupBtn(),
       delBtn(),
     );
@@ -176,57 +185,43 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 }
 
 /**
- * Width and height steppers and the in/cm control, like the calibration tool: for the selected
- * rectangle, or (with none selected) for the next one added.
+ * Width and height steppers for the selected rectangle, or (with none selected) for the next one added.
  */
 function renderRectangleControls(
   s: ProjectSettings,
   actions: DraftingToolbarActions,
   rect?: ProjectSettings["rectangles"][number],
 ): HTMLElement[] {
-  initNextRect(s.unit);
+  initNextRect(state.unit);
   const unit: Unit = rect ? rect.unit : nextRect.unit!;
   const step = unit === "cm" ? 0.5 : 0.25;
   const w = rect ? roundSize(rect.w / PX_PER_UNIT[unit]) : nextRect.w;
   const h = rect ? roundSize(rect.h / PX_PER_UNIT[unit]) : nextRect.h;
 
+  const toggleUnit = () => {
+    const nextUnit: Unit = unit === "cm" ? "in" : "cm";
+    state.unit = nextUnit;
+    initNextRect(nextUnit);
+    if (rect) {
+      actions.onUpdateRectangleUnit?.(nextUnit);
+    } else {
+      actions.onSetMode(s.draftingMode);
+    }
+  };
+
   const wStepper = renderStepper(w, 0.1, null, (val) => {
     if (rect) actions.onUpdateRectangleDimensions?.(String(val), "");
     else nextRect.w = val;
-  }, step);
+  }, step, false, undefined, { unit, onToggleUnit: toggleUnit });
   const hStepper = renderStepper(h, 0.1, null, (val) => {
     if (rect) actions.onUpdateRectangleDimensions?.("", String(val));
     else nextRect.h = val;
-  }, step);
+  }, step, false, undefined, { unit, onToggleUnit: toggleUnit });
   wStepper.querySelector("input")?.setAttribute("aria-label", "Rectangle width");
   hStepper.querySelector("input")?.setAttribute("aria-label", "Rectangle height");
-
-  const unitToggle = renderUnitToggle({
-    value: unit,
-    units: IN_CM,
-    onChange: (next) => {
-      if (rect) {
-        // Same size, shown in the other unit (the toolbar redraws with it).
-        actions.onUpdateRectangleUnit?.(next);
-        return;
-      }
-      // The next rectangle keeps its size in the other unit.
-      const factor = PX_PER_UNIT[nextRect.unit!] / PX_PER_UNIT[next];
-      nextRect.w = roundSize(nextRect.w * factor);
-      nextRect.h = roundSize(nextRect.h * factor);
-      nextRect.unit = next;
-      const setValue = (stepper: HTMLElement, val: number) => {
-        const input = stepper.querySelector("input");
-        if (input) input.value = String(val);
-      };
-      setValue(wStepper, nextRect.w);
-      setValue(hStepper, nextRect.h);
-    },
-  });
 
   return [
     el("div", { class: "control-group" }, [el("label", {}, [t("Header.width") || "W:"]), wStepper]),
     el("div", { class: "control-group" }, [el("label", {}, [t("Header.height") || "H:"]), hStepper]),
-    unitToggle,
   ];
 }

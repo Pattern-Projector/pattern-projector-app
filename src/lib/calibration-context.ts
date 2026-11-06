@@ -112,3 +112,23 @@ export function getIsInvalidatedCalibrationContextWithPointerEvent(
       
   return (topDiff || leftDiff) && !context.fullScreen;
 }
+
+const NON_TEXT_INPUTS = new Set(["button", "checkbox", "radio", "range", "color", "file", "submit", "reset", "image", "hidden"]);
+
+/**
+ * Whether an on-screen keyboard is probably up: a text field has focus on a touch screen. The
+ * keyboard shrinks the window (innerHeight), which would otherwise read as the window changing
+ * since calibrating.
+ */
+export function isOnScreenKeyboardLikelyOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  const a = document.activeElement as HTMLElement | null;
+  if (!a) return false;
+  const isTextEntry =
+    a.isContentEditable ||
+    a.tagName === "TEXTAREA" ||
+    (a.tagName === "INPUT" && !NON_TEXT_INPUTS.has((a as HTMLInputElement).type));
+  if (!isTextEntry) return false;
+  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(any-pointer: coarse)").matches;
+  return coarse || navigator.maxTouchPoints > 0;
+}

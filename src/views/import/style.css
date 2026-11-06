@@ -138,7 +138,6 @@
 .import-choice-card:hover {
   border-color: var(--primary-contrast);
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
 .import-choice-card.selected {
@@ -422,7 +421,6 @@
   background: var(--bg-header);
   border: 1px solid var(--border-main);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
   padding: 4px;
   z-index: 2000;
   display: flex;

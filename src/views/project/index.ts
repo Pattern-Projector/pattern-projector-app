@@ -9,7 +9,7 @@ import { renderProjectToolbar } from "@/views/project/toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
-import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib/calibration-context";
+import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { renderLineSettings } from "@/components/line-settings";
@@ -188,10 +188,16 @@ export function renderProjectView(): ViewResult {
     },
   };
 
+  // While typing on a touch screen, the on-screen keyboard shrinks the window, which isn't the
+  // window changing since calibrating: keep the verdict from before the keyboard came up.
+  let wasInvalidated = false;
   const updateWarningBanner = () => {
     const s = Engine.settings;
     const fullScreen = isFullscreen();
-    const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
+    const isInvalidated = isOnScreenKeyboardLikelyOpen()
+      ? wasInvalidated
+      : s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
+    wasInvalidated = isInvalidated;
     const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
     const isScaleChanged = s.patternScale !== 100;
     const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
@@ -1139,6 +1145,9 @@ export function renderProjectView(): ViewResult {
   };
   window.addEventListener("resize", onViewportResize);
   window.addEventListener("fullscreenchange", onViewportResize);
+  // Check again once the keyboard has gone (focus can leave after the last resize).
+  const onFocusOut = () => setTimeout(updateWarningBanner, 0);
+  document.addEventListener("focusout", onFocusOut);
 
   if (!vs.resizeObserver) {
     vs.resizeObserver = new ResizeObserver((entries) => {
@@ -1195,15 +1204,21 @@ export function renderProjectView(): ViewResult {
     }
   });
 
+  const unsubUnit = state.onUnitChange(() => {
+    ctx.refreshView();
+  });
+
   return {
     element: container,
     destroy: () => {
+      unsubUnit();
       webglRenderer.destroy();
       interactions.destroy();
       measureInputs.destroy();
       textEditor.destroy();
       window.removeEventListener("resize", onViewportResize);
       window.removeEventListener("fullscreenchange", onViewportResize);
+      document.removeEventListener("focusout", onFocusOut);
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }

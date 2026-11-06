@@ -20,4 +20,5 @@ export const STORAGE_KEYS = {
   LABEL_INTRO_DONE: "label-intro-done",
   IDB_WARNING_DISMISSED: "idb-warning-dismissed",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
+  UNIT: "app-unit",
 } as const;

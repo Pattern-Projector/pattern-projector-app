@@ -1,4 +1,5 @@
 import * as Engine from "@/views/project/engine";
+import { state } from "@/state";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Actions from "./actions";
 import { undoEdit, redoEdit } from "./edits";
@@ -98,7 +99,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
       case "nudge":
       case "nudgeLarge":
       case "nudgeFine": {
-        const unit = s.moveUnit || s.unit || "in";
+        const unit = state.unit || s.unit || "in";
         const step = unit === "in"
           ? { nudge: 1 / 8, nudgeLarge: 1, nudgeFine: 1 / 32 }[id]
           : { nudge: 0.5, nudgeLarge: 1, nudgeFine: 0.1 }[id];
