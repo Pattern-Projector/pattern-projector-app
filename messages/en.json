@@ -156,5 +156,21 @@
   },
   "Calibration": {
     "unit": "Unit"
+  },
+  "Warning": {
+    "calibratedFullScreen": "Calibrated in full screen",
+    "enterFullScreen": "Enter full screen",
+    "calibratedWindow": "Calibrated in a window",
+    "exitFullScreen": "Exit full screen",
+    "calibratedPortrait": "Calibrated in portrait: turn the screen back to portrait",
+    "calibratedLandscape": "Calibrated in landscape: turn the screen back to landscape",
+    "windowChanged": "The window changed since calibrating",
+    "or": "or",
+    "recalibrate": "recalibrate",
+    "recalibrateCapital": "Recalibrate",
+    "imageNoSize": "Images don't store their real-world size",
+    "adjustScale": "Adjust scale",
+    "scaleIs": "Scale is",
+    "resetScale": "Reset to 100%"
   }
 }

@@ -210,7 +210,9 @@ test.describe('Project View', () => {
     // Banner should reappear!
     await expect(page.locator('.warning-banner-container')).toBeVisible();
     const warningText2 = await page.locator('.warning-banner-container .warning-text').first().textContent();
-    expect(warningText2).toContain('Scale is off (Calibration needed)');
+    // Says what changed, with the fix as a link (full screen, or recalibrate).
+    expect(warningText2).toMatch(/Calibrated in full screen|The window changed since calibrating/);
+    await expect(page.locator('.warning-banner-container .warning-link').first()).toBeVisible();
 
     await expect(page).toHaveScreenshot('project-view-invalid-calibration.png', { fullPage: true });
   });
@@ -235,7 +237,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.warning-banner-container');
     const warningText = await page.locator('.warning-banner-container .warning-text').first().textContent();
-    expect(warningText).toContain('Check scale before cutting (Image file)');
+    expect(warningText).toContain("Images don't store their real-world size: Adjust scale");
 
     await expect(page).toHaveScreenshot('project-view-image-loaded.png', { fullPage: true });
   });

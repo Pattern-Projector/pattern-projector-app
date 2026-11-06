@@ -57,3 +57,37 @@
   padding: 8px 0;
   writing-mode: vertical-rl;
 }
+
+.warning-banner-container .warning-message,
+.warning-banner-container .warning-sep {
+  flex-shrink: 0;
+}
+
+.warning-banner-container .warning-sep {
+  padding-inline: 0.75em;
+}
+
+/* The fix, as a link in the message: the only part of the frame that takes taps. */
+.warning-banner-container .warning-link {
+  all: unset;
+  pointer-events: auto;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  /* A taller target than the text, within the 32px bar. */
+  padding: 6px 2px;
+  border-radius: 4px;
+}
+
+.warning-banner-container .warning-link:hover {
+  text-decoration-thickness: 3px;
+  background: color-mix(in srgb, var(--bg-header) 18%, transparent);
+}
+
+.warning-banner-container .warning-link:focus-visible {
+  outline: 2px solid var(--bg-header);
+  outline-offset: 1px;
+}

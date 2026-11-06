@@ -1,13 +1,14 @@
 import * as PrepEngine from "@/views/import/engine";
 import { state, type ViewResult } from "@/state";
-import { el, isFullscreen } from "@/lib/dom";
+import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar, renderSaveAndProjectButton } from "@/views/project/toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
-import { renderWarningBanner } from "@/components/warning-banner";
+import { renderWarningBanner, warningText } from "@/components/warning-banner";
+import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
@@ -165,34 +166,51 @@ export function renderProjectView(): ViewResult {
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
   };
 
+  // The fix for each warning, as a link in it.
+  const warningActions: WarningActions = {
+    enterFullScreen: () => { requestFullscreen(); },
+    exitFullScreen: () => { exitFullscreen(); },
+    recalibrate: () => {
+      Engine.settings.isCalibrating = true;
+      Engine.settings.isZoomedOut = false;
+      state.triggerNotify();
+    },
+    resetScale: () => {
+      Engine.settings.patternScale = 100;
+      Engine.saveSettings();
+      updateTransform(ctx);
+      state.triggerNotify();
+    },
+    editScale: () => {
+      Engine.settings.showScaleMenu = true;
+      state.triggerNotify();
+    },
+  };
+
   const updateWarningBanner = () => {
     const s = Engine.settings;
-    const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, isFullscreen());
+    const fullScreen = isFullscreen();
+    const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
     const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
     const isScaleChanged = s.patternScale !== 100;
     const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
-    
-    let warningMessage = "";
-    if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration needed)";
-    else if (isImage) warningMessage = t("Core.warningScaleImage") || "Check scale before cutting (Image file)";
-    else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
-    
-    const existingBanner = mainArea.querySelector(".warning-banner-container");
-    if (shouldShowWarning) {
-      const newBanner = renderWarningBanner(warningMessage, true, () => {
-        Engine.settings.showScaleMenu = true;
-        state.triggerNotify();
-      });
-      if (existingBanner) {
-        if (!existingBanner.querySelector(".warning-text")?.textContent?.includes(warningMessage)) {
-          existingBanner.replaceWith(newBanner);
-        }
-      } else {
-        mainArea.append(newBanner);
-      }
-    } else {
-      if (existingBanner) existingBanner.remove();
+
+    const existingBanner = mainArea.querySelector(".warning-banner-container") as HTMLElement | null;
+    if (!shouldShowWarning) {
+      existingBanner?.remove();
+      return;
     }
+    const warning: ProjectWarning = isInvalidated
+      ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, getCalibrationContext(fullScreen)) }
+      : isImage
+        ? { kind: "image" }
+        : { kind: "scale", percent: s.patternScale };
+    const parts = getWarningParts(warning, warningActions);
+    // Rebuilt only when the message changes (it's redrawn on every resize).
+    if (existingBanner?.dataset.message === warningText(parts)) return;
+    const newBanner = renderWarningBanner(parts);
+    if (existingBanner) existingBanner.replaceWith(newBanner);
+    else mainArea.append(newBanner);
   };
 
   const ctx: ProjectContext = {

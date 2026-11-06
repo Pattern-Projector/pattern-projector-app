@@ -162,7 +162,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
-  const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false, () => {});
+  const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false);
 
   /**
    * Opening calibration starts with the top-left corner selected, so the nudge pad and arrow keys
