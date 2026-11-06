@@ -17,7 +17,8 @@
     "test:docker": "colima start --cpu 1 --memory 2 && docker run --rm -v $(pwd):/src -w /src mcr.microsoft.com/playwright:v1.59.1 /bin/bash -c \"npm ci && npx playwright test\" && colima stop",
     "test:docker:update": "colima start --cpu 1 --memory 2 && docker run --rm -v $(pwd):/src -w /src mcr.microsoft.com/playwright:v1.59.1 /bin/bash -c \"npm ci && npx playwright test --update-snapshots\" && colima stop",
     "type-check": "tsc --noEmit",
-    "update-icons": "node scripts/update-icons.mjs"
+    "update-icons": "node scripts/update-icons.mjs",
+    "icons": "node scripts/generate-icons.mjs"
   },
   "repository": {
     "type": "git",

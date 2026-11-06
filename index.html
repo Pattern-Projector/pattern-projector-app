@@ -8,8 +8,12 @@
       content="A tool for projecting sewing patterns directly onto fabric."
     />
 
-    <meta name="theme-color" content="#7e22ce" />
+    <!-- The browser's bars: the app's light and dark surfaces. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
 
+    <!-- Made by scripts/generate-icons.mjs (npm run icons). The SVG follows light / dark mode. -->
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
