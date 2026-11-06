@@ -1,12 +1,21 @@
 import * as Engine from "@/views/import/engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
-import type { PrepInteractionDeps } from "./actions";
+import { showPageMenu, type PrepInteractionDeps } from "./actions";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
   const { preview, lineStyleList, vs, actions, updateLineStyleList } = deps;
   const { settings } = Engine;
 
   let initialTapTarget: Element | null = null;
+
+  /** The page under a point on screen, or -1. By position: the pattern may be drawn over it. */
+  const pageAt = (x: number, y: number): number => {
+    const items = Array.from(deps.pageGrid.querySelectorAll<HTMLElement>(".page-item"));
+    return items.findIndex((item) => {
+      const r = item.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+  };
 
   return setupWorkspaceGestures({
     workspace: preview,
@@ -59,7 +68,14 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
       }
     },
     onPointerUp: (e, clickDist) => {
-
+      // Zoomed out too far for page numbers: a tap on a page opens its menu instead.
+      if (clickDist < 5 && vs.activeTab === "stitch" && !settings.isDraggingOverlap && preview.classList.contains("page-numbers-hidden")) {
+        const index = pageAt(e.clientX, e.clientY);
+        if (index >= 0) {
+          showPageMenu(deps, index, e as unknown as MouseEvent);
+          return;
+        }
+      }
 
       if (clickDist < 5 && (vs.activeTab === "styles" || (vs.activeTab === "elements" && vs.elementsMode === "style"))) {
         let hitTarget = initialTapTarget;

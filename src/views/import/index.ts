@@ -19,7 +19,7 @@ import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
-import { createPageGrid } from "@/components/page-grid";
+import { createPageGrid, pageChipSize, PAGE_CHIP_PX } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
 import { convertSvgsToPdf, removeHiddenSvgElements } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
@@ -647,6 +647,7 @@ export function renderImportView(): ViewResult {
   });
   preview.insertBefore(webglRenderer.canvas, zoomWrapper);
 
+  let lastAppliedPageChipScale = "";
   let lastAppliedZoomScale = -1;
 
   const updateWebglStitchedSvg = () => {
@@ -684,8 +685,22 @@ export function renderImportView(): ViewResult {
     zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
     if (vs.zoomScale !== lastAppliedZoomScale) {
       lastAppliedZoomScale = vs.zoomScale;
-      zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
       zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
+    }
+    // The page numbers: their full size on screen, smaller once the pages are small, and hidden
+    // (tap the page instead) when they'd be too small to use. See pageChipSize.
+    {
+      const pageSide = Math.min(
+        settings.pageWidth || Engine.cachedPrepData?.dimensions?.width || 1000,
+        settings.pageHeight || Engine.cachedPrepData?.dimensions?.height || 1000,
+      );
+      const chip = pageChipSize(pageSide * vs.zoomScale);
+      const scale = String(chip.px / PAGE_CHIP_PX / vs.zoomScale);
+      if (scale !== lastAppliedPageChipScale) {
+        lastAppliedPageChipScale = scale;
+        zoomWrapper.style.setProperty("--page-btn-scale", scale);
+      }
+      preview.classList.toggle("page-numbers-hidden", chip.hidden);
     }
     if (Engine.cachedPrepData && saveToCache) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };

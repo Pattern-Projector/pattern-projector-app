@@ -97,6 +97,23 @@ function getVisiblePageIndices(
   return visible;
 }
 
+/** The page number chip's full size, in screen pixels (a comfortable touch target). */
+export const PAGE_CHIP_PX = 44;
+/** At most this share of a page's shorter side on screen, so it stays inside its page. */
+const PAGE_CHIP_SHARE = 0.4;
+/** Below this the number is too small to read or hit: the whole page takes taps instead. */
+const PAGE_CHIP_MIN_PX = 20;
+
+/**
+ * How big the page number chip is for pages whose shorter side is `pageSideOnScreen` pixels:
+ * full size, shrinking with the pages once they get small, then hidden (the page is tapped
+ * instead).
+ */
+export function pageChipSize(pageSideOnScreen: number): { px: number; hidden: boolean } {
+  const px = Math.min(PAGE_CHIP_PX, PAGE_CHIP_SHARE * Math.max(0, pageSideOnScreen));
+  return { px, hidden: px < PAGE_CHIP_MIN_PX };
+}
+
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
   let lastState: PageGridState | null = null;

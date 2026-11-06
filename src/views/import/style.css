@@ -390,6 +390,12 @@
   opacity: 1;
 }
 
+/* Pages too small on screen for a readable number: no chips; tapping a page opens its menu
+   (src/views/import/gestures.ts). The menu's page keeps its chip showing while it's open. */
+.import-preview-area.page-numbers-hidden .page-more-btn:not(.active) {
+  display: none;
+}
+
 .page-item:hover .page-more-btn {
   opacity: 1;
 }
