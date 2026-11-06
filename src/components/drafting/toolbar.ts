@@ -1,10 +1,11 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
-import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
+import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
+import { renderSegmentedControl } from "@/components/segmented-control";
 import { getActiveMirror } from "@/views/project/engine";
 
 export interface DraftingToolbarActions {
@@ -13,9 +14,12 @@ export interface DraftingToolbarActions {
   onAddDraftingTextAtCenter: (text: string) => void;
   onEditDraftingText: () => void;
   onDeleteSelected: () => void;
+  onDuplicateSelected?: () => void;
   /** The selected rectangle's size, in its unit ("" leaves that side as it is). */
   onUpdateRectangleDimensions?: (w: string, h: string) => void;
   onUpdateRectangleUnit?: (unit: "in" | "cm") => void;
+  /** The unit of the selected drafted line's length (edited beside the line). */
+  onUpdateDraftingLineUnit?: (unit: "in" | "cm") => void;
   onTurnOffMirror?: () => void;
   /** Pen: finish the line (optionally closing it into a shape), or take back its last point. */
   onPenDone?: (close?: boolean) => void;
@@ -27,10 +31,23 @@ const PX_PER_UNIT: Record<Unit, number> = { in: 96, cm: 96 / 2.54 };
 const roundSize = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * The size and unit for the next rectangle (Add), kept between toolbar redraws so they don't
- * reset to 10 × 10 every time the view updates.
+ * The size and unit for the next rectangle (Add, or a tap with the rectangle tool), kept between
+ * toolbar redraws so they don't reset to 10 × 10 every time the view updates.
  */
-const nextRect: { w: number; h: number; unit: Unit | null } = { w: 10, h: 10, unit: null };
+const nextRect: { w: number; h: number; unit: Unit | null } = { w: 0, h: 0, unit: null };
+
+/** Until it's changed: 4 in, or 10 cm, square (big enough to see, small enough to fit). */
+function initNextRect(unit: Unit) {
+  if (nextRect.unit) return;
+  nextRect.unit = unit;
+  nextRect.w = nextRect.h = unit === "cm" ? 10 : 4;
+}
+
+/** The size a tap with the rectangle tool (or Add) makes, in its unit. */
+export function getNextRectangle(s: Pick<ProjectSettings, "unit">): { w: number; h: number; unit: Unit } {
+  initNextRect(s.unit);
+  return { w: nextRect.w, h: nextRect.h, unit: nextRect.unit! };
+}
 
 export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolbarActions): HTMLElement {
   const container = el("div", { class: "line-settings-toolbar", style: `display: ${s.showDraftingToolbar && !s.isCalibrating ? "flex" : "none"}` });
@@ -43,11 +60,10 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     return container;
   }
 
-  // Rectangle | Pen | Text, styled like the show/hide control: icons, with their names when
-  // "Show button labels" is on (see .appearance-tabs in views/import/toolbar.css).
+  // Rectangle | Pen | Text: icons, with their names when "Show button labels" is on.
   const modes: { id: "rectangle" | "line" | "text"; icon: string; label: string; shortcut: ShortcutId }[] = [
     { id: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", shortcut: "rectangle" },
-    { id: "line", icon: "polyline", label: "Pen", shortcut: "line" },
+    { id: "line", icon: "ink_pen", label: "Pen", shortcut: "line" },
     { id: "text", icon: "title", label: t("Core.text") || "Text", shortcut: "text" },
   ];
   // The segment for what's showing: the drawing mode, or else the kind of shape selected.
@@ -56,64 +72,60 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     s.selectedDraftingLineIndex >= 0 ? "line" :
     s.selectedDraftingTextIndex >= 0 ? "text" : null;
   const activeMode = s.draftingMode !== "none" ? s.draftingMode : selectedKind;
-  container.append(el(
-    "div",
-    { class: "mode-toggle-pill appearance-tabs drafting-tabs", role: "group", "aria-label": "Drafting tool" },
-    modes.map((m) => el("button", {
-      class: `layer-chip ${activeMode === m.id ? "active" : ""}`,
-      title: withShortcut(m.label, m.shortcut),
-      "aria-label": m.label,
-      "aria-pressed": String(activeMode === m.id),
-      onclick: () => actions.onSetMode(s.draftingMode === m.id ? "none" : m.id),
-    }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [m.icon]),
-      el("span", { class: "appearance-tab-label" }, [m.label]),
-    ]))
-  ));
+  container.append(renderSegmentedControl({
+    options: modes.map((m) => ({ value: m.id, icon: m.icon, label: m.label, title: withShortcut(m.label, m.shortcut) })),
+    value: activeMode,
+    // Pressing the tool that's on turns it off.
+    onChange: (mode) => actions.onSetMode(mode),
+    onReselect: (mode) => actions.onSetMode(s.draftingMode === mode ? "none" : mode),
+    ariaLabel: "Drafting tool",
+    className: "drafting-tabs",
+  }));
 
-  // A drafted line's length is edited beside the line itself (src/components/measure-inputs), so
-  // for a line the toolbar only offers Delete. A rectangle's size is in both places.
-  const delBtn = () => el("button", {
-    class: "btn-ghost",
-    title: withShortcut(t("Core.delete") || "Delete", "delete"),
-    onclick: () => actions.onDeleteSelected()
-  }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
+  // The tools for what's selected (or the tool that's on), then a hint about what to do on the
+  // pattern, after all of them.
+  let hint: string | null = null;
+
+  const iconBtn = (icon: string, title: string, onclick: () => void, label?: string) =>
+    el("button", { class: "btn-ghost", title, ...(label ? { "data-label": label } : {}), onclick }, [
+      el("span", { class: "material-symbols-rounded" }, [icon]),
+    ]);
+  const delBtn = () => iconBtn("delete", withShortcut(t("Core.delete") || "Delete", "delete"), () => actions.onDeleteSelected());
+  const dupBtn = () => iconBtn("content_copy", withShortcut("Duplicate", "duplicate"), () => actions.onDuplicateSelected?.());
 
   const rect = s.selectedRectangleIndex >= 0 ? s.rectangles[s.selectedRectangleIndex] : undefined;
   // While the pen is drawing, its line counts as selected; the pen's controls come first.
   const penDrawing = s.draftingMode === "line" && s.penLineIndex >= 0;
+  const selectedLine = !penDrawing && s.selectedDraftingLineIndex >= 0 ? s.draftingLines[s.selectedDraftingLineIndex] : undefined;
   if (rect) {
-    container.append(...renderRectangleControls(s, actions, rect), delBtn());
-  } else if (s.selectedDraftingLineIndex >= 0 && !penDrawing) {
+    container.append(...renderRectangleControls(s, actions, rect), dupBtn(), delBtn());
+    if (s.draftingMode === "rectangle") {
+      // The next one tapped in is the size showing: this one's (like Inkscape's last-used size).
+      nextRect.unit = rect.unit;
+      nextRect.w = roundSize(rect.w / PX_PER_UNIT[rect.unit]);
+      nextRect.h = roundSize(rect.h / PX_PER_UNIT[rect.unit]);
+      hint = "Drag to draw another, or tap to place one this size.";
+    }
+  } else if (selectedLine) {
+    // Its length is edited beside the line (src/components/measure-inputs); its unit is here.
     container.append(
-      el("span", { class: "drafting-hint" }, ["Pull a side to curve it. Double-tap a side to straighten it."]),
+      renderUnitToggle({ value: selectedLine.unit, units: IN_CM, onChange: (u) => actions.onUpdateDraftingLineUnit?.(u) }),
+      dupBtn(),
       delBtn(),
     );
+    hint = "Pull a side to curve it. Double-tap a side to straighten it.";
   } else if (s.selectedDraftingTextIndex >= 0) {
     // Turn and resize with the handles on the text; type by double-tapping it or with Edit.
-    container.append(
-      el("button", {
-        class: "btn-ghost",
-        title: "Edit text (double-tap the text)",
-        "data-label": "Edit",
-        onclick: () => actions.onEditDraftingText(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["edit"])]),
-      delBtn()
-    );
+    container.append(iconBtn("edit", "Edit text (double-tap the text)", () => actions.onEditDraftingText(), "Edit"), dupBtn(), delBtn());
   } else if (s.draftingMode === "line") {
     // Pen: tap to add points; the toolbar finishes the line (or closes it into a shape).
     const pen = s.penLineIndex >= 0 ? s.draftingLines[s.penLineIndex] : undefined;
     const count = pen?.nodes.length ?? 0;
     if (count === 0) {
-      container.append(el("span", { class: "drafting-hint" }, ["Tap to drop points. Curve the sides after."]));
+      hint = "Tap to drop points. Curve the sides after.";
     } else {
       container.append(
-        el("button", {
-          class: "btn-ghost",
-          title: "Undo point",
-          "data-label": "Undo point",
-          onclick: () => actions.onPenUndo?.(),
-        }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]),
+        iconBtn("undo", "Undo point", () => actions.onPenUndo?.(), "Undo point"),
         el("button", {
           class: `btn-ghost ${count < 3 ? "disabled" : ""}`,
           disabled: count < 3,
@@ -123,6 +135,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
         }, [el("span", { class: "material-symbols-rounded" }, ["crop_square"])]),
         el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, ["Done"]),
       );
+      hint = count < 3 ? "Tap to drop points." : "Tap to drop points, or tap the first one to close.";
     }
   } else if (s.draftingMode === "text") {
     const input = el("input", {
@@ -149,11 +162,16 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     // Nothing selected: the size for the next rectangle, and Add to put one in the middle.
     const addBtn = el("button", {
       class: "btn-primary",
-      onclick: () => actions.onAddRectangleAtCenter(String(nextRect.w), String(nextRect.h), nextRect.unit ?? s.unit),
+      onclick: () => {
+        const next = getNextRectangle(s);
+        actions.onAddRectangleAtCenter(String(next.w), String(next.h), next.unit);
+      },
     }, [t("Core.add") || "Add"]);
     container.append(...renderRectangleControls(s, actions), addBtn);
+    hint = "Drag to draw, or tap to place one this size.";
   }
 
+  if (hint) container.append(el("span", { class: "drafting-hint" }, [hint]));
   return container;
 }
 
@@ -166,8 +184,8 @@ function renderRectangleControls(
   actions: DraftingToolbarActions,
   rect?: ProjectSettings["rectangles"][number],
 ): HTMLElement[] {
-  if (!nextRect.unit) nextRect.unit = s.unit;
-  const unit: Unit = rect ? rect.unit : nextRect.unit;
+  initNextRect(s.unit);
+  const unit: Unit = rect ? rect.unit : nextRect.unit!;
   const step = unit === "cm" ? 0.5 : 0.25;
   const w = rect ? roundSize(rect.w / PX_PER_UNIT[unit]) : nextRect.w;
   const h = rect ? roundSize(rect.h / PX_PER_UNIT[unit]) : nextRect.h;

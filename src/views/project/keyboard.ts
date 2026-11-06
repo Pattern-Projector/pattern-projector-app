@@ -37,6 +37,9 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         else return false;
         return true;
 
+      case "duplicate":
+        return draftedSelected && Actions.duplicateSelected(ctx);
+
       case "penDone":
         if (!Actions.getPenLine(s)) return false;
         Actions.finishPen(ctx);

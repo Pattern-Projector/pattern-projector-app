@@ -226,11 +226,13 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           value: round(pxToUnit(len, dl.unit)),
           unit: dl.unit,
           label: dl.closed ? "Perimeter" : "Line length",
-          onCommit: (num, unit) => {
-            if (unit && unit !== dl.unit) actions.updateDraftingLineUnit(unit);
+          // A stepper like the rectangle's; the unit is in the toolbar.
+          kind: "stepper",
+          step: dl.unit === "cm" ? 0.5 : 0.25,
+          min: 0.1,
+          onCommit: (num) => {
             if (num > 0) actions.updateDraftingLineDimensions(String(num), "");
           },
-          onToggleUnit: () => actions.updateDraftingLineUnit(dl.unit === "cm" ? "in" : "cm"),
         }],
       });
     }

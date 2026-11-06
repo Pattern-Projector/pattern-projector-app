@@ -334,49 +334,6 @@
   white-space: nowrap;
 }
 
-.mode-toggle-pill {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--primary-contrast);
-  padding: 2px;
-  background: var(--bg-header);
-  gap: 2px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  height: 38px;
-}
-
-.mode-toggle-pill .layer-chip {
-  border: none !important;
-  border-radius: 6px;
-  height: 32px;
-  padding: 0 14px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  box-shadow: none !important;
-  transform: none !important;
-  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
-}
-
-.mode-toggle-pill .layer-chip:not(.active) {
-  background: transparent !important;
-  color: var(--primary-contrast);
-  opacity: 0.6;
-}
-
-.mode-toggle-pill .layer-chip:not(.active):hover {
-  opacity: 1;
-  background: rgba(0, 0, 0, 0.05) !important;
-}
-
-.mode-toggle-pill .layer-chip.active {
-  background: var(--primary-contrast) !important;
-  border-color: var(--primary-contrast) !important;
-  color: var(--btn-text) !important;
-  opacity: 1;
-  font-weight: 700;
-}
 
 .selected-actions-group {
   display: flex;
@@ -409,25 +366,6 @@
   font-weight: 600;
   white-space: nowrap;
 }
-/* The segmented controls for Layers | Styles | Paths and Rectangle | Pen | Text: icons only,
-   with their names when "Show button labels" is on (the name is always in the tooltip). The
-   theme switcher in the menu keeps its names (header/index.css). */
-.appearance-tabs .layer-chip {
-  gap: 0.35rem;
-}
-
-.appearance-tabs .appearance-tab-label {
-  display: none;
-}
-
-html[data-show-labels="true"] .appearance-tabs .appearance-tab-label {
-  display: inline;
-}
-
-html:not([data-show-labels="true"]) .appearance-tabs .layer-chip {
-  padding: 0 10px;
-}
-
 .appearance-tabs-slot {
   display: flex;
   align-items: center;

@@ -8,6 +8,7 @@ import * as Actions from "./actions";
 import { getMagnifierPosition } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingSegmentState } from "@/components/drafting/overlay";
+import { getNextRectangle } from "@/components/drafting/toolbar";
 
 export function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
@@ -99,6 +100,9 @@ let penPress: { index: number; closes: boolean } | null = null;
 let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
+
+/** The rectangle being drawn by a press with the rectangle tool, and where the press was. */
+let newRectPress: { index: number; x: number; y: number; at: { x: number; y: number } } | null = null;
 
 /**
  * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
@@ -448,6 +452,16 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
+      // A selected drafted line's move grip: drag to move the whole line.
+      const moveGrip = target.closest?.(".drafting-line-move") as Element | null;
+      if (moveGrip) {
+        const index = parseInt(moveGrip.getAttribute("data-drafting-line-index") || "-1");
+        if (s.draftingLines[index]) {
+          beginMove(e, "draftingLine", index, () => {}, false);
+          return true;
+        }
+      }
+
       // A selected drafted line's node (drag to move it) or a shown control point (drag to
       // fine-tune the curve).
       const lineHandle = target.closest?.(".drafting-line-handle") as Element | null;
@@ -634,9 +648,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         const patternPt = Engine.transformPoint(matPt, matToPattern);
 
-        const newRect: Engine.Rectangle = { x: patternPt.x, y: patternPt.y, w: 0, h: 0, unit: s.unit };
+        const newRect: Engine.Rectangle = { x: patternPt.x, y: patternPt.y, w: 0, h: 0, unit: getNextRectangle(s).unit };
         s.rectangles.push(newRect);
         s.selectedRectangleIndex = s.rectangles.length - 1;
+        newRectPress = { index: s.selectedRectangleIndex, x: e.clientX, y: e.clientY, at: patternPt };
         vs.dragRectIndex = s.selectedRectangleIndex;
         vs.dragRectHandleIndex = 2; // Bottom-Right corner
         vs.startPan = { x: patternPt.x, y: patternPt.y }; // Anchor is TL
@@ -1092,8 +1107,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         magnifier.style.display = "none";
         
-        if (vs.isDrawingNewLine && s.draftingMode === "rectangle") {
-          s.draftingMode = "none";
+        // The rectangle tool stays on, to draw (drag) or place (tap) another. A tap places one
+        // at the size set in the toolbar, centred where it was.
+        const press = newRectPress;
+        newRectPress = null;
+        if (press && s.draftingMode === "rectangle") {
+          const r = s.rectangles[press.index];
+          if (r && Math.hypot(e.clientX - press.x, e.clientY - press.y) < MOVE_THRESHOLD_PX) {
+            const next = getNextRectangle(s);
+            const px = 96 * (next.unit === "cm" ? 1 / 2.54 : 1);
+            r.w = next.w * px;
+            r.h = next.h * px;
+            r.unit = next.unit;
+            r.x = press.at.x - r.w / 2;
+            r.y = press.at.y - r.h / 2;
+          }
+          s.isWaitingToDrawNewRectangle = true;
         }
 
         vs.dragRectIndex = -1;

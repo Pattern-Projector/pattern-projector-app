@@ -243,6 +243,27 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.rectangles.length).toBe(0);
   });
 
+  it("duplicates the selected drafted shape with ⌘D or ⌘J, offset and selected", () => {
+    Engine.settings.showDraftingToolbar = true;
+    Engine.settings.rectangles = [{ x: 0, y: 0, w: 10, h: 10, unit: "in" }];
+    Engine.settings.selectedRectangleIndex = 0;
+    expect(sendMod("d").defaultPrevented).toBe(true);
+    expect(Engine.settings.rectangles).toHaveLength(2);
+    expect(Engine.settings.rectangles[1]).toMatchObject({ x: 24, y: 24, w: 10, h: 10 });
+    expect(Engine.settings.selectedRectangleIndex).toBe(1);
+
+    Engine.settings.selectedRectangleIndex = -1;
+    Engine.settings.draftingTexts = [{ id: "t1", x: 5, y: 5, text: "Hi", fontSize: 20, unit: "in" }];
+    Engine.settings.selectedDraftingTextIndex = 0;
+    sendMod("j");
+    expect(Engine.settings.draftingTexts).toHaveLength(2);
+    expect(Engine.settings.draftingTexts[1].id).not.toBe("t1");
+
+    // Nothing selected: the browser keeps ⌘D.
+    Engine.settings.selectedDraftingTextIndex = -1;
+    expect(sendMod("d").defaultPrevented).toBe(false);
+  });
+
   it("moves the arrow to the other end of the guideline when moving the pattern by its length", () => {
     Engine.settings.showGuideline = true;
     Engine.settings.lines = [

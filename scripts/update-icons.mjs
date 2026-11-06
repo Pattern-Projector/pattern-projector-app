@@ -46,6 +46,7 @@ const BASE_ICONS = [
   "home",
   "horizontal_rule",
   "image",
+  "ink_pen",
   "info",
   "install_desktop",
   "invert_colors",

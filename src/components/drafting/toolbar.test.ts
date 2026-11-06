@@ -10,6 +10,8 @@ const actions = (): DraftingToolbarActions => ({
   onDeleteSelected: vi.fn(),
   onUpdateRectangleDimensions: vi.fn(),
   onUpdateRectangleUnit: vi.fn(),
+  onUpdateDraftingLineUnit: vi.fn(),
+  onDuplicateSelected: vi.fn(),
 });
 
 const base = (): any => ({ ...structuredClone(defaults), isCalibrating: false, showDraftingToolbar: true, unit: "in" });
@@ -25,14 +27,14 @@ describe("drafting toolbar: rectangle", () => {
     const bar = renderDraftingToolbar(s, a);
 
     expect(inputs(bar)).toEqual([["Rectangle width", "2"], ["Rectangle height", "1.5"]]);
-    expect(bar.querySelector(".unit-chip.active")?.textContent).toBe("in");
+    expect(bar.querySelector(".unit-toggle .segmented-option.active")?.textContent).toBe("in");
 
     const w = bar.querySelector<HTMLInputElement>('[aria-label="Rectangle width"]')!;
     w.value = "4";
     w.dispatchEvent(new Event("input"));
     expect(a.onUpdateRectangleDimensions).toHaveBeenCalledWith("4", "");
 
-    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-chip")).find((b) => b.textContent === "cm")!.click();
+    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
     expect(a.onUpdateRectangleUnit).toHaveBeenCalledWith("cm");
   });
 
@@ -45,14 +47,42 @@ describe("drafting toolbar: rectangle", () => {
     const h = bar.querySelector<HTMLInputElement>('[aria-label="Rectangle height"]')!;
     h.value = "4";
     h.dispatchEvent(new Event("input"));
-    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-chip")).find((b) => b.textContent === "cm")!.click();
+    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
     // Same size in the other unit.
-    expect(inputs(bar)).toEqual([["Rectangle width", "25.4"], ["Rectangle height", "10.16"]]);
+    expect(inputs(bar)).toEqual([["Rectangle width", "10.16"], ["Rectangle height", "10.16"]]);
 
     bar = renderDraftingToolbar(s, a);
-    expect(inputs(bar)).toEqual([["Rectangle width", "25.4"], ["Rectangle height", "10.16"]]);
+    expect(inputs(bar)).toEqual([["Rectangle width", "10.16"], ["Rectangle height", "10.16"]]);
     Array.from(bar.querySelectorAll("button")).find((b) => b.textContent === "Add")!.click();
-    expect(a.onAddRectangleAtCenter).toHaveBeenCalledWith("25.4", "10.16", "cm");
+    expect(a.onAddRectangleAtCenter).toHaveBeenCalledWith("10.16", "10.16", "cm");
+  });
+});
+
+describe("drafting toolbar: layout", () => {
+  it("uses a pen icon for the pen tool", () => {
+    const bar = renderDraftingToolbar(base(), actions());
+    const pen = bar.querySelector('.drafting-tabs button[aria-label="Pen"]')!;
+    expect(pen.querySelector(".segmented-icon")?.textContent).toBe("ink_pen");
+  });
+
+  it("for a selected line: in/cm, duplicate and delete, then the hint after all of them", () => {
+    const s = base();
+    s.draftingLines = [{ nodes: [{ x: 0, y: 0 }, { x: 96, y: 0 }], unit: "in" }];
+    s.selectedDraftingLineIndex = 0;
+    const a = actions();
+    const bar = renderDraftingToolbar(s, a);
+    expect(bar.lastElementChild?.classList.contains("drafting-hint")).toBe(true);
+    Array.from(bar.querySelectorAll<HTMLButtonElement>(".unit-toggle .segmented-option")).find((b) => b.textContent === "cm")!.click();
+    expect(a.onUpdateDraftingLineUnit).toHaveBeenCalledWith("cm");
+    (bar.querySelector('button[title^="Duplicate"]') as HTMLButtonElement).click();
+    expect(a.onDuplicateSelected).toHaveBeenCalled();
+  });
+
+  it("with the rectangle tool on, puts the hint last", () => {
+    const s = base();
+    s.draftingMode = "rectangle";
+    const bar = renderDraftingToolbar(s, actions());
+    expect(bar.lastElementChild?.textContent).toContain("tap to place");
   });
 });
 

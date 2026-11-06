@@ -60,7 +60,7 @@ describe("appearance tabs", () => {
     const paths = tabs.querySelector('button[aria-label="Paths"]') as HTMLButtonElement;
     expect(paths.title).toMatch(/^Paths \((⌘⇧P|Ctrl\+Shift\+P)\)$/);
     expect(paths.classList.contains("active")).toBe(true);
-    expect(paths.querySelector(".appearance-tab-label")?.textContent).toBe("Paths");
+    expect(paths.querySelector(".segmented-label")?.textContent).toBe("Paths");
   });
 
   it("falls back to Styles when the last tab was Layers and there are none", () => {

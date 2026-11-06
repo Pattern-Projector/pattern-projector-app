@@ -1,5 +1,5 @@
 import { el, makeDraggable } from "@/lib/dom";
-import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
+import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 import { t } from "@/lib/i18n";
 import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";

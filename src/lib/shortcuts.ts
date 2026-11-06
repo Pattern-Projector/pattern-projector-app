@@ -51,6 +51,8 @@ export const SHORTCUTS = [
   { id: "redo", label: "Redo", group: "General", scopes: BOTH, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
   { id: "save", label: "Save", group: "General", scopes: PROJECT, keys: [k("s", { mod: true })] },
   { id: "delete", label: "Delete selection", group: "General", scopes: BOTH, keys: [k("Delete"), k("Backspace")] },
+  // Inkscape's Ctrl+D, and Affinity's ⌘J.
+  { id: "duplicate", label: "Duplicate selection", group: "General", scopes: PROJECT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
   { id: "cancel", label: "Deselect / close tool", group: "General", scopes: BOTH, keys: [k("Escape")] },
   // Handled once for the whole app (see installShortcutSheetKey), so it works in every view.
   { id: "help", label: "Keyboard shortcuts", group: "General", scopes: ["project", "import", "calibrate"], keys: [k("?"), k("/")] },

@@ -70,8 +70,8 @@ describe("movement-pad", () => {
     isProjectingMode = true;
     (pad as any).updatePadState();
     expect(unitToggle.style.display).toBe("inline-flex"); // Visible in projecting mode
-    const [inChip, cmChip] = Array.from(unitToggle.querySelectorAll(".unit-chip")) as HTMLButtonElement[];
-    const active = () => (unitToggle.querySelector(".unit-chip.active") as HTMLElement).textContent;
+    const [inChip, cmChip] = Array.from(unitToggle.querySelectorAll(".segmented-option")) as HTMLButtonElement[];
+    const active = () => (unitToggle.querySelector(".segmented-option.active") as HTMLElement).textContent;
     expect(active()).toBe("in");
 
     cmChip.click();

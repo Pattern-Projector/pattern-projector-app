@@ -7,7 +7,7 @@ import {
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
 import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
-import { draftingLinePathD, draftingSegmentCount, type PenNode } from "@/views/project/engine";
+import { draftingLinePathD, draftingSegmentCount, draftingLineHalfway, type PenNode } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
 export interface DraftingOverlayContext {
@@ -18,6 +18,12 @@ export interface DraftingOverlayContext {
   isSVG: boolean;
   themeFilter?: string;
 }
+
+/** How far the move grip sits from the middle of a selected line, in screen pixels. */
+const MOVE_GRIP_GAP = 34;
+/** Four arrows out from the centre (a move cursor), 16px across, centred on 0,0. */
+const MOVE_ARROWS_D =
+  "M0-8l3 3h-2v4h4v-2l3 3-3 3v-2h-4v4h2l-3 3-3-3h2v-4h-4v2l-3-3 3-3v2h4v-4h-2z";
 
 export function renderDraftingOverlay(
   settings: ProjectSettings,
@@ -95,8 +101,11 @@ export function renderDraftingOverlay(
     const tpc = transformPointSafe(pCenter, combinedMatrix);
     if (!tp1 || !tp2 || !tp3 || !tp4 || !tpc) return;
 
-    const hitFill = isSelected ? "rgba(0,0,0,0)" : "none";
-    const hitPointerEvents = interactable ? (isSelected ? "all" : "stroke") : "none";
+    // Selected, its inside moves it; with the rectangle tool on, only its edges do, so a press
+    // inside draws the next rectangle.
+    const insideMoves = isSelected && settings.draftingMode !== "rectangle";
+    const hitFill = insideMoves ? "rgba(0,0,0,0)" : "none";
+    const hitPointerEvents = interactable ? (insideMoves ? "all" : "stroke") : "none";
     const hitCursor = isSelected ? "move" : "pointer";
 
     // Draw the invisible hit target (thick stroke for easy clicking, filled if selected for center drag)
@@ -208,6 +217,25 @@ export function renderDraftingOverlay(
       innerHTML += handlesOf({ x: a.x, y: a.y, out: a.out }, k, true);
       innerHTML += handlesOf({ x: b.x, y: b.y, in: b.in }, (k + 1) % line.nodes.length, true);
     }
+    // The move grip: beside the middle of the line, across from its length (which sits on the
+    // side that's up on screen; see measure-inputs). Dragging the line itself curves it.
+    const half = draftingLineHalfway(line);
+    const mid = toScreen(half.point);
+    const ahead = toScreen({ x: half.point.x + half.tangent.x * 0.01, y: half.point.y + half.tangent.y * 0.01 });
+    if (mid && ahead && line.nodes.length >= 2) {
+      const tx = ahead.x - mid.x, ty = ahead.y - mid.y;
+      const tl = Math.hypot(tx, ty) || 1;
+      let nx = -ty / tl, ny = tx / tl;
+      if (ny < 0) { nx = -nx; ny = -ny; }
+      const gx = mid.x + nx * MOVE_GRIP_GAP, gy = mid.y + ny * MOVE_GRIP_GAP;
+      innerHTML += `<g class="drafting-line-move" data-drafting-line-index="${index}" style="pointer-events: auto; cursor: move;">` +
+        `<title>Drag to move the line</title>` +
+        `<circle cx="${gx}" cy="${gy}" r="20" fill="rgba(0,0,0,0)" stroke="none"/>` +
+        `<circle cx="${gx}" cy="${gy}" r="14" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="2"/>` +
+        `<path transform="translate(${gx} ${gy})" d="${MOVE_ARROWS_D}" fill="var(--primary-contrast)" stroke="none"/>` +
+        `</g>`;
+    }
+
     line.nodes.forEach((n, i) => {
       const sp = toScreen(n);
       if (!sp) return;

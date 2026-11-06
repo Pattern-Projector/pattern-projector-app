@@ -1,0 +1,109 @@
+/* The segmented control (src/components/segmented-control): one look for every one in the app. */
+.segmented {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  background: var(--bg-header);
+  box-sizing: border-box;
+  flex-shrink: 0;
+  height: 38px;
+}
+
+.segmented .segmented-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 10px;
+  margin: 0;
+  border: none !important;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none !important;
+  transform: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.segmented .segmented-option:not(.active) {
+  background: transparent !important;
+  color: var(--primary-contrast) !important;
+  opacity: 0.6;
+}
+
+.segmented .segmented-option:not(.active):hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.05) !important;
+}
+
+.segmented .segmented-option.active {
+  background: var(--primary-contrast) !important;
+  color: var(--btn-text) !important;
+  opacity: 1;
+  font-weight: 700;
+}
+
+.segmented .segmented-icon {
+  font-size: 16px;
+}
+
+/* Beside an icon, the name shows only with "Show button labels" on (it's always in the tooltip). */
+.segmented .segmented-label-auto {
+  display: none;
+}
+
+html[data-show-labels="true"] .segmented .segmented-label-auto {
+  display: inline;
+}
+
+/* On the rail: stacked, as wide as the rail's buttons. */
+.segmented.segmented-vertical {
+  flex-direction: column;
+  align-items: stretch;
+  width: 44px;
+  height: auto;
+}
+
+.segmented.segmented-sm .segmented-option {
+  /* At least 24px tall: the minimum comfortable touch target (WCAG 2.5.8). */
+  height: 26px;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+/* In the menu: the menu's text size. */
+.segmented.segmented-lg {
+  height: 48px;
+  padding: 3px;
+  gap: 3px;
+}
+
+.segmented.segmented-lg .segmented-option {
+  height: 40px;
+  padding: 0 8px;
+  gap: 6px;
+  font-size: 1rem;
+}
+
+.segmented.segmented-lg .segmented-icon {
+  font-size: 20px;
+}
+
+.segmented.segmented-fill {
+  display: flex;
+  width: 100%;
+}
+
+.segmented.segmented-fill .segmented-option {
+  flex: 1 1 0;
+}

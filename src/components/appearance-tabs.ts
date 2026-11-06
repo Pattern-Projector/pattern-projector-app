@@ -1,4 +1,4 @@
-import { el } from "@/lib/dom";
+import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut } from "@/lib/shortcuts";
 
 export type AppearanceTab = "layers" | "styles" | "paths";
@@ -25,9 +25,8 @@ export interface AppearanceTabsOptions {
 }
 
 /**
- * Segmented control for the show/hide tool: Layers | Styles | Paths.
- * Icons only, with their names when "Show button labels" is on (see views/import/toolbar.css);
- * the tooltip always has the name.
+ * Segmented control for the show/hide tool: Layers | Styles | Paths. Icons, with their names
+ * when "Show button labels" is on; the tooltip always has the name.
  */
 export function renderAppearanceTabs(
   active: AppearanceTab,
@@ -40,24 +39,12 @@ export function renderAppearanceTabs(
     { id: "styles", icon: "line_weight", label: "Styles" },
     { id: "paths", icon: "polyline", label: "Paths" },
   ];
-  return el(
-    "div",
-    { class: "mode-toggle-pill appearance-tabs", role: "group", "aria-label": "Show or hide" },
-    tabs.map((t) =>
-      el(
-        "button",
-        {
-          class: `layer-chip ${t.id === active ? "active" : ""}`,
-          title: withShortcut(t.label, t.id),
-          "aria-label": t.label,
-          "aria-pressed": String(t.id === active),
-          onclick: () => onSelect(t.id),
-        },
-        [
-          el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [t.icon]),
-          el("span", { class: "appearance-tab-label" }, [t.label]),
-        ]
-      )
-    )
-  );
+  return renderSegmentedControl<AppearanceTab>({
+    options: tabs.map((t) => ({ value: t.id, icon: t.icon, label: t.label, title: withShortcut(t.label, t.id) })),
+    value: active,
+    onChange: onSelect,
+    onReselect: onSelect,
+    ariaLabel: "Show or hide",
+    className: "appearance-tabs",
+  });
 }

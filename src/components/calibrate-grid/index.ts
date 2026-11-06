@@ -8,7 +8,7 @@ import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/l
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
-import { renderUnitToggle, IN_CM } from "@/components/unit-toggle";
+import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",

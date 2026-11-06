@@ -265,7 +265,7 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
 
     const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
     // Under Save & Project: in/cm, the nudge tool, then Reset (outlined).
-    expect((controls[0] as HTMLElement).querySelector(".unit-chip")).not.toBeNull();
+    expect((controls[0] as HTMLElement).querySelector(".segmented-option")).not.toBeNull();
     expect((controls[1] as HTMLElement).textContent).toBe("open_with");
     const resetBtn = controls[2] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(true);
@@ -277,10 +277,10 @@ describe("renderCalibrateControls & renderUnitSelector", () => {
     expect(onUpdate).toHaveBeenCalled();
 
     const unitSelector = renderUnitSelector(settings, onUpdate, onSave);
-    expect(unitSelector.classList.contains("unit-toggle-pill")).toBe(true);
+    expect(unitSelector.classList.contains("segmented")).toBe(true);
 
-    const inChip = unitSelector.querySelector(".unit-chip:first-child") as HTMLButtonElement;
-    const cmChip = unitSelector.querySelector(".unit-chip:last-child") as HTMLButtonElement;
+    const inChip = unitSelector.querySelector(".segmented-option:first-child") as HTMLButtonElement;
+    const cmChip = unitSelector.querySelector(".segmented-option:last-child") as HTMLButtonElement;
     expect(inChip.classList.contains("active")).toBe(true);
     expect(cmChip.classList.contains("active")).toBe(false);
 

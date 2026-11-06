@@ -606,6 +606,38 @@ export function deleteSelected(ctx: ProjectInteractionContext) {
   }
 }
 
+/** How far a copy is set off from what it copies: a quarter inch, so both can be seen. */
+const DUPLICATE_OFFSET_PX = 24;
+
+/**
+ * Copies the selected rectangle, drafted line or text, a little down and to the right, and
+ * selects the copy (so repeating it makes a row). Returns false when nothing drafted is selected.
+ */
+export function duplicateSelected(ctx: ProjectInteractionContext): boolean {
+  const s = Engine.settings;
+  const d = DUPLICATE_OFFSET_PX;
+  if (s.selectedRectangleIndex >= 0 && s.rectangles[s.selectedRectangleIndex]) {
+    const r = s.rectangles[s.selectedRectangleIndex];
+    s.rectangles.push({ ...JSON.parse(JSON.stringify(r)), x: r.x + d, y: r.y + d });
+    s.selectedRectangleIndex = s.rectangles.length - 1;
+  } else if (s.selectedDraftingLineIndex >= 0 && s.draftingLines[s.selectedDraftingLineIndex] && s.penLineIndex < 0) {
+    const copy: Engine.DraftingLine = JSON.parse(JSON.stringify(s.draftingLines[s.selectedDraftingLineIndex]));
+    Engine.translateDraftingLine(copy, d, d);
+    s.draftingLines.push(copy);
+    s.selectedDraftingLineIndex = s.draftingLines.length - 1;
+  } else if (s.selectedDraftingTextIndex >= 0 && s.draftingTexts[s.selectedDraftingTextIndex]) {
+    const t = s.draftingTexts[s.selectedDraftingTextIndex];
+    s.draftingTexts.push({ ...JSON.parse(JSON.stringify(t)), id: crypto.randomUUID(), x: t.x + d, y: t.y + d });
+    s.selectedDraftingTextIndex = s.draftingTexts.length - 1;
+  } else {
+    return false;
+  }
+  s.showDraftingToolbar = true;
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+  return true;
+}
+
 /** Text upright on screen whatever way the pattern is turned. */
 function uprightTextRotation(s: Engine.ProjectSettings): number {
   return (((360 - (s.rotation || 0)) % 360) + 360) % 360;
@@ -729,8 +761,8 @@ export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: strin
 
   s.rectangles.push(rect);
   s.selectedRectangleIndex = s.rectangles.length - 1;
-  s.isWaitingToDrawNewRectangle = false;
-  s.draftingMode = "none";
+  // The rectangle tool stays on, so another can be drawn or placed.
+  s.isWaitingToDrawNewRectangle = s.draftingMode === "rectangle";
   
   Engine.saveSettings();
   ctx.callbacks.updateTransform();

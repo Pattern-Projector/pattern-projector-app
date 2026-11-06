@@ -8,6 +8,7 @@ import {
 } from "@/lib/i18n";
 import { el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { renderSegmentedControl } from "@/components/segmented-control";
 import * as Engine from "@/views/project/engine";
 import { isViewSupported } from "@/lib/file-utils";
 import { LOGO_SVG } from "@/components/icons";
@@ -169,28 +170,22 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         };
 
         const themeSwitcher = el("div", { class: "menu-item menu-item-static theme-switcher-item" }, [
-          el("div", {
-            class: "mode-toggle-pill appearance-tabs theme-toggle-pill",
-            role: "group",
-            "aria-label": t("Header.theme") || "Theme",
-          }, themes.map((th) =>
-            el("button", {
-              class: `layer-chip btn-theme-toggle ${th === currentTheme ? "active" : ""}`,
-              title: themeTitles[th],
-              "aria-label": themeTitles[th],
-              "aria-pressed": String(th === currentTheme),
-              onclick: () => {
-                document.documentElement.dataset.theme = th;
-                localStorage.setItem(STORAGE_KEYS.THEME, th);
-                currentSidebarSection = "main";
-                state.triggerNotify();
-                updateSidebar();
-              },
-            }, [
-              el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [themeIcons[th]]),
-              el("span", { class: "appearance-tab-label" }, [th]),
-            ])
-          )),
+          renderSegmentedControl<(typeof themes)[number]>({
+            options: themes.map((th) => ({ value: th, icon: themeIcons[th], label: themeTitles[th], text: th[0].toUpperCase() + th.slice(1) })),
+            value: currentTheme as (typeof themes)[number],
+            onChange: (th) => {
+              document.documentElement.dataset.theme = th;
+              localStorage.setItem(STORAGE_KEYS.THEME, th);
+              currentSidebarSection = "main";
+              state.triggerNotify();
+              updateSidebar();
+            },
+            ariaLabel: t("Header.theme") || "Theme",
+            labels: "always",
+            size: "lg",
+            fill: true,
+            className: "theme-toggle",
+          }),
         ]);
 
         const fullscreenActive = isFullscreen();

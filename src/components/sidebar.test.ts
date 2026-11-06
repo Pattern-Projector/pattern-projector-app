@@ -99,7 +99,7 @@ describe("Sidebar Component", () => {
     expect(drawers[0].classList.contains("sidebar-main")).toBe(true);
     expect(drawers[1].classList.contains("sidebar-secondary")).toBe(true);
 
-    const themeBtn = document.querySelector(".sidebar-main .btn-theme-toggle") as HTMLButtonElement;
+    const themeBtn = document.querySelector(".sidebar-main .theme-toggle .segmented-option:not(.active)") as HTMLButtonElement;
     themeBtn.click();
 
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
@@ -227,11 +227,11 @@ describe("Sidebar Component", () => {
       expect(themeSwitcher!.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
 
-    const pill = themeSwitcher?.querySelector(".mode-toggle-pill");
+    const pill = themeSwitcher?.querySelector(".segmented");
     expect(pill).not.toBeNull();
 
-    const chips = Array.from(pill?.querySelectorAll(".layer-chip") || []) as HTMLButtonElement[];
-    expect(chips.map((c) => c.querySelector(".appearance-tab-label")?.textContent)).toEqual(["light", "dark", "green"]);
+    const chips = Array.from(pill?.querySelectorAll(".segmented-option") || []) as HTMLButtonElement[];
+    expect(chips.map((c) => c.querySelector(".segmented-label")?.textContent)).toEqual(["Light", "Dark", "Green"]);
 
     const lightChip = chips[0];
     const darkChip = chips[1];
@@ -245,7 +245,7 @@ describe("Sidebar Component", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
 
-    const updatedChips = Array.from(document.querySelectorAll(".theme-toggle-pill .layer-chip"));
+    const updatedChips = Array.from(document.querySelectorAll(".theme-toggle .segmented-option"));
     expect(updatedChips[1].classList.contains("active")).toBe(true);
     expect(updatedChips[0].classList.contains("active")).toBe(false);
   });

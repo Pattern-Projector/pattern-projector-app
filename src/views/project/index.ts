@@ -1019,6 +1019,8 @@ export function renderProjectView(): ViewResult {
     onTurnOffMirror: () => interactions.turnOffMirror(),
     onPenDone: (close?: boolean) => interactions.finishPen(!!close),
     onPenUndo: () => interactions.penUndoPoint(),
+    onDuplicateSelected: () => { interactions.duplicateSelected(); },
+    onUpdateDraftingLineUnit: (unit: "in" | "cm") => interactions.updateDraftingLineUnit(unit),
   };
 
   const layersToolbarCallbacks = {

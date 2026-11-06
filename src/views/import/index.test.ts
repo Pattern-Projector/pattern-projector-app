@@ -361,7 +361,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
       expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.getAttribute("title")).toBe("Show / Hide");
-      expect(view.element.querySelector(".appearance-tabs .layer-chip.active")?.getAttribute("aria-label")).toBe("Layers");
+      expect(view.element.querySelector(".appearance-tabs .segmented-option.active")?.getAttribute("aria-label")).toBe("Layers");
       view.destroy();
     });
   });
@@ -776,7 +776,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img2.style.display).toBe("none");
 
       // Switch to Paths mode
-      const pathTab = view.element.querySelector('.appearance-tabs .layer-chip[aria-label="Paths"]') as HTMLButtonElement;
+      const pathTab = view.element.querySelector('.appearance-tabs .segmented-option[aria-label="Paths"]') as HTMLButtonElement;
       expect(pathTab).toBeTruthy();
       pathTab.click();
       view.destroy();

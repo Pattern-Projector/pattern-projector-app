@@ -2,7 +2,7 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
-import { renderUnitToggle } from "@/components/unit-toggle";
+import { renderUnitToggle } from "@/components/segmented-control/units";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";

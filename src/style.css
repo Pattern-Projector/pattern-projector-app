@@ -74,7 +74,7 @@
   font-family: 'Material Symbols Rounded';
   font-style: normal;
   font-weight: 400;
-  src: url('/fonts/material-symbols-rounded.woff2?v=9701b4f0') format('woff2');
+  src: url('/fonts/material-symbols-rounded.woff2?v=eafd6cad') format('woff2');
 }
 
 .material-symbols-rounded {
@@ -349,7 +349,7 @@ textarea,
 .app-rail[data-view="project"] .rail-btn-labeled:not(.rail-btn-primary),
 .app-rail[data-view="import"] .btn-ghost,
 .app-rail[data-view="import"] .import-step-dot,
-.app-rail .unit-toggle-pill {
+.app-rail .segmented {
   background: var(--bg-header);
 }
 
