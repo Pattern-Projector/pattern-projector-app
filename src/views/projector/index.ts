@@ -11,7 +11,7 @@ import { el, isFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { getCalibrationContext } from "@/lib/calibration-context";
-import { channelName, type ToController, type ToProjector } from "@/lib/extend/protocol";
+import { channelName, PROJECTOR_HEARTBEAT_MS, type ToController, type ToProjector } from "@/lib/extend/protocol";
 import type { ProjectContext, ProjectViewState, ProjectDOM } from "@/views/project/types";
 import "@/views/project/style.css";
 import "./style.css";
@@ -21,7 +21,12 @@ const CLOSE_GRACE_MS = 3000;
 /** Without an opener to watch, how long without a word from the controller before closing. */
 const SILENCE_LIMIT_MS = 60_000;
 
-export function startProjectorWindow(sessionId: string) {
+/**
+ * `native`: opened by the iOS or Android app in a second web view on the external display. That's
+ * already full screen there and the app opens and closes it, so there's no display picker and it
+ * never closes itself.
+ */
+export function startProjectorWindow(sessionId: string, { native = false }: { native?: boolean } = {}) {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
   document.title = `${t("Extend.projectorTitle")} – Pattern Projector`;
@@ -58,7 +63,7 @@ export function startProjectorWindow(sessionId: string) {
     workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
   });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
-  const waiting = el("div", { class: "projector-waiting" }, [t("Extend.waiting")]);
+  const waiting = el("div", { class: "projector-waiting" }, [t(native ? "Extend.waitingApp" : "Extend.waiting")]);
   const picker = el("div", { class: "projector-picker", style: "display: none;" });
   const mainArea = el("div", { class: "project-main-area" }, [filtersSvg, workspace, gridOverlay]);
   const container = el("div", { class: "view-project view-projector" }, [mainArea, waiting, picker]);
@@ -175,8 +180,14 @@ export function startProjectorWindow(sessionId: string) {
         heard();
         break;
       case "close":
-        // Closed, or reloading (a reloaded controller says hello again within a moment).
-        if (closeTimer === null) closeTimer = window.setTimeout(() => window.close(), CLOSE_GRACE_MS);
+        if (native) {
+          // The app's own page reloading or going: wait for it, with nothing stale on the display.
+          hasState = false;
+          requestFrame();
+        } else if (closeTimer === null) {
+          // Closed, or reloading (a reloaded controller says hello again within a moment).
+          closeTimer = window.setTimeout(() => window.close(), CLOSE_GRACE_MS);
+        }
         break;
     }
   };
@@ -184,7 +195,7 @@ export function startProjectorWindow(sessionId: string) {
   // The controller's tab: closed (Chromium then drops the opener, others mark it closed), so close
   // too. Reloading keeps it. Without an opener from the start, go by how long it's been silent.
   const hadOpener = !!window.opener;
-  const watchdog = window.setInterval(() => {
+  const watchdog = native ? 0 : window.setInterval(() => {
     const opener = window.opener as Window | null;
     let openerGone = hadOpener && !opener;
     try {
@@ -195,7 +206,7 @@ export function startProjectorWindow(sessionId: string) {
   }, 1000);
 
   window.addEventListener("pagehide", () => {
-    clearInterval(watchdog);
+    if (watchdog) clearInterval(watchdog);
     post({ type: "bye" });
   });
 
@@ -295,7 +306,7 @@ export function startProjectorWindow(sessionId: string) {
   }
 
   function updatePicker() {
-    const show = !isFullscreen();
+    const show = !native && !isFullscreen();
     picker.style.display = show ? "flex" : "none";
     container.classList.toggle("is-fullscreen", !show);
   }
@@ -317,4 +328,8 @@ export function startProjectorWindow(sessionId: string) {
 
   sendSize("hello");
   requestFrame();
+  // "Still here", with the size: the controller ends extended mode when this stops (in the apps,
+  // an unplugged display's web view is just freed, without saying bye), and starts it if it was
+  // listening before this was.
+  window.setInterval(() => sendSize("size"), PROJECTOR_HEARTBEAT_MS);
 }

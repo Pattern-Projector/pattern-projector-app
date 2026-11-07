@@ -15,7 +15,7 @@ import type { CalibrationContext } from "@/lib/calibration-context";
 import { setCalibrationNudgeScale } from "@/components/movement-pad";
 import {
   channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration,
-  PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME,
+  PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS,
   type FrameTransform, type Size, type StoredExtendedCalibration, type ToController, type ToProjector,
 } from "./protocol";
 
@@ -55,6 +55,10 @@ const patternObserver = typeof MutationObserver !== "undefined"
       if (records.some((r) => r.target !== observedPatternLayer)) patternDirty = true;
     })
   : null;
+
+/** In the iOS and Android apps: the app opens and closes the projector, and this side just listens. */
+let nativeMode = false;
+let lastHeardFromProjector = 0;
 
 const listeners = new Set<Listener>();
 let viewListener: Listener | null = null;
@@ -156,6 +160,31 @@ export function resumeExtend() {
   post({ type: "controller-hello" });
 }
 
+/**
+ * In the iOS and Android apps: when an external display is plugged in, the app opens the
+ * projector in a second web view there by itself; extended mode starts when it says hello and
+ * ends when it goes quiet (unplugged), so there's no Extend button.
+ */
+export function listenForNativeDisplay() {
+  if (nativeMode || typeof BroadcastChannel === "undefined" || !(window as any).Capacitor?.isNativePlatform?.()) return;
+  nativeMode = true;
+  sessionId = NATIVE_SESSION_ID;
+  openChannel(NATIVE_SESSION_ID);
+  // In case the projector loaded first.
+  post({ type: "controller-hello" });
+  window.setInterval(() => {
+    // While the app's in the background its timers stop, and so may the projector's: no verdict then.
+    if (!connected || document.visibilityState !== "visible") return;
+    if (Date.now() - lastHeardFromProjector > PROJECTOR_SILENCE_MS) teardown();
+  }, 1000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      lastHeardFromProjector = Date.now();
+      post({ type: "controller-hello" });
+    }
+  });
+}
+
 /** Reset while calibrating: the default corners for the projector window. */
 export function resetCalibrationPoints(s: Engine.CalibrateSettings) {
   if (!projectorSize) return;
@@ -183,10 +212,13 @@ function onPageHide() {
 
 function handleMessage(msg: ToController) {
   if (!msg || typeof msg !== "object") return;
+  lastHeardFromProjector = Date.now();
   switch (msg.type) {
     case "hello":
     case "size": {
+      // "size" is also the projector's regular "still here": only act on what changed.
       const firstContact = !connected;
+      const contextChanged = JSON.stringify(projectorContext) !== JSON.stringify(msg.context);
       projectorContext = msg.context;
       const sizeChanged = !projectorSize || projectorSize.width !== msg.size.width || projectorSize.height !== msg.size.height;
       projectorSize = msg.size;
@@ -196,7 +228,7 @@ function handleMessage(msg: ToController) {
         patternDirty = true;
         lastSentState = "";
       }
-      notify();
+      if (firstContact || sizeChanged || contextChanged || msg.type === "hello") notify();
       break;
     }
     case "need-pattern":
@@ -208,10 +240,12 @@ function handleMessage(msg: ToController) {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: msg.key, code: msg.code, shiftKey: msg.shiftKey, altKey: msg.altKey, metaKey: msg.metaKey, ctrlKey: msg.ctrlKey, repeat: msg.repeat, bubbles: true, cancelable: true }));
       break;
     case "bye":
-      // The projector window was closed.
-      try {
-        sessionStorage.removeItem(SESSION_KEY);
-      } catch {}
+      // The projector window was closed (or, in the apps, its display unplugged).
+      if (!nativeMode) {
+        try {
+          sessionStorage.removeItem(SESSION_KEY);
+        } catch {}
+      }
       teardown();
       break;
   }
@@ -254,15 +288,18 @@ function teardown() {
   rafId = null;
   if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
   heartbeatTimer = null;
-  channel?.close();
-  channel = null;
-  window.removeEventListener("pagehide", onPageHide);
+  // In the apps, keep listening: the display may be plugged in again.
+  if (!nativeMode) {
+    channel?.close();
+    channel = null;
+    window.removeEventListener("pagehide", onPageHide);
+    sessionId = null;
+  }
   patternObserver?.disconnect();
   observedPatternLayer = null;
   projectorWindow = null;
   projectorSize = null;
   projectorContext = null;
-  sessionId = null;
   lastSentState = "";
   patternDirty = true;
   setCalibrationNudgeScale(1);

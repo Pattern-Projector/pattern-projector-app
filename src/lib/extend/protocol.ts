@@ -14,6 +14,26 @@ import type { CalibrationContext } from "@/lib/calibration-context";
 export const PROJECTOR_PARAM = "projector";
 export const PROJECTOR_WINDOW_NAME = "pattern-projector-projector";
 
+/**
+ * The iOS and Android apps open the projector themselves, in a second web view on the external
+ * display, as `index.html?display=extended`: no session in the address, so both sides use this one.
+ */
+export const NATIVE_DISPLAY_PARAM = "display";
+export const NATIVE_DISPLAY_VALUE = "extended";
+export const NATIVE_SESSION_ID = "native-display";
+
+/** How often the projector says it's still there, and how long the controller waits before deciding it's gone. */
+export const PROJECTOR_HEARTBEAT_MS = 2000;
+export const PROJECTOR_SILENCE_MS = 6000;
+
+/** Whether this page is a projector, and how it was opened: by the website (a window) or by the app. */
+export function getProjectorLaunch(search: string): { sessionId: string; native: boolean } | null {
+  const params = new URLSearchParams(search);
+  if (params.get(NATIVE_DISPLAY_PARAM) === NATIVE_DISPLAY_VALUE) return { sessionId: NATIVE_SESSION_ID, native: true };
+  const sessionId = params.get(PROJECTOR_PARAM);
+  return sessionId ? { sessionId, native: false } : null;
+}
+
 export function channelName(sessionId: string): string {
   return `pattern-projector-extend-${sessionId}`;
 }

@@ -199,6 +199,7 @@
     "stop": "Stop projecting from a second window",
     "projectorTitle": "Projector",
     "waiting": "Waiting for Pattern Projector… Open a pattern in the other window.",
+    "waitingApp": "Pattern Projector shows your pattern here once you open it in the app.",
     "pickTitle": "Project on which display?",
     "pickBody": "Pick your projector's display. This window goes full screen there, and the other window controls it.",
     "pickBodyManual": "Drag this window onto your projector's display, then go full screen. The other window controls it.",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, LOCAL_KEYS } from "./protocol";
+import { fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, getProjectorLaunch, LOCAL_KEYS, NATIVE_SESSION_ID } from "./protocol";
 
 describe("the projector frame on the controller", () => {
   it("fits the projector window into the area, kept to its shape and centred", () => {
@@ -54,5 +54,20 @@ describe("a saved extended calibration", () => {
   it("isn't for a window of another size, or when there's none", () => {
     expect(pickStoredCalibration(stored, { width: 1280, height: 720 })).toBeNull();
     expect(pickStoredCalibration(null, { width: 1920, height: 1080 })).toBeNull();
+  });
+});
+
+describe("how the projector was opened", () => {
+  it("by the website: a window with its session in the address", () => {
+    expect(getProjectorLaunch("?projector=abc")).toEqual({ sessionId: "abc", native: false });
+  });
+
+  it("by the iOS or Android app: ?display=extended, on the apps' shared session", () => {
+    expect(getProjectorLaunch("?display=extended")).toEqual({ sessionId: NATIVE_SESSION_ID, native: true });
+  });
+
+  it("isn't a projector otherwise", () => {
+    expect(getProjectorLaunch("")).toBeNull();
+    expect(getProjectorLaunch("?display=main")).toBeNull();
   });
 });

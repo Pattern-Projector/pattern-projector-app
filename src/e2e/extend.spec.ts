@@ -52,4 +52,32 @@ test.describe("Extended mode", () => {
     await expect(page.locator(".btn-extend")).not.toHaveClass(/active/);
     await expect(page.locator(".projector-frame")).toHaveCount(0);
   });
+
+  test("in the apps: starts by itself when the app opens the projector, and ends when it goes quiet", async ({ page, context }) => {
+    // Seen as the Android app by Capacitor.
+    await page.addInitScript(() => {
+      (window as any).androidBridge = { postMessage: () => {} };
+    });
+    await page.goto("/");
+    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
+    await page.waitForSelector(".calibrate-grid-svg");
+    const dialogButton = page.locator(".modal-actions button").last();
+    if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
+    // No Extend button in the apps: they open the projector when a display is plugged in.
+    await expect(page.locator(".btn-extend")).toHaveCount(0);
+
+    // What the app does: a second web view at ?display=extended.
+    const projector = await context.newPage();
+    await projector.goto("/index.html?display=extended");
+    await expect(page.locator(".projector-frame-edge")).toBeVisible();
+    await expect(projector.locator(".calibrate-grid-svg circle")).toHaveCount(4);
+    // Already full screen on its display: no picker.
+    await expect(projector.locator(".projector-picker")).toBeHidden();
+
+    // Unplugged: the app frees the web view without it saying goodbye.
+    await projector.evaluate(() => {
+      BroadcastChannel.prototype.postMessage = () => {};
+    });
+    await expect(page.locator(".projector-frame")).toHaveCount(0, { timeout: 10_000 });
+  });
 });
