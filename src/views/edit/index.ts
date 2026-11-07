@@ -238,6 +238,8 @@ export async function renderEditView(): Promise<ViewResult> {
         localStorage.setItem(DRAW_TOOL_KEY, tool);
       } catch {}
     }
+    // Another tool: an alteration being set up is cancelled.
+    if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
     if (tool !== "trace") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     if (tool !== "guideline") s.selectedGuidelineIndex = -1;
@@ -336,8 +338,9 @@ export async function renderEditView(): Promise<ViewResult> {
   // ---- Drawing the rail, toolbar and drawer ----
   function refreshUI() {
     if (destroyed) return;
-    // A change made since the last redraw goes in the history.
-    Engine.commitHistory();
+    // A change made since the last redraw goes in the history (not an alteration being set
+    // up: that's one step, when it's applied).
+    if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
     renderEditRail(actions, drawerOpen);
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);

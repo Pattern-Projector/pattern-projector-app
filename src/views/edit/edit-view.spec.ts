@@ -142,4 +142,34 @@ test.describe("Edit view", () => {
     await page.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
+
+  test("alterations: slash and spread from the drawer, applied as one step, then taken back", async ({ page }) => {
+    await openInEditView(page);
+    const steps = page.locator(".edit-drawer .edit-history-item");
+    await page.locator(".btn-edit-drawer").click();
+    await expect(steps).toHaveCount(1);
+
+    await page.locator(".edit-start-slash").click();
+    await expect(page.locator(".edit-toolbar")).toContainText("Slash and spread");
+    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
+
+    // The cut, dragged across the piece; then how much.
+    await page.mouse.move(150, 350);
+    await page.mouse.down();
+    await page.mouse.move(800, 380, { steps: 10 });
+    await page.mouse.up();
+    await page.locator('input[aria-label="How much"]').fill("1");
+    await page.locator('input[aria-label="How much"]').press("Enter");
+    await expect(steps).toHaveCount(1); // still being set up: not a step yet
+
+    await page.locator(".edit-alter-apply").click();
+    await expect(steps).toHaveCount(2);
+    await expect(steps.first()).toContainText("Slash and spread");
+
+    // Applied: it can be changed again, or taken back.
+    await expect(page.locator(".edit-alteration-card")).toBeVisible();
+    await page.locator(".edit-alteration-revert").click();
+    await expect(steps).toHaveCount(3);
+    await expect(page.locator(".edit-alteration-card")).toHaveCount(0);
+  });
 });

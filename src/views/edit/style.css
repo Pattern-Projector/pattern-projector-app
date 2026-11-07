@@ -228,3 +228,71 @@
 .view-edit .edit-toolbar button {
   white-space: nowrap;
 }
+
+/* Alterations, in the drawer. */
+.view-edit .edit-alteration-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.view-edit .edit-alteration-option small {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: normal;
+}
+
+.view-edit .menu-item.active .edit-alteration-option small {
+  color: inherit;
+}
+
+.view-edit .edit-alteration-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0 0.75rem 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-main);
+  border-radius: 10px;
+}
+
+.view-edit .edit-alteration-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-main);
+}
+
+.view-edit .edit-alteration-card-detail {
+  margin-left: auto;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.view-edit .edit-alteration-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.view-edit .edit-drawer-note {
+  margin: 0 0.75rem 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.view-edit .edit-drawer-row {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.view-edit .edit-alter-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+}

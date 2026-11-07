@@ -7,6 +7,7 @@ import { state } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
@@ -292,6 +293,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     hint = renderPatternControls(actions, content);
   } else if (s.activeTool === "layout") {
     hint = renderLayoutControls(actions, content);
+  } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
+    hint = renderAlterControls(actions, content);
   }
 
   if (hint) content.push(el("span", { class: "drafting-hint" }, [hint]));
@@ -947,4 +950,43 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]): str
     textButton({ text: t("Edit.done"), onclick: () => actions.setTool("select") }),
   );
   return hasFabric ? t("Edit.hintLayout") : t("Edit.hintLayoutNoFabric");
+}
+
+// ---- An alteration being set up (its options are in the drawer): Cancel or Apply ----
+
+function renderAlterControls(actions: EditActions, content: HTMLElement[]): string {
+  const alter = AlterEngine.alterState;
+  const isSlash = alter.mode === "slash_spread";
+  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : true;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  content.push(
+    el("span", { class: "edit-alter-name" }, [
+      el("span", { class: "material-symbols-rounded" }, [isSlash ? "call_split" : "tune"]),
+      isSlash ? t("Edit.slashSpread") : t("Edit.bustAdjustment"),
+    ]),
+    textButton({
+      text: t("Edit.cancel"),
+      className: "edit-alter-cancel",
+      onclick: () => {
+        AlterEngine.cancelAlteration();
+        redraw();
+      },
+    }),
+    textButton({
+      text: t("Edit.apply"),
+      primary: true,
+      disabled: !ready,
+      className: "edit-alter-apply",
+      onclick: () => {
+        if (isSlash) AlterEngine.commitAlteration();
+        else AlterEngine.commitBustAlteration();
+        redraw();
+      },
+    }),
+  );
+  if (isSlash) return ready ? t("Edit.hintSlashSet") : t("Edit.hintSlash");
+  return t("Edit.hintBustCanvas");
 }

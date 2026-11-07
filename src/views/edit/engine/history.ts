@@ -126,7 +126,7 @@ export function pushHistory(actionLabel?: string) {
   }
 
   const label = actionLabel || pendingLabel || getDefaultActionLabel(settings.activeTool);
-  append(JSON.stringify(settings), label);
+  if (append(JSON.stringify(settings), label)) pendingLabel = null;
   pendingLabel = actionLabel || getDefaultActionLabel(settings.activeTool);
 
   hooks.onPostRestore?.();
@@ -141,8 +141,14 @@ export function pushHistory(actionLabel?: string) {
 export function commitHistory(): boolean {
   if (historyIndex < 0) return false;
   const added = append(JSON.stringify(settings), pendingLabel || getDefaultActionLabel(settings.activeTool));
-  if (added) pendingLabel = null;
+  // Either way the gesture's over: a label kept for a change that never came is dropped.
+  pendingLabel = null;
   return added;
+}
+
+/** Names the change about to be made, for one that's recorded later (an alteration, when applied). */
+export function setPendingHistoryLabel(label: string) {
+  pendingLabel = label;
 }
 
 function restoreFromSnapshot(snapshotStr: string) {

@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import "@/components/stepper/index.css";
@@ -267,6 +268,258 @@ function renderFabric(actions: DrawerActions): HTMLElement[] {
   ];
 }
 
+/**
+ * Alterations, on the picked piece: slash and spread, or a bust adjustment. Each is set up here,
+ * with its handles on the pattern, then applied (or cancelled). An applied one can be changed
+ * again or taken back.
+ */
+function renderAlterations(actions: DrawerActions): HTMLElement[] {
+  const alter = AlterEngine.alterState;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const title = sectionTitle(t("Edit.alterations"));
+
+  if (alter.mode === "slash_spread") return [title, ...renderSlashSpread(redraw, actions)];
+  if (alter.mode === "bust_adjustment") return [title, ...renderBustAdjustment(redraw, actions)];
+
+  const layer = Engine.getActiveLayer();
+  const piece = layer?.name || t("Edit.piece");
+  const start = (mode: "slash_spread" | "bust_adjustment") => {
+    if (mode === "slash_spread") AlterEngine.startAlteration("slash_spread");
+    else AlterEngine.startBustAdjustment();
+    // One step in the history, named for it, when it's applied.
+    Engine.setPendingHistoryLabel(mode === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment"));
+    redraw();
+  };
+  const rows: HTMLElement[] = [title];
+  const record = layer?.data?.alterationRecord;
+  if (layer && (layer.data?.isAlteredLayer || record)) {
+    const kind = record?.type === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment");
+    const detail = record
+      ? `${record.spreadDirection === "remove" ? t("Edit.overlap") : t("Edit.spread")} ${record.spreadAmount} ${record.spreadUnit}`
+      : "";
+    rows.push(el("div", { class: "edit-alteration-card" }, [
+      el("div", { class: "edit-alteration-card-title" }, [
+        el("span", { class: "material-symbols-rounded" }, [record?.type === "slash_spread" ? "call_split" : "tune"]),
+        el("strong", {}, [kind]),
+        ...(detail ? [el("span", { class: "edit-alteration-card-detail" }, [detail])] : []),
+      ]),
+      el("div", { class: "edit-alteration-card-actions" }, [
+        el("button", {
+          class: "btn-ghost edit-alteration-revert",
+          title: t("Edit.revertTitle"),
+          onclick: () => {
+            Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
+            AlterEngine.revertAlteration(layer);
+            redraw();
+          },
+        }, [el("span", { class: "material-symbols-rounded" }, ["undo"]), t("Edit.revert")]),
+        el("button", {
+          class: "btn-primary edit-alteration-reopen",
+          title: t("Edit.reopenTitle"),
+          onclick: () => {
+            AlterEngine.reopenAlteration(layer);
+            Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
+            redraw();
+          },
+        }, [el("span", { class: "material-symbols-rounded" }, ["edit"]), t("Edit.change")]),
+      ]),
+    ]));
+  }
+  rows.push(
+    el("button", { class: "menu-item edit-start-slash", title: t("Edit.slashSpreadTitle").replace("{piece}", piece), onclick: () => start("slash_spread") }, [
+      el("span", { class: "material-symbols-rounded" }, ["call_split"]),
+      el("span", { class: "edit-alteration-option" }, [
+        el("span", {}, [t("Edit.slashSpread")]),
+        el("small", {}, [t("Edit.slashSpreadHint")]),
+      ]),
+    ]),
+    el("button", { class: "menu-item edit-start-bust", title: t("Edit.bustAdjustmentTitle").replace("{piece}", piece), onclick: () => start("bust_adjustment") }, [
+      el("span", { class: "material-symbols-rounded" }, ["tune"]),
+      el("span", { class: "edit-alteration-option" }, [
+        el("span", {}, [t("Edit.bustAdjustment")]),
+        el("small", {}, [t("Edit.bustAdjustmentHint")]),
+      ]),
+    ]),
+  );
+  return rows;
+}
+
+/** A field in the drawer: a label over its control. */
+function field(label: string, control: HTMLElement) {
+  return el("div", { class: "edit-drawer-field" }, [el("label", {}, [label]), control]);
+}
+
+/** How much to spread (or overlap), in its unit. */
+function amountStepper(onChange: () => void, redraw: () => void, ariaLabel: string) {
+  const alter = AlterEngine.alterState;
+  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
+  const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
+    alter.spreadAmount = val;
+    onChange();
+  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
+    unit,
+    onToggleUnit: () => {
+      alter.spreadUnit = unit === "in" ? "cm" : "in";
+      alter.spreadAmount = unit === "in" ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
+      onChange();
+      redraw();
+    },
+  });
+  stepper.querySelector("input")?.setAttribute("aria-label", ariaLabel);
+  return stepper;
+}
+
+function renderSlashSpread(redraw: () => void, _actions: DrawerActions): HTMLElement[] {
+  const alter = AlterEngine.alterState;
+  const hasLine = alter.slashStart !== null && alter.slashEnd !== null;
+  const out: HTMLElement[] = [el("p", { class: "edit-drawer-note" }, [hasLine ? t("Edit.hintSlashSet") : t("Edit.hintSlash")])];
+  if (!hasLine) return out;
+  const apply = () => {
+    AlterEngine.applySpread();
+    _actions.refreshCanvas();
+  };
+  const angle = renderStepper(Math.round(AlterEngine.getSlashAngle() * 10) / 10, null, null, (val) => {
+    AlterEngine.setSlashAngle(val);
+    _actions.refreshCanvas();
+  }, 1, false, (v) => `${v}°`);
+  angle.querySelector("input")?.setAttribute("aria-label", t("Edit.slashAngle"));
+  out.push(
+    field(t("Edit.slashMethod"), renderSegmentedControl<"cut" | "move_nodes">({
+      options: [
+        { value: "cut", label: t("Edit.slashCut") },
+        { value: "move_nodes", label: t("Edit.slashStretch") },
+      ],
+      value: alter.slashMethod === "move_nodes" ? "move_nodes" : "cut",
+      onChange: (m) => {
+        AlterEngine.setSlashMethod(m);
+        redraw();
+      },
+      ariaLabel: t("Edit.slashMethod"),
+      fill: true,
+    })),
+    field(t("Edit.amount"), amountStepper(apply, redraw, t("Edit.amount"))),
+    field(t("Edit.direction"), renderSegmentedControl<"add" | "remove">({
+      options: [
+        { value: "add", label: t("Edit.spread") },
+        { value: "remove", label: t("Edit.overlap") },
+      ],
+      value: alter.spreadDirection === "remove" ? "remove" : "add",
+      onChange: (d) => {
+        alter.spreadDirection = d;
+        apply();
+        redraw();
+      },
+      ariaLabel: t("Edit.direction"),
+      fill: true,
+    })),
+    field(t("Edit.spreadType"), renderSegmentedControl<"pivot" | "parallel">({
+      options: [
+        { value: "pivot", label: t("Edit.pivot") },
+        { value: "parallel", label: t("Edit.parallel") },
+      ],
+      value: alter.spreadType === "parallel" ? "parallel" : "pivot",
+      onChange: (v) => {
+        alter.spreadType = v;
+        apply();
+        redraw();
+      },
+      ariaLabel: t("Edit.spreadType"),
+      fill: true,
+    })),
+    field(t("Edit.angle"), angle),
+  );
+  return out;
+}
+
+function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLElement[] {
+  const alter = AlterEngine.alterState;
+  const variant = AlterEngine.getBustVariant(alter.bustPatternType);
+  const apply = () => {
+    AlterEngine.applyBustAdjust();
+    actions.refreshCanvas();
+  };
+  const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
+  const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
+    AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
+    actions.refreshCanvas();
+  }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
+    unit: saUnit,
+    onToggleUnit: () => {
+      const v = AlterEngine.getBustSeamAllowanceValue();
+      if (saUnit === "in") {
+        AlterEngine.setBustSeamAllowanceUnit("cm");
+        AlterEngine.setBustSeamAllowance(`${Number((v * 2.54).toFixed(1))} cm`);
+      } else {
+        AlterEngine.setBustSeamAllowanceUnit("in");
+        AlterEngine.setBustSeamAllowance(`${Number((v / 2.54).toFixed(3))} in`);
+      }
+      redraw();
+    },
+  });
+  sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
+
+  const templateButton = (icon: string, title: string, onclick: () => void, iconStyle?: string) =>
+    el("button", {
+      class: "btn-ghost icon-only edit-row-btn",
+      title,
+      onclick: () => {
+        onclick();
+        actions.refreshCanvas();
+      },
+    }, [el("span", { class: "material-symbols-rounded", ...(iconStyle ? { style: iconStyle } : {}) }, [icon])]);
+
+  return [
+    el("p", { class: "edit-drawer-note" }, [t("Edit.hintBust")]),
+    el("div", { class: "edit-drawer-field" }, [el("label", {}, [t("Edit.bustStyle")])]),
+    el("div", { class: "edit-bust-variants", role: "radiogroup", "aria-label": t("Edit.bustStyle") }, Object.values(AlterEngine.BUST_VARIANTS).map((v) =>
+      el("button", {
+        class: `menu-item ${v.id === variant.id ? "active" : ""}`.trim(),
+        role: "radio",
+        "aria-checked": String(v.id === variant.id),
+        onclick: () => {
+          AlterEngine.setBustPatternType(v.id as typeof alter.bustPatternType);
+          redraw();
+        },
+      }, [el("span", { class: "material-symbols-rounded" }, [v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"]), v.label]),
+    )),
+    ...(variant.reminder ? [el("p", { class: "edit-drawer-note" }, [variant.reminder])] : []),
+    el("div", { class: "edit-drawer-field" }, [
+      el("label", {}, [t("Edit.bustTemplate")]),
+      el("div", { class: "edit-drawer-row" }, [
+        templateButton("flip", t("Edit.flipTemplateH"), () => AlterEngine.flipBustTemplate()),
+        templateButton("rotate_right", t("Edit.rotateTemplate"), () => AlterEngine.rotateBustTemplate(90)),
+      ]),
+    ]),
+    field(t("Edit.bustSeamAllowance"), sa),
+    field(t("Edit.amount"), amountStepper(apply, redraw, t("Edit.amount"))),
+    field(t("Edit.direction"), renderSegmentedControl<"add" | "remove">({
+      options: [
+        { value: "add", label: t("Edit.fba") },
+        { value: "remove", label: t("Edit.sba") },
+      ],
+      value: alter.spreadDirection === "remove" ? "remove" : "add",
+      onChange: (d) => {
+        alter.spreadDirection = d;
+        apply();
+        redraw();
+      },
+      ariaLabel: t("Edit.direction"),
+      fill: true,
+    })),
+    el("button", {
+      class: `menu-item edit-show-original ${alter.showOriginalPiece ? "active" : ""}`.trim(),
+      "aria-pressed": String(!!alter.showOriginalPiece),
+      onclick: () => {
+        AlterEngine.toggleShowOriginalPiece();
+        redraw();
+      },
+    }, [el("span", { class: "material-symbols-rounded" }, ["visibility"]), t("Edit.showOriginal")]),
+  ];
+}
+
 /** Download: the edited pattern as an SVG, or a PDF to print. */
 function renderDownload(): HTMLElement[] {
   const download = (format: "svg" | "pdf") =>
@@ -296,7 +549,10 @@ export function renderEditDrawer(actions: DrawerActions): HTMLElement {
       ]),
     ]),
     el("div", { class: "sidebar-content edit-drawer-content" }, [
-      ...renderPieces(actions),
+      // An alteration being set up comes first; otherwise the pieces do.
+      ...(AlterEngine.alterState.mode !== "none"
+        ? [...renderAlterations(actions), ...renderPieces(actions)]
+        : [...renderPieces(actions), ...renderAlterations(actions)]),
       ...renderFabric(actions),
       ...renderHistory(actions),
       ...renderDownload(),
