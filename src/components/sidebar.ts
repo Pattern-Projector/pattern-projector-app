@@ -438,13 +438,20 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               label: "Email",
               icon: "M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z",
             },
+            {
+              href: "https://app.patternprojector.com/privacy",
+              title: "Privacy Policy",
+              label: t("Core.privacyPolicy") || "Privacy Policy",
+              icon: "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z",
+            },
           ],
         ];
 
-        // What the app is, why it's open source, and who makes it; then where to find more.
+        // What the app is, why it's open source, our privacy commitment, and who makes it; then where to find more.
         const blurb = el("div", { class: "about-text" }, [
           el("p", {}, [t("Core.aboutText")]),
           el("p", {}, [t("Core.aboutOpenSource")]),
+          el("p", {}, [t("Core.aboutPrivacy")]),
           el("p", {}, [t("Core.aboutMaker")]),
         ]);
 

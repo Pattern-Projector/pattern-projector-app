@@ -231,6 +231,7 @@ describe("Sidebar Component", () => {
       "Buy me a coffee",
       "Donate with PayPal",
       "Email",
+      "Privacy Policy",
     ]);
     // Learn | community | give back | contact.
     expect(document.querySelectorAll(".about-divider")).toHaveLength(3);
@@ -238,8 +239,9 @@ describe("Sidebar Component", () => {
     expect(links[1].href).toBe("https://www.youtube.com/@PatternProjector");
     // A short description comes first.
     const about = document.querySelector(".about-text")!;
-    expect(about.querySelectorAll("p")).toHaveLength(3);
+    expect(about.querySelectorAll("p")).toHaveLength(4);
     expect(about.textContent).toContain("free, open-source app for sewing");
+    expect(about.textContent).toContain("nothing goes to the cloud");
   });
 
   it("leaves the donation links out of the iOS and Android apps (the stores don't allow it)", () => {
@@ -249,6 +251,7 @@ describe("Sidebar Component", () => {
       (Array.from(document.querySelectorAll(".menu-item")).find((el) => el.textContent?.includes("info")) as HTMLButtonElement).click();
       const labels = Array.from(document.querySelectorAll("a.footer-link")).map((l) => l.textContent?.trim());
       expect(labels).toContain("Website");
+      expect(labels).toContain("Privacy Policy");
       expect(labels).not.toContain("Buy me a coffee");
       expect(labels).not.toContain("Donate with PayPal");
       expect(document.querySelector('a[href*="buymeacoffee"], a[href*="paypal"]')).toBeNull();
