@@ -13,7 +13,8 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer } from "@/views/edit/drawer";
+import { renderEditDrawer, getPatternDrawerScrollKey } from "@/views/edit/drawer";
+import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
 
 const DRAWER_KEY = "edit-drawer-open";
@@ -341,10 +342,15 @@ export async function renderEditView(): Promise<ViewResult> {
     // A change made since the last redraw goes in the history (not an alteration being set
     // up: that's one step, when it's applied).
     if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
+    const existingContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
+    if (existingContent) {
+      saveScrollPosition(getPatternDrawerScrollKey(), existingContent.scrollLeft, existingContent.scrollTop);
+    }
+    const wasAlreadyOpen = Boolean(drawerSlot.querySelector(".edit-drawer"));
     renderEditRail(actions, drawerOpen);
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
-    strip.replaceChildren(renderEditToolbar(actions));
+    strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
     container.classList.toggle("drawer-open", drawerOpen);
     drawerSlot.replaceChildren(
       ...(drawerOpen
@@ -357,9 +363,15 @@ export async function renderEditView(): Promise<ViewResult> {
               setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
               fitToScreen();
             },
-          })]
+          }, { animate: !wasAlreadyOpen })]
         : []),
     );
+    if (drawerOpen) {
+      const newContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
+      if (newContent) {
+        restoreScrollPosition(newContent, getPatternDrawerScrollKey(), "y");
+      }
+    }
   }
 
   // After each gesture on the canvas: the change into the history, and Undo, Delete and the rest
@@ -377,7 +389,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   container.append(canvas.workspace, strip, drawerSlot, status);
   renderEditRail(actions, drawerOpen);
-  strip.replaceChildren(renderEditToolbar(actions));
+  strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
   container.classList.toggle("drawer-open", drawerOpen);
 
   requestAnimationFrame(() => {

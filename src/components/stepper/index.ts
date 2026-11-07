@@ -276,6 +276,7 @@ export function renderStepper(
       el(
         "button",
         {
+          type: "button",
           class: "stepper-btn",
           onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
           oncontextmenu: (e: Event) => e.preventDefault(),
@@ -287,6 +288,7 @@ export function renderStepper(
       el(
         "button",
         {
+          type: "button",
           class: "stepper-btn",
           onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
           oncontextmenu: (e: Event) => e.preventDefault(),

@@ -466,7 +466,9 @@
     "showOriginal": "Show the piece as it was",
     "apply": "Apply",
     "changedAlteration": "Changed an alteration",
-    "revertedAlteration": "Took back an alteration"
+    "revertedAlteration": "Took back an alteration",
+    "expandSection": "Expand",
+    "collapseSection": "Collapse"
   },
   "Guideline": {
     "snapLabel": "Snap",

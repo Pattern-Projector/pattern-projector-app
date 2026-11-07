@@ -5,13 +5,65 @@
  */
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/components/stepper/index.css";
+
+export type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
+
+export const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
+  pieces: false,
+  alterations: true,
+  fabric: true,
+  history: true,
+  download: true,
+};
+
+export function getPatternDrawerStorageKey(patternId?: string): string {
+  const name = patternId || state.currentFileName || (state.fileData as File)?.name || "default";
+  return `edit-drawer-collapsed:${name}`;
+}
+
+export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
+  const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
+  const key = getPatternDrawerStorageKey(patternId);
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return { ...defaults, ...parsed };
+    }
+  } catch {}
+
+  if (Engine.settings?.drawerCollapsedSections) {
+    return { ...defaults, ...Engine.settings.drawerCollapsedSections };
+  }
+
+  return defaults;
+}
+
+export function saveCollapsedSections(sections: Record<DrawerSectionId, boolean>, patternId?: string): void {
+  const key = getPatternDrawerStorageKey(patternId);
+  try {
+    localStorage.setItem(key, JSON.stringify(sections));
+  } catch {}
+
+  if (Engine.settings) {
+    Engine.settings.drawerCollapsedSections = { ...sections };
+    Engine.saveSettings();
+  }
+}
+
+export function getPatternDrawerScrollKey(patternId?: string): string {
+  const name = patternId || state.currentFileName || (state.fileData as File)?.name || "default";
+  return `edit-drawer-scroll:${name}`;
+}
 
 export interface DrawerActions {
   close: () => void;
@@ -23,6 +75,46 @@ export interface DrawerActions {
   layOut?: () => void;
 }
 
+function renderCollapsibleSection(
+  id: DrawerSectionId,
+  titleText: string,
+  bodyElements: (HTMLElement | Node)[],
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+  extraActions: HTMLElement[] = [],
+): HTMLElement {
+  const chevron = el("span", { class: "material-symbols-rounded edit-drawer-section-chevron" }, ["expand_more"]);
+  const toggleBtn = el(
+    "button",
+    {
+      class: "edit-drawer-section-toggle",
+      type: "button",
+      "aria-expanded": String(!isCollapsed),
+      title: isCollapsed ? t("Edit.expandSection") : t("Edit.collapseSection"),
+      onclick: () => onToggle(id, sectionEl, toggleBtn),
+    },
+    [chevron, el("span", { class: "edit-drawer-section-heading menu-section-title" }, [titleText])],
+  );
+
+  const header = el("div", { class: "edit-drawer-section-title edit-drawer-section-header" }, [
+    toggleBtn,
+    ...(extraActions.length ? [el("div", { class: "edit-drawer-section-actions" }, extraActions)] : []),
+  ]);
+
+  const body = el("div", { class: "edit-drawer-section-body" }, bodyElements);
+
+  const sectionEl: HTMLElement = el(
+    "div",
+    {
+      class: `edit-drawer-section edit-drawer-section-${id} ${isCollapsed ? "is-collapsed" : ""}`.trim(),
+      "data-section": id,
+    },
+    [header, body],
+  );
+
+  return sectionEl;
+}
+
 function sectionTitle(text: string, extra: HTMLElement[] = []) {
   return el("div", { class: "edit-drawer-section-title" }, [
     el("span", { class: "menu-section-title" }, [text]),
@@ -32,6 +124,7 @@ function sectionTitle(text: string, extra: HTMLElement[] = []) {
 
 function smallButton(icon: string, title: string, onclick: (e: Event) => void, extraClass = "") {
   return el("button", {
+    type: "button",
     class: `btn-ghost icon-only edit-row-btn ${extraClass}`.trim(),
     title,
     onclick: (e: Event) => {
@@ -46,7 +139,11 @@ function pieceLayers(): paper.Layer[] {
 }
 
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
-function renderPieces(actions: DrawerActions): HTMLElement[] {
+function renderPieces(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
   fileInput.onchange = async () => {
     const file = fileInput.files?.[0];
@@ -167,41 +264,61 @@ function renderPieces(actions: DrawerActions): HTMLElement[] {
     ]);
   });
 
-  return [
-    sectionTitle(t("Edit.pieces"), [
+  return renderCollapsibleSection(
+    "pieces",
+    t("Edit.pieces"),
+    [
+      el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
+      fileInput,
+    ],
+    isCollapsed,
+    onToggle,
+    [
       smallButton("add", t("Edit.addPiece"), addPiece),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click()),
-    ]),
-    el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
-    fileInput,
-  ];
+    ],
+  );
 }
 
 /** History: every change, newest first; pick one to go back (or forward) to it. */
-function renderHistory(actions: DrawerActions): HTMLElement[] {
+function renderHistory(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
   const entries = Engine.getHistoryList().slice().reverse();
-  return [
-    sectionTitle(t("Edit.history")),
-    el("div", { class: "edit-history" }, entries.map((entry) =>
-      el("button", {
-        class: `menu-item edit-history-item ${entry.isCurrent ? "active" : ""}`.trim(),
-        "aria-current": entry.isCurrent ? "step" : undefined,
-        onclick: () => {
-          if (Engine.goToHistoryIndex(entry.index)) {
-            actions.refresh();
-            actions.refreshCanvas();
-          }
-        },
-      }, [el("span", { class: "material-symbols-rounded" }, [entry.isCurrent ? "check" : "history"]), entry.label]),
-    )),
-  ];
+  return renderCollapsibleSection(
+    "history",
+    t("Edit.history"),
+    [
+      el("div", { class: "edit-history" }, entries.map((entry) =>
+        el("button", {
+          type: "button",
+          class: `menu-item edit-history-item ${entry.isCurrent ? "active" : ""}`.trim(),
+          "aria-current": entry.isCurrent ? "step" : undefined,
+          onclick: () => {
+            if (Engine.goToHistoryIndex(entry.index)) {
+              actions.refresh();
+              actions.refreshCanvas();
+            }
+          },
+        }, [el("span", { class: "material-symbols-rounded" }, [entry.isCurrent ? "check" : "history"]), entry.label]),
+      )),
+    ],
+    isCollapsed,
+    onToggle,
+  );
 }
 
 /**
  * Fabric: its size (none: no fabric shown), which way the grain runs and whether it has a nap,
  * and laying the pieces out on it.
  */
-function renderFabric(actions: DrawerActions): HTMLElement[] {
+function renderFabric(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
   const fab = Engine.settings.fabricDimensions;
   const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
   const change = (fn: () => void) => {
@@ -231,41 +348,48 @@ function renderFabric(actions: DrawerActions): HTMLElement[] {
     ]);
   };
   const hasFabric = fab.width > 0 && fab.length > 0;
-  return [
-    sectionTitle(t("Edit.fabric")),
-    el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
-    ...(hasFabric
-      ? [
-          el("div", { class: "edit-drawer-field" }, [
-            el("label", {}, [t("Edit.crossGrain")]),
-            renderSegmentedControl<"width" | "length">({
-              options: [
-                { value: "width", label: t("Edit.crossGrainWidth") },
-                { value: "length", label: t("Edit.crossGrainLength") },
-              ],
-              value: fab.crossGrainAxis === "length" ? "length" : "width",
-              onChange: (axis) => change(() => {
-                fab.crossGrainAxis = axis;
+  return renderCollapsibleSection(
+    "fabric",
+    t("Edit.fabric"),
+    [
+      el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
+      ...(hasFabric
+        ? [
+            el("div", { class: "edit-drawer-field" }, [
+              el("label", {}, [t("Edit.crossGrain")]),
+              renderSegmentedControl<"width" | "length">({
+                options: [
+                  { value: "width", label: t("Edit.crossGrainWidth") },
+                  { value: "length", label: t("Edit.crossGrainLength") },
+                ],
+                value: fab.crossGrainAxis === "length" ? "length" : "width",
+                onChange: (axis) => change(() => {
+                  fab.crossGrainAxis = axis;
+                }),
+                ariaLabel: t("Edit.crossGrain"),
+                fill: true,
               }),
-              ariaLabel: t("Edit.crossGrain"),
-              fill: true,
-            }),
-          ]),
-          el("button", {
-            class: `menu-item edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
-            "aria-pressed": String(!!fab.directional),
-            title: t("Edit.napTitle"),
-            onclick: () => change(() => {
-              fab.directional = !fab.directional;
-            }),
-          }, [el("span", { class: "material-symbols-rounded" }, ["south"]), t("Edit.nap")]),
-          el("button", {
-            class: `menu-item edit-lay-out ${Engine.settings.activeTool === "layout" ? "active" : ""}`.trim(),
-            onclick: () => actions.layOut?.(),
-          }, [el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]), t("Edit.layOut")]),
-        ]
-      : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noFabric")])]),
-  ];
+            ]),
+            el("button", {
+              type: "button",
+              class: `menu-item edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
+              "aria-pressed": String(!!fab.directional),
+              title: t("Edit.napTitle"),
+              onclick: () => change(() => {
+                fab.directional = !fab.directional;
+              }),
+            }, [el("span", { class: "material-symbols-rounded" }, ["south"]), t("Edit.nap")]),
+            el("button", {
+              type: "button",
+              class: `menu-item edit-lay-out ${Engine.settings.activeTool === "layout" ? "active" : ""}`.trim(),
+              onclick: () => actions.layOut?.(),
+            }, [el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]), t("Edit.layOut")]),
+          ]
+        : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noFabric")])]),
+    ],
+    isCollapsed,
+    onToggle,
+  );
 }
 
 /**
@@ -273,16 +397,23 @@ function renderFabric(actions: DrawerActions): HTMLElement[] {
  * with its handles on the pattern, then applied (or cancelled). An applied one can be changed
  * again or taken back.
  */
-function renderAlterations(actions: DrawerActions): HTMLElement[] {
+function renderAlterations(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
   const alter = AlterEngine.alterState;
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
   };
-  const title = sectionTitle(t("Edit.alterations"));
 
-  if (alter.mode === "slash_spread") return [title, ...renderSlashSpread(redraw, actions)];
-  if (alter.mode === "bust_adjustment") return [title, ...renderBustAdjustment(redraw, actions)];
+  if (alter.mode === "slash_spread") {
+    return renderCollapsibleSection("alterations", t("Edit.alterations"), renderSlashSpread(redraw, actions), isCollapsed, onToggle);
+  }
+  if (alter.mode === "bust_adjustment") {
+    return renderCollapsibleSection("alterations", t("Edit.alterations"), renderBustAdjustment(redraw, actions), isCollapsed, onToggle);
+  }
 
   const layer = Engine.getActiveLayer();
   const piece = layer?.name || t("Edit.piece");
@@ -293,7 +424,7 @@ function renderAlterations(actions: DrawerActions): HTMLElement[] {
     Engine.setPendingHistoryLabel(mode === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment"));
     redraw();
   };
-  const rows: HTMLElement[] = [title];
+  const rows: HTMLElement[] = [];
   const record = layer?.data?.alterationRecord;
   if (layer && (layer.data?.isAlteredLayer || record)) {
     const kind = record?.type === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment");
@@ -308,6 +439,7 @@ function renderAlterations(actions: DrawerActions): HTMLElement[] {
       ]),
       el("div", { class: "edit-alteration-card-actions" }, [
         el("button", {
+          type: "button",
           class: "btn-ghost edit-alteration-revert",
           title: t("Edit.revertTitle"),
           onclick: () => {
@@ -317,6 +449,7 @@ function renderAlterations(actions: DrawerActions): HTMLElement[] {
           },
         }, [el("span", { class: "material-symbols-rounded" }, ["undo"]), t("Edit.revert")]),
         el("button", {
+          type: "button",
           class: "btn-primary edit-alteration-reopen",
           title: t("Edit.reopenTitle"),
           onclick: () => {
@@ -329,14 +462,14 @@ function renderAlterations(actions: DrawerActions): HTMLElement[] {
     ]));
   }
   rows.push(
-    el("button", { class: "menu-item edit-start-slash", title: t("Edit.slashSpreadTitle").replace("{piece}", piece), onclick: () => start("slash_spread") }, [
+    el("button", { type: "button", class: "menu-item edit-start-slash", title: t("Edit.slashSpreadTitle").replace("{piece}", piece), onclick: () => start("slash_spread") }, [
       el("span", { class: "material-symbols-rounded" }, ["call_split"]),
       el("span", { class: "edit-alteration-option" }, [
         el("span", {}, [t("Edit.slashSpread")]),
         el("small", {}, [t("Edit.slashSpreadHint")]),
       ]),
     ]),
-    el("button", { class: "menu-item edit-start-bust", title: t("Edit.bustAdjustmentTitle").replace("{piece}", piece), onclick: () => start("bust_adjustment") }, [
+    el("button", { type: "button", class: "menu-item edit-start-bust", title: t("Edit.bustAdjustmentTitle").replace("{piece}", piece), onclick: () => start("bust_adjustment") }, [
       el("span", { class: "material-symbols-rounded" }, ["tune"]),
       el("span", { class: "edit-alteration-option" }, [
         el("span", {}, [t("Edit.bustAdjustment")]),
@@ -344,7 +477,7 @@ function renderAlterations(actions: DrawerActions): HTMLElement[] {
       ]),
     ]),
   );
-  return rows;
+  return renderCollapsibleSection("alterations", t("Edit.alterations"), rows, isCollapsed, onToggle);
 }
 
 /** A field in the drawer: a label over its control. */
@@ -463,6 +596,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
 
   const templateButton = (icon: string, title: string, onclick: () => void, iconStyle?: string) =>
     el("button", {
+      type: "button",
       class: "btn-ghost icon-only edit-row-btn",
       title,
       onclick: () => {
@@ -476,6 +610,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
     el("div", { class: "edit-drawer-field" }, [el("label", {}, [t("Edit.bustStyle")])]),
     el("div", { class: "edit-bust-variants", role: "radiogroup", "aria-label": t("Edit.bustStyle") }, Object.values(AlterEngine.BUST_VARIANTS).map((v) =>
       el("button", {
+        type: "button",
         class: `menu-item ${v.id === variant.id ? "active" : ""}`.trim(),
         role: "radio",
         "aria-checked": String(v.id === variant.id),
@@ -510,6 +645,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
       fill: true,
     })),
     el("button", {
+      type: "button",
       class: `menu-item edit-show-original ${alter.showOriginalPiece ? "active" : ""}`.trim(),
       "aria-pressed": String(!!alter.showOriginalPiece),
       onclick: () => {
@@ -521,7 +657,10 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
 }
 
 /** Download: the edited pattern as an SVG, or a PDF to print. */
-function renderDownload(): HTMLElement[] {
+function renderDownload(
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
   const download = (format: "svg" | "pdf") =>
     showExportModal({
       formats: ["svg", "pdf"],
@@ -533,30 +672,69 @@ function renderDownload(): HTMLElement[] {
         await exportSvgContent(svg, fmt, name, extra.loadAfterExport, extra.pdfOptions);
       },
     });
-  return [
-    sectionTitle(t("Edit.download")),
-    el("button", { class: "menu-item", onclick: () => download("svg") }, [el("span", { class: "material-symbols-rounded" }, ["description"]), t("Edit.downloadSvg")]),
-    el("button", { class: "menu-item", onclick: () => download("pdf") }, [el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]), t("Edit.downloadPdf")]),
-  ];
+  return renderCollapsibleSection(
+    "download",
+    t("Edit.download"),
+    [
+      el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [el("span", { class: "material-symbols-rounded" }, ["description"]), t("Edit.downloadSvg")]),
+      el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]), t("Edit.downloadPdf")]),
+    ],
+    isCollapsed,
+    onToggle,
+  );
 }
 
-export function renderEditDrawer(actions: DrawerActions): HTMLElement {
-  return el("aside", { class: "edit-drawer", "aria-label": t("Edit.pieces") }, [
-    el("div", { class: "sidebar-header edit-drawer-header" }, [
-      el("h2", {}, [t("Edit.pattern")]),
-      el("button", { class: "btn-ghost icon-only edit-drawer-close", title: t("Edit.closeDrawer"), onclick: actions.close }, [
-        el("span", { class: "material-symbols-rounded" }, ["close"]),
+export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
+  const collapsed = loadCollapsedSections();
+  const onToggle = (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => {
+    collapsed[id] = !collapsed[id];
+    saveCollapsedSections(collapsed);
+    const nowCollapsed = !!collapsed[id];
+    sectionEl.classList.toggle("is-collapsed", nowCollapsed);
+    toggleBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+    toggleBtn.title = nowCollapsed ? t("Edit.expandSection") : t("Edit.collapseSection");
+  };
+
+  const isAlterActive = AlterEngine.alterState.mode !== "none";
+  const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
+  const alterationsSection = renderAlterations(actions, isAlterActive ? false : !!collapsed.alterations, onToggle);
+  const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
+  const historySection = renderHistory(actions, !!collapsed.history, onToggle);
+  const downloadSection = renderDownload(!!collapsed.download, onToggle);
+
+  const sections = isAlterActive
+    ? [alterationsSection, piecesSection, fabricSection, historySection, downloadSection]
+    : [piecesSection, alterationsSection, fabricSection, historySection, downloadSection];
+
+  const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
+  attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");
+
+  const shouldAnimate = options?.animate !== false;
+
+  const patternName = state.currentFileName || (state.fileData as File)?.name || "";
+  const drawerToggle = el(
+    "button",
+    {
+      type: "button",
+      class: "btn-ghost icon-only btn-edit-drawer edit-drawer-close active",
+      title: t("Edit.hidePieces"),
+      "aria-label": t("Edit.hidePieces"),
+      onclick: actions.close,
+    },
+    [el("span", { class: "material-symbols-rounded" }, ["view_sidebar"])],
+  );
+
+  return el("aside", {
+    class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
+    "aria-label": t("Edit.pieces"),
+  }, [
+    el("div", { class: "edit-drawer-header" }, [
+      el("span", { class: "edit-drawer-title", title: patternName || t("Edit.pattern") }, [
+        patternName || t("Edit.pattern"),
       ]),
+      drawerToggle,
     ]),
-    el("div", { class: "sidebar-content edit-drawer-content" }, [
-      // An alteration being set up comes first; otherwise the pieces do.
-      ...(AlterEngine.alterState.mode !== "none"
-        ? [...renderAlterations(actions), ...renderPieces(actions)]
-        : [...renderPieces(actions), ...renderAlterations(actions)]),
-      ...renderFabric(actions),
-      ...renderHistory(actions),
-      ...renderDownload(),
-    ]),
+    contentEl,
   ]);
 }
 

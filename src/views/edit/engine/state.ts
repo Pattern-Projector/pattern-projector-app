@@ -151,6 +151,8 @@ export interface EditSettings {
     directional?: boolean;
     gap?: number;
   };
+
+  drawerCollapsedSections?: Record<string, boolean>;
 }
 
 export const defaultSettings: EditSettings = {
@@ -203,6 +205,13 @@ export const defaultSettings: EditSettings = {
     crossGrainAxis: "width",
     directional: false,
     gap: 0.25,
+  },
+  drawerCollapsedSections: {
+    pieces: false,
+    alterations: true,
+    fabric: true,
+    history: true,
+    download: true,
   },
 };
 

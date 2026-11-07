@@ -1679,6 +1679,137 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(drawer.textContent).toContain("PDF");
   });
 
+  it('renders drawer sections as collapsible, default collapsed except pieces, and saves state to local storage', async () => {
+    const { state } = await import('@/state');
+    const origFileName = state.currentFileName;
+    state.currentFileName = "test-pattern.svg";
+    localStorage.clear();
+
+    try {
+      const { renderEditDrawer, getPatternDrawerStorageKey, loadCollapsedSections } = await import('./drawer');
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+
+      const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
+      expect(sections.length).toBe(5);
+
+      const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
+      const alterationsSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-alterations')!;
+      const fabricSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-fabric')!;
+      const historySection = drawer.querySelector<HTMLElement>('.edit-drawer-section-history')!;
+      const downloadSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-download')!;
+
+      // Initial state: pieces is expanded, all others collapsed
+      expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
+      expect(alterationsSection.classList.contains('is-collapsed')).toBe(true);
+      expect(fabricSection.classList.contains('is-collapsed')).toBe(true);
+      expect(historySection.classList.contains('is-collapsed')).toBe(true);
+      expect(downloadSection.classList.contains('is-collapsed')).toBe(true);
+
+      // Toggle history to expanded
+      const historyToggle = historySection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
+      expect(historyToggle.getAttribute('aria-expanded')).toBe('false');
+      historyToggle.click();
+
+      expect(historySection.classList.contains('is-collapsed')).toBe(false);
+      expect(historyToggle.getAttribute('aria-expanded')).toBe('true');
+
+      // Saved to local storage for test-pattern.svg
+      const storageKey = getPatternDrawerStorageKey("test-pattern.svg");
+      const raw = localStorage.getItem(storageKey);
+      expect(raw).not.toBeNull();
+      const stored = JSON.parse(raw!);
+      expect(stored.history).toBe(false); // expanded
+      expect(stored.pieces).toBe(false);
+      expect(stored.fabric).toBe(true);
+
+      // Toggle pieces to collapsed
+      const piecesToggle = piecesSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
+      piecesToggle.click();
+      expect(piecesSection.classList.contains('is-collapsed')).toBe(true);
+
+      const stored2 = JSON.parse(localStorage.getItem(storageKey)!);
+      expect(stored2.pieces).toBe(true);
+
+      // Re-rendering drawer respects saved local storage states
+      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-pieces')!.classList.contains('is-collapsed')).toBe(true);
+      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-history')!.classList.contains('is-collapsed')).toBe(false);
+    } finally {
+      state.currentFileName = origFileName;
+    }
+  });
+
+  it('keeps drawer open, disables animation when already open, and restores scroll position', async () => {
+    const { state } = await import('@/state');
+    const origFileName = state.currentFileName;
+    state.currentFileName = "scroll-pattern.svg";
+
+    try {
+      const { renderEditDrawer, getPatternDrawerScrollKey } = await import('./drawer');
+      const { saveScrollPosition, getSavedScrollPosition } = await import('@/lib/scroll-persistence');
+
+      // Initial open has animation (animate !== false)
+      const drawerAnimated = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+      expect(drawerAnimated.classList.contains('drawer-no-animate')).toBe(false);
+
+      // Re-rendered drawer while already open disables animation
+      const drawerStatic = renderEditDrawer(
+        { close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} },
+        { animate: false }
+      );
+      expect(drawerStatic.classList.contains('drawer-no-animate')).toBe(true);
+
+      // Verify buttons have type="button"
+      const buttons = drawerStatic.querySelectorAll('button');
+      buttons.forEach((btn) => {
+        expect(btn.type).toBe('button');
+      });
+
+      // Drawer header contains pattern title and view_sidebar toggle button, without huge h2
+      const header = drawerStatic.querySelector('.edit-drawer-header')!;
+      expect(header).not.toBeNull();
+      expect(header.querySelector('h2')).toBeNull();
+      const title = header.querySelector('.edit-drawer-title');
+      expect(title?.textContent).toBe('scroll-pattern.svg');
+      const toggle = header.querySelector('.btn-edit-drawer');
+      expect(toggle?.textContent).toContain('view_sidebar');
+
+      // Section headings use proper typography class
+      const heading = drawerStatic.querySelector('.edit-drawer-section-heading');
+      expect(heading).not.toBeNull();
+
+      // Top toolbar shows view_sidebar toggle when closed, hides it when drawer is open
+      const { renderEditToolbar } = await import('./toolbar');
+      const noop = () => {};
+      const actions = {
+        setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+        flipH: noop, flipV: noop, rotate: noop, fit: noop, toggleDrawer: noop, save: noop, project: noop,
+        refresh: noop, refreshCanvas: noop,
+      };
+      const toolbarClosed = renderEditToolbar(actions, false);
+      expect(toolbarClosed.querySelector('.edit-toolbar-side .btn-edit-drawer')).not.toBeNull();
+      const toolbarOpen = renderEditToolbar(actions, true);
+      expect(toolbarOpen.querySelector('.edit-toolbar-side')).toBeNull();
+
+      // Scroll persistence key matches pattern
+      const key = getPatternDrawerScrollKey();
+      expect(key).toBe("edit-drawer-scroll:scroll-pattern.svg");
+
+      // Save scroll position and verify restoration
+      saveScrollPosition(key, 0, 180);
+      expect(getSavedScrollPosition(key)?.top).toBe(180);
+
+      const drawerScrolled = renderEditDrawer(
+        { close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} },
+        { animate: false }
+      );
+      const content = drawerScrolled.querySelector<HTMLElement>('.edit-drawer-content')!;
+      expect(content.scrollTop).toBe(180);
+    } finally {
+      state.currentFileName = origFileName;
+    }
+  });
+
   it('triggers undo on Command+U / Ctrl+U keyboard shortcut in edit view', async () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();

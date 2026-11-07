@@ -65,8 +65,8 @@ function railButton(opts: { icon: string; title: string; label?: string; active?
   }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
 }
 
-/** The rail: turn and flip, the tools, the pieces drawer, then Save and Project. */
-export function renderEditRail(actions: EditActions, drawerOpen: boolean) {
+/** The rail: turn and flip, the tools, then Save and Project. */
+export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
   const s = Engine.settings;
   const tool = (id: Tool, icon: string, label: string, shortcut: ShortcutId) =>
     railButton({
@@ -109,23 +109,12 @@ export function renderEditRail(actions: EditActions, drawerOpen: boolean) {
     }),
   ]);
 
-  const panel = el("div", { class: "toolbar-group" }, [
-    railButton({
-      icon: "layers",
-      title: drawerOpen ? t("Edit.hidePieces") : t("Edit.showPieces"),
-      label: t("Edit.pieces"),
-      active: drawerOpen,
-      className: "btn-edit-drawer",
-      onclick: actions.toggleDrawer,
-    }),
-  ]);
-
   const saveActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "save", title: withShortcut(t("Edit.save"), "save"), label: t("Edit.saveLabel"), className: "btn-edit-save", onclick: actions.save }),
     railButton({ icon: "videocam", title: t("Edit.project"), label: t("Edit.projectLabel"), className: "btn-edit-project", onclick: actions.project }),
   ]);
 
-  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [quickActions, tools, panel, saveActions]);
+  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [quickActions, tools, saveActions]);
   state.headerActions = [];
 }
 
@@ -142,9 +131,9 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
   });
 }
 
-function iconButton(opts: { icon: string; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; onclick: () => void }) {
+function iconButton(opts: { icon: string; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
   return el("button", {
-    class: `btn-ghost icon-only ${opts.danger ? "danger" : ""} ${opts.active ? "active" : ""}`.trim(),
+    class: `btn-ghost icon-only ${opts.className ?? ""} ${opts.danger ? "danger" : ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
     ...(opts.label ? { "data-label": opts.label } : {}),
     disabled: !!opts.disabled,
@@ -167,7 +156,7 @@ function selectedItems(): paper.Item[] {
 }
 
 /** The top toolbar: the active tool's options, then a hint about what to do. */
-export function renderEditToolbar(actions: EditActions): HTMLElement {
+export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = false): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
   let hint = "";
@@ -302,7 +291,20 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scroll, "x");
   attachScrollPersistence(scroll, `edit-toolbar-${s.activeTool}`, "x");
-  return el("div", { class: "app-toolbar edit-toolbar" }, [el("div", { class: "toolbar-section" }, [scroll])]);
+
+  const drawerToggle = iconButton({
+    icon: "view_sidebar",
+    title: drawerOpen ? t("Edit.hidePieces") : t("Edit.showPieces"),
+    label: t("Edit.pieces"),
+    active: drawerOpen,
+    className: "btn-edit-drawer",
+    onclick: actions.toggleDrawer,
+  });
+
+  return el("div", { class: "app-toolbar edit-toolbar" }, [
+    el("div", { class: "toolbar-section edit-toolbar-tools" }, [scroll]),
+    ...(drawerOpen ? [] : [el("div", { class: "toolbar-section edit-toolbar-side" }, [drawerToggle])]),
+  ]);
 }
 
 // ---- Draw: rectangle, pen and text, as in the project view's drafting toolbar ----
