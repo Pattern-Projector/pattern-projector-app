@@ -79,7 +79,14 @@ export function getMirrorClipPolygon(
   return `polygon(${output.map(p => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(", ")})`;
 }
 
+/** The projector window has the pattern's size from the controller, not from its own import. */
+let stitchedOverride: { totalW: number; totalH: number; isSVG: boolean } | null = null;
+export function setStitchedDimensionsOverride(dims: { totalW: number; totalH: number; isSVG: boolean } | null) {
+  stitchedOverride = dims;
+}
+
 export function getStitchedDimensions() {
+  if (stitchedOverride) return { ...stitchedOverride };
   const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
   const cols = PrepEngine.settings.currentLineCount;
   const totalPages = PrepEngine.currentPageSVGs.length;

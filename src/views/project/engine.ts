@@ -678,11 +678,21 @@ if (initialLocal) {
 }
 
 /**
+ * In extended mode the corners in `settings.points` are the controller's view of the projector's
+ * (src/lib/extend): what's saved is the one-window calibration, kept apart from them.
+ */
+let persistPointsOverride: (() => Point[]) | null = null;
+export function setPersistPointsOverride(fn: (() => Point[]) | null) {
+  persistPointsOverride = fn;
+}
+
+/**
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
  */
 export async function saveSettings() {
   // Create a copy to avoid side effects on the live settings object
   const toSave = JSON.parse(JSON.stringify(settings));
+  if (persistPointsOverride) toSave.points = JSON.parse(JSON.stringify(persistPointsOverride()));
   // Remove ephemeral and pattern-specific states we don't want to persist globally
   delete toSave.showLineSettings;
   delete toSave.showGuideline;

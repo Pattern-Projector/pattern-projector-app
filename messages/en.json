@@ -192,5 +192,22 @@
     "androidInstall": "Tap <b>Install app</b> or <b>Add to Home screen</b>.",
     "desktopIcon": "Click <install/> at the right end of the address bar.",
     "desktopMenu": "Don't see it? Open the browser's menu, <menu/> in Chrome or <more/> in Edge, and look for <b>Install</b>."
+  },
+  "Extend": {
+    "label": "Extend",
+    "start": "Project from a second window (on the projector's display), and use this one to control it",
+    "stop": "Stop projecting from a second window",
+    "projectorTitle": "Projector",
+    "waiting": "Waiting for Pattern Projector… Open a pattern in the other window.",
+    "pickTitle": "Project on which display?",
+    "pickBody": "Pick your projector's display. This window goes full screen there, and the other window controls it.",
+    "pickBodyManual": "Drag this window onto your projector's display, then go full screen. The other window controls it.",
+    "thisDisplay": "This display",
+    "mainDisplay": "Main display",
+    "display": "Display",
+    "otherDisplays": "Another display",
+    "otherDisplaysDetail": "Your browser asks to see your displays",
+    "screensDenied": "Without access to your displays, drag this window onto the projector's display and choose This display.",
+    "fullscreenFailed": "That display couldn't go full screen. Drag this window onto it and choose This display."
   }
 }

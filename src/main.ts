@@ -17,6 +17,8 @@ import { initOpenedFiles } from "@/lib/opened-files";
 import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
+import { PROJECTOR_PARAM } from "@/lib/extend/protocol";
+import { resumeExtend } from "@/lib/extend/controller";
 
 // Prevent iOS Safari pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault());
@@ -288,5 +290,11 @@ async function bootstrap() {
   }
 }
 
-// Start the app
-bootstrap();
+// Start the app, or (in extended mode) the projector window it opened.
+const projectorSession = new URLSearchParams(window.location.search).get(PROJECTOR_PARAM);
+if (projectorSession) {
+  import("@/views/projector").then(({ startProjectorWindow }) => startProjectorWindow(projectorSession));
+} else {
+  bootstrap();
+  resumeExtend();
+}

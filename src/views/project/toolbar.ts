@@ -7,6 +7,7 @@ import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { withShortcut } from "@/lib/shortcuts";
+import * as Extend from "@/lib/extend/controller";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -37,11 +38,32 @@ export interface ProjectActions {
 }
 
 
+/**
+ * Extend: projects from a second window on the projector's display, with this one as the
+ * controller (src/lib/extend). On again, it ends that. Only where a second window can be opened.
+ */
+function renderExtendButton(): HTMLElement | null {
+  if (!Extend.canExtend()) return null;
+  const on = Extend.isExtended();
+  return el("button", {
+    class: `btn-ghost btn-extend ${on ? "active" : ""}`,
+    title: on ? t("Extend.stop") : t("Extend.start"),
+    "data-label": t("Extend.label"),
+    onclick: () => {
+      if (Extend.isExtended()) Extend.stopExtend();
+      else Extend.startExtend();
+    },
+  }, [el("span", { class: "material-symbols-rounded" }, [on ? "cast_connected" : "cast"])]);
+}
+
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
   let content: HTMLElement[] = [];
+  const extendButton = renderExtendButton();
 
   if (s.isCalibrating) {
     content = CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings) as HTMLElement[];
+    // Before Reset, which stays last.
+    if (extendButton) content.splice(content.length - 1, 0, extendButton);
   } else {
     const quickActions = el("div", { class: "toolbar-group" }, [
       el("button", { 
@@ -120,6 +142,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["save"])])
     ]);
 
+    if (extendButton) saveActions.append(extendButton);
     content = [quickActions, toolModes, saveActions];
   }
 

@@ -9,7 +9,7 @@ import { renderProjectToolbar } from "@/views/project/toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
-import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen } from "@/lib/calibration-context";
+import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { withShortcut } from "@/lib/shortcuts";
@@ -34,6 +34,7 @@ import { showAutoFullScreenModal, showOnePageModal } from "./modals";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
+import * as Extend from "@/lib/extend/controller";
 import "@/views/project/style.css";
 
 let lastView = "";
@@ -175,8 +176,13 @@ export function renderProjectView(): ViewResult {
   };
 
   // The fix for each warning, as a link in it.
+  // In extended mode the calibration is the projector window's, so it's that window's screen
+  // that's checked (this one can be resized freely).
+  const currentCalibrationContext = () => Extend.getProjectorContext() ?? getCalibrationContext(isFullscreen());
+
   const warningActions: WarningActions = {
-    enterFullScreen: () => { requestFullscreen(); },
+    // In extended mode, the projector window's own button puts it back in full screen.
+    enterFullScreen: () => { if (Extend.isExtended()) Extend.focusProjector(); else requestFullscreen(); },
     exitFullScreen: () => { exitFullscreen(); },
     recalibrate: () => {
       Engine.settings.isCalibrating = true;
@@ -201,9 +207,12 @@ export function renderProjectView(): ViewResult {
   const updateWarningBanner = () => {
     const s = Engine.settings;
     const fullScreen = isFullscreen();
-    const isInvalidated = isOnScreenKeyboardLikelyOpen()
-      ? wasInvalidated
-      : s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
+    const projectorContext = Extend.getProjectorContext();
+    const isInvalidated = projectorContext
+      ? s.savedCalibrationContext !== null && calibrationContextsDiffer(s.savedCalibrationContext, projectorContext)
+      : isOnScreenKeyboardLikelyOpen()
+        ? wasInvalidated
+        : s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
     wasInvalidated = isInvalidated;
     const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
     const isScaleChanged = s.patternScale !== 100;
@@ -215,7 +224,7 @@ export function renderProjectView(): ViewResult {
       return;
     }
     const warning: ProjectWarning = isInvalidated
-      ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, getCalibrationContext(fullScreen)) }
+      ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, currentCalibrationContext()) }
       : isImage
         ? { kind: "image" }
         : { kind: "scale", percent: s.patternScale };
@@ -346,11 +355,23 @@ export function renderProjectView(): ViewResult {
     theme: document.documentElement.dataset.theme as any || "light",
     isLoaded: () => Engine.settingsLoaded,
     onSave: () => Engine.saveSettings(),
-    onResetPoints: (w, h, s) => Engine.resetPoints(w, h, s as any),
+    // Extended: the default corners for the projector window, not this one.
+    onResetPoints: (w, h, s) => (Extend.isExtended() ? Extend.resetCalibrationPoints(s) : Engine.resetPoints(w, h, s as any)),
     onSaveAndProject: () => toolbarCallbacks.startProjecting()
   });
   dom.calibrateGridNode = calibrateGridNode;
   calWrapper.appendChild(calibrateGridNode);
+
+  // Extended mode changes this window's corners (fitting the projector frame, or the flat view
+  // while projecting): redraw to match.
+  Extend.setViewListener(() => {
+    updateTransform(ctx);
+    (calibrateGridNode as any).updateUI?.();
+  });
+  const unsubExtend = Extend.onExtendChange(() => {
+    ctx.refreshView();
+    updateWarningBanner();
+  });
 
   const getProjectSvgWithAnnotations = (): string => {
     const originalSvg = dom.patternLayer.querySelector("svg");
@@ -730,7 +751,7 @@ export function renderProjectView(): ViewResult {
     setTimeout(() => {
       Engine.settings.isCalibrating = false;
       Engine.settings.showMovement = false;
-      Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
+      Engine.settings.savedCalibrationContext = currentCalibrationContext();
       Engine.saveSettings();
       ctx.refreshView();
 
@@ -1142,7 +1163,7 @@ export function renderProjectView(): ViewResult {
   }
 
   if (!Engine.settings.isCalibrating && !Engine.settings.savedCalibrationContext) {
-    Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
+    Engine.settings.savedCalibrationContext = currentCalibrationContext();
   }
 
   updateWarningBanner();
@@ -1219,6 +1240,8 @@ export function renderProjectView(): ViewResult {
     element: container,
     destroy: () => {
       unsubUnit();
+      unsubExtend();
+      Extend.setViewListener(null);
       webglRenderer.destroy();
       interactions.destroy();
       measureInputs.destroy();

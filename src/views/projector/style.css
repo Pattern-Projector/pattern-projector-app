@@ -1,0 +1,130 @@
+/* The projector window (src/views/projector): the pattern and nothing else. */
+html.projector-window,
+html.projector-window body {
+  overflow: hidden;
+  background: var(--color-black);
+}
+
+.view-projector {
+  position: fixed;
+  inset: 0;
+}
+
+.view-projector .project-workspace,
+.view-projector .project-workspace * {
+  cursor: none !important;
+}
+
+/* Nothing here is for clicking: no steppers, buttons, handles or mirror arrows. */
+.view-projector .calibrate-stepper,
+.view-projector .calibrate-center-btn,
+.view-projector .guidelines-overlay .mirror-side-btn,
+.view-projector .guidelines-overlay .mirror-side-hit,
+.view-projector .drafting-overlay .rect-handle {
+  display: none !important;
+}
+
+.view-projector .calibrate-workspace,
+.view-projector .project-workspace,
+.view-projector .guidelines-overlay *,
+.view-projector .drafting-overlay * {
+  pointer-events: none !important;
+}
+
+/* Until the controller is on the project view. */
+.view-projector .projector-waiting {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+  text-align: center;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-main);
+  background: var(--bg-header);
+}
+
+/* Which display to project on. */
+.view-projector .projector-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: color-mix(in srgb, var(--bg-header) 80%, transparent);
+}
+
+.projector-picker-card {
+  width: min(480px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 12px;
+  background: var(--bg-header);
+  color: var(--text-main);
+  cursor: default;
+}
+
+.projector-picker-card h1 {
+  margin: 0 0 0.5rem;
+  font-size: 1.35rem;
+}
+
+.projector-picker-card p {
+  margin: 0 0 1rem;
+  line-height: 1.5;
+}
+
+.projector-screens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.projector-screen-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 52px;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  background: var(--bg-header);
+  color: var(--primary-contrast);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .projector-screen-btn:hover {
+    background: var(--primary-contrast);
+    color: var(--btn-text);
+  }
+}
+
+.projector-screen-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.projector-screen-name {
+  font-weight: 700;
+}
+
+.projector-screen-detail {
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.projector-picker-error {
+  margin-top: 1rem !important;
+  color: var(--color-red, #c62828);
+  font-weight: 600;
+}

@@ -68,14 +68,18 @@ export function getIsInvalidatedCalibrationContext(
   fullScreen: boolean,
 ): boolean {
   if (!context) return true;
-  const current = getCalibrationContext(fullScreen);
+  return calibrationContextsDiffer(context, getCalibrationContext(fullScreen));
+}
+
+/** Whether the window has changed since calibrating (in extended mode, the projector window's). */
+export function calibrationContextsDiffer(saved: CalibrationContext, current: CalibrationContext): boolean {
   return (
-    context.windowInnerWidth !== current.windowInnerWidth ||
-    context.windowInnerHeight !== current.windowInnerHeight ||
-    context.windowScreenTop !== current.windowScreenTop ||
-    context.windowScreenLeft !== current.windowScreenLeft ||
-    context.devicePixelRatio !== current.devicePixelRatio ||
-    context.fullScreen !== current.fullScreen
+    saved.windowInnerWidth !== current.windowInnerWidth ||
+    saved.windowInnerHeight !== current.windowInnerHeight ||
+    saved.windowScreenTop !== current.windowScreenTop ||
+    saved.windowScreenLeft !== current.windowScreenLeft ||
+    saved.devicePixelRatio !== current.devicePixelRatio ||
+    saved.fullScreen !== current.fullScreen
   );
 }
 

@@ -44,12 +44,22 @@ export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit
  * sync. Shared by the nudge pad and the arrow keys. With no corner selected, moves corner 1.
  * Returns the indices that moved.
  */
+/**
+ * Screen pixels per nudge pixel. In extended mode the corners on screen are the projector's,
+ * scaled down, so a nudge of 1 is 1 pixel on the projector, not on this screen.
+ */
+let calibrationNudgeScale = 1;
+export function setCalibrationNudgeScale(scale: number) {
+  calibrationNudgeScale = scale > 0 && Number.isFinite(scale) ? scale : 1;
+}
+
 export function nudgeCalibrationPoints(
   s: CalibrateSettings,
   indices: number[],
   direction: "up" | "down" | "left" | "right",
   px: number
 ): number[] {
+  px *= calibrationNudgeScale;
   const validIndices = indices.length > 0 && indices[0] !== -1 ? indices : [0];
   for (const idx of validIndices) {
     const p = s.points[idx];

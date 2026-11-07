@@ -1,0 +1,492 @@
+/**
+ * Extended mode, the controller's side: opens the projector window, keeps it in step, and works
+ * out what this window shows (see protocol.ts).
+ *
+ * The corners in `Engine.settings.points` are always this window's own: while calibrating, the
+ * projector's corners scaled into the projector frame; while projecting, a plain rectangle for
+ * the mat (no keystone correction on this screen; its size is this window's zoom). The real
+ * corners, in the projector window's pixels, are kept here and are what's sent and saved.
+ */
+import * as Engine from "@/views/project/engine";
+import { getStitchedDimensions } from "@/views/project/rendering";
+import { state } from "@/state";
+import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
+import type { CalibrationContext } from "@/lib/calibration-context";
+import { setCalibrationNudgeScale } from "@/components/movement-pad";
+import {
+  channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration,
+  PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME,
+  type FrameTransform, type Size, type StoredExtendedCalibration, type ToController, type ToProjector,
+} from "./protocol";
+
+const STORED_CALIBRATION_KEY = "extended-calibration";
+const SESSION_KEY = "extend-session";
+/** How long the projector waits for this window to come back after it reloads. */
+const PATTERN_SEND_DELAY_MS = 250;
+
+type Listener = () => void;
+
+let channel: BroadcastChannel | null = null;
+let sessionId: string | null = null;
+let projectorWindow: Window | null = null;
+let connected = false;
+let projectorSize: Size | null = null;
+let projectorContext: CalibrationContext | null = null;
+/** The calibration corners in the projector window's pixels. */
+let projectorPoints: Point[] = [];
+/** True until a corner is moved: a default (or saved) calibration is re-picked if the projector window changes size. */
+let pointsUntouched = true;
+/** The one-window calibration, put back when extended mode ends. */
+let singleWindowPoints: Point[] | null = null;
+/** This window's zoom while projecting (1 = the projected area fits the workspace). */
+let controllerZoom = 1;
+
+let rafId: number | null = null;
+let heartbeatTimer: number | null = null;
+let lastViewPoints: Point[] | null = null;
+let lastFrame: FrameTransform | null = null;
+let lastWasCalibrating = false;
+let lastSentState = "";
+let patternDirty = true;
+let lastPatternSent = 0;
+let observedPatternLayer: Element | null = null;
+const patternObserver = typeof MutationObserver !== "undefined"
+  ? new MutationObserver((records) => {
+      if (records.some((r) => r.target !== observedPatternLayer)) patternDirty = true;
+    })
+  : null;
+
+const listeners = new Set<Listener>();
+let viewListener: Listener | null = null;
+
+export function isExtended(): boolean {
+  return connected;
+}
+
+/** Whether this browser can open a projector window: desktop browsers, not the mobile apps. */
+export function canExtend(): boolean {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return false;
+  if ((window as any).Capacitor?.isNativePlatform?.()) return false;
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod|Android/i.test(ua)) return false;
+  if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return false; // iPadOS
+  return true;
+}
+
+/** Called when extended mode starts, stops or the projector window changes. */
+export function onExtendChange(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The project view's redraw, for when this window's corners change. */
+export function setViewListener(listener: Listener | null) {
+  viewListener = listener;
+}
+
+/** The projector window's screen, for the calibration warnings. */
+export function getProjectorContext(): CalibrationContext | null {
+  return connected ? projectorContext : null;
+}
+
+export function getControllerZoom(): number {
+  return controllerZoom;
+}
+
+/** Zooms this window's view while projecting; the projection itself never zooms. */
+export function setControllerZoom(zoom: number) {
+  controllerZoom = Math.min(16, Math.max(0.1, zoom));
+}
+
+/** Brings the projector window to the front (so its full screen button is a click away). */
+export function focusProjector() {
+  try {
+    projectorWindow?.focus();
+  } catch {}
+}
+
+/**
+ * Opens the projector window. Call it from the click on "Extend": browsers only open windows
+ * in answer to one.
+ */
+export function startExtend(): boolean {
+  if (!canExtend()) return false;
+  if (connected) {
+    focusProjector();
+    return true;
+  }
+  sessionId = sessionId || randomId();
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set(PROJECTOR_PARAM, sessionId);
+  const features = `popup,width=${Math.round(window.outerWidth * 0.6)},height=${Math.round(window.outerHeight * 0.6)},left=${Math.round(window.screenX + 40)},top=${Math.round(window.screenY + 40)}`;
+  const win = window.open(url.toString(), PROJECTOR_WINDOW_NAME, features);
+  if (!win) return false;
+  projectorWindow = win;
+  try {
+    sessionStorage.setItem(SESSION_KEY, sessionId);
+  } catch {}
+  openChannel(sessionId);
+  return true;
+}
+
+/** Ends extended mode: closes the projector window and puts the one-window calibration back. */
+export function stopExtend() {
+  post({ type: "close" });
+  try {
+    projectorWindow?.close();
+  } catch {}
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch {}
+  teardown();
+}
+
+/** After a reload: reconnects to a projector window that's still open. */
+export function resumeExtend() {
+  if (!canExtend() || channel) return;
+  let saved: string | null = null;
+  try {
+    saved = sessionStorage.getItem(SESSION_KEY);
+  } catch {}
+  if (!saved) return;
+  sessionId = saved;
+  openChannel(saved);
+  post({ type: "controller-hello" });
+}
+
+/** Reset while calibrating: the default corners for the projector window. */
+export function resetCalibrationPoints(s: Engine.CalibrateSettings) {
+  if (!projectorSize) return;
+  projectorPoints = defaultPoints(projectorSize);
+  pointsUntouched = true;
+  saveStoredCalibration();
+  lastViewPoints = null;
+  const frame = currentFrame();
+  if (frame) s.points = toController(projectorPoints, frame);
+  lastViewPoints = s.points.map((p) => ({ ...p }));
+  lastFrame = frame;
+}
+
+function openChannel(id: string) {
+  channel = new BroadcastChannel(channelName(id));
+  channel.onmessage = (e: MessageEvent<ToController>) => handleMessage(e.data);
+  window.addEventListener("pagehide", onPageHide);
+}
+
+function onPageHide() {
+  // Reloading comes back to the same session (see resumeExtend); the projector window waits a
+  // moment for that before closing.
+  post({ type: "close" });
+}
+
+function handleMessage(msg: ToController) {
+  if (!msg || typeof msg !== "object") return;
+  switch (msg.type) {
+    case "hello":
+    case "size": {
+      const firstContact = !connected;
+      projectorContext = msg.context;
+      const sizeChanged = !projectorSize || projectorSize.width !== msg.size.width || projectorSize.height !== msg.size.height;
+      projectorSize = msg.size;
+      if (firstContact) begin();
+      else if (sizeChanged && pointsUntouched) pickPoints();
+      if (msg.type === "hello") {
+        patternDirty = true;
+        lastSentState = "";
+      }
+      notify();
+      break;
+    }
+    case "need-pattern":
+      patternDirty = true;
+      lastSentState = "";
+      break;
+    case "key":
+      // Keys pressed while the projector window has focus work here, as if typed in this one.
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: msg.key, code: msg.code, shiftKey: msg.shiftKey, altKey: msg.altKey, metaKey: msg.metaKey, ctrlKey: msg.ctrlKey, repeat: msg.repeat, bubbles: true, cancelable: true }));
+      break;
+    case "bye":
+      // The projector window was closed.
+      try {
+        sessionStorage.removeItem(SESSION_KEY);
+      } catch {}
+      teardown();
+      break;
+  }
+}
+
+function begin() {
+  connected = true;
+  singleWindowPoints = Engine.settings.points.map((p) => ({ ...p }));
+  Engine.setPersistPointsOverride(() => singleWindowPoints ?? Engine.settings.points);
+  pickPoints();
+  // A new screen to project on: check the calibration there before projecting.
+  Engine.settings.isCalibrating = true;
+  Engine.settings.savedCalibrationContext = null;
+  lastViewPoints = null;
+  lastFrame = null;
+  lastWasCalibrating = true;
+  if (rafId === null) rafId = requestAnimationFrame(tick);
+  if (heartbeatTimer === null) heartbeatTimer = window.setInterval(() => post({ type: "heartbeat" }), 1000);
+  state.triggerNotify();
+}
+
+/** The saved calibration for this projector window's size, or the default one. */
+function pickPoints() {
+  if (!projectorSize) return;
+  projectorPoints = pickStoredCalibration(loadStoredCalibration(), projectorSize) ?? defaultPoints(projectorSize);
+  pointsUntouched = true;
+  lastViewPoints = null;
+}
+
+function defaultPoints(size: Size): Point[] {
+  const tmp = { ...Engine.settings, points: [] as Point[] } as Engine.ProjectSettings;
+  Engine.resetPoints(size.width, size.height, tmp);
+  return tmp.points;
+}
+
+function teardown() {
+  const wasConnected = connected;
+  connected = false;
+  if (rafId !== null) cancelAnimationFrame(rafId);
+  rafId = null;
+  if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+  channel?.close();
+  channel = null;
+  window.removeEventListener("pagehide", onPageHide);
+  patternObserver?.disconnect();
+  observedPatternLayer = null;
+  projectorWindow = null;
+  projectorSize = null;
+  projectorContext = null;
+  sessionId = null;
+  lastSentState = "";
+  patternDirty = true;
+  setCalibrationNudgeScale(1);
+  document.querySelector(".projector-frame")?.remove();
+  if (wasConnected) {
+    Engine.setPersistPointsOverride(null);
+    if (singleWindowPoints) Engine.settings.points = singleWindowPoints;
+    singleWindowPoints = null;
+    Engine.settings.isCalibrating = true;
+    Engine.settings.savedCalibrationContext = null;
+    state.triggerNotify();
+  }
+  notify();
+}
+
+function notify() {
+  listeners.forEach((l) => l());
+}
+
+function post(msg: ToProjector) {
+  try {
+    channel?.postMessage(msg);
+  } catch (e) {
+    console.warn("Extended mode: couldn't send to the projector window", e);
+  }
+}
+
+function randomId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function loadStoredCalibration(): StoredExtendedCalibration | null {
+  try {
+    const raw = localStorage.getItem(STORED_CALIBRATION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStoredCalibration() {
+  if (!projectorSize) return;
+  const stored: StoredExtendedCalibration = { points: projectorPoints, width: projectorSize.width, height: projectorSize.height };
+  try {
+    localStorage.setItem(STORED_CALIBRATION_KEY, JSON.stringify(stored));
+  } catch {}
+}
+
+function getWorkspace(): HTMLElement | null {
+  return state.view === "project" ? document.querySelector<HTMLElement>(".view-project .project-workspace") : null;
+}
+
+/**
+ * The part of the workspace the projector frame fits in: clear of the floating rail, with a
+ * little room round it.
+ */
+function getFitArea(ws: HTMLElement) {
+  const r = ws.getBoundingClientRect();
+  const pad = 16;
+  let left = pad;
+  const rail = document.querySelector(".app-rail");
+  if (rail) {
+    const rr = rail.getBoundingClientRect();
+    if (rr.right > r.left && rr.left <= r.left + 1 && rr.width < r.width / 2) left = Math.max(left, rr.right - r.left + pad);
+  }
+  return { left, top: pad, width: Math.max(1, r.width - left - pad), height: Math.max(1, r.height - 2 * pad) };
+}
+
+function currentFrame(): FrameTransform | null {
+  const ws = getWorkspace();
+  if (!ws || !projectorSize) return null;
+  return fitFrame(projectorSize, getFitArea(ws));
+}
+
+/**
+ * Where the projector's picture lands on the mat, in mat units: its window's corners taken back
+ * through the calibration. Null when a corner falls beyond the horizon (a wild calibration).
+ */
+export function getProjectorFootprint(points: Point[], size: Size, s: { width: number; height: number }): Point[] | null {
+  if (points.length < 4) return null;
+  const inv = getPerspectiveMatrix(points, s.width, s.height, true);
+  const corners = [{ x: 0, y: 0 }, { x: size.width, y: 0 }, { x: size.width, y: size.height }, { x: 0, y: size.height }];
+  const out: Point[] = [];
+  for (const c of corners) {
+    const p = transformPointSafe(c, inv);
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return null;
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * While projecting, this window shows the mat flat: the mat's corners as a rectangle, sized so
+ * that the projected area and the mat both fit (times this window's zoom), centred on them.
+ * Returns the corners and how mat units map to this window.
+ */
+function getFlatView(ws: HTMLElement): { points: Point[]; unitScale: number; offsetX: number; offsetY: number; footprint: Point[] | null } | null {
+  if (!projectorSize || projectorPoints.length < 4) return null;
+  const s = Engine.settings;
+  const footprint = getProjectorFootprint(projectorPoints, projectorSize, s);
+  const xs = [0, s.width, ...(footprint ?? []).map((p) => p.x)];
+  const ys = [0, s.height, ...(footprint ?? []).map((p) => p.y)];
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const area = getFitArea(ws);
+  const boxW = Math.max(1e-6, maxX - minX), boxH = Math.max(1e-6, maxY - minY);
+  const unitScale = Math.min(area.width / boxW, area.height / boxH) * controllerZoom;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const offsetX = area.left + area.width / 2 - cx * unitScale;
+  const offsetY = area.top + area.height / 2 - cy * unitScale;
+  const toView = (u: number, v: number): Point => ({ x: offsetX + u * unitScale, y: offsetY + v * unitScale });
+  const points = [toView(0, 0), toView(s.width, 0), toView(s.width, s.height), toView(0, s.height)];
+  // The custom-marker handle, when there is one, where it sits on the mat.
+  if (projectorPoints.length > 4) points.push(toView(s.handleUnitsX, s.handleUnitsY));
+  return { points, unitScale, offsetX, offsetY, footprint };
+}
+
+function tick() {
+  rafId = requestAnimationFrame(tick);
+  if (!connected) return;
+  const s = Engine.settings;
+  const ws = getWorkspace();
+
+  // 1. Corners moved here while calibrating (dragged, nudged): those are the projector's now.
+  if (lastWasCalibrating && lastViewPoints && lastFrame && s.points.length >= 4 && !samePoints(s.points, lastViewPoints)) {
+    projectorPoints = toProjector(s.points, lastFrame);
+    pointsUntouched = false;
+    saveStoredCalibration();
+  }
+
+  // 2. This window's corners for what it's showing now.
+  let viewPoints: Point[] | null = null;
+  let frame: FrameTransform | null = null;
+  let flat: ReturnType<typeof getFlatView> = null;
+  if (ws && projectorSize) {
+    if (projectorPoints.length < 4) projectorPoints = defaultPoints(projectorSize);
+    frame = fitFrame(projectorSize, getFitArea(ws));
+    if (s.isCalibrating) {
+      viewPoints = toController(projectorPoints, frame);
+    } else {
+      flat = getFlatView(ws);
+      viewPoints = flat?.points ?? null;
+    }
+  }
+  if (viewPoints && !samePoints(s.points, viewPoints)) {
+    s.points = viewPoints;
+    viewListener?.();
+  }
+  lastViewPoints = viewPoints ? viewPoints.map((p) => ({ ...p })) : null;
+  lastFrame = frame;
+  lastWasCalibrating = s.isCalibrating;
+  setCalibrationNudgeScale(s.isCalibrating && frame ? frame.scale : 1);
+
+  if (ws) drawFrame(ws, s.isCalibrating ? frame : null, flat);
+
+  // 3. Send what changed.
+  sendState(ws !== null);
+  sendPatternIfChanged(ws);
+}
+
+function sendState(active: boolean) {
+  const s = Engine.settings as unknown as Record<string, any>;
+  const calibrationNode = document.querySelector(".view-project .calibrate-workspace") as any;
+  const settings = snapshotSettings(s, projectorPoints);
+  // The projection is always true to size: this window's zoom is its own.
+  settings.zoom = 1;
+  const msg: ToProjector = {
+    type: "state",
+    active,
+    settings,
+    theme: document.documentElement.dataset.theme || "light",
+    fileName: state.currentFileName,
+    calibrationFocus: calibrationNode?.getFocusIndices?.() ?? [],
+  };
+  const key = JSON.stringify(msg);
+  if (key === lastSentState) return;
+  lastSentState = key;
+  post(msg);
+}
+
+function sendPatternIfChanged(ws: HTMLElement | null) {
+  const layer = ws?.querySelector(".pattern-layer:not(.mirrored-layer)") ?? null;
+  if (layer !== observedPatternLayer) {
+    patternObserver?.disconnect();
+    observedPatternLayer = layer;
+    if (layer) patternObserver?.observe(layer, { subtree: true, childList: true, attributes: true, characterData: true });
+    patternDirty = true;
+  }
+  if (!layer || !patternDirty) return;
+  const now = performance.now();
+  if (now - lastPatternSent < PATTERN_SEND_DELAY_MS) return;
+  const svg = layer.innerHTML;
+  if (!svg) return;
+  patternDirty = false;
+  lastPatternSent = now;
+  const { totalW, totalH, isSVG } = getStitchedDimensions();
+  post({ type: "pattern", svg, totalW, totalH, isSVG, fileName: state.currentFileName });
+}
+
+/**
+ * Shows what the projector shows: while calibrating, its window (scaled into this one); while
+ * projecting, the part of the mat it lights. Everything outside is dimmed.
+ */
+function drawFrame(ws: HTMLElement, frame: FrameTransform | null, flat: ReturnType<typeof getFlatView>) {
+  let svg = ws.querySelector<SVGSVGElement>(":scope > .projector-frame");
+  if (!svg) {
+    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "projector-frame");
+    svg.setAttribute("aria-hidden", "true");
+    ws.appendChild(svg);
+  }
+  let quad: Point[] | null = null;
+  if (frame && projectorSize) {
+    quad = toController([{ x: 0, y: 0 }, { x: projectorSize.width, y: 0 }, { x: projectorSize.width, y: projectorSize.height }, { x: 0, y: projectorSize.height }], frame);
+  } else if (flat?.footprint) {
+    quad = flat.footprint.map((p) => ({ x: flat.offsetX + p.x * flat.unitScale, y: flat.offsetY + p.y * flat.unitScale }));
+  }
+  const html = quad
+    ? (() => {
+        const poly = quad.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+        const d = `M-100000,-100000H100000V100000H-100000Z M${quad.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join("L")}Z`;
+        return `<path class="projector-frame-dim" d="${d}" fill-rule="evenodd"/><polygon class="projector-frame-edge" points="${poly}"/>`;
+      })()
+    : "";
+  if (svg.innerHTML !== html) svg.innerHTML = html;
+}

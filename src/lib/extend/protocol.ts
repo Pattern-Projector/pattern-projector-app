@@ -1,0 +1,122 @@
+/**
+ * Extended mode: the pattern projected from a second window, on the projector's display, while
+ * this one stays on the main display as the controller. The two talk over a BroadcastChannel.
+ *
+ * Calibration belongs to the projector window: its corners are stored in the projector window's
+ * pixels. The controller shows that window as a rectangle scaled to fit its own workspace (the
+ * "projector frame"), and works with the corners mapped into it, so everything it draws and every
+ * tap on it is in its own pixels as usual. Only the corners are in screen pixels; everything else
+ * (pan, zoom, guidelines, drafting) is in pattern units and is the same in both windows.
+ */
+import type { Point } from "@/lib/canvas-utils";
+import type { CalibrationContext } from "@/lib/calibration-context";
+
+export const PROJECTOR_PARAM = "projector";
+export const PROJECTOR_WINDOW_NAME = "pattern-projector-projector";
+
+export function channelName(sessionId: string): string {
+  return `pattern-projector-extend-${sessionId}`;
+}
+
+export interface Size {
+  width: number;
+  height: number;
+}
+
+/** Controller → projector. */
+export type ToProjector =
+  | { type: "controller-hello" }
+  /** `active`: the controller is on the project view (the projector shows nothing otherwise). */
+  | { type: "state"; active: boolean; settings: Record<string, unknown>; theme: string; fileName: string; calibrationFocus: number[] }
+  | { type: "pattern"; svg: string; totalW: number; totalH: number; isSVG: boolean; fileName: string }
+  | { type: "heartbeat" }
+  | { type: "close" };
+
+/** Projector → controller. */
+export type ToController =
+  | { type: "hello"; size: Size; context: CalibrationContext }
+  | { type: "size"; size: Size; context: CalibrationContext }
+  | { type: "need-pattern" }
+  /** A key pressed while the projector window had focus, to act on in the controller. */
+  | { type: "key"; key: string; code: string; shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean; repeat: boolean }
+  | { type: "bye" };
+
+/**
+ * Settings that stay with one window. The projector never zooms out (the overview is for finding
+ * your place on the controller while the projection stays true to size) or magnifies; the nudge
+ * pad, open text box and the screen the calibration was made on are the controller's own.
+ */
+export const LOCAL_KEYS = new Set([
+  "isMagnifying",
+  "isZoomedOut",
+  "savedCalibrationContext",
+  "showMovement",
+  "moveAmount",
+  "moveUnit",
+  "textModalState",
+  "showScaleMenu",
+  "activePointIndex",
+]);
+
+/** The settings to send: everything but the local ones, with the corners in projector pixels. */
+export function snapshotSettings(settings: Record<string, any>, projectorPoints: Point[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(settings)) {
+    if (LOCAL_KEYS.has(key)) continue;
+    out[key] = settings[key];
+  }
+  out.points = projectorPoints;
+  return out;
+}
+
+/** Where the projector window sits on the controller: scaled to fit, and centred. */
+export interface FrameTransform {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/**
+ * The projector window fitted into an area of the controller's workspace (the workspace minus
+ * whatever covers its edge), kept to its own shape.
+ */
+export function fitFrame(
+  projector: Size,
+  area: { left: number; top: number; width: number; height: number },
+): FrameTransform {
+  if (projector.width <= 0 || projector.height <= 0 || area.width <= 0 || area.height <= 0) {
+    return { scale: 1, offsetX: area.left, offsetY: area.top };
+  }
+  const scale = Math.min(area.width / projector.width, area.height / projector.height);
+  return {
+    scale,
+    offsetX: area.left + (area.width - projector.width * scale) / 2,
+    offsetY: area.top + (area.height - projector.height * scale) / 2,
+  };
+}
+
+export function toController(points: Point[], f: FrameTransform): Point[] {
+  return points.map((p) => ({ x: f.offsetX + p.x * f.scale, y: f.offsetY + p.y * f.scale }));
+}
+
+export function toProjector(points: Point[], f: FrameTransform): Point[] {
+  return points.map((p) => ({ x: (p.x - f.offsetX) / f.scale, y: (p.y - f.offsetY) / f.scale }));
+}
+
+export function samePoints(a: Point[], b: Point[], epsilon = 1e-6): boolean {
+  return a.length === b.length && a.every((p, i) => Math.abs(p.x - b[i].x) < epsilon && Math.abs(p.y - b[i].y) < epsilon);
+}
+
+/** The calibration corners for extended mode, kept apart from the one-window calibration. */
+export interface StoredExtendedCalibration {
+  points: Point[];
+  width: number;
+  height: number;
+}
+
+/** A saved calibration fits a projector window of the same size (the same display, full screen). */
+export function pickStoredCalibration(stored: StoredExtendedCalibration | null, size: Size): Point[] | null {
+  if (!stored || !Array.isArray(stored.points) || stored.points.length < 4) return null;
+  if (Math.round(stored.width) !== Math.round(size.width) || Math.round(stored.height) !== Math.round(size.height)) return null;
+  return stored.points.map((p) => ({ x: p.x, y: p.y }));
+}
