@@ -12,6 +12,11 @@ import { setMagnifierView } from "./rendering";
 import { draftingSegmentState } from "@/components/drafting/overlay";
 import { getNextRectangle } from "@/components/drafting/toolbar";
 
+/** Whether the magnifier marks its middle with a crosshair: with the guideline tool open. */
+export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGuideline">): boolean {
+  return !!s.showGuideline;
+}
+
 export function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
   clientX: number,
@@ -59,10 +64,11 @@ export function updateProjectMagnifier(
     const rect = workspace.getBoundingClientRect();
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
     if (s.isMagnifying && !showGuidelineMagnifier && !isTouch) {
-      // Center the lens on the cursor; hide crosshair and system cursor
+      // Center the lens on the cursor (the system cursor is hidden). With the guideline tool
+      // open, a crosshair in the middle marks the point under the cursor.
       magnifier.style.left = `${clientX - magHalf}px`;
       magnifier.style.top = `${clientY - magHalf}px`;
-      crosshair.style.display = "none";
+      crosshair.style.display = magnifierCrosshairWanted(s) ? "" : "none";
     } else {
       // Keep lens away from cursor/finger; show crosshair for precision drawing/viewing
       const magPos = getMagnifierPosition({

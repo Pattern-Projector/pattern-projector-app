@@ -212,11 +212,11 @@ function renderRectangleControls(
   const wStepper = renderStepper(w, 0.1, null, (val) => {
     if (rect) actions.onUpdateRectangleDimensions?.(String(val), "");
     else nextRect.w = val;
-  }, step, false, undefined, { unit, onToggleUnit: toggleUnit });
+  }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: "W" });
   const hStepper = renderStepper(h, 0.1, null, (val) => {
     if (rect) actions.onUpdateRectangleDimensions?.("", String(val));
     else nextRect.h = val;
-  }, step, false, undefined, { unit, onToggleUnit: toggleUnit });
+  }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: "H" });
   wStepper.querySelector("input")?.setAttribute("aria-label", "Rectangle width");
   hStepper.querySelector("input")?.setAttribute("aria-label", "Rectangle height");
 

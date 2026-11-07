@@ -145,7 +145,7 @@ export function createStyleList(
           selectedStyle.fontSizeOverride = val;
           callbacks.onLiveUpdateStyle(selectedId!, true, val);
           callbacks.onStyleChange();
-        }, 1);
+        }, 1, false, undefined, { prefix: "Size" });
         inspector.appendChild(el("div", { class: "control-group" }, [
           el("label", {}, ["Font Size"]),
           stepper

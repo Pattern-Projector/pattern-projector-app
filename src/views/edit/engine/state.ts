@@ -153,12 +153,18 @@ export interface EditSettings {
   };
 
   drawerCollapsedSections?: Record<string, boolean>;
+  svgBounds?: { x: number; y: number; width: number; height: number } | null;
+  svgBackgroundColor?: string | null;
+  hasFittedInitialPattern?: boolean;
 }
 
 export const defaultSettings: EditSettings = {
   zoom: 1,
   panX: 0,
   panY: 0,
+  hasFittedInitialPattern: false,
+  svgBackgroundColor: "#ffffff",
+  svgBounds: null,
   hiddenLayerNames: [],
   
   activeTool: "select",

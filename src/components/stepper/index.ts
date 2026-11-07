@@ -119,6 +119,7 @@ export interface StepperUnitOptions {
   unit?: string;
   onToggleUnit?: () => void;
   title?: string;
+  prefix?: string;
 }
 
 /**
@@ -245,6 +246,18 @@ export function renderStepper(
   let unitEl: HTMLElement | null = null;
   const isClickable = !!unitOptions?.onToggleUnit;
 
+  let prefixEl: HTMLElement | null = null;
+  if (unitOptions?.prefix) {
+    prefixEl = el(
+      "span",
+      {
+        class: "stepper-prefix",
+        "aria-hidden": "true",
+      },
+      [unitOptions.prefix]
+    );
+  }
+
   if (currentUnit) {
     unitEl = el(
       isClickable ? "button" : "span",
@@ -270,7 +283,7 @@ export function renderStepper(
   const container = el(
     "div",
     {
-      class: `stepper ${currentUnit ? (isClickable ? "has-unit" : "has-inside-unit") : ""}`,
+      class: `stepper ${currentUnit ? (isClickable ? "has-unit" : "has-inside-unit") : ""} ${unitOptions?.prefix ? "has-prefix" : ""}`.trim(),
     },
     [
       el(
@@ -283,6 +296,7 @@ export function renderStepper(
         },
         [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
       ),
+      ...(prefixEl ? [prefixEl] : []),
       input,
       ...(unitEl && !isClickable ? [unitEl] : []),
       el(

@@ -105,9 +105,12 @@ export function getLayerContentBounds(layer: paper.Layer): paper.Rectangle | nul
   if (!paperScope || layer.visible === false) return null;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false);
   if (realChildren.length === 0) return null;
-  let bounds = realChildren[0].bounds.clone();
-  for (let i = 1; i < realChildren.length; i++) {
-    bounds = bounds.unite(realChildren[i].bounds);
+  let bounds: paper.Rectangle | null = null;
+  for (let i = 0; i < realChildren.length; i++) {
+    const b = realChildren[i].bounds;
+    if (b && isFinite(b.x) && isFinite(b.y) && isFinite(b.width) && isFinite(b.height) && (b.width > 0 || b.height > 0)) {
+      bounds = bounds ? bounds.unite(b) : b.clone();
+    }
   }
   return bounds;
 }

@@ -68,7 +68,7 @@ export async function renderEditView(): Promise<ViewResult> {
     onShortcut: (id) => handleShortcut(id),
   });
 
-  /** Keys from the shortcut registry the canvas passes on: the tools, fit, turn and flip. */
+  /** Keys from the shortcut registry the canvas passes on: the tools, turn and flip. */
   const handleShortcut = (id: ShortcutId): boolean => {
     switch (id) {
       case "editMove": setTool("select"); return true;
@@ -78,7 +78,6 @@ export async function renderEditView(): Promise<ViewResult> {
       case "line": setTool("trace"); return true;
       case "text": setTool("text"); return true;
       case "guideline": setTool(Engine.settings.activeTool === "guideline" ? "select" : "guideline"); return true;
-      case "fit": fitToScreen(); return true;
       case "rotateCW": actions.rotate(); return true;
       case "flipH": actions.flipH(); return true;
       default: return false;
@@ -104,6 +103,12 @@ export async function renderEditView(): Promise<ViewResult> {
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) bounds = bounds ? bounds.unite(lb) : lb.clone();
     });
+    if ((!bounds || bounds.width <= 0 || bounds.height <= 0) && Engine.settings.svgBounds) {
+      const sb = Engine.settings.svgBounds;
+      if (sb.width > 0 && sb.height > 0) {
+        bounds = new Engine.paperScope!.Rectangle(sb.x, sb.y, sb.width, sb.height);
+      }
+    }
     const b = bounds as paper.Rectangle | null;
     // Clear of the rail, the top toolbar and the drawer.
     const insetLeft = railInset();
@@ -141,17 +146,76 @@ export async function renderEditView(): Promise<ViewResult> {
     const scope = Engine.paperScope;
     if (!scope?.project) return;
     const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
+    const detectedBg = Engine.detectSvgBackground(svg);
+    Engine.settings.svgBackgroundColor = detectedBg || "#ffffff";
     const { inlineStyles } = await import("@/worker/svg-processor");
     const finalSvg = inlineStyles(prepared);
     await new Promise<void>((resolve) => {
       scope.project.importSVG(finalSvg, {
-        onLoad: (item: paper.Item) => {
+        onLoad: async (item: paper.Item) => {
+          if (!item) return resolve();
+
+          // Wait for any embedded raster images to decode
+          const rasters = item.getItems({ match: (i: paper.Item) => i.className === "Raster" }) as paper.Raster[];
+          const pending = rasters.filter((r) => !r.loaded);
+          if (pending.length > 0) {
+            await Promise.race([
+              Promise.all(
+                pending.map(
+                  (r) =>
+                    new Promise<void>((res) => {
+                      const done = () => setTimeout(res, 20);
+                      r.on("load", done);
+                      r.on("error", done);
+                    }),
+                ),
+              ),
+              new Promise<void>((res) => setTimeout(res, 1500)),
+            ]);
+          }
+
           // Its own size: its width and height, or (in points, as from a PDF) its viewBox.
           const vb = viewBoxStr ? viewBoxStr.split(/\s+/).map(parseFloat) : null;
-          const sx = wPx && item.bounds.width > 0 ? wPx / item.bounds.width : vb && vb[2] > 0 ? ((vb[2] / 72) * 96) / item.bounds.width : 96;
-          const sy = hPx && item.bounds.height > 0 ? hPx / item.bounds.height : vb && vb[3] > 0 ? ((vb[3] / 72) * 96) / item.bounds.height : 96;
-          item.scale(Math.min(sx, sy), new scope.Point(0, 0));
+          let sx = 1;
+          let sy = 1;
+          if (wPx && item.bounds.width > 0) {
+            sx = wPx / item.bounds.width;
+          } else if (vb && vb[2] > 0 && item.bounds.width > 0) {
+            sx = ((vb[2] / 72) * 96) / item.bounds.width;
+          }
+          if (hPx && item.bounds.height > 0) {
+            sy = hPx / item.bounds.height;
+          } else if (vb && vb[3] > 0 && item.bounds.height > 0) {
+            sy = ((vb[3] / 72) * 96) / item.bounds.height;
+          }
+          const scale = Math.min(sx, sy);
+          if (scale > 0 && isFinite(scale) && Math.abs(scale - 1) > 0.001) {
+            item.scale(scale, new scope.Point(0, 0));
+          }
           item.name = name;
+          if (vb && vb.length >= 4 && vb[2] > 0 && vb[3] > 0) {
+            const sc = isFinite(scale) && scale > 0 ? scale : 1;
+            Engine.settings.svgBounds = {
+              x: vb[0] * sc,
+              y: vb[1] * sc,
+              width: vb[2] * sc,
+              height: vb[3] * sc,
+            };
+          } else if (wPx && hPx) {
+            Engine.settings.svgBounds = {
+              x: 0,
+              y: 0,
+              width: wPx,
+              height: hPx,
+            };
+          } else if (item.bounds.width > 0 && item.bounds.height > 0) {
+            Engine.settings.svgBounds = {
+              x: item.bounds.x,
+              y: item.bounds.y,
+              width: item.bounds.width,
+              height: item.bounds.height,
+            };
+          }
           item.getItems({ match: () => true }).forEach((p: paper.Item) => {
             if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
               if (!p.strokeColor && !p.fillColor) {
@@ -163,9 +227,29 @@ export async function renderEditView(): Promise<ViewResult> {
             }
           });
           const fab = Engine.settings.fabricDimensions;
-          if (fab.width > 0 && fab.length > 0) item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
+          if (fab.width > 0 && fab.length > 0) {
+            const shiftX = (fab.width * 96) / 2 - item.position.x;
+            const shiftY = (fab.length * 96) / 2 - item.position.y;
+            item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
+            if (Engine.settings.svgBounds) {
+              Engine.settings.svgBounds.x += shiftX;
+              Engine.settings.svgBounds.y += shiftY;
+            }
+          }
+          Engine.settings.hiddenLayerNames = [];
           Engine.unpackImportedSvgLayers(item, name);
           unclipPieces();
+
+          rasters.forEach((r) => {
+            r.on("load", () => {
+              if (freshlyImported) {
+                fitToScreen();
+              } else {
+                afterChange();
+              }
+            });
+          });
+
           // Saved first: the history starts from the pattern as it is (saveSettings keeps it in the settings).
           Engine.saveSettings();
           Engine.resetHistory(t("Edit.historyOpened"));
@@ -185,19 +269,41 @@ export async function renderEditView(): Promise<ViewResult> {
    * be cut off (and the page's edge isn't the pattern's). The pieces aren't clipped.
    */
   const unclipPieces = () => {
-    Engine.paperScope?.project?.layers.forEach((layer) => {
-      if (layer.name === "Background" || !layer.clipped) return;
-      layer.children.filter((c) => c.clipMask).forEach((c) => c.remove());
-      layer.clipped = false;
+    if (!Engine.paperScope?.project) return;
+    Engine.paperScope.project.getItems({ match: (i: paper.Item) => !!i.clipMask }).forEach((c: paper.Item) => {
+      c.clipMask = false;
+      if (c.parent && "clipped" in c.parent) {
+        (c.parent as paper.Group).clipped = false;
+      }
+      c.remove();
+    });
+    Engine.paperScope.project.getItems({
+      match: (i: paper.Item) => (i.className === "Group" || i.className === "Layer") && (i as paper.Group).clipped,
+    }).forEach((g) => {
+      (g as paper.Group).clipped = false;
     });
   };
   unclipPieces();
 
-  const hasContent = Engine.paperScope?.project?.layers.some(
-    (l) => l.name !== "Background" && l.children.some((c) => !c.data?.isHelper && c.name !== "fabricBoundary"),
+  const hasRenderableContent = Engine.paperScope?.project?.layers.some(
+    (l) =>
+      l.name !== "Background" &&
+      l.getItems({
+        match: (i: paper.Item) => {
+          if (i.data?.isHelper || i.name === "fabricBoundary") return false;
+          if (i.className === "Path" || i.className === "CompoundPath") {
+            return (i as paper.Path).segments?.length > 0;
+          }
+          if (i.className === "Shape" || i.className === "Raster" || i.className === "PointText") {
+            return true;
+          }
+          return false;
+        },
+      }).length > 0,
   );
   let freshlyImported = false;
-  if (!Engine.settings.paperJSON || !hasContent) {
+  if (!Engine.settings.paperJSON || !hasRenderableContent) {
+    Engine.settings.paperJSON = undefined;
     let svg = state.currentSvg;
     if (!svg && fileName) {
       const stored = await getFileById(fileName);
@@ -320,7 +426,6 @@ export async function renderEditView(): Promise<ViewResult> {
       Engine.rotate90();
       afterChange();
     },
-    fit: fitToScreen,
     toggleDrawer: () => {
       drawerOpen = !drawerOpen;
       try {
@@ -358,10 +463,8 @@ export async function renderEditView(): Promise<ViewResult> {
             close: () => actions.toggleDrawer(),
             refresh: () => refreshUI(),
             refreshCanvas: () => canvas.renderDrawings(),
-            fit: fitToScreen,
             layOut: () => {
               setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
-              fitToScreen();
             },
           }, { animate: !wasAlreadyOpen })]
         : []),
@@ -395,8 +498,11 @@ export async function renderEditView(): Promise<ViewResult> {
   requestAnimationFrame(() => {
     if (destroyed) return;
     refreshUI();
-    if (freshlyImported || !Engine.settings.zoom) fitToScreen();
-    else {
+    if (freshlyImported || !Engine.settings.hasFittedInitialPattern || !Engine.settings.zoom) {
+      fitToScreen();
+      Engine.settings.hasFittedInitialPattern = true;
+      Engine.saveSettings();
+    } else {
       canvas.updateTransform();
       canvas.renderDrawings();
     }

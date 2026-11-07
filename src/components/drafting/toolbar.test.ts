@@ -33,6 +33,9 @@ describe("drafting toolbar: rectangle", () => {
     expect(inputs(bar)).toEqual([["Rectangle width", "2"], ["Rectangle height", "1.5"]]);
     expect(bar.querySelector(".unit-toggle")).toBeNull();
 
+    const prefixes = Array.from(bar.querySelectorAll(".stepper-prefix")).map((p) => p.textContent);
+    expect(prefixes).toEqual(["W", "H"]);
+
     const unitBtn = bar.querySelector(".control-group .stepper-unit") as HTMLButtonElement;
     expect(unitBtn).not.toBeNull();
     expect(unitBtn.textContent).toBe("in");

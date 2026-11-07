@@ -142,15 +142,22 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   );
 
   const createdLayers: paper.Layer[] = [];
+  const rootMatrix = importedRoot.matrix ? importedRoot.matrix.clone() : new paperScope.Matrix();
 
   if (layerGroups.length > 0) {
     layerGroups.forEach((group, idx) => {
       const groupName = group.name || (group.data && group.data.groupName) || `Layer ${idx + 1}`;
       const layer = new paperScope!.Layer({ name: groupName });
+      const groupMatrix = group.matrix ? group.matrix.clone() : new paperScope!.Matrix();
+      const combinedMatrix = rootMatrix.isIdentity() ? groupMatrix : rootMatrix.appended(groupMatrix);
       const children = [...group.children];
       children.forEach(child => {
+        if (!combinedMatrix.isIdentity()) {
+          child.transform(combinedMatrix);
+        }
         layer.addChild(child);
       });
+      layer.visible = true;
       createdLayers.push(layer);
     });
 
@@ -160,17 +167,21 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
            !c.data?.isHelper &&
            !c.clipMask &&
            !(c.className === 'Shape' && !c.strokeColor && !c.fillColor) &&
-           (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0) || c.className === 'Group')
+           (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0) || c.className === 'Group' || c.className === 'Raster' || c.className === 'PointText')
     );
     if (remainingChildren.length > 0) {
       const looseLayer = new paperScope!.Layer({ name: fallbackName || "Base Pattern" });
       remainingChildren.forEach(child => {
-        if (!child.strokeColor && !child.fillColor && child.className !== 'Group') {
+        if (!rootMatrix.isIdentity()) {
+          child.transform(rootMatrix);
+        }
+        if (!child.strokeColor && !child.fillColor && child.className !== 'Group' && child.className !== 'Raster') {
           child.strokeColor = new paperScope!.Color('black');
           child.strokeWidth = 1;
         }
         looseLayer.addChild(child);
       });
+      looseLayer.visible = true;
       createdLayers.push(looseLayer);
     }
 
@@ -181,7 +192,10 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
     const children = [...(importedRoot.children || [importedRoot])];
     children.forEach(child => {
       if (child !== importedRoot) {
-        if (!child.strokeColor && !child.fillColor && child.className !== 'Group') {
+        if (!rootMatrix.isIdentity()) {
+          child.transform(rootMatrix);
+        }
+        if (!child.strokeColor && !child.fillColor && child.className !== 'Group' && child.className !== 'Raster') {
           child.strokeColor = new paperScope!.Color('black');
           child.strokeWidth = 1;
         }
@@ -189,6 +203,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       }
     });
     if (importedRoot.parent) importedRoot.remove();
+    targetLayer.visible = true;
     createdLayers.push(targetLayer);
   }
 
@@ -206,6 +221,54 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   return createdLayers;
 }
 
+export function detectSvgBackground(svgText: string): string | null {
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svgText, "image/svg+xml");
+    const svgEl = doc.documentElement;
+    if (!svgEl) return null;
+
+    const style = svgEl.getAttribute("style") || "";
+    const bgMatch = style.match(/(?:^|;)\s*background(?:-color)?\s*:\s*([^;]+)/i);
+    if (bgMatch) {
+      const val = bgMatch[1].trim();
+      if (val && val.toLowerCase() !== "none" && val.toLowerCase() !== "transparent") {
+        return val;
+      }
+    }
+
+    const bgAttr = svgEl.getAttribute("background-color") || svgEl.getAttribute("background");
+    if (bgAttr) {
+      const val = bgAttr.trim();
+      if (val && val.toLowerCase() !== "none" && val.toLowerCase() !== "transparent") {
+        return val;
+      }
+    }
+
+    const firstRect = svgEl.querySelector("rect");
+    if (firstRect) {
+      const fill = firstRect.getAttribute("fill");
+      if (fill && fill.toLowerCase() !== "none" && fill.toLowerCase() !== "transparent") {
+        const w = firstRect.getAttribute("width");
+        const isFull = w === "100%" || (firstRect.getAttribute("x") === "0" && firstRect.getAttribute("y") === "0" && (!w || w === svgEl.getAttribute("width")));
+        if (isFull) {
+          return fill;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
+/**
+ * A name paper.js will take for an item: it refuses names that are only a number (Inkscape
+ * names a PDF's pages' layers "1", "2"…), and the whole import fails on one.
+ */
+export function paperSafeName(name: string): string {
+  const trimmed = name.trim();
+  return /^\d+$/.test(trimmed) ? `Layer ${trimmed}` : name;
+}
+
 export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, "image/svg+xml");
@@ -216,7 +279,16 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   const widthStr = svgEl.getAttribute("width") || "";
   const heightStr = svgEl.getAttribute("height") || "";
 
-  // 0. Remove width and height if viewBox exists to prevent Paper.js from misinterpreting "in" or "cm" as raw pixels
+  // 0. Ensure overflow="visible" on root <svg> and all nested <svg> elements
+  // This prevents Paper.js from injecting an unwanted viewBox clip mask (paper-full.js line 15495)
+  svgEl.setAttribute("overflow", "visible");
+  svgEl.style.overflow = "visible";
+  Array.from(doc.querySelectorAll("svg")).forEach(s => {
+    s.setAttribute("overflow", "visible");
+    s.style.overflow = "visible";
+  });
+
+  // Remove width and height if viewBox exists to prevent Paper.js from misinterpreting "in" or "cm" as raw pixels
   // which scales the entire imported SVG down to sub-pixel sizes.
   if (svgEl.hasAttribute("viewBox")) {
     svgEl.removeAttribute("width");
@@ -230,20 +302,69 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
                     g.getAttribute("data-layer") === "true";
     if (isLayer) {
       g.setAttribute("data-paper-data", JSON.stringify({ isLayer: true }));
-      const layerName = g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
-      if (layerName) {
+      const label = g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
+      if (label) {
+        const layerName = paperSafeName(label);
         g.setAttribute("id", layerName);
         g.setAttribute("data-group-name", layerName);
       }
     } else {
       const groupName = g.getAttribute("data-group-name") || g.getAttribute("inkscape:label");
       if (groupName && !g.getAttribute("id")) {
-        g.setAttribute("id", groupName);
+        g.setAttribute("id", paperSafeName(groupName));
       }
     }
   });
+  // Any other id that's only a number (paper.js names items by their ids): renamed, and what
+  // refers to it with it.
+  Array.from(doc.querySelectorAll("[id]")).forEach(el => {
+    const id = el.getAttribute("id")!;
+    if (!/^\d+$/.test(id)) return;
+    const next = paperSafeName(id);
+    el.setAttribute("id", next);
+    doc.querySelectorAll(`[href="#${id}"], [*|href="#${id}"]`).forEach(ref => {
+      if (ref.getAttribute("href") === `#${id}`) ref.setAttribute("href", `#${next}`);
+      if (ref.getAttributeNS("http://www.w3.org/1999/xlink", "href") === `#${id}`) ref.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", `#${next}`);
+    });
+  });
 
-  // 1. Remove all hidden elements via CSS in <style> tags
+  // 1. Resolve all <use> instances before stripping defs
+  Array.from(doc.querySelectorAll("use")).forEach((useEl) => {
+    const href = useEl.getAttribute("href") || useEl.getAttribute("xlink:href");
+    if (!href || !href.startsWith("#")) return;
+    const targetId = href.slice(1);
+    const target = doc.getElementById(targetId);
+    if (!target) return;
+
+    const clone = target.cloneNode(true) as Element;
+    clone.removeAttribute("id");
+
+    const x = useEl.getAttribute("x");
+    const y = useEl.getAttribute("y");
+    const transform = useEl.getAttribute("transform");
+
+    let combinedTransform = "";
+    if (x || y) {
+      combinedTransform += `translate(${x || 0}, ${y || 0}) `;
+    }
+    if (transform) {
+      combinedTransform += transform;
+    }
+    if (combinedTransform.trim()) {
+      const existingTransform = clone.getAttribute("transform") || "";
+      clone.setAttribute("transform", `${combinedTransform} ${existingTransform}`.trim());
+    }
+
+    ["fill", "stroke", "stroke-width", "opacity"].forEach((attr) => {
+      if (useEl.hasAttribute(attr) && !clone.hasAttribute(attr)) {
+        clone.setAttribute(attr, useEl.getAttribute(attr)!);
+      }
+    });
+
+    useEl.parentNode?.replaceChild(clone, useEl);
+  });
+
+  // 2. Remove all hidden elements via CSS in <style> tags
   const styleTags = Array.from(doc.querySelectorAll("style"));
   styleTags.forEach(styleTag => {
     const cssText = styleTag.textContent || "";
@@ -266,11 +387,11 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     }
   });
 
-  // 2. Remove all elements with display="none" or visibility="hidden" or opacity="0" attribute
+  // 3. Remove all elements with display="none" or visibility="hidden" or opacity="0" attribute
   Array.from(doc.querySelectorAll('[display="none"], [display="None"], [visibility="hidden"], [visibility="collapse"], [opacity="0"]'))
     .forEach(el => el.remove());
 
-  // 3. Remove all elements with inline style containing display: none, visibility: hidden, or opacity: 0
+  // 4. Remove all elements with inline style containing display: none, visibility: hidden, or opacity: 0
   Array.from(doc.querySelectorAll('[style*="display"], [style*="visibility"], [style*="opacity"]')).forEach(el => {
     const s = el.getAttribute("style") || "";
     if (/display\s*:\s*none/i.test(s) || /visibility\s*:\s*hidden/i.test(s) || /opacity\s*:\s*0(;|$)/i.test(s)) {
@@ -278,18 +399,85 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     }
   });
 
-  // 4. Strip all clip-path attributes and clipPath elements to prevent Paper.js clipping bugs
+  // 5. Strip all clip-path and mask attributes, elements, and styles to prevent Paper.js clipping bugs
   // We were previously removing clipMasks after import, but Paper.js has bugs where un-clipping groups
   // or removing clip masks can cause the remaining items (like lines) to become invisible or used as masks.
-  Array.from(doc.querySelectorAll("clipPath")).forEach(cp => cp.remove());
-  Array.from(doc.querySelectorAll("[clip-path]")).forEach(el => el.removeAttribute("clip-path"));
-  Array.from(doc.querySelectorAll("mask")).forEach(m => m.remove());
-  Array.from(doc.querySelectorAll("[mask]")).forEach(el => el.removeAttribute("mask"));
+  Array.from(doc.querySelectorAll("clipPath, clippath, mask")).forEach(cp => cp.remove());
+  Array.from(doc.getElementsByTagName("clipPath")).forEach(cp => cp.remove());
+  Array.from(doc.getElementsByTagName("clippath")).forEach(cp => cp.remove());
+  Array.from(doc.getElementsByTagName("mask")).forEach(m => m.remove());
+  Array.from(doc.querySelectorAll("[clip-path], [clipPath], [mask]")).forEach(el => {
+    el.removeAttribute("clip-path");
+    el.removeAttribute("clipPath");
+    el.removeAttribute("mask");
+  });
+  Array.from(doc.querySelectorAll("[style]")).forEach(el => {
+    let s = el.getAttribute("style") || "";
+    if (/clip-path/i.test(s) || /mask/i.test(s)) {
+      s = s.replace(/clip-path\s*:\s*[^;]+(;|$)/gi, "");
+      s = s.replace(/mask\s*:\s*[^;]+(;|$)/gi, "");
+      el.setAttribute("style", s);
+    }
+  });
+  styleTags.forEach(styleTag => {
+    let css = styleTag.textContent || "";
+    if (/clip-path/i.test(css) || /mask/i.test(css)) {
+      css = css.replace(/clip-path\s*:\s*[^;]+(;|$)/gi, "");
+      css = css.replace(/mask\s*:\s*[^;]+(;|$)/gi, "");
+      styleTag.textContent = css;
+    }
+  });
 
-  // 5. Remove rects with url pattern fills (they cause solid black boxes in Paper.js)
+  // 6. Fix Cairo / Inkscape 1x1 image downsampling and namespace handling in Paper.js
+  Array.from(doc.querySelectorAll("image")).forEach((img) => {
+    const href = img.getAttribute("href") || img.getAttribute("xlink:href") || img.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+    if (href) {
+      img.setAttribute("href", href);
+      img.setAttribute("xlink:href", href);
+      try {
+        img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", href);
+        img.setAttributeNS("http://www.w3.org/1999/xlink", "href", href);
+      } catch {}
+    }
+
+    const wAttr = img.getAttribute("width");
+    const hAttr = img.getAttribute("height");
+    const wNum = parseFloat(wAttr || "0");
+    const hNum = parseFloat(hAttr || "0");
+
+    if (wNum <= 1 && hNum <= 1 && wNum > 0 && hNum > 0) {
+      const transform = img.getAttribute("transform") || "";
+      const matrixMatch = transform.match(/matrix\s*\(\s*([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)[\s,]+([^,\s]+)\s*\)/);
+      if (matrixMatch) {
+        const a = parseFloat(matrixMatch[1]);
+        const b = parseFloat(matrixMatch[2]);
+        const c = parseFloat(matrixMatch[3]);
+        const d = parseFloat(matrixMatch[4]);
+        const e = parseFloat(matrixMatch[5]);
+        const f = parseFloat(matrixMatch[6]);
+
+        const scaleX = Math.sqrt(a * a + b * b);
+        const scaleY = Math.sqrt(c * c + d * d);
+
+        if (scaleX > 1.01 && scaleY > 1.01) {
+          img.setAttribute("width", scaleX.toString());
+          img.setAttribute("height", scaleY.toString());
+
+          const newA = a / scaleX;
+          const newB = b / scaleX;
+          const newC = c / scaleY;
+          const newD = d / scaleY;
+
+          img.setAttribute("transform", `matrix(${newA}, ${newB}, ${newC}, ${newD}, ${e}, ${f})`);
+        }
+      }
+    }
+  });
+
+  // 7. Remove rects with url pattern fills (they cause solid black boxes in Paper.js)
   Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']")).forEach(el => el.remove());
 
-  // 6. Flatten tspans into text
+  // 8. Flatten tspans into text
   Array.from(doc.querySelectorAll("text")).forEach(textEl => {
     const tspans = Array.from(textEl.querySelectorAll("tspan"));
     if (tspans.length > 0) {
@@ -304,10 +492,10 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     }
   });
 
-  // 7. Remove defs after resolving <use> instances
+  // 9. Remove defs after resolving <use> instances
   Array.from(doc.querySelectorAll("defs")).forEach(d => d.remove());
 
-  // 8. Convert nested <svg> elements into <g> groups with translation
+  // 10. Convert nested <svg> elements into <g> groups with translation
   const nestedSvgs = Array.from(doc.querySelectorAll("svg svg, svg.pattern-page"));
   nestedSvgs.forEach((nestedSvg) => {
     const x = nestedSvg.getAttribute("data-x") || nestedSvg.getAttribute("x") || "0";

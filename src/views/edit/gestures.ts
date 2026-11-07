@@ -2295,7 +2295,7 @@ export function setupEditGestures(
       return;
     }
 
-    // The tools, fit, turn and flip: from the shortcut registry, handled by the view.
+    // The tools, turn and flip: from the shortcut registry, handled by the view.
     const id = findShortcut(e, "edit");
     if (id && deps.onShortcut?.(id)) {
       e.preventDefault();

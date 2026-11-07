@@ -201,4 +201,26 @@ describe("renderStepper", () => {
 
     stepper.remove();
   });
+
+  it("renders prefix element when prefix option is provided", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 0, 100, oninput, 1, false, undefined, {
+      prefix: "W",
+      unit: "in",
+    });
+    document.body.appendChild(stepper);
+
+    expect(stepper.classList.contains("has-prefix")).toBe(true);
+    expect(stepper.classList.contains("has-inside-unit")).toBe(true);
+    const prefixEl = stepper.querySelector(".stepper-prefix");
+    expect(prefixEl).not.toBeNull();
+    expect(prefixEl?.textContent).toBe("W");
+    expect(prefixEl?.getAttribute("aria-hidden")).toBe("true");
+
+    // Prefix should be before the input
+    const input = stepper.querySelector("input");
+    expect(prefixEl?.nextElementSibling).toBe(input);
+
+    stepper.remove();
+  });
 });

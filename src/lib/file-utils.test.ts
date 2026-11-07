@@ -69,3 +69,24 @@ describe("parseSvgLengthToPixels", () => {
         expect(parseSvgLengthToPixels("abc", 42)).toBe(42);
     });
 });
+
+describe("handleFileSelection", () => {
+  it("keeps state.view as 'load' and activates pattern when an SVG is loaded", async () => {
+    const { handleFileSelection } = await import("./file-utils");
+    const { state } = await import("@/state");
+    state.view = "load";
+    state.currentFileName = "";
+
+    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle r="50"/></svg>';
+    const file = new File([svgContent], "my-pattern.svg", { type: "image/svg+xml" });
+
+    let notified = false;
+    await handleFileSelection(file, () => {
+      notified = true;
+    });
+
+    expect(state.view).toBe("load");
+    expect(state.currentFileName).toBe("my-pattern.svg");
+    expect(notified).toBe(true);
+  });
+});

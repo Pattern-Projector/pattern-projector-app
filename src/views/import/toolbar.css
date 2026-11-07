@@ -71,6 +71,16 @@
   width: 100%;
 }
 
+.stitch-overlap-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+html[data-show-labels="true"] .stitch-overlap-wrapper {
+  align-items: flex-end;
+}
+
 .technical-input {
   height: 38px; /* Ensure height matches standard */
   font-family: monospace;

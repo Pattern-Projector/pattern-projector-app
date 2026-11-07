@@ -115,6 +115,38 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     bg.sendToBack();
     bg.removeChildren();
+
+    // Draw SVG background
+    const bgGroup = new scope.Group({ name: "svgBackgroundGroup" });
+    bgGroup.data = { isHelper: true };
+
+    let b: paper.Rectangle | null = null;
+    if (s.svgBounds) {
+      b = new scope.Rectangle(s.svgBounds.x, s.svgBounds.y, s.svgBounds.width, s.svgBounds.height);
+    }
+    scope.project.layers.forEach((layer) => {
+      if (layer.name === "Background" || !layer.visible) return;
+      const lb = Engine.getLayerContentBounds(layer);
+      if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
+    });
+    if (w > 0 && l > 0) {
+      const fabricRect = new scope.Rectangle(0, 0, wPx, lPx);
+      b = b ? b.unite(fabricRect) : fabricRect;
+    }
+
+    if (b && b.width > 0 && b.height > 0) {
+      const pad = 20;
+      const bgRect = new scope.Path.Rectangle({
+        point: [b.x - pad, b.y - pad],
+        size: [b.width + pad * 2, b.height + pad * 2],
+        name: "svgBackground",
+        fillColor: new scope.Color(s.svgBackgroundColor || "#ffffff"),
+      });
+      bgRect.data = { isHelper: true };
+      bgGroup.addChild(bgRect);
+    }
+
+    bg.addChild(bgGroup);
     bg.addChild(fabricGroup);
     if (prevActive && prevActive !== bg && prevActive.project === scope.project) {
       prevActive.activate();

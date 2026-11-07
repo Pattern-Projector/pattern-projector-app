@@ -45,6 +45,8 @@ describe("shortcuts", () => {
     expect(findShortcut(press("p", { ctrlKey: true, shiftKey: true }), "import")).toBe("paths");
     expect(findShortcut(press("5"), "import")).toBe("fit");
     expect(findShortcut(press("0", { metaKey: true }), "import")).toBe("fit");
+    expect(findShortcut(press("5"), "edit")).toBeNull();
+    expect(findShortcut(press("0", { metaKey: true }), "edit")).toBeNull();
   });
 
   it("treats ⌘ and Ctrl alike, and needs the exact modifiers", () => {

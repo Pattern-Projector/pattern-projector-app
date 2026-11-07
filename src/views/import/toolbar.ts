@@ -256,7 +256,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
             selectedStyle.fontSizeOverride = val;
             callbacks.onLiveUpdateStyle(selectedId!, true, val);
             callbacks.onStyleChange();
-          }, 1);
+          }, 1, false, undefined, { prefix: "Size" });
           inspector.appendChild(el("div", { class: "control-group" }, [
             el("label", {}, ["Font Size"]),
             stepper
@@ -303,7 +303,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         if (details.hasText && details.fontSize !== undefined) {
           const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
             callbacks.onUpdateElementFontSize(val);
-          }, 1);
+          }, 1, false, undefined, { prefix: "Size" });
           inspector.appendChild(el("div", { class: "control-group" }, [
             el("label", {}, ["Font Size"]),
             stepper
@@ -556,9 +556,11 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       renderStepper(s.currentLineCount, 1, Math.max(1, s.pageCount), (val) => {
         s.currentLineCount = val;
         actions.updateGridLayout(false);
+      }, 1, false, undefined, {
+        prefix: s.currentLineDirection === "column" ? "Col" : "Row",
       }),
     ]),
-    el("div", { style: "display: flex; align-items: flex-start; gap: 0.5rem;" }, [
+    el("div", { class: "stitch-overlap-wrapper" }, [
       el("div", { class: "control-group overlap-group" }, [
         el("label", {}, ["Overlap"]),
         el("div", { style: "display: flex; gap: 0.25rem;" }, [
@@ -578,7 +580,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               if (vInput) vInput.value = val.toString();
 
               actions.updateGridLayout(false);
-            }, stepAmount);
+            }, stepAmount, false, undefined, { prefix: "Lap" });
           })(),
           renderUnitToggle({
             value: (s.overlapUnit || "pt") as "pt" | "in" | "cm",
@@ -681,7 +683,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               return renderStepper(Number((s.currentHorizontalMargin / conversion).toFixed(2)), 0, Number(((pageWidthPt - 1) / conversion).toFixed(2)), (val) => {
                 s.currentHorizontalMargin = val * conversion;
                 actions.updateGridLayout(false);
-              }, stepAmount);
+              }, stepAmount, false, undefined, { prefix: "H" });
             })()
           ]),
           el("div", { class: "control-group v-margin-group" }, [
@@ -693,7 +695,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               return renderStepper(Number((s.currentVerticalMargin / conversion).toFixed(2)), 0, Number(((pageHeightPt - 1) / conversion).toFixed(2)), (val) => {
                 s.currentVerticalMargin = val * conversion;
                 actions.updateGridLayout(false);
-              }, stepAmount);
+              }, stepAmount, false, undefined, { prefix: "V" });
             })()
           ]),
           el("div", { class: "control-group stitch-icon-group" }, [

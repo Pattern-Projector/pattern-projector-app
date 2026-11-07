@@ -949,36 +949,42 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   left: 0;
 }
 
+/* The point under the pointer, in the middle of the lens: a crosshair with a gap round a dot at
+   its centre (so the line being placed on shows), outlined in white so it shows on any pattern. */
 .magnifier-crosshair {
   position: absolute;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
   pointer-events: none;
   z-index: 1001;
+  filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 1px #ffffff);
+  /* A dot at the very point. */
+  background: radial-gradient(circle at center, var(--primary) 0 1.5px, transparent 2px);
 }
 
 .magnifier-crosshair::before,
 .magnifier-crosshair::after {
   content: "";
   position: absolute;
-  background: var(--primary);
 }
 
 .magnifier-crosshair::before {
-  top: 9px;
+  top: 15px;
   left: 0;
-  width: 20px;
+  width: 32px;
   height: 2px;
+  background: linear-gradient(to right, var(--primary) 0 37.5%, transparent 37.5% 62.5%, var(--primary) 62.5%);
 }
 
 .magnifier-crosshair::after {
   top: 0;
-  left: 9px;
+  left: 15px;
   width: 2px;
-  height: 20px;
+  height: 32px;
+  background: linear-gradient(to bottom, var(--primary) 0 37.5%, transparent 37.5% 62.5%, var(--primary) 62.5%);
 }
 
 /*

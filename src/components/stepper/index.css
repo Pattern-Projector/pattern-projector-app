@@ -16,6 +16,30 @@
   max-width: 185px;
 }
 
+.stepper.has-prefix {
+  max-width: 175px;
+}
+
+.stepper.has-prefix.has-unit {
+  max-width: 215px;
+}
+
+.stepper-prefix {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0 0.15rem 0 0.35rem;
+  user-select: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+
+html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .stepper-prefix {
+  display: none;
+}
+
 .stepper.has-inside-unit {
   max-width: 140px;
 }

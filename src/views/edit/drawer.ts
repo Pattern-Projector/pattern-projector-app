@@ -70,7 +70,6 @@ export interface DrawerActions {
   /** Redraws the drawer, rail and toolbar. */
   refresh: () => void;
   refreshCanvas: () => void;
-  fit: () => void;
   /** Laying the pieces out on the fabric is a tool on the canvas. */
   layOut?: () => void;
 }
@@ -153,7 +152,6 @@ function renderPieces(
       await importSvgAsPiece(file);
       actions.refresh();
       actions.refreshCanvas();
-      actions.fit();
     } catch (err) {
       console.error("Couldn't add the SVG", err);
     }
@@ -184,7 +182,8 @@ function renderPieces(
       const commit = (keep: boolean) => {
         if (done) return;
         done = true;
-        const next = input.value.trim();
+        // (A name that's only a number: paper.js won't take it.)
+        const next = Engine.paperSafeName(input.value.trim());
         if (keep && next && next !== layer.name) {
           Engine.pushHistory(t("Edit.historyRename"));
           const old = layer.name;
@@ -751,31 +750,66 @@ async function importSvgAsPiece(file: File): Promise<void> {
     (l) => l.name !== "Background" && l.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper).length === 0,
   );
   const layer = empty || new scope.Layer();
-  layer.name = file.name;
+  layer.name = Engine.paperSafeName(file.name);
   layer.activate();
   await new Promise<void>((resolve, reject) => {
     scope.project.importSVG(finalSvg, {
-      onLoad: (item: paper.Item) => {
+      onLoad: async (item: paper.Item) => {
         if (!item) return resolve();
+
+        const rasters = item.getItems({ match: (i: paper.Item) => i.className === "Raster" }) as paper.Raster[];
+        const pending = rasters.filter((r) => !r.loaded);
+        if (pending.length > 0) {
+          await Promise.race([
+            Promise.all(
+              pending.map(
+                (r) =>
+                  new Promise<void>((res) => {
+                    const done = () => setTimeout(res, 20);
+                    r.on("load", done);
+                    r.on("error", done);
+                  }),
+              ),
+            ),
+            new Promise<void>((res) => setTimeout(res, 1500)),
+          ]);
+        }
+
         // Its own size: from its width and height, or (in points) its viewBox.
         const vb = viewBoxStr ? viewBoxStr.split(/\s+/).map(parseFloat) : null;
-        const sx = wPx && item.bounds.width > 0 ? wPx / item.bounds.width : vb && vb[2] > 0 ? ((vb[2] / 72) * 96) / item.bounds.width : 1;
-        const sy = hPx && item.bounds.height > 0 ? hPx / item.bounds.height : vb && vb[3] > 0 ? ((vb[3] / 72) * 96) / item.bounds.height : 1;
+        let sx = 1;
+        let sy = 1;
+        if (wPx && item.bounds.width > 0) {
+          sx = wPx / item.bounds.width;
+        } else if (vb && vb[2] > 0 && item.bounds.width > 0) {
+          sx = ((vb[2] / 72) * 96) / item.bounds.width;
+        }
+        if (hPx && item.bounds.height > 0) {
+          sy = hPx / item.bounds.height;
+        } else if (vb && vb[3] > 0 && item.bounds.height > 0) {
+          sy = ((vb[3] / 72) * 96) / item.bounds.height;
+        }
         const scale = Math.min(sx, sy);
-        if (scale > 0 && Math.abs(scale - 1) > 0.001) item.scale(scale, new scope.Point(0, 0));
+        if (scale > 0 && isFinite(scale) && Math.abs(scale - 1) > 0.001) item.scale(scale, new scope.Point(0, 0));
         // No clipping masks; outlines only.
-        item.getItems({ match: (i: paper.Item) => i.clipMask }).forEach((c: paper.Item) => {
-          if (c.parent) (c.parent as any).clipped = false;
+        item.getItems({ match: (i: paper.Item) => !!i.clipMask }).forEach((c: paper.Item) => {
+          c.clipMask = false;
+          if (c.parent && "clipped" in c.parent) (c.parent as paper.Group).clipped = false;
           c.remove();
+        });
+        item.getItems({
+          match: (i: paper.Item) => (i.className === "Group" || i.className === "Layer") && (i as paper.Group).clipped,
+        }).forEach((g) => {
+          (g as paper.Group).clipped = false;
         });
         item.getItems({ match: () => true }).forEach((p: paper.Item) => {
           if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
             if (!p.strokeColor && !p.fillColor) {
-              p.remove();
-              return;
+              p.strokeColor = new scope.Color("black");
+              p.strokeWidth = 1;
             }
             p.strokeScaling = false;
-            if (p.strokeColor) p.strokeWidth = 1;
+            if (p.strokeColor && !p.strokeWidth) p.strokeWidth = 1;
           }
         });
         const fab = Engine.settings.fabricDimensions;

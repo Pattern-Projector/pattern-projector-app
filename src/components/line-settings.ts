@@ -33,7 +33,7 @@ export function renderLineSettings(
       settings.lineWeight = val;
       actions.onUpdateTransform();
       actions.onSaveSettings();
-    })
+    }, 1, false, undefined, { prefix: "W" })
   ]);
   const list = tab === "paths" ? actions.getPathList?.() : actions.getStyleList?.();
   const content: HTMLElement[] = tab === "styles" ? [lineWidth, ...(list ? [list] : [])] : list ? [list] : [];

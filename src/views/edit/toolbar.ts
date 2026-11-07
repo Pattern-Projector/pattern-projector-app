@@ -45,7 +45,6 @@ export interface EditActions {
   flipH: () => void;
   flipV: () => void;
   rotate: () => void;
-  fit: () => void;
   toggleDrawer: () => void;
   save: () => void;
   project: () => void;
@@ -82,7 +81,6 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
     railButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), onclick: actions.rotate }),
     railButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: "Flip H", onclick: actions.flipH }),
     railButton({ icon: "flip", title: t("Edit.flipV"), label: "Flip V", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
-    railButton({ icon: "fit_screen", title: withShortcut(t("Edit.fit"), "fit"), label: t("Edit.fitLabel"), onclick: actions.fit }),
   ]);
 
   const tools = el("div", { class: "toolbar-group" }, [
@@ -268,7 +266,7 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
             step,
             false,
             undefined,
-            { unit, onToggleUnit: toggleUnit },
+            { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y" },
           ),
         ]);
       content.push(position("x"), position("y"));
@@ -381,7 +379,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
           s.rectangleHeight = val.toFixed(2);
         }
         Engine.saveSettings();
-      }, step, false, undefined, { unit, onToggleUnit: toggleUnit });
+      }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
       stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
       return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") || "W:" : t("Header.height") || "H:"]), stepper]);
     };
@@ -511,7 +509,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
       actions.refreshCanvas();
     }
     Engine.saveSettings();
-  }, 2);
+  }, 2, false, undefined, { prefix: "Size" });
   size.querySelector("input")?.setAttribute("aria-label", t("Edit.textSize"));
   content.push(
     input,
@@ -578,13 +576,14 @@ function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): 
       Engine.saveSettings();
       redraw();
     },
+    prefix: "L",
   });
   length.querySelector("input")?.setAttribute("aria-label", t("Edit.guidelineLength"));
   const angleStepper = renderStepper(Math.round(angle * 10) / 10, null, null, (val) => {
     Engine.pushHistory(t("Edit.historyGuideline"));
     Engine.updateSelectedGuidelineAngle(((val % 360) + 360) % 360);
     actions.refreshCanvas();
-  }, 1, false, (v) => `${v}°`);
+  }, 1, false, (v) => `${v}°`, { prefix: "∠" });
   angleStepper.querySelector("input")?.setAttribute("aria-label", t("Edit.guidelineAngle"));
 
   content.push(
@@ -663,7 +662,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     const count = renderStepper(s.notchType || 1, 1, 5, (val) => {
       s.notchType = Math.max(1, Math.min(5, Math.round(val)));
       Engine.saveSettings();
-    }, 1, false, (v) => String(Math.round(v)));
+    }, 1, false, (v) => String(Math.round(v)), { prefix: "#" });
     count.querySelector("input")?.setAttribute("aria-label", t("Edit.notchCount"));
     content.push(el("div", { class: "control-group" }, [el("label", {}, [t("Edit.notchCountLabel")]), count]));
     return t("Edit.hintNotch");
@@ -694,6 +693,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
         apply(converted);
         actions.refresh();
       },
+      prefix: side >= 0 ? `S${side + 1}` : "SA",
     });
     stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.seamAllowance"));
     content.push(el("div", { class: "control-group" }, [
@@ -735,12 +735,12 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     const length = renderStepper(info.length, 0.1, null, (val) => {
       Engine.updateSelectedGrainlineLength(val);
       actions.refreshCanvas();
-    }, unit === "cm" ? 0.5 : 0.25, false, (v) => `${v} ${unit}`);
+    }, unit === "cm" ? 0.5 : 0.25, false, (v) => `${v} ${unit}`, { prefix: "L" });
     length.querySelector("input")?.setAttribute("aria-label", t("Edit.grainLength"));
     const angle = renderStepper(info.angle, null, null, (val) => {
       Engine.updateSelectedGrainlineAngle(((val % 360) + 360) % 360);
       actions.refreshCanvas();
-    }, 1, false, (v) => `${v}°`);
+    }, 1, false, (v) => `${v}°`, { prefix: "∠" });
     angle.querySelector("input")?.setAttribute("aria-label", t("Edit.grainAngle"));
     const arrows = (gl.data?.grainlineArrows as Engine.GrainlineArrowMode) || "both";
     const label = el("input", {

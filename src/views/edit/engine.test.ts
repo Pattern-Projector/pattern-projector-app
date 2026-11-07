@@ -1423,7 +1423,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const toolbar = renderEditToolbar({
       setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, fit: noop, toggleDrawer: noop, save: noop, project: noop,
+      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     });
     expect(toolbar.querySelector(".edit-pattern-tabs")).not.toBeNull();
@@ -1552,7 +1552,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const noop = () => {};
     const toolbar = renderEditToolbar({
       setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
-      fit: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+      toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
     expect(toolbar.querySelector(".drafting-tabs")).not.toBeNull();
     expect(toolbar.textContent).toContain("W:");
@@ -1659,7 +1659,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const { renderEditDrawer } = await import('./drawer');
     let refreshed = 0;
-    const drawer = renderEditDrawer({ close: () => {}, refresh: () => { refreshed++; }, refreshCanvas: () => {}, fit: () => {} });
+    const drawer = renderEditDrawer({ close: () => {}, refresh: () => { refreshed++; }, refreshCanvas: () => {} });
 
     // Pieces, with the piece in it.
     expect(drawer.querySelectorAll(".edit-piece").length).toBe(1);
@@ -1687,7 +1687,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     try {
       const { renderEditDrawer, getPatternDrawerStorageKey, loadCollapsedSections } = await import('./drawer');
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
       expect(sections.length).toBe(5);
@@ -1731,7 +1731,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(stored2.pieces).toBe(true);
 
       // Re-rendering drawer respects saved local storage states
-      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-pieces')!.classList.contains('is-collapsed')).toBe(true);
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-history')!.classList.contains('is-collapsed')).toBe(false);
     } finally {
@@ -1749,12 +1749,12 @@ describe('Edit Engine (Paper.js version)', () => {
       const { saveScrollPosition, getSavedScrollPosition } = await import('@/lib/scroll-persistence');
 
       // Initial open has animation (animate !== false)
-      const drawerAnimated = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} });
+      const drawerAnimated = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
       expect(drawerAnimated.classList.contains('drawer-no-animate')).toBe(false);
 
       // Re-rendered drawer while already open disables animation
       const drawerStatic = renderEditDrawer(
-        { close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} },
+        { close: () => {}, refresh: () => {}, refreshCanvas: () => {} },
         { animate: false }
       );
       expect(drawerStatic.classList.contains('drawer-no-animate')).toBe(true);
@@ -1783,7 +1783,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const noop = () => {};
       const actions = {
         setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
-        flipH: noop, flipV: noop, rotate: noop, fit: noop, toggleDrawer: noop, save: noop, project: noop,
+        flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
       const toolbarClosed = renderEditToolbar(actions, false);
@@ -1800,7 +1800,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(getSavedScrollPosition(key)?.top).toBe(180);
 
       const drawerScrolled = renderEditDrawer(
-        { close: () => {}, refresh: () => {}, refreshCanvas: () => {}, fit: () => {} },
+        { close: () => {}, refresh: () => {}, refreshCanvas: () => {} },
         { animate: false }
       );
       const content = drawerScrolled.querySelector<HTMLElement>('.edit-drawer-content')!;
@@ -1808,6 +1808,49 @@ describe('Edit Engine (Paper.js version)', () => {
     } finally {
       state.currentFileName = origFileName;
     }
+  });
+
+  it('renders stepper prefixes in toolbar for dual-tier label alignment', async () => {
+    const { renderEditToolbar } = await import('./toolbar');
+    const origTool = Engine.settings.activeTool;
+    try {
+      Engine.settings.activeTool = "notch";
+      Engine.settings.notchType = 3;
+      const noop = () => {};
+      const actions = {
+        setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+        flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+        refresh: noop, refreshCanvas: noop,
+      };
+
+      const toolbar = renderEditToolbar(actions);
+      const notchGroup = toolbar.querySelector('.control-group');
+      expect(notchGroup).not.toBeNull();
+      // External label exists in DOM for accessibility and Approach 2
+      const label = notchGroup?.querySelector('label');
+      expect(label?.textContent).toContain("Notches");
+      // Embedded prefix exists inside the stepper for Approach 1
+      const prefix = notchGroup?.querySelector('.stepper-prefix');
+      expect(prefix?.textContent).toBe("#");
+      expect(prefix?.getAttribute('aria-hidden')).toBe("true");
+    } finally {
+      Engine.settings.activeTool = origTool;
+    }
+  });
+
+  it('does not include fit to screen button on edit rail', async () => {
+    const { renderEditRail } = await import('./toolbar');
+    const { state } = await import('@/state');
+    const noop = () => {};
+    const actions = {
+      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      refresh: noop, refreshCanvas: noop,
+    };
+    renderEditRail(actions);
+    expect(state.headerToolbar).not.toBeNull();
+    const railHtml = state.headerToolbar?.innerHTML ?? "";
+    expect(railHtml).not.toContain("fit_screen");
   });
 
   it('triggers undo on Command+U / Ctrl+U keyboard shortcut in edit view', async () => {
@@ -1922,8 +1965,10 @@ describe('Edit Engine (Paper.js version)', () => {
   it('removes width and height if viewBox exists and strips clip-path attributes to fix Paper.js import bugs', () => {
     const svgWithViewBox = `
       <svg xmlns="http://www.w3.org/2000/svg" width="36in" height="48in" viewBox="0 0 3456 4608">
+        <style>.clipped { clip-path: url(#cp1); mask: url(#m1); }</style>
         <clipPath id="cp1"><rect width="100" height="100"/></clipPath>
-        <path clip-path="url(#cp1)" d="M 0 0 L 100 100" stroke="#000" />
+        <mask id="m1"><rect width="100" height="100"/></mask>
+        <path clip-path="url(#cp1)" style="clip-path: url(#cp1); mask: url(#m1); stroke: #000;" d="M 0 0 L 100 100" />
       </svg>
     `;
     const { svg: prepared } = Engine.prepareSvgForPaperImport(svgWithViewBox);
@@ -1931,7 +1976,32 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(prepared).not.toMatch(/<svg[^>]*\bheight="/);
     expect(prepared).toContain('viewBox="0 0 3456 4608"');
     expect(prepared).not.toContain('<clipPath');
+    expect(prepared).not.toContain('<mask');
     expect(prepared).not.toContain('clip-path');
+    expect(prepared).not.toContain('mask:');
+  });
+
+  it('preserves raster items when unpacking imported SVG layers and avoids NaN bounds', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const root = new scope.Group();
+    const raster = new scope.Raster();
+    raster.size = new scope.Size(100, 100);
+    raster.position = new scope.Point(50, 50);
+    root.addChild(raster);
+
+    const layers = Engine.unpackImportedSvgLayers(root, "stitched.svg");
+    expect(layers.length).toBe(1);
+    expect(layers[0].children.filter((c: any) => c.className === "Raster").length).toBe(1);
+    expect(raster.strokeColor).toBeNull();
+
+    const bounds = Engine.getLayerContentBounds(layers[0]);
+    expect(bounds).not.toBeNull();
+    expect(bounds!.width).toBe(100);
+    expect(bounds!.height).toBe(100);
   });
 
   it('allows selecting a node and deleting it when path has more than 2 segments', () => {
@@ -2082,7 +2152,81 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[0]);
     expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[3]);
   });
+
+  it('detects SVG background if specified, or returns null if empty/blank', () => {
+    expect(Engine.detectSvgBackground('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>')).toBeNull();
+    expect(Engine.detectSvgBackground('<svg style="background: none" xmlns="http://www.w3.org/2000/svg"></svg>')).toBeNull();
+    expect(Engine.detectSvgBackground('<svg style="background-color: transparent" xmlns="http://www.w3.org/2000/svg"></svg>')).toBeNull();
+    expect(Engine.detectSvgBackground('<svg style="background: #123456" xmlns="http://www.w3.org/2000/svg"></svg>')).toBe("#123456");
+    expect(Engine.detectSvgBackground('<svg background-color="blue" xmlns="http://www.w3.org/2000/svg"></svg>')).toBe("blue");
+    expect(Engine.detectSvgBackground('<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#abcdef"/></svg>')).toBe("#abcdef");
+  });
+
+  it('normalizes SVG image scales, resolves use tags, and preserves group transformations on layer unpack', () => {
+    const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 1000 800" width="1000" height="800">
+      <defs>
+        <path id="reusableLine" d="M 0 0 L 100 0" />
+      </defs>
+      <g id="Layer1" inkscape:groupmode="layer" transform="translate(100, 200)">
+        <use href="#reusableLine" transform="translate(10, 20)" />
+        <image width="1" height="1" transform="matrix(500,0,0,300,50,60)" href="data:image/png;base64,iVBORw0KGgo=" />
+      </g>
+    </svg>`;
+
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(rawSvg);
+    expect(prepared).toContain('overflow="visible"');
+    expect(prepared).toContain('width="500"');
+    expect(prepared).toContain('height="300"');
+    expect(prepared).toContain('d="M 0 0 L 100 0"'); // <use> expanded
+
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 800));
+    scope.activate();
+
+    // Import a transformed group and unpack
+    const testSvg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="1000" height="800">
+      <g id="PatternLayer" inkscape:groupmode="layer" transform="translate(150, 250)">
+        <path d="M 0 0 L 100 0 L 100 100 Z" />
+      </g>
+    </svg>`;
+
+    const { svg: preparedTestSvg } = Engine.prepareSvgForPaperImport(testSvg);
+    scope.project.importSVG(preparedTestSvg, {
+      onLoad: (item: any) => {
+        const layers = Engine.unpackImportedSvgLayers(item, "TestPattern");
+        expect(layers.length).toBe(1);
+        expect(layers[0].name).toBe("PatternLayer");
+        const path = layers[0].children[0] as paper.Path;
+        // The path should retain the group's translation (150, 250)
+        expect(path.bounds.x).toBe(150);
+        expect(path.bounds.y).toBe(250);
+      }
+    });
+  });
 });
 
 
 
+
+describe('opening a pattern whose layers are named with numbers (Inkscape, from a PDF)', () => {
+  it('names them so paper.js takes them: "1" becomes "Layer 1"', () => {
+    expect(Engine.paperSafeName("1")).toBe("Layer 1");
+    expect(Engine.paperSafeName(" 12 ")).toBe("Layer 12");
+    expect(Engine.paperSafeName("Front")).toBe("Front");
+    expect(Engine.paperSafeName("1 Front")).toBe("1 Front");
+  });
+
+  it('prepares the SVG without an id paper.js would refuse, and it imports', () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 100" width="100" height="100">
+      <g inkscape:groupmode="layer" inkscape:label="1" id="g1"><path id="7" d="M0 0 L50 50" stroke="black"/></g>
+    </svg>`;
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
+    expect(prepared).toContain('id="Layer 1"');
+    expect(prepared).not.toMatch(/id="\d+"/);
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(200, 200));
+    expect(() => scope.project.importSVG(prepared)).not.toThrow();
+  });
+});

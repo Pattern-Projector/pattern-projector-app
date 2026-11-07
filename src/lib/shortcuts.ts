@@ -63,7 +63,7 @@ export const SHORTCUTS = [
   // View
   { id: "zoomIn", label: "Zoom in", group: "View", scopes: IMPORT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
   { id: "zoomOut", label: "Zoom out", group: "View", scopes: IMPORT, keys: [k("-"), k("-", { mod: true })] },
-  { id: "fit", label: "Fit to screen", group: "View", scopes: ALL, keys: [k("5"), k("0", { mod: true })] },
+  { id: "fit", label: "Fit to screen", group: "View", scopes: BOTH, keys: [k("5"), k("0", { mod: true })] },
   { id: "actualSize", label: "Actual size", group: "View", scopes: BOTH, keys: [k("1"), k("1", { mod: true })] },
   { id: "magnify", label: "Magnify", group: "View", scopes: PROJECT, keys: [k("z")] },
 

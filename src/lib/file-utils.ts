@@ -162,7 +162,7 @@ export async function handleFileSelection(
     preRenderPDF(trueFile, fullBuf || undefined);
   }
 
-  // 4. Auto-route: if SVG, set currentSvg and route to project; otherwise (PDFs, photos) to import
+  // 4. Auto-route: if SVG, stay on load view with pattern active; otherwise (PDFs, photos) to import
   if (!isImage && (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg"))) {
     if (!state.currentSvg) {
       try {
@@ -171,7 +171,7 @@ export async function handleFileSelection(
         console.warn("Failed to read SVG text:", err);
       }
     }
-    if (switchView) state.view = "project";
+    if (switchView) state.view = "load";
   } else {
     if (switchView) state.view = "import";
   }
