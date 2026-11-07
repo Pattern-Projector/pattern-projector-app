@@ -121,7 +121,7 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator('.menu-item:has-text("Settings")').click();
 
     // Click Edit Scale
-    const editScaleBtn = page.locator('.menu-item:has(.material-symbols-rounded:text-is("edit"))');
+    const editScaleBtn = page.locator('.menu-item:has(.material-symbols-rounded:text-is("edit"))', { hasText: "Scale" });
     await expect(editScaleBtn).toBeVisible();
     await editScaleBtn.click();
 

@@ -1,0 +1,46 @@
+/* Importing a photo (src/views/import/image). */
+.view-image-import .image-import-body {
+  position: relative;
+}
+
+/* The calibration grid over the whole workspace, the photo placed in it to fit. */
+.view-image-import .image-import-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.view-image-import .image-import-photo,
+.view-image-import .image-import-result {
+  position: absolute;
+  display: block;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The straightened result: on white, like paper, with a border to show its edges. */
+.view-image-import .image-import-result {
+  background: var(--color-white, #ffffff);
+  border: 1px solid var(--primary-contrast);
+  box-sizing: content-box;
+}
+
+.view-image-import .image-import-status {
+  background: color-mix(in srgb, var(--bg-app) 70%, transparent);
+}
+
+.view-image-import .image-import-error {
+  margin: auto;
+  padding: 1rem;
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+/* "Use without a size" sits at the end of the toolbar. */
+.view-image-import .image-import-skip {
+  margin-left: auto;
+  white-space: nowrap;
+}

@@ -4,7 +4,7 @@ import { renderLoadView } from "@/views/load";
 import { renderImportView } from "@/views/import";
 import { renderHeader } from "@/components/header";
 import { openDocs } from "@/components/sidebar";
-import { handleFileSelection } from "@/lib/file-utils";
+import { handleFileSelection, isRasterImageName } from "@/lib/file-utils";
 import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
@@ -168,7 +168,7 @@ async function bootstrap() {
 
   initTooltip();
   installShortcutSheetKey(() =>
-    state.view === "import" ? "import" : state.view === "project" && ProjectEngine.settings.isCalibrating ? "calibrate" : "project"
+    state.view === "import" ? "import" : state.view === "edit" ? "edit" : state.view === "project" && ProjectEngine.settings.isCalibrating ? "calibrate" : "project"
   );
 
   if (!history.state) {
@@ -233,7 +233,14 @@ async function bootstrap() {
         viewResult = await renderLoadView();
         break;
       case "import":
-        viewResult = await renderImportView();
+        // A photo has its own import (Calibrate, Enhance); PDFs the usual one.
+        viewResult = isRasterImageName(state.currentFileName)
+          ? (await import("@/views/import/image")).renderImageImportView()
+          : await renderImportView();
+        break;
+      case "edit":
+        // paper.js is only loaded for editing.
+        viewResult = await (await import("@/views/edit")).renderEditView();
         break;
       case "project":
         viewResult = await renderProjectView();

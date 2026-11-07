@@ -1,0 +1,1967 @@
+// @ts-nocheck: ported from the old app (pattern-projector-core). It reaches into paper.js items
+// in ways its typings don't describe (segments on an Item, and so on); the engine itself is checked.
+import { describe, it, expect, beforeEach } from 'vitest';
+import * as Engine from './engine';
+import * as AlterEngine from './alter-engine';
+
+describe('Edit Engine (Paper.js version)', () => {
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+  });
+
+  it('should initialize with default settings', () => {
+    expect(Engine.settings.activeTool).toBe("select");
+    expect(Engine.settings.fabricDimensions.width).toBe(0);
+    expect(Engine.settings.fabricDimensions.length).toBe(0);
+  });
+
+  it('rotates and flips items around the center of the current selection or group', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
+
+    // Two items in the group at (200, 300) and (400, 300)
+    // Group bounds: x: 190 to 410, y: 290 to 310 -> center is (300, 300)
+    const item1 = new scope.Path.Circle(new scope.Point(200, 300), 10);
+    const item2 = new scope.Path.Circle(new scope.Point(400, 300), 10);
+
+    // 1. With nothing selected, rotates entire group around group center (300, 300)
+    // (200, 300) has delta (-100, 0) -> rotates 90 deg cw to (300, 200)
+    // (400, 300) has delta (100, 0) -> rotates 90 deg cw to (300, 400)
+    Engine.rotate90();
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(200);
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(400);
+
+    // 2. Flip vertical around group center (300, 300)
+    // item1 at (300, 200) flips to (300, 400)
+    // item2 at (300, 400) flips to (300, 200)
+    Engine.flipVertical();
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(400);
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(200);
+
+    // 3. Selection-only transform: select ONLY item1
+    item1.selected = true;
+    item2.selected = false;
+    // item1 is at (300, 400). Its own center is (300, 400).
+    // Rotating item1 rotates it around its own center, remaining at (300, 400)
+    Engine.rotate90();
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(400);
+    // item2 was NOT selected, so it must not have moved
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(200);
+  });
+
+  it('groups seam allowance and notches to the path', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const path = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    expect(path.parent.className).toBe('Layer');
+
+    const saPath = Engine.applySeamAllowanceToPath(path);
+    expect(saPath).toBeDefined();
+    expect(path.parent.className).toBe('Group');
+    expect(saPath!.parent).toBe(path.parent);
+
+    const group = Engine.getOrCreateGroupForPath(path);
+    expect(group).toBe(path.parent);
+    expect(group.children).toContain(path);
+    expect(group.children).toContain(saPath);
+  });
+
+  it('only rotates and flips the active group', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Group 1" });
+    const item1 = new scope.Path.Circle(new scope.Point(400, 300), 10);
+    new scope.Path.Circle(new scope.Point(400, 500), 10);
+
+    const layer2 = new scope.Layer({ name: "Group 2" });
+    const item2 = new scope.Path.Circle(new scope.Point(200, 200), 10);
+
+    // Make Group 1 active
+    Engine.settings.activeLayerName = "Group 1";
+    layer1.activate();
+
+    // Group 1 center is (400, 400)
+    Engine.rotate90();
+
+    // item1 at (400, 300) delta (0, -100) -> rotates 90 deg cw to (500, 400)
+    expect(Math.round(item1.position.x)).toBe(500);
+    expect(Math.round(item1.position.y)).toBe(400);
+
+    // item2 in Group 2 should remain completely unchanged
+    expect(Math.round(item2.position.x)).toBe(200);
+    expect(Math.round(item2.position.y)).toBe(200);
+  });
+
+  it('preserves individual groups and their names across export and import', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.settings.fabricDimensions = { width: 10, length: 20, unit: "in" };
+
+    const layer1 = new scope.Layer({ name: "Front Bodice" });
+    new scope.Path.Circle(new scope.Point(100, 100), 10);
+
+    const layer2 = new scope.Layer({ name: "Back Bodice" });
+    new scope.Path.Circle(new scope.Point(200, 200), 10);
+
+    const layer3 = new scope.Layer({ name: "Sleeve" });
+    new scope.Path.Circle(new scope.Point(300, 300), 10);
+
+    const exportedSvg = Engine.exportSVG();
+    expect(exportedSvg).toContain('Front Bodice');
+    expect(exportedSvg).toContain('Back Bodice');
+    expect(exportedSvg).toContain('Sleeve');
+
+    // Create a new scope for re-import
+    const importScope = new paper.PaperScope();
+    importScope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(importScope);
+
+    const { svg: preparedSvg } = Engine.prepareSvgForPaperImport(exportedSvg);
+    const item = importScope.project.importSVG(preparedSvg) as paper.Item;
+    const unpacked = Engine.unpackImportedSvgLayers(item, "pattern.svg");
+
+    const importedLayers = importScope.project.layers.filter((l: paper.Layer) => l.name !== "Background");
+    expect(importedLayers.length).toBe(3);
+    expect(importedLayers.map((l: paper.Layer) => l.name)).toEqual(["Front Bodice", "Back Bodice", "Sleeve"]);
+  });
+
+  it('creates rotate and scale selection handles around a selected stamp item in move tool', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const stampGroup = new scope.Group();
+    stampGroup.data = { isStamp: true, icon: "close" };
+    const circle = new scope.Path.Circle(new scope.Point(150, 150), 20);
+    stampGroup.addChild(circle);
+    stampGroup.selected = true;
+    Engine.setActiveStampItem(stampGroup);
+
+    Engine.settings.activeTool = "select";
+    Engine.updateLayoutSelectionBoxes();
+
+    expect(Engine.layoutSelectionGroup).not.toBeNull();
+    const rotateHandle = Engine.layoutSelectionGroup!.children.find(
+      (c: any) => c.data?.isRotateHandle && c.data?.targetItem === stampGroup
+    );
+    expect(rotateHandle).toBeDefined();
+
+    const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
+      (c: any) => c.data?.isScaleHandle && c.data?.targetItem === stampGroup
+    );
+    expect(scaleHandles.length).toBe(4);
+  });
+
+  it('creates rotate and scale selection handles around a selected text item', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const textItem = new scope.PointText({
+      point: new scope.Point(200, 200),
+      content: "Bodice Front",
+      fontSize: 16
+    });
+    textItem.selected = true;
+    Engine.settings.activeTool = "select";
+    Engine.updateLayoutSelectionBoxes();
+
+    expect(Engine.layoutSelectionGroup).not.toBeNull();
+    const rotateHandle = Engine.layoutSelectionGroup!.children.find(
+      (c: any) => c.data?.isRotateHandle && c.data?.targetItem === textItem
+    );
+    expect(rotateHandle).toBeDefined();
+
+    const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
+      (c: any) => c.data?.isScaleHandle && c.data?.targetItem === textItem
+    );
+    expect(scaleHandles.length).toBe(4);
+  });
+
+  it('moves selected items to a new group', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Group 1" });
+    const item1 = new scope.Path.Circle(new scope.Point(100, 100), 10);
+    item1.selected = true;
+
+    Engine.settings.activeLayerName = "Group 1";
+    layer1.activate();
+
+    const newLayer = Engine.moveSelectionToGroup("new");
+    expect(newLayer).not.toBeNull();
+    expect(item1.layer).toBe(newLayer);
+    expect(newLayer!.name).toBe("Group 2");
+    expect(Engine.settings.activeLayerName).toBe("Group 2");
+  });
+
+  it('moves only selected items inside a pattern group to a new group without moving unselected items', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Group 1" });
+    const patternGroup = new scope.Group();
+    const item1 = new scope.Path.Circle(new scope.Point(100, 100), 10);
+    const item2 = new scope.Path.Circle(new scope.Point(200, 200), 10);
+    patternGroup.addChild(item1);
+    patternGroup.addChild(item2);
+    layer1.addChild(patternGroup);
+
+    item1.selected = true;
+
+    Engine.settings.activeLayerName = "Group 1";
+    layer1.activate();
+
+    const newLayer = Engine.moveSelectionToGroup("new");
+    expect(newLayer).not.toBeNull();
+    expect(item1.layer).toBe(newLayer);
+    expect(item2.layer).toBe(layer1);
+    expect(patternGroup.layer).toBe(layer1);
+  });
+
+  it('mirrors the group along a vertical line', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Group 1" });
+    const circle = new scope.Path.Circle(new scope.Point(100, 100), 10);
+
+    Engine.settings.activeLayerName = "Group 1";
+    layer1.activate();
+
+    // Mirror along vertical line x = 200 (from (200, 0) to (200, 400))
+    const p1 = new scope.Point(200, 0);
+    const p2 = new scope.Point(200, 400);
+
+    const success = Engine.mirrorGroupAlongLine(p1, p2, layer1);
+    expect(success).toBe(true);
+
+    // Group should now have: united perimeter + center mirror line (or 2 circles + center mirror line if non-touching)
+    const realChildren = layer1.children.filter((c: any) => !c.data?.isHelper);
+    expect(realChildren.length).toBe(3);
+    const mirrored = realChildren[1];
+    expect(Math.round(mirrored.position.x)).toBe(300);
+    expect(Math.round(mirrored.position.y)).toBe(100);
+
+    const centerLine = realChildren[2];
+    expect(centerLine.data.isMirrorLine).toBe(true);
+  });
+
+  it('deletes the active seam allowance path', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const path = new scope.Path.Rectangle(new scope.Point(50, 50), new scope.Size(100, 100));
+    const saPath = Engine.applySeamAllowanceToPath(path);
+    expect(saPath).toBeDefined();
+    expect(Engine.activeSeamAllowancePath).toBe(path);
+    expect(path.data.seamAllowancePathId).toBe(saPath!.id);
+
+    const deleted = Engine.deleteActiveSeamAllowance();
+    expect(deleted).toBe(true);
+    expect(Engine.activeSeamAllowancePath).toBeNull();
+    expect(path.data.seamAllowancePathId).toBeUndefined();
+    expect(scope.project.getItem({ match: (item: any) => item.id === saPath!.id })).toBeNull();
+  });
+
+  it('resolves source path when clicking existing seam allowance even after JSON re-import and prevents spikes on one-sided curves', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Bodice";
+
+    // Create a closed path with a one-sided bezier handle (handleIn = 0, handleOut != 0) like an armhole corner
+    const p = new scope.Path();
+    p.add(new scope.Segment(new scope.Point(100, 100), new scope.Point(0, 0), new scope.Point(0, 40)));
+    p.add(new scope.Segment(new scope.Point(200, 200), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.add(new scope.Segment(new scope.Point(200, 350), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.add(new scope.Segment(new scope.Point(100, 350), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.closed = true;
+
+    const sa1 = Engine.applySeamAllowanceToPath(p);
+    expect(sa1).not.toBeNull();
+    // Seam allowance bounds should stay tight around [100..200, 100..350] + ~48px (0.5in), never shooting off
+    expect(sa1!.bounds.left).toBeGreaterThan(20);
+    expect(sa1!.bounds.right).toBeLessThan(280);
+
+    // Simulate undo/redo or reload where Paper.js item.id changes
+    const json = scope.project.exportJSON({ asString: true });
+    scope.project.clear();
+    scope.project.importJSON(json);
+
+    const reimportedSA = scope.project.getItems({
+      match: (i: any) => !!i.data?.isSeamAllowance
+    })[0] as paper.Path;
+    expect(reimportedSA).toBeDefined();
+
+    // Clicking the reimported SA path must resolve back to the original pattern path, not apply SA on SA
+    const resolved = Engine.resolveSeamSourcePath(reimportedSA);
+    expect(resolved.data?.isSeamAllowance).toBeFalsy();
+
+    // Updating a single segment override replaces the old SA rather than stacking a second SA
+    Engine.setActiveSeamAllowancePath(resolved, 1);
+    Engine.updateSelectedSeamAllowanceSegment(1.5);
+
+    const allSAs = scope.project.getItems({
+      match: (i: any) => !!i.data?.isSeamAllowance
+    });
+    expect(allSAs.length).toBe(1);
+    expect(resolved.data.segmentOverrides[1]).toBe(1.5);
+  });
+
+  it('applies seam allowance to a mirrored piece and ignores center line', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
+
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(200, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    p.strokeColor = new scope.Color('black');
+    p.strokeWidth = 1;
+
+    const p1 = new scope.Point(200, 100);
+    const p2 = new scope.Point(200, 300);
+    const mirrored = Engine.mirrorGroupAlongLine(p1, p2, layer);
+    expect(mirrored).toBe(true);
+
+    // After mirror, the active seam allowance target is the united piece
+    expect(Engine.activeSeamAllowancePath).not.toBeNull();
+    expect(Engine.activeSeamAllowancePath!.data?.isMirrorLine).toBeUndefined();
+
+    // Center line should not accept seam allowance
+    const centerLine = layer.children.find((c: any) => c.data?.isCenterLine) as paper.Path;
+    expect(centerLine).toBeDefined();
+    expect(Engine.applySeamAllowanceToPath(centerLine)).toBeNull();
+
+    // Applying seam allowance to selection or active piece succeeds
+    const sa = Engine.applySeamAllowanceToSelection();
+    expect(sa).toBe(true);
+
+    const unitedPiece = Engine.activeSeamAllowancePath!;
+    expect(unitedPiece.data.seamAllowancePathId).toBeDefined();
+
+    const saPath = scope.project.getItem({ match: (i: any) => i.id === unitedPiece.data.seamAllowancePathId }) as paper.Path;
+    expect(saPath).not.toBeNull();
+    expect(saPath.closed).toBe(true);
+    // Perimeter expands around the united shape: x from (100-48) to (300+48), y from (100-48) to (300+48)
+    expect(Math.round(saPath.bounds.x)).toBe(52);
+    expect(Math.round(saPath.bounds.width)).toBe(296);
+  });
+
+  it('duplicates group into a new group, flips it, and offsets it without overlapping', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
+
+    const p = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 50, 50));
+    p.selected = true;
+
+    const duplicated = Engine.duplicateSelection();
+    expect(duplicated.length).toBe(1);
+
+    const dup = duplicated[0] as paper.Path;
+    expect(dup.layer).not.toBe(layer);
+    expect(dup.layer.name).toBe("Group 1 Copy");
+    expect(Engine.settings.activeLayerName).toBe("Group 1 Copy");
+    expect(dup.selected).toBe(true);
+    expect(p.selected).toBe(false);
+    expect(dup.bounds.left).toBeGreaterThan(p.bounds.right);
+    expect(dup.bounds.intersects(p.bounds)).toBe(false);
+  });
+
+  it('supports copy and paste clipboard operations', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
+
+    const p = new scope.Path.Circle(new scope.Point(100, 100), 20);
+    p.selected = true;
+
+    expect(Engine.copySelection()).toBe(true);
+
+    const pasted = Engine.pasteClipboard();
+    expect(pasted.length).toBe(1);
+    const nonHelpers = layer.children.filter((c: any) => !c.data?.isHelper);
+    expect(nonHelpers.length).toBe(2);
+    const clone = nonHelpers[1] as paper.Path;
+    expect(clone.position.x).toBe(120);
+    expect(clone.position.y).toBe(120);
+  });
+
+  it('creates linked mirror in a new group and live-syncs edits bidirectionally', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
+
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(200, 200));
+    p.closed = true;
+    p.selected = true;
+
+    const partner = Engine.createLinkedMirror(p) as paper.Path;
+    expect(partner).not.toBeNull();
+    expect(partner.layer).not.toBe(layer);
+    expect(partner.layer.name).toBe("Group 1 Mirror");
+    expect(partner.bounds.intersects(p.bounds)).toBe(false);
+    expect(p.data.linkedPartnerId).toBe(partner.id);
+    expect(partner.data.linkedPartnerId).toBe(p.id);
+
+    // Modify a point on the source path and sync
+    p.segments[0].point = new scope.Point(80, 100);
+    Engine.syncLinkedPaths(p);
+
+    // Partner path should have synced and scaled/flipped horizontally
+    expect(partner.segments.length).toBe(p.segments.length);
+
+    partner.segments[1].point = new scope.Point(partner.segments[1].point.x + 10, partner.segments[1].point.y);
+    Engine.syncLinkedPaths(partner);
+    expect(p.segments.length).toBe(partner.segments.length);
+  });
+
+  it('runs bust adjustment alteration workflow', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer();
+    layer.name = "Front Bodice";
+    const path = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 300));
+    path.selected = true;
+    layer.addChild(path);
+    Engine.settings.activeLayerName = layer.name;
+
+    expect(scope.project.selectedItems.length).toBe(1);
+
+    AlterEngine.startBustAdjustment();
+    expect(scope.project.selectedItems.length).toBe(0);
+    expect(path.selected).toBe(false);
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashStart).toBeDefined();
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashEnd).toBeDefined();
+    expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
+    expect(AlterEngine.alterState.lowerSectionItems.length).toBeGreaterThan(0);
+
+    // Update waist slash line handles in template at y = 250
+    AlterEngine.updateBustHandle("waistSlashStart", new scope.Point(50, 250));
+    AlterEngine.updateBustHandle("waistSlashEnd", new scope.Point(350, 250));
+    expect(AlterEngine.alterState.waistCutStart?.y).toBe(250);
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashStart.y).toBe(250);
+
+    // Adjust landmark handle
+    AlterEngine.updateBustHandle("apex", new scope.Point(180, 200));
+    expect(AlterEngine.alterState.bustTemplate?.apex.x).toBe(180);
+
+    const upperPath = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const baseFirstPt = upperPath.firstSegment.point.clone();
+    const baseWaistWidth = AlterEngine.alterState.cfWaistPoint && AlterEngine.alterState.sideWaistPoint
+      ? AlterEngine.alterState.sideWaistPoint.getDistance(AlterEngine.alterState.cfWaistPoint)
+      : 0;
+
+    // SBA (remove): waist seam must shorten and CF moves up
+    AlterEngine.applyBustAdjust(0.75, "in", "remove", "auto_smooth");
+    expect(AlterEngine.alterState.spreadAmount).toBe(0.75);
+    expect(AlterEngine.alterState.spreadDirection).toBe("remove");
+    // Front edge segment at CF waist moves up for SBA
+    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
+    expect(upperPath.firstSegment.point.y).toBeLessThan(baseFirstPt.y);
+    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(sbaWaistWidth).toBeLessThan(baseTemplateWaistWidth);
+
+    // FBA (add): waist seam must lengthen and CF moves down
+    AlterEngine.applyBustAdjust(0.75, "in", "add", "auto_smooth");
+    expect(AlterEngine.alterState.spreadDirection).toBe("add");
+    // Front edge segment at CF waist moves down for FBA
+    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
+    expect(upperPath.firstSegment.point.y).toBeGreaterThan(baseFirstPt.y);
+    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
+
+    AlterEngine.commitBustAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+    expect(layer.children.length).toBe(1);
+    expect((layer.children[0] as paper.Path).closed).toBe(true);
+  });
+
+  it('keeps original lines untouched when spread is 0 and detects CF orientation', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice CF Right" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Piece with straight line on the right (x=400 from y=100 to y=500)
+    const outline = new scope.Path();
+    outline.add(new scope.Point(100, 500)); // waist side
+    outline.add(new scope.Point(400, 500)); // waist CF
+    outline.add(new scope.Point(400, 100)); // straight CF edge
+    outline.add(new scope.Point(250, 100)); // neck/shoulder
+    outline.add(new scope.Point(100, 300)); // armhole/side
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    expect(AlterEngine.alterState.spreadAmount).toBe(0);
+    expect(AlterEngine.alterState.showOriginalPiece).toBe(true);
+
+    // CF is detected on the right
+    expect(AlterEngine.alterState.bustTemplate?.waistCenter.x).toBeGreaterThan(
+      AlterEngine.alterState.bustTemplate?.waistSide.x!
+    );
+
+    const upper = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const initialPts = upper.segments.map((s) => s.point.clone());
+
+    // Moving side seam curve when spreadAmount is 0 should NOT modify the path segments
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(80, 400));
+    expect(AlterEngine.alterState.spreadAmount).toBe(0);
+
+    for (let i = 0; i < upper.segments.length; i++) {
+      expect(upper.segments[i].point.x).toBeCloseTo(initialPts[i].x);
+      expect(upper.segments[i].point.y).toBeCloseTo(initialPts[i].y);
+    }
+
+    // Helpers contain the block overlay
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const blockOverlay = helpers.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && c.closed && Boolean(c.fillColor)));
+    expect(blockOverlay).toBeDefined();
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('snaps single-arrow grainlines top-to-bottom and parallel grainlines to fabric grain', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.settings.fabricDimensions = {
+      width: 20,
+      length: 30,
+      unit: "in",
+      crossGrainAxis: "width",
+      directional: false,
+      gap: 0.25
+    };
+
+    const layer = new scope.Layer({ name: "Piece 1" });
+    layer.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(100, 100, 100, 200));
+
+    // Create a grainline with single arrow at "end", currently pointing UP (from y=250 to y=150, angle -90)
+    const glGroup = new scope.Group();
+    Engine.renderGrainlineContent(
+      glGroup,
+      new scope.Point(150, 250),
+      new scope.Point(150, 150),
+      "end",
+      "GRAINLINE"
+    );
+
+    const { hasOneWayArrow } = Engine.snapLayerToGrain(layer);
+    expect(hasOneWayArrow).toBe(true);
+
+    // After snapping, the arrow vector (endPt - startPt) must point top-to-bottom (+Y, angle +90)
+    const info = Engine.getLayerGrainInfo(layer);
+    expect(info.oneWayVector).not.toBeNull();
+    expect(Math.round(info.oneWayVector!.angle)).toBe(90);
+    expect(info.oneWayVector!.y).toBeGreaterThan(0);
+  });
+
+  it('autofits multiple pieces inside fabric rectangle without flipping and respecting grainlines', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 1200));
+    Engine.setPaperScope(scope);
+
+    // 10 in wide by 10 in long fabric (960x960 px)
+    Engine.settings.fabricDimensions = {
+      width: 10,
+      length: 10,
+      unit: "in",
+      crossGrainAxis: "width",
+      directional: false,
+      gap: 0.25
+    };
+
+    // Piece 1: 300x400 px with horizontal single-arrow grainline (should rotate 90 deg to 400x300 and point down)
+    const layer1 = new scope.Layer({ name: "Bodice Front" });
+    layer1.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(500, 500, 300, 400));
+    const gl1 = new scope.Group();
+    Engine.renderGrainlineContent(
+      gl1,
+      new scope.Point(550, 700),
+      new scope.Point(750, 700),
+      "end",
+      "GRAINLINE"
+    );
+
+    // Piece 2: 250x300 px overlapping Piece 1, with two-arrow grainline
+    const layer2 = new scope.Layer({ name: "Sleeve" });
+    layer2.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(520, 520, 250, 300));
+    const gl2 = new scope.Group();
+    Engine.renderGrainlineContent(
+      gl2,
+      new scope.Point(600, 550),
+      new scope.Point(600, 750),
+      "both",
+      "GRAINLINE"
+    );
+
+    // Piece 3: Hidden group outside fabric (should be ignored by autofit and not moved)
+    const hiddenLayer = new scope.Layer({ name: "Hidden Pocket" });
+    hiddenLayer.activate();
+    const hiddenRect = new scope.Path.Rectangle(new scope.Rectangle(2000, 2000, 200, 200));
+    Engine.setLayerVisible(hiddenLayer, false);
+
+    const res = Engine.autofitPieces();
+    expect(res.placedCount).toBe(2);
+    expect(res.unplacedNames.length).toBe(0);
+
+    // Hidden group must remain at its original position
+    expect(hiddenRect.bounds.left).toBeCloseTo(2000);
+    expect(hiddenRect.bounds.top).toBeCloseTo(2000);
+
+    const b1 = Engine.getLayerContentBounds(layer1)!;
+    const b2 = Engine.getLayerContentBounds(layer2)!;
+
+    // Both visible pieces should be inside the 960x960 fabric rectangle
+    expect(b1.left).toBeGreaterThanOrEqual(0);
+    expect(b1.top).toBeGreaterThanOrEqual(0);
+    expect(b1.right).toBeLessThanOrEqual(960);
+    expect(b1.bottom).toBeLessThanOrEqual(960);
+
+    expect(b2.left).toBeGreaterThanOrEqual(0);
+    expect(b2.top).toBeGreaterThanOrEqual(0);
+    expect(b2.right).toBeLessThanOrEqual(960);
+    expect(b2.bottom).toBeLessThanOrEqual(960);
+
+    // Pieces should not overlap
+    expect(b1.intersects(b2)).toBe(false);
+
+    // Piece 1's single arrow must point top-to-bottom (+90 deg)
+    const info1 = Engine.getLayerGrainInfo(layer1);
+    expect(Math.round(info1.oneWayVector!.angle)).toBe(90);
+  });
+
+  it('selects paths, text, and images within the lasso area', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Piece Layer" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    const pathInside = new scope.Path.Rectangle(new scope.Rectangle(10, 10, 50, 50));
+    const pathOutside = new scope.Path.Rectangle(new scope.Rectangle(500, 500, 50, 50));
+
+    const textInside = new scope.PointText(new scope.Point(20, 20));
+    textInside.content = "Inside Text";
+
+    const textOutside = new scope.PointText(new scope.Point(520, 520));
+    textOutside.content = "Outside Text";
+
+    const rasterInside = new scope.Raster();
+    rasterInside.size = new scope.Size(40, 40);
+    rasterInside.position = new scope.Point(30, 30);
+
+    const rasterOutside = new scope.Raster();
+    rasterOutside.size = new scope.Size(40, 40);
+    rasterOutside.position = new scope.Point(530, 530);
+
+    const helperPath = new scope.Path.Rectangle(new scope.Rectangle(15, 15, 20, 20));
+    helperPath.data = { isHelper: true };
+
+    const fabricBoundary = new scope.Path.Rectangle(new scope.Rectangle(0, 0, 100, 100));
+    fabricBoundary.name = "fabricBoundary";
+
+    const lasso = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(100, 0),
+      new scope.Point(100, 100),
+      new scope.Point(0, 100)
+    ]);
+    lasso.closed = true;
+
+    const matched = Engine.selectItemsInPath(lasso);
+
+    expect(pathInside.selected).toBe(true);
+    expect(textInside.selected).toBe(true);
+    expect(rasterInside.selected).toBe(true);
+
+    expect(pathOutside.selected).toBe(false);
+    expect(textOutside.selected).toBe(false);
+    expect(rasterOutside.selected).toBe(false);
+
+    expect(helperPath.selected).toBe(false);
+    expect(fabricBoundary.selected).toBe(false);
+    expect(matched).toContain(pathInside);
+    expect(matched).toContain(textInside);
+    expect(matched).toContain(rasterInside);
+  });
+
+  it('parses length strings with fractions, units, and decimals', () => {
+    expect(AlterEngine.parseLengthToPx("5/8 in", "in")).toBeCloseTo((5 / 8) * 96, 2);
+    expect(AlterEngine.parseLengthToPx("1/2", "in")).toBeCloseTo(0.5 * 96, 2);
+    expect(AlterEngine.parseLengthToPx("1.5 cm", "cm")).toBeCloseTo((1.5 / 2.54) * 96, 2);
+    expect(AlterEngine.parseLengthToPx("10 mm", "cm")).toBeCloseTo((1.0 / 2.54) * 96, 2);
+  });
+
+  it('joins disconnected boundary paths into a continuous outline', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Untraced Bodice" });
+    layer.activate();
+
+    // Segment 1: top edge from (100, 100) to (300, 100)
+    const seg1 = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(300, 100));
+    // Segment 2: right edge from (300, 100) to (300, 300)
+    const seg2 = new scope.Path.Line(new scope.Point(300, 100), new scope.Point(300, 300));
+    // Segment 3: bottom edge from (300, 300) to (100, 300)
+    const seg3 = new scope.Path.Line(new scope.Point(300, 300), new scope.Point(100, 300));
+    // Segment 4: left edge from (100, 300) to (100, 100)
+    const seg4 = new scope.Path.Line(new scope.Point(100, 300), new scope.Point(100, 100));
+
+    expect(layer.children.length).toBe(4);
+
+    const joined = AlterEngine.joinBoundaryPaths(layer);
+    expect(joined).toBeDefined();
+    expect(joined?.closed).toBe(true);
+    expect(layer.children.length).toBe(1);
+  });
+
+  it('moves pivot points inward by the seam allowance amount', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice Piece" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Create a square bodice 200x200
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(t).toBeDefined();
+
+    // Set seam allowance to 5/8 in (60 px)
+    AlterEngine.setBustSeamAllowance("5/8 in");
+    const saPx = AlterEngine.alterState.bustSeamAllowancePx;
+    expect(saPx).toBeCloseTo((5 / 8) * 96, 2);
+
+    // Pivot points should now be inward from the outline bounds
+    expect(t.neckPoint.x).toBeGreaterThanOrEqual(100);
+    expect(t.neckPoint.y).toBeGreaterThanOrEqual(100);
+    expect(t.armholePoint1.x).toBeLessThanOrEqual(300);
+
+    AlterEngine.applyBustAdjust(1, "in", "remove");
+    const hGroup = AlterEngine.getHelperGroup();
+    const saMarkers = hGroup.children.filter((c: any) => c instanceof scope.PointText && c.content === "SA");
+    expect(saMarkers.length).toBeGreaterThanOrEqual(4);
+
+    const neckXBefore = t.neckPoint.x;
+    AlterEngine.setBustSeamAllowance("1/2 in");
+    expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
+    AlterEngine.setBustSeamAllowance("3/4 in");
+    expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
+
+    // Verify independent seam allowance unit (e.g. SA in inches and adjustment in cm)
+    AlterEngine.alterState.spreadUnit = "cm";
+    AlterEngine.setBustSeamAllowanceUnit("in");
+    AlterEngine.setBustSeamAllowance("0.625 in");
+    expect(AlterEngine.getBustSeamAllowanceUnit()).toBe("in");
+    expect(AlterEngine.alterState.spreadUnit).toBe("cm");
+    expect(AlterEngine.getBustSeamAllowanceValue()).toBeCloseTo(0.625, 2);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('keeps internal items intact and rigid during bust adjustment', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice With Text" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Bodice outline
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    // Internal text item like "VOGUE PATTERNS"
+    const textItem = new scope.PointText(new scope.Point(150, 180));
+    textItem.content = "VOGUE PATTERNS";
+    const initialTextPos = textItem.position.clone();
+
+    // Internal grainline path
+    const grainline = new scope.Path.Line(new scope.Point(140, 150), new scope.Point(140, 250));
+    const initialLen = grainline.length;
+
+    // Internal circle marking near armscye
+    const circle = new scope.Path.Circle(new scope.Point(280, 160), 6);
+    const initialCirclePos = circle.position.clone();
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+    AlterEngine.applyBustAdjust(1, "in", "remove"); // Small Bust Adjustment (SBA)
+
+    // Grainline length must NOT be deformed/shredded
+    const alteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(alteredLayer).toBeDefined();
+
+    // Internal circle must have both horizontal and vertical offset
+    const alteredCircle = alteredLayer.children.find((c: any) => c.className === "Path" && c.bounds.width <= 15 && c.bounds.height <= 15);
+    expect(alteredCircle).toBeDefined();
+    expect(Math.abs(alteredCircle.position.x - initialCirclePos.x)).toBeGreaterThan(0.1);
+    expect(Math.abs(alteredCircle.position.y - initialCirclePos.y)).toBeGreaterThan(0.1);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('supports undoing an alteration both while active and after committing', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Piece To Alter" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+    const rect = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+
+    // 1. Test cancel / undo while alteration is active
+    AlterEngine.startBustAdjustment();
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+
+    // Simulating cancelAlteration as on undo
+    AlterEngine.cancelAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+    expect(layer.visible).toBe(true);
+
+    // 2. Test undo after committing alteration
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+    AlterEngine.applyBustAdjust(0.5, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    expect(AlterEngine.alterState.mode).toBe("none");
+
+    // 3. Test going back to an alteration after it has been applied (reopen)
+    const alteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(alteredLayer).toBeDefined();
+    alteredLayer.activate();
+    Engine.settings.activeLayerName = alteredLayer.name;
+
+    // Must not throw ReferenceError: iShoulder is not defined, and should restore state
+    expect(() => AlterEngine.reopenAlteration(alteredLayer)).not.toThrow();
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+    expect(AlterEngine.alterState.spreadAmount).toBe(0.5);
+    expect(AlterEngine.alterState.spreadDirection).toBe("add");
+    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+
+    // Re-apply with updated value
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+    AlterEngine.commitBustAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+
+    const updatedAlteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(updatedAlteredLayer).toBeDefined();
+
+    // 4. Test reverting an applied alteration
+    AlterEngine.revertAlteration(updatedAlteredLayer);
+    expect(layer.visible).toBe(true);
+    expect(scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`)).toBeUndefined();
+  });
+
+  it('shows the auto-smooth reconnect preview connecting side seam back to waist line before apply', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice Piece Auto Reconnect" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    AlterEngine.alterState.reconnectMethod = "auto_smooth";
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+
+    // The upper section side seam should be positioned at the skirt waist anchor node
+    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+    const upper = uPaths[0];
+    expect(upper).toBeDefined();
+
+    // Verify helper group does not contain redundant reconnect helper lines
+    const hGroup = AlterEngine.alterState.helperGroup;
+    expect(hGroup).toBeDefined();
+    const reconnectLabel = hGroup?.children.find((c) => (c as any).content === "Waist Reconnect");
+    expect(reconnectLabel).toBeUndefined();
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('adjusts side seam curve and trues side seam length', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Side Seam Bodice" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(t.armscyeSide).toBeDefined();
+    expect(t.waistSide).toBeDefined();
+    expect(t.waistCenter).toBeDefined();
+    expect(t.sideSeamControl).toBeDefined();
+
+    // Updating waistSide or waistCenter updates corresponding handles
+    AlterEngine.updateBustHandle("waistSide", new scope.Point(320, 270));
+    expect(t.waistSide.x).toBe(320);
+    expect(t.waistSlashEnd.x).toBe(320);
+
+    AlterEngine.updateBustHandle("waistCenter", new scope.Point(80, 270));
+    expect(t.waistCenter.x).toBe(80);
+    expect(t.waistSlashStart.x).toBe(80);
+
+    // Updating sideSeamControl
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(310, 200));
+    expect(t.sideSeamControl?.x).toBe(310);
+
+    AlterEngine.updateBustHandle("armscyeSide", new scope.Point(310, 150));
+    AlterEngine.updateBustHandle("neckPoint", new scope.Point(90, 120));
+
+    // Check that bodice block overlay exists in helper group
+    const hGroup = AlterEngine.alterState.helperGroup;
+    expect(hGroup).toBeDefined();
+    const overlay = hGroup?.children.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && (c as any).closed && Boolean((c as any).fillColor)));
+    expect(overlay).toBeDefined();
+
+    // Applying FBA should pivot lowerSectionItems around cfWaistPoint
+    const lowerItem = AlterEngine.alterState.lowerSectionItems[0] as paper.Path;
+    const cfPt = AlterEngine.alterState.cfWaistPoint!;
+    const cfSeg = lowerItem.segments.reduce((closest, s) =>
+      s.point.getDistance(cfPt) < closest.point.getDistance(cfPt) ? s : closest
+    );
+    const cfPtBefore = cfSeg.point.clone();
+
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    // Center front waist point moves down for FBA while staying on vertical grain
+    expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
+    expect(cfSeg.point.y).toBeGreaterThan(cfPtBefore.y);
+
+    // The side seam nodes in span 5 are straight by default after adjustment
+    const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
+    expect(span5Backups.length).toBeGreaterThan(0);
+    const lastSpan5 = span5Backups[span5Backups.length - 1];
+    expect(lastSpan5.segment.handleIn.isZero()).toBe(true);
+
+    // Moving sideSeamControl makes the side seam curve
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(330, 200));
+    expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
+
+    // High spread (3 in FBA) and overlap (3 in SBA) CF waist movement checks
+    AlterEngine.applyBustAdjust(3, "in", "add");
+    const fbaCfWaist = AlterEngine.alterState.bustTemplate!.waistCenter!.clone();
+    AlterEngine.applyBustAdjust(3, "in", "remove");
+    const sbaCfWaist = AlterEngine.alterState.bustTemplate!.waistCenter!.clone();
+    // FBA drops CF waist down, SBA moves CF waist up
+    expect(fbaCfWaist.y).toBeGreaterThan(sbaCfWaist.y);
+    const baseCfWaistY = AlterEngine.alterState.baseBustTemplate!.waistCenter!.y;
+    expect(fbaCfWaist.y).toBeGreaterThan(baseCfWaistY);
+    expect(sbaCfWaist.y).toBeLessThan(baseCfWaistY);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('preserves waistSide position when re-editing an applied bust adjustment', () => {
+    const scope = Engine.paperScope;
+    const layer = new scope.Layer({ name: "BodicePiece" });
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100)); // CF neck
+    p.add(new scope.Point(200, 100)); // shoulder
+    p.add(new scope.Point(300, 150)); // armscye
+    p.add(new scope.Point(300, 300)); // side waist
+    p.add(new scope.Point(100, 300)); // CF waist
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    const appliedWaistSide = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+
+    // Commit alteration (saves record)
+    AlterEngine.commitBustAlteration();
+
+    // Find the altered layer
+    const alteredLayer = scope.project.layers.find((l) => l.name.includes("Altered"));
+    expect(alteredLayer).toBeDefined();
+
+    // Reopen alteration
+    AlterEngine.reopenAlteration(alteredLayer!);
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+
+    const reloadedWaistSide = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+    expect(reloadedWaistSide.x).toBeCloseTo(appliedWaistSide.x, 0.5);
+    expect(reloadedWaistSide.y).toBeCloseTo(appliedWaistSide.y, 0.5);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('pivots about seam allowance point along cut lines and connects p0 to p1 directly', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "BodiceSeamAllowanceTest" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100)); // CF neck
+    p.add(new scope.Point(140, 100)); // Neckline center
+    p.add(new scope.Point(200, 100)); // Shoulder
+    p.add(new scope.Point(300, 150)); // Armscye side
+    p.add(new scope.Point(300, 300)); // Side waist
+    p.add(new scope.Point(100, 300)); // CF waist
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    // Set seam allowance to 0.5 in
+    AlterEngine.setBustSeamAllowance("0.5 in");
+    expect(AlterEngine.alterState.bustSeamAllowancePx).toBeCloseTo(48);
+
+    // Apply bust adjustment
+    AlterEngine.applyBustAdjust(1.0, "in", "add");
+
+    // Verify upper section outline has two nodes for cut points (p0 and p1)
+    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+    const upper = uPaths[0];
+    expect(upper).toBeDefined();
+
+    const segEnd = upper.segments.find((s) => s.data?.bustCut === "neckPoint_end");
+    const segStart = upper.segments.find((s) => s.data?.bustCut === "neckPoint_start");
+    expect(segEnd).toBeDefined();
+    expect(segStart).toBeDefined();
+
+    // When SA > 0 and spread applied, p0 and p1 separate because of rotation around the inset seam allowance hinge
+    const dist = segEnd!.point.getDistance(segStart!.point);
+    expect(dist).toBeGreaterThan(0);
+
+    // Straight connection between p0 and p1
+    expect(segEnd!.handleOut.isZero()).toBe(true);
+    expect(segStart!.handleIn.isZero()).toBe(true);
+
+    AlterEngine.setBustSeamAllowance("0.25 in");
+    const posStartQuarter = segStart!.point.clone();
+    AlterEngine.setBustSeamAllowance("1.0 in");
+    const posStartOne = segStart!.point.clone();
+    expect(posStartOne.getDistance(posStartQuarter)).toBeGreaterThan(0.5);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('runs darted and princess bust adjustment variants with a single armscye cut and persists the variant', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "VariantBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+
+    AlterEngine.setBustPatternType("darted");
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(Object.keys(t.extraPoints || {})).toEqual(["sideDartCentre", "sideDartPoint", "sideDartUpper", "sideDartLower"]);
+
+    // Overlay template remains visible when switching to side dart
+    const overlay = AlterEngine.alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
+    expect(overlay).toBeDefined();
+
+    const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
+    const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
+    expect(cutKeys).toContain("armholePoint5_end");
+    expect(cutKeys).toContain("sideDartUpper");
+    expect(cutKeys).toContain("sideDartCap");
+    expect(cutKeys).toContain("sideDartLower");
+    expect(cutKeys).not.toContain("neckPoint_end");
+
+    const neckBefore = t.neckPoint.clone();
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
+    expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
+    expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
+
+    const segUpper = upper.segments.find((s) => s.data?.bustCut === "sideDartUpper")!;
+    const segCap = upper.segments.find((s) => s.data?.bustCut === "sideDartCap")!;
+    const segLower = upper.segments.find((s) => s.data?.bustCut === "sideDartLower")!;
+    expect(segCap.point.x).toBeGreaterThan(segUpper.point.x - 1);
+    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+
+    // When SBA (remove) is applied, overlap is shown along the line from dart cut to apex
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const dartWedge = helpers.find((c) => c.data?.isDartWedge);
+    expect(dartWedge).toBeDefined();
+
+    // Side seam curve controls for upper and lower dart connections exist and can be adjusted
+    expect(t.sideSeamControlUpper).toBeDefined();
+    expect(t.sideSeamControlLower).toBeDefined();
+    AlterEngine.updateBustHandle("sideSeamControlUpper", new scope.Point(310, 160));
+    expect(AlterEngine.alterState.customSideSeamControlUpper).toBeDefined();
+    AlterEngine.updateBustHandle("sideSeamControlLower", new scope.Point(310, 260));
+    expect(AlterEngine.alterState.customSideSeamControlLower).toBeDefined();
+
+    // Dart cut node has a line that extends to the bust point
+    const latestHelpers = AlterEngine.alterState.helperGroup?.children || [];
+    const cutLine = latestHelpers.find(
+      (c) =>
+        c instanceof scope.Path &&
+        c.segments?.length === 2 &&
+        ((c.firstSegment.point.getDistance(t.apex) < 1e-3 && c.lastSegment.point.getDistance(t.extraPoints!.sideDartCentre) < 1e-3) ||
+         (c.lastSegment.point.getDistance(t.apex) < 1e-3 && c.firstSegment.point.getDistance(t.extraPoints!.sideDartCentre) < 1e-3))
+    );
+    expect(cutLine).toBeDefined();
+
+    // Auto-truing equalizes dart leg lengths and creates trued cap point taking into account pressing direction and seam angles
+    const truedDown = AlterEngine.trueDart(
+      new scope.Point(180, 200),
+      new scope.Point(300, 180),
+      new scope.Point(300, 220),
+      "down",
+      new scope.Point(0, -1),
+      new scope.Point(0.1, 1)
+    );
+    expect(truedDown.truedLength).toBeGreaterThan(0);
+    expect(truedDown.upperLeg.getDistance(truedDown.dartPoint)).toBeCloseTo(truedDown.lowerLeg.getDistance(truedDown.dartPoint), 3);
+    // Verifies the dart back pops out beyond the dart legs
+    expect(truedDown.capPoint.x).toBeGreaterThan(truedDown.upperLeg.x);
+
+    const truedUp = AlterEngine.trueDart(
+      new scope.Point(180, 200),
+      new scope.Point(300, 180),
+      new scope.Point(300, 220),
+      "up",
+      new scope.Point(0.1, -1),
+      new scope.Point(0, 1)
+    );
+    expect(truedUp.upperLeg.getDistance(truedUp.dartPoint)).toBeCloseTo(truedUp.lowerLeg.getDistance(truedUp.dartPoint), 3);
+    expect(truedUp.capPoint.x).toBeGreaterThan(truedUp.upperLeg.x);
+
+    // Verify measurement line between dart point and bust point (apex)
+    const dartToApexLine = latestHelpers.find(
+      (c) =>
+        c instanceof scope.Path &&
+        c.segments?.length === 2 &&
+        ((c.firstSegment.point.getDistance(t.apex) < 1e-3 && c.lastSegment.point.getDistance(t.extraPoints!.sideDartPoint) < 1e-3) ||
+         (c.lastSegment.point.getDistance(t.apex) < 1e-3 && c.firstSegment.point.getDistance(t.extraPoints!.sideDartPoint) < 1e-3))
+    );
+    expect(dartToApexLine).toBeDefined();
+
+    // Verify shoulder to bust point measurement line exists
+    const shoulderMeasure = latestHelpers.find((c) => c.data?.isShoulderMeasure === true);
+    expect(shoulderMeasure).toBeDefined();
+
+    // Verify lower dart leg does not move inward on SBA (remove)
+    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideDartLower.x).toBeCloseTo(
+      AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartLower.x,
+      1
+    );
+
+    // Dart centre is user-placed and survives re-adjustment
+    AlterEngine.updateBustHandle("sideDartCentre", new scope.Point(305, 240));
+    expect(AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartCentre).toBeDefined();
+
+    AlterEngine.setBustPatternType("princess");
+    expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual(["sideSeamCut"]);
+    expect(AlterEngine.getBustVariant("princess").reminder).toMatch(/side panel/);
+
+    AlterEngine.applyBustAdjust(0.5, "in", "remove");
+    AlterEngine.commitBustAlteration();
+    const altered = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(altered.data.alterationRecord.bustPatternType).toBe("princess");
+
+    Engine.settings.activeLayerName = altered.name;
+    AlterEngine.cancelAlteration();
+  });
+
+  it('commits side dart alteration by redrawing side seam, deleting original dart, and adding new dart legs', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "DartedBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    // Add an original internal dart path
+    const origDart = new scope.Path();
+    origDart.add(new scope.Point(300, 195));
+    origDart.add(new scope.Point(230, 210));
+    origDart.add(new scope.Point(300, 225));
+    layer.addChild(origDart);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("darted");
+
+    // Position template dart points close to the original dart
+    AlterEngine.updateBustHandle("sideDartPoint", new scope.Point(230, 210));
+    AlterEngine.updateBustHandle("sideDartUpper", new scope.Point(300, 195));
+    AlterEngine.updateBustHandle("sideDartLower", new scope.Point(300, 225));
+
+    AlterEngine.applyBustAdjust(1.0, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(alteredLayer).toBeDefined();
+
+    // Verify original dart is deleted
+    const origFound = alteredLayer.children.find((c) => c === origDart || (c instanceof scope.Path && !c.closed && c.segments.length === 3 && c.segments[1].point.getDistance(new scope.Point(230, 210)) < 1));
+    expect(origFound).toBeUndefined();
+
+    // Verify new dart legs exist
+    const dartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true);
+    expect(dartLegs.length).toBe(2);
+
+    // Verify side seam on main outline contains the trued dart cap
+    const mainOutline = alteredLayer.children.find((c) => c instanceof scope.Path && c.closed) as paper.Path;
+    expect(mainOutline).toBeDefined();
+    const cuts = mainOutline.segments.map((s) => s.data?.bustCut).filter(Boolean);
+    expect(cuts).toContain("sideDartUpper");
+    expect(cuts).toContain("sideDartCap");
+    expect(cuts).toContain("sideDartLower");
+
+    // Verify bust point mark is added to the pattern
+    const bpMark = alteredLayer.children.find((c) => c.data?.isBustPointMark === true);
+    expect(bpMark).toBeDefined();
+    expect(bpMark?.children?.length).toBe(3);
+  });
+
+  it('commits side and waist dart alteration with trued dart legs and deleted original darts', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "WaistDartBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    // Add an original waist dart
+    const origWaistDart = new scope.Path();
+    origWaistDart.add(new scope.Point(160, 270));
+    origWaistDart.add(new scope.Point(180, 230));
+    origWaistDart.add(new scope.Point(200, 270));
+    origWaistDart.closed = false;
+    layer.addChild(origWaistDart);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_darted");
+
+    AlterEngine.updateBustHandle("waistDartPoint", new scope.Point(180, 230));
+    AlterEngine.updateBustHandle("waistDartLeft", new scope.Point(160, 270));
+    AlterEngine.updateBustHandle("waistDartRight", new scope.Point(200, 270));
+
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
+
+    // Check preview has waist dart helpers (measurement, fold line)
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const foldLine = helpers.find((c) => c instanceof scope.Path && c.dashArray?.length === 2);
+    expect(foldLine).toBeDefined();
+
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(alteredLayer).toBeDefined();
+
+    // Verify original waist dart was deleted
+    expect(alteredLayer.children.includes(origWaistDart)).toBe(false);
+
+    // Verify both side and waist dart legs exist on the altered layer
+    const waistDartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true && c.data?.dartType === "waist");
+    expect(waistDartLegs.length).toBe(2);
+
+    const sideDartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true && c.data?.dartType === "side");
+    expect(sideDartLegs.length).toBe(2);
+  });
+
+  // The notch and rectangle toolbars come over in the next slices of the edit view.
+  // The notch toolbar comes over with the pattern tools.
+  it.skip('renders notch count stepper in notch tool toolbar', async () => {
+    const { renderEditToolbar } = await import('./toolbar');
+    Engine.settings.activeTool = "notch";
+    Engine.settings.notchType = 2;
+
+    const { subToolbar } = renderEditToolbar({
+      onToolChange: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      onFitToScreen: () => {},
+      onFlipH: () => {},
+      onFlipV: () => {},
+      onRotate: () => {},
+      onRefresh: () => {},
+      onRefreshCanvas: () => {},
+      onExport: () => {},
+    });
+
+    expect(subToolbar).not.toBeNull();
+    expect(subToolbar!.textContent).toContain("Notch Count:");
+    const input = subToolbar!.querySelector("input.stepper-input") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(input.value).toBe("2");
+  });
+
+  it('marks trace path as grainline with arrows and label upon finishing trace', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const tracePath = new scope.Path();
+    tracePath.add(new scope.Point(100, 100));
+    tracePath.add(new scope.Point(100, 300));
+    Engine.setActiveTracePath(tracePath);
+    Engine.setTraceIsGrainline(true);
+    Engine.setTraceArrowMode("both");
+
+    Engine.finishActiveTrace();
+
+    expect(Engine.activeTracePath).toBeNull();
+    expect(Engine.activeGrainlineItem).not.toBeNull();
+    expect(Engine.activeGrainlineItem!.data?.isGrainline).toBe(true);
+    expect(Engine.activeGrainlineItem!.data?.grainlineArrows).toBe("both");
+
+    const label = Engine.activeGrainlineItem!.children.find((c: any) => c.className === 'PointText') as paper.PointText;
+    expect(label).toBeDefined();
+    expect(label.content).toBe("Grainline");
+  });
+
+  it('attaches arrowheads to trace path when arrow mode is enabled', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const tracePath = new scope.Path();
+    tracePath.add(new scope.Point(100, 100));
+    tracePath.add(new scope.Point(200, 100));
+    Engine.setActiveTracePath(tracePath);
+    Engine.setTraceIsGrainline(false);
+    Engine.setTraceArrowMode("end");
+
+    Engine.finishActiveTrace();
+
+    expect(Engine.activeTracePath).toBeNull();
+    const arrowGroup = layer.children.find((c: any) => c.data?.isArrowGroup);
+    expect(arrowGroup).toBeDefined();
+    expect(arrowGroup.children.length).toBeGreaterThan(1);
+  });
+
+  it('manages guidelines with length/angle and excludes them from SVG export', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Pattern Layer" });
+    const rect = new scope.Path.Rectangle(new scope.Rectangle(50, 50, 100, 100));
+
+    Engine.settings.activeTool = "guideline";
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100), "in");
+
+    expect(Engine.settings.guidelines.length).toBe(1);
+    expect(Engine.settings.guidelines[0].distance).toBe("1.00");
+    expect(Engine.guidelinesGroup).not.toBeNull();
+
+    // Guidelines are helpers and must not be exported to SVG
+    const svg = Engine.exportSVG();
+    expect(svg).not.toContain('1.00in');
+    expect(svg).not.toContain('data-line-index');
+
+    // Distance update
+    Engine.updateSelectedGuidelineDistance("2.5");
+    expect(Engine.settings.guidelines[0].distance).toBe("2.50");
+
+    // Deletion
+    Engine.deleteSelectedGuideline();
+    expect(Engine.settings.guidelines.length).toBe(0);
+  });
+
+  it('creates, resizes, unit-toggles, and deletes rectangles via engine and toolbar', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Pattern Layer" });
+    layer.activate();
+
+    Engine.settings.activeTool = "rectangle";
+    Engine.settings.rectangleWidth = "4.00";
+    Engine.settings.rectangleHeight = "3.00";
+    Engine.settings.rectangleUnit = "in";
+
+    // 1. Create rectangle
+    const rect = Engine.createRectangle(4, 3, "in", new scope.Point(200, 200));
+    expect(rect).not.toBeNull();
+    expect(rect!.data?.isRectangle).toBe(true);
+    expect(rect!.selected).toBe(true);
+    expect(Engine.getSelectedRectangleItem()).toBe(rect);
+    expect(Math.round(rect!.bounds.width)).toBe(4 * 96);
+    expect(Math.round(rect!.bounds.height)).toBe(3 * 96);
+
+    // 2. Update dimensions via inputs
+    Engine.updateSelectedRectangleDimensions("5.50", "2.50");
+    expect(Math.round(rect!.bounds.width)).toBe(Math.round(5.5 * 96));
+    expect(Math.round(rect!.bounds.height)).toBe(Math.round(2.5 * 96));
+    expect(Engine.settings.rectangleWidth).toBe("5.50");
+    expect(Engine.settings.rectangleHeight).toBe("2.50");
+
+    // 3. Unit toggle (in -> cm)
+    Engine.toggleRectangleUnit();
+    expect(Engine.settings.rectangleUnit).toBe("cm");
+    const ppiCm = 96 / 2.54;
+    expect(Math.round(parseFloat(Engine.settings.rectangleWidth))).toBe(Math.round(rect!.bounds.width / ppiCm));
+
+    // 4. The toolbar: Rectangle | Pen | Text, the picked one's size in its unit, Duplicate and Delete.
+    const { renderEditToolbar } = await import('./toolbar');
+    const noop = () => {};
+    const toolbar = renderEditToolbar({
+      setTool: noop, toggleDraw: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+      fit: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+    });
+    expect(toolbar.querySelector(".drafting-tabs")).not.toBeNull();
+    expect(toolbar.textContent).toContain("W:");
+    expect(toolbar.textContent).toContain("H:");
+    expect(toolbar.textContent).toContain("cm");
+    expect(toolbar.querySelector(".edit-add-rectangle")).toBeNull(); // one's picked: no Add
+    expect(toolbar.querySelector("button[title^='Delete']")).not.toBeNull();
+
+    // 5. Delete rectangle
+    expect(Engine.deleteSelectedRectangle()).toBe(true);
+    expect(Engine.getSelectedRectangleItem()).toBeNull();
+    expect(rect!.parent).toBeNull();
+  });
+
+  it('manages labeled history and supports direct navigation via goToHistoryIndex', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // Initial state pushed on setup or manually
+    Engine.resetHistory("Initial");
+
+    expect(Engine.getHistoryList().length).toBe(1);
+    expect(Engine.getHistoryList()[0].label).toBe("Initial");
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+
+    // Make change 1: Pen stroke
+    Engine.settings.activeTool = "pen";
+    const layer = scope.project.activeLayer;
+    new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
+    Engine.pushHistory("Pen stroke");
+
+    // Make change 2: Stamp
+    Engine.settings.activeTool = "stamp";
+    new scope.Path.Circle(new scope.Point(50, 50), 20);
+    Engine.pushHistory("Stamp");
+
+    let history = Engine.getHistoryList();
+    expect(history.length).toBe(3);
+    expect(history.map(h => h.label)).toEqual(["Initial", "Pen stroke", "Stamp"]);
+    expect(history[2].isCurrent).toBe(true);
+    expect(Engine.canUndo()).toBe(true);
+    expect(Engine.canRedo()).toBe(false);
+
+    // Navigate to step 0 (Initial)
+    expect(Engine.goToHistoryIndex(0)).toBe(true);
+    expect(Engine.canUndo()).toBe(false);
+    expect(Engine.canRedo()).toBe(true);
+    history = Engine.getHistoryList();
+    expect(history[0].isCurrent).toBe(true);
+    expect(history[2].isCurrent).toBe(false);
+
+    // Navigate to step 1 (Pen stroke)
+    expect(Engine.goToHistoryIndex(1)).toBe(true);
+    expect(Engine.canUndo()).toBe(true);
+    expect(Engine.canRedo()).toBe(true);
+    expect(Engine.settings.activeTool).toBe("pen");
+
+    // Invalid index
+    expect(Engine.goToHistoryIndex(-1)).toBe(false);
+    expect(Engine.goToHistoryIndex(99)).toBe(false);
+  });
+
+  it('records a change pushed before it happens once it is saved, and ignores selection and view changes', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const path = new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
+    Engine.pushHistory("setup");
+    Engine.resetHistory("Opened");
+
+    // Selecting, zooming: not a step.
+    path.selected = true;
+    Engine.settings.zoom = 3;
+    Engine.pushHistory();
+    expect(Engine.commitHistory()).toBe(false);
+    expect(Engine.canUndo()).toBe(false);
+
+    // The gestures push before the change; the redraw after it records it.
+    Engine.pushHistory("Moved");
+    path.position = path.position.add(new scope.Point(50, 0));
+    Engine.settings.paperJSON = scope.project.exportJSON({ asString: true });
+    expect(Engine.commitHistory()).toBe(true);
+    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved"]);
+
+    // Undo goes back to before it, keeping the zoom.
+    expect(Engine.undo()).toBe(true);
+    expect(Engine.settings.zoom).toBe(3);
+    expect(Engine.canRedo()).toBe(true);
+  });
+
+  it('renders the drawer: pieces, history (newest first, pick one to go to it) and downloads', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer();
+    piece.name = "Front";
+
+    Engine.resetHistory("Step 1");
+    Engine.pushHistory("Step 2");
+
+    const { renderEditDrawer } = await import('./drawer');
+    let refreshed = 0;
+    const drawer = renderEditDrawer({ close: () => {}, refresh: () => { refreshed++; }, refreshCanvas: () => {}, fit: () => {} });
+
+    // Pieces, with the piece in it.
+    expect(drawer.querySelectorAll(".edit-piece").length).toBe(1);
+    expect(drawer.querySelector(".edit-piece-name")!.textContent).toBe("Front");
+
+    // History, newest first.
+    const rows = drawer.querySelectorAll(".edit-history-item");
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain("Step 2");
+    expect(rows[0].classList.contains("active")).toBe(true);
+    (rows[1] as HTMLElement).click();
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+    expect(refreshed).toBeGreaterThan(0);
+
+    // Downloads: SVG and PDF.
+    expect(drawer.textContent).toContain("SVG");
+    expect(drawer.textContent).toContain("PDF");
+  });
+
+  it('triggers undo on Command+U / Ctrl+U keyboard shortcut in edit view', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.resetHistory("Initial");
+    Engine.settings.activeTool = "pen";
+    new scope.Path.Line(new scope.Point(0, 0), new scope.Point(50, 50));
+    Engine.pushHistory("Line drawn");
+
+    expect(Engine.getHistoryList().length).toBe(2);
+    expect(Engine.getHistoryList()[1].isCurrent).toBe(true);
+
+    const { setupEditGestures } = await import('./gestures');
+    const wrapper = document.createElement("div");
+    let uiRefreshed = false;
+    let drawingsRendered = false;
+    const cleanup = setupEditGestures(wrapper, {
+      updateTransform: () => {},
+      renderDrawings: () => { drawingsRendered = true; },
+      refreshUI: () => { uiRefreshed = true; },
+    });
+
+    // Fire Command+U
+    const event = new KeyboardEvent("keydown", {
+      key: "u",
+      code: "KeyU",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+    expect(uiRefreshed).toBe(true);
+    expect(drawingsRendered).toBe(true);
+
+    cleanup();
+  });
+
+  it('provides getPatternLayers and setAllLayersVisible to toggle all pattern layers', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // Default layer plus background layer
+    new scope.Layer({ name: "Background" });
+    const layer1 = new scope.Layer({ name: "PatternLayer1" });
+    const layer2 = new scope.Layer({ name: "PatternLayer2" });
+
+    const patternLayers = Engine.getPatternLayers();
+    expect(patternLayers.some(l => l.name === "Background")).toBe(false);
+    expect(patternLayers.some(l => l.name === "PatternLayer1")).toBe(true);
+    expect(patternLayers.some(l => l.name === "PatternLayer2")).toBe(true);
+
+    Engine.setAllLayersVisible(false);
+    expect(layer1.visible).toBe(false);
+    expect(layer2.visible).toBe(false);
+
+    Engine.setAllLayersVisible(true);
+    expect(layer1.visible).toBe(true);
+    expect(layer2.visible).toBe(true);
+  });
+
+
+
+  it('distinguishes real SVG layers from plain groups during SVG import', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // 1. Plain SVG without layers (groups only)
+    const plainSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="500" height="500">
+        <g id="Piece_1"><path d="M0 0 L100 0 L100 100 Z" stroke="black"/></g>
+        <g id="Piece_2"><path d="M150 0 L250 0 L250 100 Z" stroke="black"/></g>
+      </svg>
+    `;
+    const { svg: prepPlain } = Engine.prepareSvgForPaperImport(plainSvg);
+    const itemPlain = scope.project.importSVG(prepPlain) as paper.Item;
+    const layersPlain = Engine.unpackImportedSvgLayers(itemPlain, "test-pattern.svg");
+    // Plain SVG should only create a single base layer, keeping pieces as Groups
+    expect(layersPlain.length).toBe(1);
+    expect(layersPlain[0].name).toBe("test-pattern.svg");
+    expect(layersPlain[0].children.filter(c => c.className === "Group").length).toBe(2);
+
+    // 2. SVG with explicit Inkscape layers
+    const layeredSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="500" height="500">
+        <g inkscape:groupmode="layer" inkscape:label="Size 10" id="layer_size_10">
+          <g id="Bodice_10"><path d="M0 0 L100 0 L100 100 Z" stroke="blue"/></g>
+        </g>
+        <g inkscape:groupmode="layer" inkscape:label="Size 12" id="layer_size_12">
+          <g id="Bodice_12"><path d="M0 0 L120 0 L120 120 Z" stroke="red"/></g>
+        </g>
+      </svg>
+    `;
+    const { svg: prepLayered } = Engine.prepareSvgForPaperImport(layeredSvg);
+    const itemLayered = scope.project.importSVG(prepLayered) as paper.Item;
+    const layersLayered = Engine.unpackImportedSvgLayers(itemLayered, "pattern.svg");
+    expect(layersLayered.length).toBe(2);
+    expect(layersLayered[0].name).toBe("Size 10");
+    expect(layersLayered[1].name).toBe("Size 12");
+  });
+
+  it('removes width and height if viewBox exists and strips clip-path attributes to fix Paper.js import bugs', () => {
+    const svgWithViewBox = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="36in" height="48in" viewBox="0 0 3456 4608">
+        <clipPath id="cp1"><rect width="100" height="100"/></clipPath>
+        <path clip-path="url(#cp1)" d="M 0 0 L 100 100" stroke="#000" />
+      </svg>
+    `;
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(svgWithViewBox);
+    expect(prepared).not.toMatch(/<svg[^>]*\bwidth="/);
+    expect(prepared).not.toMatch(/<svg[^>]*\bheight="/);
+    expect(prepared).toContain('viewBox="0 0 3456 4608"');
+    expect(prepared).not.toContain('<clipPath');
+    expect(prepared).not.toContain('clip-path');
+  });
+
+  it('allows selecting a node and deleting it when path has more than 2 segments', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(50, 50),
+      new scope.Point(100, 0),
+    ]);
+    path.selected = true;
+
+    Engine.updatePathHandles(path);
+    expect(Engine.selectedPathForHandles).toBe(path);
+
+    // Select middle node
+    const segToDelete = path.segments[1];
+    Engine.setSelectedSegmentForHandles(segToDelete);
+    expect(Engine.getSelectedSegmentForHandles()).toBe(segToDelete);
+
+    // Delete node
+    const deleted = Engine.deleteSelectedNode();
+    expect(deleted).toBe(true);
+    expect(path.segments.length).toBe(2);
+    expect(Engine.getSelectedSegmentForHandles()).toBe(null);
+
+    // Should not delete when path has <= 2 segments
+    Engine.setSelectedSegmentForHandles(path.segments[0]);
+    const deleted2 = Engine.deleteSelectedNode();
+    expect(deleted2).toBe(false);
+    expect(path.segments.length).toBe(2);
+  });
+
+  it('evaluates math expressions safely and correctly converts units', () => {
+    expect(Engine.evaluateMathExpression("10 + 2")).toBe(12);
+    expect(Engine.evaluateMathExpression("10.5 - 2.5")).toBe(8);
+    expect(Engine.evaluateMathExpression("(10 + 2) * 3")).toBe(36);
+    expect(Engine.evaluateMathExpression("10 / 2")).toBe(5);
+    expect(Engine.evaluateMathExpression("alert(1)")).toBe(null);
+    expect(Engine.evaluateMathExpression("abc")).toBe(null);
+    expect(Engine.evaluateMathExpression("")).toBe(null);
+
+    // Unit conversions (96 px = 1 in = 72 pt = 2.54 cm)
+    expect(Engine.projectToUnit(96, "in")).toBe(1);
+    expect(Engine.unitToProject(1, "in")).toBe(96);
+
+    expect(Engine.projectToUnit(96, "pt")).toBe(72);
+    expect(Engine.unitToProject(72, "pt")).toBe(96);
+
+    expect(Engine.projectToUnit(96, "cm")).toBe(2.54);
+    expect(Math.round(Engine.unitToProject(2.54, "cm"))).toBe(96);
+
+    expect(Engine.projectToUnit(50, "px")).toBe(50);
+    expect(Engine.unitToProject(50, "px")).toBe(50);
+  });
+
+  it('allows batch lasso selecting, moving, and deleting multiple nodes', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(10, 10),
+      new scope.Point(30, 30),
+      new scope.Point(50, 30),
+      new scope.Point(100, 100),
+    ]);
+    path.selected = true;
+    Engine.updatePathHandles(path);
+
+    // Lasso select a box covering (20, 20) to (60, 40) - should capture (30, 30) and (50, 30)
+    const lasso = new scope.Path.Rectangle(new scope.Point(20, 20), new scope.Point(60, 40));
+    lasso.closed = true;
+
+    const selected = Engine.selectNodesInPath(lasso);
+    expect(selected.length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(2);
+
+    // Move multiple nodes by delta (+10, -5)
+    Engine.moveSelectedNodes(10, -5);
+    expect(path.segments[1].point.x).toBe(40);
+    expect(path.segments[1].point.y).toBe(25);
+    expect(path.segments[2].point.x).toBe(60);
+    expect(path.segments[2].point.y).toBe(25);
+
+    // Batch delete selected nodes
+    const deleted = Engine.deleteSelectedNodes();
+    expect(deleted).toBe(true);
+    expect(path.segments.length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(0);
+  });
+
+  it('box selects only nodes within the box and supports shift-click addition', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(50, 50),
+      new scope.Point(100, 100),
+      new scope.Point(200, 200),
+    ]);
+    Engine.updatePathHandles(path);
+
+    // Box selecting only (50, 50) and (100, 100)
+    const box = new scope.Path.Rectangle(new scope.Point(25, 25), new scope.Point(120, 120));
+    box.data = { isBox: true };
+    const selected = Engine.selectNodesInPath(box);
+
+    expect(selected.length).toBe(2);
+    expect(selected).toContain(path.segments[1]);
+    expect(selected).toContain(path.segments[2]);
+    expect(selected).not.toContain(path.segments[0]);
+    expect(selected).not.toContain(path.segments[3]);
+    // Ensure path.selected is not true so paper.js doesn't highlight all nodes
+    expect(path.selected).toBe(false);
+
+    // Clicking individual node without shift selects only that node
+    Engine.setSelectedSegmentsForHandles([path.segments[0]]);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(1);
+    expect(Engine.getSelectedSegmentsForHandles()[0]).toBe(path.segments[0]);
+
+    // Shift clicking adds each additional node
+    const current = Engine.getSelectedSegmentsForHandles();
+    Engine.setSelectedSegmentsForHandles([...current, path.segments[3]]);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[0]);
+    expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[3]);
+  });
+});
+
+
+

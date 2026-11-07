@@ -1,0 +1,113 @@
+import { test, expect, type Page } from "@playwright/test";
+
+/** Opens tests/fixtures/layered-pattern.svg, then the edit view from the menu. */
+async function openInEditView(page: Page) {
+  await page.goto("/");
+  await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
+  for (let i = 0; i < 3; i++) {
+    const confirm = page.locator(".modal-actions button:last-child");
+    if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  }
+  await page.locator(".app-rail .btn-ghost").first().click();
+  await page.locator(".sidebar-content .menu-item", { hasText: "Edit" }).first().click();
+  await expect.poll(() => page.evaluate(() => (window as any).state.view)).toBe("edit");
+}
+
+/** The edit view: open a pattern from the menu, move a piece, undo it, and save. */
+test.describe("Edit view", () => {
+  test("moves a piece, undoes it, and saves the pattern", async ({ page }) => {
+    await openInEditView(page);
+    await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
+
+    // A point on the pattern's outline, on screen.
+    // (The outermost line of tests/fixtures/layered-pattern.svg is red: the first red pixel down
+    // the middle of the canvas.)
+    await page.waitForTimeout(500);
+    const at = await page.evaluate(() => {
+      const canvas = document.querySelector(".view-edit canvas") as HTMLCanvasElement;
+      const ctx = canvas.getContext("2d")!;
+      const rect = canvas.getBoundingClientRect();
+      const sx = canvas.width / rect.width;
+      const sy = canvas.height / rect.height;
+      for (let y = Math.round(rect.height * 0.3); y < rect.height * 0.7; y += 4) {
+        const row = ctx.getImageData(0, Math.round(y * sy), canvas.width, 1).data;
+        for (let x = 0; x < canvas.width; x++) {
+          const [r, g, b] = [row[x * 4], row[x * 4 + 1], row[x * 4 + 2]];
+          if (r > 200 && g < 80 && b < 80) return { x: rect.left + x / sx + 1, y: rect.top + y };
+        }
+      }
+      return null;
+    });
+    expect(at).not.toBeNull();
+    if (!at) return;
+
+    const undo = page.locator(".edit-toolbar button[title^='Undo']");
+    await expect(undo).toBeDisabled();
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator(".edit-toolbar .btn-ghost.danger")).toBeEnabled();
+    await page.waitForTimeout(600); // not a double-click (that's the points tool)
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 40, { steps: 8 });
+    await page.mouse.up();
+    await expect(undo).toBeEnabled();
+
+    // The history in the drawer, newest first.
+    await page.locator(".btn-edit-drawer").click();
+    await expect(page.locator(".edit-drawer .edit-history-item")).toHaveCount(2);
+    await expect(page.locator(".edit-drawer .edit-history-item").first()).toHaveClass(/active/);
+
+    await undo.click();
+    await expect(page.locator(".edit-toolbar button[title^='Redo']")).toBeEnabled();
+    await expect(page.locator(".edit-drawer .edit-history-item").last()).toHaveClass(/active/);
+
+    await page.locator(".btn-edit-save").click();
+    await expect(page.locator(".toast")).toContainText("Saved");
+  });
+
+  test("draws a rectangle, a line, text and a guideline, each one step in the history", async ({ page }) => {
+    await openInEditView(page);
+    const steps = page.locator(".edit-drawer .edit-history-item");
+    await page.locator(".btn-edit-drawer").click();
+    await expect(steps).toHaveCount(1);
+
+    // Draw: Rectangle | Pen | Text, as in the project view.
+    await page.locator(".btn-edit-draw").click();
+    await expect(page.locator(".edit-toolbar .drafting-tabs")).toBeVisible();
+
+    await page.locator(".drafting-tabs button", { hasText: "Rectangle" }).click();
+    await page.locator(".edit-add-rectangle").click();
+    await expect(steps).toHaveCount(2);
+
+    await page.locator(".drafting-tabs button", { hasText: "Pen" }).click();
+    for (const [x, y] of [[250, 600], [350, 560], [450, 620]]) {
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(450); // not a double-click
+    }
+    await page.locator(".edit-pen-done").click();
+    await expect(steps).toHaveCount(3);
+
+    await page.locator(".drafting-tabs button", { hasText: "Text" }).click();
+    await page.locator(".edit-text-input").fill("FRONT");
+    await page.mouse.click(350, 700);
+    await expect(steps).toHaveCount(4);
+    // Placed, its words are ready to change; Esc puts them down.
+    await expect(page.locator(".edit-text-input")).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    // G: the guideline tool; drag to draw one, and its length shows.
+    await page.mouse.move(600, 500);
+    await page.keyboard.press("g");
+    await expect(page.locator(".btn-edit-guideline")).toHaveClass(/active/);
+    await page.mouse.move(250, 660);
+    await page.mouse.down();
+    await page.mouse.move(550, 660, { steps: 8 });
+    await page.mouse.up();
+    await expect(steps).toHaveCount(5);
+    await expect(page.locator(".edit-toolbar")).toContainText("Length");
+
+    // V: back to Move.
+    await page.keyboard.press("v");
+    await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
+  });
+});

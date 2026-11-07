@@ -10,7 +10,7 @@
  */
 
 /** Where a shortcut works. "calibrate" is the project view while its grid is being lined up. */
-export type ShortcutScope = "project" | "import" | "calibrate";
+export type ShortcutScope = "project" | "import" | "calibrate" | "edit";
 
 export type ShortcutGroup = "General" | "View" | "Tools" | "Show & hide" | "Pattern" | "Guideline" | "Calibration";
 
@@ -39,7 +39,10 @@ export interface ShortcutDef {
 }
 
 const BOTH: ShortcutScope[] = ["project", "import"];
+const ALL: ShortcutScope[] = ["project", "import", "edit"];
 const PROJECT: ShortcutScope[] = ["project"];
+const PROJECT_EDIT: ShortcutScope[] = ["project", "edit"];
+const EDIT: ShortcutScope[] = ["edit"];
 const IMPORT: ShortcutScope[] = ["import"];
 const CALIBRATE: ShortcutScope[] = ["calibrate"];
 
@@ -47,30 +50,33 @@ const k = (key: string, mods: Omit<KeyCombo, "key"> = {}): KeyCombo => ({ key, .
 
 export const SHORTCUTS = [
   // General
-  { id: "undo", label: "Undo", group: "General", scopes: BOTH, keys: [k("z", { mod: true })] },
-  { id: "redo", label: "Redo", group: "General", scopes: BOTH, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
-  { id: "save", label: "Save", group: "General", scopes: PROJECT, keys: [k("s", { mod: true })] },
-  { id: "delete", label: "Delete selection", group: "General", scopes: BOTH, keys: [k("Delete"), k("Backspace")] },
+  { id: "undo", label: "Undo", group: "General", scopes: ALL, keys: [k("z", { mod: true })] },
+  { id: "redo", label: "Redo", group: "General", scopes: ALL, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
+  { id: "save", label: "Save", group: "General", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
+  { id: "delete", label: "Delete selection", group: "General", scopes: ALL, keys: [k("Delete"), k("Backspace")] },
   // Inkscape's Ctrl+D, and Affinity's ⌘J.
-  { id: "duplicate", label: "Duplicate selection", group: "General", scopes: PROJECT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
-  { id: "cancel", label: "Deselect / close tool", group: "General", scopes: BOTH, keys: [k("Escape")] },
+  { id: "duplicate", label: "Duplicate selection", group: "General", scopes: PROJECT_EDIT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
+  { id: "cancel", label: "Deselect / close tool", group: "General", scopes: ALL, keys: [k("Escape")] },
   // Handled once for the whole app (see installShortcutSheetKey), so it works in every view.
-  { id: "help", label: "Keyboard shortcuts", group: "General", scopes: ["project", "import", "calibrate"], keys: [k("?"), k("/")] },
+  { id: "help", label: "Keyboard shortcuts", group: "General", scopes: ["project", "import", "calibrate", "edit"], keys: [k("?"), k("/")] },
 
   // View
   { id: "zoomIn", label: "Zoom in", group: "View", scopes: IMPORT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
   { id: "zoomOut", label: "Zoom out", group: "View", scopes: IMPORT, keys: [k("-"), k("-", { mod: true })] },
-  { id: "fit", label: "Fit to screen", group: "View", scopes: BOTH, keys: [k("5"), k("0", { mod: true })] },
+  { id: "fit", label: "Fit to screen", group: "View", scopes: ALL, keys: [k("5"), k("0", { mod: true })] },
   { id: "actualSize", label: "Actual size", group: "View", scopes: BOTH, keys: [k("1"), k("1", { mod: true })] },
   { id: "magnify", label: "Magnify", group: "View", scopes: PROJECT, keys: [k("z")] },
 
   // Tools
-  { id: "guideline", label: "Guideline", group: "Tools", scopes: PROJECT, keys: [k("g")] },
-  { id: "drafting", label: "Drafting", group: "Tools", scopes: PROJECT, keys: [k("d")] },
-  { id: "rectangle", label: "Draw rectangle", group: "Tools", scopes: PROJECT, keys: [k("r")] },
-  { id: "line", label: "Pen (draw lines)", group: "Tools", scopes: PROJECT, keys: [k("p")] },
-  { id: "penDone", label: "Finish the line", group: "Tools", scopes: PROJECT, context: "Drawing with the pen", keys: [k("Enter")] },
-  { id: "text", label: "Add text", group: "Tools", scopes: PROJECT, keys: [k("t")] },
+  { id: "guideline", label: "Guideline", group: "Tools", scopes: PROJECT_EDIT, keys: [k("g")] },
+  { id: "drafting", label: "Drafting", group: "Tools", scopes: PROJECT_EDIT, keys: [k("d")] },
+  { id: "rectangle", label: "Draw rectangle", group: "Tools", scopes: PROJECT_EDIT, keys: [k("r")] },
+  { id: "line", label: "Pen (draw lines)", group: "Tools", scopes: PROJECT_EDIT, keys: [k("p")] },
+  { id: "penDone", label: "Finish the line", group: "Tools", scopes: PROJECT_EDIT, context: "Drawing with the pen", keys: [k("Enter")] },
+  { id: "text", label: "Add text", group: "Tools", scopes: PROJECT_EDIT, keys: [k("t")] },
+  // The edit view's own tools (V and A as in Inkscape and Illustrator).
+  { id: "editMove", label: "Move", group: "Tools", scopes: EDIT, keys: [k("v")] },
+  { id: "editPoints", label: "Points", group: "Tools", scopes: EDIT, keys: [k("a")] },
   { id: "movement", label: "Movement pad", group: "Tools", scopes: PROJECT, keys: [k("n")] },
 
   // Show & hide
@@ -79,9 +85,11 @@ export const SHORTCUTS = [
   { id: "paths", label: "Paths", group: "Show & hide", scopes: BOTH, keys: [k("p", { mod: true, shift: true })] },
 
   // Pattern
-  { id: "rotateCW", label: "Rotate 90° clockwise", group: "Pattern", scopes: PROJECT, keys: [k("]", { mod: true })] },
+  { id: "rotateCW", label: "Rotate 90° clockwise", group: "Pattern", scopes: PROJECT_EDIT, keys: [k("]", { mod: true })] },
   { id: "rotateCCW", label: "Rotate 90° counterclockwise", group: "Pattern", scopes: PROJECT, keys: [k("[", { mod: true })] },
-  { id: "flipH", label: "Flip horizontal", group: "Pattern", scopes: PROJECT, keys: [k("h")] },
+  // Importing a photo: the same key as turning the pattern.
+  { id: "rotatePhoto", label: "Rotate photo 90° clockwise", group: "Pattern", scopes: IMPORT, keys: [k("]", { mod: true })] },
+  { id: "flipH", label: "Flip horizontal", group: "Pattern", scopes: PROJECT_EDIT, keys: [k("h")] },
   { id: "flipV", label: "Flip vertical", group: "Pattern", scopes: PROJECT, keys: [k("v")] },
   { id: "recenter", label: "Reset position", group: "Pattern", scopes: PROJECT, keys: [k("c")] },
   {

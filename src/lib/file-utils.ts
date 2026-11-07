@@ -91,29 +91,9 @@ export async function getImageThumbnail(file: File): Promise<string> {
   });
 }
 
-async function convertImageBlobToSvg(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(blob);
-    const img = new Image();
-    img.onload = () => {
-      const w = img.naturalWidth || img.width || 1000;
-      const h = img.naturalHeight || img.height || 1000;
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext("2d")?.drawImage(img, 0, 0);
-      const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
-      URL.revokeObjectURL(url);
-      resolve(
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">\n  <image href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`
-      );
-    };
-    img.onerror = (err) => {
-      URL.revokeObjectURL(url);
-      reject(err);
-    };
-    img.src = url;
-  });
+/** Whether a file name is a photo (not a PDF or SVG): those are imported with Calibrate and Enhance. */
+export function isRasterImageName(name: string | undefined | null): boolean {
+  return !!name && /\.(png|jpe?g|webp|gif)$/i.test(name);
 }
 
 export async function handleFileSelection(
@@ -150,18 +130,7 @@ export async function handleFileSelection(
   const isPdf = realMimeType === "application/pdf" || trueFile.type.includes("pdf");
   const isImage = !isPdf && ((realMimeType.startsWith("image/") && !realMimeType.includes("svg")) || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
 
-  if (isImage) {
-    try {
-      const svgString = await convertImageBlobToSvg(trueFile);
-      const baseName = file.name.replace(/\.[^/.]+$/, "");
-      const svgBytes = new TextEncoder().encode(svgString);
-      fullBuf = svgBytes.buffer;
-      trueFile = new File([svgBytes], `${baseName}.svg`, { type: "image/svg+xml", lastModified: Date.now() });
-      state.currentSvg = svgString;
-    } catch (err) {
-      console.error("Failed to convert image to SVG:", err);
-    }
-  }
+  // A photo stays a photo: it's straightened and sized in its own import (Calibrate, Enhance).
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
   // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
@@ -193,8 +162,8 @@ export async function handleFileSelection(
     preRenderPDF(trueFile, fullBuf || undefined);
   }
 
-  // 4. Auto-route: if SVG, set currentSvg and route to project; otherwise route to import
-  if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
+  // 4. Auto-route: if SVG, set currentSvg and route to project; otherwise (PDFs, photos) to import
+  if (!isImage && (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg"))) {
     if (!state.currentSvg) {
       try {
         state.currentSvg = fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text();
@@ -248,9 +217,13 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
   switch (view) {
     case "import":
       return isPDF || isImage;
+    case "edit":
+      // Patterns (SVG): a PDF or photo is imported to one first.
+      return isSVG;
     case "project":
     case "calibrate":
-      return isSVG;
+      // A photo can be projected as it is, without a size (see the image import's "Use without a size").
+      return isSVG || isImage;
     default:
       return false;
   }

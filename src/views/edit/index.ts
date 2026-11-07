@@ -1,0 +1,363 @@
+/**
+ * The edit view: changing the pattern itself (paper.js). The tools on the rail and their options
+ * along the top, in the project view's style; the pattern's pieces, history and downloads in a
+ * drawer from the right. Save puts the edited pattern back in the library; Project saves and
+ * projects it.
+ */
+import "./style.css";
+import { state, type ViewResult } from "@/state";
+import { el, showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
+import { createEditCanvas } from "@/views/edit/canvas";
+import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
+import { renderEditRail, renderEditToolbar, isDrawTool, type DrawTool, type EditActions } from "@/views/edit/toolbar";
+import type { ShortcutId } from "@/lib/shortcuts";
+import { renderEditDrawer } from "@/views/edit/drawer";
+import { getFileById, saveFileToIDB } from "@/lib/storage";
+
+const DRAWER_KEY = "edit-drawer-open";
+const DRAW_TOOL_KEY = "edit-draw-tool";
+
+/** The drawing tool Draw on the rail goes back to. */
+function loadDrawTool(): DrawTool {
+  try {
+    const v = localStorage.getItem(DRAW_TOOL_KEY);
+    if (v === "rectangle" || v === "trace" || v === "text") return v;
+  } catch {}
+  return "trace";
+}
+
+/** The pattern the history is for; it starts again for another pattern. */
+let historyFile: string | null = null;
+
+function loadDrawerOpen(): boolean {
+  try {
+    return localStorage.getItem(DRAWER_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export async function renderEditView(): Promise<ViewResult> {
+  let destroyed = false;
+  let drawerOpen = loadDrawerOpen();
+
+  const strip = el("div", { class: "edit-panel-strip" });
+  const drawerSlot = el("div", { class: "edit-drawer-slot" });
+  const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
+    el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]),
+    el("div", { class: "loading-text" }, [t("Core.loading") || "Loading..."]),
+  ]);
+  const container = el("div", { class: "view-edit" });
+
+  const canvas = createEditCanvas({
+    onUIUpdate: () => refreshUI(),
+    onSave: () => void save(),
+    onShortcut: (id) => handleShortcut(id),
+  });
+
+  /** Keys from the shortcut registry the canvas passes on: the tools, fit, turn and flip. */
+  const handleShortcut = (id: ShortcutId): boolean => {
+    switch (id) {
+      case "editMove": setTool("select"); return true;
+      case "editPoints": setTool("node"); return true;
+      case "drafting": actions.toggleDraw(); return true;
+      case "rectangle": setTool("rectangle"); return true;
+      case "line": setTool("trace"); return true;
+      case "text": setTool("text"); return true;
+      case "guideline": setTool(Engine.settings.activeTool === "guideline" ? "select" : "guideline"); return true;
+      case "fit": fitToScreen(); return true;
+      case "rotateCW": actions.rotate(); return true;
+      case "flipH": actions.flipH(); return true;
+      default: return false;
+    }
+  };
+
+  const fileName = state.currentFileName || (state.fileData as File | null)?.name || "";
+  if (fileName) await Engine.loadSettings(fileName);
+
+  /** The whole pattern (and the fabric, when set) in view. */
+  const fitToScreen = () => {
+    const ws = canvas.workspace;
+    const vw = ws.clientWidth || 800;
+    const vh = ws.clientHeight || 600;
+    const fab = Engine.settings.fabricDimensions;
+    const ppi = fab.unit === "in" ? 96 : 96 / 2.54;
+    const hasFabric = fab.width > 0 && fab.length > 0;
+    const fw = hasFabric ? fab.width * ppi : 0;
+    const fh = hasFabric ? fab.length * ppi : 0;
+    let bounds: paper.Rectangle | null = hasFabric && Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
+    Engine.paperScope?.project?.layers.forEach((layer) => {
+      if (layer.name === "Background" || !layer.visible) return;
+      const lb = Engine.getLayerContentBounds(layer);
+      if (lb && lb.width > 0 && lb.height > 0) bounds = bounds ? bounds.unite(lb) : lb.clone();
+    });
+    const b = bounds as paper.Rectangle | null;
+    // Clear of the rail, the top toolbar and the drawer.
+    const insetLeft = railInset();
+    const insetTop = strip.getBoundingClientRect().height || 0;
+    const insetRight = drawerOpen ? drawerSlot.getBoundingClientRect().width : 0;
+    const availW = Math.max(100, vw - insetLeft - insetRight);
+    const availH = Math.max(100, vh - insetTop);
+    const targetW = b ? Math.max(100, b.width) : fw || 100;
+    const targetH = b ? Math.max(100, b.height) : fh || 100;
+    const cx = b ? b.center.x : fw / 2;
+    const cy = b ? b.center.y : fh / 2;
+    const zoom = Math.max(0.02, Math.min((availW * 0.9) / targetW, (availH * 0.9) / targetH, 2));
+    const s = Engine.settings;
+    s.zoom = Math.round(zoom * 1000) / 1000;
+    // The canvas centre, shifted to the middle of the space left.
+    const offsetX = (insetLeft - insetRight) / 2;
+    const offsetY = insetTop / 2;
+    s.panX = (fw / 2 - cx) * s.zoom + offsetX;
+    s.panY = (fh / 2 - cy) * s.zoom + offsetY;
+    Engine.saveSettings();
+    canvas.updateTransform();
+    canvas.renderDrawings();
+  };
+
+  const railInset = () => {
+    const rail = document.querySelector(".app-rail");
+    const ws = canvas.workspace.getBoundingClientRect();
+    if (!rail) return 0;
+    const r = rail.getBoundingClientRect();
+    return r.right > ws.left && r.left <= ws.left + 1 ? r.right - ws.left : 0;
+  };
+
+  /** Brings in the pattern's SVG the first time it's edited. */
+  const importInitialSvg = async (svg: string, name: string): Promise<void> => {
+    const scope = Engine.paperScope;
+    if (!scope?.project) return;
+    const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
+    const { inlineStyles } = await import("@/worker/svg-processor");
+    const finalSvg = inlineStyles(prepared);
+    await new Promise<void>((resolve) => {
+      scope.project.importSVG(finalSvg, {
+        onLoad: (item: paper.Item) => {
+          // Its own size: its width and height, or (in points, as from a PDF) its viewBox.
+          const vb = viewBoxStr ? viewBoxStr.split(/\s+/).map(parseFloat) : null;
+          const sx = wPx && item.bounds.width > 0 ? wPx / item.bounds.width : vb && vb[2] > 0 ? ((vb[2] / 72) * 96) / item.bounds.width : 96;
+          const sy = hPx && item.bounds.height > 0 ? hPx / item.bounds.height : vb && vb[3] > 0 ? ((vb[3] / 72) * 96) / item.bounds.height : 96;
+          item.scale(Math.min(sx, sy), new scope.Point(0, 0));
+          item.name = name;
+          item.getItems({ match: () => true }).forEach((p: paper.Item) => {
+            if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
+              if (!p.strokeColor && !p.fillColor) {
+                p.strokeColor = new scope.Color("black");
+                p.strokeWidth = 1;
+              }
+              p.strokeScaling = false;
+              if (p.strokeColor && !p.strokeWidth) p.strokeWidth = 1;
+            }
+          });
+          const fab = Engine.settings.fabricDimensions;
+          if (fab.width > 0 && fab.length > 0) item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
+          Engine.unpackImportedSvgLayers(item, name);
+          unclipPieces();
+          // Saved first: the history starts from the pattern as it is (saveSettings keeps it in the settings).
+          Engine.saveSettings();
+          Engine.resetHistory(t("Edit.historyOpened"));
+          historyFile = fileName;
+          resolve();
+        },
+        onError: (err: unknown) => {
+          console.error("Couldn't open the pattern for editing", err);
+          resolve();
+        },
+      });
+    });
+  };
+
+  /**
+   * The SVG's page is a clipping mask round everything in it: anything drawn off the page would
+   * be cut off (and the page's edge isn't the pattern's). The pieces aren't clipped.
+   */
+  const unclipPieces = () => {
+    Engine.paperScope?.project?.layers.forEach((layer) => {
+      if (layer.name === "Background" || !layer.clipped) return;
+      layer.children.filter((c) => c.clipMask).forEach((c) => c.remove());
+      layer.clipped = false;
+    });
+  };
+  unclipPieces();
+
+  const hasContent = Engine.paperScope?.project?.layers.some(
+    (l) => l.name !== "Background" && l.children.some((c) => !c.data?.isHelper && c.name !== "fabricBoundary"),
+  );
+  let freshlyImported = false;
+  if (!Engine.settings.paperJSON || !hasContent) {
+    let svg = state.currentSvg;
+    if (!svg && fileName) {
+      const stored = await getFileById(fileName);
+      const text = stored?.data ? await stored.data.text() : "";
+      if (text.includes("<svg")) svg = text;
+    }
+    if (!svg && state.fileData && (state.fileData.type?.includes("svg") || fileName.toLowerCase().endsWith(".svg"))) {
+      svg = await state.fileData.text();
+    }
+    if (svg) {
+      state.currentSvg = svg;
+      status.style.display = "flex";
+      await importInitialSvg(svg, fileName || t("Edit.pattern"));
+      status.style.display = "none";
+      freshlyImported = true;
+    }
+  }
+
+  if (historyFile !== fileName) {
+    Engine.resetHistory(t("Edit.historyOpened"));
+    historyFile = fileName;
+  }
+
+  // ---- Actions ----
+  const afterChange = () => {
+    canvas.renderDrawings();
+    canvas.updateTransform();
+    refreshUI();
+  };
+
+  const setTool = (tool: Engine.EditSettings["activeTool"]) => {
+    const s = Engine.settings;
+    // A line being drawn is kept (finished) when the pen is put down.
+    if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
+    if (isDrawTool(tool)) {
+      try {
+        localStorage.setItem(DRAW_TOOL_KEY, tool);
+      } catch {}
+    }
+    if (tool !== "guideline") s.selectedGuidelineIndex = -1;
+    s.activeTool = tool;
+    s.isAddingPoint = false;
+    s.currentTracePoints = [];
+    Engine.saveSettings();
+    afterChange();
+  };
+
+  /** The edited pattern back into the library (it replaces the pattern's copy there). */
+  const save = async (): Promise<boolean> => {
+    try {
+      const svg = Engine.exportSVG();
+      if (!svg) return false;
+      const name = /\.svg$/i.test(fileName) ? fileName : `${fileName.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
+      const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
+      await Engine.saveSettings();
+      const saved = await saveFileToIDB(file, svg);
+      state.fileData = saved.data;
+      state.currentFileName = saved.name;
+      state.currentSvg = svg;
+      state.thumbnail = svg;
+      // The project view shows this version from now on, not what it had cached.
+      const { resetSession } = await import("@/views/import/engine");
+      resetSession(saved.name);
+      showToast(t("Edit.saved"));
+      return true;
+    } catch (err) {
+      console.error("Couldn't save the edited pattern", err);
+      showToast(t("Edit.saveFailed"));
+      return false;
+    }
+  };
+
+  const actions: EditActions = {
+    setTool,
+    toggleDraw: () => setTool(isDrawTool(Engine.settings.activeTool) ? "select" : loadDrawTool()),
+    undo: () => {
+      if (AlterEngine.alterState.mode !== "none") {
+        AlterEngine.cancelAlteration();
+        afterChange();
+      } else if (Engine.undo()) {
+        afterChange();
+      }
+    },
+    redo: () => {
+      if (Engine.redo()) afterChange();
+    },
+    flipH: () => {
+      Engine.flipHorizontal();
+      afterChange();
+    },
+    flipV: () => {
+      Engine.flipVertical();
+      afterChange();
+    },
+    rotate: () => {
+      Engine.rotate90();
+      afterChange();
+    },
+    fit: fitToScreen,
+    toggleDrawer: () => {
+      drawerOpen = !drawerOpen;
+      try {
+        localStorage.setItem(DRAWER_KEY, String(drawerOpen));
+      } catch {}
+      refreshUI();
+    },
+    save: () => void save(),
+    project: async () => {
+      if (await save()) state.view = "project";
+    },
+    refresh: () => refreshUI(),
+    refreshCanvas: () => canvas.renderDrawings(),
+  };
+
+  // ---- Drawing the rail, toolbar and drawer ----
+  function refreshUI() {
+    if (destroyed) return;
+    // A change made since the last redraw goes in the history.
+    Engine.commitHistory();
+    renderEditRail(actions, drawerOpen);
+    const railTools = document.querySelector(".app-rail .rail-tools");
+    if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
+    strip.replaceChildren(renderEditToolbar(actions));
+    container.classList.toggle("drawer-open", drawerOpen);
+    drawerSlot.replaceChildren(
+      ...(drawerOpen
+        ? [renderEditDrawer({
+            close: () => actions.toggleDrawer(),
+            refresh: () => refreshUI(),
+            refreshCanvas: () => canvas.renderDrawings(),
+            fit: fitToScreen,
+          })]
+        : []),
+    );
+  }
+
+  // After each gesture on the canvas: the change into the history, and Undo, Delete and the rest
+  // up to date (not every gesture asks for that itself).
+  let pendingRefresh = 0;
+  const refreshAfterGesture = () => {
+    if (pendingRefresh) return;
+    pendingRefresh = requestAnimationFrame(() => {
+      pendingRefresh = 0;
+      refreshUI();
+    });
+  };
+  canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
+  canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
+
+  container.append(canvas.workspace, strip, drawerSlot, status);
+  renderEditRail(actions, drawerOpen);
+  strip.replaceChildren(renderEditToolbar(actions));
+  container.classList.toggle("drawer-open", drawerOpen);
+
+  requestAnimationFrame(() => {
+    if (destroyed) return;
+    refreshUI();
+    if (freshlyImported || !Engine.settings.zoom) fitToScreen();
+    else {
+      canvas.updateTransform();
+      canvas.renderDrawings();
+    }
+  });
+
+  return {
+    element: container,
+    destroy: () => {
+      destroyed = true;
+      if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
+      state.headerToolbar = null;
+      canvas.cleanup();
+    },
+  };
+}

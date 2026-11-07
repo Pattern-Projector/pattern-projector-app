@@ -632,7 +632,7 @@ button.import-step-dot:disabled {
 }
 
 /* Solid buttons on the translucent toolbar so they stay readable over the pattern. */
-.import-panel-strip .btn-ghost {
+.import-panel-strip .btn-ghost:not(.active) {
   background: var(--bg-header);
 }
 

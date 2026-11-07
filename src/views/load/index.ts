@@ -6,7 +6,7 @@ import {
   isIndexedDBDisabled,
   type RecentFile,
 } from "@/lib/storage";
-import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
+import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { confirm } from "@/components/modal";
@@ -191,7 +191,8 @@ function renderCard(file: Omit<RecentFile, "data">) {
 
         if (state.currentFileName === file.name && state.fileData) {
           Engine.settings.isCalibrating = true;
-          state.view = "project";
+          // A photo opens in its import, to calibrate (or project it from there).
+          state.view = isRasterImageName(file.name) ? "import" : "project";
           return;
         }
 
@@ -231,7 +232,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
           true
         );
         Engine.settings.isCalibrating = true;
-        state.view = "project";
+        state.view = isRasterImageName(fullFile.name) ? "import" : "project";
       },
     },
     [
@@ -253,7 +254,8 @@ async function loadRecentsLazy() {
   isFetchingRecents = true;
 
   try {
-    const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg"));
+    // Patterns (SVG), and photos (they open in their import, to calibrate).
+    const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg") || isRasterImageName(f.name));
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, 12);
     state.triggerNotify();

@@ -1,0 +1,708 @@
+import paper from "paper";
+import * as Engine from "@/views/edit/engine";
+import { BustPatternType, BustTemplate, ReconnectMethod, SpreadDirection, SpreadUnit } from "../types";
+import { alterState } from "../state";
+import { parseLengthToPx } from "../utils";
+import { BustCutKey, cloneBustTemplate, ensureBustExtras, getBustVariant, lerpAlong, trueDart } from "./variants";
+import { backupUpperNodes, insertLandmarkNodesIntoPath, performWaistCut } from "./cut";
+import { drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
+import { computeWaistPointFromCf } from "./init";
+
+function updateSideDartSeamSegments(
+  arm1Pt: paper.Point,
+  actualSideWaist: paper.Point,
+  trued: { upperLeg: paper.Point; capPoint: paper.Point; lowerLeg: paper.Point },
+  currUpperCtrl: paper.Point | null,
+  currLowerCtrl: paper.Point | null
+) {
+  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope!.Path);
+  if (paths.length === 0) return;
+  paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
+  const mainOutline = paths[0];
+
+  const arm1Seg = mainOutline.segments.find((s) => s.data?.bustCut === "armscyeSide");
+  const upperLegSeg = mainOutline.segments.find((s) => s.data?.bustCut === "sideDartUpper");
+  const capPointSeg = mainOutline.segments.find((s) => s.data?.bustCut === "sideDartCap");
+  const lowerLegSeg = mainOutline.segments.find((s) => s.data?.bustCut === "sideDartLower");
+  const waistSeg = mainOutline.segments.find((s) => s.data?.bustCut === "waistSide") || mainOutline.lastSegment;
+
+  if (arm1Seg && upperLegSeg && capPointSeg && lowerLegSeg && waistSeg) {
+    arm1Seg.point = arm1Pt.clone();
+    if (currUpperCtrl) {
+      arm1Seg.handleOut = currUpperCtrl.subtract(arm1Pt).multiply(2 / 3);
+      upperLegSeg.handleIn = currUpperCtrl.subtract(trued.upperLeg).multiply(2 / 3);
+    } else {
+      arm1Seg.handleOut = new paper.Point(0, 0);
+      upperLegSeg.handleIn = new paper.Point(0, 0);
+    }
+    upperLegSeg.point = trued.upperLeg.clone();
+    upperLegSeg.handleOut = new paper.Point(0, 0);
+
+    capPointSeg.point = trued.capPoint.clone();
+    capPointSeg.handleIn = new paper.Point(0, 0);
+    capPointSeg.handleOut = new paper.Point(0, 0);
+
+    lowerLegSeg.point = trued.lowerLeg.clone();
+    lowerLegSeg.handleIn = new paper.Point(0, 0);
+    if (currLowerCtrl) {
+      lowerLegSeg.handleOut = currLowerCtrl.subtract(trued.lowerLeg).multiply(2 / 3);
+      waistSeg.handleIn = currLowerCtrl.subtract(actualSideWaist).multiply(2 / 3);
+    } else {
+      lowerLegSeg.handleOut = new paper.Point(0, 0);
+      waistSeg.handleIn = new paper.Point(0, 0);
+    }
+    waistSeg.point = actualSideWaist.clone();
+    waistSeg.handleOut = new paper.Point(0, 0);
+  }
+}
+
+export function refreshBustWorkflow() {
+  if (!alterState.bustTemplate) return;
+  for (const backup of alterState.movedNodes) {
+    backup.segment.point = backup.point.clone();
+    backup.segment.handleIn = backup.handleIn.clone();
+    backup.segment.handleOut = backup.handleOut.clone();
+  }
+  for (const backup of alterState.lowerItemBackups) {
+    if (backup.segments && backup.item instanceof Engine.paperScope!.Path) {
+      for (let i = 0; i < backup.segments.length; i++) {
+        backup.item.segments[i].point = backup.segments[i].point.clone();
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
+      }
+    } else if (backup.item) {
+      backup.item.position = backup.basePosition.clone();
+    }
+  }
+  for (const backup of alterState.internalItemBackups) {
+    if (backup.item) {
+      backup.item.position = backup.basePosition.clone();
+    }
+  }
+  const t = alterState.bustTemplate;
+  const baseT = alterState.baseBustTemplate;
+  const wCenter = baseT ? (baseT.waistCenter || baseT.waistSlashStart) : (t.waistCenter || t.waistSlashStart);
+  const wSide = baseT ? (baseT.waistSide || baseT.waistSlashEnd) : (t.waistSide || t.waistSlashEnd);
+  const armscye = baseT ? (baseT.armscyeSide || baseT.armholePoint1) : (t.armscyeSide || t.armholePoint1);
+
+  ensureBustExtras(getBustVariant(alterState.bustPatternType), t);
+  performWaistCut(wCenter, wSide, false);
+  insertLandmarkNodesIntoPath();
+
+  if (!alterState.baseBustTemplate) {
+    alterState.baseBustTemplate = {
+      apex: t.apex.clone(),
+      waistPoint: t.waistPoint.clone(),
+      armscyeSide: armscye.clone(),
+      armholePoint1: armscye.clone(),
+      shoulderPoint: t.shoulderPoint.clone(),
+      neckPoint: t.neckPoint.clone(),
+      armholePoint4: t.armholePoint4.clone(),
+      armholePoint5: t.armholePoint5.clone(),
+      waistSide: wSide.clone(),
+      waistCenter: wCenter.clone(),
+      waistSlashStart: wCenter.clone(),
+      waistSlashEnd: wSide.clone(),
+      sideSeamControl: t.sideSeamControl ? t.sideSeamControl.clone() : armscye.add(wSide).multiply(0.5),
+      extraPoints: cloneBustTemplate(t).extraPoints,
+    };
+  } else if (!alterState.baseBustTemplate.extraPoints) {
+    alterState.baseBustTemplate.extraPoints = cloneBustTemplate(t).extraPoints;
+  }
+
+  backupUpperNodes();
+  applyBustAdjust(alterState.spreadAmount);
+}
+
+export function setBustPatternType(type: BustPatternType) {
+  if (!alterState.bustTemplate || alterState.bustPatternType === type) return;
+  if (alterState.baseBustTemplate) {
+    alterState.bustTemplate = cloneBustTemplate(alterState.baseBustTemplate);
+  }
+  alterState.bustPatternType = type;
+  alterState.customSideSeamControl = null;
+  alterState.customSideSeamControlUpper = null;
+  alterState.customSideSeamControlLower = null;
+  ensureBustExtras(getBustVariant(type), alterState.bustTemplate);
+  alterState.baseBustTemplate = null;
+  refreshBustWorkflow();
+}
+
+export function getBustSeamAllowanceUnit(): "in" | "cm" {
+  return alterState.bustSeamAllowanceUnit || "in";
+}
+
+export function setBustSeamAllowanceUnit(unit: "in" | "cm") {
+  alterState.bustSeamAllowanceUnit = unit;
+  const val = getBustSeamAllowanceValue();
+  alterState.bustSeamAllowanceStr = `${val} ${unit}`;
+}
+
+export function setBustSeamAllowance(val: string) {
+  alterState.bustSeamAllowanceStr = val;
+  alterState.bustSeamAllowancePx = parseLengthToPx(val, alterState.bustSeamAllowanceUnit || "in");
+  if (Math.abs(alterState.spreadAmount) > 1e-4) {
+    applyBustAdjust(alterState.spreadAmount);
+  } else {
+    drawBustTemplateHelpers();
+  }
+}
+
+export function getBustSeamAllowanceValue(): number {
+  const px = alterState.bustSeamAllowancePx;
+  const unit = alterState.bustSeamAllowanceUnit || "in";
+  if (unit === "cm") {
+    return Number(((px / 96) * 2.54).toFixed(2));
+  }
+  return Number((px / 96).toFixed(3));
+}
+
+export function updateBustHandle(handleName: string, pt: paper.Point) {
+  if (!alterState.bustTemplate) return;
+  if (handleName === "sideSeamControl") {
+    alterState.customSideSeamControl = pt.clone();
+    alterState.bustTemplate.sideSeamControl = pt.clone();
+    applyBustAdjust(alterState.spreadAmount);
+    return;
+  }
+  if (handleName === "sideSeamControlUpper") {
+    alterState.customSideSeamControlUpper = pt.clone();
+    alterState.bustTemplate.sideSeamControlUpper = pt.clone();
+    applyBustAdjust(alterState.spreadAmount);
+    return;
+  }
+  if (handleName === "sideSeamControlLower") {
+    alterState.customSideSeamControlLower = pt.clone();
+    alterState.bustTemplate.sideSeamControlLower = pt.clone();
+    applyBustAdjust(alterState.spreadAmount);
+    return;
+  }
+  const extras = alterState.bustTemplate.extraPoints;
+  if (extras && handleName in extras) {
+    const t0 = alterState.bustTemplate;
+    const b = alterState.baseBustTemplate;
+    const def = getBustVariant(alterState.bustPatternType).extras.find((e) => e.key === handleName);
+    extras[handleName] = pt.clone();
+    if (b?.extraPoints) {
+      if (def && alterState.spreadAmount > 1e-4) {
+        const [a1, b1, a0, b0] = def.rides === "side"
+          ? [t0.armscyeSide || t0.armholePoint1, t0.waistSide, b.armscyeSide || b.armholePoint1, b.waistSide]
+          : [t0.waistCenter, t0.waistSide, b.waistCenter, b.waistSide];
+        const edge = b1.subtract(a1);
+        const r = edge.length > 1e-3 ? pt.subtract(a1).dot(edge) / (edge.length * edge.length) : 0;
+        b.extraPoints[handleName] = lerpAlong(a0, b0, r);
+      } else {
+        b.extraPoints[handleName] = pt.clone();
+      }
+    }
+    applyBustAdjust(alterState.spreadAmount);
+    return;
+  }
+  alterState.customSideSeamControl = null;
+  if (handleName === "armscyeUpper") handleName = "armholePoint4";
+  if (handleName === "armscyeMid" || handleName === "armscyeCentre") handleName = "armholePoint5";
+  const t = alterState.bustTemplate as any;
+  if (t[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
+    t[handleName] = pt.clone();
+    if (handleName === "armscyeSide") t.armholePoint1 = pt.clone();
+    if (handleName === "armholePoint1") t.armscyeSide = pt.clone();
+    if (handleName === "waistCenter") t.waistSlashStart = pt.clone();
+    if (handleName === "waistSide") t.waistSlashEnd = pt.clone();
+    if (handleName === "waistSlashStart") t.waistCenter = pt.clone();
+    if (handleName === "waistSlashEnd") t.waistSide = pt.clone();
+    if (handleName === "waistCenter" || handleName === "waistSide" || handleName === "waistSlashStart" || handleName === "waistSlashEnd") {
+      alterState.waistCutStart = (t.waistCenter || t.waistSlashStart).clone();
+      alterState.waistCutEnd = (t.waistSide || t.waistSlashEnd).clone();
+    }
+    const wc = t.waistCenter || t.waistSlashStart;
+    const ws = t.waistSide || t.waistSlashEnd;
+    const cfNDrop = Math.max(28, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.65 + Math.abs(t.apex.y - t.neckPoint.y) * 0.16);
+    const cfNY = t.neckPoint.y + cfNDrop;
+    const cfn = new Engine.paperScope!.Point(wc.x, cfNY);
+    t.waistPoint = computeWaistPointFromCf(t.apex, cfn, wc, ws);
+    if (alterState.baseBustTemplate) {
+      const bt = alterState.baseBustTemplate as any;
+      if (bt[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
+        bt[handleName] = pt.clone();
+        if (handleName === "armscyeSide") bt.armholePoint1 = pt.clone();
+        if (handleName === "armholePoint1") bt.armscyeSide = pt.clone();
+        if (handleName === "waistCenter") bt.waistSlashStart = pt.clone();
+        if (handleName === "waistSide") bt.waistSlashEnd = pt.clone();
+        if (handleName === "waistSlashStart") bt.waistCenter = pt.clone();
+        if (handleName === "waistSlashEnd") bt.waistSide = pt.clone();
+      }
+      bt.waistPoint = t.waistPoint.clone();
+    }
+    if (Math.abs(alterState.spreadAmount) < 1e-4) {
+      drawBustTemplateHelpers();
+      logBustLandmarkLocations();
+      return;
+    }
+    refreshBustWorkflow();
+    logBustLandmarkLocations();
+  }
+}
+
+export function applyBustAdjust(
+  amount: number = alterState.spreadAmount,
+  unit: SpreadUnit = alterState.spreadUnit,
+  direction: SpreadDirection = alterState.spreadDirection,
+  reconnect: ReconnectMethod = alterState.reconnectMethod
+) {
+  if (!alterState.bustTemplate || !alterState.baseBustTemplate || alterState.upperSectionItems.length === 0) return;
+
+  alterState.spreadAmount = amount;
+  alterState.spreadUnit = unit;
+  alterState.spreadDirection = direction;
+  alterState.reconnectMethod = reconnect;
+
+  const baseT = alterState.baseBustTemplate;
+  const t = alterState.bustTemplate;
+  const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
+
+  for (const backup of alterState.movedNodes) {
+    backup.segment.point = backup.point.clone();
+    backup.segment.handleIn = backup.handleIn.clone();
+    backup.segment.handleOut = backup.handleOut.clone();
+  }
+
+  for (const backup of alterState.internalItemBackups) {
+    backup.item.position = backup.basePosition.clone();
+  }
+
+  for (const backup of alterState.lowerItemBackups) {
+    if (backup.segments && backup.item instanceof Engine.paperScope!.Path) {
+      for (let i = 0; i < backup.segments.length; i++) {
+        backup.item.segments[i].point = backup.segments[i].point.clone();
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
+      }
+    } else {
+      backup.item.position = backup.basePosition.clone();
+    }
+  }
+
+  if (Math.abs(amount) < 1e-4) {
+    alterState.customSideSeamControl = null;
+    t.waistPoint = baseT.waistPoint.clone();
+    t.apex = baseT.apex.clone();
+    t.waistSide = (baseT.waistSide || baseT.waistSlashEnd).clone();
+    t.waistSlashEnd = (baseT.waistSide || baseT.waistSlashEnd).clone();
+    t.neckPoint = baseT.neckPoint.clone();
+    t.shoulderPoint = baseT.shoulderPoint.clone();
+    t.armholePoint4 = baseT.armholePoint4.clone();
+    t.armholePoint5 = baseT.armholePoint5.clone();
+    t.waistCenter = (baseT.waistCenter || baseT.waistSlashStart).clone();
+    t.waistSlashStart = t.waistCenter.clone();
+    if (baseT.extraPoints) t.extraPoints = cloneBustTemplate(baseT).extraPoints;
+
+    const variant = getBustVariant(alterState.bustPatternType);
+    const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
+    if (hasSideDart && t.extraPoints?.sideDartPoint && t.extraPoints?.sideDartUpper && t.extraPoints?.sideDartLower) {
+      const baseArmscye = baseT.armscyeSide || baseT.armholePoint1;
+      const baseWSide = baseT.waistSide || baseT.waistSlashEnd;
+      const defaultUpperCtrl = t.extraPoints.sideDartUpper ? baseArmscye.add(t.extraPoints.sideDartUpper).multiply(0.5) : null;
+      const currUpperCtrl = alterState.customSideSeamControlUpper || defaultUpperCtrl;
+      const defaultLowerCtrl = t.extraPoints.sideDartLower ? t.extraPoints.sideDartLower.add(baseWSide).multiply(0.5) : null;
+      const currLowerCtrl = alterState.customSideSeamControlLower || defaultLowerCtrl;
+      const upperSeamDir = currUpperCtrl
+        ? currUpperCtrl.subtract(t.extraPoints.sideDartUpper)
+        : baseArmscye.subtract(t.extraPoints.sideDartUpper);
+      const lowerSeamDir = currLowerCtrl
+        ? currLowerCtrl.subtract(t.extraPoints.sideDartLower)
+        : baseWSide.subtract(t.extraPoints.sideDartLower);
+      const pressDir = alterState.spreadDirection === "remove" ? "down" : "up";
+      const trued = trueDart(
+        t.extraPoints.sideDartPoint,
+        t.extraPoints.sideDartUpper,
+        t.extraPoints.sideDartLower,
+        pressDir,
+        upperSeamDir,
+        lowerSeamDir
+      );
+      updateSideDartSeamSegments(baseArmscye, baseWSide, trued, currUpperCtrl, currLowerCtrl);
+    }
+
+    drawBustTemplateHelpers();
+    return;
+  }
+
+  const isCfLeft = baseT.neckPoint.x <= baseT.armholePoint1.x;
+  const cfWaistPt = alterState.cfWaistPoint || (isCfLeft
+    ? new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y)
+    : new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y));
+  const sideWaistPt = alterState.sideWaistPoint || (isCfLeft
+    ? new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y)
+    : new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y));
+
+  const waistVec = sideWaistPt.subtract(cfWaistPt);
+  const waistDir = waistVec.length > 1e-4 ? waistVec.normalize() : new paper.Point(isCfLeft ? 1 : -1, 0);
+
+  const waistDelta = direction === "remove"
+    ? waistDir.multiply(-amountPx)
+    : waistDir.multiply(amountPx);
+
+  const variant = getBustVariant(alterState.bustPatternType);
+  const cuts = variant.cuts;
+  const vHingeToWaist = sideWaistPt.subtract(baseT[variant.lengthRef]);
+  const cross = vHingeToWaist.x * waistDelta.y - vHingeToWaist.y * waistDelta.x;
+  const rotSign = cross >= 0 ? 1 : -1;
+
+  const armLength = Math.max(vHingeToWaist.length, 50);
+  const totalAngleDeg = (amountPx / armLength) * (180 / Math.PI) * rotSign;
+
+  const thetas = cuts.map(() => totalAngleDeg / cuts.length);
+
+  const saPx = alterState.bustSeamAllowancePx;
+  const getHinge = (edgePt: paper.Point, targetPt: paper.Point) => {
+    if (saPx <= 0) return edgePt.clone();
+    const dir = targetPt.subtract(edgePt);
+    const len = dir.length;
+    if (len < 1e-3) return edgePt.clone();
+    const inset = Math.min(saPx, len * 0.7);
+    return edgePt.add(dir.normalize(inset));
+  };
+
+  const baseSlice4Start = baseT.apex.add(baseT.shoulderPoint).multiply(0.5);
+  const H: paper.Point[] = [];
+  const rotateChain = (pt: paper.Point, count: number) => {
+    let p = pt.clone();
+    for (let i = 0; i < count; i++) p = p.rotate(thetas[i], H[i]);
+    return p;
+  };
+  cuts.forEach((c, k) => {
+    const target = c.hingeToward === "slice4" ? baseSlice4Start : baseT.apex;
+    H.push(rotateChain(getHinge(baseT[c.key], target), k));
+  });
+
+  const landmarkPt = (key: BustCutKey) => {
+    const k = cuts.findIndex((c) => c.key === key);
+    return k < 0 ? baseT[key].clone() : rotateChain(baseT[key], k);
+  };
+  const neckPt = landmarkPt("neckPoint");
+  const shoulderPt = landmarkPt("shoulderPoint");
+  const arm4Pt = landmarkPt("armholePoint4");
+  const arm5Pt = landmarkPt("armholePoint5");
+  const arm1Pt = rotateChain(baseT.armscyeSide || baseT.armholePoint1, cuts.length);
+
+  t.neckPoint = neckPt.clone();
+  t.shoulderPoint = shoulderPt.clone();
+  t.armholePoint4 = arm4Pt.clone();
+  t.armholePoint5 = arm5Pt.clone();
+  t.armholePoint1 = arm1Pt.clone();
+  if (t.armscyeSide) t.armscyeSide = arm1Pt.clone();
+
+  const baseArmscye = baseT.armscyeSide || baseT.armholePoint1;
+  const baseWSide = baseT.waistSide || baseT.waistSlashEnd;
+  const baseCtrl = baseT.sideSeamControl || baseArmscye.add(baseWSide).multiply(0.5);
+  const origSideLen = baseArmscye.getDistance(baseWSide);
+
+  const arm1Disp = arm1Pt.subtract(baseArmscye);
+  const totalH = Math.max(sideWaistPt.y - baseArmscye.y, 20);
+  const ctrlFactorY = Math.min(Math.max((baseCtrl.y - baseArmscye.y) / totalH, 0), 1);
+  const waistOffsetForCtrl = (alterState.reconnectMethod as string) === "straight" /* no longer a method: never true */ ? waistDelta : new paper.Point(0, 0);
+  const ctrlDisp = arm1Disp.multiply(1 - ctrlFactorY).add(waistOffsetForCtrl.multiply(ctrlFactorY));
+
+  const expectedDeltaY = (amountPx * 0.5) * (direction === "remove" ? -1 : 1);
+  const cfShift = new paper.Point(0, expectedDeltaY);
+
+  const actualSideWaist = (alterState.reconnectMethod as string) === "straight" /* no longer a method: never true */ ? baseWSide.add(waistDelta) : baseWSide.clone();
+  t.waistSide = actualSideWaist.clone();
+  t.waistSlashEnd = actualSideWaist.clone();
+
+  const defaultCtrl = arm1Pt.add(actualSideWaist).multiply(0.5);
+  const currCtrl = alterState.customSideSeamControl
+    ? alterState.customSideSeamControl.clone()
+    : defaultCtrl;
+
+  const baseCf = baseT.waistCenter || baseT.waistSlashStart;
+  const cfWaist = baseCf.add(cfShift);
+  t.waistCenter = cfWaist.clone();
+  t.waistSlashStart = cfWaist.clone();
+
+  const apexPt = baseT.apex.clone().add(waistDelta);
+  const waistPt = baseT.waistPoint.clone().add(waistDelta);
+
+  t.waistPoint = waistPt.clone();
+  t.apex = apexPt.clone();
+
+  let currSideLen: number;
+  if (alterState.customSideSeamControl) {
+    const currCurve = new Engine.paperScope!.Path({ insert: false });
+    currCurve.add(arm1Pt);
+    currCurve.quadraticCurveTo(currCtrl, actualSideWaist);
+    currSideLen = currCurve.length;
+    currCurve.remove();
+  } else {
+    currSideLen = arm1Pt.getDistance(actualSideWaist);
+  }
+
+  const deltaSideLen = currSideLen - origSideLen;
+
+  let sideTan = alterState.customSideSeamControl
+    ? actualSideWaist.subtract(currCtrl)
+    : actualSideWaist.subtract(arm1Pt);
+  if (sideTan.length < 1e-3) {
+    sideTan = actualSideWaist.subtract(arm1Pt);
+  }
+  const sideDir = sideTan.length > 1e-3 ? sideTan.normalize() : new paper.Point(0, 1);
+  const sTarget = actualSideWaist.subtract(sideDir.multiply(deltaSideLen));
+  const cTarget = cfWaist;
+
+  const cfDisp = cTarget.subtract(baseCf);
+  const sideDisp = sTarget.subtract(baseWSide);
+  const cfX = cfWaistPt ? cfWaistPt.x : baseCf.x;
+  const sideX = baseWSide.x;
+  const wDistX = sideX - cfX;
+
+  const getTetherDisp = (pt: paper.Point) => {
+    let proj = 0;
+    if (Math.abs(wDistX) > 1e-4) {
+      proj = (pt.x - cfX) / wDistX;
+      proj = Math.max(0, Math.min(1, proj));
+    }
+    return cfDisp.multiply(1 - proj).add(sideDisp.multiply(proj));
+  };
+
+  for (const backup of alterState.lowerItemBackups) {
+    if (backup.segments && backup.item instanceof Engine.paperScope!.Path) {
+      for (let i = 0; i < backup.segments.length; i++) {
+        const baseP = backup.segments[i].point;
+        const disp = getTetherDisp(baseP);
+        backup.item.segments[i].point = baseP.add(disp);
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
+      }
+      if (backup.item.firstSegment) backup.item.firstSegment.handleIn = new Engine.paperScope!.Point(0, 0);
+      if (backup.item.lastSegment) backup.item.lastSegment.handleOut = new Engine.paperScope!.Point(0, 0);
+    } else {
+      const disp = getTetherDisp(backup.basePosition);
+      backup.item.position = backup.basePosition.add(disp);
+    }
+  }
+
+  for (const backup of alterState.movedNodes) {
+    if (backup.spanIndex === -1) continue;
+    const span = backup.spanIndex ?? 0;
+    const seg = backup.segment;
+    const baseP = backup.point.clone();
+    const baseHIn = backup.handleIn.clone();
+    const baseHOut = backup.handleOut.clone();
+
+    if (span === 0) {
+      if (baseP.y >= baseT.apex.y - 1 || baseP.getDistance(baseCf) < 40) {
+        seg.point = baseP.add(cfShift);
+      } else {
+        seg.point = baseP;
+      }
+    } else if (span <= cuts.length) {
+      seg.point = rotateChain(baseP, span);
+      const totalR = thetas.slice(0, span).reduce((a, b) => a + b, 0);
+      if (!baseHIn.isZero()) seg.handleIn = baseHIn.rotate(totalR);
+      if (!baseHOut.isZero()) seg.handleOut = baseHOut.rotate(totalR);
+    } else if (variant.id !== "dartless") {
+      seg.point = baseP.add(waistDelta);
+    }
+  }
+
+  if (variant.id === "dartless") {
+    const lastCutBackups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length);
+    if (lastCutBackups.length > 0) {
+      const arm1Seg = lastCutBackups[lastCutBackups.length - 1].segment;
+      arm1Seg.point = arm1Pt.clone();
+      if (alterState.customSideSeamControl) {
+        arm1Seg.handleOut = currCtrl.subtract(arm1Pt).multiply(2 / 3);
+      } else {
+        arm1Seg.handleOut = new paper.Point(0, 0);
+      }
+    }
+
+    const span5Backups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length + 1);
+    if (span5Backups.length > 0) {
+      const m = span5Backups.length;
+      for (let k = 0; k < m; k++) {
+        const waistSeg = span5Backups[k].segment;
+        if (k === m - 1) {
+          waistSeg.point = actualSideWaist.clone();
+          if (alterState.customSideSeamControl) {
+            waistSeg.handleIn = currCtrl.subtract(actualSideWaist).multiply(2 / 3);
+          } else {
+            waistSeg.handleIn = new paper.Point(0, 0);
+          }
+          waistSeg.handleOut = new paper.Point(0, 0);
+        } else {
+          const tParam = (k + 1) / m;
+          if (alterState.customSideSeamControl) {
+            const pt = arm1Pt.multiply((1 - tParam) * (1 - tParam))
+              .add(currCtrl.multiply(2 * (1 - tParam) * tParam))
+              .add(actualSideWaist.multiply(tParam * tParam));
+            waistSeg.point = pt;
+            const tan = currCtrl.subtract(arm1Pt).multiply(2 * (1 - tParam))
+              .add(actualSideWaist.subtract(currCtrl).multiply(2 * tParam));
+            const segDist = actualSideWaist.subtract(arm1Pt).length / m;
+            waistSeg.handleIn = tan.normalize().multiply(-segDist / 3);
+            waistSeg.handleOut = tan.normalize().multiply(segDist / 3);
+          } else {
+            waistSeg.point = arm1Pt.multiply(1 - tParam).add(actualSideWaist.multiply(tParam));
+            waistSeg.handleIn = new paper.Point(0, 0);
+            waistSeg.handleOut = new paper.Point(0, 0);
+          }
+        }
+      }
+    }
+  }
+
+  const getUpperDisp = (pt: paper.Point): paper.Point => {
+    const cps: Array<{ p: paper.Point; d: paper.Point }> = [
+      { p: baseT.neckPoint, d: neckPt.subtract(baseT.neckPoint) },
+      { p: baseT.shoulderPoint, d: shoulderPt.subtract(baseT.shoulderPoint) },
+      { p: baseT.armholePoint4, d: arm4Pt.subtract(baseT.armholePoint4) },
+      { p: baseT.armholePoint5, d: arm5Pt.subtract(baseT.armholePoint5) },
+      { p: baseArmscye, d: arm1Disp },
+      { p: baseCtrl, d: currCtrl.subtract(baseCtrl) },
+      { p: baseWSide, d: actualSideWaist.subtract(baseWSide) },
+      { p: baseCf, d: cfShift },
+      { p: new paper.Point(baseCf.x, (baseT.neckPoint.y + baseT.apex.y) * 0.5), d: new paper.Point(0, 0) },
+      { p: baseT.apex, d: waistDelta },
+      { p: baseT.waistPoint, d: waistDelta },
+    ];
+
+    let wSum = 0;
+    let dispX = 0;
+    let dispY = 0;
+
+    for (const cp of cps) {
+      const dx = pt.x - cp.p.x;
+      const dy = pt.y - cp.p.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 1e-4) {
+        return cp.d.clone();
+      }
+      const w = 1 / d2;
+      wSum += w;
+      dispX += cp.d.x * w;
+      dispY += cp.d.y * w;
+    }
+
+    return wSum > 0 ? new paper.Point(dispX / wSum, dispY / wSum) : new paper.Point(0, 0);
+  };
+
+  for (const backup of alterState.internalItemBackups) {
+    const disp = getUpperDisp(backup.basePosition);
+    backup.item.position = backup.basePosition.add(disp);
+  }
+
+  const displayExtras: Record<string, paper.Point> = {};
+  for (const def of variant.extras) {
+    const basePt = baseT.extraPoints?.[def.key];
+    if (!basePt) continue;
+    if (def.key === "sideDartUpper") {
+      displayExtras[def.key] = basePt.rotate(thetas[cuts.length - 1] || totalAngleDeg, H[cuts.length - 1] || arm5Pt);
+    } else if (def.key === "sideDartPoint") {
+      const baseCentre = baseT.extraPoints?.sideDartCentre || baseArmscye.add(baseWSide).multiply(0.4);
+      const upperCut = baseCentre.rotate(thetas[cuts.length - 1] || totalAngleDeg, H[cuts.length - 1] || arm5Pt);
+      const sideShift = actualSideWaist.subtract(baseWSide);
+      const lowerCut = baseCentre.add(sideShift);
+      const midCut = upperCut.add(lowerCut).multiply(0.5);
+      const d = basePt.subtract(baseT.apex).length;
+      displayExtras[def.key] = apexPt.add(midCut.subtract(apexPt).normalize(Math.min(d, midCut.subtract(apexPt).length * 0.95)));
+    } else if (def.key === "sideDartCentre") {
+      const baseCentre = basePt;
+      const upperCut = baseCentre.rotate(thetas[cuts.length - 1] || totalAngleDeg, H[cuts.length - 1] || arm5Pt);
+      const sideShift = actualSideWaist.subtract(baseWSide);
+      const lowerCut = baseCentre.add(sideShift);
+      displayExtras[def.key] = upperCut.add(lowerCut).multiply(0.5);
+    } else if (def.rides === "side") {
+      const sideShift = actualSideWaist.subtract(baseWSide);
+      displayExtras[def.key] = basePt.add(sideShift);
+    } else if (def.rides === "centreline_waist") {
+      const baseCentre = baseT.extraPoints?.waistDartCentre || baseCf.add(baseWSide).multiply(0.35);
+      const midCut = baseCentre.add(waistDelta);
+      const d = basePt.subtract(baseT.apex).length;
+      displayExtras[def.key] = apexPt.add(midCut.subtract(apexPt).normalize(Math.min(d, midCut.subtract(apexPt).length * 0.95)));
+    } else {
+      const [a0, b0, a1, b1] = [baseCf, baseWSide, cfWaist, actualSideWaist];
+      const edge = b0.subtract(a0);
+      const r = edge.length > 1e-3 ? basePt.subtract(a0).dot(edge) / (edge.length * edge.length) : 0;
+      displayExtras[def.key] = lerpAlong(a1, b1, r);
+    }
+  }
+
+  const defaultUpperCtrl = displayExtras.sideDartUpper ? arm1Pt.add(displayExtras.sideDartUpper).multiply(0.5) : null;
+  const currUpperCtrl = alterState.customSideSeamControlUpper
+    ? alterState.customSideSeamControlUpper.clone()
+    : defaultUpperCtrl;
+
+  const defaultLowerCtrl = displayExtras.sideDartLower ? displayExtras.sideDartLower.add(actualSideWaist).multiply(0.5) : null;
+  const currLowerCtrl = alterState.customSideSeamControlLower
+    ? alterState.customSideSeamControlLower.clone()
+    : defaultLowerCtrl;
+
+  if (currUpperCtrl) t.sideSeamControlUpper = currUpperCtrl.clone();
+  if (currLowerCtrl) t.sideSeamControlLower = currLowerCtrl.clone();
+  t.extraPoints = displayExtras;
+
+  const displayTemplate: BustTemplate = {
+    apex: apexPt.clone(),
+    shoulderPoint: shoulderPt.clone(),
+    armholePoint4: arm4Pt.clone(),
+    armholePoint5: arm5Pt.clone(),
+    armholePoint1: arm1Pt.clone(),
+    armscyeSide: arm1Pt.clone(),
+    waistPoint: waistPt.clone(),
+    waistSide: actualSideWaist.clone(),
+    waistCenter: cfWaist.clone(),
+    waistSlashStart: cfWaist.clone(),
+    waistSlashEnd: actualSideWaist.clone(),
+    neckPoint: baseT.neckPoint.clone(),
+    sideSeamControl: currCtrl.clone(),
+    sideSeamControlUpper: currUpperCtrl ? currUpperCtrl.clone() : undefined,
+    sideSeamControlLower: currLowerCtrl ? currLowerCtrl.clone() : undefined,
+    extraPoints: displayExtras,
+  };
+
+  const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
+  if (hasSideDart && displayExtras.sideDartPoint && displayExtras.sideDartUpper && displayExtras.sideDartLower) {
+    const upperSeamDir = currUpperCtrl
+      ? currUpperCtrl.subtract(displayExtras.sideDartUpper)
+      : arm1Pt.subtract(displayExtras.sideDartUpper);
+    const lowerSeamDir = currLowerCtrl
+      ? currLowerCtrl.subtract(displayExtras.sideDartLower)
+      : actualSideWaist.subtract(displayExtras.sideDartLower);
+    const pressDir = alterState.spreadDirection === "remove" ? "down" : "up";
+    const trued = trueDart(
+      displayExtras.sideDartPoint,
+      displayExtras.sideDartUpper,
+      displayExtras.sideDartLower,
+      pressDir,
+      upperSeamDir,
+      lowerSeamDir
+    );
+    updateSideDartSeamSegments(arm1Pt, actualSideWaist, trued, currUpperCtrl, currLowerCtrl);
+    displayExtras.sideDartUpper = trued.upperLeg.clone();
+    displayExtras.sideDartLower = trued.lowerLeg.clone();
+    if (t.extraPoints) {
+      t.extraPoints.sideDartUpper = trued.upperLeg.clone();
+      t.extraPoints.sideDartLower = trued.lowerLeg.clone();
+    }
+  }
+
+  const hasWaistDart = variant.extras.some((e) => e.key === "waistDartCentre");
+  if (hasWaistDart && displayExtras.waistDartPoint && displayExtras.waistDartLeft && displayExtras.waistDartRight) {
+    const truedW = trueDart(
+      displayExtras.waistDartPoint,
+      displayExtras.waistDartLeft,
+      displayExtras.waistDartRight
+    );
+    displayExtras.waistDartLeft = truedW.upperLeg.clone();
+    displayExtras.waistDartRight = truedW.lowerLeg.clone();
+    displayExtras.waistDartCentre = truedW.upperLeg.add(truedW.lowerLeg).multiply(0.5);
+    if (t.extraPoints) {
+      t.extraPoints.waistDartLeft = truedW.upperLeg.clone();
+      t.extraPoints.waistDartRight = truedW.lowerLeg.clone();
+      t.extraPoints.waistDartCentre = displayExtras.waistDartCentre.clone();
+    }
+  }
+
+  drawBustTemplateHelpers(displayTemplate);
+}

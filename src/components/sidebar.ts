@@ -95,7 +95,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         const fileName = state.currentFileName;
         const mimeType = state.fileData?.type;
 
-        // Navigation section: Patterns, then (for an open pattern) Calibration and Projection,
+        // Navigation section: Patterns, then (for an open pattern) Edit, Calibration and Projection,
         // in the order you use them.
         const navItems = [];
         navItems.push(
@@ -107,6 +107,19 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             t("Core.navPatterns") || "Patterns"
           ])
         );
+
+        // Edit: change the pattern itself (an SVG pattern).
+        if (isViewSupported("edit", fileName, mimeType)) {
+          navItems.push(
+            el("button", {
+              class: `menu-item ${state.view === "edit" ? "active" : ""}`,
+              onclick: () => { toggleSidebar(); state.view = "edit"; }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["edit"]),
+              t("Core.navEdit") || "Edit"
+            ])
+          );
+        }
 
         if (state.view === "project") {
           navItems.push(

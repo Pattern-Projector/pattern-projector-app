@@ -1,0 +1,369 @@
+import paper from "paper";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, type EditLine } from "./state";
+import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
+import { pushHistory } from "./history";
+
+export interface SeamHooks {
+  saveSettings?: () => void;
+  getActiveLayer?: () => paper.Layer | null;
+}
+
+let seamHooks: SeamHooks = {};
+
+export function setSeamHooks(hooks: SeamHooks) {
+  seamHooks = { ...seamHooks, ...hooks };
+}
+
+export let activeSeamAllowancePath: paper.Path | null = null;
+export let selectedSeamSegmentIndex: number = -1;
+let seamSegmentHighlightPath: paper.Path | null = null;
+
+export function clearSeamSegmentHighlight() {
+  if (seamSegmentHighlightPath) {
+    seamSegmentHighlightPath.remove();
+    seamSegmentHighlightPath = null;
+  }
+}
+
+export function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
+  clearSeamSegmentHighlight();
+  if (!paperScope || !path || segIdx < 0 || !path.curves[segIdx]) return;
+
+  const curve = path.curves[segIdx];
+  const p1 = curve.point1;
+  const p2 = curve.point2;
+
+  seamSegmentHighlightPath = new paperScope.Path();
+  seamSegmentHighlightPath.name = "seamSegmentHighlight";
+  seamSegmentHighlightPath.strokeColor = new paperScope.Color("#007aff");
+  seamSegmentHighlightPath.strokeWidth = 5;
+  seamSegmentHighlightPath.strokeScaling = false;
+  seamSegmentHighlightPath.strokeCap = "round";
+  seamSegmentHighlightPath.data = { isHelper: true };
+
+  const seg1 = seamSegmentHighlightPath.add(p1) as paper.Segment;
+  if (curve.handle1 && !curve.handle1.isZero()) {
+    seg1.handleOut = curve.handle1;
+  }
+  const seg2 = seamSegmentHighlightPath.add(p2) as paper.Segment;
+  if (curve.handle2 && !curve.handle2.isZero()) {
+    seg2.handleIn = curve.handle2;
+  }
+
+  if (path.parent && path.parent.className === "Group") {
+    path.parent.addChild(seamSegmentHighlightPath);
+  } else {
+    paperScope.project.activeLayer.addChild(seamSegmentHighlightPath);
+  }
+}
+
+export function setActiveSeamAllowancePath(p: paper.Path | null, segIdx: number = -1) {
+  activeSeamAllowancePath = p;
+  selectedSeamSegmentIndex = segIdx;
+  if (p && segIdx >= 0) {
+    highlightSeamSegment(p, segIdx);
+  } else {
+    clearSeamSegmentHighlight();
+  }
+}
+
+export function getOrCreateGroupForPath(path: paper.Path): paper.Group {
+  let target: paper.Item = path;
+  if (target.parent && target.parent.className === "CompoundPath") {
+    target = target.parent;
+  }
+  if (target.parent && target.parent.className === "Group" && target.parent.name !== "Background" && !target.parent.data?.isGrainline && !target.parent.data?.isStamp) {
+    return target.parent as paper.Group;
+  }
+  const group = new paperScope!.Group();
+  if (target.parent) {
+    target.parent.addChild(group);
+  }
+  group.addChild(target);
+  return group;
+}
+
+export function resolveSeamSourcePath(item: paper.Path): paper.Path {
+  if (!paperScope || !item.data?.isSeamAllowance) return item;
+  const linkId = item.data.seamLinkId;
+  const srcId = item.data.sourcePathId;
+  if (linkId) {
+    const byLink = paperScope.project.getItem({
+      match: (i: paper.Item) => i.className === 'Path' && !i.data?.isSeamAllowance && i.data?.seamLinkId === linkId
+    });
+    if (byLink) return byLink as paper.Path;
+  }
+  if (srcId !== undefined) {
+    const byId = paperScope.project.getItem({
+      match: (i: paper.Item) => i.className === 'Path' && !i.data?.isSeamAllowance && i.id === srcId
+    });
+    if (byId) return byId as paper.Path;
+  }
+  // Fallback: look for sibling non-SA path in the same Group
+  if (item.parent && item.parent.className === 'Group') {
+    const sibling = item.parent.children.find(
+      c => c !== item && c.className === 'Path' && !c.data?.isSeamAllowance && !c.data?.isNotch && !c.data?.isHelper
+    );
+    if (sibling) return sibling as paper.Path;
+  }
+  return item;
+}
+
+export function applySeamAllowanceToPath(targetPath: paper.Path | paper.CompoundPath, segmentOverrides?: Record<number, number>): paper.Path | null {
+  if (!paperScope || !targetPath) return null;
+  if (targetPath.data?.isCenterLine || targetPath.data?.isMirrorLine) return null;
+
+  let actualPath: paper.Path;
+  if (targetPath instanceof paperScope.CompoundPath) {
+    if (targetPath.children.length === 0) return null;
+    actualPath = targetPath.children[0] as paper.Path;
+  } else {
+    actualPath = targetPath as paper.Path;
+  }
+
+  if (actualPath.data?.isCenterLine || actualPath.data?.isMirrorLine) return null;
+
+  if (actualPath.data?.isSeamAllowance) {
+    actualPath = resolveSeamSourcePath(actualPath);
+    if (actualPath.data?.isSeamAllowance) return null;
+  }
+
+  const seamLinkId = actualPath.data?.seamLinkId || ('sa_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7));
+
+  const existingOverrides: Record<number, number> = segmentOverrides || actualPath.data?.segmentOverrides || {};
+
+  const existingSAs = paperScope.project.getItems({
+    match: (i: paper.Item) =>
+      !!i.data?.isSeamAllowance &&
+      (
+        (seamLinkId && i.data?.seamLinkId === seamLinkId) ||
+        i.data?.sourcePathId === actualPath.id ||
+        (actualPath.parent && actualPath.parent.className === 'Group' && i.parent === actualPath.parent)
+      )
+  });
+  existingSAs.forEach(sa => sa.remove());
+
+  let distStr = (settings.seamAllowanceDistance || "0.5").trim();
+  if (!/[a-zA-Z]$/.test(distStr)) {
+    distStr += (settings.seamAllowanceUnit || "in");
+  }
+  const defaultDistPx = parseDistanceToPixels(distStr, settings);
+
+  let isClosed = actualPath.closed;
+  if (!isClosed && actualPath.segments.length > 2) {
+    if (actualPath.firstSegment.point.getDistance(actualPath.lastSegment.point) < 2) {
+      isClosed = true;
+    }
+  }
+
+  const editLines: EditLine[] = [];
+  for (const c of actualPath.curves) {
+    if (c.length < 1e-3) continue;
+
+    const p1 = actualPath.localToGlobal(c.point1);
+    const p2 = actualPath.localToGlobal(c.point2);
+    const l: EditLine = {
+      x1: p1.x,
+      y1: p1.y,
+      x2: p2.x,
+      y2: p2.y
+    };
+
+    const hasHandle1 = c.handle1 && !c.handle1.isZero() && c.handle1.length > 0.5;
+    const hasHandle2 = c.handle2 && !c.handle2.isZero() && c.handle2.length > 0.5;
+    if (hasHandle1 || hasHandle2) {
+      const h1 = actualPath.localToGlobal(c.point1.add(c.handle1));
+      const h2 = actualPath.localToGlobal(c.point2.add(c.handle2));
+      l.cx1 = h1.x;
+      l.cy1 = h1.y;
+      l.cx2 = h2.x;
+      l.cy2 = h2.y;
+    }
+    editLines.push(l);
+  }
+
+  if (editLines.length === 0) return null;
+
+  const distancesPx: number[] = editLines.map((_, i) => {
+    if (existingOverrides[i] !== undefined) {
+      const segVal = existingOverrides[i];
+      let sStr = String(segVal).trim();
+      if (!/[a-zA-Z]$/.test(sStr)) {
+        sStr += (settings.seamAllowanceUnit || "in");
+      }
+      return parseDistanceToPixels(sStr, settings);
+    }
+    return defaultDistPx;
+  });
+
+  const newEditLines = offsetPath(editLines, distancesPx, isClosed);
+  if (!newEditLines || newEditLines.length === 0) return null;
+
+  let targetParent: paper.Item = actualPath.parent || paperScope.project.activeLayer;
+  if (targetParent.className === 'CompoundPath' && targetParent.parent) {
+    targetParent = targetParent.parent;
+  }
+
+  const localPt = (gx: number, gy: number) =>
+    targetParent.globalToLocal ? targetParent.globalToLocal(new paperScope!.Point(gx, gy)) : new paperScope!.Point(gx, gy);
+
+  const saPath = new paperScope.Path();
+  for (let i = 0; i < newEditLines.length; i++) {
+    const l = newEditLines[i];
+    const p1 = localPt(l.x1, l.y1);
+    const p2 = localPt(l.x2, l.y2);
+    if (i === 0) {
+      saPath.add(p1);
+    }
+
+    const isLast = i === newEditLines.length - 1;
+    if (isLast && isClosed) {
+      if (l.cx1 !== undefined && l.cx2 !== undefined) {
+        const c1 = localPt(l.cx1, l.cy1!);
+        const c2 = localPt(l.cx2, l.cy2!);
+        saPath.lastSegment.handleOut = c1.subtract(p1);
+        saPath.segments[0].handleIn = c2.subtract(saPath.segments[0].point);
+      }
+      saPath.closed = true;
+    } else {
+      if (l.cx1 !== undefined && l.cx2 !== undefined) {
+        const c1 = localPt(l.cx1, l.cy1!);
+        const c2 = localPt(l.cx2, l.cy2!);
+        saPath.lastSegment.handleOut = c1.subtract(p1);
+        const nextSeg = saPath.add(p2) as paper.Segment;
+        nextSeg.handleIn = c2.subtract(p2);
+      } else {
+        saPath.add(p2);
+      }
+    }
+  }
+
+  if (!isClosed) {
+    saPath.closed = false;
+  }
+
+  saPath.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  saPath.strokeWidth = 1;
+  saPath.strokeScaling = false;
+  saPath.data = { isSeamAllowance: true, sourcePathId: actualPath.id, seamLinkId };
+
+  const pathGroup = getOrCreateGroupForPath(actualPath);
+  pathGroup.addChild(saPath);
+
+  actualPath.data = {
+    ...(actualPath.data || {}),
+    seamAllowancePathId: saPath.id,
+    seamLinkId,
+    segmentOverrides: existingOverrides
+  };
+
+  activeSeamAllowancePath = actualPath;
+  return saPath;
+}
+
+export function updateSelectedSeamAllowanceSegment(distanceVal: number | string) {
+  if (!activeSeamAllowancePath) return;
+  const num = typeof distanceVal === "string" ? parseFloat(distanceVal) : distanceVal;
+  if (isNaN(num)) return;
+
+  pushHistory();
+  const overrides = { ...(activeSeamAllowancePath.data?.segmentOverrides || {}) };
+  if (selectedSeamSegmentIndex >= 0) {
+    overrides[selectedSeamSegmentIndex] = num;
+  } else {
+    for (let i = 0; i < activeSeamAllowancePath.curves.length; i++) {
+      delete overrides[i];
+    }
+  }
+  const currentSeg = selectedSeamSegmentIndex;
+  applySeamAllowanceToPath(activeSeamAllowancePath, overrides);
+  if (currentSeg >= 0) {
+    highlightSeamSegment(activeSeamAllowancePath, currentSeg);
+  }
+  seamHooks.saveSettings?.();
+}
+
+export function applySeamAllowanceToSelection(): boolean {
+  if (!paperScope) return false;
+  let targetPath: paper.Path | null = activeSeamAllowancePath;
+  if (!targetPath) {
+    for (const item of paperScope.project.selectedItems) {
+      if (
+        (item.className === 'Path' || item.className === 'CompoundPath') &&
+        !item.data?.isGrainline &&
+        !item.data?.isNotch &&
+        !item.data?.isCenterLine &&
+        !item.data?.isMirrorLine &&
+        !item.data?.isHelper &&
+        !item.data?.isSeamAllowance
+      ) {
+        if (item.className === 'CompoundPath' && (item as paper.CompoundPath).children.length > 0) {
+          targetPath = (item as paper.CompoundPath).children[0] as paper.Path;
+        } else if (item.className === 'Path') {
+          targetPath = item as paper.Path;
+        }
+        break;
+      }
+    }
+  }
+  if (!targetPath && seamHooks.getActiveLayer) {
+    const activeLayer = seamHooks.getActiveLayer();
+    if (activeLayer) {
+      const piece = activeLayer.getItems({
+        match: (item: paper.Item) =>
+          (item.className === 'Path' || item.className === 'CompoundPath') &&
+          item.name !== 'fabricBoundary' &&
+          !item.data?.isGrainline &&
+          !item.data?.isNotch &&
+          !item.data?.isCenterLine &&
+          !item.data?.isMirrorLine &&
+          !item.data?.isHelper &&
+          !item.data?.isSeamAllowance
+      })[0];
+      if (piece) {
+        targetPath = piece.className === 'CompoundPath' ? (piece as paper.CompoundPath).children[0] as paper.Path : piece as paper.Path;
+      }
+    }
+  }
+  if (targetPath) {
+    pushHistory();
+    applySeamAllowanceToPath(targetPath);
+    seamHooks.saveSettings?.();
+    return true;
+  }
+  return false;
+}
+
+export function deleteActiveSeamAllowance(): boolean {
+  if (!paperScope || !activeSeamAllowancePath) return false;
+
+  pushHistory();
+  const linkId = activeSeamAllowancePath.data?.seamLinkId;
+  if (activeSeamAllowancePath.data?.seamAllowancePathId) {
+    const existing = paperScope.project.getItem({
+      match: (item: paper.Item) => item.id === activeSeamAllowancePath!.data.seamAllowancePathId
+    });
+    if (existing) existing.remove();
+  }
+
+  const bySource = paperScope.project.getItems({
+    match: (item: paper.Item) =>
+      !!item.data?.isSeamAllowance &&
+      (
+        (linkId && item.data?.seamLinkId === linkId) ||
+        item.data?.sourcePathId === activeSeamAllowancePath!.id ||
+        (activeSeamAllowancePath!.parent && activeSeamAllowancePath!.parent.className === 'Group' && item.parent === activeSeamAllowancePath!.parent)
+      )
+  });
+  bySource.forEach(item => item.remove());
+
+  delete activeSeamAllowancePath.data.seamAllowancePathId;
+  delete activeSeamAllowancePath.data.seamLinkId;
+  delete activeSeamAllowancePath.data.segmentOverrides;
+
+  clearSeamSegmentHighlight();
+  activeSeamAllowancePath = null;
+  selectedSeamSegmentIndex = -1;
+  seamHooks.saveSettings?.();
+  return true;
+}

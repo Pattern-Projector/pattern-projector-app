@@ -1,0 +1,76 @@
+import paper from "paper";
+import * as Engine from "@/views/edit/engine";
+import { AlterState } from "./types";
+
+export const alterState: AlterState = {
+  mode: "none",
+  slashSpreadStep: "slash",
+  spreadType: "pivot",
+  spreadAmount: 0,
+  spreadUnit: "in",
+  spreadDirection: "add",
+  slashMethod: "move_nodes",
+
+  originalLayerName: null,
+  alteredLayerName: null,
+  hiddenLayerNames: [],
+  slashStart: null,
+  slashEnd: null,
+  splitSideA: [],
+  splitSideB: [],
+  movedNodes: [],
+  internalItemBackups: [],
+  lowerItemBackups: [],
+  currentSpreadAngle: 0,
+  currentSpreadTranslation: null,
+
+  bustPatternType: "dartless",
+  bustStep: "adjust",
+  waistCutStart: null,
+  waistCutEnd: null,
+  reconnectMethod: "auto_smooth",
+  bustTemplate: null,
+  baseBustTemplate: null,
+  showOriginalPiece: true,
+  upperSectionItems: [],
+  lowerSectionItems: [],
+  cfWaistPoint: null,
+  sideWaistPoint: null,
+  bustSeamAllowanceStr: "5/8 in",
+  bustSeamAllowancePx: (5 / 8) * 96,
+  bustSeamAllowanceUnit: "in",
+
+  customSideSeamControl: null,
+  customSideSeamControlUpper: null,
+  customSideSeamControlLower: null,
+  autoTrueDart: true,
+  helperGroup: null,
+};
+
+export function getHelperGroup(): paper.Group {
+  if (!alterState.helperGroup || !alterState.helperGroup.project) {
+    if (Engine.paperScope && Engine.paperScope.project) {
+      alterState.helperGroup = new Engine.paperScope.Group();
+      alterState.helperGroup.data = { isHelper: true };
+      const topLayer = Engine.paperScope.project.layers[Engine.paperScope.project.layers.length - 1];
+      if (topLayer) {
+        topLayer.addChild(alterState.helperGroup);
+      }
+    }
+  }
+  if (alterState.helperGroup && Engine.paperScope?.project) {
+    const topLayer = Engine.paperScope.project.layers[Engine.paperScope.project.layers.length - 1];
+    if (topLayer && alterState.helperGroup.layer !== topLayer) {
+      topLayer.addChild(alterState.helperGroup);
+    }
+    alterState.helperGroup.bringToFront();
+  }
+  return alterState.helperGroup!;
+}
+
+export function clearHelpers() {
+  if (alterState.helperGroup) {
+    alterState.helperGroup.remove();
+    alterState.helperGroup = null;
+  }
+}

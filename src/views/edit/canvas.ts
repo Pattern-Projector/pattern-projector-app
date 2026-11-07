@@ -1,0 +1,289 @@
+import type { ShortcutId } from "@/lib/shortcuts";
+import { el } from "@/lib/dom";
+import * as Engine from "@/views/edit/engine";
+import paper from "paper";
+import { setupEditGestures } from "./gestures";
+
+export interface EditCanvasContext {
+  workspace: HTMLElement;
+  zoomWrapper: HTMLElement;
+  fabricBoundary: HTMLElement;
+  canvas: HTMLCanvasElement;
+  updateTransform: () => void;
+  renderDrawings: () => void;
+  cleanup: () => void;
+}
+
+export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean }): EditCanvasContext {
+  const workspace = el("div", {
+    class: "edit-workspace",
+    style: "flex: 1; position: relative; overflow: hidden; background: transparent; cursor: default; touch-action: none; min-height: 0; min-width: 0;",
+  });
+
+  const zoomWrapper = el("div", {
+    class: "zoom-wrapper",
+    style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;",
+  });
+
+  const canvas = el("canvas", {
+    id: "edit-canvas",
+    "data-paper-resize": "true",
+    style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; touch-action: none;"
+  }) as HTMLCanvasElement;
+
+  workspace.appendChild(canvas);
+
+  const scope = new paper.PaperScope();
+  scope.setup(canvas);
+  Engine.setPaperScope(scope);
+
+  // Background layer for fabric boundary
+  const bgLayer = new scope.Layer({ name: "Background", locked: true });
+  const fabricGroup = new scope.Group({ name: "fabricBoundary" });
+  fabricGroup.data = { isHelper: true };
+  bgLayer.addChild(fabricGroup);
+  
+  const mainLayer = new scope.Layer({ name: "Main" });
+  mainLayer.activate();
+
+  // ResizeObserver to ensure Paper.js updates its view size when workspace changes
+  const resizeObserver = new ResizeObserver(() => {
+    scope.view.viewSize = new paper.Size(workspace.clientWidth, workspace.clientHeight);
+    updateTransform();
+  });
+  resizeObserver.observe(workspace);
+
+  const updateTransform = () => {
+    const s = Engine.settings;
+    
+    const w = s.fabricDimensions.width;
+    const l = s.fabricDimensions.length;
+    const unit = s.fabricDimensions.unit || "in";
+    const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
+    const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
+    const zoom = s.zoom || 1;
+
+    if (scope.view) {
+      scope.view.zoom = zoom;
+      scope.view.center = new paper.Point(
+        wPx / 2 - s.panX / zoom,
+        lPx / 2 - s.panY / zoom
+      );
+    }
+    
+    // Update fabric boundary in Paper.js
+    drawFabricBoundary();
+
+    if (Engine.activeTracePath) {
+      Engine.updateTraceNodeMarkers();
+    }
+    if (Engine.selectedPathForHandles && Engine.settings.activeTool === "node") {
+      Engine.updatePathHandles(Engine.selectedPathForHandles);
+    } else if (Engine.settings.activeTool !== "node") {
+      Engine.clearPathHandles();
+    }
+    if (Engine.settings.activeTool === "layout" || Engine.settings.activeTool === "select" || Engine.settings.activeTool === "rectangle") {
+      Engine.updateLayoutSelectionBoxes();
+    } else {
+      Engine.clearLayoutSelectionBoxes();
+    }
+    if (Engine.settings.activeTool === "guideline") {
+      Engine.updateGuidelinesOverlay();
+    } else {
+      Engine.clearGuidelinesOverlay();
+    }
+  };
+
+  const drawFabricBoundary = () => {
+    if (!scope.project) return;
+    const s = Engine.settings;
+    const w = s.fabricDimensions.width;
+    const l = s.fabricDimensions.length;
+    const unit = s.fabricDimensions.unit || "in";
+    const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
+    const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
+    const zoom = s.zoom || 1;
+
+    const prevActive = scope.project.activeLayer;
+    const bgLayers = scope.project.layers.filter(ly => ly.name === "Background");
+    let bg = bgLayers[0];
+    for (let i = 1; i < bgLayers.length; i++) {
+      bgLayers[i].remove();
+    }
+    if (!bg) {
+      bg = new scope.Layer({ name: "Background", locked: true });
+    }
+    bg.sendToBack();
+    bg.removeChildren();
+    bg.addChild(fabricGroup);
+    if (prevActive && prevActive !== bg && prevActive.project === scope.project) {
+      prevActive.activate();
+    }
+
+    fabricGroup.removeChildren();
+    if (w > 0 && l > 0) {
+      const rect = new scope.Path.Rectangle({
+        point: [0, 0],
+        size: [wPx, lPx],
+        name: "fabricBoundary",
+        fillColor: new scope.Color(0.2, 0.5, 0.9, 0.1),
+        strokeColor: new scope.Color(0.15, 0.4, 0.85, 0.75),
+        strokeWidth: 2,
+        strokeScaling: false,
+      });
+      rect.data = { isHelper: true };
+      fabricGroup.addChild(rect);
+
+      // Draw grainline / nap indicator in top-left corner of fabric rectangle
+      const crossAxis = s.fabricDimensions.crossGrainAxis || "width";
+      const isDirectional = !!s.fabricDimensions.directional;
+      const pad = 20 / zoom;
+      const arrowLen = 36 / zoom;
+      const headSize = 6 / zoom;
+      const indicatorCol = new scope.Color(0.15, 0.35, 0.7, 0.85);
+
+      if (crossAxis === "width") {
+        // Cross-grain is horizontal (width); lengthwise grain is vertical (top-to-bottom)
+        const p1 = new scope.Point(pad, pad);
+        const p2 = new scope.Point(pad, pad + arrowLen);
+        const line = new scope.Path.Line(p1, p2);
+        line.strokeColor = indicatorCol;
+        line.strokeWidth = 2;
+        line.strokeScaling = false;
+        line.data = { isHelper: true };
+        fabricGroup.addChild(line);
+
+        // Bottom arrowhead (always present: top-to-bottom)
+        const botHead = new scope.Path([
+          new scope.Point(p2.x - headSize, p2.y - headSize),
+          p2,
+          new scope.Point(p2.x + headSize, p2.y - headSize)
+        ]);
+        botHead.strokeColor = indicatorCol;
+        botHead.strokeWidth = 2;
+        botHead.strokeScaling = false;
+        botHead.data = { isHelper: true };
+        fabricGroup.addChild(botHead);
+
+        if (!isDirectional) {
+          const topHead = new scope.Path([
+            new scope.Point(p1.x - headSize, p1.y + headSize),
+            p1,
+            new scope.Point(p1.x + headSize, p1.y + headSize)
+          ]);
+          topHead.strokeColor = indicatorCol;
+          topHead.strokeWidth = 2;
+          topHead.strokeScaling = false;
+          topHead.data = { isHelper: true };
+          fabricGroup.addChild(topHead);
+        }
+
+        const lbl = new scope.PointText({
+          point: new scope.Point(pad + 10 / zoom, pad + arrowLen / 2 + 4 / zoom),
+          content: isDirectional ? `GRAIN / NAP ↓ (${w}×${l}${unit})` : `STRAIGHT GRAIN ↕ (${w}×${l}${unit})`,
+          fillColor: indicatorCol,
+          fontSize: 12 / zoom,
+          fontWeight: "600",
+          fontFamily: "sans-serif"
+        });
+        lbl.data = { isHelper: true };
+        fabricGroup.addChild(lbl);
+      } else {
+        // Cross-grain is vertical (length); lengthwise grain is horizontal
+        const p1 = new scope.Point(pad, pad);
+        const p2 = new scope.Point(pad + arrowLen, pad);
+        const line = new scope.Path.Line(p1, p2);
+        line.strokeColor = indicatorCol;
+        line.strokeWidth = 2;
+        line.strokeScaling = false;
+        line.data = { isHelper: true };
+        fabricGroup.addChild(line);
+
+        const rightHead = new scope.Path([
+          new scope.Point(p2.x - headSize, p2.y - headSize),
+          p2,
+          new scope.Point(p2.x - headSize, p2.y + headSize)
+        ]);
+        rightHead.strokeColor = indicatorCol;
+        rightHead.strokeWidth = 2;
+        rightHead.strokeScaling = false;
+        rightHead.data = { isHelper: true };
+        fabricGroup.addChild(rightHead);
+
+        if (!isDirectional) {
+          const leftHead = new scope.Path([
+            new scope.Point(p1.x + headSize, p1.y - headSize),
+            p1,
+            new scope.Point(p1.x + headSize, p1.y + headSize)
+          ]);
+          leftHead.strokeColor = indicatorCol;
+          leftHead.strokeWidth = 2;
+          leftHead.strokeScaling = false;
+          leftHead.data = { isHelper: true };
+          fabricGroup.addChild(leftHead);
+        }
+
+        const lbl = new scope.PointText({
+          point: new scope.Point(pad + arrowLen + 10 / zoom, pad + 4 / zoom),
+          content: isDirectional ? `CROSS-GRAIN ↕ / NAP ↓ (${w}×${l}${unit})` : `STRAIGHT GRAIN ↔ (${w}×${l}${unit})`,
+          fillColor: indicatorCol,
+          fontSize: 12 / zoom,
+          fontWeight: "600",
+          fontFamily: "sans-serif"
+        });
+        lbl.data = { isHelper: true };
+        fabricGroup.addChild(lbl);
+      }
+    }
+  };
+
+  const renderDrawings = () => {
+    drawFabricBoundary();
+    if (Engine.settings.activeTool === "layout") {
+      Engine.updateLayoutSelectionBoxes();
+    }
+    if (scope.view) {
+      (scope.view as any)._needsUpdate = true;
+      scope.view.update();
+    }
+  };
+
+  const magCanvas = el("canvas", {
+    class: "trace-background-canvas",
+    style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"
+  }) as HTMLCanvasElement;
+  const magContent = el("div", { class: "magnifier-content", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%;" }, [magCanvas]);
+  const crosshair = el("div", { class: "magnifier-crosshair" });
+  const magnifier = el("div", { class: "magnifier magnifier-trace" }, [magContent, crosshair]);
+  document.body.appendChild(magnifier);
+
+  const cleanupGestures = setupEditGestures(workspace, {
+    canvas,
+    magnifier,
+    magCanvas,
+    updateTransform,
+    renderDrawings,
+    refreshUI: opts?.onUIUpdate,
+    onSave: opts?.onSave,
+    onShortcut: opts?.onShortcut,
+  });
+
+  return {
+    workspace,
+    zoomWrapper,
+    fabricBoundary: workspace,
+    canvas,
+    updateTransform,
+    renderDrawings,
+    cleanup: () => {
+      if (document.body.contains(magnifier)) {
+        document.body.removeChild(magnifier);
+      }
+      resizeObserver.disconnect();
+      cleanupGestures();
+      Engine.setPaperScope(null as any);
+      scope.project.clear();
+      scope.view.remove();
+    }
+  };
+}
