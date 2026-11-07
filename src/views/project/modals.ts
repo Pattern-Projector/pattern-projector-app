@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import { el, isFullscreen, isFullscreenSupported, exitFullscreen } from "@/lib/dom";
+import { el, isFullscreen, canUseFullscreen, exitFullscreen } from "@/lib/dom";
 import { createModal } from "@/components/modal";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { t } from "@/lib/i18n";
@@ -8,7 +8,7 @@ import * as Engine from "@/views/project/engine";
 import type { ProjectContext } from "./types";
 
 export const showAutoFullScreenModal = () => {
-  if (!isFullscreenSupported()) return;
+  if (!canUseFullscreen()) return;
   if (localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) return;
   localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
 

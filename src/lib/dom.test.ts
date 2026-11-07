@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { el } from "./dom";
+import { describe, it, expect, afterEach, vi } from "vitest";
+import { el, canUseFullscreen } from "./dom";
 
 describe("DOM Helper (el)", () => {
   it("should create a basic element with attributes", () => {
@@ -84,5 +84,73 @@ describe("DOM Helper (el)", () => {
       expect(el("button", { title: "Flip Horizontal (H)" }, [icon()]).getAttribute("data-label")).toBe("Flip Horizontal");
       expect(el("button", { title: "Flip Pattern Along Line (F)", "data-label": "Flip" }, [icon()]).getAttribute("data-label")).toBe("Flip");
     });
+  });
+});
+
+describe("canUseFullscreen: offered only where it makes a difference", () => {
+  const setUA = (ua: string, platform = "", touch = 0) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
+    vi.spyOn(navigator, "platform", "get").mockReturnValue(platform);
+    Object.defineProperty(navigator, "maxTouchPoints", { value: touch, configurable: true });
+  };
+  const setDisplayMode = (mode: "browser" | "standalone" | "fullscreen") => {
+    window.matchMedia = ((q: string) => ({ matches: q === `(display-mode: ${mode})`, media: q })) as any;
+  };
+  const supportFullscreen = () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (window as any).Capacitor;
+    delete (navigator as any).standalone;
+  });
+
+  it("in a desktop browser, and an app installed on a desktop", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/130", "MacIntel", 0);
+    setDisplayMode("browser");
+    expect(canUseFullscreen()).toBe(true);
+    setDisplayMode("standalone");
+    expect(canUseFullscreen()).toBe(true);
+  });
+
+  it("in a browser on Android", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile", "Linux armv8l", 5);
+    setDisplayMode("browser");
+    expect(canUseFullscreen()).toBe(true);
+  });
+
+  it("not in the iOS or Android app", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile", "Linux armv8l", 5);
+    setDisplayMode("browser");
+    (window as any).Capacitor = { isNativePlatform: () => true };
+    expect(canUseFullscreen()).toBe(false);
+  });
+
+  it("not in an app installed on a phone or tablet (Android, iPad)", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile", "Linux armv8l", 5);
+    setDisplayMode("standalone");
+    expect(canUseFullscreen()).toBe(false);
+    // iPadOS says it's a Mac, but has touch.
+    setUA("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605", "MacIntel", 5);
+    expect(canUseFullscreen()).toBe(false);
+  });
+
+  it("not in an installed app opened full screen", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (X11; Linux x86_64) Chrome/130", "Linux x86_64", 0);
+    setDisplayMode("fullscreen");
+    expect(canUseFullscreen()).toBe(false);
+  });
+
+  it("not where the browser can't do it (an iPhone's Safari)", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
+    setUA("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605", "iPhone", 5);
+    setDisplayMode("browser");
+    expect(canUseFullscreen()).toBe(false);
   });
 });

@@ -14,7 +14,7 @@ import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initLabelIntro } from "@/lib/label-intro";
 import { initOpenedFiles } from "@/lib/opened-files";
-import { isStandalonePWA, showToast, el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { isStandalonePWA, showToast, el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
@@ -191,7 +191,7 @@ async function bootstrap() {
     const enteringProject = state.view === "project" && currentActiveView !== "project";
     currentActiveView = state.view;
 
-    if (enteringProject && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
+    if (enteringProject && state.autoFullScreen && canUseFullscreen() && !isFullscreen()) {
       requestFullscreen();
       
       if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {

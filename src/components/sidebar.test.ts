@@ -153,6 +153,29 @@ describe("Sidebar Component", () => {
     expect(state.autoFullScreen).toBe(false);
   });
 
+  it("does not offer full screen in the iOS or Android app (it already fills the screen)", () => {
+    Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+    Object.defineProperty(document.documentElement, "requestFullscreen", {
+      value: vi.fn().mockResolvedValue(undefined),
+      configurable: true,
+    });
+    (window as any).Capacitor = { isNativePlatform: () => true };
+    try {
+      toggleSidebar();
+      expect(document.querySelector(".btn-fullscreen-toggle")).toBeNull();
+      const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+        (el) => el.textContent?.includes("settings")
+      ) as HTMLButtonElement;
+      settingsBtn.click();
+      const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+        (el) => el.textContent?.includes("Auto Full Screen")
+      );
+      expect(autoFsBtn).toBeUndefined();
+    } finally {
+      delete (window as any).Capacitor;
+    }
+  });
+
   it("does not show autofullscreen toggle when fullscreen is unsupported", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: false, configurable: true });
     Object.defineProperty(document.documentElement, "requestFullscreen", {

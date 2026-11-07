@@ -261,6 +261,29 @@ export function isFullscreenSupported(): boolean {
   );
 }
 
+/** A phone or tablet: iOS, iPadOS (which says it's a Mac, but has touch) or Android. */
+export function isMobileOS(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  if (/android|iphone|ipad|ipod/i.test(ua)) return true;
+  return navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+}
+
+/**
+ * Whether full screen is worth offering here: not in the iOS and Android apps or an installed web
+ * app on a phone or tablet (they already fill the screen, with nothing of the browser showing),
+ * nor in an installed web app opened full screen, nor where the browser can't do it.
+ */
+export function canUseFullscreen(): boolean {
+  if (!isFullscreenSupported()) return false;
+  if (isNativeApp()) return false;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches) {
+    return false;
+  }
+  if (isStandalonePWA() && isMobileOS()) return false;
+  return true;
+}
+
 export function isFullscreen(): boolean {
   return Boolean(
     document.fullscreenElement ||

@@ -6,7 +6,7 @@ import {
   SUPPORTED_LANGS,
   getLanguageName,
 } from "@/lib/i18n";
-import { el, isFullscreen, isFullscreenSupported, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
+import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import * as Engine from "@/views/project/engine";
@@ -204,7 +204,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         const fullscreenLabel = fullscreenActive
           ? (t("Header.fullscreenExit") || "Exit full screen")
           : (t("Header.fullscreen") || "Enter full screen");
-        const fullscreenButton = isFullscreenSupported()
+        const fullscreenButton = canUseFullscreen()
           ? el("button", {
               class: "menu-item btn-fullscreen-toggle",
               title: fullscreenLabel,
@@ -289,7 +289,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ])
         ];
 
-        if (isFullscreenSupported()) {
+        if (canUseFullscreen()) {
           items.push(
             el("button", { 
               class: `menu-item ${isAutoFullScreen ? "active" : ""}`,

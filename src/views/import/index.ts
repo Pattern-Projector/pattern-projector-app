@@ -2,7 +2,7 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { getPageNumbers } from "@/lib/pagination";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
-import { el, isFullscreen, isFullscreenSupported, requestFullscreen, showToast } from "@/lib/dom";
+import { el, isFullscreen, canUseFullscreen, requestFullscreen, showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
@@ -1463,7 +1463,7 @@ export function renderImportView(): ViewResult {
   };
   const doImport = async (exitAfter = false) => {
       vs.exitAfterSave = exitAfter;
-      if (exitAfter && state.autoFullScreen && isFullscreenSupported() && !isFullscreen()) {
+      if (exitAfter && state.autoFullScreen && canUseFullscreen() && !isFullscreen()) {
         requestFullscreen();
       }
 
