@@ -2,18 +2,6 @@ import UIKit
 import Capacitor
 import UniformTypeIdentifiers
 
-@objc(MainViewController)
-class MainViewController: CAPBridgeViewController {
-    override open func capacitorDidLoad() {
-        super.capacitorDidLoad()
-        // Register the app's own file plugin here rather than relying on the generated
-        // capacitor.config.json (whose packageClassList `npx cap sync` rewrites).
-        if bridge?.plugin(withName: "NativeFilePicker") == nil {
-            bridge?.registerPluginInstance(NativeFilePicker())
-        }
-    }
-}
-
 @objc(NativeFilePicker)
 public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "NativeFilePicker"
@@ -206,8 +194,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
-        let config = UISceneConfiguration(name: "Default Configuration",
-                                          sessionRole: connectingSceneSession.role)
+        let role = connectingSceneSession.role
+        let roleName = role.rawValue
+
+        if role == .windowExternalDisplayNonInteractive {
+            let config = UISceneConfiguration(name: "External Display Configuration", sessionRole: role)
+            config.delegateClass = ExternalDisplaySceneDelegate.self
+            return config
+        } else if roleName.contains("External") {
+            let config = UISceneConfiguration(name: "External Display Interactive Configuration", sessionRole: role)
+            config.delegateClass = ExternalDisplaySceneDelegate.self
+            return config
+        }
+
+        let config = UISceneConfiguration(name: "Default Configuration", sessionRole: role)
         config.delegateClass = SceneDelegate.self
         return config
     }
