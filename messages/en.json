@@ -465,5 +465,11 @@
     "apply": "Apply",
     "changedAlteration": "Changed an alteration",
     "revertedAlteration": "Took back an alteration"
+  },
+  "Guideline": {
+    "snapLabel": "Snap",
+    "snapOn": "Snap to lines is on: tap a straight line in the pattern to put a guideline along it (drag to draw one)",
+    "snapOff": "Snap to lines is off: tap a straight line in the pattern to put a guideline along it",
+    "noLine": "No straight line there. Tap right on a line, or drag to draw a guideline."
   }
 }

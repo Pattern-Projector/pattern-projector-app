@@ -15,6 +15,25 @@ export interface GuidelineToolbarActions {
   onReset?: () => void;
   onRecenter?: () => void;
   onTurnOffMirror?: () => void;
+  /** Tapping a straight line in the pattern puts a guideline along it (on or off). */
+  snapToLines?: boolean;
+  onToggleSnapToLines?: () => void;
+}
+
+/** On: a tap on a straight line in the pattern puts a guideline along it (a drag still draws one). */
+function snapBtn(on: boolean, onToggle: () => void) {
+  return el("button", {
+    class: `btn-ghost btn-snap-lines ${on ? "active" : ""}`.trim(),
+    title: on ? t("Guideline.snapOn") : t("Guideline.snapOff"),
+    "aria-pressed": String(on),
+    "data-label": t("Guideline.snapLabel"),
+    onclick: () => onToggle(),
+  }, [el("svg", { width: "24", height: "24", viewBox: "0 0 24 24", "aria-hidden": "true", style: "fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;" }, [
+    // A line in the pattern, and a guideline laid along it.
+    el("path", { d: "M3 17 L21 5", "stroke-dasharray": "2.5 2.5", style: "stroke-width: 1.6" }),
+    el("path", { d: "M5 20.5 L21 9.8" }),
+    el("circle", { cx: "12", cy: "11", r: "2.6", style: "fill: currentColor; stroke: none" }),
+  ])]);
 }
 
 export function renderGuidelineToolbar(
@@ -100,6 +119,7 @@ export function renderGuidelineToolbar(
       ? [renderMirrorNote("New guidelines are off while mirrored", actions.onTurnOffMirror)]
       : []),
     el("div", { class: "guideline-toolbar-end" }, [
+      ...(actions.onToggleSnapToLines ? [snapBtn(!!actions.snapToLines, actions.onToggleSnapToLines)] : []),
       bookmarkBtn,
       el("div", { class: "toolbar-text" }, [
         el("span", {}, [settings.lines.length.toString()]),

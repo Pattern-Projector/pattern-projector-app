@@ -754,6 +754,39 @@ export class WebGLPatternRenderer {
   }
 
   /**
+   * A region of the pattern (in pattern units), drawn as it's projected (black on white, the
+   * hidden layers left out), as pixels: for finding lines in a pattern that's a picture.
+   */
+  public async rasterizeRegion(
+    region: { x: number; y: number; w: number; h: number },
+    pxPerUnit: number,
+    patternW: number,
+    patternH: number,
+    lineWeight: number
+  ): Promise<ImageData | null> {
+    const svgEl = this.patternLayer.querySelector("svg");
+    if (!svgEl || region.w <= 0 || region.h <= 0) return null;
+    const inner = this.buildSvgMarkup(svgEl, patternW, patternH, lineWeight);
+    if (inner === null) return null;
+    const texW = Math.max(1, Math.round(region.w * pxPerUnit));
+    const texH = Math.max(1, Math.round(region.h * pxPerUnit));
+    try {
+      const img = await loadSvgImage(wrapRegion(inner, region, texW, texH));
+      const canvas2d = document.createElement("canvas");
+      canvas2d.width = texW;
+      canvas2d.height = texH;
+      const ctx2d = canvas2d.getContext("2d", { willReadFrequently: true });
+      if (!ctx2d) return null;
+      ctx2d.fillStyle = "#ffffff";
+      ctx2d.fillRect(0, 0, texW, texH);
+      ctx2d.drawImage(img, 0, 0, texW, texH);
+      return ctx2d.getImageData(0, 0, texW, texH);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Highlights these style groups and paths (data-style-group-id / data-element-id values).
    * Only the small selection texture changes; the pattern isn't rasterized again.
    */

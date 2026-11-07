@@ -155,6 +155,10 @@ export interface ProjectInteractionContext {
     save?: () => void;
     /** A tap (not a pan) on the pattern while the Styles panel is open. */
     onPatternTap?: (clientX: number, clientY: number) => void;
+    /** The straight line in the pattern at a tap (pattern units), for a guideline along it. */
+    findPatternLineAt?: (clientX: number, clientY: number) => Promise<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>;
+    /** Whether a tap with the guideline tool snaps to a line in the pattern. */
+    snapToLines?: () => boolean;
     /** Start typing into a drafted text on the pattern. */
     editDraftingText?: (index: number) => void;
     /** Whether the pattern has layers (the Layers tab is hidden otherwise). */

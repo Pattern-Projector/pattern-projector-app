@@ -31,6 +31,7 @@ import { DraftingTextEditor } from "@/components/drafting/text-editor";
 import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal, showOnePageModal } from "./modals";
+import { findPatternLineAt, getSnapToLines, setSnapToLines } from "./line-snap";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
@@ -702,6 +703,22 @@ export function renderProjectView(): ViewResult {
       getStitchedDimensions,
       save: handleProjectSave,
       onPatternTap: (x, y) => handlePatternTap(x, y),
+      findPatternLineAt: (clientX, clientY) => {
+        const r = workspace.getBoundingClientRect();
+        const { totalW, totalH } = getStitchedDimensions();
+        const s = Engine.settings;
+        const invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+        return findPatternLineAt({
+          patternLayer,
+          renderer: webglRenderer,
+          toPattern: (x, y) => Engine.transformPoint(Engine.transformPoint({ x, y }, invCal), matToPattern),
+          patternW: totalW,
+          patternH: totalH,
+          lineWeight: s.lineWeight,
+        }, { x: clientX - r.left, y: clientY - r.top });
+      },
+      snapToLines: () => getSnapToLines(),
       editDraftingText: (index) => textEditor.start(index),
       hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
     }
@@ -1056,6 +1073,13 @@ export function renderProjectView(): ViewResult {
     onAddBookmark: interactions.addBookmark,
     onReset: interactions.recenter,
     onRecenter: interactions.recenter,
+    get snapToLines() {
+      return getSnapToLines();
+    },
+    onToggleSnapToLines: () => {
+      setSnapToLines(!getSnapToLines());
+      ctx.refreshView();
+    },
   };
     
   const draftingToolbarCallbacks = {

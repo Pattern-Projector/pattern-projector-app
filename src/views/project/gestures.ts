@@ -4,6 +4,8 @@ import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
 import type { ProjectInteractionContext } from "./interaction";
 import { state } from "@/state";
+import { showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
 import { getMagnifierPosition } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
@@ -120,6 +122,8 @@ let pendingMove: {
   /** Not selected: a drag pans the whole pattern (the shape goes with it) instead of moving it. */
   panOnDrag: boolean;
 } | null = null;
+/** Where a new guideline was started, to tell a tap (snap to a line) from a drag (draw one). */
+let guidelinePress: { x: number; y: number; line: Engine.Line } | null = null;
 /** How far (screen px) a press has to travel before it counts as a drag rather than a tap. */
 const MOVE_THRESHOLD_PX = 5;
 
@@ -162,6 +166,25 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     );
     const q = Engine.transformPoint(p, m);
     return { x: q.x + r.left, y: q.y + r.top };
+  };
+
+  /** A guideline along the straight line in the pattern at a tap, if there's one there. */
+  const snapGuidelineAt = async (clientX: number, clientY: number) => {
+    const s = Engine.settings;
+    const found = await callbacks.findPatternLineAt!(clientX, clientY).catch(() => null);
+    if (!found) {
+      showToast(t("Guideline.noLine"));
+      s.isWaitingToDrawNewLine = !s.isMirroring;
+      refreshView();
+      return;
+    }
+    const line = Engine.createLine(found.a, found.b, state.unit);
+    s.lines.push(line);
+    s.selectedLineIndex = s.lines.length - 1;
+    s.isWaitingToDrawNewLine = false;
+    Engine.saveSettings();
+    updateTransform();
+    refreshView();
   };
 
   /** Starts dragging part of a drafted line (see lineDrag). */
@@ -616,6 +639,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const newLine = Engine.createLine(patternPt, patternPt, state.unit);
         s.lines.push(newLine);
         s.selectedLineIndex = s.lines.length - 1;
+        // A tap (let go without moving) may snap to a line in the pattern instead.
+        guidelinePress = { x: e.clientX, y: e.clientY, line: newLine };
         vs.dragLineIndex = s.selectedLineIndex;
         vs.dragHandleIndex = 1;
         s.isDrawing = true;
@@ -1039,6 +1064,25 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (vs.drawRequestRef !== null) {
           cancelAnimationFrame(vs.drawRequestRef);
           vs.drawRequestRef = null;
+        }
+        const press = guidelinePress;
+        guidelinePress = null;
+        if (press && callbacks.findPatternLineAt && (callbacks.snapToLines?.() ?? false) &&
+            Math.hypot(e.clientX - press.x, e.clientY - press.y) < MOVE_THRESHOLD_PX) {
+          // A tap: not a line of its own, but one along the line in the pattern there.
+          const at = s.lines.indexOf(press.line);
+          if (at >= 0) s.lines.splice(at, 1);
+          s.selectedLineIndex = -1;
+          s.isDrawing = false;
+          vs.dragLineIndex = -1;
+          vs.dragHandleIndex = -1;
+          vs.isDrawingNewLine = false;
+          magnifier.style.display = "none";
+          workspace.classList.remove("dragging-handle");
+          document.documentElement.classList.remove("dragging-handle-active");
+          refreshView();
+          snapGuidelineAt(press.x, press.y);
+          return;
         }
         s.isDrawing = false;
         vs.dragLineIndex = -1;
