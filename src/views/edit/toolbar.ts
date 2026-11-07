@@ -4,7 +4,7 @@
  * the right (src/views/edit/drawer.ts).
  */
 import { state } from "@/state";
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import { renderDropdown } from "@/components/dropdown";
@@ -21,12 +21,24 @@ type SelectMode = "pointer" | "lasso" | "box";
 /** The drawing tools, as the project view's drafting names them. */
 export type DrawTool = "rectangle" | "trace" | "text";
 export const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
-export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
+/** A grainline is drawn with the pen, marked as grain (two taps). */
+export const isGrainlineMode = () => Engine.settings.activeTool === "trace" && !!Engine.settings.traceIsGrainline;
+export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool) && !(tool === "trace" && isGrainlineMode());
+/** The pattern tools: notches, seam allowance, grainline, symbols, and copies (duplicate, mirror, unfold). */
+export type PatternTool = "notch" | "seam_allowance" | "grainline" | "stamp" | "duplicate";
+export function currentPatternTool(): PatternTool | null {
+  const tool = Engine.settings.activeTool;
+  if (isGrainlineMode()) return "grainline";
+  return tool === "notch" || tool === "seam_allowance" || tool === "stamp" || tool === "duplicate" ? tool : null;
+}
 
 export interface EditActions {
   setTool: (tool: Tool) => void;
   /** Draw on the rail: the last drawing tool used, or off again. */
   toggleDraw: () => void;
+  /** Pattern on the rail: the last pattern tool used, or off again. */
+  togglePattern: () => void;
+  setPatternTool: (tool: PatternTool) => void;
   undo: () => void;
   redo: () => void;
   flipH: () => void;
@@ -85,6 +97,15 @@ export function renderEditRail(actions: EditActions, drawerOpen: boolean) {
       onclick: actions.toggleDraw,
     }),
     tool("guideline", "square_foot", t("Core.guideline") || "Guideline", "guideline"),
+    // Edit's own: notches, seam allowance, grainline, symbols, copies.
+    railButton({
+      icon: "apparel",
+      title: t("Edit.patternTools"),
+      label: t("Edit.patternLabel"),
+      active: currentPatternTool() !== null,
+      className: "btn-edit-tool btn-edit-pattern",
+      onclick: actions.togglePattern,
+    }),
   ]);
 
   const panel = el("div", { class: "toolbar-group" }, [
@@ -267,6 +288,10 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     hint = renderDrawControls(actions, content);
   } else if (s.activeTool === "guideline") {
     hint = renderGuidelineControls(actions, content);
+  } else if (currentPatternTool()) {
+    hint = renderPatternControls(actions, content);
+  } else if (s.activeTool === "layout") {
+    hint = renderLayoutControls(actions, content);
   }
 
   if (hint) content.push(el("span", { class: "drafting-hint" }, [hint]));
@@ -584,4 +609,342 @@ function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): 
     count,
   );
   return t("Edit.hintGuidelineSelected");
+}
+
+// ---- Pattern: notches, seam allowance, grainline, symbols, copies ----
+
+/** The symbols to place: a buttonhole (drawn), then icons. */
+const SYMBOLS: { value: string; icon?: string; labelKey: string }[] = [
+  { value: "svg-buttonhole", labelKey: "Edit.symbolButtonhole" },
+  { value: "close", icon: "close", labelKey: "Edit.symbolCross" },
+  { value: "add", icon: "add", labelKey: "Edit.symbolPlus" },
+  { value: "radio_button_unchecked", icon: "radio_button_unchecked", labelKey: "Edit.symbolCircle" },
+  { value: "add_circle", icon: "add_circle", labelKey: "Edit.symbolCirclePlus" },
+  { value: "star", icon: "star", labelKey: "Edit.symbolStar" },
+];
+
+function buttonholeIcon() {
+  return el("svg", { viewBox: "-12 -12 24 24", class: "edit-buttonhole-icon", "aria-hidden": "true" }, [
+    el("line", { x1: "0", y1: "-10", x2: "0", y2: "10" }),
+    el("line", { x1: "-5", y1: "-10", x2: "5", y2: "-10" }),
+    el("line", { x1: "-5", y1: "10", x2: "5", y2: "10" }),
+  ]);
+}
+
+function renderPatternControls(actions: EditActions, content: HTMLElement[]): string {
+  const s = Engine.settings;
+  const tool = currentPatternTool()!;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+
+  content.push(renderSegmentedControl<PatternTool>({
+    options: [
+      { value: "notch", icon: "content_cut", label: t("Edit.notch") },
+      { value: "seam_allowance", icon: "select_all", label: t("Edit.seamAllowance"), text: t("Edit.seamShort") },
+      { value: "grainline", icon: "straighten", label: t("Core.grainline") || "Grainline", text: t("Edit.grainShort") },
+      { value: "stamp", icon: "approval", label: t("Edit.symbols"), text: t("Edit.symbolsShort") },
+      { value: "duplicate", icon: "control_point_duplicate", label: t("Edit.copies"), text: t("Edit.copiesShort") },
+    ],
+    value: tool,
+    onChange: (next) => actions.setPatternTool(next),
+    onReselect: () => actions.setTool("select"),
+    ariaLabel: t("Edit.patternTools"),
+    className: "drafting-tabs edit-pattern-tabs",
+  }));
+
+  if (tool === "notch") {
+    const count = renderStepper(s.notchType || 1, 1, 5, (val) => {
+      s.notchType = Math.max(1, Math.min(5, Math.round(val)));
+      Engine.saveSettings();
+    }, 1, false, (v) => String(Math.round(v)));
+    count.querySelector("input")?.setAttribute("aria-label", t("Edit.notchCount"));
+    content.push(el("div", { class: "control-group" }, [el("label", {}, [t("Edit.notchCountLabel")]), count]));
+    return t("Edit.hintNotch");
+  }
+
+  if (tool === "seam_allowance") {
+    const path = Engine.activeSeamAllowancePath;
+    const side = path ? Engine.selectedSeamSegmentIndex : -1;
+    const unit: "in" | "cm" = s.seamAllowanceUnit === "cm" ? "cm" : "in";
+    let value = parseFloat(s.seamAllowanceDistance) || (unit === "cm" ? 1.5 : 0.5);
+    const override = side >= 0 ? path?.data?.segmentOverrides?.[side] : undefined;
+    if (override !== undefined) value = parseFloat(String(override));
+    const apply = (val: number) => {
+      Engine.pushHistory(t("Edit.historySeam"));
+      if (side >= 0) Engine.updateSelectedSeamAllowanceSegment(val);
+      else {
+        s.seamAllowanceDistance = String(val);
+        if (path) Engine.applySeamAllowanceToSelection();
+      }
+      Engine.saveSettings();
+      actions.refreshCanvas();
+    };
+    const stepper = renderStepper(value, 0, null, apply, unit === "cm" ? 0.5 : 0.125, false, undefined, {
+      unit,
+      onToggleUnit: () => {
+        s.seamAllowanceUnit = unit === "in" ? "cm" : "in";
+        const converted = Math.round((unit === "in" ? value * 2.54 : value / 2.54) * 100) / 100;
+        apply(converted);
+        actions.refresh();
+      },
+    });
+    stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.seamAllowance"));
+    content.push(el("div", { class: "control-group" }, [
+      el("label", {}, [side >= 0 ? t("Edit.seamSide").replace("{n}", String(side + 1)) : t("Edit.seamAllSides")]),
+      stepper,
+    ]));
+    if (path && side >= 0) {
+      content.push(iconButton({
+        icon: "all_out",
+        title: t("Edit.seamBackToAll"),
+        label: t("Edit.seamAllSidesShort"),
+        onclick: () => {
+          Engine.setActiveSeamAllowancePath(Engine.activeSeamAllowancePath, -1);
+          redraw();
+        },
+      }));
+    }
+    if (path) {
+      content.push(iconButton({
+        icon: "delete",
+        title: t("Edit.deleteSeam"),
+        label: t("Edit.delete"),
+        danger: true,
+        onclick: () => {
+          Engine.deleteActiveSeamAllowance();
+          redraw();
+        },
+      }));
+      return side >= 0 ? t("Edit.hintSeamSide") : t("Edit.hintSeamSelected");
+    }
+    return t("Edit.hintSeam");
+  }
+
+  if (tool === "grainline") {
+    const gl = Engine.activeGrainlineItem && Engine.activeGrainlineItem.project ? Engine.activeGrainlineItem : null;
+    const info = gl ? Engine.getSelectedGrainlineInfo() : null;
+    if (!gl || !info) return Engine.activeTracePath ? t("Edit.hintGrainEnd") : t("Edit.hintGrain");
+    const unit = info.unit === "cm" ? "cm" : "in";
+    const length = renderStepper(info.length, 0.1, null, (val) => {
+      Engine.updateSelectedGrainlineLength(val);
+      actions.refreshCanvas();
+    }, unit === "cm" ? 0.5 : 0.25, false, (v) => `${v} ${unit}`);
+    length.querySelector("input")?.setAttribute("aria-label", t("Edit.grainLength"));
+    const angle = renderStepper(info.angle, null, null, (val) => {
+      Engine.updateSelectedGrainlineAngle(((val % 360) + 360) % 360);
+      actions.refreshCanvas();
+    }, 1, false, (v) => `${v}°`);
+    angle.querySelector("input")?.setAttribute("aria-label", t("Edit.grainAngle"));
+    const arrows = (gl.data?.grainlineArrows as Engine.GrainlineArrowMode) || "both";
+    const label = el("input", {
+      type: "text",
+      class: "toolbar-text-input technical-input edit-grain-label",
+      value: gl.data?.grainlineLabel ?? (t("Core.grainline") || "GRAINLINE"),
+      "aria-label": t("Edit.grainLabel"),
+      autocomplete: "off",
+    }) as HTMLInputElement;
+    label.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter" || e.key === "Escape") label.blur();
+    });
+    label.addEventListener("change", () => {
+      Engine.pushHistory(t("Edit.historyGrain"));
+      Engine.updateSelectedGrainlineLabel(label.value);
+      redraw();
+    });
+    content.push(
+      el("div", { class: "control-group" }, [el("label", {}, [t("Edit.length")]), length]),
+      el("div", { class: "control-group" }, [el("label", {}, [t("Edit.angle")]), angle]),
+      renderSegmentedControl<"both" | "end" | "none">({
+        options: [
+          { value: "both", icon: "swap_horiz", label: t("Edit.endsBoth"), text: t("Edit.endsBothShort") },
+          { value: "end", icon: "arrow_forward", label: t("Edit.endsArrow"), text: t("Edit.endsArrowShort") },
+          { value: "none", icon: "horizontal_rule", label: t("Edit.endsPlain"), text: t("Edit.endsPlainShort") },
+        ],
+        value: arrows === "start" ? "end" : arrows,
+        onChange: (mode) => {
+          Engine.updateSelectedGrainlineArrows(mode);
+          redraw();
+        },
+        ariaLabel: t("Edit.lineEnds"),
+        className: "edit-line-ends",
+      }),
+      label,
+      textButton({
+        icon: "straighten",
+        text: t("Edit.alignToGrain"),
+        title: t("Edit.alignToGrainTitle"),
+        onclick: () => {
+          Engine.pushHistory(t("Edit.historyGrain"));
+          Engine.alignGroupToGrainline();
+          redraw();
+        },
+      }),
+      iconButton({
+        icon: "delete",
+        title: t("Edit.deleteGrain"),
+        label: t("Edit.delete"),
+        danger: true,
+        onclick: () => {
+          Engine.pushHistory(t("Edit.historyGrain"));
+          gl.remove();
+          Engine.setActiveGrainlineItem(null);
+          Engine.saveSettings();
+          redraw();
+        },
+      }),
+    );
+    return t("Edit.hintGrainSelected");
+  }
+
+  if (tool === "stamp") {
+    const current = s.currentStampIcon || "svg-buttonhole";
+    const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
+    fileInput.onchange = async () => {
+      const file = fileInput.files?.[0];
+      fileInput.value = "";
+      if (!file) return;
+      s.currentStampIcon = "svg-custom";
+      s.importedSvgData = await file.text();
+      Engine.saveSettings();
+      actions.refresh();
+    };
+    const symbols = renderSegmentedControl<string>({
+      options: [
+        ...SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
+        { value: "svg-custom", icon: "upload_file", label: t("Edit.symbolFromSvg") },
+      ],
+      value: current,
+      onChange: (value) => {
+        if (value === "svg-custom" && !s.importedSvgData) {
+          fileInput.click();
+          return;
+        }
+        s.currentStampIcon = value;
+        Engine.saveSettings();
+        actions.refresh();
+      },
+      // Your own symbol again: pick another SVG.
+      onReselect: (value) => {
+        if (value === "svg-custom") fileInput.click();
+      },
+      ariaLabel: t("Edit.symbols"),
+      className: "edit-symbols",
+    });
+    // The buttonhole is drawn, not an icon.
+    const holeIcon = symbols.querySelector('[data-value="svg-buttonhole"] .segmented-icon');
+    if (holeIcon) {
+      const svg = buttonholeIcon();
+      svg.setAttribute("class", "segmented-icon edit-buttonhole-icon");
+      holeIcon.replaceWith(svg);
+    }
+    content.push(symbols, fileInput);
+    const picked = Engine.getSelectedStampItem();
+    if (picked) {
+      content.push(
+        iconButton({
+          icon: "rotate_90_degrees_cw",
+          title: t("Edit.rotateSymbol"),
+          label: t("Edit.rotateTextLabel"),
+          onclick: () => {
+            Engine.pushHistory(t("Edit.historySymbol"));
+            Engine.rotateSelectedStamp(90);
+            Engine.saveSettings();
+            redraw();
+          },
+        }),
+        iconButton({
+          icon: "delete",
+          title: withShortcut(t("Edit.delete"), "delete"),
+          label: t("Edit.delete"),
+          danger: true,
+          onclick: () => {
+            Engine.pushHistory(t("Edit.historySymbol"));
+            Engine.getSelectedStampItem()?.remove();
+            Engine.setActiveStampItem(null);
+            Engine.clearLayoutSelectionBoxes();
+            Engine.saveSettings();
+            redraw();
+          },
+        }),
+      );
+      return t("Edit.hintSymbolSelected");
+    }
+    return t("Edit.hintSymbol");
+  }
+
+  // Copies: a plain copy, a mirrored one that follows the original, or unfolding along a fold.
+  const mode = s.duplicateMode === "linked_mirror" ? "linked_mirror" : s.duplicateMode === "unfold" || s.duplicateMode === "mirror_line" ? "unfold" : "duplicate";
+  content.push(renderSegmentedControl<"duplicate" | "linked_mirror" | "unfold">({
+    options: [
+      { value: "duplicate", icon: "content_copy", label: t("Edit.copyPlain"), text: t("Edit.copyPlainShort") },
+      { value: "linked_mirror", icon: "flip", label: t("Edit.copyMirror"), text: t("Edit.copyMirrorShort") },
+      { value: "unfold", icon: "unfold_more", label: t("Edit.copyUnfold"), text: t("Edit.copyUnfoldShort") },
+    ],
+    value: mode,
+    onChange: (next) => {
+      s.duplicateMode = next;
+      Engine.saveSettings();
+      actions.refresh();
+    },
+    ariaLabel: t("Edit.copies"),
+    className: "edit-copy-modes",
+  }));
+  return mode === "duplicate" ? t("Edit.hintCopy") : mode === "linked_mirror" ? t("Edit.hintMirror") : t("Edit.hintUnfold");
+}
+
+// ---- Laying out on fabric (from the drawer's Fabric section) ----
+
+function renderLayoutControls(actions: EditActions, content: HTMLElement[]): string {
+  const s = Engine.settings;
+  const fab = s.fabricDimensions;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const hasFabric = fab.width > 0 && fab.length > 0;
+  content.push(
+    iconButton({
+      icon: "checklist",
+      title: t("Edit.layoutMultiTitle"),
+      label: t("Edit.layoutMulti"),
+      active: !!s.layoutMultiSelect,
+      onclick: () => {
+        s.layoutMultiSelect = !s.layoutMultiSelect;
+        Engine.saveSettings();
+        actions.refresh();
+      },
+    }),
+    iconButton({
+      icon: "straighten",
+      title: t("Edit.snapToGrainTitle"),
+      label: t("Edit.snapToGrain"),
+      onclick: () => {
+        Engine.pushHistory(t("Edit.historyLayout"));
+        Engine.snapSelectedPiecesToGrain();
+        redraw();
+      },
+    }),
+    textButton({
+      icon: "auto_awesome_mosaic",
+      text: t("Edit.autofit"),
+      title: t("Edit.autofitTitle"),
+      primary: true,
+      disabled: !hasFabric,
+      className: "edit-autofit",
+      onclick: () => {
+        Engine.pushHistory(t("Edit.historyLayout"));
+        const res = Engine.autofitPieces();
+        redraw();
+        const ppi = fab.unit === "cm" ? 96 / 2.54 : 96;
+        showToast(res.unplacedNames.length > 0
+          ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
+          : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", `${(res.usedLengthPx / ppi).toFixed(1)} ${fab.unit}`));
+      },
+    }),
+    textButton({ text: t("Edit.done"), onclick: () => actions.setTool("select") }),
+  );
+  return hasFabric ? t("Edit.hintLayout") : t("Edit.hintLayoutNoFabric");
 }

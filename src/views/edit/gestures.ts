@@ -500,6 +500,30 @@ export function setupEditGestures(
           isDraggingCanvas = true;
           return;
         }
+        // Grainline: tapping one there already picks it (to change or delete it).
+        if (s.traceIsGrainline && !Engine.activeTracePath) {
+          const glHit = Engine.paperScope.project.hitTest(pt, {
+            fill: true,
+            stroke: true,
+            tolerance: 12 / s.zoom,
+            match: (h: paper.HitResult) => {
+              let c: paper.Item | null = h.item;
+              while (c && !c.data?.isGrainline) c = c.parent;
+              return !!c;
+            },
+          });
+          if (glHit?.item) {
+            let gl: paper.Item | null = glHit.item;
+            while (gl && !gl.data?.isGrainline) gl = gl.parent;
+            Engine.paperScope.project.deselectAll();
+            gl!.selected = true;
+            Engine.setActiveGrainlineItem(gl as paper.Group);
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+            return;
+          }
+          Engine.setActiveGrainlineItem(null);
+        }
         if (!Engine.activeTracePath) {
           Engine.pushHistory();
           const newPath = new Engine.paperScope.Path();
@@ -1457,6 +1481,7 @@ export function setupEditGestures(
             tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
             tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
             tracePreviewLine.dashArray = [4, 4];
+            tracePreviewLine.data = { isHelper: true };
             tracePreviewLine.strokeWidth = 1;
             tracePreviewLine.strokeScaling = false;
           } else {
@@ -1690,6 +1715,7 @@ export function setupEditGestures(
             tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
             tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
             tracePreviewLine.dashArray = [4, 4];
+            tracePreviewLine.data = { isHelper: true };
             tracePreviewLine.strokeWidth = 1;
             tracePreviewLine.strokeScaling = false;
           } else {

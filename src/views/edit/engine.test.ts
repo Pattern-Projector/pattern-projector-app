@@ -1416,29 +1416,19 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(sideDartLegs.length).toBe(2);
   });
 
-  // The notch and rectangle toolbars come over in the next slices of the edit view.
-  // The notch toolbar comes over with the pattern tools.
-  it.skip('renders notch count stepper in notch tool toolbar', async () => {
+  it('renders the notch count in the notch tool toolbar', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     Engine.settings.activeTool = "notch";
     Engine.settings.notchType = 2;
-
-    const { subToolbar } = renderEditToolbar({
-      onToolChange: () => {},
-      onUndo: () => {},
-      onRedo: () => {},
-      onFitToScreen: () => {},
-      onFlipH: () => {},
-      onFlipV: () => {},
-      onRotate: () => {},
-      onRefresh: () => {},
-      onRefreshCanvas: () => {},
-      onExport: () => {},
+    const noop = () => {};
+    const toolbar = renderEditToolbar({
+      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+      flipH: noop, flipV: noop, rotate: noop, fit: noop, toggleDrawer: noop, save: noop, project: noop,
+      refresh: noop, refreshCanvas: noop,
     });
-
-    expect(subToolbar).not.toBeNull();
-    expect(subToolbar!.textContent).toContain("Notch Count:");
-    const input = subToolbar!.querySelector("input.stepper-input") as HTMLInputElement;
+    expect(toolbar.querySelector(".edit-pattern-tabs")).not.toBeNull();
+    expect(toolbar.textContent).toContain("Notches");
+    const input = toolbar.querySelector("input[aria-label='Notches at each mark']") as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe("2");
   });
@@ -1561,7 +1551,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const { renderEditToolbar } = await import('./toolbar');
     const noop = () => {};
     const toolbar = renderEditToolbar({
-      setTool: noop, toggleDraw: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
       fit: noop, toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
     expect(toolbar.querySelector(".drafting-tabs")).not.toBeNull();

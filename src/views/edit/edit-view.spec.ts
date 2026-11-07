@@ -110,4 +110,36 @@ test.describe("Edit view", () => {
     await page.keyboard.press("v");
     await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
   });
+
+  test("pattern tools: a symbol and a grainline, then the pieces laid out on fabric", async ({ page }) => {
+    await openInEditView(page);
+    const steps = page.locator(".edit-drawer .edit-history-item");
+    await page.locator(".btn-edit-drawer").click();
+    await expect(steps).toHaveCount(1);
+
+    await page.locator(".btn-edit-pattern").click();
+    await expect(page.locator(".edit-pattern-tabs")).toBeVisible();
+
+    // A symbol, tapped onto the pattern.
+    await page.locator('.edit-pattern-tabs [data-value="stamp"]').click();
+    await page.mouse.click(400, 400);
+    await expect(steps).toHaveCount(2);
+
+    // A grainline: where it starts, then where it ends; then its own options.
+    await page.locator('.edit-pattern-tabs [data-value="grainline"]').click();
+    await page.mouse.click(300, 300);
+    await page.waitForTimeout(450); // not a double-click
+    await page.mouse.click(300, 500);
+    await expect(steps).toHaveCount(3);
+    await expect(page.locator(".edit-toolbar")).toContainText("Line up");
+
+    // Fabric 45 × 60 in, then the pieces fitted on it.
+    await page.locator('input[aria-label="Fabric width"]').fill("45");
+    await page.locator('input[aria-label="Fabric width"]').press("Enter");
+    await page.locator('input[aria-label="Fabric length"]').fill("60");
+    await page.locator('input[aria-label="Fabric length"]').press("Enter");
+    await page.locator(".edit-lay-out").click();
+    await page.locator(".edit-autofit").click();
+    await expect(page.locator(".toast")).toContainText("Laid out");
+  });
 });

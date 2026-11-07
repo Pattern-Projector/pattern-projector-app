@@ -11,13 +11,23 @@ import { t } from "@/lib/i18n";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { renderEditRail, renderEditToolbar, isDrawTool, type DrawTool, type EditActions } from "@/views/edit/toolbar";
+import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer } from "@/views/edit/drawer";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
 
 const DRAWER_KEY = "edit-drawer-open";
 const DRAW_TOOL_KEY = "edit-draw-tool";
+const PATTERN_TOOL_KEY = "edit-pattern-tool";
+
+/** The pattern tool Pattern on the rail goes back to. */
+function loadPatternTool(): PatternTool {
+  try {
+    const v = localStorage.getItem(PATTERN_TOOL_KEY);
+    if (v === "notch" || v === "seam_allowance" || v === "grainline" || v === "stamp" || v === "duplicate") return v;
+  } catch {}
+  return "notch";
+}
 
 /** The drawing tool Draw on the rail goes back to. */
 function loadDrawTool(): DrawTool {
@@ -221,17 +231,37 @@ export async function renderEditView(): Promise<ViewResult> {
     const s = Engine.settings;
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
-    if (isDrawTool(tool)) {
+    if (tool === "rectangle" || tool === "trace" || tool === "text") {
+      // Drawing (a grainline is the pen marked as grain: setPatternTool turns that on after).
+      s.traceIsGrainline = false;
       try {
         localStorage.setItem(DRAW_TOOL_KEY, tool);
       } catch {}
     }
+    if (tool !== "trace") Engine.setActiveGrainlineItem(null);
+    if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     if (tool !== "guideline") s.selectedGuidelineIndex = -1;
     s.activeTool = tool;
     s.isAddingPoint = false;
     s.currentTracePoints = [];
     Engine.saveSettings();
     afterChange();
+  };
+
+  const setPatternTool = (tool: PatternTool) => {
+    try {
+      localStorage.setItem(PATTERN_TOOL_KEY, tool);
+    } catch {}
+    if (tool === "grainline") {
+      // The pen, marked as grain: two taps, arrows at both ends.
+      setTool("trace");
+      Engine.settings.traceIsGrainline = true;
+      if (Engine.settings.traceArrowMode === "none") Engine.settings.traceArrowMode = "both";
+      Engine.saveSettings();
+      afterChange();
+    } else {
+      setTool(tool);
+    }
   };
 
   /** The edited pattern back into the library (it replaces the pattern's copy there). */
@@ -262,6 +292,8 @@ export async function renderEditView(): Promise<ViewResult> {
   const actions: EditActions = {
     setTool,
     toggleDraw: () => setTool(isDrawTool(Engine.settings.activeTool) ? "select" : loadDrawTool()),
+    togglePattern: () => (currentPatternTool() ? setTool("select") : setPatternTool(loadPatternTool())),
+    setPatternTool: (tool) => setPatternTool(tool),
     undo: () => {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
@@ -318,6 +350,10 @@ export async function renderEditView(): Promise<ViewResult> {
             refresh: () => refreshUI(),
             refreshCanvas: () => canvas.renderDrawings(),
             fit: fitToScreen,
+            layOut: () => {
+              setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
+              fitToScreen();
+            },
           })]
         : []),
     );

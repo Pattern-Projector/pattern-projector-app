@@ -8,6 +8,9 @@ import { t } from "@/lib/i18n";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
+import { renderStepper } from "@/components/stepper";
+import { renderSegmentedControl } from "@/components/segmented-control";
+import "@/components/stepper/index.css";
 
 export interface DrawerActions {
   close: () => void;
@@ -15,6 +18,8 @@ export interface DrawerActions {
   refresh: () => void;
   refreshCanvas: () => void;
   fit: () => void;
+  /** Laying the pieces out on the fabric is a tool on the canvas. */
+  layOut?: () => void;
 }
 
 function sectionTitle(text: string, extra: HTMLElement[] = []) {
@@ -191,6 +196,77 @@ function renderHistory(actions: DrawerActions): HTMLElement[] {
   ];
 }
 
+/**
+ * Fabric: its size (none: no fabric shown), which way the grain runs and whether it has a nap,
+ * and laying the pieces out on it.
+ */
+function renderFabric(actions: DrawerActions): HTMLElement[] {
+  const fab = Engine.settings.fabricDimensions;
+  const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
+  const change = (fn: () => void) => {
+    Engine.pushHistory(t("Edit.historyFabric"));
+    fn();
+    Engine.saveSettings();
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const toggleUnit = () =>
+    change(() => {
+      const next = unit === "in" ? "cm" : "in";
+      const factor = next === "cm" ? 2.54 : 1 / 2.54;
+      fab.width = Math.round(fab.width * factor * 10) / 10;
+      fab.length = Math.round(fab.length * factor * 10) / 10;
+      if (fab.gap !== undefined) fab.gap = Math.round(fab.gap * factor * 100) / 100;
+      fab.unit = next;
+    });
+  const size = (which: "width" | "length") => {
+    const stepper = renderStepper(fab[which] || 0, 0, null, (val) => change(() => {
+      fab[which] = val;
+    }), unit === "cm" ? 5 : 1, false, undefined, { unit, onToggleUnit: toggleUnit });
+    stepper.querySelector("input")?.setAttribute("aria-label", which === "width" ? t("Edit.fabricWidth") : t("Edit.fabricLength"));
+    return el("div", { class: "edit-drawer-field" }, [
+      el("label", {}, [which === "width" ? t("Edit.fabricWidthLabel") : t("Edit.fabricLengthLabel")]),
+      stepper,
+    ]);
+  };
+  const hasFabric = fab.width > 0 && fab.length > 0;
+  return [
+    sectionTitle(t("Edit.fabric")),
+    el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
+    ...(hasFabric
+      ? [
+          el("div", { class: "edit-drawer-field" }, [
+            el("label", {}, [t("Edit.crossGrain")]),
+            renderSegmentedControl<"width" | "length">({
+              options: [
+                { value: "width", label: t("Edit.crossGrainWidth") },
+                { value: "length", label: t("Edit.crossGrainLength") },
+              ],
+              value: fab.crossGrainAxis === "length" ? "length" : "width",
+              onChange: (axis) => change(() => {
+                fab.crossGrainAxis = axis;
+              }),
+              ariaLabel: t("Edit.crossGrain"),
+              fill: true,
+            }),
+          ]),
+          el("button", {
+            class: `menu-item edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
+            "aria-pressed": String(!!fab.directional),
+            title: t("Edit.napTitle"),
+            onclick: () => change(() => {
+              fab.directional = !fab.directional;
+            }),
+          }, [el("span", { class: "material-symbols-rounded" }, ["south"]), t("Edit.nap")]),
+          el("button", {
+            class: `menu-item edit-lay-out ${Engine.settings.activeTool === "layout" ? "active" : ""}`.trim(),
+            onclick: () => actions.layOut?.(),
+          }, [el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]), t("Edit.layOut")]),
+        ]
+      : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noFabric")])]),
+  ];
+}
+
 /** Download: the edited pattern as an SVG, or a PDF to print. */
 function renderDownload(): HTMLElement[] {
   const download = (format: "svg" | "pdf") =>
@@ -221,6 +297,7 @@ export function renderEditDrawer(actions: DrawerActions): HTMLElement {
     ]),
     el("div", { class: "sidebar-content edit-drawer-content" }, [
       ...renderPieces(actions),
+      ...renderFabric(actions),
       ...renderHistory(actions),
       ...renderDownload(),
     ]),

@@ -36,14 +36,14 @@ export function getDefaultActionLabel(tool: string): string {
   switch (tool) {
     case "select": return "Moved";
     case "node": return "Moved points";
-    case "trace": return "Drew a line";
+    case "trace": return settings.traceIsGrainline ? "Added a grainline" : "Drew a line";
     case "rectangle": return "Drew a rectangle";
     case "notch": return "Added a notch";
     case "guideline": return "Drew a guideline";
     case "text": return "Added text";
     case "stamp": return "Added a symbol";
-    case "seam_allowance": return "Seam allowance";
-    case "duplicate": return "Duplicated a piece";
+    case "seam_allowance": return "Added seam allowance";
+    case "duplicate": return settings.duplicateMode === "linked_mirror" ? "Mirrored a piece" : settings.duplicateMode === "unfold" || settings.duplicateMode === "mirror_line" ? "Unfolded a piece" : "Copied a piece";
     case "alter": return "Altered";
     case "layout": return "Laid out on fabric";
     default: return "Changed";

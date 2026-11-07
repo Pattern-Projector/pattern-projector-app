@@ -190,3 +190,41 @@
   gap: 0.25em;
   white-space: nowrap;
 }
+
+/* Fabric: its size, in the drawer. */
+.view-edit .edit-drawer-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0 0.75rem 0.25rem;
+}
+
+.view-edit .edit-drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0 0.75rem 0.5rem;
+}
+
+.view-edit .edit-drawer-fields .edit-drawer-field {
+  padding: 0;
+}
+
+.view-edit .edit-drawer-field label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* The buttonhole symbol, drawn like an icon. */
+.edit-buttonhole-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.view-edit .edit-toolbar button {
+  white-space: nowrap;
+}
