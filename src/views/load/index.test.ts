@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { formatPatternName, renderLoadView, invalidateLoadViewCache } from "./index";
 import { state } from "@/state";
 import * as storage from "@/lib/storage";
+import * as Engine from "@/views/project/engine";
 
 describe("Load View", () => {
   beforeEach(() => {
@@ -87,6 +88,197 @@ describe("Load View", () => {
       const filter = document.getElementById("recolor-green");
       expect(filter).not.toBeNull();
       expect(filter?.tagName.toLowerCase()).toBe("filter");
+      view.destroy();
+    });
+
+    it("displays Edit and Project action buttons on active card only", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "active-dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+        {
+          id: "2",
+          name: "inactive-shirt.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now() - 1000,
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      state.currentFileName = "active-dress.svg";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const cards = view.element.querySelectorAll(".recent-card");
+      // cards[0] is Add pattern card, cards[1] is active-dress, cards[2] is inactive-shirt
+      const activeCard = cards[1];
+      const inactiveCard = cards[2];
+
+      expect(activeCard.classList.contains("active-card")).toBe(true);
+      expect(inactiveCard.classList.contains("active-card")).toBe(false);
+
+      const activeActions = activeCard.querySelector(".card-actions");
+      expect(activeActions).not.toBeNull();
+      expect(activeActions?.querySelector(".card-btn-edit")).not.toBeNull();
+      expect(activeActions?.querySelector(".card-btn-project")).not.toBeNull();
+
+      const inactiveActions = inactiveCard.querySelector(".card-actions");
+      expect(inactiveActions).toBeNull();
+
+      unsub();
+      view.destroy();
+    });
+
+    it("clicking an inactive card makes it active and shows actions without navigating to project view", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      vi.spyOn(storage, "getFileById").mockResolvedValue({
+        id: "1",
+        name: "dress.svg",
+        mimeType: "image/svg+xml",
+        thumbnail: "<svg></svg>",
+        lastOpened: Date.now(),
+        data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
+      } as any);
+
+      state.currentFileName = "";
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      expect(fileCard.classList.contains("active-card")).toBe(false);
+
+      // Click card
+      fileCard.click();
+      await new Promise((r) => setTimeout(r, 50));
+
+      // View should remain "load"
+      expect(state.view).toBe("load");
+      expect(state.currentFileName).toBe("dress.svg");
+
+      const updatedCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      expect(updatedCard.classList.contains("active-card")).toBe(true);
+      expect(updatedCard.querySelector(".card-actions")).not.toBeNull();
+
+      unsub();
+      view.destroy();
+    });
+
+    it("clicking the Edit button on active card navigates to edit view", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      state.currentFileName = "dress.svg";
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const editBtn = view.element.querySelector(".card-btn-edit") as HTMLButtonElement;
+      expect(editBtn).not.toBeNull();
+
+      editBtn.click();
+      expect(state.view).toBe("edit");
+
+      unsub();
+      view.destroy();
+    });
+
+    it("clicking the Project button on active card sets calibrating and navigates to project view", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      state.currentFileName = "dress.svg";
+      state.view = "load";
+      Engine.settings.isCalibrating = false;
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const projectBtn = view.element.querySelector(".card-btn-project") as HTMLButtonElement;
+      expect(projectBtn).not.toBeNull();
+
+      projectBtn.click();
+      expect(Engine.settings.isCalibrating).toBe(true);
+      expect(state.view).toBe("project");
+
+      unsub();
+      view.destroy();
+    });
+
+    it("clicking an already active card body stays on load view", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      state.currentFileName = "dress.svg";
+      state.fileData = new Blob(["<svg></svg>"], { type: "image/svg+xml" });
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const activeCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      activeCard.click();
+
+      expect(state.view).toBe("load");
+
+      unsub();
       view.destroy();
     });
   });

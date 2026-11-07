@@ -13,27 +13,92 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Privacy Policy - Pattern Projector</title>
+    <script>
+      (function() {
+        try {
+          var theme = localStorage.getItem("theme");
+          if (theme) {
+            document.documentElement.setAttribute("data-theme", theme);
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
-      :root {
-        --bg-app: #f8fafc;
+      @font-face {
+        font-family: 'Atkinson Hyperlegible Next Variable';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 200 800;
+        src: url('/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2');
+      }
+
+      @font-face {
+        font-family: 'Atkinson Hyperlegible Next';
+        font-style: normal;
+        font-display: swap;
+        font-weight: 200 800;
+        src: url('/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2') format('woff2');
+      }
+
+      :root,
+      html[data-theme="light"] {
+        --color-purple: #7e22ce;
+        --primary: var(--color-purple);
+        --primary-hover: #6b21a8;
+        --bg-app: #c4b7d1;
+        --bg-header: #ffffff;
         --card-bg: #ffffff;
         --text-main: #0f172a;
         --text-muted: #475569;
-        --border-color: #cbd5e1;
-        --primary: #7e22ce;
-        --primary-hover: #6b21a8;
+        --border-color: #94a3b8;
+        --card-border: #94a3b8;
+        --shadow-color: rgba(0, 0, 0, 0.15);
       }
+
       @media (prefers-color-scheme: dark) {
         :root {
-          --bg-app: #0f172a;
-          --card-bg: #1e293b;
-          --text-main: #f8fafc;
-          --text-muted: #94a3b8;
-          --border-color: #334155;
-          --primary: #c084fc;
+          --color-purple: #c084fc;
+          --primary: var(--color-purple);
           --primary-hover: #d8b4fe;
+          --bg-app: #221d2b;
+          --bg-header: #000000;
+          --card-bg: #000000;
+          --text-main: #f8fafc;
+          --text-muted: #cbd5e1;
+          --border-color: rgba(255, 255, 255, 0.25);
+          --card-border: rgba(255, 255, 255, 0.25);
+          --shadow-color: rgba(0, 0, 0, 0.5);
         }
       }
+
+      html[data-theme="dark"] {
+        --color-purple: #c084fc;
+        --primary: var(--color-purple);
+        --primary-hover: #d8b4fe;
+        --bg-app: #221d2b;
+        --bg-header: #000000;
+        --card-bg: #000000;
+        --text-main: #f8fafc;
+        --text-muted: #cbd5e1;
+        --border-color: rgba(255, 255, 255, 0.25);
+        --card-border: rgba(255, 255, 255, 0.25);
+        --shadow-color: rgba(0, 0, 0, 0.5);
+      }
+
+      html[data-theme="green"] {
+        --color-lime: #00ff00;
+        --primary: #00ff00;
+        --primary-hover: #33ff33;
+        --bg-app: #0c0a10;
+        --bg-header: #000000;
+        --card-bg: #000000;
+        --text-main: #f8fafc;
+        --text-muted: #cbd5e1;
+        --border-color: rgba(255, 255, 255, 0.25);
+        --card-border: rgba(255, 255, 255, 0.25);
+        --shadow-color: rgba(0, 0, 0, 0.5);
+      }
+
       * {
         box-sizing: border-box;
       }
@@ -42,7 +107,13 @@
         padding: 2rem 1rem;
         background-color: var(--bg-app);
         color: var(--text-main);
-        font-family: 'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        font-family:
+          'Atkinson Hyperlegible Next Variable',
+          'Atkinson Hyperlegible Next',
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          sans-serif;
         line-height: 1.6;
         display: flex;
         justify-content: center;
@@ -51,10 +122,10 @@
         width: 100%;
         max-width: 680px;
         background: var(--card-bg);
-        border: 1px solid var(--border-color);
-        border-radius: 12px;
+        border: 2px solid var(--card-border);
+        border-radius: 14px;
         padding: 2.5rem 2rem;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+        box-shadow: 0 4px 6px -1px var(--shadow-color);
       }
       header {
         margin-bottom: 2rem;

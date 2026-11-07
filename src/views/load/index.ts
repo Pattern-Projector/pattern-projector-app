@@ -178,22 +178,69 @@ function renderCard(file: Omit<RecentFile, "data">) {
       ])
     : "";
 
+  const canEdit = isViewSupported("edit", file.name, file.mimeType);
+
+  const editBtn = el(
+    "button",
+    {
+      type: "button",
+      class: `btn-ghost card-action-btn card-btn-edit ${!canEdit ? "disabled" : ""}`,
+      disabled: !canEdit,
+      title: canEdit ? (t("Core.navEdit") || "Edit") : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        const currentViewLoad = document.querySelector(".view-load");
+        if (currentViewLoad) {
+          lastScrollTop = currentViewLoad.scrollTop;
+        }
+        state.view = "edit";
+      },
+    },
+    [
+      el("span", { class: "material-symbols-rounded" }, ["edit"]),
+      el("span", { class: "card-action-label" }, [t("Core.navEdit") || "Edit"]),
+    ],
+  );
+
+  const projectBtn = el(
+    "button",
+    {
+      type: "button",
+      class: "btn-primary card-action-btn card-btn-project",
+      title: t("Header.project") || "Project",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        const currentViewLoad = document.querySelector(".view-load");
+        if (currentViewLoad) {
+          lastScrollTop = currentViewLoad.scrollTop;
+        }
+        Engine.settings.isCalibrating = true;
+        state.view = isRasterImageName(file.name) ? "import" : "project";
+      },
+    },
+    [
+      el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+      el("span", { class: "card-action-label" }, [t("Header.project") || "Project"]),
+    ],
+  );
+
+  const cardActions = isSelected
+    ? el("div", { class: "card-actions" }, [editBtn, projectBtn])
+    : "";
+
   return el(
     "div",
     {
       class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
       onclick: async () => {
+        if (isSelected) {
+          return;
+        }
+
         const currentViewLoad = document.querySelector(".view-load");
         if (currentViewLoad) {
           lastScrollTop = currentViewLoad.scrollTop;
-        }
-
-        if (state.currentFileName === file.name && state.fileData) {
-          Engine.settings.isCalibrating = true;
-          // A photo opens in its import, to calibrate (or project it from there).
-          state.view = isRasterImageName(file.name) ? "import" : "project";
-          return;
         }
 
         loadingRecentId = file.id;
@@ -214,7 +261,6 @@ function renderCard(file: Omit<RecentFile, "data">) {
         state.fileData = fullFile.data;
         state.currentFileName = fullFile.name;
         state.thumbnail = fullFile.thumbnail || "";
-        loadingRecentId = null;
 
         const fileToProcess = fullFile.data instanceof File
           ? fullFile.data
@@ -223,21 +269,20 @@ function renderCard(file: Omit<RecentFile, "data">) {
               lastModified: new Date(fullFile.lastOpened).getTime(),
             });
 
-        Engine.settings.isCalibrating = true;
         await handleFileSelection(
           fileToProcess, 
           () => {
             state.triggerNotify();
           },
-          true
+          false
         );
-        Engine.settings.isCalibrating = true;
-        state.view = isRasterImageName(fullFile.name) ? "import" : "project";
+        loadingRecentId = null;
+        state.triggerNotify();
       },
     },
     [
       loadingOverlay,
-      el("div", { class: "thumbnail" }, [cardThumb]),
+      el("div", { class: "thumbnail" }, [cardThumb, cardActions].filter(Boolean) as Node[]),
       el("div", { class: "name-area" }, [
         el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
         deleteBtn,
