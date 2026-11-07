@@ -82,7 +82,7 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
 }
 
 .technical-input {
-  height: 38px; /* Ensure height matches standard */
+  height: 44px; /* Ensure height matches standard */
   font-family: monospace;
   width: 140px;
 }
@@ -252,8 +252,8 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   padding: 0 !important;
   border-radius: 8px;
 }
@@ -323,7 +323,7 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
 }
 
 .styles-sample {
-  height: 38px;
+  height: 44px;
   min-width: 44px;
   display: flex;
   align-items: center;
@@ -337,14 +337,14 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
 }
 
 .styles-inspector .reset-btn {
-  height: 38px;
-  width: 38px;
+  height: 44px;
+  width: 44px;
   display: grid;
   place-content: center;
 }
 
 .keep-selected-btn {
-  height: 38px;
+  height: 44px;
   padding: 0 12px;
   font-size: 0.85rem;
   font-weight: 600;

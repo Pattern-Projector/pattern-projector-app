@@ -41,8 +41,6 @@ test.describe("Edit view", () => {
     expect(at).not.toBeNull();
     if (!at) return;
 
-    const undo = page.locator(".edit-toolbar button[title^='Undo']");
-    await expect(undo).toBeDisabled();
     await page.mouse.click(at.x, at.y);
     await expect(page.locator(".edit-toolbar .btn-ghost.danger")).toBeEnabled();
     await page.waitForTimeout(600); // not a double-click (that's the points tool)
@@ -50,15 +48,17 @@ test.describe("Edit view", () => {
     await page.mouse.down();
     await page.mouse.move(at.x + 60, at.y + 40, { steps: 8 });
     await page.mouse.up();
-    await expect(undo).toBeEnabled();
 
-    // The history in the drawer, newest first.
+    // The history in the drawer, newest first, with undo/redo next to the heading.
     await page.locator(".btn-edit-drawer").click();
+    const undo = page.locator(".edit-drawer-section-history button[title^='Undo']");
+    const redo = page.locator(".edit-drawer-section-history button[title^='Redo']");
+    await expect(undo).toBeEnabled();
     await expect(page.locator(".edit-drawer .edit-history-item")).toHaveCount(2);
     await expect(page.locator(".edit-drawer .edit-history-item").first()).toHaveClass(/active/);
 
     await undo.click();
-    await expect(page.locator(".edit-toolbar button[title^='Redo']")).toBeEnabled();
+    await expect(redo).toBeEnabled();
     await expect(page.locator(".edit-drawer .edit-history-item").last()).toHaveClass(/active/);
 
     await page.locator(".btn-edit-save").click();
@@ -125,13 +125,15 @@ test.describe("Edit view", () => {
     await page.mouse.click(400, 400);
     await expect(steps).toHaveCount(2);
 
-    // A grainline: where it starts, then where it ends; then its own options.
-    await page.locator('.edit-pattern-tabs [data-value="grainline"]').click();
+    // A grainline: pen tool with grainline enabled
+    await page.locator(".btn-edit-draw").click();
+    await page.locator('.drafting-tabs [data-value="trace"]').click();
+    await page.locator(".btn-grainline-toggle").click();
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
     await expect(steps).toHaveCount(3);
-    await expect(page.locator(".edit-toolbar")).toContainText("Line up");
+    await expect(page.locator(".btn-grainline-arrow-start")).toBeVisible();
 
     // Fabric 45 × 60 in, then the pieces fitted on it.
     await page.locator('input[aria-label="Fabric width"]').fill("45");

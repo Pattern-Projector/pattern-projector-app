@@ -173,6 +173,11 @@ describe('Edit Engine (Paper.js version)', () => {
       (c: any) => c.data?.isScaleHandle && c.data?.targetItem === stampGroup
     );
     expect(scaleHandles.length).toBe(4);
+    scaleHandles.forEach((h: any) => {
+      expect(h.data?.center).toBeDefined();
+      expect(h.data?.center.x).toBeCloseTo(150);
+      expect(h.data?.center.y).toBeCloseTo(150);
+    });
   });
 
   it('creates rotate and scale selection handles around a selected text item', () => {
@@ -1427,7 +1432,6 @@ describe('Edit Engine (Paper.js version)', () => {
       refresh: noop, refreshCanvas: noop,
     });
     expect(toolbar.querySelector(".edit-pattern-tabs")).not.toBeNull();
-    expect(toolbar.textContent).toContain("Notches");
     const input = toolbar.querySelector("input[aria-label='Notches at each mark']") as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe("2");
@@ -1479,6 +1483,118 @@ describe('Edit Engine (Paper.js version)', () => {
     const arrowGroup = layer.children.find((c: any) => c.data?.isArrowGroup);
     expect(arrowGroup).toBeDefined();
     expect(arrowGroup.children.length).toBeGreaterThan(1);
+  });
+
+  it('converts a pen line to a grainline and back, and toggles start/end arrow buttons', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const line = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(100, 300));
+    line.selected = true;
+
+    // Convert pen line to grainline
+    const gl = Engine.setPathAsGrainline(line, true);
+    expect(gl).not.toBeNull();
+    expect(gl!.data?.isGrainline).toBe(true);
+    expect(gl!.data?.grainlineArrows).toBe("none");
+
+    const label = gl!.children.find((c: any) => c.className === 'PointText') as paper.PointText;
+    expect(label).toBeDefined();
+    expect(label.content).toBe("Grainline");
+
+    // Initially "none", no arrow heads (just the main line and the label)
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(1);
+
+    // Toggle start arrow -> mode becomes "start"
+    const mode1 = Engine.toggleGrainlineStartArrow();
+    expect(mode1).toBe("start");
+    expect(gl!.data?.grainlineArrows).toBe("start");
+    // Main line + 1 arrowhead
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(2);
+
+    // Toggle end arrow -> mode becomes "both"
+    const mode2 = Engine.toggleGrainlineEndArrow();
+    expect(mode2).toBe("both");
+    expect(gl!.data?.grainlineArrows).toBe("both");
+    // Main line + 2 arrowheads
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(3);
+
+    // Toggle start arrow again -> mode becomes "end"
+    const mode3 = Engine.toggleGrainlineStartArrow();
+    expect(mode3).toBe("end");
+    expect(gl!.data?.grainlineArrows).toBe("end");
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(2);
+
+    // Convert back to regular pen line
+    const regularLine = Engine.setPathAsGrainline(gl!, false);
+    expect(regularLine).not.toBeNull();
+    expect(regularLine!.className).toBe("Path");
+    expect((regularLine as paper.Path).segments.length).toBe(2);
+    expect(regularLine!.data?.isGrainline).toBeUndefined();
+  });
+
+  it('renders grainline toggle and arrow buttons in pen tool and removes grainline from pattern tabs', async () => {
+    const { renderEditToolbar } = await import('./toolbar');
+    const actions = {
+      setTool: vi.fn(),
+      toggleDraw: vi.fn(),
+      togglePattern: vi.fn(),
+      setPatternTool: vi.fn(),
+      toggleDrawer: vi.fn(),
+      save: vi.fn(),
+      project: vi.fn(),
+      refresh: vi.fn(),
+      refreshCanvas: vi.fn(),
+    };
+
+    // 1. In Pen mode without grainline: shows grainline toggle button (inactive)
+    Engine.settings.activeTool = "trace";
+    Engine.settings.traceIsGrainline = false;
+    Engine.setActiveGrainlineItem(null);
+    let toolbar = renderEditToolbar(actions);
+    const glToggle = toolbar.querySelector('.btn-grainline-toggle');
+    expect(glToggle).not.toBeNull();
+    expect(glToggle?.classList.contains('active')).toBe(false);
+    expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
+
+    // 2. In Pen mode with grainline: shows grainline toggle (active) and two arrow buttons showing horizontal_rule initially
+    Engine.settings.traceIsGrainline = true;
+    Engine.settings.grainlineArrows = "none";
+    toolbar = renderEditToolbar(actions);
+    const glToggleActive = toolbar.querySelector('.btn-grainline-toggle');
+    expect(glToggleActive?.classList.contains('active')).toBe(true);
+
+    const startBtn = toolbar.querySelector('.btn-grainline-arrow-start');
+    const endBtn = toolbar.querySelector('.btn-grainline-arrow-end');
+    expect(startBtn).not.toBeNull();
+    expect(endBtn).not.toBeNull();
+    expect(startBtn?.textContent).toContain('horizontal_rule');
+    expect(endBtn?.textContent).toContain('horizontal_rule');
+
+    // 3. When start arrow is active, start button shows arrow_back
+    Engine.settings.grainlineArrows = "start";
+    toolbar = renderEditToolbar(actions);
+    expect(toolbar.querySelector('.btn-grainline-arrow-start')?.textContent).toContain('arrow_back');
+    expect(toolbar.querySelector('.btn-grainline-arrow-end')?.textContent).toContain('horizontal_rule');
+
+    // 4. When end arrow is also active, end button shows arrow_forward
+    Engine.settings.grainlineArrows = "both";
+    toolbar = renderEditToolbar(actions);
+    expect(toolbar.querySelector('.btn-grainline-arrow-start')?.textContent).toContain('arrow_back');
+    expect(toolbar.querySelector('.btn-grainline-arrow-end')?.textContent).toContain('arrow_forward');
+
+    // 5. In Pattern tools: grainline is NOT one of the pattern tabs
+    Engine.settings.activeTool = "notch";
+    Engine.settings.notchMode = true;
+    toolbar = renderEditToolbar(actions);
+    const patternTabs = toolbar.querySelector('.edit-pattern-tabs');
+    expect(patternTabs).not.toBeNull();
+    expect(patternTabs?.querySelector('[data-value="grainline"]')).toBeNull();
+    expect(patternTabs?.querySelector('[data-value="notch"]')).not.toBeNull();
+    expect(patternTabs?.querySelector('[data-value="seam_allowance"]')).not.toBeNull();
   });
 
   it('manages guidelines with length/angle and excludes them from SVG export', () => {
@@ -1665,7 +1781,14 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(drawer.querySelectorAll(".edit-piece").length).toBe(1);
     expect(drawer.querySelector(".edit-piece-name")!.textContent).toBe("Front");
 
-    // History, newest first.
+    // History, newest first, with undo/redo next to the heading.
+    const undoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-section-history .btn-edit-undo");
+    const redoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-section-history .btn-edit-redo");
+    expect(undoBtn).not.toBeNull();
+    expect(redoBtn).not.toBeNull();
+    expect(undoBtn?.disabled).toBe(false);
+    expect(redoBtn?.disabled).toBe(true);
+
     const rows = drawer.querySelectorAll(".edit-history-item");
     expect(rows.length).toBe(2);
     expect(rows[0].textContent).toContain("Step 2");
@@ -1810,7 +1933,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('renders stepper prefixes in toolbar for dual-tier label alignment', async () => {
+  it('renders stepper in toolbar for notches without label or prefix', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const origTool = Engine.settings.activeTool;
     try {
@@ -1824,15 +1947,13 @@ describe('Edit Engine (Paper.js version)', () => {
       };
 
       const toolbar = renderEditToolbar(actions);
-      const notchGroup = toolbar.querySelector('.control-group');
-      expect(notchGroup).not.toBeNull();
-      // External label exists in DOM for accessibility and Approach 2
-      const label = notchGroup?.querySelector('label');
-      expect(label?.textContent).toContain("Notches");
-      // Embedded prefix exists inside the stepper for Approach 1
-      const prefix = notchGroup?.querySelector('.stepper-prefix');
-      expect(prefix?.textContent).toBe("#");
-      expect(prefix?.getAttribute('aria-hidden')).toBe("true");
+      const stepper = toolbar.querySelector('.stepper');
+      expect(stepper).not.toBeNull();
+      const input = stepper?.querySelector('input');
+      expect(input?.getAttribute('aria-label')).toBe('Notches at each mark');
+      // No external label or prefix inside the stepper
+      expect(toolbar.querySelector('.control-group')).toBeNull();
+      expect(stepper?.querySelector('.stepper-prefix')).toBeNull();
     } finally {
       Engine.settings.activeTool = origTool;
     }

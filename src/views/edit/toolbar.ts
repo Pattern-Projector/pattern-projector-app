@@ -24,12 +24,11 @@ export type DrawTool = "rectangle" | "trace" | "text";
 export const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
 /** A grainline is drawn with the pen, marked as grain (two taps). */
 export const isGrainlineMode = () => Engine.settings.activeTool === "trace" && !!Engine.settings.traceIsGrainline;
-export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool) && !(tool === "trace" && isGrainlineMode());
-/** The pattern tools: notches, seam allowance, grainline, symbols, and copies (duplicate, mirror, unfold). */
-export type PatternTool = "notch" | "seam_allowance" | "grainline" | "stamp" | "duplicate";
+export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
+/** The pattern tools: notches, seam allowance, symbols, and copies (duplicate, mirror, unfold). */
+export type PatternTool = "notch" | "seam_allowance" | "stamp" | "duplicate";
 export function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
-  if (isGrainlineMode()) return "grainline";
   return tool === "notch" || tool === "seam_allowance" || tool === "stamp" || tool === "duplicate" ? tool : null;
 }
 
@@ -142,13 +141,6 @@ function iconButton(opts: { icon: string; title: string; label?: string; disable
   }, [el("span", { class: "material-symbols-rounded" }, [opts.icon])]);
 }
 
-function historyButtons(actions: EditActions) {
-  return [
-    iconButton({ icon: "undo", title: withShortcut(t("Edit.undo"), "undo"), disabled: !Engine.canUndo(), onclick: actions.undo }),
-    iconButton({ icon: "redo", title: withShortcut(t("Edit.redo"), "redo"), disabled: !Engine.canRedo(), onclick: actions.redo }),
-  ];
-}
-
 function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
 }
@@ -160,43 +152,83 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   let hint = "";
 
   if (s.activeTool === "select") {
-    const hasSelection = selectedItems().length > 0;
-    content.push(
-      selectModeControl(s.selectTool ?? "pointer", (mode) => {
-        s.selectTool = mode;
-        Engine.saveSettings();
-        actions.refresh();
-      }, "items"),
-      ...historyButtons(actions),
-      iconButton({
-        icon: "delete",
-        title: withShortcut(t("Edit.deleteSelected"), "delete"),
-        label: t("Edit.delete"),
-        danger: true,
-        disabled: !hasSelection,
-        onclick: () => {
-          Engine.deleteSelected();
+    const redraw = () => {
+      actions.refresh();
+      actions.refreshCanvas();
+    };
+    const gl = Engine.getActiveOrSelectedGrainline();
+    const openPath = Engine.getSelectedOpenPath();
+
+    if (gl) {
+      content.push(
+        iconButton({
+          icon: "straighten",
+          title: t("Edit.removeGrainline") || "Remove grainline",
+          label: t("Core.grainline") || "Grainline",
+          active: true,
+          className: "btn-grainline-toggle",
+          onclick: () => {
+            Engine.setPathAsGrainline(gl, false);
+            s.traceIsGrainline = false;
+            redraw();
+          },
+        }),
+      );
+      renderGrainlineControls(content, gl, redraw);
+      hint = t("Edit.hintGrainSelected") || "Grainline selected. Adjust arrows or align piece.";
+    } else {
+      const hasSelection = selectedItems().length > 0;
+      content.push(
+        selectModeControl(s.selectTool ?? "pointer", (mode) => {
+          s.selectTool = mode;
+          Engine.saveSettings();
+          actions.refresh();
+        }, "items"),
+        iconButton({
+          icon: "delete",
+          title: withShortcut(t("Edit.deleteSelected"), "delete"),
+          label: t("Edit.delete"),
+          danger: true,
+          disabled: !hasSelection,
+          onclick: () => {
+            Engine.deleteSelected();
+            actions.refresh();
+            actions.refreshCanvas();
+          },
+        }),
+      );
+      if (openPath) {
+        content.push(
+          iconButton({
+            icon: "straighten",
+            title: t("Core.grainline") || "Set as grainline",
+            label: t("Core.grainline") || "Grainline",
+            active: false,
+            className: "btn-grainline-toggle",
+            onclick: () => {
+              Engine.setPathAsGrainline(openPath, true);
+              redraw();
+            },
+          }),
+        );
+      }
+      // Move what's selected to another piece (or a new one).
+      const activeLayer = Engine.getActiveLayer();
+      const others = Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && l !== activeLayer) || [];
+      const moveTo = renderDropdown(
+        [{ label: t("Edit.newPiece"), value: "new" }, ...others.map((l) => ({ label: l.name, value: l.name }))],
+        t("Edit.moveTo"),
+        (val: string) => {
+          if (!val || val === t("Edit.moveTo")) return;
+          Engine.moveSelectionToGroup(val);
           actions.refresh();
           actions.refreshCanvas();
         },
-      }),
-    );
-    // Move what's selected to another piece (or a new one).
-    const activeLayer = Engine.getActiveLayer();
-    const others = Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && l !== activeLayer) || [];
-    const moveTo = renderDropdown(
-      [{ label: t("Edit.newPiece"), value: "new" }, ...others.map((l) => ({ label: l.name, value: l.name }))],
-      t("Edit.moveTo"),
-      (val: string) => {
-        if (!val || val === t("Edit.moveTo")) return;
-        Engine.moveSelectionToGroup(val);
-        actions.refresh();
-        actions.refreshCanvas();
-      },
-    );
-    if (!hasSelection) moveTo.classList.add("is-disabled");
-    content.push(moveTo);
-    hint = hasSelection ? t("Edit.hintMoveSelected") : t("Edit.hintMove");
+      );
+      if (!hasSelection) moveTo.classList.add("is-disabled");
+      content.push(moveTo);
+      hint = hasSelection ? t("Edit.hintMoveSelected") : t("Edit.hintMove");
+    }
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
@@ -207,7 +239,6 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
         Engine.saveSettings();
         actions.refresh();
       }, "nodes"),
-      ...historyButtons(actions),
       iconButton({
         icon: "add_circle",
         title: t("Edit.addPoint"),
@@ -321,6 +352,70 @@ function textButton(opts: { icon?: string; text: string; title?: string; primary
   }, [...(opts.icon ? [el("span", { class: "material-symbols-rounded" }, [opts.icon])] : []), opts.text]);
 }
 
+function renderGrainlineControls(
+  content: HTMLElement[],
+  gl: paper.Group | null,
+  redraw: () => void,
+) {
+  const s = Engine.settings;
+  const currentArrows: Engine.GrainlineArrowMode = gl?.data?.grainlineArrows ?? s.grainlineArrows ?? "none";
+  const hasStartArrow = currentArrows === "start" || currentArrows === "both";
+  const hasEndArrow = currentArrows === "end" || currentArrows === "both";
+
+  content.push(
+    iconButton({
+      icon: hasStartArrow ? "arrow_back" : "horizontal_rule",
+      title: hasStartArrow ? (t("Edit.startArrow") || "Start arrow: On") : (t("Edit.startLine") || "Start arrow: Off"),
+      label: t("Edit.startArrow") || "Start arrow",
+      active: hasStartArrow,
+      className: "btn-grainline-arrow-start",
+      onclick: () => {
+        Engine.toggleGrainlineStartArrow();
+        redraw();
+      },
+    }),
+    iconButton({
+      icon: hasEndArrow ? "arrow_forward" : "horizontal_rule",
+      title: hasEndArrow ? (t("Edit.endArrow") || "End arrow: On") : (t("Edit.endLine") || "End arrow: Off"),
+      label: t("Edit.endArrow") || "End arrow",
+      active: hasEndArrow,
+      className: "btn-grainline-arrow-end",
+      onclick: () => {
+        Engine.toggleGrainlineEndArrow();
+        redraw();
+      },
+    }),
+  );
+
+  if (gl) {
+    content.push(
+      textButton({
+        icon: "straighten",
+        text: t("Edit.alignToGrain") || "Align to grain",
+        title: t("Edit.alignToGrainTitle") || "Align piece to grainline",
+        onclick: () => {
+          Engine.pushHistory(t("Edit.historyGrain"));
+          Engine.alignGroupToGrainline();
+          redraw();
+        },
+      }),
+      iconButton({
+        icon: "delete",
+        title: t("Edit.deleteGrain") || "Delete grainline",
+        label: t("Edit.delete"),
+        danger: true,
+        onclick: () => {
+          Engine.pushHistory(t("Edit.historyGrain"));
+          gl.remove();
+          Engine.setActiveGrainlineItem(null);
+          Engine.saveSettings();
+          redraw();
+        },
+      }),
+    );
+  }
+}
+
 /** Rectangle | Pen | Text, then the tool's options; returns the hint. */
 function renderDrawControls(actions: EditActions, content: HTMLElement[]): string {
   const s = Engine.settings;
@@ -407,66 +502,95 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
   if (tool === "trace") {
     const path = Engine.activeTracePath;
     const count = path?.segments.length ?? 0;
-    // Line ends: plain, an arrow, or both (for directions and grain, on the pattern).
-    content.push(renderSegmentedControl<"none" | "end" | "both">({
-      options: [
-        { value: "none", icon: "horizontal_rule", label: t("Edit.endsPlain"), text: t("Edit.endsPlainShort") },
-        { value: "end", icon: "arrow_forward", label: t("Edit.endsArrow"), text: t("Edit.endsArrowShort") },
-        { value: "both", icon: "swap_horiz", label: t("Edit.endsBoth"), text: t("Edit.endsBothShort") },
-      ],
-      value: s.traceArrowMode ?? "none",
-      onChange: (mode) => {
-        Engine.setTraceIsGrainline(false);
-        Engine.setTraceArrowMode(mode);
-        actions.refresh();
-      },
-      ariaLabel: t("Edit.lineEnds"),
-      className: "edit-line-ends",
-    }));
-    if (count === 0) return t("Edit.hintPen");
+    const gl = Engine.getActiveOrSelectedGrainline();
+    const isGl = !!s.traceIsGrainline || !!gl;
+
+    // Option to set / draw a pen line as the grainline
     content.push(
       iconButton({
-        icon: "undo",
-        title: t("Edit.undoPoint"),
-        label: t("Edit.undoPoint"),
+        icon: "straighten",
+        title: isGl ? (t("Edit.removeGrainline") || "Remove grainline") : (t("Core.grainline") || "Set as grainline"),
+        label: t("Core.grainline") || "Grainline",
+        active: isGl,
+        className: "btn-grainline-toggle",
         onclick: () => {
-          Engine.deleteLastTracePoint();
-          redraw();
-        },
-      }),
-      iconButton({
-        icon: "crop_square",
-        title: count < 3 ? t("Edit.closeShapeNeeds") : t("Edit.closeShape"),
-        label: t("Edit.closeLabel"),
-        disabled: count < 3,
-        onclick: () => {
-          if (!Engine.activeTracePath) return;
-          Engine.activeTracePath.closed = true;
-          Engine.finishActiveTrace();
-          redraw();
-        },
-      }),
-      iconButton({
-        icon: "close",
-        title: t("Edit.cancelLine"),
-        label: t("Edit.cancel"),
-        onclick: () => {
-          Engine.cancelActiveTrace();
-          redraw();
-        },
-      }),
-      textButton({
-        text: t("Edit.done"),
-        title: withShortcut(t("Edit.done"), "penDone"),
-        primary: true,
-        className: "edit-pen-done",
-        disabled: count < 2,
-        onclick: () => {
-          Engine.finishActiveTrace();
+          if (gl) {
+            Engine.setPathAsGrainline(gl, false);
+            s.traceIsGrainline = false;
+          } else {
+            const selectedPath = Engine.getSelectedOpenPath();
+            if (selectedPath) {
+              Engine.setPathAsGrainline(selectedPath, true);
+              s.traceIsGrainline = true;
+            } else {
+              s.traceIsGrainline = !s.traceIsGrainline;
+            }
+          }
+          Engine.saveSettings();
           redraw();
         },
       }),
     );
+
+    // Two buttons for arrows when grainline is enabled
+    if (isGl) {
+      renderGrainlineControls(content, gl, redraw);
+    }
+
+    if (count > 0) {
+      content.push(
+        iconButton({
+          icon: "undo",
+          title: t("Edit.undoPoint"),
+          label: t("Edit.undoPoint"),
+          onclick: () => {
+            Engine.deleteLastTracePoint();
+            redraw();
+          },
+        }),
+        ...(!isGl ? [
+          iconButton({
+            icon: "crop_square",
+            title: count < 3 ? t("Edit.closeShapeNeeds") : t("Edit.closeShape"),
+            label: t("Edit.closeLabel"),
+            disabled: count < 3,
+            onclick: () => {
+              if (!Engine.activeTracePath) return;
+              Engine.activeTracePath.closed = true;
+              Engine.finishActiveTrace();
+              redraw();
+            },
+          }),
+        ] : []),
+        iconButton({
+          icon: "close",
+          title: t("Edit.cancelLine"),
+          label: t("Edit.cancel"),
+          onclick: () => {
+            Engine.cancelActiveTrace();
+            redraw();
+          },
+        }),
+        textButton({
+          text: t("Edit.done"),
+          title: withShortcut(t("Edit.done"), "penDone"),
+          primary: true,
+          className: "edit-pen-done",
+          disabled: count < 2,
+          onclick: () => {
+            Engine.finishActiveTrace();
+            redraw();
+          },
+        }),
+      );
+    }
+
+    if (isGl) {
+      if (gl) return t("Edit.hintGrainSelected") || "Grainline selected. Adjust arrows or align piece.";
+      if (count === 0) return t("Edit.hintGrain") || "Tap where the grainline starts, then where it ends.";
+      return t("Edit.hintGrainEnd") || "Tap where the grainline ends.";
+    }
+    if (count === 0) return t("Edit.hintPen");
     return count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
   }
 
@@ -621,7 +745,6 @@ function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): 
 const SYMBOLS: { value: string; icon?: string; labelKey: string }[] = [
   { value: "svg-buttonhole", labelKey: "Edit.symbolButtonhole" },
   { value: "close", icon: "close", labelKey: "Edit.symbolCross" },
-  { value: "add", icon: "add", labelKey: "Edit.symbolPlus" },
   { value: "radio_button_unchecked", icon: "radio_button_unchecked", labelKey: "Edit.symbolCircle" },
   { value: "add_circle", icon: "add_circle", labelKey: "Edit.symbolCirclePlus" },
   { value: "star", icon: "star", labelKey: "Edit.symbolStar" },
@@ -629,9 +752,9 @@ const SYMBOLS: { value: string; icon?: string; labelKey: string }[] = [
 
 function buttonholeIcon() {
   return el("svg", { viewBox: "-12 -12 24 24", class: "edit-buttonhole-icon", "aria-hidden": "true" }, [
-    el("line", { x1: "0", y1: "-10", x2: "0", y2: "10" }),
-    el("line", { x1: "-5", y1: "-10", x2: "5", y2: "-10" }),
-    el("line", { x1: "-5", y1: "10", x2: "5", y2: "10" }),
+    el("line", { x1: "-8", y1: "0", x2: "8", y2: "0" }),
+    el("line", { x1: "-8", y1: "-4", x2: "-8", y2: "4" }),
+    el("line", { x1: "8", y1: "-4", x2: "8", y2: "4" }),
   ]);
 }
 
@@ -647,7 +770,6 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     options: [
       { value: "notch", icon: "content_cut", label: t("Edit.notch") },
       { value: "seam_allowance", icon: "select_all", label: t("Edit.seamAllowance"), text: t("Edit.seamShort") },
-      { value: "grainline", icon: "straighten", label: t("Core.grainline") || "Grainline", text: t("Edit.grainShort") },
       { value: "stamp", icon: "approval", label: t("Edit.symbols"), text: t("Edit.symbolsShort") },
       { value: "duplicate", icon: "control_point_duplicate", label: t("Edit.copies"), text: t("Edit.copiesShort") },
     ],
@@ -662,9 +784,9 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     const count = renderStepper(s.notchType || 1, 1, 5, (val) => {
       s.notchType = Math.max(1, Math.min(5, Math.round(val)));
       Engine.saveSettings();
-    }, 1, false, (v) => String(Math.round(v)), { prefix: "#" });
+    }, 1, false, (v) => String(Math.round(v)));
     count.querySelector("input")?.setAttribute("aria-label", t("Edit.notchCount"));
-    content.push(el("div", { class: "control-group" }, [el("label", {}, [t("Edit.notchCountLabel")]), count]));
+    content.push(count);
     return t("Edit.hintNotch");
   }
 
@@ -727,113 +849,17 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     return t("Edit.hintSeam");
   }
 
-  if (tool === "grainline") {
-    const gl = Engine.activeGrainlineItem && Engine.activeGrainlineItem.project ? Engine.activeGrainlineItem : null;
-    const info = gl ? Engine.getSelectedGrainlineInfo() : null;
-    if (!gl || !info) return Engine.activeTracePath ? t("Edit.hintGrainEnd") : t("Edit.hintGrain");
-    const unit = info.unit === "cm" ? "cm" : "in";
-    const length = renderStepper(info.length, 0.1, null, (val) => {
-      Engine.updateSelectedGrainlineLength(val);
-      actions.refreshCanvas();
-    }, unit === "cm" ? 0.5 : 0.25, false, (v) => `${v} ${unit}`, { prefix: "L" });
-    length.querySelector("input")?.setAttribute("aria-label", t("Edit.grainLength"));
-    const angle = renderStepper(info.angle, null, null, (val) => {
-      Engine.updateSelectedGrainlineAngle(((val % 360) + 360) % 360);
-      actions.refreshCanvas();
-    }, 1, false, (v) => `${v}°`, { prefix: "∠" });
-    angle.querySelector("input")?.setAttribute("aria-label", t("Edit.grainAngle"));
-    const arrows = (gl.data?.grainlineArrows as Engine.GrainlineArrowMode) || "both";
-    const label = el("input", {
-      type: "text",
-      class: "toolbar-text-input technical-input edit-grain-label",
-      value: gl.data?.grainlineLabel ?? (t("Core.grainline") || "GRAINLINE"),
-      "aria-label": t("Edit.grainLabel"),
-      autocomplete: "off",
-    }) as HTMLInputElement;
-    label.addEventListener("keydown", (e) => {
-      e.stopPropagation();
-      if (e.key === "Enter" || e.key === "Escape") label.blur();
-    });
-    label.addEventListener("change", () => {
-      Engine.pushHistory(t("Edit.historyGrain"));
-      Engine.updateSelectedGrainlineLabel(label.value);
-      redraw();
-    });
-    content.push(
-      el("div", { class: "control-group" }, [el("label", {}, [t("Edit.length")]), length]),
-      el("div", { class: "control-group" }, [el("label", {}, [t("Edit.angle")]), angle]),
-      renderSegmentedControl<"both" | "end" | "none">({
-        options: [
-          { value: "both", icon: "swap_horiz", label: t("Edit.endsBoth"), text: t("Edit.endsBothShort") },
-          { value: "end", icon: "arrow_forward", label: t("Edit.endsArrow"), text: t("Edit.endsArrowShort") },
-          { value: "none", icon: "horizontal_rule", label: t("Edit.endsPlain"), text: t("Edit.endsPlainShort") },
-        ],
-        value: arrows === "start" ? "end" : arrows,
-        onChange: (mode) => {
-          Engine.updateSelectedGrainlineArrows(mode);
-          redraw();
-        },
-        ariaLabel: t("Edit.lineEnds"),
-        className: "edit-line-ends",
-      }),
-      label,
-      textButton({
-        icon: "straighten",
-        text: t("Edit.alignToGrain"),
-        title: t("Edit.alignToGrainTitle"),
-        onclick: () => {
-          Engine.pushHistory(t("Edit.historyGrain"));
-          Engine.alignGroupToGrainline();
-          redraw();
-        },
-      }),
-      iconButton({
-        icon: "delete",
-        title: t("Edit.deleteGrain"),
-        label: t("Edit.delete"),
-        danger: true,
-        onclick: () => {
-          Engine.pushHistory(t("Edit.historyGrain"));
-          gl.remove();
-          Engine.setActiveGrainlineItem(null);
-          Engine.saveSettings();
-          redraw();
-        },
-      }),
-    );
-    return t("Edit.hintGrainSelected");
-  }
+
 
   if (tool === "stamp") {
-    const current = s.currentStampIcon || "svg-buttonhole";
-    const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
-    fileInput.onchange = async () => {
-      const file = fileInput.files?.[0];
-      fileInput.value = "";
-      if (!file) return;
-      s.currentStampIcon = "svg-custom";
-      s.importedSvgData = await file.text();
-      Engine.saveSettings();
-      actions.refresh();
-    };
+    const current = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
     const symbols = renderSegmentedControl<string>({
-      options: [
-        ...SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
-        { value: "svg-custom", icon: "upload_file", label: t("Edit.symbolFromSvg") },
-      ],
+      options: SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
       value: current,
       onChange: (value) => {
-        if (value === "svg-custom" && !s.importedSvgData) {
-          fileInput.click();
-          return;
-        }
         s.currentStampIcon = value;
         Engine.saveSettings();
         actions.refresh();
-      },
-      // Your own symbol again: pick another SVG.
-      onReselect: (value) => {
-        if (value === "svg-custom") fileInput.click();
       },
       ariaLabel: t("Edit.symbols"),
       className: "edit-symbols",
@@ -845,21 +871,10 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
       svg.setAttribute("class", "segmented-icon edit-buttonhole-icon");
       holeIcon.replaceWith(svg);
     }
-    content.push(symbols, fileInput);
+    content.push(symbols);
     const picked = Engine.getSelectedStampItem();
     if (picked) {
       content.push(
-        iconButton({
-          icon: "rotate_90_degrees_cw",
-          title: t("Edit.rotateSymbol"),
-          label: t("Edit.rotateTextLabel"),
-          onclick: () => {
-            Engine.pushHistory(t("Edit.historySymbol"));
-            Engine.rotateSelectedStamp(90);
-            Engine.saveSettings();
-            redraw();
-          },
-        }),
         iconButton({
           icon: "delete",
           title: withShortcut(t("Edit.delete"), "delete"),

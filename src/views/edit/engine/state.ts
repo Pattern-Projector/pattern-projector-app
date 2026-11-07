@@ -193,10 +193,10 @@ export const defaultSettings: EditSettings = {
   rectangleUnit: "in",
 
   currentStampIcon: "svg-buttonhole",
-  stampSize: 32,
+  stampSize: 20,
   stampRotation: 0,
   notchType: 1,
-  grainlineArrows: "both",
+  grainlineArrows: "none",
   currentText: "Label",
   textFontSize: 24,
   textRotation: 0,

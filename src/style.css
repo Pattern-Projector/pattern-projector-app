@@ -329,12 +329,14 @@ textarea,
 }
 
 #app:has(.app-rail[data-view="project"]),
-#app:has(.app-rail[data-view="import"]) {
+#app:has(.app-rail[data-view="import"]),
+#app:has(.app-rail[data-view="edit"]) {
   position: relative;
 }
 
 #header-container:has(.app-rail[data-view="project"]),
-#header-container:has(.app-rail[data-view="import"]) {
+#header-container:has(.app-rail[data-view="import"]),
+#header-container:has(.app-rail[data-view="edit"]) {
   position: absolute;
   top: 0;
   bottom: 0;
@@ -343,7 +345,8 @@ textarea,
 }
 
 #app:has(.app-rail[data-view="project"]) #view-container,
-#app:has(.app-rail[data-view="import"]) #view-container {
+#app:has(.app-rail[data-view="import"]) #view-container,
+#app:has(.app-rail[data-view="edit"]) #view-container {
   --rail-offset: var(--rail-floating-width);
 }
 
@@ -353,6 +356,7 @@ textarea,
 .app-rail[data-view="project"] .rail-btn-labeled:not(.rail-btn-primary),
 .app-rail[data-view="import"] .btn-ghost:not(.active),
 .app-rail[data-view="import"] .import-step-dot,
+.app-rail[data-view="edit"] .btn-ghost:not(.active),
 .app-rail .segmented {
   background: var(--bg-header);
 }
@@ -360,7 +364,8 @@ textarea,
 /* No blur on the floating rail: an 8px blur smears thin calibration-grid and pattern lines away,
    so they couldn't be seen behind it. A plain 50% tint lets them show through crisply. */
 .app-rail[data-view="project"],
-.app-rail[data-view="import"] {
+.app-rail[data-view="import"],
+.app-rail[data-view="edit"] {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -512,7 +517,7 @@ textarea,
 /* Buttons */
 .btn-primary,
 .btn-ghost {
-  height: 38px;
+  height: 44px;
   font-size: 0.875rem;
   font-weight: 600;
   border-radius: 8px;
@@ -624,7 +629,8 @@ html[data-theme="green"] .btn-primary.btn-danger {
 
 .icon-only {
   padding: 0.5rem !important;
-  width: 38px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   justify-content: center;
 }
@@ -658,9 +664,9 @@ html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]) {
   align-items: center !important;
   justify-content: center !important;
   height: auto !important;
-  min-height: 38px !important;
+  min-height: 44px !important;
   width: auto !important;
-  min-width: 38px !important;
+  min-width: 44px !important;
   padding: 4px 6px !important;
 }
 
@@ -730,7 +736,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 }
 
 .dropdown-trigger {
-  height: 38px;
+  height: 44px;
   background: var(--bg-header);
   border: 1px solid var(--primary-contrast);
   border-radius: 8px;
@@ -1009,7 +1015,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 }
 
 /* Touch targets. The rail's buttons are at least 44x44 (Apple's minimum for touch; the rail is
-   60px wide, so they fit). With "Show Button Labels" on, its own 38px minimum would win, hence
+   60px wide, so they fit). With "Show Button Labels" on, its own 44px minimum would win, hence
    the longer selectors. */
 .app-rail .btn-ghost,
 .app-rail .rail-btn-labeled,

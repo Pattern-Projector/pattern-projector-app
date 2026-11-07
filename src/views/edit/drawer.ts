@@ -13,6 +13,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
 
 export type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
@@ -70,6 +71,8 @@ export interface DrawerActions {
   /** Redraws the drawer, rail and toolbar. */
   refresh: () => void;
   refreshCanvas: () => void;
+  undo?: () => void;
+  redo?: () => void;
   /** Laying the pieces out on the fabric is a tool on the canvas. */
   layOut?: () => void;
 }
@@ -121,14 +124,15 @@ function sectionTitle(text: string, extra: HTMLElement[] = []) {
   ]);
 }
 
-function smallButton(icon: string, title: string, onclick: (e: Event) => void, extraClass = "") {
+function smallButton(icon: string, title: string, onclick: (e: Event) => void, extraClass = "", disabled = false) {
   return el("button", {
     type: "button",
-    class: `btn-ghost icon-only edit-row-btn ${extraClass}`.trim(),
+    class: `btn-ghost icon-only edit-row-btn ${extraClass} ${disabled ? "disabled" : ""}`.trim(),
     title,
+    disabled,
     onclick: (e: Event) => {
       e.stopPropagation();
-      onclick(e);
+      if (!disabled) onclick(e);
     },
   }, [el("span", { class: "material-symbols-rounded" }, [icon])]);
 }
@@ -286,6 +290,25 @@ function renderHistory(
   onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
 ): HTMLElement {
   const entries = Engine.getHistoryList().slice().reverse();
+  const canUndo = Engine.canUndo();
+  const canRedo = Engine.canRedo();
+  const onUndo = () => {
+    if (actions.undo) {
+      actions.undo();
+    } else if (Engine.undo()) {
+      actions.refresh();
+      actions.refreshCanvas();
+    }
+  };
+  const onRedo = () => {
+    if (actions.redo) {
+      actions.redo();
+    } else if (Engine.redo()) {
+      actions.refresh();
+      actions.refreshCanvas();
+    }
+  };
+
   return renderCollapsibleSection(
     "history",
     t("Edit.history"),
@@ -306,6 +329,10 @@ function renderHistory(
     ],
     isCollapsed,
     onToggle,
+    [
+      smallButton("undo", withShortcut(t("Edit.undo"), "undo"), onUndo, "btn-edit-undo", !canUndo),
+      smallButton("redo", withShortcut(t("Edit.redo"), "redo"), onRedo, "btn-edit-redo", !canRedo),
+    ],
   );
 }
 

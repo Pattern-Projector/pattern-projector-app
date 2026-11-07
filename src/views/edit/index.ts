@@ -25,7 +25,7 @@ const PATTERN_TOOL_KEY = "edit-pattern-tool";
 function loadPatternTool(): PatternTool {
   try {
     const v = localStorage.getItem(PATTERN_TOOL_KEY);
-    if (v === "notch" || v === "seam_allowance" || v === "grainline" || v === "stamp" || v === "duplicate") return v;
+    if (v === "notch" || v === "seam_allowance" || v === "stamp" || v === "duplicate") return v;
   } catch {}
   return "notch";
 }
@@ -338,16 +338,17 @@ export async function renderEditView(): Promise<ViewResult> {
     const s = Engine.settings;
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
-    if (tool === "rectangle" || tool === "trace" || tool === "text") {
-      // Drawing (a grainline is the pen marked as grain: setPatternTool turns that on after).
+    if (tool === "rectangle" || tool === "text") {
       s.traceIsGrainline = false;
+    }
+    if (tool === "rectangle" || tool === "trace" || tool === "text") {
       try {
         localStorage.setItem(DRAW_TOOL_KEY, tool);
       } catch {}
     }
     // Another tool: an alteration being set up is cancelled.
     if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
-    if (tool !== "trace") Engine.setActiveGrainlineItem(null);
+    if (tool !== "trace" && tool !== "select") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     if (tool !== "guideline") s.selectedGuidelineIndex = -1;
     s.activeTool = tool;
@@ -361,16 +362,7 @@ export async function renderEditView(): Promise<ViewResult> {
     try {
       localStorage.setItem(PATTERN_TOOL_KEY, tool);
     } catch {}
-    if (tool === "grainline") {
-      // The pen, marked as grain: two taps, arrows at both ends.
-      setTool("trace");
-      Engine.settings.traceIsGrainline = true;
-      if (Engine.settings.traceArrowMode === "none") Engine.settings.traceArrowMode = "both";
-      Engine.saveSettings();
-      afterChange();
-    } else {
-      setTool(tool);
-    }
+    setTool(tool);
   };
 
   /** The edited pattern back into the library (it replaces the pattern's copy there). */
@@ -463,6 +455,8 @@ export async function renderEditView(): Promise<ViewResult> {
             close: () => actions.toggleDrawer(),
             refresh: () => refreshUI(),
             refreshCanvas: () => canvas.renderDrawings(),
+            undo: () => actions.undo(),
+            redo: () => actions.redo(),
             layOut: () => {
               setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
             },

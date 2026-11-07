@@ -4,7 +4,7 @@
   border: 1px solid var(--primary-contrast);
   border-radius: 8px;
   background: var(--bg-header);
-  height: 38px;
+  height: 44px;
   width: fit-content;
   max-width: 140px;
   overflow: hidden;

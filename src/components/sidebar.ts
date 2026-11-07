@@ -194,7 +194,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             ariaLabel: t("Header.theme") || "Theme",
             labels: "always",
-            size: "lg",
+            size: "md",
             fill: true,
             className: "theme-toggle",
           }),

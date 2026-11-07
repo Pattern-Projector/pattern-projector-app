@@ -69,8 +69,8 @@ export function finishActiveTrace() {
           }
         }
         const glGroup = new paperScope!.Group();
-        const arrowMode: GrainlineArrowMode = settings.traceArrowMode === "none" ? "both" : (settings.traceArrowMode === "end" ? "end" : "both");
-        const grainlineLabel = t("Core.grainline") || "GRAINLINE";
+        const arrowMode: GrainlineArrowMode = settings.grainlineArrows || "none";
+        const grainlineLabel = t("Core.grainline") || "Grainline";
         renderGrainlineContent(glGroup, startPt, endPt, arrowMode, grainlineLabel);
         if (targetGroup && targetGroup !== glGroup) {
           targetGroup.addChild(glGroup);
@@ -91,6 +91,7 @@ export function finishActiveTrace() {
 
 export function setTraceArrowMode(mode: "none" | "end" | "both") {
   settings.traceArrowMode = mode;
+  settings.grainlineArrows = mode;
   const gl = paperScope?.project?.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline })?.[0] as paper.Group | undefined;
   if (gl) {
     const arrowMode: GrainlineArrowMode = mode === "none" ? "none" : (mode === "end" ? "end" : "both");

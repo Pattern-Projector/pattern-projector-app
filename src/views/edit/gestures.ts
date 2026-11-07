@@ -50,7 +50,12 @@ export function setupEditGestures(
     const icon = iconName || s.currentStampIcon || "svg-buttonhole";
     Engine.pushHistory();
 
-    const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 20 });
+    const hit = Engine.paperScope.project.hitTest(pt, {
+      fill: true,
+      stroke: true,
+      tolerance: 20,
+      match: (h: paper.HitResult) => !h.item?.data?.isHelper && !h.item?.data?.isStamp,
+    });
     let targetGroup: paper.Item | null = null;
     if (hit && hit.item) {
       let curr = hit.item;
@@ -63,35 +68,38 @@ export function setupEditGestures(
     const stampGroup = new Engine.paperScope.Group();
     stampGroup.data = { isStamp: true, icon };
 
+    const size = s.stampSize || 20;
     if (icon === "svg-buttonhole") {
+      const halfLen = size * 0.4;
+      const halfCap = halfLen * 0.5;
       const line = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x, pt.y - 12),
-        new Engine.paperScope.Point(pt.x, pt.y + 12)
+        new Engine.paperScope.Point(pt.x - halfLen, pt.y),
+        new Engine.paperScope.Point(pt.x + halfLen, pt.y)
       );
-      const capTop = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x - 6, pt.y - 12),
-        new Engine.paperScope.Point(pt.x + 6, pt.y - 12)
+      const capLeft = new Engine.paperScope.Path.Line(
+        new Engine.paperScope.Point(pt.x - halfLen, pt.y - halfCap),
+        new Engine.paperScope.Point(pt.x - halfLen, pt.y + halfCap)
       );
-      const capBottom = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x - 6, pt.y + 12),
-        new Engine.paperScope.Point(pt.x + 6, pt.y + 12)
+      const capRight = new Engine.paperScope.Path.Line(
+        new Engine.paperScope.Point(pt.x + halfLen, pt.y - halfCap),
+        new Engine.paperScope.Point(pt.x + halfLen, pt.y + halfCap)
       );
-      [line, capTop, capBottom].forEach(p => {
+      [line, capLeft, capRight].forEach(p => {
         p.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
         p.strokeWidth = 1;
         p.strokeScaling = false;
         stampGroup.addChild(p);
       });
     } else {
-      const iconContent = icon === "svg-custom" ? "bookmark" : icon;
       const txt = new Engine.paperScope.PointText({
         point: pt,
-        content: iconContent,
+        content: icon,
         fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
-        fontSize: s.stampSize || 24,
+        fontSize: size,
         fontFamily: 'Material Symbols Rounded',
         justification: 'center'
       });
+      txt.position = pt;
       stampGroup.addChild(txt);
     }
 
@@ -106,6 +114,40 @@ export function setupEditGestures(
     deps.renderDrawings();
     if (deps.refreshUI) deps.refreshUI();
     return stampGroup;
+  };
+
+  const findStampAtPoint = (pt: paper.Point, tolerance: number): paper.Item | null => {
+    if (!Engine.paperScope || !Engine.paperScope.project) return null;
+
+    // Check currently active stamp first
+    const activeStamp = Engine.getSelectedStampItem();
+    if (activeStamp && activeStamp.bounds && activeStamp.project === Engine.paperScope.project) {
+      const hitArea = activeStamp.bounds.expand(Math.max(tolerance * 2, 16));
+      if (hitArea.contains(pt)) {
+        return activeStamp;
+      }
+    }
+
+    const stamps = Engine.paperScope.project.getItems({
+      match: (i: paper.Item) => !i.data?.isHelper && !!i.data?.isStamp && i.visible !== false,
+    });
+    if (stamps.length === 0) return null;
+
+    let closestStamp: paper.Item | null = null;
+    let minDist = Infinity;
+    for (let i = stamps.length - 1; i >= 0; i--) {
+      const stamp = stamps[i];
+      if (!stamp.bounds) continue;
+      const hitArea = stamp.bounds.expand(Math.max(tolerance * 2, 16));
+      if (hitArea.contains(pt)) {
+        const dist = pt.getDistance(stamp.bounds.center);
+        if (dist < minDist) {
+          minDist = dist;
+          closestStamp = stamp;
+        }
+      }
+    }
+    return closestStamp;
   };
 
   let isDraggingCanvas = false;
@@ -366,8 +408,8 @@ export function setupEditGestures(
         if (hitScale && hitScale.item?.data?.isScaleHandle) {
           isScalingSelection = true;
           didPushScaleHistory = false;
-          scaleCenter = hitScale.item.data.center;
-          scaleStartDistance = Math.max(1, pt.getDistance(scaleCenter!));
+          scaleCenter = hitScale.item.data.center || hitScale.item.data.scaleOrigin || hitScale.item.data.targetItem?.bounds?.center;
+          scaleStartDistance = Math.max(5, pt.getDistance(scaleCenter!));
           scaleTargetItem = hitScale.item.data.targetItem || null;
           return;
         }
@@ -853,28 +895,25 @@ export function setupEditGestures(
         }
 
         // First check if clicking an existing stamp to select and drag it
-        const hitStamp = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 16 / s.zoom });
-        if (hitStamp && hitStamp.item) {
-          let curr: paper.Item | null = hitStamp.item;
-          while (curr && !curr.data?.isStamp && curr.parent && curr.parent.className !== 'Layer') {
-            curr = curr.parent;
-          }
-          if (curr && curr.data?.isStamp) {
-            Engine.paperScope.project.deselectAll();
-            curr.selected = true;
-            Engine.setActiveStampItem(curr);
-            isDraggingItems = true;
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
+        const stampTolerance = (e.pointerType === "touch" ? 22 : 14) / s.zoom;
+        const existingStamp = findStampAtPoint(pt, stampTolerance);
+        if (existingStamp) {
+          Engine.paperScope.project.deselectAll();
+          existingStamp.selected = true;
+          Engine.setActiveStampItem(existingStamp);
+          isDraggingItems = true;
+          didPushDragGroupHistory = false;
+          Engine.updateLayoutSelectionBoxes();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+          return;
         }
 
         // Clicked canvas: place stamp and allow immediate dragging
         const newStamp = placeStampAt(pt);
         if (newStamp) {
           isDraggingItems = true;
+          didPushDragGroupHistory = false;
         }
         return;
       }
@@ -1353,6 +1392,20 @@ export function setupEditGestures(
           let hitLayer: paper.Layer | null = null;
           const selectTolerance = (e.pointerType === "touch" ? 20 : 12) / s.zoom;
 
+          const clickedStamp = findStampAtPoint(pt, selectTolerance);
+          if (clickedStamp) {
+            Engine.paperScope.project.deselectAll();
+            clickedStamp.selected = true;
+            Engine.setActiveStampItem(clickedStamp);
+            isDraggingItems = true;
+            didPushDragGroupHistory = false;
+            Engine.clearPathHandles();
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+            return;
+          }
+
           for (let i = unlockedLayers.length - 1; i >= 0; i--) {
             const ly = unlockedLayers[i];
             const hit = ly.hitTest(pt, {
@@ -1594,11 +1647,17 @@ export function setupEditGestures(
               didPushScaleHistory = true;
             }
             if (scaleTargetItem) {
-              scaleTargetItem.scale(factor, scaleCenter);
+              const curW = scaleTargetItem.bounds.width;
+              const curH = scaleTargetItem.bounds.height;
+              const newW = curW * factor;
+              const newH = curH * factor;
+              if ((curW === 0 || newW >= 6) && (curH === 0 || newH >= 6) && newW <= 600 && newH <= 600) {
+                scaleTargetItem.scale(factor, scaleCenter);
+                scaleStartDistance = currentDist;
+                Engine.updateLayoutSelectionBoxes();
+                deps.renderDrawings();
+              }
             }
-            scaleStartDistance = currentDist;
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
           }
         }
         return;
@@ -1872,6 +1931,12 @@ export function setupEditGestures(
 
     if (isScalingSelection) {
       isScalingSelection = false;
+      if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
+        const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
+        if (dim > 0) {
+          s.stampSize = Math.round(dim);
+        }
+      }
       scaleCenter = null;
       scaleTargetItem = null;
       if (didPushScaleHistory) {
@@ -2062,6 +2127,12 @@ export function setupEditGestures(
 
     if (isScalingSelection) {
       isScalingSelection = false;
+      if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
+        const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
+        if (dim > 0) {
+          s.stampSize = Math.round(dim);
+        }
+      }
       scaleCenter = null;
       scaleTargetItem = null;
       if (didPushScaleHistory) {

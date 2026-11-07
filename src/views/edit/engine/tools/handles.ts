@@ -323,7 +323,7 @@ export function updateLayoutSelectionBoxes() {
       };
       layoutSelectionGroup.addChild(rotateHandle);
 
-      const cornerRadius = 3 / zoom;
+      const cornerRadius = 4 / zoom;
       const corners = [
         { pt: expandedBounds.topLeft, origin: expandedBounds.bottomRight, type: "tl" },
         { pt: expandedBounds.topRight, origin: expandedBounds.bottomLeft, type: "tr" },
@@ -345,6 +345,7 @@ export function updateLayoutSelectionBoxes() {
           targetItem: item,
           scaleCorner: type,
           scaleOrigin: origin,
+          center: bounds.center,
           startBounds: expandedBounds.clone(),
           isHelper: true,
         };

@@ -77,7 +77,7 @@ export function createPathList(callbacks: PathListCallbacks) {
 
     const mergeBtn = el("button", {
       class: `layer-chip ${mergeConnected ? "active" : ""}`,
-      style: "height: 38px;",
+      style: "height: 44px;",
       title: "Automatically select connected path segments across stitched pages when you click or tap a path",
       onclick: () => callbacks.onToggleMergeConnected?.(),
     }, [
@@ -596,7 +596,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         el("label", {}, ["Drag"]),
         el("button", {
           class: `btn-ghost icon-only stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
-          style: "height: 38px; width: 38px; display: grid; place-content: center;",
+          style: "height: 44px; width: 44px; display: grid; place-content: center;",
           title: t("StitchMenu.dragOverlap") || "Drag pages to adjust overlap",
           onclick: (e: MouseEvent) => {
             s.isDraggingOverlap = !s.isDraggingOverlap;
