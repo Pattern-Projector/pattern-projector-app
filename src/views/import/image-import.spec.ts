@@ -25,18 +25,28 @@ test.describe("Image import", () => {
     await expect(page.locator(".view-image-import .drafting-hint")).toHaveText("Size: 24 × 18 in", { timeout: 20_000 });
 
     await page.locator(".import-rail-import").click();
-    await expect.poll(() => page.evaluate(() => (window as any).state.view)).toBe("project");
-    const size = await page.evaluate(() => {
-      const m = (window as any).state.currentSvg.match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
+    await expect(page.locator(".toast")).toHaveText(/Saved/);
+    const size = await page.evaluate(async () => {
+      const { getAllRecentFiles, getFileById } = await import("@/lib/storage");
+      const recents = await getAllRecentFiles();
+      const saved = recents.find((f: any) => f.name.endsWith(".svg"));
+      if (!saved) return null;
+      const full = await getFileById(saved.id);
+      const m = (full?.thumbnail || "").match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
       return m ? [m[1], m[2]] : null;
     });
     expect(size).toEqual(["24in", "18in"]);
   });
 
-  test("can project a photo without a size, as before", async ({ page }) => {
+  test("can use a photo without a size by removing the calibration grid without navigating", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/mat-photo.jpg");
+    await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
     await page.locator(".view-image-import .image-import-skip").click();
-    await expect.poll(() => page.evaluate(() => (window as any).state.view)).toBe("project");
+    await expect(page.locator(".calibrate-grid-svg")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as any).state.view)).toBe("import");
+    // Toggling back restores the calibration grid
+    await page.locator(".view-image-import .image-import-skip").click();
+    await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
   });
 });

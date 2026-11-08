@@ -232,7 +232,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       container.style.backgroundColor = "";
     }
     
-    const currentTheme = (isImage && !isOverlayVal) ? "light" : (options.theme || document.documentElement.dataset.theme || "light");
+    const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
+    svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
     updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices);
 

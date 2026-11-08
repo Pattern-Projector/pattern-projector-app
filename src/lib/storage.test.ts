@@ -5,7 +5,9 @@ import {
   deleteFileFromIDB,
   clearAllRecentFiles,
   getFileById,
+  getFileMetadata,
   updateFileMetadata,
+  MAX_RECENT_FILES,
 } from "@/lib/storage";
 
 describe("Storage Logic", () => {
@@ -72,22 +74,34 @@ describe("Storage Logic", () => {
     expect(saved2.id).toBe(saved1.id);
   });
 
-  it("should enforce MAX_RECENT_FILES limit by deleting oldest", async () => {
-    // MAX_RECENT_FILES is 12 in storage.ts
-    const MAX_RECENT_FILES = 12;
+  it("should enforce MAX_RECENT_FILES limit by evicting oldest file data while preserving its metadata", async () => {
     for (let i = 0; i < MAX_RECENT_FILES + 2; i++) {
       currentTime += 100;
       const file = new File([`content ${i}`], `file-${i}.pdf`, { type: "application/pdf" });
       await saveFileToIDB(file);
+      if (i === 0) {
+        await updateFileMetadata("file-0.pdf", { projectSettings: { zoom: 1.75 } });
+      }
     }
 
     const recents = await getAllRecentFiles();
     expect(recents.length).toBe(MAX_RECENT_FILES);
-    // The oldest files (file-0.pdf, file-1.pdf) should have been deleted.
+    // The oldest files (file-0.pdf, file-1.pdf) should have been evicted from the recent list.
     const fileNames = recents.map((r) => r.name);
     expect(fileNames).not.toContain("file-0.pdf");
     expect(fileNames).not.toContain("file-1.pdf");
-    expect(fileNames).toContain("file-13.pdf");
+    expect(fileNames).toContain(`file-${MAX_RECENT_FILES + 1}.pdf`);
+
+    // Metadata for evicted file-0.pdf should still be preserved!
+    const preservedMeta = await getFileMetadata("file-0.pdf");
+    expect(preservedMeta).toEqual({ projectSettings: { zoom: 1.75 } });
+
+    // Re-importing file-0.pdf should restore its preserved metadata automatically
+    currentTime += 100;
+    const reimported = await saveFileToIDB(
+      new File(["new content 0"], "file-0.pdf", { type: "application/pdf" }),
+    );
+    expect(reimported.metadata).toEqual({ projectSettings: { zoom: 1.75 } });
   });
 
   it("should handle QuotaExceededError by deleting oldest and retrying", async () => {

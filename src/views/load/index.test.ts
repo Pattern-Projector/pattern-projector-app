@@ -47,7 +47,7 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("renders the Add pattern card and up to 12 pattern cards, each with its name at the bottom", async () => {
+    it("renders the Add pattern card and up to 11 pattern cards (12 total), showing the eviction hint when full", async () => {
       const mockFiles = Array.from({ length: 14 }, (_, i) => ({
         id: String(i + 1),
         name: `summer_dress-pattern-${i + 1}.svg`,
@@ -64,11 +64,14 @@ describe("Load View", () => {
 
       await new Promise((r) => setTimeout(r, 50));
 
-      // Add pattern first (normal size), then the 12 most recent patterns.
+      // Add pattern first (normal size), then the 11 most recent patterns = 12 cards total.
       const cards = view.element.querySelectorAll(".recent-card");
-      expect(cards.length).toBe(13);
+      expect(cards.length).toBe(12);
       expect(cards[0].classList.contains("add-pattern-card")).toBe(true);
       expect(cards[0].classList.contains("is-hero")).toBe(false);
+      expect(cards[0].querySelector(".open-card-filetypes")?.textContent).toBe(
+        "Replaces oldest: “summer dress pattern 11”",
+      );
 
       const fileCard = cards[1];
       const children = Array.from(fileCard.children).filter((c) => !c.classList.contains("loading-overlay"));
@@ -277,6 +280,108 @@ describe("Load View", () => {
       activeCard.click();
 
       expect(state.view).toBe("load");
+
+      unsub();
+      view.destroy();
+    });
+
+    it("activates an inactive card via keyboard Enter key and avoids nested .thumbnail padding", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      vi.spyOn(storage, "getFileById").mockResolvedValue({
+        id: "1",
+        name: "dress.svg",
+        mimeType: "image/svg+xml",
+        thumbnail: "<svg></svg>",
+        lastOpened: Date.now(),
+        data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
+      } as any);
+
+      state.currentFileName = "";
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      expect(fileCard.getAttribute("tabindex")).toBe("0");
+      expect(fileCard.getAttribute("aria-pressed")).toBe("false");
+      expect(fileCard.querySelectorAll(".thumbnail")).toHaveLength(1);
+      expect(fileCard.querySelector(".thumbnail-preview")).not.toBeNull();
+
+      fileCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      await new Promise((r) => setTimeout(r, 50));
+
+      const updatedCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      expect(updatedCard.classList.contains("active-card")).toBe(true);
+      expect(updatedCard.getAttribute("aria-pressed")).toBe("true");
+
+      unsub();
+      view.destroy();
+    });
+
+    it("opens the More menu with Project, Edit, and Delete options on a card", async () => {
+      const mockFiles = [
+        {
+          id: "1",
+          name: "dress.svg",
+          mimeType: "image/svg+xml",
+          thumbnail: "<svg></svg>",
+          lastOpened: Date.now(),
+        },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      vi.spyOn(storage, "getFileById").mockResolvedValue({
+        id: "1",
+        name: "dress.svg",
+        mimeType: "image/svg+xml",
+        thumbnail: "<svg></svg>",
+        lastOpened: Date.now(),
+        data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
+      } as any);
+
+      state.currentFileName = "";
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+
+      await new Promise((r) => setTimeout(r, 50));
+
+      const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      const moreBtn = fileCard.querySelector(".btn-more-card") as HTMLButtonElement;
+      expect(moreBtn).not.toBeNull();
+      expect(document.querySelector(".card-more-menu")).toBeNull();
+
+      moreBtn.click();
+
+      const menu = document.querySelector(".card-more-menu");
+      expect(menu).not.toBeNull();
+      expect(menu?.querySelector(".card-menu-project")).not.toBeNull();
+      expect(menu?.querySelector(".card-menu-edit")).not.toBeNull();
+      expect(menu?.querySelector(".card-menu-delete")).not.toBeNull();
+
+      // Clicking Edit in the More menu on an inactive card loads the file and navigates to edit
+      (menu?.querySelector(".card-menu-edit") as HTMLButtonElement).click();
+      await new Promise((r) => setTimeout(r, 50));
+
+      expect(state.currentFileName).toBe("dress.svg");
+      expect(state.view).toBe("edit");
+      expect(document.querySelector(".card-more-menu")).toBeNull();
 
       unsub();
       view.destroy();

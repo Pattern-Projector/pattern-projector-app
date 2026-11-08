@@ -3,7 +3,7 @@ export { stitchSVGs } from "@/lib/svg-stitching";
 import { state } from "@/state";
 import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
-import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
+import { getAllRecentFiles, getFileById, getFileMetadata, updateFileMetadata } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
@@ -372,9 +372,12 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
 
     const recents = await getAllRecentFiles();
     const match = recents.find(f => f.name === file.name);
-    if (match) {
-      const fullFile = await getFileById(match.id);
-      if (fullFile?.metadata && cachedPrepData && cachedPrepData.fileName === file.name) {
+    const savedMetadata = match
+      ? (await getFileById(match.id))?.metadata
+      : await getFileMetadata(file.name);
+    if (savedMetadata && cachedPrepData && cachedPrepData.fileName === file.name) {
+      const fullFile = { metadata: savedMetadata };
+      if (fullFile.metadata) {
         const fileSettings = (fullFile.metadata.importSettings || fullFile.metadata.settings) as any;
         if (fileSettings) {
           Object.assign(settings, fileSettings);

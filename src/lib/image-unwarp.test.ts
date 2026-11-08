@@ -24,6 +24,23 @@ describe("straightening a photo", () => {
     for (let i = 0; i < 4; i++) p = rotatePointsClockwise(p);
     expect(p[0].x).toBeCloseTo(0.3);
     expect(p[0].y).toBeCloseTo(0.7);
+
+    // 4 corners: [TL, TR, BR, BL] ordering is preserved after rotation
+    const corners = [
+      { x: 0.2, y: 0.2 }, // TL
+      { x: 0.8, y: 0.2 }, // TR
+      { x: 0.8, y: 0.7 }, // BR
+      { x: 0.2, y: 0.7 }, // BL
+    ];
+    const turned = rotatePointsClockwise(corners);
+    expect(turned[0].x).toBeCloseTo(0.3); // new TL
+    expect(turned[0].y).toBeCloseTo(0.2);
+    expect(turned[1].x).toBeCloseTo(0.8); // new TR
+    expect(turned[1].y).toBeCloseTo(0.2);
+    expect(turned[2].x).toBeCloseTo(0.8); // new BR
+    expect(turned[2].y).toBeCloseTo(0.8);
+    expect(turned[3].x).toBeCloseTo(0.3); // new BL
+    expect(turned[3].y).toBeCloseTo(0.8);
   });
 });
 

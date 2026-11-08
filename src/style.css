@@ -121,15 +121,15 @@
   --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
-  --bg-app: #c4b7d1; /* Purple-tinted grey (hue of the app purple); 1.9:1 against white surfaces */
+  --bg-app: #f3eef8; /* Soft, airy lilac-tinted canvas so white cards pop cleanly */
   --bg-header: #ffffff;
   --text-main: #0f172a;
   --btn-text: #f8fafc;
   --text-muted: #475569;
-  --border-main: #94a3b8; /* Slate 400 for visible header/sidebar borders */
+  --border-main: #c4b5d9; /* Violet-tinted border that harmonizes with --primary */
   --card-bg: #ffffff; 
-  --card-border: #94a3b8; /* Slate 400 for visible card borders */
-  --border-color: #94a3b8;
+  --card-border: #c4b5d9;
+  --border-color: #c4b5d9;
   
   --primary-contrast: var(--primary);
   --overlay-bg: rgba(23, 15, 30, 0.5);
@@ -163,14 +163,14 @@ html[data-theme="green"] {
   --hover-opacity: 10%;
   --active-opacity: 20%;
 
-  --bg-app: #0c0a10; /* Deep midnight purple (green theme; dark overrides below) */
+  --bg-app: #0d0a12; /* Deep ink violet (green theme; dark overrides below) */
   --bg-header: #000000;
   --text-main: #f8fafc;
   --btn-text: #000000;
   --text-muted: #cbd5e1;
-  --border-main: rgba(255, 255, 255, 0.25);
+  --border-main: rgba(192, 132, 252, 0.28);
   --card-bg: #000000; 
-  --card-border: rgba(255, 255, 255, 0.25);
+  --card-border: rgba(192, 132, 252, 0.28);
   
   /* In dark mode, ink must be light to show up on the black background */
   --primary-ink: var(--color-purple);
@@ -183,7 +183,7 @@ html[data-theme="green"] {
   --overlay-bg: rgba(23, 15, 30, 0.6);
   --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity), transparent);
   --shadow-color: rgba(0, 0, 0, 0.5);
-  --border-color: rgba(255, 255, 255, 0.25);
+  --border-color: rgba(192, 132, 252, 0.28);
   --bg-panel: var(--bg-header);
   --border: var(--border-main);
   --text: var(--text-main);
@@ -210,18 +210,18 @@ body:has(#app[data-view="edit"]) > .dropdown-menu {
   --primary: var(--color-blue);
 }
 
-html[data-theme="green"] #app[data-view="project"],
-html[data-theme="green"] .app-rail[data-view="project"],
-html[data-theme="green"] .view-project,
-html[data-theme="green"] body:has(#app[data-view="project"]) > .dropdown-menu {
-  --primary: var(--color-lime);
-}
-
-/* Dark mode specific hover refinements */
-/* Dark theme: a lighter midnight purple so cards, toolbars and pages stand out from the
-   background (1.28:1 against black, was 1.07:1). The green projector theme keeps the darker one. */
+/* Dark theme: deep ink-violet canvas with elevated dark-plum surfaces and violet-tinted borders.
+   The green projector theme keeps pure black surfaces for zero ambient light spill. */
 html[data-theme="dark"] {
-  --bg-app: #221d2b;
+  --bg-app: #0e0b14;
+  --bg-header: #171221;
+  --card-bg: #171221;
+  --bg-panel: #171221;
+  --bg-surface: #171221;
+  --border-main: #3b2f4d;
+  --card-border: #3b2f4d;
+  --border-color: #3b2f4d;
+  --border: #3b2f4d;
 }
 
 @media (hover: hover) {
@@ -489,94 +489,7 @@ textarea,
   background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
-.recent-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.25rem;
-  margin-top: 0.5rem;
-  width: 100%;
-  overflow: visible; /* Allow cards to lift without clipping */
-}
-
-@media (min-width: 640px) {
-  .recent-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
-  }
-}
-
-@media (min-width: 1024px) {
-  .recent-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1.5rem;
-  }
-}
-
-.recent-card {
-  background: var(--card-bg);
-  border: 2px solid var(--card-border);
-  border-radius: 12px;
-  position: relative;
-  overflow: hidden;
-  cursor: pointer;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
-  display: flex;
-  flex-direction: column;
-  height: 320px;
-}
-
-@media (min-width: 640px) {
-  .recent-card {
-    height: 340px;
-    border-radius: 14px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .recent-card {
-    height: 360px;
-  }
-}
-
-@media (hover: hover) {
-  .recent-card:hover {
-    transform: translate(-4px, -4px);
-    border-width: 2px;
-    z-index: 10;
-    border-color: var(--primary-contrast);
-    box-shadow:
-      2px 2px 0 var(--primary-contrast),
-      4px 4px 0 var(--primary-contrast);
-  }
-}
-
-.recent-card.active-card {
-  z-index: 20;
-  border-width: 2px;
-  transform: translate(-6px, -6px);
-  border-color: var(--primary-contrast);
-  box-shadow:
-    2px 2px 0 var(--primary-contrast),
-    4px 4px 0 var(--primary-contrast),
-    6px 6px 0 var(--primary-contrast);
-}
-
-.recent-card.skeleton {
-  height: 200px;
-  background: var(--bg-hover);
-  border: 2px dashed var(--primary-contrast);
-  animation: pulse 1.5s infinite ease-in-out;
-  pointer-events: none;
-}
-
-@media (min-width: 768px) {
-  .recent-card.skeleton {
-    height: 260px;
-  }
-}
+/* Recent pattern grid & card styles live in src/views/load/style.css */
 
 @keyframes pulse {
   0%,

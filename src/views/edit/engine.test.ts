@@ -2391,4 +2391,37 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     scope.setup(new paper.Size(200, 200));
     expect(() => scope.project.importSVG(prepared)).not.toThrow();
   });
+
+  it('imports an unwarped image SVG and creates a visible raster in layers', async () => {
+    const rawSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" width="10in" height="8in">
+      <defs>
+        <filter id="enhance-filter" x="0%" y="0%" width="100%" height="100%">
+          <feGaussianBlur stdDeviation="2" />
+        </filter>
+      </defs>
+      <g filter="url(#enhance-filter)">
+        <image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" x="0" y="0" width="1000" height="800" preserveAspectRatio="none" />
+      </g>
+    </svg>`;
+
+    const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(rawSvg);
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 800));
+    Engine.setPaperScope(scope);
+
+    await new Promise<void>((resolve) => {
+      scope.project.importSVG(prepared, {
+        onLoad: (item: any) => {
+          expect(item).not.toBeNull();
+          const rasters = item.getItems({ match: (i: any) => i.className === "Raster" });
+          expect(rasters.length).toBe(1);
+          const layers = Engine.unpackImportedSvgLayers(item, "unwarped.svg");
+          expect(layers.length).toBe(1);
+          expect(layers[0].children.length).toBeGreaterThanOrEqual(1);
+          resolve();
+        }
+      });
+    });
+  });
 });

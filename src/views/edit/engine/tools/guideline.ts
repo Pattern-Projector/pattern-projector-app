@@ -39,8 +39,8 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   const line = new paperScope.Path.Line(startPt, endPt);
   line.strokeColor = new paperScope.Color('#2563eb');
-  line.strokeWidth = 2 / zoom;
-  line.dashArray = [5 / zoom, 4 / zoom];
+  line.strokeWidth = 1.5;
+  line.dashArray = [5, 4];
   line.strokeScaling = false;
   line.data = { isHelper: true };
   liveGuidelineGroup.addChild(line);
@@ -49,7 +49,7 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   const h0 = new paperScope.Path.Circle(startPt, 5 / zoom);
   h0.fillColor = new paperScope.Color('#ffffff');
   h0.strokeColor = new paperScope.Color('#2563eb');
-  h0.strokeWidth = 2 / zoom;
+  h0.strokeWidth = 1.5;
   h0.strokeScaling = false;
   h0.data = { isHelper: true };
   liveGuidelineGroup.addChild(h0);
@@ -57,7 +57,7 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   const h1 = new paperScope.Path.Circle(endPt, 5 / zoom);
   h1.fillColor = new paperScope.Color('#ffffff');
   h1.strokeColor = new paperScope.Color('#2563eb');
-  h1.strokeWidth = 2 / zoom;
+  h1.strokeWidth = 1.5;
   h1.strokeScaling = false;
   h1.data = { isHelper: true };
   liveGuidelineGroup.addChild(h1);
@@ -128,8 +128,8 @@ export function updateGuidelinesOverlay() {
     // Visible guideline
     const mainLine = new paperScope!.Path.Line(p0, p1);
     mainLine.strokeColor = new paperScope!.Color(strokeCol);
-    mainLine.strokeWidth = 2 / zoom;
-    mainLine.dashArray = [6 / zoom, 4 / zoom];
+    mainLine.strokeWidth = 1.5;
+    mainLine.dashArray = [6, 4];
     mainLine.strokeScaling = false;
     mainLine.data = { isHelper: true };
     guidelinesGroup!.addChild(mainLine);
@@ -143,7 +143,7 @@ export function updateGuidelinesOverlay() {
     const h0 = new paperScope!.Path.Circle(p0, 5 / zoom);
     h0.fillColor = new paperScope!.Color('#ffffff');
     h0.strokeColor = new paperScope!.Color(strokeCol);
-    h0.strokeWidth = 2 / zoom;
+    h0.strokeWidth = 1.5;
     h0.strokeScaling = false;
     h0.data = { isHelper: true };
     guidelinesGroup!.addChild(h0);
@@ -156,7 +156,7 @@ export function updateGuidelinesOverlay() {
     const h1 = new paperScope!.Path.Circle(p1, 5 / zoom);
     h1.fillColor = new paperScope!.Color('#ffffff');
     h1.strokeColor = new paperScope!.Color(strokeCol);
-    h1.strokeWidth = 2 / zoom;
+    h1.strokeWidth = 1.5;
     h1.strokeScaling = false;
     h1.data = { isHelper: true };
     guidelinesGroup!.addChild(h1);
@@ -171,7 +171,7 @@ export function updateGuidelinesOverlay() {
     const right = arrowDir.rotate(180 + arrowAngle).multiply(arrowLen);
     const head = new paperScope!.Path([arrowPt.add(left), arrowPt, arrowPt.add(right)]);
     head.strokeColor = new paperScope!.Color(strokeCol);
-    head.strokeWidth = 2 / zoom;
+    head.strokeWidth = 1.5;
     head.strokeScaling = false;
     head.data = { isHelper: true };
     guidelinesGroup!.addChild(head);

@@ -1325,9 +1325,10 @@ export function setupEditGestures(
         if (s.nodeSelectTool === "lasso" || s.nodeSelectTool === "box") {
           Engine.pushHistory();
           selectionPath = new Engine.paperScope.Path();
-          selectionPath.strokeColor = new Engine.paperScope.Color('blue');
+          selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
           selectionPath.strokeWidth = 1;
           selectionPath.dashArray = [4, 4];
+          selectionPath.strokeScaling = false;
           selectionPath.add(pt);
           if (s.nodeSelectTool === "box") {
             selectionPath.data = { isBox: true, startPt: pt.clone() };
@@ -1412,9 +1413,10 @@ export function setupEditGestures(
         if (s.selectTool === "lasso" || s.selectTool === "box") {
           Engine.pushHistory();
           selectionPath = new Engine.paperScope.Path();
-          selectionPath.strokeColor = new Engine.paperScope.Color('blue');
+          selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
           selectionPath.strokeWidth = 1;
           selectionPath.dashArray = [4, 4];
+          selectionPath.strokeScaling = false;
           selectionPath.add(pt);
           isDrawingSelection = true;
         } else {

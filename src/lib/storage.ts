@@ -19,7 +19,7 @@ export interface RecentFile {
 
 const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
-const MAX_RECENT_FILES = 12;
+export const MAX_RECENT_FILES = 11;
 
 let idbDisabledCache: boolean | null = null;
 
@@ -57,13 +57,49 @@ async function getDB() {
   });
 }
 
+async function getAllRecordsSummary(db: IDBDatabase): Promise<Array<Omit<RecentFile, "data"> & { evicted?: boolean }>> {
+  return new Promise((resolve) => {
+    const transaction = db.transaction(STORE_NAME, "readonly");
+    const store = transaction.objectStore(STORE_NAME);
+    const results: Array<Omit<RecentFile, "data"> & { evicted?: boolean }> = [];
+
+    store.openCursor().onsuccess = (event) => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
+      if (cursor) {
+        const { data, ...rest } = cursor.value;
+        results.push({ ...rest, evicted: Boolean(cursor.value.evicted || data == null) });
+        cursor.continue();
+      } else {
+        resolve(results.sort((a, b) => b.lastOpened - a.lastOpened));
+      }
+    };
+  });
+}
+
+function evictRecordInStore(store: IDBObjectStore, record: Omit<RecentFile, "data">) {
+  if (record.metadata && Object.keys(record.metadata).length > 0) {
+    store.put({
+      id: record.id,
+      name: record.name,
+      mimeType: record.mimeType,
+      lastOpened: record.lastOpened,
+      data: null,
+      thumbnail: undefined,
+      evicted: true,
+      metadata: record.metadata,
+    });
+  } else {
+    store.delete(record.id);
+  }
+}
+
 export async function saveFileToIDB(
   file: File,
   thumbnail?: string,
 ): Promise<RecentFile> {
   const db = await getDB();
-  const existingFiles = await getAllRecentFiles();
-  const existing = existingFiles.find((f) => f.name === file.name);
+  const allRecords = await getAllRecordsSummary(db);
+  const existing = allRecords.find((f) => f.name === file.name);
 
   // crypto.randomUUID requires a secure context (HTTPS or localhost).
   // We provide a fallback for debugging over local IP addresses.
@@ -92,6 +128,7 @@ export async function saveFileToIDB(
     mimeType: file.type,
     lastOpened: Date.now(),
     data: buffer,
+    evicted: false,
     thumbnail: thumbnail || existing?.thumbnail,
     metadata: existing?.metadata,
   };
@@ -117,12 +154,17 @@ export async function saveFileToIDB(
     });
   } catch (error: any) {
     if (error instanceof Error && (error.message === "QuotaExceededError" || error.name === "QuotaExceededError")) {
-      // If we hit quota, try to delete the oldest file and retry once
+      // If we hit quota, evict the oldest file's heavy data (preserving its metadata) and retry once
       const allFiles = await getAllRecentFiles();
       if (allFiles.length > 0) {
         // Sort ascending by lastOpened to get the oldest
         const sorted = [...allFiles].sort((a, b) => a.lastOpened - b.lastOpened);
-        await deleteFileFromIDB(sorted[0].id);
+        await new Promise<void>((resolve, reject) => {
+          const evictTx = db.transaction(STORE_NAME, "readwrite");
+          evictRecordInStore(evictTx.objectStore(STORE_NAME), sorted[0]);
+          evictTx.oncomplete = () => resolve();
+          evictTx.onerror = () => reject(evictTx.error);
+        });
         
         saved = await new Promise<RecentFile>((resolve, reject) => {
           const transaction = db.transaction(STORE_NAME, "readwrite");
@@ -138,13 +180,17 @@ export async function saveFileToIDB(
     }
   }
 
-  // Enforce limit: remove oldest files if we exceed MAX_RECENT_FILES
+  // Enforce limit: evict heavy file data for oldest files beyond MAX_RECENT_FILES while keeping their metadata
   const allFiles = await getAllRecentFiles();
   if (allFiles.length > MAX_RECENT_FILES) {
-    const toDelete = allFiles.slice(MAX_RECENT_FILES);
-    const deleteTransaction = db.transaction(STORE_NAME, "readwrite");
-    const store = deleteTransaction.objectStore(STORE_NAME);
-    toDelete.forEach((f) => store.delete(f.id));
+    const toEvict = allFiles.slice(MAX_RECENT_FILES);
+    await new Promise<void>((resolve) => {
+      const evictTransaction = db.transaction(STORE_NAME, "readwrite");
+      const store = evictTransaction.objectStore(STORE_NAME);
+      toEvict.forEach((f) => evictRecordInStore(store, f));
+      evictTransaction.oncomplete = () => resolve();
+      evictTransaction.onerror = () => resolve();
+    });
   }
 
   return saved;
@@ -220,14 +266,31 @@ export async function getAllRecentFiles(): Promise<Omit<RecentFile, "data">[]> {
     store.openCursor().onsuccess = (event) => {
       const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
       if (cursor) {
-        const { data, ...metadata } = cursor.value;
-        results.push(metadata);
+        if (!cursor.value.evicted && cursor.value.data != null) {
+          const { data, evicted, ...metadata } = cursor.value;
+          results.push(metadata);
+        }
         cursor.continue();
       } else {
         resolve(results.sort((a, b) => b.lastOpened - a.lastOpened));
       }
     };
   });
+}
+
+/**
+ * Returns preserved metadata for a file by name or id, even if its heavy file data was evicted from recents.
+ */
+export async function getFileMetadata(fileNameOrId: string): Promise<RecentFile["metadata"] | undefined> {
+  let db: IDBDatabase;
+  try {
+    db = await getDB();
+  } catch (e) {
+    return undefined;
+  }
+  const all = await getAllRecordsSummary(db);
+  const match = all.find((f) => f.name.trim() === fileNameOrId.trim() || f.id === fileNameOrId.trim());
+  return match?.metadata;
 }
 
 export async function getFileById(id: string): Promise<RecentFile | undefined> {

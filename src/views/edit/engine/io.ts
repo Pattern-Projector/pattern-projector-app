@@ -431,14 +431,18 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   });
 
   // 6. Fix Cairo / Inkscape 1x1 image downsampling and namespace handling in Paper.js
+  if (!doc.documentElement.getAttribute("xmlns:xlink")) {
+    doc.documentElement.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  }
   Array.from(doc.querySelectorAll("image")).forEach((img) => {
     const href = img.getAttribute("href") || img.getAttribute("xlink:href") || img.getAttributeNS("http://www.w3.org/1999/xlink", "href");
     if (href) {
       img.setAttribute("href", href);
-      img.setAttribute("xlink:href", href);
+      img.removeAttribute("xlink:href");
       try {
+        img.removeAttributeNS("http://www.w3.org/1999/xlink", "href");
+        img.removeAttributeNS("http://www.w3.org/1999/xlink", "xlink:href");
         img.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", href);
-        img.setAttributeNS("http://www.w3.org/1999/xlink", "href", href);
       } catch {}
     }
 

@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import { updateFileMetadata, getFileById, getAllRecentFiles } from "@/lib/storage";
+import { updateFileMetadata, getFileById, getFileMetadata, getAllRecentFiles } from "@/lib/storage";
 import paper from "paper";
 
 export * from "./engine/state";
@@ -388,8 +388,9 @@ export async function loadSettings(fileName: string) {
       file = await getFileById(match.id);
     }
   }
-  if (file && file.metadata && file.metadata.editSettings) {
-    const editSettings = file.metadata.editSettings;
+  const metadata = file?.metadata || (await getFileMetadata(fileName));
+  if (metadata && metadata.editSettings) {
+    const editSettings = metadata.editSettings;
     const parsed = typeof editSettings === "string" ? JSON.parse(editSettings) : editSettings;
     Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
     Object.assign(settings, parsed);

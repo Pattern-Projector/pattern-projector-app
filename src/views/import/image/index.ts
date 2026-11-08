@@ -7,22 +7,22 @@
  * The same rail and top toolbar as the PDF import (src/views/import).
  */
 import { state, type ViewResult } from "@/state";
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
-import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import { saveFileToIDB } from "@/lib/storage";
-import { getImageThumbnail } from "@/lib/file-utils";
+import { invalidateLoadViewCache } from "@/views/load";
 import * as Engine from "@/views/project/engine";
 import type { Point } from "@/lib/canvas-utils";
 import {
   DEFAULT_ENHANCE,
   buildUnwarpedSvg,
+  loadImage,
   rotateImageBlob,
   rotatePointsClockwise,
   unwarpImage,
@@ -47,6 +47,7 @@ interface Session {
   step: Step;
   calibration: ImageCalibration;
   enhance: ImageEnhanceSettings;
+  withoutSize: boolean;
   imageUrl: string;
   natural: { width: number; height: number } | null;
   unwarped: UnwarpedImageData | null;
@@ -90,6 +91,7 @@ function getSession(): Session {
   session = {
     fileName,
     step: "calibrate",
+    withoutSize: false,
     // Unless this photo was calibrated before: the size and unit of the projector's calibration
     // (most often the same cutting mat).
     calibration: stored?.calibration ?? {
@@ -165,6 +167,7 @@ export function renderImageImportView(): ViewResult {
     };
     const photo = el("img", { class: "image-import-photo", alt: "", draggable: "false", src: s.imageUrl }) as HTMLImageElement;
     let box: { x: number; y: number; w: number; h: number } | null = null;
+    let grid: HTMLElement | null = null;
 
     const toScreen = (pts: Point[]) => pts.map((p) => ({ x: box!.x + p.x * box!.w, y: box!.y + p.y * box!.h }));
     const toPhoto = (pts: Point[]) => pts.map((p) => ({ x: (p.x - box!.x) / box!.w, y: (p.y - box!.y) / box!.h }));
@@ -174,33 +177,40 @@ export function renderImageImportView(): ViewResult {
       if (!s.natural) return;
       box = getFitBox(s.natural);
       Object.assign(photo.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
-      gridSettings.points = toScreen(s.calibration.points);
-      (grid as any).updateUI?.();
+      if (!s.withoutSize && grid) {
+        gridSettings.points = toScreen(s.calibration.points);
+        (grid as any).updateUI?.();
+      }
     };
 
-    const onCalibrationChange = () => {
-      if (!box || gridSettings.points.length < 4) return;
-      s.calibration = {
-        points: toPhoto(gridSettings.points.slice(0, 4)),
-        width: gridSettings.width,
-        height: gridSettings.height,
-        unit: gridSettings.unit,
+    if (s.withoutSize) {
+      body.appendChild(photo);
+    } else {
+      const onCalibrationChange = () => {
+        if (!box || gridSettings.points.length < 4) return;
+        s.calibration = {
+          points: toPhoto(gridSettings.points.slice(0, 4)),
+          width: gridSettings.width,
+          height: gridSettings.height,
+          unit: gridSettings.unit,
+        };
+        saveStored(s);
       };
-      saveStored(s);
-    };
 
-    const grid = renderCalibrateGrid(gridSettings, {
-      onUpdate: onCalibrationChange,
-      onSave: onCalibrationChange,
-      onResetPoints: () => {
-        s.calibration = { ...s.calibration, points: defaultPoints() };
-        if (box) gridSettings.points = toScreen(s.calibration.points);
-      },
-      isLoaded: () => !!box,
-      content: [photo],
-    });
-    grid.classList.add("image-import-grid");
-    body.appendChild(grid);
+      grid = renderCalibrateGrid(gridSettings, {
+        theme: "light",
+        onUpdate: onCalibrationChange,
+        onSave: onCalibrationChange,
+        onResetPoints: () => {
+          s.calibration = { ...s.calibration, points: defaultPoints() };
+          if (box) gridSettings.points = toScreen(s.calibration.points);
+        },
+        isLoaded: () => !!box,
+        content: [photo],
+      });
+      grid.classList.add("image-import-grid");
+      body.appendChild(grid);
+    }
 
     const onLoad = () => {
       s.natural = { width: photo.naturalWidth, height: photo.naturalHeight };
@@ -261,8 +271,13 @@ export function renderImageImportView(): ViewResult {
     try {
       const rotated = await rotateImageBlob(state.fileData as Blob, 90);
       const file = new File([rotated], s.fileName, { type: rotated.type || "image/jpeg", lastModified: Date.now() });
-      // The corners stay on the same spots of the photo.
-      s.calibration = { ...s.calibration, points: rotatePointsClockwise(s.calibration.points) };
+      // The corners stay on the same spots of the photo and rectangle width/height swap for 90deg turn.
+      s.calibration = {
+        ...s.calibration,
+        points: rotatePointsClockwise(s.calibration.points),
+        width: s.calibration.height,
+        height: s.calibration.width,
+      };
       URL.revokeObjectURL(s.imageUrl);
       s.imageUrl = URL.createObjectURL(file);
       s.natural = null;
@@ -270,11 +285,6 @@ export function renderImageImportView(): ViewResult {
       s.unwarpKey = "";
       state.fileData = file;
       saveStored(s);
-      // Saved turned, with a turned thumbnail for the library.
-      getImageThumbnail(file)
-        .catch(() => undefined)
-        .then((thumb) => saveFileToIDB(file, thumb || undefined))
-        .catch((e) => console.warn("Couldn't save the turned photo", e));
     } finally {
       rotating = false;
       setStatus(null);
@@ -290,15 +300,33 @@ export function renderImageImportView(): ViewResult {
 
   const goTo = (step: Step) => {
     if (s.step === step) return;
+    if (step === "enhance") s.withoutSize = false;
     s.step = step;
     refresh();
   };
 
   const save = async () => {
     try {
-      const unwarped = await ensureUnwarped(s, setStatus);
       setStatus(t("ImageImport.saving"));
-      const { svgString } = buildUnwarpedSvg(unwarped, s.enhance);
+      let svgString: string;
+      if (s.withoutSize) {
+        const img = await loadImage(state.fileData as Blob);
+        const w = img.naturalWidth || 1000;
+        const h = img.naturalHeight || 1000;
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(state.fileData as Blob);
+        });
+        const widthIn = (w / 96).toFixed(2);
+        const heightIn = (h / 96).toFixed(2);
+        svgString = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${widthIn}in" height="${heightIn}in">\n  <image href="${dataUrl}" xlink:href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`;
+      } else {
+        const unwarped = await ensureUnwarped(s, setStatus);
+        const res = buildUnwarpedSvg(unwarped, s.enhance);
+        svgString = res.svgString;
+      }
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
       const file = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
       const saved = await saveFileToIDB(file, svgString);
@@ -306,18 +334,19 @@ export function renderImageImportView(): ViewResult {
       state.currentFileName = saved.name;
       state.currentSvg = svgString;
       state.thumbnail = svgString;
-      Engine.settings.isCalibrating = true;
-      state.view = "project";
+      invalidateLoadViewCache();
+      setStatus(null);
+      showToast(`Saved ${name}`);
     } catch (err) {
       console.error("Couldn't save the photo", err);
       setStatus(null);
     }
   };
 
-  /** Projects the photo as it is, with no size of its own (the project view says so). */
+  /** Removes the calibration grid to use the photo without calibration. */
   const useWithoutSize = () => {
-    Engine.settings.isCalibrating = true;
-    state.view = "project";
+    s.withoutSize = true;
+    refresh();
   };
 
   // ---- Rail: the two steps, then Save and Exit. ----
@@ -339,7 +368,7 @@ export function renderImageImportView(): ViewResult {
     ]);
   state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
     el("div", { class: "import-rail-actions" }, [
-      railTab("calibrate", "straighten", t("ImageImport.calibrate"), t("ImageImport.calibrateTitle")),
+      railTab("calibrate", "grid_on", t("ImageImport.calibrate"), t("ImageImport.calibrateTitle")),
       railTab("enhance", "auto_fix_high", t("ImageImport.enhance"), t("ImageImport.enhanceTitle")),
     ]),
     el("div", { class: "import-rail-actions import-rail-bottom" }, [
@@ -359,29 +388,31 @@ export function renderImageImportView(): ViewResult {
         "data-label": t("ImageImport.rotateLabel"),
         onclick: rotate,
       }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
-      el("button", {
-        class: "btn-ghost icon-only",
-        title: t("ImageImport.resetCorners"),
-        "data-label": t("ImageImport.resetLabel"),
-        onclick: resetCorners,
-      }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]),
-      renderUnitToggle({
-        value: s.calibration.unit,
-        units: IN_CM,
-        onChange: (unit) => {
-          // The same rectangle in the other unit.
-          const f = unit === "cm" ? 2.54 : 1 / 2.54;
-          const round = (v: number) => Math.round(v * f * 100) / 100;
-          s.calibration = { ...s.calibration, unit, width: round(s.calibration.width), height: round(s.calibration.height) };
-          saveStored(s);
-          refresh();
-        },
-      }),
-      el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
-      el("button", { class: "btn-ghost image-import-skip", title: t("ImageImport.useWithoutSizeTitle"), onclick: useWithoutSize }, [
-        t("ImageImport.useWithoutSize"),
-      ]),
     );
+    if (!s.withoutSize) {
+      content.push(
+        el("button", {
+          class: "btn-ghost",
+          title: t("ImageImport.resetLabel") || "Reset",
+          onclick: resetCorners,
+        }, [t("ImageImport.resetLabel") || "Reset"]),
+        el("button", { class: "btn-ghost image-import-skip", title: t("ImageImport.useWithoutSizeTitle"), onclick: useWithoutSize }, [
+          t("ImageImport.useWithoutSize"),
+        ]),
+        el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
+      );
+    } else {
+      content.push(
+        el("button", {
+          class: "btn-ghost image-import-skip",
+          title: t("ImageImport.calibrateSizeTitle") || "Show the calibration grid to mark a rectangle of known size",
+          onclick: () => {
+            s.withoutSize = false;
+            refresh();
+          },
+        }, [t("ImageImport.calibrateSize") || "Calibrate size"]),
+      );
+    }
   } else {
     const e = s.enhance;
     const setEnhance = (patch: Partial<ImageEnhanceSettings>) => {

@@ -151,14 +151,14 @@ export function buildUnwarpedSvg(
   const imgHref = crop ? getCroppedDataUrl(unwarped) : unwarped.dataUrl;
   const filterDefs = buildEnhanceFilterDefs(enhance, ppi);
   const hasFilter = filterDefs.length > 0;
-  const imageTag = `<image href="${imgHref}" x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" preserveAspectRatio="none" />`;
+  const imageTag = `<image href="${imgHref}" xlink:href="${imgHref}" x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" preserveAspectRatio="none" />`;
   const bodyContent = hasFilter
     ? `  <g filter="url(#enhance-filter)">\n    ${imageTag}\n  </g>`
     : `  ${imageTag}`;
   const widthIn = vbW / ppi;
   const heightIn = vbH / ppi;
 
-  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="${widthIn}in" height="${heightIn}in">\n${filterDefs}${bodyContent}\n</svg>`;
+  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="${widthIn}in" height="${heightIn}in">\n${filterDefs}${bodyContent}\n</svg>`;
   return { svgString, widthIn, heightIn };
 }
 
@@ -298,5 +298,9 @@ export async function rotateImageBlob(blob: Blob, angle: number): Promise<Blob> 
  * on the same spots in it.
  */
 export function rotatePointsClockwise(points: Point[]): Point[] {
-  return points.map((p) => ({ x: 1 - p.y, y: p.x }));
+  const rot = points.map((p) => ({ x: 1 - p.y, y: p.x }));
+  if (rot.length === 4) {
+    return [rot[3], rot[0], rot[1], rot[2]];
+  }
+  return rot;
 }

@@ -785,12 +785,13 @@ export async function loadPatternSettings(fileName: string) {
   
   const defaultLineWeight = 1;
 
-  const { getAllRecentFiles } = await import("@/lib/storage");
+  const { getAllRecentFiles, getFileMetadata } = await import("@/lib/storage");
   const files = await getAllRecentFiles();
   const file = files.find(f => f.name === fileName);
+  const metadata = file?.metadata || (await getFileMetadata(fileName));
   
-  if (file && file.metadata && (file.metadata as any).projectSettings) {
-    const ps = (file.metadata as any).projectSettings;
+  if (metadata && (metadata as any).projectSettings) {
+    const ps = (metadata as any).projectSettings;
     settings.rotation = ps.rotation ?? 0;
     settings.flipH = ps.flipH ?? false;
     settings.flipV = ps.flipV ?? false;

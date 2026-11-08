@@ -133,9 +133,9 @@ export async function handleFileSelection(
   // A photo stays a photo: it's straightened and sized in its own import (Calibrate, Enhance).
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
-  // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
+  // Only save if it's not a PDF or photo, because PDFs and photos are imported to SVG
   let savedFile;
-  if (isPdf) {
+  if (isPdf || isImage) {
     savedFile = {
       id: "temp",
       name: trueFile.name,
@@ -177,8 +177,8 @@ export async function handleFileSelection(
   }
   reRenderCallback();
 
-  // 5. Kick off background thumbnail generation if missing (for non-PDF files saved to IDB)
-  if (!isPdf && !state.thumbnail) {
+  // 5. Kick off background thumbnail generation if missing (for non-PDF and non-image files saved to IDB)
+  if (!isPdf && !isImage && !state.thumbnail) {
     state.isThumbnailLoading = true;
     reRenderCallback();
 

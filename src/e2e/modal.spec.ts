@@ -21,7 +21,8 @@ test.describe("App Modals", () => {
     await page.locator('.menu-item:has-text("Patterns")').click();
     await page.waitForSelector(".recent-card:not(.add-pattern-card)");
 
-    // 3. Click the delete button on the card
+    // 3. Open the More menu on the card and click Delete
+    await page.locator(".btn-more-card").first().click();
     await page.locator(".btn-delete-card").first().click();
 
     // 4. Verify confirm modal appears
@@ -35,6 +36,7 @@ test.describe("App Modals", () => {
     await expect(page.locator(".recent-card:not(.add-pattern-card)")).toBeVisible();
 
     // 6. Confirm deletion
+    await page.locator(".btn-more-card").first().click();
     await page.locator(".btn-delete-card").first().click();
     await expect(modal).toBeVisible();
     await modal.getByRole("button", { name: "Delete", exact: true }).click();

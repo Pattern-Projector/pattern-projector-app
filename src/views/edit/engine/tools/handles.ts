@@ -38,7 +38,7 @@ export function updateTraceNodeMarkers() {
       radius: r,
       fillColor: isFirst ? new paperScope!.Color(EDIT_ANNOTATION_COLOR) : new paperScope!.Color('#ffffff'),
       strokeColor: new paperScope!.Color(EDIT_ANNOTATION_COLOR),
-      strokeWidth: 1 / zoom,
+      strokeWidth: 1,
       strokeScaling: false,
     });
     circle.data = { isHelper: true };
@@ -290,8 +290,8 @@ export function updateLayoutSelectionBoxes() {
       const expandedBounds = bounds.expand(Math.max(6 / zoom, 3));
       const box = new paperScope.Path.Rectangle(expandedBounds);
       box.strokeColor = new paperScope.Color(strokeCol);
-      box.strokeWidth = 1.5 / zoom;
-      box.dashArray = [5 / zoom, 4 / zoom];
+      box.strokeWidth = 1.5;
+      box.dashArray = [5, 4];
       box.strokeScaling = false;
       box.data = { isHelper: true };
       layoutSelectionGroup.addChild(box);
@@ -300,7 +300,7 @@ export function updateLayoutSelectionBoxes() {
       const rotateHandlePos = expandedBounds.topCenter.subtract(new paperScope.Point(0, stemLength));
       const stem = new paperScope.Path.Line(expandedBounds.topCenter, rotateHandlePos);
       stem.strokeColor = new paperScope.Color(strokeCol);
-      stem.strokeWidth = 1.5 / zoom;
+      stem.strokeWidth = 1.5;
       stem.strokeScaling = false;
       stem.data = { isHelper: true };
       layoutSelectionGroup.addChild(stem);
@@ -311,7 +311,7 @@ export function updateLayoutSelectionBoxes() {
         radius: handleRadius,
         fillColor: new paperScope.Color('#ffffff'),
         strokeColor: new paperScope.Color(strokeCol),
-        strokeWidth: 2 / zoom,
+        strokeWidth: 1.5,
         strokeScaling: false,
       });
       rotateHandle.data = {
@@ -336,7 +336,7 @@ export function updateLayoutSelectionBoxes() {
           size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
           fillColor: new paperScope!.Color('#ffffff'),
           strokeColor: new paperScope!.Color(strokeCol),
-          strokeWidth: 1.5 / zoom,
+          strokeWidth: 1.5,
           strokeScaling: false,
         });
         cornerBox.data = {
@@ -381,8 +381,8 @@ export function updateLayoutSelectionBoxes() {
     const strokeCol = '#2563eb';
     const box = new paperScope!.Path.Rectangle(bounds);
     box.strokeColor = new paperScope!.Color(strokeCol);
-    box.strokeWidth = 1.5 / zoom;
-    box.dashArray = [5 / zoom, 4 / zoom];
+    box.strokeWidth = 1.5;
+    box.dashArray = [5, 4];
     box.strokeScaling = false;
     box.data = { isHelper: true };
     layoutSelectionGroup!.addChild(box);
@@ -391,7 +391,7 @@ export function updateLayoutSelectionBoxes() {
     const rotateHandlePos = bounds.topCenter.subtract(new paperScope!.Point(0, stemLength));
     const stem = new paperScope!.Path.Line(bounds.topCenter, rotateHandlePos);
     stem.strokeColor = new paperScope!.Color(strokeCol);
-    stem.strokeWidth = 1.5 / zoom;
+    stem.strokeWidth = 1.5;
     stem.strokeScaling = false;
     stem.data = { isHelper: true };
     layoutSelectionGroup!.addChild(stem);
@@ -402,7 +402,7 @@ export function updateLayoutSelectionBoxes() {
       radius: handleRadius,
       fillColor: new paperScope!.Color('#ffffff'),
       strokeColor: new paperScope!.Color(strokeCol),
-      strokeWidth: 2 / zoom,
+      strokeWidth: 1.5,
       strokeScaling: false,
     });
     rotateHandle.data = {
@@ -421,7 +421,7 @@ export function updateLayoutSelectionBoxes() {
         size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
         fillColor: new paperScope!.Color('#ffffff'),
         strokeColor: new paperScope!.Color(strokeCol),
-        strokeWidth: 1.5 / zoom,
+        strokeWidth: 1.5,
         strokeScaling: false,
       });
       cornerBox.data = { isHelper: true };
@@ -485,8 +485,8 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
       const c1 = seg1.point.add(seg1.handleOut);
       const line1 = new paperScope!.Path.Line(seg1.point, c1);
       line1.strokeColor = new paperScope!.Color('#2563eb');
-      line1.strokeWidth = 1 / zoom;
-      line1.dashArray = [3 / zoom, 3 / zoom];
+      line1.strokeWidth = 1;
+      line1.dashArray = [3, 3];
       line1.strokeScaling = false;
       line1.data = { isHelper: true };
       pathHandlesGroup!.addChild(line1);
@@ -496,7 +496,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
         radius: 6 / zoom,
         fillColor: new paperScope!.Color('#ffffff'),
         strokeColor: new paperScope!.Color('#2563eb'),
-        strokeWidth: 2 / zoom,
+        strokeWidth: 1.5,
         strokeScaling: false,
       });
       h1Circle.data = { isHandle: true, handleType: "control1", segment: seg1, curve, path };
@@ -507,8 +507,8 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
       const c2 = seg2.point.add(seg2.handleIn);
       const line2 = new paperScope!.Path.Line(seg2.point, c2);
       line2.strokeColor = new paperScope!.Color('#2563eb');
-      line2.strokeWidth = 1 / zoom;
-      line2.dashArray = [3 / zoom, 3 / zoom];
+      line2.strokeWidth = 1;
+      line2.dashArray = [3, 3];
       line2.strokeScaling = false;
       line2.data = { isHelper: true };
       pathHandlesGroup!.addChild(line2);
@@ -518,7 +518,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
         radius: 6 / zoom,
         fillColor: new paperScope!.Color('#ffffff'),
         strokeColor: new paperScope!.Color('#2563eb'),
-        strokeWidth: 2 / zoom,
+        strokeWidth: 1.5,
         strokeScaling: false,
       });
       h2Circle.data = { isHandle: true, handleType: "control2", segment: seg2, curve, path };
@@ -535,7 +535,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
       size: new paperScope!.Size(size, size),
       fillColor: isSelected ? new paperScope!.Color('#2563eb') : new paperScope!.Color('#ffffff'),
       strokeColor: isSelected ? new paperScope!.Color('#ffffff') : new paperScope!.Color('#2563eb'),
-      strokeWidth: 2 / zoom,
+      strokeWidth: 1.5,
       strokeScaling: false,
     });
     vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };

@@ -4,12 +4,14 @@ import {
   getFileById,
   deleteFileFromIDB,
   isIndexedDBDisabled,
+  MAX_RECENT_FILES,
   type RecentFile,
 } from "@/lib/storage";
 import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { confirm } from "@/components/modal";
+import { moreVertIcon } from "@/components/icons";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
@@ -19,6 +21,7 @@ let isRecentCacheStale = true;
 let isFetchingRecents = false;
 let loadingRecentId: string | null = null;
 let lastScrollTop = 0;
+let activeMoreMenuCleanup: (() => void) | null = null;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
@@ -85,7 +88,11 @@ export async function handleOpenFile() {
  * The first card in the grid: add a pattern, by tapping it (the file picker) or by dropping a
  * file anywhere on the page. With no patterns yet it's the only card, larger and centred.
  */
-function renderAddPatternCard(hero: boolean) {
+function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
+  const hintText = oldestPatternName
+    ? (t("Core.replacesOldest") || "Replaces oldest: “{name}”").replace("{name}", oldestPatternName)
+    : (t("Core.fileTypesList") || "PDF, SVG, JPEG, PNG");
+
   return el("button", {
     type: "button",
     class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
@@ -102,7 +109,14 @@ function renderAddPatternCard(hero: boolean) {
       el("div", { class: "open-card-text" }, [
         el("span", { class: "open-card-title" }, [t("Core.newPattern") || "New Pattern"]),
         el("span", { class: "open-card-subtitle" }, [t("Core.dropOrBrowse") || "Drop here or browse files"]),
-        el("span", { class: "open-card-filetypes" }, [t("Core.fileTypesList") || "PDF, SVG, JPEG, PNG"]),
+        el(
+          "span",
+          {
+            class: `open-card-filetypes ${oldestPatternName ? "is-eviction-hint" : ""}`.trim(),
+            title: oldestPatternName ? hintText : "",
+          },
+          [hintText],
+        ),
       ]),
     ]),
   ]);
@@ -115,7 +129,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
 
   const isSelected = file.name === state.currentFileName;
   const isFetching = loadingRecentId === file.id;
-  const cardThumb = el("div", { class: "thumbnail" });
+  const cardThumb = el("div", { class: "thumbnail-preview" });
   const isImg =
     typeof file.mimeType === "string" &&
     file.mimeType.startsWith("image/") &&
@@ -145,29 +159,242 @@ function renderCard(file: Omit<RecentFile, "data">) {
     cardThumb.textContent = file.name.split(".").pop()?.toUpperCase() || "???";
   }
 
-  const deleteBtn = el(
+  const canEdit = isViewSupported("edit", file.name, file.mimeType);
+
+  const selectCard = async (): Promise<boolean> => {
+    if (isSelected) {
+      return true;
+    }
+
+    const currentViewLoad = document.querySelector(".view-load");
+    if (currentViewLoad) {
+      lastScrollTop = currentViewLoad.scrollTop;
+    }
+
+    loadingRecentId = file.id;
+    state.triggerNotify();
+
+    const fullFile = await getFileById(file.id);
+    if (!fullFile || !fullFile.data) {
+      loadingRecentId = null;
+      state.triggerNotify();
+      return false;
+    }
+
+    if ((fullFile.name.endsWith(".svg") || fullFile.mimeType.includes("svg")) && fullFile.thumbnail && fullFile.thumbnail.includes("<svg")) {
+      state.currentSvg = fullFile.thumbnail;
+    }
+
+    // Update state atomically to prevent global flashing
+    state.fileData = fullFile.data;
+    state.currentFileName = fullFile.name;
+    state.thumbnail = fullFile.thumbnail || "";
+
+    const fileToProcess = fullFile.data instanceof File
+      ? fullFile.data
+      : new File([fullFile.data], fullFile.name, {
+          type: fullFile.mimeType,
+          lastModified: new Date(fullFile.lastOpened).getTime(),
+        });
+
+    await handleFileSelection(
+      fileToProcess, 
+      () => {
+        state.triggerNotify();
+      },
+      false
+    );
+    loadingRecentId = null;
+    state.triggerNotify();
+    return true;
+  };
+
+  const handleEdit = async (e: Event) => {
+    e.stopPropagation();
+    if (!canEdit) return;
+    const currentViewLoad = document.querySelector(".view-load");
+    if (currentViewLoad) {
+      lastScrollTop = currentViewLoad.scrollTop;
+    }
+    if (!isSelected) {
+      const ok = await selectCard();
+      if (!ok) return;
+    }
+    state.view = "edit";
+  };
+
+  const handleProject = async (e: Event) => {
+    e.stopPropagation();
+    const currentViewLoad = document.querySelector(".view-load");
+    if (currentViewLoad) {
+      lastScrollTop = currentViewLoad.scrollTop;
+    }
+    if (!isSelected) {
+      const ok = await selectCard();
+      if (!ok) return;
+    }
+    Engine.settings.isCalibrating = true;
+    state.view = isRasterImageName(file.name) ? "import" : "project";
+  };
+
+  const handleDelete = async (e: Event) => {
+    e.stopPropagation();
+    if (await confirm(t("Core.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
+      confirmLabel: t("Core.delete") || "Delete",
+      danger: true,
+    })) {
+      await deleteFileFromIDB(file.id);
+      if (state.currentFileName === file.name) {
+        state.currentFileName = "";
+        state.fileData = null as any;
+        state.thumbnail = "";
+      }
+      invalidateLoadViewCache();
+      state.triggerNotify();
+    }
+  };
+
+  let isMoreOpen = false;
+  const moreBtn = el(
     "button",
     {
-      class: "btn-delete-card",
-      title: t("Core.deletePattern"),
-      onclick: async (e: Event) => {
+      type: "button",
+      class: "btn-more-card",
+      title: t("Core.moreOptions") || "More options",
+      "aria-label": t("Core.moreOptions") || "More options",
+      "aria-haspopup": "menu",
+      "aria-expanded": "false",
+      onclick: (e: Event) => {
         e.stopPropagation();
-        if (await confirm(t("Core.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
-          confirmLabel: t("Core.delete") || "Delete",
-          danger: true,
-        })) {
-          await deleteFileFromIDB(file.id);
-          if (state.currentFileName === file.name) {
-            state.currentFileName = "";
-            state.fileData = null as any;
-            state.thumbnail = "";
-          }
-          invalidateLoadViewCache();
-          state.triggerNotify();
+        if (isMoreOpen) {
+          activeMoreMenuCleanup?.();
+          return;
         }
+        activeMoreMenuCleanup?.();
+
+        const closeMenu = () => {
+          if (!isMoreOpen) return;
+          isMoreOpen = false;
+          moreBtn.classList.remove("active");
+          moreBtn.setAttribute("aria-expanded", "false");
+          menuNode.remove();
+          document.removeEventListener("click", onOutsideClick);
+          document.removeEventListener("keydown", onKeyDown);
+          window.removeEventListener("resize", updatePosition);
+          window.removeEventListener("scroll", updatePosition, true);
+          if (activeMoreMenuCleanup === closeMenu) {
+            activeMoreMenuCleanup = null;
+          }
+        };
+
+        const menuNode = el("div", { class: "dropdown-menu card-more-menu", role: "menu" }, [
+          el(
+            "button",
+            {
+              type: "button",
+              class: "dropdown-item card-menu-item card-menu-project",
+              role: "menuitem",
+              onclick: (ev: Event) => {
+                closeMenu();
+                handleProject(ev);
+              },
+            },
+            [
+              el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+              el("span", {}, [t("Header.project") || "Project"]),
+            ],
+          ),
+          el(
+            "button",
+            {
+              type: "button",
+              class: `dropdown-item card-menu-item card-menu-edit ${!canEdit ? "disabled" : ""}`,
+              disabled: !canEdit,
+              role: "menuitem",
+              title: canEdit ? (t("Core.navEdit") || "Edit") : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
+              onclick: (ev: Event) => {
+                ev.stopPropagation();
+                if (!canEdit) return;
+                closeMenu();
+                handleEdit(ev);
+              },
+            },
+            [
+              el("span", { class: "material-symbols-rounded" }, ["edit"]),
+              el("span", {}, [t("Core.navEdit") || "Edit"]),
+            ],
+          ),
+          el("div", { class: "card-menu-divider", role: "separator" }),
+          el(
+            "button",
+            {
+              type: "button",
+              class: "dropdown-item card-menu-item card-menu-delete btn-delete-card",
+              role: "menuitem",
+              onclick: (ev: Event) => {
+                closeMenu();
+                handleDelete(ev);
+              },
+            },
+            [
+              el("span", { class: "material-symbols-rounded" }, ["delete"]),
+              el("span", {}, [t("Core.delete") || "Delete"]),
+            ],
+          ),
+        ]);
+
+        const wasConnected = moreBtn.isConnected;
+        const updatePosition = () => {
+          if (wasConnected && !moreBtn.isConnected) {
+            closeMenu();
+            return;
+          }
+          const rect = moreBtn.getBoundingClientRect();
+          const menuWidth = menuNode.offsetWidth || 168;
+          const menuHeight = menuNode.offsetHeight || 160;
+          const spaceBelow = window.innerHeight - rect.bottom;
+          const spaceAbove = rect.top;
+
+          if (spaceBelow < menuHeight + 12 && spaceAbove > spaceBelow) {
+            menuNode.style.top = "auto";
+            menuNode.style.bottom = `${window.innerHeight - rect.top + 6}px`;
+          } else {
+            menuNode.style.bottom = "auto";
+            menuNode.style.top = `${rect.bottom + 6}px`;
+          }
+
+          const preferredLeft = rect.right - menuWidth;
+          const clampedLeft = Math.max(8, Math.min(preferredLeft, window.innerWidth - menuWidth - 8));
+          menuNode.style.left = `${clampedLeft}px`;
+          menuNode.style.right = "auto";
+        };
+
+        const onOutsideClick = (ev: MouseEvent) => {
+          if (!moreBtn.contains(ev.target as Node) && !menuNode.contains(ev.target as Node)) {
+            closeMenu();
+          }
+        };
+
+        const onKeyDown = (ev: KeyboardEvent) => {
+          if (ev.key === "Escape") {
+            closeMenu();
+            moreBtn.focus();
+          }
+        };
+
+        isMoreOpen = true;
+        moreBtn.classList.add("active");
+        moreBtn.setAttribute("aria-expanded", "true");
+        activeMoreMenuCleanup = closeMenu;
+        document.body.appendChild(menuNode);
+        updatePosition();
+        document.addEventListener("click", onOutsideClick);
+        document.addEventListener("keydown", onKeyDown);
+        window.addEventListener("resize", updatePosition);
+        window.addEventListener("scroll", updatePosition, true);
       },
     },
-    [el("span", { class: "material-symbols-rounded" }, ["delete"])],
+    [moreVertIcon()],
   );
 
   const loadingOverlay = isFetching 
@@ -178,8 +405,6 @@ function renderCard(file: Omit<RecentFile, "data">) {
       ])
     : "";
 
-  const canEdit = isViewSupported("edit", file.name, file.mimeType);
-
   const editBtn = el(
     "button",
     {
@@ -187,14 +412,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       class: `btn-ghost card-action-btn card-btn-edit ${!canEdit ? "disabled" : ""}`,
       disabled: !canEdit,
       title: canEdit ? (t("Core.navEdit") || "Edit") : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        const currentViewLoad = document.querySelector(".view-load");
-        if (currentViewLoad) {
-          lastScrollTop = currentViewLoad.scrollTop;
-        }
-        state.view = "edit";
-      },
+      onclick: handleEdit,
     },
     [
       el("span", { class: "material-symbols-rounded" }, ["edit"]),
@@ -208,15 +426,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       type: "button",
       class: "btn-primary card-action-btn card-btn-project",
       title: t("Header.project") || "Project",
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        const currentViewLoad = document.querySelector(".view-load");
-        if (currentViewLoad) {
-          lastScrollTop = currentViewLoad.scrollTop;
-        }
-        Engine.settings.isCalibrating = true;
-        state.view = isRasterImageName(file.name) ? "import" : "project";
-      },
+      onclick: handleProject,
     },
     [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),
@@ -233,51 +443,17 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
-      onclick: async () => {
-        if (isSelected) {
-          return;
+      tabindex: "0",
+      role: "button",
+      "aria-pressed": isSelected ? "true" : "false",
+      onclick: () => {
+        selectCard();
+      },
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          selectCard();
         }
-
-        const currentViewLoad = document.querySelector(".view-load");
-        if (currentViewLoad) {
-          lastScrollTop = currentViewLoad.scrollTop;
-        }
-
-        loadingRecentId = file.id;
-        state.triggerNotify();
-
-        const fullFile = await getFileById(file.id);
-        if (!fullFile || !fullFile.data) {
-          loadingRecentId = null;
-          state.triggerNotify();
-          return;
-        }
-
-        if ((fullFile.name.endsWith(".svg") || fullFile.mimeType.includes("svg")) && fullFile.thumbnail && fullFile.thumbnail.includes("<svg")) {
-          state.currentSvg = fullFile.thumbnail;
-        }
-
-        // Update state atomically to prevent global flashing
-        state.fileData = fullFile.data;
-        state.currentFileName = fullFile.name;
-        state.thumbnail = fullFile.thumbnail || "";
-
-        const fileToProcess = fullFile.data instanceof File
-          ? fullFile.data
-          : new File([fullFile.data], fullFile.name, {
-              type: fullFile.mimeType,
-              lastModified: new Date(fullFile.lastOpened).getTime(),
-            });
-
-        await handleFileSelection(
-          fileToProcess, 
-          () => {
-            state.triggerNotify();
-          },
-          false
-        );
-        loadingRecentId = null;
-        state.triggerNotify();
       },
     },
     [
@@ -285,7 +461,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       el("div", { class: "thumbnail" }, [cardThumb, cardActions].filter(Boolean) as Node[]),
       el("div", { class: "name-area" }, [
         el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
-        deleteBtn,
+        moreBtn,
       ]),
     ].filter(Boolean) as (Node | string)[],
   );
@@ -302,7 +478,7 @@ async function loadRecentsLazy() {
     // Patterns (SVG), and photos (they open in their import, to calibrate).
     const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg") || isRasterImageName(f.name));
     isRecentCacheStale = false;
-    cachedRecentFiles = allRecents.slice(0, 12);
+    cachedRecentFiles = allRecents.slice(0, MAX_RECENT_FILES);
     state.triggerNotify();
   } finally {
     isFetchingRecents = false;
@@ -410,7 +586,7 @@ export function renderLoadView(): ViewResult {
     try { dismissed = !!localStorage.getItem(STORAGE_KEYS.IDB_WARNING_DISMISSED); } catch(e) {}
     if (disabled && !dismissed) {
       const warning = el("div", {
-        style: "background: var(--bg-panel); color: var(--text-color); border: 2px solid var(--primary-contrast); padding: 1rem; border-radius: 8px; margin: 1rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem;"
+        class: "idb-warning"
       }, [
         el("span", {}, [t("Core.idbWarning") || "Calibration and settings will not be saved because IndexedDB is disabled in your browser."]),
         el("button", { 
@@ -439,11 +615,17 @@ export function renderLoadView(): ViewResult {
       ]));
     }
 
-    // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots
-    const filesToRender = isNewFileLoading ? files.slice(0, 11) : files.slice(0, 12);
+    // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots (1 Add card + 11 recent patterns)
+    const filesToRender = isNewFileLoading
+      ? files.slice(0, MAX_RECENT_FILES - 1)
+      : files.slice(0, MAX_RECENT_FILES);
     nodes.push(...filesToRender.map((f) => renderCard(f)));
+    const oldestPatternName =
+      files.length >= MAX_RECENT_FILES
+        ? formatPatternName(files[MAX_RECENT_FILES - 1].name)
+        : undefined;
     // "Add pattern" always comes first.
-    nodes.unshift(renderAddPatternCard(false));
+    nodes.unshift(renderAddPatternCard(false, oldestPatternName));
 
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
   };
@@ -484,6 +666,7 @@ export function renderLoadView(): ViewResult {
     element: viewLoad,
     destroy: () => {
       isDestroyed = true;
+      activeMoreMenuCleanup?.();
       viewLoad.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(scrollRaf);
     },

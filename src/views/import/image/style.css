@@ -39,8 +39,11 @@
   font-weight: 600;
 }
 
-/* "Use without a size" sits at the end of the toolbar. */
+.view-image-import .calibrate-grid-svg {
+  color: #000000 !important;
+}
+
+/* "Use without a size" sits before the hint text. */
 .view-image-import .image-import-skip {
-  margin-left: auto;
   white-space: nowrap;
 }
