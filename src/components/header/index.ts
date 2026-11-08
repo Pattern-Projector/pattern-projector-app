@@ -12,6 +12,7 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { settings as projectSettings } from "@/views/project/engine";
+import { LOGO_SVG } from "@/components/icons";
 import "@/components/header/index.css";
 
 
@@ -133,14 +134,17 @@ export function renderHeader() {
     actions.push(installBtn);
   }
 
+  const logoSpan = el("span", { class: "logo" });
+  logoSpan.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
+
   const headerLeftContent: HTMLElement[] = [
     el(
       "button",
       {
-        class: "btn-ghost",
+        class: "btn-ghost icon-only",
         onclick: () => toggleSidebar(),
       },
-      [el("span", { class: "material-symbols-rounded" }, ["menu"])],
+      [logoSpan],
     ),
   ];
 

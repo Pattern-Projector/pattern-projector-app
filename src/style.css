@@ -74,7 +74,7 @@
   font-family: 'Material Symbols Rounded';
   font-style: normal;
   font-weight: 400;
-  src: url('/fonts/material-symbols-rounded.woff2?v=fdc9142a') format('woff2');
+  src: url('/fonts/material-symbols-rounded.woff2?v=020af186') format('woff2');
 }
 
 .material-symbols-rounded {
@@ -113,6 +113,8 @@
   --highlight-rgb: var(--color-lime-rgb);
   --contrast: var(--color-blue);
   --contrast-rgb: var(--color-blue-rgb);
+  --hover-opacity: 8%;
+  --active-opacity: 12%;
 
   /* Specific solid/dark colours for replacing canvas lines in Alter */
   --primary-ink: #7e22ce;
@@ -131,14 +133,14 @@
   
   --primary-contrast: var(--primary);
   --overlay-bg: rgba(23, 15, 30, 0.5);
-  --bg-hover: rgba(var(--color-purple-rgb), 0.08);
+  --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity), transparent);
   --shadow-color: rgba(0, 0, 0, 0.15);
   --bg-panel: var(--bg-header);
   --border: var(--border-main);
   --text: var(--text-main);
   --text-color: var(--text-main);
   --bg-surface: var(--card-bg);
-  --bg-active: rgba(var(--color-purple-rgb), 0.12);
+  --bg-active: color-mix(in srgb, var(--primary) var(--active-opacity), transparent);
   --radius: 8px;
 }
 
@@ -158,6 +160,8 @@ html[data-theme="green"] {
   --color-blue: #60a5fa;
   --color-blue-rgb: 96, 165, 250;
   --color-danger: #f87171;
+  --hover-opacity: 10%;
+  --active-opacity: 20%;
 
   --bg-app: #0c0a10; /* Deep midnight purple (green theme; dark overrides below) */
   --bg-header: #000000;
@@ -177,7 +181,7 @@ html[data-theme="green"] {
   --overlay-start: rgba(0, 0, 0, 1);
   --overlay-mid: rgba(0, 0, 0, 0.8);
   --overlay-bg: rgba(23, 15, 30, 0.6);
-  --bg-hover: rgba(var(--color-purple-rgb), 0.1);
+  --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity), transparent);
   --shadow-color: rgba(0, 0, 0, 0.5);
   --border-color: rgba(255, 255, 255, 0.25);
   --bg-panel: var(--bg-header);
@@ -185,8 +189,32 @@ html[data-theme="green"] {
   --text: var(--text-main);
   --text-color: var(--text-main);
   --bg-surface: var(--card-bg);
-  --bg-active: rgba(var(--color-purple-rgb), 0.2);
+  --bg-active: color-mix(in srgb, var(--primary) var(--active-opacity), transparent);
   --radius: 8px;
+}
+
+/* Re-derive key-colour tokens from --primary so any view or subtree only needs to set --primary */
+*,
+*::before,
+*::after {
+  --primary-contrast: var(--primary);
+  --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity, 8%), transparent);
+  --bg-active: color-mix(in srgb, var(--primary) var(--active-opacity, 12%), transparent);
+}
+
+/* View-specific key colours (set in one place via --primary) */
+#app[data-view="edit"],
+.app-rail[data-view="edit"],
+.view-edit,
+body:has(#app[data-view="edit"]) > .dropdown-menu {
+  --primary: var(--color-blue);
+}
+
+html[data-theme="green"] #app[data-view="project"],
+html[data-theme="green"] .app-rail[data-view="project"],
+html[data-theme="green"] .view-project,
+html[data-theme="green"] body:has(#app[data-view="project"]) > .dropdown-menu {
+  --primary: var(--color-lime);
 }
 
 /* Dark mode specific hover refinements */
@@ -458,7 +486,7 @@ textarea,
 
 .drop-zone.active {
   border-color: var(--primary-contrast);
-  background: rgba(var(--primary-rgb), 0.1);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
 .recent-grid {

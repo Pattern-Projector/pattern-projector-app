@@ -14,13 +14,13 @@ describe("Header Component", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders rail with hamburger on top, toolbar area, and actions", () => {
+  it("renders rail with app logo menu button on top, toolbar area, and actions", () => {
     const header = renderHeader();
     document.body.appendChild(header);
 
     expect(header.classList.contains("app-rail")).toBe(true);
     expect(header.querySelector(".rail-top")).not.toBeNull();
-    expect(header.querySelector(".rail-top button .material-symbols-rounded")?.textContent).toBe("menu");
+    expect(header.querySelector(".rail-top button .logo svg")).not.toBeNull();
     expect(header.querySelector(".rail-actions")).not.toBeNull();
     expect(header.querySelector(".rail-tools")).not.toBeNull();
   });

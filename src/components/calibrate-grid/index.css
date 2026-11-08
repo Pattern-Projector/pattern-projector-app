@@ -147,7 +147,7 @@
 .movement-pad .move-amount-input:focus {
   outline: none;
   border-color: var(--highlight, #00ff00);
-  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
 }
 
 .movement-pad .move-up {

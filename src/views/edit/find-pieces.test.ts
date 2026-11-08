@@ -212,18 +212,64 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(findPiecesState.plan?.pieces).toHaveLength(2);
 
     const wizardEl = renderFindPiecesWizard(actions);
-    expect(wizardEl.querySelectorAll(".edit-find-piece-row")).toHaveLength(2);
+    // Minimal drawer wizard: no duplicate piece rows or style chips
+    expect(wizardEl.querySelectorAll(".edit-find-piece-row")).toHaveLength(0);
+    expect(wizardEl.querySelectorAll(".edit-style-chip")).toHaveLength(0);
+    expect(wizardEl.querySelector(".edit-find-pieces-style-bar")).not.toBeNull();
+    expect(wizardEl.querySelector(".edit-remove-nested-check")).not.toBeNull();
 
-    // Activate canvas cut-line pick mode and pick the Sleeve's outer path at (600, 200)
-    findPiecesState.pickMode = "cut";
-    const picked = handleFindPiecesCanvasPick(new scope.Point(600, 200), 1);
-    expect(picked).toBe(true);
-    expect(findPiecesState.pickMode).toBe("none");
+    // Direct canvas click (no pickMode button needed):
+    // Sleeve outer path at (600, 200) has style stroke:#111111:2:solid (already selected by auto-guess).
+    // Clicking it once deselects that style; clicking it a second time selects it again.
+    expect(findPiecesState.plan?.selectedCutStyleKeys).toContain("stroke:#111111:2:solid");
+    const firstTap = handleFindPiecesCanvasPick(new scope.Point(600, 200), 1);
+    expect(firstTap).toBe(true);
+    expect(findPiecesState.plan?.selectedCutStyleKeys).not.toContain("stroke:#111111:2:solid");
+
+    const secondTap = handleFindPiecesCanvasPick(new scope.Point(600, 200), 1);
+    expect(secondTap).toBe(true);
+    expect(findPiecesState.plan?.selectedCutStyleKeys).toContain("stroke:#111111:2:solid");
+
+    // Direct canvas tap on "Front Bodice" text at (250, 220) even with overlays present
+    const pickedName = handleFindPiecesCanvasPick(new scope.Point(250, 220), 1);
+    expect(pickedName).toBe(true);
+    expect(findPiecesState.plan?.selectedNameStyleKey).toContain(":20");
+
+    // Tapping inside a piece (away from strokes/text, e.g. at (150, 150) inside Front Bodice) toggles it off/on
+    expect(findPiecesState.plan?.pieces[0].enabled).toBe(true);
+    const togglePieceOff = handleFindPiecesCanvasPick(new scope.Point(150, 150), 1);
+    expect(togglePieceOff).toBe(true);
+    expect(findPiecesState.plan?.pieces[0].enabled).toBe(false);
+
+    const togglePieceOn = handleFindPiecesCanvasPick(new scope.Point(150, 150), 1);
+    expect(togglePieceOn).toBe(true);
+    expect(findPiecesState.plan?.pieces[0].enabled).toBe(true);
 
     // Apply from wizard
     applyFindPiecesWizard(actions);
     expect(findPiecesState.active).toBe(false);
     expect(Engine.getPatternLayers().length).toBe(3);
+  });
+
+  it("removes pieces inside another piece when ignoreNestedPieces is enabled and keeps inner paths in the outer piece", () => {
+    buildSamplePattern();
+    // Add an inner closed loop inside Front Bodice (100..400, 100..500), e.g. a pocket box or large inner shape
+    const innerBox = new scope.Path.Rectangle({
+      from: [160, 280],
+      to: [280, 400],
+      strokeColor: new scope.Color("#111111"),
+      strokeWidth: 2,
+    });
+
+    const withNested = Engine.runPieceDetection({ ignoreNestedPieces: false });
+    expect(withNested.pieces.some((p) => p.parentId !== undefined)).toBe(true);
+    expect(withNested.pieces).toHaveLength(3);
+
+    const withoutNested = Engine.runPieceDetection({ ignoreNestedPieces: true });
+    expect(withoutNested.pieces.some((p) => p.parentId !== undefined)).toBe(false);
+    expect(withoutNested.pieces).toHaveLength(2);
+    // The inner box is assigned as an interior item of Front Bodice instead of becoming its own piece
+    expect(withoutNested.pieces[0].itemIds).toContain(innerBox.id);
   });
 
   it("remembers discovery banner dismissal per pattern", () => {

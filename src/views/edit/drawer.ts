@@ -307,6 +307,17 @@ function renderPieces(
     ]);
   });
 
+  const allLayers = pieceLayers();
+  const allVisible = allLayers.length > 0 && allLayers.every((l) => Engine.isLayerVisible(l));
+  const toggleAllPieces = () => {
+    const targetVisible = !allVisible;
+    for (const l of allLayers) {
+      Engine.setLayerVisible(l, targetVisible);
+    }
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+
   const bannerOrWizard = findPiecesState.active
     ? renderFindPiecesWizard(actions)
     : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
@@ -322,6 +333,15 @@ function renderPieces(
     isCollapsed,
     onToggle,
     [
+      ...(allLayers.length > 0
+        ? [
+            smallButton(
+              allVisible ? "visibility" : "visibility_off",
+              allVisible ? t("Edit.hideAllPieces") : t("Edit.showAllPieces"),
+              toggleAllPieces,
+            ),
+          ]
+        : []),
       smallButton("content_cut", t("Edit.findPiecesTitle") || t("Edit.findPieces"), () => openFindPiecesWizard(actions)),
       smallButton("add", t("Edit.addPiece"), addPiece),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click()),

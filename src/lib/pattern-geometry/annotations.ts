@@ -204,6 +204,7 @@ function minDistanceToPolygonEdges(p: Point2D, poly: readonly Point2D[]): number
 
 interface ShaftCandidate {
   strokeId: string;
+  extraStrokeIds?: string[];
   start: Point2D;
   end: Point2D;
   length: number;
@@ -238,7 +239,7 @@ function extractShaftFromPoints(strokeId: string, pts: readonly Point2D[]): Shaf
     }
   }
 
-  // Case 2: A long straight segment with 1–2 short arrow barbs attached at its ends.
+  // Case 2: A straight shaft segment with short arrow barbs attached at one or both ends.
   let longestIdx = -1;
   let longestLen = 0;
   for (let i = 0; i < pts.length - 1; i++) {
@@ -248,12 +249,12 @@ function extractShaftFromPoints(strokeId: string, pts: readonly Point2D[]): Shaf
       longestIdx = i;
     }
   }
-  if (longestIdx >= 0 && longestLen >= totalLen * 0.72 && pts.length <= 7) {
+  if (longestIdx >= 0 && longestLen >= totalLen * 0.42 && pts.length <= 12) {
     const start = pts[longestIdx];
     const end = pts[longestIdx + 1];
     const beforeLen = polylineLength(pts.slice(0, longestIdx + 1), false);
     const afterLen = polylineLength(pts.slice(longestIdx + 1), false);
-    const maxBarb = longestLen * 0.2;
+    const maxBarb = Math.max(longestLen * 0.65, 36);
     if (beforeLen <= maxBarb && afterLen <= maxBarb) {
       return {
         strokeId,
@@ -284,9 +285,10 @@ export function detectGrainlineForPiece(
   const diag = Math.hypot(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY);
   if (diag <= 10) return null;
 
-  const minShaftLen = diag * 0.1;
+  const minShaftLen = Math.max(18, Math.min(diag * 0.025, 32));
   const maxShaftLen = diag * 0.96;
-  const boundaryClearance = Math.max(3, diag * 0.008);
+  const boundaryClearance = Math.max(2.5, diag * 0.006);
+  const maxShortStrokeLen = Math.max(64, diag * 0.22);
 
   const candidates: ShaftCandidate[] = [];
   const shortStrokes: { id: string; points: Point2D[]; length: number }[] = [];
@@ -305,7 +307,7 @@ export function detectGrainlineForPiece(
     for (const pl of s.polylines) {
       if (pl.closed) {
         const len = polylineLength(pl.points, true);
-        if (len > 2 && len <= diag * 0.18) {
+        if (len > 2 && len <= maxShortStrokeLen) {
           otherSubpaths.push(pl.points);
         }
         continue;
@@ -317,7 +319,7 @@ export function detectGrainlineForPiece(
         }
       } else {
         const len = polylineLength(pl.points, false);
-        if (len > 1 && len <= diag * 0.18) {
+        if (len > 1 && len <= maxShortStrokeLen) {
           otherSubpaths.push(pl.points);
         }
       }
@@ -334,7 +336,7 @@ export function detectGrainlineForPiece(
         pointInPolygon(mid, piece.boundary.points)
       ) {
         // Check if other subpaths on the same stroke are arrowheads at its ends
-        const arrowRadius = Math.max(16, strokeShaft.length * 0.12);
+        const arrowRadius = Math.max(24, Math.min(48, strokeShaft.length * 0.38));
         for (const sp of otherSubpaths) {
           const nearStart = sp.every((p) => Math.hypot(p.x - strokeShaft!.start.x, p.y - strokeShaft!.start.y) <= arrowRadius);
           const nearEnd = sp.every((p) => Math.hypot(p.x - strokeShaft!.end.x, p.y - strokeShaft!.end.y) <= arrowRadius);
@@ -343,15 +345,21 @@ export function detectGrainlineForPiece(
         }
         candidates.push(strokeShaft);
       }
-    } else if (otherSubpaths.length > 0) {
-      const pts = otherSubpaths.flat();
-      if (pts.every((p) => bboxContainsPoint(bbox, p) && pointInPolygon(p, piece.boundary.points))) {
-        shortStrokes.push({
-          id: s.id,
-          points: pts,
-          length: otherSubpaths.reduce((acc, sp) => acc + polylineLength(sp, false), 0),
-        });
-      }
+    }
+
+    // Also record any short interior stroke (including short straight barbs that might have been
+    // extracted as a small shaft candidate) so it can be matched as an arrowhead on a longer shaft.
+    const totalStrokeLen = s.polylines.reduce((acc, pl) => acc + polylineLength(pl.points, pl.closed), 0);
+    if (
+      totalStrokeLen > 1 &&
+      totalStrokeLen <= maxShortStrokeLen &&
+      allPts.every((p) => bboxContainsPoint(bbox, p) && pointInPolygon(p, piece.boundary.points))
+    ) {
+      shortStrokes.push({
+        id: s.id,
+        points: allPts,
+        length: totalStrokeLen,
+      });
     }
   }
 
@@ -364,6 +372,56 @@ export function detectGrainlineForPiece(
 
   if (interiorCandidates.length === 0) return null;
 
+  // Also synthesize merged candidates for grainlines split into two colinear halves with a gap in the middle
+  const baseCount = interiorCandidates.length;
+  for (let i = 0; i < baseCount; i++) {
+    const a = interiorCandidates[i];
+    const ux = (a.end.x - a.start.x) / a.length;
+    const uy = (a.end.y - a.start.y) / a.length;
+    for (let j = i + 1; j < baseCount; j++) {
+      const b = interiorCandidates[j];
+      if (b.strokeId === a.strokeId) continue;
+      const oux = (b.end.x - b.start.x) / b.length;
+      const ouy = (b.end.y - b.start.y) / b.length;
+      if (Math.abs(ux * oux + uy * ouy) < 0.992) continue;
+      // Check perpendicular distance from b's endpoints to a's infinite line
+      const perp1 = Math.abs((b.start.x - a.start.x) * -uy + (b.start.y - a.start.y) * ux);
+      const perp2 = Math.abs((b.end.x - a.start.x) * -uy + (b.end.y - a.start.y) * ux);
+      if (perp1 > 4 || perp2 > 4) continue;
+
+      const pts = [
+        { p: a.start, arrow: a.builtInStartArrow, owner: "a" },
+        { p: a.end, arrow: a.builtInEndArrow, owner: "a" },
+        { p: b.start, arrow: b.builtInStartArrow, owner: "b" },
+        { p: b.end, arrow: b.builtInEndArrow, owner: "b" },
+      ].map((entry) => ({
+        ...entry,
+        proj: (entry.p.x - a.start.x) * ux + (entry.p.y - a.start.y) * uy,
+      }));
+      pts.sort((x, y) => x.proj - y.proj);
+      // Must be two non-overlapping segments [a, a, b, b] or [b, b, a, a]
+      if (pts[0].owner !== pts[1].owner || pts[2].owner !== pts[3].owner) continue;
+      const gap = pts[2].proj - pts[1].proj;
+      const span = pts[3].proj - pts[0].proj;
+      if (gap < 1 || gap > Math.min(diag * 0.25, span * 0.6)) continue;
+      const gapMid = {
+        x: (pts[1].p.x + pts[2].p.x) * 0.5,
+        y: (pts[1].p.y + pts[2].p.y) * 0.5,
+      };
+      if (!pointInPolygon(gapMid, piece.boundary.points)) continue;
+
+      interiorCandidates.push({
+        strokeId: a.strokeId,
+        extraStrokeIds: [b.strokeId],
+        start: pts[0].p,
+        end: pts[3].p,
+        length: span,
+        builtInStartArrow: pts[0].arrow,
+        builtInEndArrow: pts[3].arrow,
+      });
+    }
+  }
+
   const grainTexts = textsInPiece.filter((t) =>
     /\b(grain|grainline|straight\s+of\s+grain|droit\s+fil|fadenlauf)\b/i.test(t.text),
   );
@@ -373,13 +431,24 @@ export function detectGrainlineForPiece(
   for (const c of interiorCandidates) {
     let hasStartArrow = c.builtInStartArrow;
     let hasEndArrow = c.builtInEndArrow;
-    const arrowStrokeIds: string[] = [];
-    const arrowRadius = Math.max(16, c.length * 0.12);
+    const arrowStrokeIds: string[] = [...(c.extraStrokeIds ?? [])];
+    const arrowRadius = Math.max(24, Math.min(48, c.length * 0.4));
+    const tipSnapRadius = Math.max(12, Math.min(24, c.length * 0.2));
 
     for (const sh of shortStrokes) {
-      if (sh.id === c.strokeId || sh.length > c.length * 0.35) continue;
-      const nearStart = sh.points.every((p) => Math.hypot(p.x - c.start.x, p.y - c.start.y) <= arrowRadius);
-      const nearEnd = sh.points.every((p) => Math.hypot(p.x - c.end.x, p.y - c.end.y) <= arrowRadius);
+      if (
+        sh.id === c.strokeId ||
+        c.extraStrokeIds?.includes(sh.id) ||
+        sh.length > Math.max(48, c.length * 0.75)
+      ) {
+        continue;
+      }
+      const nearStart =
+        sh.points.some((p) => Math.hypot(p.x - c.start.x, p.y - c.start.y) <= tipSnapRadius) &&
+        sh.points.every((p) => Math.hypot(p.x - c.start.x, p.y - c.start.y) <= arrowRadius);
+      const nearEnd =
+        sh.points.some((p) => Math.hypot(p.x - c.end.x, p.y - c.end.y) <= tipSnapRadius) &&
+        sh.points.every((p) => Math.hypot(p.x - c.end.x, p.y - c.end.y) <= arrowRadius);
       if (nearStart || nearEnd) {
         arrowStrokeIds.push(sh.id);
         if (nearStart) hasStartArrow = true;
@@ -390,12 +459,17 @@ export function detectGrainlineForPiece(
     const arrows: "none" | "start" | "end" | "both" =
       hasStartArrow && hasEndArrow ? "both" : hasStartArrow ? "start" : hasEndArrow ? "end" : "none";
 
-    // Length score: ideal grainline is 20%–85% of the piece diagonal
+    // Length score: support compact grainlines (3%–88% of piece diagonal) as well as full-length ones
     const lenRatio = c.length / diag;
-    const lenScore = lenRatio >= 0.2 && lenRatio <= 0.85 ? 0.5 : 0.25;
+    const lenScore =
+      lenRatio >= 0.12 && lenRatio <= 0.85
+        ? 0.5
+        : lenRatio >= 0.04 && lenRatio < 0.12
+          ? 0.4
+          : 0.25;
 
     // Arrowhead bonus
-    const arrowScore = arrows === "both" ? 0.9 : arrows !== "none" ? 0.5 : 0;
+    const arrowScore = arrows === "both" ? 0.95 : arrows !== "none" ? 0.6 : 0;
 
     // Axis-aligned bonus (vertical or horizontal within ~2 degrees)
     const dx = Math.abs(c.end.x - c.start.x);
@@ -406,7 +480,7 @@ export function detectGrainlineForPiece(
     let textScore = 0;
     for (const gt of grainTexts) {
       const distSq = pointToSegment(gt.point, c.start, c.end).distSq;
-      if (Math.sqrt(distSq) <= Math.max(36, c.length * 0.25)) {
+      if (Math.sqrt(distSq) <= Math.max(40, c.length * 0.35)) {
         textScore = 0.5;
         break;
       }
@@ -438,7 +512,7 @@ export function detectGrainlineForPiece(
     }
 
     const score = lenScore + arrowScore + axisScore + textScore + soleBonus - parallelTwinPenalty;
-    if (score >= 0.45 && (!best || score > best.score)) {
+    if (score >= 0.45 && (!best || score > best.score || (score === best.score && c.length > Math.hypot(best.end.x - best.start.x, best.end.y - best.start.y)))) {
       best = {
         strokeId: c.strokeId,
         arrowStrokeIds,

@@ -5,7 +5,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
   handleFindPiecesCanvasPick,
-  isFindPiecesPickModeActive,
+  isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
 
@@ -394,6 +394,12 @@ export function setupEditGestures(
       if (!Engine.paperScope) return;
       const pt = viewToProject(e.clientX, e.clientY);
 
+      // --- FIND PIECES WIZARD / PICKER ---
+      if (isFindPiecesWizardActive()) {
+        isDraggingCanvas = true;
+        return;
+      }
+
       // Check if clicking rotation or scaling handle on selection bounding box
       if ((s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
         const hitRotate = Engine.layoutSelectionGroup.hitTest(pt, {
@@ -423,15 +429,6 @@ export function setupEditGestures(
           scaleCenter = hitScale.item.data.center || hitScale.item.data.scaleOrigin || hitScale.item.data.targetItem?.bounds?.center;
           scaleStartDistance = Math.max(5, pt.getDistance(scaleCenter!));
           scaleTargetItem = hitScale.item.data.targetItem || null;
-          return;
-        }
-      }
-
-      // --- FIND PIECES PICKER ---
-      if (isFindPiecesPickModeActive()) {
-        if (handleFindPiecesCanvasPick(pt, s.zoom)) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
           return;
         }
       }
@@ -2112,6 +2109,13 @@ export function setupEditGestures(
       isDraggingCanvas = false;
       isDraggingActiveGroup = false;
       isDraggingItems = false;
+
+      if (isFindPiecesWizardActive() && !hadMultiplePointers && !isDragThresholdExceeded) {
+        if (handleFindPiecesCanvasPick(pt, s.zoom)) {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        }
+      }
 
       // Multi-touch quick tap: 2 fingers = Undo, 3 fingers = Redo
       if (hadMultiplePointers && !isDragThresholdExceeded && (Date.now() - touchStartTime < 350)) {

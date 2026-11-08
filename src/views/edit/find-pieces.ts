@@ -6,7 +6,7 @@ import paper from "paper";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
-import { polygonCentroid } from "@/lib/pattern-geometry/polygon";
+import { bboxContainsPoint, pointInPolygon, polygonCentroid } from "@/lib/pattern-geometry/polygon";
 import * as Engine from "./engine";
 import type { DrawerActions } from "./drawer";
 
@@ -26,6 +26,7 @@ export interface FindPiecesState {
   plan: Engine.PieceDetectionPlan | null;
   pickMode: "none" | "cut" | "name";
   highlightedPieceId: string | null;
+  ignoreNestedPieces: boolean;
 }
 
 export const findPiecesState: FindPiecesState = {
@@ -33,6 +34,7 @@ export const findPiecesState: FindPiecesState = {
   plan: null,
   pickMode: "none",
   highlightedPieceId: null,
+  ignoreNestedPieces: true,
 };
 
 /** Cached background piece count per pattern file name (`0` when checked and < 2 pieces). */
@@ -93,7 +95,9 @@ export function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: 
       discoveryCountCache.set(key, 0);
       return;
     }
-    const plan = Engine.runPieceDetection();
+    const plan = Engine.runPieceDetection({
+      ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
+    });
     const count = plan.pieces.length;
     discoveryCountCache.set(key, count);
     if (count >= 2) {
@@ -126,34 +130,72 @@ export function renderFindPiecesOverlay(): void {
   if (!hostLayer) return;
 
   const group = new scope.Group();
-  group.data = { isHelper: true, isFindPiecesHelper: true };
+  const markHelper = <T extends paper.Item>(item: T): T => {
+    item.data = { ...item.data, isHelper: true, isFindPiecesHelper: true };
+    return item;
+  };
+  markHelper(group);
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);
+  const isPicking = findPiecesState.pickMode !== "none";
 
   plan.pieces.forEach((piece, idx) => {
-    if (!piece.enabled) return;
     const colorHex = PIECE_PALETTE[idx % PIECE_PALETTE.length];
     const isHighlighted = findPiecesState.highlightedPieceId === piece.id;
 
-    // Outer boundary fill + stroke
-    const boundaryPath = new scope.Path({
-      segments: piece.boundary.points.map((p) => [p.x, p.y]),
-      closed: true,
-    });
-    const fill = new scope.Color(colorHex);
-    fill.alpha = isHighlighted ? 0.22 : 0.1;
-    boundaryPath.fillColor = fill;
-    boundaryPath.strokeColor = new scope.Color(colorHex);
-    boundaryPath.strokeWidth = isHighlighted ? 3 : 2;
+    // Outer boundary fill + stroke (dimmed and dashed when disabled so it can be tapped back on)
+    const boundaryPath = markHelper(
+      new scope.Path({
+        segments: piece.boundary.points.map((p) => [p.x, p.y]),
+        closed: true,
+      }),
+    );
+    if (!isPicking) {
+      const fill = new scope.Color(piece.enabled ? colorHex : "#6b7280");
+      fill.alpha = !piece.enabled ? 0.03 : isHighlighted ? 0.22 : 0.1;
+      boundaryPath.fillColor = fill;
+    }
+    const strokeCol = new scope.Color(piece.enabled ? colorHex : "#6b7280");
+    if (!piece.enabled) {
+      strokeCol.alpha = 0.4;
+      boundaryPath.dashArray = [6, 5];
+    } else if (isPicking) {
+      strokeCol.alpha = 0.55;
+    }
+    boundaryPath.strokeColor = strokeCol;
+    boundaryPath.strokeWidth = !piece.enabled ? 1.5 : isHighlighted ? 3 : 2;
     boundaryPath.strokeScaling = false;
     group.addChild(boundaryPath);
 
+    if (!piece.enabled) {
+      if (!isPicking) {
+        const c = polygonCentroid(piece.boundary.points);
+        const labelCol = new scope.Color("#6b7280");
+        labelCol.alpha = 0.55;
+        const label = markHelper(
+          new scope.PointText({
+            point: new scope.Point(c.x, c.y),
+            content: piece.name,
+            fillColor: labelCol,
+            fontSize: Math.max(11, Math.min(28, 14 / zoom)),
+            fontFamily: "sans-serif",
+            fontWeight: "bold",
+            justification: "center",
+          }),
+        );
+        group.addChild(label);
+      }
+      return;
+    }
+
     // Additional size outlines in dashed style
     for (let k = 1; k < piece.outlines.length; k++) {
-      const inner = new scope.Path({
-        segments: piece.outlines[k].points.map((p) => [p.x, p.y]),
-        closed: true,
-      });
-      inner.strokeColor = new scope.Color(colorHex);
+      const inner = markHelper(
+        new scope.Path({
+          segments: piece.outlines[k].points.map((p) => [p.x, p.y]),
+          closed: true,
+        }),
+      );
+      inner.strokeColor = strokeCol;
       inner.strokeWidth = 1.25;
       inner.dashArray = [5, 4];
       inner.strokeScaling = false;
@@ -163,9 +205,11 @@ export function renderFindPiecesOverlay(): void {
     // Highlight bridged gaps in red
     for (const loop of piece.outlines) {
       for (const gap of loop.bridgedGaps) {
-        const gapLine = new scope.Path.Line(
-          new scope.Point(gap.a.x, gap.a.y),
-          new scope.Point(gap.b.x, gap.b.y),
+        const gapLine = markHelper(
+          new scope.Path.Line(
+            new scope.Point(gap.a.x, gap.a.y),
+            new scope.Point(gap.b.x, gap.b.y),
+          ),
         );
         gapLine.strokeColor = new scope.Color("#ef4444");
         gapLine.strokeWidth = 3;
@@ -173,7 +217,9 @@ export function renderFindPiecesOverlay(): void {
         group.addChild(gapLine);
 
         for (const endPt of [gap.a, gap.b]) {
-          const dot = new scope.Path.Circle(new scope.Point(endPt.x, endPt.y), 4 / zoom);
+          const dot = markHelper(
+            new scope.Path.Circle(new scope.Point(endPt.x, endPt.y), 4 / zoom),
+          );
           dot.fillColor = new scope.Color("#ef4444");
           group.addChild(dot);
         }
@@ -181,11 +227,11 @@ export function renderFindPiecesOverlay(): void {
     }
 
     // Detected grainline overlay
-    if (piece.grainline) {
+    if (piece.grainline && !isPicking) {
       const gl = piece.grainline;
       const sPt = new scope.Point(gl.start.x, gl.start.y);
       const ePt = new scope.Point(gl.end.x, gl.end.y);
-      const glLine = new scope.Path.Line(sPt, ePt);
+      const glLine = markHelper(new scope.Path.Line(sPt, ePt));
       glLine.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
       glLine.strokeWidth = 2;
       glLine.strokeScaling = false;
@@ -196,7 +242,7 @@ export function renderFindPiecesOverlay(): void {
       const drawArrow = (pos: paper.Point, vec: paper.Point) => {
         const left = vec.rotate(155).multiply(arrowLen);
         const right = vec.rotate(205).multiply(arrowLen);
-        const head = new scope.Path([pos.add(left), pos, pos.add(right)]);
+        const head = markHelper(new scope.Path([pos.add(left), pos, pos.add(right)]));
         head.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
         head.strokeWidth = 2;
         head.strokeScaling = false;
@@ -206,28 +252,37 @@ export function renderFindPiecesOverlay(): void {
       if (gl.arrows === "start" || gl.arrows === "both") drawArrow(sPt, dir.multiply(-1));
     }
 
-    // Piece name badge at centroid
-    const c = polygonCentroid(piece.boundary.points);
-    const label = new scope.PointText({
-      point: new scope.Point(c.x, c.y),
-      content: piece.name,
-      fillColor: new scope.Color(colorHex),
-      fontSize: Math.max(11, Math.min(28, 14 / zoom)),
-      fontFamily: "sans-serif",
-      fontWeight: "bold",
-      justification: "center",
-    });
-    group.addChild(label);
+    // Piece name badge at centroid (hidden while picking on canvas so pattern text underneath is clear)
+    if (!isPicking) {
+      const c = polygonCentroid(piece.boundary.points);
+      const label = markHelper(
+        new scope.PointText({
+          point: new scope.Point(c.x, c.y),
+          content: piece.name,
+          fillColor: new scope.Color(colorHex),
+          fontSize: Math.max(11, Math.min(28, 14 / zoom)),
+          fontFamily: "sans-serif",
+          fontWeight: "bold",
+          justification: "center",
+        }),
+      );
+      group.addChild(label);
+    }
   });
 
   hostLayer.addChild(group);
 }
 
 export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
+  Engine.paperScope?.project?.deselectAll();
+  Engine.clearLayoutSelectionBoxes();
+  Engine.clearPathHandles();
   findPiecesState.active = true;
   findPiecesState.pickMode = "none";
   findPiecesState.highlightedPieceId = null;
-  findPiecesState.plan = Engine.runPieceDetection();
+  findPiecesState.plan = Engine.runPieceDetection({
+    ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
+  });
   renderFindPiecesOverlay();
   actions?.refresh();
   actions?.refreshCanvas();
@@ -260,38 +315,32 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   actions?.refreshCanvas();
 }
 
+export function isFindPiecesWizardActive(): boolean {
+  return findPiecesState.active;
+}
+
 export function isFindPiecesPickModeActive(): boolean {
   return findPiecesState.active && findPiecesState.pickMode !== "none";
 }
 
 /**
- * Handles a canvas tap when the user is picking a cut line style or piece name text style on the
- * pattern. Returns true if an item was picked and handled.
+ * Handles a canvas tap when the Find Pieces wizard is open: tapping a line toggles its stroke style
+ * in `selectedCutStyleKeys` (like Styles in Import), and tapping a text item toggles its style as
+ * `selectedNameStyleKey`. Returns true if an item was picked and handled.
  */
 export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boolean {
   const scope = Engine.paperScope;
   const plan = findPiecesState.plan;
-  if (!findPiecesState.active || !plan || !scope?.project || findPiecesState.pickMode === "none") {
+  if (!findPiecesState.active || !plan || !scope?.project) {
     return false;
   }
 
-  if (findPiecesState.pickMode === "cut") {
-    const hit = scope.project.hitTest(pt, {
-      stroke: true,
-      segments: true,
-      tolerance: 18 / Math.max(0.05, zoom),
-      match: (h: paper.HitResult) =>
-        !h.item?.data?.isHelper &&
-        h.item?.name !== "fabricBoundary" &&
-        (h.item?.className === "Path" ||
-          h.item?.className === "CompoundPath" ||
-          h.item?.className === "Shape"),
-    });
-    if (!hit?.item) return false;
+  const tol = 22 / Math.max(0.05, zoom);
 
-    const st = Engine.getStrokeStyleKeyAndSummary(hit.item);
+  const applyCutStrokeToggle = (hitItem: paper.Item): boolean => {
+    const st = Engine.getStrokeStyleKeyAndSummary(hitItem);
     const current = new Set(plan.selectedCutStyleKeys);
-    if (current.has(st.key) && current.size > 1) {
+    if (current.has(st.key)) {
       current.delete(st.key);
     } else {
       current.add(st.key);
@@ -299,31 +348,62 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
     findPiecesState.plan = Engine.runPieceDetection({
       cutStyleKeys: [...current],
       nameStyleKey: plan.selectedNameStyleKey,
+      ignoreNestedPieces: plan.ignoreNestedPieces,
     });
     findPiecesState.pickMode = "none";
     renderFindPiecesOverlay();
     return true;
+  };
+
+  const applyNameTextToggle = (hitText: paper.PointText): boolean => {
+    const st = Engine.getTextStyleKeyAndSummary(hitText);
+    const nextNameKey =
+      findPiecesState.pickMode === "name"
+        ? st.key
+        : plan.selectedNameStyleKey === st.key
+          ? null
+          : st.key;
+    findPiecesState.plan = Engine.runPieceDetection({
+      cutStyleKeys: plan.selectedCutStyleKeys,
+      nameStyleKey: nextNameKey,
+      ignoreNestedPieces: plan.ignoreNestedPieces,
+    });
+    findPiecesState.pickMode = "none";
+    renderFindPiecesOverlay();
+    return true;
+  };
+
+  if (findPiecesState.pickMode === "cut") {
+    const hitItem = Engine.findPatternStrokeAtPoint(pt, tol);
+    return hitItem ? applyCutStrokeToggle(hitItem) : false;
   }
 
   if (findPiecesState.pickMode === "name") {
-    const hit = scope.project.hitTest(pt, {
-      fill: true,
-      stroke: true,
-      bounds: true,
-      tolerance: 20 / Math.max(0.05, zoom),
-      match: (h: paper.HitResult) =>
-        !h.item?.data?.isHelper && h.item?.className === "PointText",
-    });
-    if (!hit?.item) return false;
+    const hitText = Engine.findPatternTextAtPoint(pt, tol);
+    return hitText ? applyNameTextToggle(hitText) : false;
+  }
 
-    const st = Engine.getTextStyleKeyAndSummary(hit.item as paper.PointText);
-    findPiecesState.plan = Engine.runPieceDetection({
-      cutStyleKeys: plan.selectedCutStyleKeys,
-      nameStyleKey: st.key,
-    });
-    findPiecesState.pickMode = "none";
-    renderFindPiecesOverlay();
-    return true;
+  // Default direct-click mode while wizard is open: tap any line to select/deselect its cut style,
+  // or tap pattern text to select/deselect the piece name text style.
+  const hitStroke = Engine.findPatternStrokeAtPoint(pt, tol);
+  if (hitStroke) {
+    return applyCutStrokeToggle(hitStroke);
+  }
+
+  const hitText = Engine.findPatternTextAtPoint(pt, tol);
+  if (hitText) {
+    return applyNameTextToggle(hitText);
+  }
+
+  // Otherwise, tapping inside a detected piece toggles whether that piece is included.
+  const pt2d = { x: pt.x, y: pt.y };
+  const bySmallest = [...plan.pieces].sort((a, b) => a.boundary.area - b.boundary.area);
+  for (const piece of bySmallest) {
+    if (bboxContainsPoint(piece.boundary.bbox, pt2d, 1) && pointInPolygon(pt2d, piece.boundary.points)) {
+      piece.enabled = !piece.enabled;
+      renderFindPiecesOverlay();
+      return true;
+    }
   }
 
   return false;
@@ -359,7 +439,7 @@ export function renderFindPiecesDiscoveryBanner(
               "button",
               {
                 type: "button",
-                class: "btn-secondary edit-find-pieces-card-btn",
+                class: "btn-ghost edit-find-pieces-card-btn",
                 onclick: () => onSelectPenTool(),
               },
               [t("Edit.pen")],
@@ -418,274 +498,91 @@ export function renderFindPiecesDiscoveryBanner(
  * Renders the interactive Find Pieces wizard panel inside the Pieces drawer section.
  */
 export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
-  const plan = findPiecesState.plan ?? Engine.runPieceDetection();
+  const plan =
+    findPiecesState.plan ??
+    Engine.runPieceDetection({
+      ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
+    });
   findPiecesState.plan = plan;
 
   const enabledCount = plan.pieces.filter((p) => p.enabled).length;
+  const selectedCutCount = plan.selectedCutStyleKeys.length;
 
-  // 1. Cut line styles chips + canvas picker
-  const styleChips = plan.strokeStyles.map((st) => {
-    const isSelected = plan.selectedCutStyleKeys.includes(st.key);
-    const swatch = el("span", {
-      class: "edit-style-chip-line",
-      style: `border-bottom: ${Math.min(4, Math.max(1.5, st.strokeWidth))}px ${st.dashed ? "dashed" : "solid"} ${st.color};`,
-    });
-    return el(
-      "button",
-      {
-        type: "button",
-        class: `edit-style-chip ${isSelected ? "active" : ""}`.trim(),
-        "aria-pressed": String(isSelected),
-        onclick: () => {
-          const next = new Set(plan.selectedCutStyleKeys);
-          if (next.has(st.key)) next.delete(st.key);
-          else next.add(st.key);
-          findPiecesState.plan = Engine.runPieceDetection({
-            cutStyleKeys: [...next],
-            nameStyleKey: plan.selectedNameStyleKey,
-          });
-          renderFindPiecesOverlay();
-          actions.refresh();
-          actions.refreshCanvas();
-        },
-      },
-      [swatch, el("span", { class: "edit-style-chip-count" }, [String(st.count)])],
-    );
-  });
+  const tapHint = el("p", { class: "edit-drawer-note" }, [
+    plan.textStyles.length > 0
+      ? t("Edit.tapLinesOrTextHint")
+      : t("Edit.tapLinesToSelectHint"),
+  ]);
 
-  const pickCutBtn = el(
-    "button",
-    {
-      type: "button",
-      class: `btn-secondary edit-pick-canvas-btn ${findPiecesState.pickMode === "cut" ? "active" : ""}`.trim(),
-      "aria-pressed": String(findPiecesState.pickMode === "cut"),
-      onclick: () => {
-        findPiecesState.pickMode = findPiecesState.pickMode === "cut" ? "none" : "cut";
-        actions.refresh();
-      },
-    },
-    [
-      el("span", { class: "material-symbols-rounded" }, ["colorize"]),
-      el("span", {}, [
-        findPiecesState.pickMode === "cut"
-          ? t("Edit.pickCutLineActive")
-          : t("Edit.pickCutLineOnCanvas"),
-      ]),
-    ],
-  );
-
-  // 2. Name text style selector + canvas picker
-  const textChips = [
+  const styleSelectionBar = el("div", { class: "edit-find-pieces-style-bar" }, [
     el(
       "button",
       {
         type: "button",
-        class: `edit-style-chip ${plan.selectedNameStyleKey === null ? "active" : ""}`.trim(),
-        "aria-pressed": String(plan.selectedNameStyleKey === null),
+        class: "btn-ghost",
         onclick: () => {
           findPiecesState.plan = Engine.runPieceDetection({
-            cutStyleKeys: plan.selectedCutStyleKeys,
-            nameStyleKey: null,
+            ignoreNestedPieces: plan.ignoreNestedPieces,
           });
           renderFindPiecesOverlay();
           actions.refresh();
           actions.refreshCanvas();
         },
       },
-      [el("span", {}, [t("Edit.autoNameStyle")])],
+      [el("span", { class: "material-symbols-rounded" }, ["auto_fix_high"]), t("Edit.autoStyles") || "Auto"],
     ),
-    ...plan.textStyles.map((ts) => {
-      const isSelected = plan.selectedNameStyleKey === ts.key;
-      return el(
-        "button",
-        {
-          type: "button",
-          class: `edit-style-chip ${isSelected ? "active" : ""}`.trim(),
-          "aria-pressed": String(isSelected),
-          title: `${ts.fontFamily} ${ts.fontSize}px`,
-          onclick: () => {
-            findPiecesState.plan = Engine.runPieceDetection({
-              cutStyleKeys: plan.selectedCutStyleKeys,
-              nameStyleKey: ts.key,
-            });
-            renderFindPiecesOverlay();
-            actions.refresh();
-            actions.refreshCanvas();
-          },
+    el(
+      "button",
+      {
+        type: "button",
+        class: `btn-ghost ${selectedCutCount === 0 ? "disabled" : ""}`.trim(),
+        disabled: selectedCutCount === 0,
+        onclick: () => {
+          findPiecesState.plan = Engine.runPieceDetection({
+            cutStyleKeys: [],
+            nameStyleKey: plan.selectedNameStyleKey,
+            ignoreNestedPieces: plan.ignoreNestedPieces,
+          });
+          renderFindPiecesOverlay();
+          actions.refresh();
+          actions.refreshCanvas();
         },
-        [
-          el("span", { class: "edit-style-chip-sample" }, [ts.sampleText]),
-          el("span", { class: "edit-style-chip-count" }, [String(ts.count)]),
-        ],
-      );
-    }),
-  ];
+      },
+      [t("Edit.clearStyles") || "Clear"],
+    ),
+  ]);
 
-  const pickNameBtn = el(
+  const removeNestedToggle = el(
     "button",
     {
       type: "button",
-      class: `btn-secondary edit-pick-canvas-btn ${findPiecesState.pickMode === "name" ? "active" : ""}`.trim(),
-      "aria-pressed": String(findPiecesState.pickMode === "name"),
+      class: `menu-item edit-remove-nested-check ${plan.ignoreNestedPieces ? "active" : ""}`.trim(),
+      "aria-pressed": String(plan.ignoreNestedPieces),
       onclick: () => {
-        findPiecesState.pickMode = findPiecesState.pickMode === "name" ? "none" : "name";
+        const next = !plan.ignoreNestedPieces;
+        findPiecesState.ignoreNestedPieces = next;
+        findPiecesState.plan = Engine.runPieceDetection({
+          cutStyleKeys: plan.selectedCutStyleKeys,
+          nameStyleKey: plan.selectedNameStyleKey,
+          ignoreNestedPieces: next,
+        });
+        renderFindPiecesOverlay();
         actions.refresh();
+        actions.refreshCanvas();
       },
     },
     [
-      el("span", { class: "material-symbols-rounded" }, ["colorize"]),
-      el("span", {}, [
-        findPiecesState.pickMode === "name"
-          ? t("Edit.pickNameTextActive")
-          : t("Edit.pickNameTextOnCanvas"),
+      el("span", { class: "material-symbols-rounded" }, [
+        plan.ignoreNestedPieces ? "check" : "crop_square",
       ]),
+      t("Edit.removeNestedPieces") || "Remove pieces inside other pieces",
     ],
   );
 
-  // 3. Detected pieces list
-  const pieceRows = plan.pieces.map((piece, idx) => {
-    const colorHex = PIECE_PALETTE[idx % PIECE_PALETTE.length];
-    const checkbox = el("input", {
-      type: "checkbox",
-      class: "edit-find-piece-check",
-      ...(piece.enabled ? { checked: "checked" } : {}),
-    }) as HTMLInputElement;
-    checkbox.checked = piece.enabled;
-    checkbox.onchange = () => {
-      piece.enabled = checkbox.checked;
-      renderFindPiecesOverlay();
-      actions.refresh();
-      actions.refreshCanvas();
-    };
-
-    const nameInput = el("input", {
-      type: "text",
-      class: "edit-piece-rename edit-find-piece-name-input",
-      value: piece.name,
-      "aria-label": t("Edit.rename"),
-    }) as HTMLInputElement;
-    nameInput.onchange = () => {
-      const next = Engine.paperSafeName(nameInput.value.trim());
-      if (next) {
-        piece.name = next;
-        renderFindPiecesOverlay();
-        actions.refreshCanvas();
-      }
-    };
-    nameInput.onkeydown = (e) => e.stopPropagation();
-
-    const badges: HTMLElement[] = [];
-    if (piece.outlines.length > 1) {
-      badges.push(
-        el("span", { class: "edit-find-piece-badge" }, [`${piece.outlines.length} sizes`]),
-      );
-    }
-    if (piece.grainline) {
-      badges.push(
-        el("span", { class: "edit-find-piece-badge" }, [t("Edit.grainlineDetected")]),
-      );
-    }
-    if (piece.cutInfo) {
-      badges.push(
-        el("span", { class: "edit-find-piece-badge" }, [piece.cutInfo.raw]),
-      );
-    }
-    if (piece.parentId) {
-      badges.push(
-        el("span", { class: "edit-find-piece-badge edit-find-piece-badge-warn" }, [
-          t("Edit.nestedPieceBadge"),
-        ]),
-      );
-    }
-    if (piece.outlines.some((o) => o.bridgedGaps.length > 0)) {
-      badges.push(
-        el("span", { class: "edit-find-piece-badge edit-find-piece-badge-warn" }, [
-          t("Edit.bridgedGapBadge"),
-        ]),
-      );
-    }
-
-    const rowActions: HTMLElement[] = [];
-    if (piece.outlines.length > 1) {
-      rowActions.push(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn-ghost icon-only edit-row-btn",
-            title: t("Edit.splitPiece"),
-            onclick: () => {
-              findPiecesState.plan = Engine.splitPieceInPlan(plan, piece.id);
-              renderFindPiecesOverlay();
-              actions.refresh();
-              actions.refreshCanvas();
-            },
-          },
-          [el("span", { class: "material-symbols-rounded" }, ["call_split"])],
-        ),
-      );
-    }
-    if (plan.pieces.length > 1) {
-      const nextPiece = plan.pieces[(idx + 1) % plan.pieces.length];
-      rowActions.push(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn-ghost icon-only edit-row-btn",
-            title: t("Edit.mergeIntoNext"),
-            onclick: () => {
-              findPiecesState.plan = Engine.mergePiecesInPlan(plan, piece.id, nextPiece.id);
-              renderFindPiecesOverlay();
-              actions.refresh();
-              actions.refreshCanvas();
-            },
-          },
-          [el("span", { class: "material-symbols-rounded" }, ["merge"])],
-        ),
-      );
-    }
-
-    return el(
-      "div",
-      {
-        class: `edit-find-piece-row ${piece.enabled ? "" : "is-disabled"}`.trim(),
-        onmouseenter: () => {
-          findPiecesState.highlightedPieceId = piece.id;
-          renderFindPiecesOverlay();
-          actions.refreshCanvas();
-        },
-        onmouseleave: () => {
-          if (findPiecesState.highlightedPieceId === piece.id) {
-            findPiecesState.highlightedPieceId = null;
-            renderFindPiecesOverlay();
-            actions.refreshCanvas();
-          }
-        },
-      },
-      [
-        el("div", { class: "edit-find-piece-row-main" }, [
-          checkbox,
-          el("span", {
-            class: "edit-find-piece-swatch",
-            style: `background-color: ${colorHex};`,
-          }),
-          nameInput,
-          ...rowActions,
-        ]),
-        ...(badges.length > 0 ? [el("div", { class: "edit-find-piece-badges" }, badges)] : []),
-      ],
-    );
-  });
-
-  const statusMsg =
+  const topNotice =
     plan.pieces.length === 0
-      ? el("p", { class: "edit-drawer-hint edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
-      : plan.confidence < 0.55
-        ? el("p", { class: "edit-drawer-hint edit-find-pieces-warn" }, [t("Edit.lowConfidenceHint")])
-        : el("p", { class: "edit-drawer-hint" }, [
-            (t("Edit.foundPiecesCount") || "{n} pieces found").replace("{n}", String(plan.pieces.length)),
-          ]);
+      ? el("p", { class: "edit-drawer-note edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
+      : tapHint;
 
   const applyLabel = (t("Edit.splitIntoPieces") || "Split into {n} pieces").replace(
     "{n}",
@@ -693,41 +590,30 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
   );
 
   return el("div", { class: "edit-find-pieces-wizard" }, [
-    statusMsg,
-    el("div", { class: "edit-find-pieces-group" }, [
-      el("span", { class: "edit-drawer-label" }, [t("Edit.cutLineStyles")]),
-      el("div", { class: "edit-style-chips" }, styleChips),
-      pickCutBtn,
-    ]),
-    ...(plan.textStyles.length > 0
-      ? [
-          el("div", { class: "edit-find-pieces-group" }, [
-            el("span", { class: "edit-drawer-label" }, [t("Edit.nameTextStyle")]),
-            el("div", { class: "edit-style-chips" }, textChips),
-            pickNameBtn,
-          ]),
-        ]
-      : []),
-    el("div", { class: "edit-find-pieces-list" }, pieceRows),
+    topNotice,
+    styleSelectionBar,
+    removeNestedToggle,
     el("div", { class: "edit-find-pieces-footer" }, [
       el(
         "button",
         {
           type: "button",
-          class: "btn-secondary",
-          onclick: () => closeFindPiecesWizard(actions),
+          class: "btn-primary edit-find-pieces-apply",
+          disabled: enabledCount === 0,
+          onclick: () => applyFindPiecesWizard(actions),
         },
-        [t("Edit.cancel")],
+        [applyLabel],
       ),
       el(
         "button",
         {
           type: "button",
-          class: "btn-primary",
-          disabled: enabledCount === 0,
-          onclick: () => applyFindPiecesWizard(actions),
+          class: "btn-ghost icon-only edit-find-pieces-cancel",
+          title: t("Edit.cancel"),
+          "aria-label": t("Edit.cancel"),
+          onclick: () => closeFindPiecesWizard(actions),
         },
-        [applyLabel],
+        [el("span", { class: "material-symbols-rounded" }, ["close"])],
       ),
     ]),
   ]);

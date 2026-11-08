@@ -193,4 +193,32 @@ describe("naming and grainline detection", () => {
     expect(gl!.strokeId).toBe("solo");
     expect(gl!.arrows).toBe("none");
   });
+
+  it("finds a short grainline (< 10% of piece diagonal) and a grainline split by a center gap", () => {
+    const piece = pieces[0]; // 300x400, diag = 500
+    // Short 30px grainline (6% of diag) with separate arrowhead strokes
+    const shortStrokes: Stroke[] = [
+      open("shortShaft", "mark", [P(150, 185), P(150, 215)]),
+      open("shortTop", "mark", [P(145, 192), P(150, 185), P(155, 192)]),
+      open("shortBot", "mark", [P(145, 208), P(150, 215), P(155, 208)]),
+    ];
+    const shortGl = detectGrainlineForPiece(piece, shortStrokes);
+    expect(shortGl).not.toBeNull();
+    expect(shortGl!.strokeId).toBe("shortShaft");
+    expect(shortGl!.arrows).toBe("both");
+
+    // Split colinear grainline with a 40px gap in the middle for text
+    const splitStrokes: Stroke[] = [
+      open("half1", "mark", [P(150, 90), P(150, 180)]),
+      open("half2", "mark", [P(150, 220), P(150, 310)]),
+      open("arr1", "mark", [P(144, 100), P(150, 90), P(156, 100)]),
+      open("arr2", "mark", [P(144, 300), P(150, 310), P(156, 300)]),
+    ];
+    const splitGl = detectGrainlineForPiece(piece, splitStrokes);
+    expect(splitGl).not.toBeNull();
+    expect(splitGl!.arrows).toBe("both");
+    expect(splitGl!.start).toEqual(P(150, 90));
+    expect(splitGl!.end).toEqual(P(150, 310));
+    expect(splitGl!.arrowStrokeIds).toContain("half2");
+  });
 });

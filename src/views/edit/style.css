@@ -556,19 +556,10 @@
 .view-edit .edit-find-pieces-wizard {
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
-  margin-bottom: 0.5rem;
-  padding: 0.65rem;
-  background: var(--bg-hover);
-  border: 1px solid var(--border-main);
-  border-radius: 8px;
-}
-
-.view-edit .edit-drawer-hint {
-  margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.35;
-  color: var(--text-muted);
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border-main);
 }
 
 .view-edit .edit-find-pieces-warn {
@@ -576,138 +567,48 @@
   font-weight: 600;
 }
 
-.view-edit .edit-find-pieces-group {
+.view-edit .edit-find-pieces-style-bar {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.view-edit .edit-drawer-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.view-edit .edit-style-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.view-edit .edit-style-chip {
-  display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.5rem;
-  font-size: 0.78rem;
-  border-radius: 6px;
+  gap: 0.4rem;
+  padding: 0 0.25rem;
+}
+
+.view-edit .edit-find-pieces-style-bar .btn-ghost {
+  height: 36px;
+  padding: 0 0.65rem;
+  font-size: 0.85rem;
   border: 1px solid var(--border-main);
-  background: var(--bg-header);
+}
+
+.view-edit .edit-find-pieces-style-bar .btn-ghost .material-symbols-rounded {
+  font-size: 18px;
+}
+
+.view-edit .edit-remove-nested-check.menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--text-main);
   cursor: pointer;
 }
 
-.view-edit .edit-style-chip.active {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--btn-text);
-}
-
-.view-edit .edit-style-chip-line {
-  display: inline-block;
-  width: 22px;
-  height: 0;
-}
-
-.view-edit .edit-style-chip-sample {
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.view-edit .edit-style-chip-count {
-  font-size: 0.72rem;
-  opacity: 0.75;
-}
-
-.view-edit .edit-pick-canvas-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.55rem;
-  font-size: 0.8rem;
-}
-
-.view-edit .edit-pick-canvas-btn.active {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--btn-text);
-}
-
-.view-edit .edit-find-pieces-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.view-edit .edit-find-piece-row {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.35rem 0.45rem;
-  background: var(--bg-header);
-  border: 1px solid var(--border-main);
-  border-radius: 6px;
-}
-
-.view-edit .edit-find-piece-row.is-disabled {
-  opacity: 0.55;
-}
-
-.view-edit .edit-find-piece-row-main {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.view-edit .edit-find-piece-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.view-edit .edit-remove-nested-check.menu-item .material-symbols-rounded {
+  font-size: 20px;
   flex-shrink: 0;
-}
-
-.view-edit .edit-find-piece-name-input {
-  font-size: 0.85rem;
-  padding: 0.15rem 0.35rem;
-}
-
-.view-edit .edit-find-piece-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  padding-left: 1.5rem;
-}
-
-.view-edit .edit-find-piece-badge {
-  font-size: 0.7rem;
-  padding: 0.1rem 0.35rem;
-  border-radius: 4px;
-  background: var(--bg-hover);
-  color: var(--text-muted);
-}
-
-.view-edit .edit-find-piece-badge-warn {
-  color: var(--warning, #d97706);
 }
 
 .view-edit .edit-find-pieces-footer {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
   gap: 0.4rem;
-  padding-top: 0.25rem;
+  padding: 0.15rem 0.25rem 0;
+}
+
+.view-edit .edit-find-pieces-apply {
+  flex: 1;
+  justify-content: center;
 }

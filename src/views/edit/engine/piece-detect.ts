@@ -73,6 +73,7 @@ export interface PieceDetectionPlan {
   textStyles: TextStyleSummary[];
   selectedCutStyleKeys: string[];
   selectedNameStyleKey: string | null;
+  ignoreNestedPieces: boolean;
   confidence: number;
 }
 
@@ -336,14 +337,28 @@ function extractScene(): ExtractedScene {
         });
         if (polylines.length === 0) continue;
 
-        // Ignore pure background fills with no stroke that aren't outlines
+        // Ignore pure background fills with no stroke unless they are small closed shapes (like filled arrowheads)
         const hasStroke = !!item.strokeColor && (item.strokeWidth ?? 1) > 0;
         const st = getStrokeStyleKeyAndSummary(item);
+        const firstBox = bboxOf(polylines[0].points);
+        const isSmallFilledMark =
+          !hasStroke &&
+          !!item.fillColor &&
+          polylines.length === 1 &&
+          polylines[0].closed &&
+          Math.hypot(firstBox.maxX - firstBox.minX, firstBox.maxY - firstBox.minY) <= 64;
+
         if (hasStroke || !item.fillColor) {
           const existing = strokeStyleMap.get(st.key);
           if (existing) existing.count++;
           else strokeStyleMap.set(st.key, { ...st, count: 1 });
 
+          strokes.push({
+            id: String(item.id),
+            styleKey: st.key,
+            polylines,
+          });
+        } else if (isSmallFilledMark) {
           strokes.push({
             id: String(item.id),
             styleKey: st.key,
@@ -379,6 +394,7 @@ function buildPlanFromPieces(
   selectedCutStyleKeys: string[],
   selectedNameStyleKey: string | null | undefined,
   confidence: number,
+  ignoreNestedPieces = false,
 ): PieceDetectionPlan {
   const autoNameStyle =
     selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
@@ -477,6 +493,7 @@ function buildPlanFromPieces(
     textStyles: scene.textStyles,
     selectedCutStyleKeys,
     selectedNameStyleKey: autoNameStyle,
+    ignoreNestedPieces,
     confidence,
   };
 }
@@ -488,6 +505,7 @@ function buildPlanFromPieces(
 export function runPieceDetection(options?: {
   cutStyleKeys?: string[];
   nameStyleKey?: string | null;
+  ignoreNestedPieces?: boolean;
 }): PieceDetectionPlan {
   const scene = extractScene();
   const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({
@@ -503,11 +521,15 @@ export function runPieceDetection(options?: {
     confidence = guess.confidence;
   }
 
-  const { pieces: detectedPieces, openChains } = detectPieces(
+  const ignoreNestedPieces = options?.ignoreNestedPieces ?? false;
+  const { pieces: rawPieces, openChains } = detectPieces(
     scene.strokes,
     cutStyleKeys,
     EDIT_PIECE_OPTIONS,
   );
+  const detectedPieces = ignoreNestedPieces
+    ? rawPieces.filter((p) => !p.parentId)
+    : rawPieces;
 
   return buildPlanFromPieces(
     scene,
@@ -516,6 +538,7 @@ export function runPieceDetection(options?: {
     cutStyleKeys,
     options?.nameStyleKey,
     confidence,
+    ignoreNestedPieces,
   );
 }
 
@@ -552,6 +575,7 @@ export function splitPieceInPlan(plan: PieceDetectionPlan, pieceId: string): Pie
     plan.selectedCutStyleKeys,
     plan.selectedNameStyleKey,
     plan.confidence,
+    plan.ignoreNestedPieces,
   );
 }
 
@@ -596,6 +620,7 @@ export function mergePiecesInPlan(
     plan.selectedCutStyleKeys,
     plan.selectedNameStyleKey,
     plan.confidence,
+    plan.ignoreNestedPieces,
   );
 }
 
@@ -685,17 +710,18 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
 
         // Ensure first child is a 2-point Path from startPt to endPt so syncGrainlineDataInItem
         // and getLayerGrainInfo read exact endpoints on rotation/translation.
-        if (shaftItem.className === "Path" && (shaftItem as paper.Path).segments.length === 2) {
-          detachItemToLayer(shaftItem, layer);
-          glGroup.addChild(shaftItem);
-        } else {
+        detachItemToLayer(shaftItem, layer);
+        const matchesSpan =
+          shaftItem.className === "Path" &&
+          (shaftItem as paper.Path).segments.length === 2 &&
+          Math.abs((shaftItem as paper.Path).length - startPt.getDistance(endPt)) <= 2;
+        if (!matchesSpan) {
           const guidePath = new paperScope.Path.Line(startPt, endPt);
           guidePath.strokeColor = null;
           guidePath.fillColor = null;
           glGroup.addChild(guidePath);
-          detachItemToLayer(shaftItem, layer);
-          glGroup.addChild(shaftItem);
         }
+        glGroup.addChild(shaftItem);
         movedIds.add(glShaftId);
 
         for (const arrowId of glArrowIds) {
@@ -792,4 +818,129 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   }
 
   return createdLayers;
+}
+
+export function isHelperHierarchy(item: paper.Item | null | undefined): boolean {
+  let curr: paper.Item | null | undefined = item;
+  while (curr) {
+    if (curr.data?.isHelper || curr.data?.isFindPiecesHelper || curr.name === "fabricBoundary") {
+      return true;
+    }
+    curr = curr.parent;
+  }
+  return false;
+}
+
+/**
+ * Finds the closest non-helper `PointText` in the visible pattern layers at `pt`, accounting for
+ * parent `<g transform>` matrices and completely ignoring any preview overlays on top.
+ */
+export function findPatternTextAtPoint(pt: paper.Point, tolerancePx: number): paper.PointText | null {
+  const layers = getVisiblePatternLayers();
+  let bestText: paper.PointText | null = null;
+  let bestDist = Infinity;
+  let bestCenterDist = Infinity;
+
+  for (const layer of layers) {
+    const leaves: paper.Item[] = [];
+    collectLeafItems(layer, leaves);
+    for (const item of leaves) {
+      if (item.className !== "PointText" || isHelperHierarchy(item)) continue;
+      const ptItem = item as paper.PointText;
+      const content = (ptItem.content || "").trim();
+      if (!content) continue;
+
+      const b = ptItem.bounds;
+      const ancestor = getAncestorMatrixToLayer(ptItem);
+      const corners = [
+        ancestor.transform(b.topLeft),
+        ancestor.transform(b.topRight),
+        ancestor.transform(b.bottomRight),
+        ancestor.transform(b.bottomLeft),
+      ];
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const c of corners) {
+        if (c.x < minX) minX = c.x;
+        if (c.y < minY) minY = c.y;
+        if (c.x > maxX) maxX = c.x;
+        if (c.y > maxY) maxY = c.y;
+      }
+      const st = getTextStyleKeyAndSummary(ptItem);
+      const anchor = ancestor.transform(ptItem.point);
+      if (maxX - minX < 2) {
+        const approxW = Math.max(16, content.length * st.fontSize * 0.6);
+        minX = anchor.x - approxW * 0.5;
+        maxX = anchor.x + approxW;
+      }
+      if (maxY - minY < 2) {
+        minY = anchor.y - st.fontSize;
+        maxY = anchor.y + st.fontSize * 0.35;
+      }
+
+      const dx = pt.x < minX ? minX - pt.x : pt.x > maxX ? pt.x - maxX : 0;
+      const dy = pt.y < minY ? minY - pt.y : pt.y > maxY ? pt.y - maxY : 0;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= tolerancePx) {
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const centerDist = Math.hypot(pt.x - cx, pt.y - cy);
+        if (dist < bestDist - 1e-3 || (Math.abs(dist - bestDist) <= 1e-3 && centerDist < bestCenterDist)) {
+          bestDist = dist;
+          bestCenterDist = centerDist;
+          bestText = ptItem;
+        }
+      }
+    }
+  }
+
+  return bestText;
+}
+
+/**
+ * Finds the closest non-helper stroke item (`Path`, `CompoundPath`, or `Shape`) in the visible
+ * pattern layers at `pt`, completely ignoring any preview overlays on top.
+ */
+export function findPatternStrokeAtPoint(pt: paper.Point, tolerancePx: number): paper.Item | null {
+  if (!paperScope?.project) return null;
+
+  const layers = getVisiblePatternLayers();
+  let bestItem: paper.Item | null = null;
+  let bestDist = tolerancePx;
+
+  for (const layer of layers) {
+    const leaves: paper.Item[] = [];
+    collectLeafItems(layer, leaves);
+    for (const item of leaves) {
+      if (
+        isHelperHierarchy(item) ||
+        (item.className !== "Path" && item.className !== "CompoundPath" && item.className !== "Shape")
+      ) {
+        continue;
+      }
+      const polylines = itemToPolylines(item);
+      for (const pl of polylines) {
+        for (let i = 0; i < pl.points.length - 1; i++) {
+          const a = pl.points[i];
+          const b = pl.points[i + 1];
+          const vx = b.x - a.x;
+          const vy = b.y - a.y;
+          const lenSq = vx * vx + vy * vy;
+          const tParam =
+            lenSq > 0
+              ? Math.max(0, Math.min(1, ((pt.x - a.x) * vx + (pt.y - a.y) * vy) / lenSq))
+              : 0;
+          const d = Math.hypot(pt.x - (a.x + tParam * vx), pt.y - (a.y + tParam * vy));
+          if (d <= bestDist) {
+            bestDist = d;
+            bestItem = item;
+          }
+        }
+      }
+    }
+  }
+
+  return bestItem;
 }

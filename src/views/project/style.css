@@ -373,7 +373,7 @@ html, body {
 
 @media (hover: hover) {
   .guidelines-overlay circle.handle:hover {
-    fill: rgba(var(--primary-rgb), 0.15); /* Leave hover fill using UI token */
+    fill: color-mix(in srgb, var(--primary) 15%, transparent); /* Leave hover fill using UI token */
     stroke: var(--primary-ink);
     stroke-width: 2px;
   }
@@ -417,7 +417,7 @@ html, body {
 
 .toolbar-input:focus {
   border-color: var(--primary) !important;
-  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent) !important;
   outline: none !important;
 }
 
