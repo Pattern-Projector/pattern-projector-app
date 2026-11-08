@@ -597,8 +597,8 @@
 }
 
 .import-rail-actions.import-rail-bottom {
-  margin-top: auto;
-  padding-top: 0.5rem;
+  margin-top: 0;
+  padding-top: 0.25rem;
 }
 
 button.import-step-dot {
@@ -616,21 +616,26 @@ button.import-step-dot:disabled {
 }
 
 .import-panel-strip {
+  --floating-left: var(--rail-offset, 76px);
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  min-height: calc(60px + env(safe-area-inset-top, 0px));
-  padding: env(safe-area-inset-top, 0px) calc(0.75rem + env(safe-area-inset-right, 0px)) 0 0.75rem;
+  gap: 0.25rem;
+  min-height: 54px;
+  padding: 0.4rem 0.6rem;
   box-sizing: border-box;
-  border-bottom: 2px solid var(--border-main);
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  overflow-x: auto;
-  /* Floats over the pattern like the project view's toolbars, instead of pushing it down. Starts
-     at the rail's right edge (not behind it), so scrolled tools don't slide under the rail. */
+  border: 2px solid var(--border-main);
+  border-radius: 12px;
+  background: var(--bg-header);
+  overflow: visible;
+  /* Floats over the pattern, sized to its content with rounded corners, overflowing the screen rather than shrinking. */
   position: absolute;
-  top: 0;
-  left: var(--rail-offset, 0px);
-  right: 0;
+  top: var(--floating-top);
+  left: var(--floating-left);
+  right: auto;
+  width: max-content;
+  max-width: none;
   z-index: 20;
 }
 
@@ -640,12 +645,17 @@ button.import-step-dot:disabled {
 }
 
 .import-panel-strip > .app-toolbar {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  width: max-content;
   border: none;
   background: transparent;
   box-shadow: none;
   padding: 0;
+}
+
+.import-panel-strip .toolbar-section {
+  flex: 0 0 auto;
+  width: max-content;
 }
 
 .import-panel-strip .toolbar-menu-content {

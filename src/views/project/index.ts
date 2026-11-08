@@ -333,7 +333,7 @@ export function renderProjectView(): ViewResult {
     let bottom = 0;
     container.querySelectorAll(".line-settings-toolbar:not(.scale-menu), .calibrate-toolbar").forEach((el) => {
       const r = (el as HTMLElement).getBoundingClientRect();
-      if (r.height > 0 && r.top - viewTop < 4) bottom = Math.max(bottom, r.bottom - viewTop);
+      if (r.height > 0 && r.top - viewTop < 24) bottom = Math.max(bottom, r.bottom - viewTop);
     });
     const value = `${Math.round(bottom)}px`;
     if (container.style.getPropertyValue("--toolbar-offset") !== value) {

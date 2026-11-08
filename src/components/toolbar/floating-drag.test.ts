@@ -1,0 +1,180 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { el } from "@/lib/dom";
+import {
+  makeFloatingDraggable,
+  getFloatingPosition,
+  resetFloatingPositions,
+} from "./floating-drag";
+
+describe("makeFloatingDraggable", () => {
+  beforeEach(() => {
+    resetFloatingPositions();
+    document.body.innerHTML = "";
+    Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+  });
+
+  it("prepends a drag handle without adding a button that could intercept .btn-ghost selectors", () => {
+    const panel = el("div", { class: "test-toolbar" }, [
+      el("button", { class: "btn-ghost" }, ["First tool"]),
+    ]);
+    const handle = makeFloatingDraggable(panel, {
+      id: "test-toolbar",
+      orientation: "horizontal",
+    });
+
+    expect(panel.firstElementChild).toBe(handle);
+    expect(handle.classList.contains("floating-drag-handle")).toBe(true);
+    expect(handle.classList.contains("floating-drag-handle-horizontal")).toBe(true);
+    expect(handle.querySelector(".floating-drag-pill")).not.toBeNull();
+    expect(panel.querySelector(".btn-ghost")?.textContent).toBe("First tool");
+  });
+
+  it("updates left/top and --floating-left/--floating-top when dragged, and persists position across re-renders", () => {
+    const container = el("div", {});
+    const panel = el("div", { class: "test-toolbar" }, [
+      el("span", {}, ["Content"]),
+    ]);
+    container.appendChild(panel);
+    document.body.appendChild(container);
+
+    const handle = makeFloatingDraggable(panel, {
+      id: "persisted-toolbar",
+      orientation: "horizontal",
+    });
+
+    handle.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        button: 0,
+        pointerId: 1,
+        clientX: 100,
+        clientY: 20,
+        bubbles: true,
+      }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent("pointermove", {
+        pointerId: 1,
+        clientX: 180,
+        clientY: 65,
+        bubbles: true,
+      }),
+    );
+    handle.dispatchEvent(
+      new PointerEvent("pointerup", {
+        pointerId: 1,
+        clientX: 180,
+        clientY: 65,
+        bubbles: true,
+      }),
+    );
+
+    const saved = getFloatingPosition("persisted-toolbar");
+    expect(saved).toEqual({ left: 80, top: 45 });
+    expect(panel.style.left).toBe("80px");
+    expect(panel.style.top).toBe("45px");
+    expect(panel.style.getPropertyValue("--floating-left")).toBe("80px");
+    expect(panel.style.getPropertyValue("--floating-top")).toBe("45px");
+
+    // Re-rendered toolbar with the same id restores the dragged position
+    const nextPanel = el("div", { class: "test-toolbar" });
+    makeFloatingDraggable(nextPanel, {
+      id: "persisted-toolbar",
+      orientation: "horizontal",
+    });
+    expect(nextPanel.style.left).toBe("80px");
+    expect(nextPanel.style.top).toBe("45px");
+    expect(nextPanel.style.getPropertyValue("--floating-left")).toBe("80px");
+    expect(nextPanel.style.getPropertyValue("--floating-top")).toBe("45px");
+  });
+
+  it("scrolls a horizontal toolbar in either direction while keeping enough visible on screen to scroll back", () => {
+    // Viewport width is 800 (visible bounds: 8..792, keep = 64). Toolbar is 1200px wide starting at left = 76px.
+    // Allowed range: minPos = 8 + 64 - 1200 = -1128px, maxPos = 792 - 64 = 728px.
+    const panel = el("div", { class: "test-toolbar" });
+    panel.style.left = "76px";
+    panel.style.top = "8px";
+    Object.defineProperty(panel, "offsetWidth", { value: 1200, configurable: true });
+    document.body.appendChild(panel);
+
+    makeFloatingDraggable(panel, {
+      id: "overflow-horizontal",
+      orientation: "horizontal",
+    });
+
+    // Scrolling right (deltaX > 0) moves the bar left.
+    panel.dispatchEvent(new WheelEvent("wheel", { deltaX: 200, bubbles: true, cancelable: true }));
+    expect(panel.style.left).toBe("-124px");
+
+    // Scrolling far to the right stops with 64px remaining visible on the left (left = -1128px).
+    panel.dispatchEvent(new WheelEvent("wheel", { deltaX: 2000, bubbles: true, cancelable: true }));
+    expect(panel.style.left).toBe("-1128px");
+
+    // Scrolling back to the left stops with 64px remaining visible on the right (left = 728px).
+    panel.dispatchEvent(new WheelEvent("wheel", { deltaX: -3000, bubbles: true, cancelable: true }));
+    expect(panel.style.left).toBe("728px");
+  });
+
+  it("continues scrolling the bar even after it slides out from under the pointer during a wheel/swipe gesture", () => {
+    const workspace = el("div", { class: "workspace" });
+    const panel = el("div", { class: "test-toolbar" });
+    panel.style.left = "76px";
+    panel.style.top = "8px";
+    Object.defineProperty(panel, "offsetWidth", { value: 400, configurable: true });
+    document.body.append(workspace, panel);
+
+    makeFloatingDraggable(panel, {
+      id: "continue-outside-pointer",
+      orientation: "horizontal",
+    });
+
+    // First wheel event starts while pointer is over the toolbar at (400, 20)
+    panel.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaX: 150,
+        clientX: 400,
+        clientY: 20,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(panel.style.left).toBe("-74px");
+
+    // Now the toolbar's right edge (-74 + 400 = 326) has moved left of the stationary pointer at x = 400,
+    // so subsequent wheel events in the gesture fire on the underlying workspace instead of `panel`.
+    workspace.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaX: 300,
+        clientX: 400,
+        clientY: 20,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    // Clamped to minPos = 8 + 64 - 400 = -328px
+    expect(panel.style.left).toBe("-328px");
+  });
+
+  it("scrolls a vertical app rail while keeping enough visible on screen to scroll back", () => {
+    // Viewport height is 600 (visible bounds: 8..592, keep = 64). Rail is 850px tall starting at top = 8px.
+    // Allowed range: minPos = 8 + 64 - 850 = -778px, maxPos = 592 - 64 = 528px.
+    const rail = el("header", { class: "app-rail" });
+    rail.style.left = "8px";
+    rail.style.top = "8px";
+    Object.defineProperty(rail, "offsetHeight", { value: 850, configurable: true });
+    document.body.appendChild(rail);
+
+    makeFloatingDraggable(rail, {
+      id: "app-rail",
+      orientation: "vertical",
+    });
+
+    // Scrolling down moves the rail up until 64px remains visible at the top (top = -778px).
+    rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
+    expect(rail.style.top).toBe("-778px");
+
+    // Scrolling up moves the rail down until 64px remains visible at the bottom (top = 528px).
+    rail.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true, cancelable: true }));
+    expect(rail.style.top).toBe("528px");
+  });
+});

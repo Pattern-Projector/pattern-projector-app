@@ -8,6 +8,7 @@ export * from "./engine/seam";
 export * from "./engine/layout";
 export * from "./engine/transforms";
 export * from "./engine/io";
+export * from "./engine/piece-detect";
 export * from "./engine/tools";
 
 import {

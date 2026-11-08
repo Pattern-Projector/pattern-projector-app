@@ -1,0 +1,795 @@
+/**
+ * Paper.js adapter for auto-detecting pattern pieces, their names, cutting notes, and grainlines,
+ * and applying the split to create one Paper.js layer per piece.
+ */
+import paper from "paper";
+import { t } from "@/lib/i18n";
+import {
+  assignItemsToPieces,
+  DEFAULT_PIECE_OPTIONS,
+  detectPieces,
+  guessCutStyles,
+  scalePieceOptions,
+  type DetectedPiece,
+  type PieceItem,
+  type PieceOptions,
+  type StyleInfo,
+} from "@/lib/pattern-geometry/pieces";
+import {
+  detectGrainlineForPiece,
+  findContainingPieceId,
+  guessNameStyle,
+  parseCutInfo,
+  pickPieceName,
+  type CutInfo,
+  type DetectedGrainline,
+  type PatternTextItem,
+} from "@/lib/pattern-geometry/annotations";
+import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
+import { bboxOf, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
+import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
+import { paperScope, settings } from "./state";
+import { pushHistory } from "./history";
+import { paperSafeName } from "./io";
+
+export interface StrokeStyleSummary {
+  key: string;
+  color: string;
+  strokeWidth: number;
+  dashArray: number[];
+  dashed: boolean;
+  count: number;
+}
+
+export interface TextStyleSummary {
+  key: string;
+  color: string;
+  fontFamily: string;
+  fontSize: number;
+  sampleText: string;
+  count: number;
+}
+
+export interface DetectedPiecePlan {
+  id: string;
+  name: string;
+  enabled: boolean;
+  boundary: Loop;
+  outlines: Loop[];
+  parentId?: string;
+  /** All Paper.js item IDs assigned to this piece (outlines + interior contents). */
+  itemIds: number[];
+  /** Paper.js item IDs that form the piece outlines. */
+  outlineItemIds: number[];
+  grainline: DetectedGrainline | null;
+  cutInfo: CutInfo | null;
+}
+
+export interface PieceDetectionPlan {
+  pieces: DetectedPiecePlan[];
+  leftoverItemIds: number[];
+  openChains: OpenChain[];
+  strokeStyles: StrokeStyleSummary[];
+  textStyles: TextStyleSummary[];
+  selectedCutStyleKeys: string[];
+  selectedNameStyleKey: string | null;
+  confidence: number;
+}
+
+/** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
+const PX_SCALE = 96 / 72;
+export const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
+
+function getVisiblePatternLayers(): paper.Layer[] {
+  if (!paperScope?.project) return [];
+  return paperScope.project.layers.filter(
+    (l) =>
+      l.name !== "Background" &&
+      !l.data?.isHelper &&
+      l.visible !== false &&
+      !settings.hiddenLayerNames?.includes(l.name),
+  );
+}
+
+/** Cumulative transform matrix from `item.parent` up to its `Layer`. */
+function getAncestorMatrixToLayer(item: paper.Item): paper.Matrix {
+  const m = new paperScope!.Matrix();
+  const chain: paper.Matrix[] = [];
+  let curr: paper.Item | null = item.parent;
+  while (curr && curr.className !== "Layer" && curr.className !== "Project") {
+    if (curr.matrix && !curr.matrix.isIdentity()) {
+      chain.push(curr.matrix);
+    }
+    curr = curr.parent;
+  }
+  for (let i = chain.length - 1; i >= 0; i--) {
+    m.append(chain[i]);
+  }
+  return m;
+}
+
+function isAtomicGroup(item: paper.Item): boolean {
+  return !!(item.data?.isGrainline || item.data?.isStamp || item.data?.isGuideline);
+}
+
+function collectLeafItems(root: paper.Item, out: paper.Item[]) {
+  if (root.visible === false || root.data?.isHelper || root.name === "fabricBoundary") return;
+  if (isAtomicGroup(root)) {
+    out.push(root);
+    return;
+  }
+  if (root.className === "Group" || root.className === "Layer") {
+    for (const child of root.children || []) {
+      collectLeafItems(child, out);
+    }
+    return;
+  }
+  if (
+    root.className === "Path" ||
+    root.className === "CompoundPath" ||
+    root.className === "Shape" ||
+    root.className === "PointText" ||
+    root.className === "Raster"
+  ) {
+    out.push(root);
+  }
+}
+
+export function getStrokeStyleKeyAndSummary(item: paper.Item): Omit<StrokeStyleSummary, "count"> {
+  const strokeColor = item.strokeColor
+    ? item.strokeColor.toCSS(true)
+    : item.fillColor
+      ? item.fillColor.toCSS(true)
+      : "#000000";
+  const strokeWidth = Math.max(0.5, Math.round((item.strokeWidth || 1) * 10) / 10);
+  const rawDash = item.dashArray && item.dashArray.length > 0 ? item.dashArray.map((n) => Math.round(n * 10) / 10) : [];
+  const dashed = rawDash.some((n) => n > 0);
+  const dashKey = dashed ? rawDash.join(",") : "solid";
+  const key = `stroke:${strokeColor.toLowerCase()}:${strokeWidth}:${dashKey}`;
+  return {
+    key,
+    color: strokeColor,
+    strokeWidth,
+    dashArray: rawDash,
+    dashed,
+  };
+}
+
+export function getTextStyleKeyAndSummary(item: paper.PointText): Omit<TextStyleSummary, "count" | "sampleText"> {
+  const color = item.fillColor
+    ? item.fillColor.toCSS(true)
+    : item.strokeColor
+      ? item.strokeColor.toCSS(true)
+      : "#000000";
+  const fontFamily = (item.fontFamily || "sans-serif").split(",")[0].replace(/['"]/g, "").trim();
+  const matrix = getAncestorMatrixToLayer(item).appended(item.matrix);
+  const scale = Math.hypot(matrix.a, matrix.b) || 1;
+  const rawSize = typeof item.fontSize === "number" ? item.fontSize : parseFloat(String(item.fontSize)) || 12;
+  const fontSize = Math.max(1, Math.round(rawSize * scale * 2) / 2);
+  const key = `text:${color.toLowerCase()}:${fontFamily.toLowerCase()}:${fontSize}`;
+  return { key, color, fontFamily, fontSize };
+}
+
+function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polyline | null {
+  if (!path.segments || path.segments.length < 2) return null;
+  const hasCurves = path.segments.some((s) => s.hasHandles());
+  let sourcePath = path;
+  if (hasCurves) {
+    const clone = path.clone({ insert: false });
+    if (!ancestorMatrix.isIdentity()) clone.transform(ancestorMatrix);
+    clone.flatten(1.5);
+    sourcePath = clone;
+  }
+  const points: Point2D[] = [];
+  for (const seg of sourcePath.segments) {
+    const pt = hasCurves ? seg.point : ancestorMatrix.transform(seg.point);
+    const prev = points[points.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) > 1e-3) {
+      points.push({ x: pt.x, y: pt.y });
+    }
+  }
+  if (points.length < 2) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const closed = !!path.closed || (points.length > 2 && Math.hypot(last.x - first.x, last.y - first.y) <= 1.5);
+  if (closed && Math.hypot(last.x - first.x, last.y - first.y) > 1e-3) {
+    points.push({ x: first.x, y: first.y });
+  }
+  return { points, closed };
+}
+
+export function itemToPolylines(item: paper.Item): Polyline[] {
+  if (!paperScope) return [];
+  const ancestorMatrix = getAncestorMatrixToLayer(item);
+  const out: Polyline[] = [];
+
+  if (item.className === "Path") {
+    const pl = pathToPolyline(item as paper.Path, ancestorMatrix);
+    if (pl) out.push(pl);
+  } else if (item.className === "CompoundPath") {
+    const cp = item as paper.CompoundPath;
+    const cpMatrix = ancestorMatrix.appended(cp.matrix);
+    for (const child of cp.children || []) {
+      if (child.className === "Path") {
+        // child.segments are already in cp's local space if cp.applyMatrix is true, or need ancestorMatrix
+        const mat = cp.applyMatrix ? ancestorMatrix : cpMatrix;
+        const pl = pathToPolyline(child as paper.Path, mat);
+        if (pl) out.push(pl);
+      }
+    }
+  } else if (item.className === "Shape") {
+    const shape = item as paper.Shape;
+    const tempPath = shape.toPath(false);
+    const pl = pathToPolyline(tempPath, ancestorMatrix);
+    tempPath.remove();
+    if (pl) out.push(pl);
+  }
+  return out;
+}
+
+/**
+ * True when the pattern has enough vector paths to detect pieces (as opposed to a raster-only scan
+ * that needs to be traced with the pen tool).
+ */
+export function hasVectorLineWork(): boolean {
+  const layers = getVisiblePatternLayers();
+  let totalLen = 0;
+  let pathCount = 0;
+  for (const layer of layers) {
+    const leaves: paper.Item[] = [];
+    collectLeafItems(layer, leaves);
+    for (const item of leaves) {
+      if (item.className === "Path" || item.className === "CompoundPath" || item.className === "Shape") {
+        const polylines = itemToPolylines(item);
+        for (const pl of polylines) {
+          const len = polylineLength(pl.points, pl.closed);
+          if (len > 4) {
+            totalLen += len;
+            pathCount++;
+            if (totalLen >= 250 && pathCount >= 1) return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+interface ExtractedScene {
+  leafById: Map<number, paper.Item>;
+  strokes: Stroke[];
+  texts: PatternTextItem[];
+  pieceItems: PieceItem[];
+  strokeStyles: StrokeStyleSummary[];
+  textStyles: TextStyleSummary[];
+}
+
+function extractScene(): ExtractedScene {
+  const leafById = new Map<number, paper.Item>();
+  const strokes: Stroke[] = [];
+  const texts: PatternTextItem[] = [];
+  const pieceItems: PieceItem[] = [];
+  const strokeStyleMap = new Map<string, StrokeStyleSummary>();
+  const textStyleMap = new Map<string, TextStyleSummary>();
+
+  const layers = getVisiblePatternLayers();
+  const svgB = settings.svgBounds;
+
+  for (const layer of layers) {
+    const leaves: paper.Item[] = [];
+    collectLeafItems(layer, leaves);
+
+    for (const item of leaves) {
+      leafById.set(item.id, item);
+
+      if (item.className === "PointText") {
+        const ptItem = item as paper.PointText;
+        const content = (ptItem.content || "").trim();
+        if (!content) continue;
+        const st = getTextStyleKeyAndSummary(ptItem);
+        const existing = textStyleMap.get(st.key);
+        if (existing) {
+          existing.count++;
+        } else {
+          textStyleMap.set(st.key, { ...st, sampleText: content.slice(0, 32), count: 1 });
+        }
+        const b = ptItem.bounds;
+        const ancestor = getAncestorMatrixToLayer(ptItem);
+        const center = ancestor.transform(b.center);
+        const corners = [
+          ancestor.transform(b.topLeft),
+          ancestor.transform(b.topRight),
+          ancestor.transform(b.bottomRight),
+          ancestor.transform(b.bottomLeft),
+          center,
+        ].map((p) => ({ x: p.x, y: p.y }));
+
+        texts.push({
+          id: String(item.id),
+          text: content,
+          styleKey: st.key,
+          point: { x: center.x, y: center.y },
+          fontSize: st.fontSize,
+        });
+        pieceItems.push({ id: String(item.id), points: corners });
+        continue;
+      }
+
+      if (isAtomicGroup(item) || item.className === "Raster") {
+        const b = item.bounds;
+        const ancestor = getAncestorMatrixToLayer(item);
+        const center = ancestor.transform(b.center);
+        pieceItems.push({
+          id: String(item.id),
+          points: [{ x: center.x, y: center.y }],
+        });
+        continue;
+      }
+
+      if (item.className === "Path" || item.className === "CompoundPath" || item.className === "Shape") {
+        const polylines = itemToPolylines(item).filter((pl) => {
+          if (!pl.closed || !svgB || svgB.width <= 0 || svgB.height <= 0) return true;
+          const box = bboxOf(pl.points);
+          const isFullFrame =
+            box.maxX - box.minX >= svgB.width * 0.92 && box.maxY - box.minY >= svgB.height * 0.92;
+          return !isFullFrame;
+        });
+        if (polylines.length === 0) continue;
+
+        // Ignore pure background fills with no stroke that aren't outlines
+        const hasStroke = !!item.strokeColor && (item.strokeWidth ?? 1) > 0;
+        const st = getStrokeStyleKeyAndSummary(item);
+        if (hasStroke || !item.fillColor) {
+          const existing = strokeStyleMap.get(st.key);
+          if (existing) existing.count++;
+          else strokeStyleMap.set(st.key, { ...st, count: 1 });
+
+          strokes.push({
+            id: String(item.id),
+            styleKey: st.key,
+            polylines,
+          });
+        }
+
+        const sampled: Point2D[] = [];
+        for (const pl of polylines) {
+          sampled.push(...samplePolyline(pl.points, 9));
+        }
+        if (sampled.length > 0) {
+          pieceItems.push({ id: String(item.id), points: sampled });
+        }
+      }
+    }
+  }
+
+  return {
+    leafById,
+    strokes,
+    texts,
+    pieceItems,
+    strokeStyles: [...strokeStyleMap.values()].sort((a, b) => b.count - a.count),
+    textStyles: [...textStyleMap.values()].sort((a, b) => b.fontSize - a.fontSize || b.count - a.count),
+  };
+}
+
+function buildPlanFromPieces(
+  scene: ExtractedScene,
+  detectedPieces: DetectedPiece[],
+  openChains: OpenChain[],
+  selectedCutStyleKeys: string[],
+  selectedNameStyleKey: string | null | undefined,
+  confidence: number,
+): PieceDetectionPlan {
+  const autoNameStyle =
+    selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
+
+  // Outline stroke IDs belong directly to their piece
+  const outlineStrokeToPiece = new Map<string, string>();
+  const allOutlineStrokeIds = new Set<string>();
+  for (const p of detectedPieces) {
+    for (const loop of p.outlines) {
+      for (const sid of loop.strokeIds) {
+        allOutlineStrokeIds.add(sid);
+        if (!outlineStrokeToPiece.has(sid)) {
+          outlineStrokeToPiece.set(sid, p.id);
+        }
+      }
+    }
+  }
+
+  const nonOutlineItems = scene.pieceItems.filter((it) => !allOutlineStrokeIds.has(it.id));
+  const assigned = assignItemsToPieces(nonOutlineItems, detectedPieces);
+
+  const itemsByPiece = new Map<string, Set<number>>();
+  const outlinesByPiece = new Map<string, Set<number>>();
+  for (const p of detectedPieces) {
+    const itemSet = new Set<number>();
+    const outlineSet = new Set<number>();
+    for (const loop of p.outlines) {
+      for (const sid of loop.strokeIds) {
+        const numId = Number(sid);
+        if (!isNaN(numId)) {
+          itemSet.add(numId);
+          outlineSet.add(numId);
+        }
+      }
+    }
+    itemsByPiece.set(p.id, itemSet);
+    outlinesByPiece.set(p.id, outlineSet);
+  }
+
+  const leftoverItemIds: number[] = [];
+  for (const [idStr, pieceId] of assigned) {
+    const numId = Number(idStr);
+    if (isNaN(numId)) continue;
+    if (pieceId && itemsByPiece.has(pieceId)) {
+      itemsByPiece.get(pieceId)!.add(numId);
+    } else {
+      leftoverItemIds.push(numId);
+    }
+  }
+
+  // Group texts by piece for naming, cut info, and grainline detection
+  const textsByPiece = new Map<string, PatternTextItem[]>();
+  for (const txt of scene.texts) {
+    const pid = assigned.get(txt.id) ?? findContainingPieceId(txt.point, detectedPieces);
+    if (!pid) continue;
+    const list = textsByPiece.get(pid);
+    if (list) list.push(txt);
+    else textsByPiece.set(pid, [txt]);
+  }
+
+  const usedNames = new Set<string>();
+  const piecePrefix = t("Edit.piece") || "Piece";
+
+  const pieces: DetectedPiecePlan[] = detectedPieces.map((p, idx) => {
+    const pTexts = textsByPiece.get(p.id) || [];
+    const rawName = paperSafeName(pickPieceName(pTexts, autoNameStyle, idx, piecePrefix));
+    let uniqueName = rawName;
+    let suffix = 2;
+    while (usedNames.has(uniqueName.toLowerCase())) {
+      uniqueName = `${rawName} (${suffix++})`;
+    }
+    usedNames.add(uniqueName.toLowerCase());
+
+    const grainline = detectGrainlineForPiece(p, scene.strokes, pTexts, allOutlineStrokeIds);
+    const cutInfo = parseCutInfo(pTexts);
+
+    return {
+      id: p.id,
+      name: uniqueName,
+      enabled: true,
+      boundary: p.boundary,
+      outlines: p.outlines,
+      parentId: p.parentId,
+      itemIds: [...(itemsByPiece.get(p.id) || [])],
+      outlineItemIds: [...(outlinesByPiece.get(p.id) || [])],
+      grainline,
+      cutInfo,
+    };
+  });
+
+  return {
+    pieces,
+    leftoverItemIds,
+    openChains,
+    strokeStyles: scene.strokeStyles,
+    textStyles: scene.textStyles,
+    selectedCutStyleKeys,
+    selectedNameStyleKey: autoNameStyle,
+    confidence,
+  };
+}
+
+/**
+ * Runs piece detection on the current Paper.js project. If `cutStyleKeys` is omitted, guesses the
+ * cut line style(s) automatically.
+ */
+export function runPieceDetection(options?: {
+  cutStyleKeys?: string[];
+  nameStyleKey?: string | null;
+}): PieceDetectionPlan {
+  const scene = extractScene();
+  const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({
+    key: s.key,
+    dashed: s.dashed,
+  }));
+
+  let cutStyleKeys = options?.cutStyleKeys;
+  let confidence = 1;
+  if (!cutStyleKeys) {
+    const guess = guessCutStyles(scene.strokes, styleInfos, EDIT_PIECE_OPTIONS);
+    cutStyleKeys = guess.styleKeys;
+    confidence = guess.confidence;
+  }
+
+  const { pieces: detectedPieces, openChains } = detectPieces(
+    scene.strokes,
+    cutStyleKeys,
+    EDIT_PIECE_OPTIONS,
+  );
+
+  return buildPlanFromPieces(
+    scene,
+    detectedPieces,
+    openChains,
+    cutStyleKeys,
+    options?.nameStyleKey,
+    confidence,
+  );
+}
+
+/**
+ * Splits a multi-outline piece (e.g. multiple sizes or two close pieces that were grouped) into
+ * separate pieces and re-assigns contents, names, and grainlines.
+ */
+export function splitPieceInPlan(plan: PieceDetectionPlan, pieceId: string): PieceDetectionPlan {
+  const scene = extractScene();
+  const nextDetected: DetectedPiece[] = [];
+  let seq = 1;
+  for (const p of plan.pieces) {
+    if (p.id === pieceId && p.outlines.length > 1) {
+      for (const loop of p.outlines) {
+        nextDetected.push({
+          id: `piece${seq++}`,
+          boundary: loop,
+          outlines: [loop],
+        });
+      }
+    } else {
+      nextDetected.push({
+        id: `piece${seq++}`,
+        boundary: p.boundary,
+        outlines: p.outlines,
+        parentId: p.parentId,
+      });
+    }
+  }
+  return buildPlanFromPieces(
+    scene,
+    nextDetected,
+    plan.openChains,
+    plan.selectedCutStyleKeys,
+    plan.selectedNameStyleKey,
+    plan.confidence,
+  );
+}
+
+/**
+ * Merges `sourcePieceId` into `targetPieceId` and re-assigns contents, names, and grainlines.
+ */
+export function mergePiecesInPlan(
+  plan: PieceDetectionPlan,
+  sourcePieceId: string,
+  targetPieceId: string,
+): PieceDetectionPlan {
+  if (sourcePieceId === targetPieceId) return plan;
+  const source = plan.pieces.find((p) => p.id === sourcePieceId);
+  const target = plan.pieces.find((p) => p.id === targetPieceId);
+  if (!source || !target) return plan;
+
+  const scene = extractScene();
+  const mergedOutlines = [...target.outlines, ...source.outlines].sort((a, b) => b.area - a.area);
+  const nextDetected: DetectedPiece[] = [];
+  let seq = 1;
+  for (const p of plan.pieces) {
+    if (p.id === sourcePieceId) continue;
+    if (p.id === targetPieceId) {
+      nextDetected.push({
+        id: `piece${seq++}`,
+        boundary: mergedOutlines[0],
+        outlines: mergedOutlines,
+      });
+    } else {
+      nextDetected.push({
+        id: `piece${seq++}`,
+        boundary: p.boundary,
+        outlines: p.outlines,
+        parentId: p.parentId,
+      });
+    }
+  }
+  return buildPlanFromPieces(
+    scene,
+    nextDetected,
+    plan.openChains,
+    plan.selectedCutStyleKeys,
+    plan.selectedNameStyleKey,
+    plan.confidence,
+  );
+}
+
+function detachItemToLayer(item: paper.Item, targetLayer: paper.Layer) {
+  const ancestorMatrix = getAncestorMatrixToLayer(item);
+  if (!ancestorMatrix.isIdentity()) {
+    item.transform(ancestorMatrix);
+  }
+  targetLayer.addChild(item);
+}
+
+function removeEmptyGroups(layer: paper.Layer) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const groups = layer.getItems({
+      match: (i: paper.Item) => i.className === "Group" && !isAtomicGroup(i) && i.children.length === 0,
+    });
+    for (const g of groups) {
+      g.remove();
+      changed = true;
+    }
+  }
+}
+
+/**
+ * Applies a `PieceDetectionPlan` as a single undoable action: creates a layer for each enabled
+ * piece, moves its items into it, closes any small gaps in its outline, tags its detected
+ * grainline, and puts remaining items in a Leftovers piece.
+ */
+export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[] {
+  if (!paperScope?.project) return [];
+  const enabledPieces = plan.pieces.filter((p) => p.enabled);
+  if (enabledPieces.length === 0) return [];
+
+  pushHistory(t("Edit.historyFindPieces") || "Find pieces");
+
+  const project = paperScope.project;
+  const sourceLayers = getVisiblePatternLayers();
+  const itemById = new Map<number, paper.Item>();
+  for (const layer of sourceLayers) {
+    const leaves: paper.Item[] = [];
+    collectLeafItems(layer, leaves);
+    for (const item of leaves) {
+      itemById.set(item.id, item);
+    }
+  }
+
+  const movedIds = new Set<number>();
+  const createdLayers: paper.Layer[] = [];
+
+  for (const piece of enabledPieces) {
+    const layer = new paperScope.Layer({ name: paperSafeName(piece.name) });
+    if (piece.cutInfo) {
+      layer.data = { ...layer.data, cutInfo: piece.cutInfo };
+    }
+
+    const glShaftId = piece.grainline ? Number(piece.grainline.strokeId) : NaN;
+    const glArrowIds = new Set<number>(
+      piece.grainline ? piece.grainline.arrowStrokeIds.map((id) => Number(id)) : [],
+    );
+
+    for (const id of piece.itemIds) {
+      if (movedIds.has(id) || id === glShaftId || glArrowIds.has(id)) continue;
+      const item = itemById.get(id);
+      if (!item) continue;
+      detachItemToLayer(item, layer);
+      movedIds.add(id);
+    }
+
+    // Wrap the detected grainline (shaft + arrowheads) into an isGrainline Group so the Grainline
+    // and Fabric Layout tools recognize it immediately.
+    if (piece.grainline && !isNaN(glShaftId)) {
+      const shaftItem = itemById.get(glShaftId);
+      if (shaftItem && !movedIds.has(glShaftId)) {
+        const gl = piece.grainline;
+        const startPt = new paperScope.Point(gl.start.x, gl.start.y);
+        const endPt = new paperScope.Point(gl.end.x, gl.end.y);
+        const glGroup = new paperScope.Group();
+        glGroup.data = {
+          isGrainline: true,
+          grainlineArrows: gl.arrows,
+          grainlineLabel: t("Core.grainline") || "Grainline",
+          startPt,
+          endPt,
+        };
+
+        // Ensure first child is a 2-point Path from startPt to endPt so syncGrainlineDataInItem
+        // and getLayerGrainInfo read exact endpoints on rotation/translation.
+        if (shaftItem.className === "Path" && (shaftItem as paper.Path).segments.length === 2) {
+          detachItemToLayer(shaftItem, layer);
+          glGroup.addChild(shaftItem);
+        } else {
+          const guidePath = new paperScope.Path.Line(startPt, endPt);
+          guidePath.strokeColor = null;
+          guidePath.fillColor = null;
+          glGroup.addChild(guidePath);
+          detachItemToLayer(shaftItem, layer);
+          glGroup.addChild(shaftItem);
+        }
+        movedIds.add(glShaftId);
+
+        for (const arrowId of glArrowIds) {
+          const arrowItem = itemById.get(arrowId);
+          if (arrowItem && !movedIds.has(arrowId)) {
+            detachItemToLayer(arrowItem, layer);
+            glGroup.addChild(arrowItem);
+            movedIds.add(arrowId);
+          }
+        }
+        layer.addChild(glGroup);
+      }
+    }
+
+    // Close any bridged gaps on the piece's outlines
+    for (const loop of piece.outlines) {
+      if (loop.bridgedGaps.length === 0) continue;
+      const firstStrokeItem = loop.strokeIds.map((sid) => itemById.get(Number(sid))).find(Boolean);
+      if (
+        loop.strokeIds.length === 1 &&
+        loop.bridgedGaps.length === 1 &&
+        firstStrokeItem?.className === "Path" &&
+        !(firstStrokeItem as paper.Path).closed
+      ) {
+        (firstStrokeItem as paper.Path).closed = true;
+        continue;
+      }
+      for (const gap of loop.bridgedGaps) {
+        const bridge = new paperScope.Path.Line(
+          new paperScope.Point(gap.a.x, gap.a.y),
+          new paperScope.Point(gap.b.x, gap.b.y),
+        );
+        bridge.strokeColor = firstStrokeItem?.strokeColor
+          ? firstStrokeItem.strokeColor.clone()
+          : new paperScope.Color("#000000");
+        bridge.strokeWidth = firstStrokeItem?.strokeWidth || 1;
+        if (firstStrokeItem?.dashArray?.length) {
+          bridge.dashArray = [...firstStrokeItem.dashArray];
+        }
+        bridge.strokeScaling = false;
+        layer.addChild(bridge);
+      }
+    }
+
+    layer.visible = true;
+    createdLayers.push(layer);
+  }
+
+  // Remaining unmoved items go into a Leftovers layer
+  const remainingItems: paper.Item[] = [];
+  for (const [id, item] of itemById) {
+    if (!movedIds.has(id) && item.parent) {
+      remainingItems.push(item);
+    }
+  }
+
+  if (remainingItems.length > 0) {
+    const leftoversName = paperSafeName(t("Edit.leftovers") || "Leftovers");
+    const leftoversLayer = new paperScope.Layer({ name: leftoversName });
+    for (const item of remainingItems) {
+      detachItemToLayer(item, leftoversLayer);
+    }
+    leftoversLayer.visible = true;
+    createdLayers.push(leftoversLayer);
+  }
+
+  // Clean up empty groups and remove drained source layers
+  for (const srcLayer of sourceLayers) {
+    if (createdLayers.includes(srcLayer)) continue;
+    removeEmptyGroups(srcLayer);
+    const realChildren = srcLayer.children.filter(
+      (c) => c.name !== "fabricBoundary" && !c.data?.isHelper,
+    );
+    if (realChildren.length === 0) {
+      // Preserve fabricBoundary if it lived on srcLayer
+      const fab = srcLayer.children.find((c) => c.name === "fabricBoundary");
+      if (fab && createdLayers[0]) {
+        createdLayers[0].addChild(fab);
+      }
+      srcLayer.remove();
+    }
+  }
+
+  // Put first piece at the top of the Pieces list (which reverses project.layers)
+  // In drawer.ts, `[...pieceLayers()].reverse()` puts the last layer in `project.layers` first!
+  // So reversing `createdLayers` order in `project.layers` puts Piece 1 at the top and Leftovers at the bottom.
+  for (let i = createdLayers.length - 1; i >= 0; i--) {
+    project.addLayer(createdLayers[i]);
+  }
+
+  if (createdLayers.length > 0) {
+    createdLayers[0].activate();
+    settings.activeLayerName = createdLayers[0].name;
+  }
+
+  return createdLayers;
+}

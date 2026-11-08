@@ -76,7 +76,7 @@
   width: 100%;
   max-width: 1400px;
   margin: 0 auto;
-  padding: calc(1.25rem + env(safe-area-inset-top, 0px)) calc(1.5rem + env(safe-area-inset-right, 0px)) calc(2rem + env(safe-area-inset-bottom, 0px)) calc(1.5rem + env(safe-area-inset-left, 0px));
+  padding: calc(1.25rem + env(safe-area-inset-top, 0px)) calc(1.5rem + env(safe-area-inset-right, 0px)) calc(2rem + env(safe-area-inset-bottom, 0px)) calc(var(--rail-floating-width, 68px) + 1rem);
   box-sizing: border-box;
 }
 
@@ -87,7 +87,7 @@
   justify-content: center;
   align-items: center;
   box-sizing: border-box;
-  padding: env(safe-area-inset-top, 0px) calc(1.5rem + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(1.5rem + env(safe-area-inset-left, 0px));
+  padding: env(safe-area-inset-top, 0px) calc(1.5rem + env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) calc(var(--rail-floating-width, 68px) + 1rem);
   max-width: none;
   width: 100%;
   position: relative;

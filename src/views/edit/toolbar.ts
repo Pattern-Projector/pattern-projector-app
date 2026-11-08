@@ -316,8 +316,6 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   if (hint) content.push(el("span", { class: "drafting-hint" }, [hint]));
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
-  createScrollFade(scroll, "x");
-  attachScrollPersistence(scroll, `edit-toolbar-${s.activeTool}`, "x");
 
   const drawerToggle = iconButton({
     icon: "view_sidebar",

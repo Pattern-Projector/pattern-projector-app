@@ -3,6 +3,10 @@ import { Point, transformPoint, type Matrix3x3, mmul, matTranslate, matScale, ma
 import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import {
+  handleFindPiecesCanvasPick,
+  isFindPiecesPickModeActive,
+} from "@/views/edit/find-pieces";
 import paper from "paper";
 
 export function setupEditGestures(
@@ -419,6 +423,15 @@ export function setupEditGestures(
           scaleCenter = hitScale.item.data.center || hitScale.item.data.scaleOrigin || hitScale.item.data.targetItem?.bounds?.center;
           scaleStartDistance = Math.max(5, pt.getDistance(scaleCenter!));
           scaleTargetItem = hitScale.item.data.targetItem || null;
+          return;
+        }
+      }
+
+      // --- FIND PIECES PICKER ---
+      if (isFindPiecesPickModeActive()) {
+        if (handleFindPiecesCanvasPick(pt, s.zoom)) {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
           return;
         }
       }

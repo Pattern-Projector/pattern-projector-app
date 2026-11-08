@@ -2,6 +2,7 @@ import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { t } from "@/lib/i18n";
 import { renderAppearanceTabs, getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
@@ -41,6 +42,7 @@ export function renderLineSettings(
     ...(actions.onSelectTab ? [renderAppearanceTabs(tab, actions.onSelectTab, { hasLayers: actions.hasLayers ? actions.hasLayers() : true })] : []),
     ...content,
   ]);
+  makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
   attachScrollPersistence(toolbar, "line-settings-toolbar", "x");
   return toolbar;
 }

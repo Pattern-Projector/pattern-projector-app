@@ -24,6 +24,7 @@ import * as Interaction from "@/views/import/interaction";
 import { convertSvgsToPdf, removeHiddenSvgElements } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 import { computeConnectedPathGroups } from "./path-connectivity";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { hideLayerGroups } from "@/worker/svg-processor";
 import { embedImportEdits } from "@/views/project/edits";
@@ -1517,7 +1518,9 @@ export function renderImportView(): ViewResult {
   body.appendChild(preview);
 
   const viewChildren: HTMLElement[] = [body, status];
-  viewChildren.unshift(el("div", { class: "import-panel-strip" }, [toolbar]));
+  const importStrip = el("div", { class: "import-panel-strip" }, [toolbar]);
+  makeFloatingDraggable(importStrip, { id: "import-toolbar", orientation: "horizontal" });
+  viewChildren.unshift(importStrip);
 
   const viewContainer = el("div", { 
     class: `view-import view-prep ${

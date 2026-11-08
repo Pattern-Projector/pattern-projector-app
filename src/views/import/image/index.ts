@@ -13,6 +13,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderUnitToggle, IN_CM } from "@/components/segmented-control/units";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import { saveFileToIDB } from "@/lib/storage";
@@ -137,7 +138,7 @@ export function renderImageImportView(): ViewResult {
     const rail = document.querySelector(".app-rail");
     if (rail) {
       const rr = rail.getBoundingClientRect();
-      if (rr.right > r.left && rr.left <= r.left + 1) left = Math.max(left, rr.right - r.left + pad);
+      if (rr.right > r.left && rr.left <= r.left + 24) left = Math.max(left, rr.right - r.left + pad);
     }
     let top = pad;
     const strip = document.querySelector(".view-image-import .import-panel-strip");
@@ -450,8 +451,11 @@ export function renderImageImportView(): ViewResult {
     }
   });
 
+  const importStrip = el("div", { class: "import-panel-strip" }, [toolbar]);
+  makeFloatingDraggable(importStrip, { id: "import-toolbar", orientation: "horizontal" });
+
   const element = el("div", { class: `view-import view-prep view-image-import step-${s.step}` }, [
-    el("div", { class: "import-panel-strip" }, [toolbar]),
+    importStrip,
     body,
     status,
   ]);

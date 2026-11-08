@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
@@ -68,6 +69,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   // offer the way out, rather than greying the tool out or switching the mirror off unasked.
   if (getActiveMirror(s)) {
     container.append(renderMirrorNote("Drafting is off while the pattern is mirrored", () => actions.onTurnOffMirror?.()));
+    makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
     return container;
   }
 
@@ -182,6 +184,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   }
 
   if (hint) container.append(el("span", { class: "drafting-hint" }, [hint]));
+  makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
   return container;
 }
 

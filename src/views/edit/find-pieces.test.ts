@@ -1,0 +1,242 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import paper from "paper";
+import * as Engine from "./engine";
+import {
+  applyFindPiecesWizard,
+  closeFindPiecesWizard,
+  dismissFindPiecesDiscovery,
+  findPiecesState,
+  handleFindPiecesCanvasPick,
+  isFindPiecesDiscoveryDismissed,
+  openFindPiecesWizard,
+  renderFindPiecesDiscoveryBanner,
+  renderFindPiecesWizard,
+  resetDiscoveryCache,
+} from "./find-pieces";
+
+describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
+  let scope: paper.PaperScope;
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetDiscoveryCache();
+    closeFindPiecesWizard();
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(scope);
+    scope.project.clear();
+  });
+
+  function buildSamplePattern() {
+    const baseLayer = new scope.Layer({ name: "Base Pattern" });
+    baseLayer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+
+    // Piece 1: Front Bodice (2 sizes: L outer 300x400, M inner 280x380), with a 15px gap in L's outline
+    const frontL = new scope.Path({
+      segments: [
+        [100, 100],
+        [400, 100],
+        [400, 500],
+        [100, 500],
+        [100, 115], // 15px short of closing at (100, 100)
+      ],
+      closed: false,
+      strokeColor: new scope.Color("#111111"),
+      strokeWidth: 2,
+    });
+    const frontM = new scope.Path.Rectangle({
+      from: [110, 110],
+      to: [390, 490],
+      strokeColor: new scope.Color("#555555"),
+      strokeWidth: 1.5,
+    });
+    void frontL;
+    void frontM;
+
+    // Front label + cut note + grainline with arrowheads
+    new scope.PointText({
+      point: [250, 220],
+      content: "Front Bodice",
+      fontSize: 20,
+      fillColor: new scope.Color("#000000"),
+    });
+    new scope.PointText({
+      point: [250, 250],
+      content: "Cut 1 on fold",
+      fontSize: 12,
+      fillColor: new scope.Color("#333333"),
+    });
+    new scope.Path.Line({
+      from: [250, 160],
+      to: [250, 440],
+      strokeColor: new scope.Color("#222222"),
+      strokeWidth: 1,
+    });
+    new scope.Path({
+      segments: [
+        [244, 170],
+        [250, 160],
+        [256, 170],
+      ],
+      strokeColor: new scope.Color("#222222"),
+      strokeWidth: 1,
+    });
+    new scope.Path({
+      segments: [
+        [244, 430],
+        [250, 440],
+        [256, 430],
+      ],
+      strokeColor: new scope.Color("#222222"),
+      strokeWidth: 1,
+    });
+
+    // Piece 2: Sleeve (L outer 260x360, M inner 240x340)
+    new scope.Path.Rectangle({
+      from: [600, 100],
+      to: [860, 460],
+      strokeColor: new scope.Color("#111111"),
+      strokeWidth: 2,
+    });
+    new scope.Path.Rectangle({
+      from: [610, 110],
+      to: [850, 450],
+      strokeColor: new scope.Color("#555555"),
+      strokeWidth: 1.5,
+    });
+    new scope.PointText({
+      point: [730, 220],
+      content: "Sleeve",
+      fontSize: 20,
+      fillColor: new scope.Color("#000000"),
+    });
+    new scope.PointText({
+      point: [730, 250],
+      content: "Cut 2",
+      fontSize: 12,
+      fillColor: new scope.Color("#333333"),
+    });
+    // Sole straight line inside Sleeve as grainline
+    new scope.Path.Line({
+      from: [730, 160],
+      to: [730, 400],
+      strokeColor: new scope.Color("#222222"),
+      strokeWidth: 1,
+    });
+
+    // Outside title block (should end up in Leftovers)
+    new scope.PointText({
+      point: [1200, 900],
+      content: "Pattern Legend & Size Chart",
+      fontSize: 14,
+      fillColor: new scope.Color("#000000"),
+    });
+
+    Engine.resetHistory("Opened");
+  }
+
+  it("detects pieces, multi-size outlines, names, cut notes, and grainlines", () => {
+    buildSamplePattern();
+    expect(Engine.hasVectorLineWork()).toBe(true);
+
+    const plan = Engine.runPieceDetection();
+    expect(plan.pieces).toHaveLength(2);
+    expect(plan.pieces[0].name).toBe("Front Bodice");
+    expect(plan.pieces[0].outlines).toHaveLength(2);
+    expect(plan.pieces[0].cutInfo).toMatchObject({ count: 1, onFold: true });
+    expect(plan.pieces[0].grainline).not.toBeNull();
+    expect(plan.pieces[0].grainline?.arrows).toBe("both");
+
+    expect(plan.pieces[1].name).toBe("Sleeve");
+    expect(plan.pieces[1].outlines).toHaveLength(2);
+    expect(plan.pieces[1].cutInfo).toMatchObject({ count: 2 });
+    expect(plan.pieces[1].grainline).not.toBeNull();
+    expect(plan.leftoverItemIds).toHaveLength(1);
+  });
+
+  it("splits a multi-size piece and merges two pieces in the plan", () => {
+    buildSamplePattern();
+    const initial = Engine.runPieceDetection();
+    expect(initial.pieces).toHaveLength(2);
+
+    const afterSplit = Engine.splitPieceInPlan(initial, initial.pieces[0].id);
+    expect(afterSplit.pieces).toHaveLength(3);
+
+    const afterMerge = Engine.mergePiecesInPlan(
+      afterSplit,
+      afterSplit.pieces[0].id,
+      afterSplit.pieces[1].id,
+    );
+    expect(afterMerge.pieces).toHaveLength(2);
+  });
+
+  it("applies the detection plan into separate layers, tags grainlines, closes gaps, and supports single-step undo", () => {
+    buildSamplePattern();
+    const plan = Engine.runPieceDetection();
+    const created = Engine.applyPieceDetectionPlan(plan);
+
+    expect(created.map((l) => l.name)).toEqual(["Front Bodice", "Sleeve", "Leftovers"]);
+    expect(Engine.getPatternLayers().map((l) => l.name)).toContain("Front Bodice");
+
+    // Check that the grainline on Front Bodice is recognized by getLayerGrainInfo
+    const frontLayer = created[0];
+    const grainInfo = Engine.getLayerGrainInfo(frontLayer);
+    expect(grainInfo.glGroup).not.toBeNull();
+    expect(grainInfo.arrows).toBe("both");
+    expect(Math.abs(grainInfo.axisAngle ?? 0)).toBeCloseTo(90);
+
+    // Check that the open Front L path was closed
+    const closedPaths = frontLayer.getItems({
+      match: (i: paper.Item) => i.className === "Path" && (i as paper.Path).closed,
+    });
+    expect(closedPaths.length).toBeGreaterThanOrEqual(2);
+
+    // Single undo restores the original single Base Pattern layer
+    expect(Engine.canUndo()).toBe(true);
+    Engine.undo();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Base Pattern"]);
+  });
+
+  it("renders the wizard UI, supports canvas style picking, and applies via the wizard", () => {
+    buildSamplePattern();
+    const actions = {
+      close: vi.fn(),
+      refresh: vi.fn(),
+      refreshCanvas: vi.fn(),
+    };
+
+    openFindPiecesWizard(actions);
+    expect(findPiecesState.active).toBe(true);
+    expect(findPiecesState.plan?.pieces).toHaveLength(2);
+
+    const wizardEl = renderFindPiecesWizard(actions);
+    expect(wizardEl.querySelectorAll(".edit-find-piece-row")).toHaveLength(2);
+
+    // Activate canvas cut-line pick mode and pick the Sleeve's outer path at (600, 200)
+    findPiecesState.pickMode = "cut";
+    const picked = handleFindPiecesCanvasPick(new scope.Point(600, 200), 1);
+    expect(picked).toBe(true);
+    expect(findPiecesState.pickMode).toBe("none");
+
+    // Apply from wizard
+    applyFindPiecesWizard(actions);
+    expect(findPiecesState.active).toBe(false);
+    expect(Engine.getPatternLayers().length).toBe(3);
+  });
+
+  it("remembers discovery banner dismissal per pattern", () => {
+    buildSamplePattern();
+    expect(isFindPiecesDiscoveryDismissed("test.svg")).toBe(false);
+    dismissFindPiecesDiscovery("test.svg");
+    expect(isFindPiecesDiscoveryDismissed("test.svg")).toBe(true);
+    const actions = {
+      close: vi.fn(),
+      refresh: vi.fn(),
+      refreshCanvas: vi.fn(),
+    };
+    dismissFindPiecesDiscovery();
+    expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+  });
+});

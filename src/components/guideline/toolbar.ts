@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { withShortcut } from "@/lib/shortcuts";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -128,5 +129,6 @@ export function renderGuidelineToolbar(
     ]),
   ]);
   attachScrollPersistence(toolbar, "guideline-toolbar", "x");
+  makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
   return toolbar;
 }

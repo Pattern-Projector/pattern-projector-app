@@ -10,6 +10,12 @@ import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import {
+  findPiecesState,
+  openFindPiecesWizard,
+  renderFindPiecesDiscoveryBanner,
+  renderFindPiecesWizard,
+} from "@/views/edit/find-pieces";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -99,6 +105,7 @@ export interface DrawerActions {
   redo?: () => void;
   /** Laying the pieces out on the fabric is a tool on the canvas. */
   layOut?: () => void;
+  selectPenTool?: () => void;
 }
 
 function renderCollapsibleSection(
@@ -162,7 +169,7 @@ function smallButton(icon: string, title: string, onclick: (e: Event) => void, e
 }
 
 function pieceLayers(): paper.Layer[] {
-  return Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background") ?? [];
+  return Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper) ?? [];
 }
 
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
@@ -300,16 +307,22 @@ function renderPieces(
     ]);
   });
 
+  const bannerOrWizard = findPiecesState.active
+    ? renderFindPiecesWizard(actions)
+    : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
+
   return renderCollapsibleSection(
     "pieces",
     t("Edit.pieces"),
     [
+      ...(bannerOrWizard ? [bannerOrWizard] : []),
       el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
       fileInput,
     ],
     isCollapsed,
     onToggle,
     [
+      smallButton("content_cut", t("Edit.findPiecesTitle") || t("Edit.findPieces"), () => openFindPiecesWizard(actions)),
       smallButton("add", t("Edit.addPiece"), addPiece),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click()),
     ],

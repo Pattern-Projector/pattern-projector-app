@@ -1,0 +1,290 @@
+/**
+ * Finding a pattern's pieces: which line style(s) are the cut lines, which outlines are the same
+ * piece in different sizes, and which piece everything else (text, markings) belongs to.
+ */
+import { buildLoops, closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
+import { bboxOf, bboxContainsPoint, fractionInside, pointInPolygon, polygonCentroid, polylineLength, type BBox } from "./polygon";
+import type { Point2D, Stroke } from "./types";
+
+export interface StyleInfo {
+  key: string;
+  dashed: boolean;
+}
+
+export interface PieceOptions {
+  loop: LoopOptions;
+  /** Outlines smaller than this (in square units) aren't pieces: notch boxes, small marks. */
+  minPieceArea: number;
+  /** Two outlines are the same piece in different sizes if the smaller is at least this much of the larger. */
+  sizeAreaRatio: number;
+  /** ...or their boxes overlap at least this much (intersection over union). */
+  sizeOverlapRatio: number;
+}
+
+/** In points (1/72 in): the smallest piece is about 1 in². */
+export const DEFAULT_PIECE_OPTIONS: PieceOptions = {
+  loop: DEFAULT_LOOP_OPTIONS,
+  minPieceArea: 72 * 72,
+  sizeAreaRatio: 0.6,
+  sizeOverlapRatio: 0.75,
+};
+
+export function scalePieceOptions(o: PieceOptions, k: number): PieceOptions {
+  return {
+    loop: scaleLoopOptions(o.loop, k),
+    minPieceArea: o.minPieceArea * k * k,
+    sizeAreaRatio: o.sizeAreaRatio,
+    sizeOverlapRatio: o.sizeOverlapRatio,
+  };
+}
+
+export interface DetectedPiece {
+  id: string;
+  /** The outermost outline: everything inside it belongs to the piece. */
+  boundary: Loop;
+  /** Every size's outline (the boundary included), largest first. */
+  outlines: Loop[];
+  /** Set when the piece sits inside another piece (a pocket drawn on a front, say). */
+  parentId?: string;
+}
+
+export interface PieceDetection {
+  pieces: DetectedPiece[];
+  /** Cut lines that never closed into an outline. */
+  openChains: OpenChain[];
+}
+
+function bboxIoU(a: BBox, b: BBox): number {
+  const ix = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
+  const iy = Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
+  const inter = ix * iy;
+  const areaA = (a.maxX - a.minX) * (a.maxY - a.minY);
+  const areaB = (b.maxX - b.minX) * (b.maxY - b.minY);
+  const union = areaA + areaB - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+/** Whether two outlines (of different styles) look like the same piece in two sizes. */
+export function isSamePieceOtherSize(a: Loop, b: Loop, options: PieceOptions = DEFAULT_PIECE_OPTIONS): boolean {
+  const [big, small] = a.area >= b.area ? [a, b] : [b, a];
+  if (big.area <= 0) return false;
+  if (bboxIoU(big.bbox, small.bbox) >= options.sizeOverlapRatio) return true;
+  const c = polygonCentroid(small.points);
+  return small.area / big.area >= options.sizeAreaRatio && bboxContainsPoint(big.bbox, c) && pointInPolygon(c, big.points);
+}
+
+/** The outlines in the strokes of one style, closing up what's nearly closed. */
+function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions) {
+  const { loops, openChains } = buildLoops(strokes, options.loop);
+  return { loops: loops.filter((l) => l.area >= options.minPieceArea), openChains, allLoops: loops };
+}
+
+/**
+ * Finds the outlines of the pieces drawn with the given cut line styles. Outlines of different
+ * styles that are the same piece in different sizes are grouped into one piece.
+ */
+export function detectPieces(
+  strokes: readonly Stroke[],
+  cutStyleKeys: readonly string[],
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): PieceDetection {
+  const chosen = new Set(cutStyleKeys);
+  const byStyle = new Map<string, Stroke[]>();
+  for (const s of strokes) {
+    if (!chosen.has(s.styleKey)) continue;
+    const list = byStyle.get(s.styleKey);
+    if (list) list.push(s);
+    else byStyle.set(s.styleKey, [s]);
+  }
+
+  // Each style on its own first, so sizes don't run into each other where they cross.
+  const loops: Loop[] = [];
+  let leftover: OpenChain[] = [];
+  for (const list of byStyle.values()) {
+    const r = loopsForStyle(list, options);
+    loops.push(...r.loops);
+    leftover.push(...r.openChains);
+  }
+  // Then what's left of all of them together: sizes often share a stretch (a fold, a centre front).
+  if (leftover.length > 0 && byStyle.size > 1) {
+    const pooled = buildLoops(
+      leftover.map((c, i) => ({
+        id: `chain${i}`,
+        styleKey: c.styleKeys[0],
+        polylines: [{ points: c.points, closed: false }],
+      })),
+      options.loop,
+    );
+    for (const l of pooled.loops) {
+      if (l.area < options.minPieceArea) continue;
+      const src = l.strokeIds.map((id) => leftover[Number(id.slice(5))]);
+      loops.push({
+        ...l,
+        strokeIds: [...new Set(src.flatMap((c) => c.strokeIds))],
+        styleKeys: [...new Set(src.flatMap((c) => c.styleKeys))],
+      });
+    }
+    const usedChains = new Set(pooled.loops.flatMap((l) => l.strokeIds));
+    leftover = leftover.filter((_, i) => !usedChains.has(`chain${i}`));
+  }
+  // Still open with both ends on another style's outline: closed along it (a shared fold line).
+  if (leftover.length > 0 && loops.length > 0) {
+    leftover = leftover.filter((chain) => {
+      const host = loops
+        .filter((l) => !chain.styleKeys.some((k) => l.styleKeys.includes(k)))
+        .map((l) => closeAlongLoop(chain, l, options.loop))
+        .filter((l): l is Loop => !!l && l.area >= options.minPieceArea)
+        .sort((x, y) => x.area - y.area)[0];
+      if (!host) return true;
+      loops.push(host);
+      return false;
+    });
+  }
+
+  // Group sizes: largest first, joined only with outlines of styles not already in the group.
+  loops.sort((a, b) => b.area - a.area);
+  const parent = loops.map((_, i) => i);
+  const styles = loops.map((l) => new Set(l.styleKeys));
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  for (let i = 0; i < loops.length; i++) {
+    for (let j = i + 1; j < loops.length; j++) {
+      const ri = find(i);
+      const rj = find(j);
+      if (ri === rj) continue;
+      if ([...styles[rj]].some((k) => styles[ri].has(k))) continue;
+      if (!isSamePieceOtherSize(loops[i], loops[j], options)) continue;
+      parent[rj] = ri;
+      for (const k of styles[rj]) styles[ri].add(k);
+    }
+  }
+
+  const groups = new Map<number, Loop[]>();
+  loops.forEach((l, i) => {
+    const r = find(i);
+    const g = groups.get(r);
+    if (g) g.push(l);
+    else groups.set(r, [l]);
+  });
+
+  const pieces: DetectedPiece[] = [...groups.values()].map((outlines, i) => ({
+    id: `piece${i + 1}`,
+    boundary: outlines[0],
+    outlines,
+  }));
+
+  // A piece inside another piece's outline.
+  for (const p of pieces) {
+    const c = polygonCentroid(p.boundary.points);
+    let best: DetectedPiece | null = null;
+    for (const q of pieces) {
+      if (q === p || q.boundary.area <= p.boundary.area) continue;
+      if (!bboxContainsPoint(q.boundary.bbox, c) || !pointInPolygon(c, q.boundary.points)) continue;
+      if (!best || q.boundary.area < best.boundary.area) best = q;
+    }
+    if (best) p.parentId = best.id;
+  }
+
+  // Reading order: top to bottom, left to right (rows about a piece's height apart).
+  pieces.sort((a, b) => {
+    const rowH = Math.min(a.boundary.bbox.maxY - a.boundary.bbox.minY, b.boundary.bbox.maxY - b.boundary.bbox.minY) / 2;
+    if (Math.abs(a.boundary.bbox.minY - b.boundary.bbox.minY) > rowH) return a.boundary.bbox.minY - b.boundary.bbox.minY;
+    return a.boundary.bbox.minX - b.boundary.bbox.minX;
+  });
+
+  return { pieces, openChains: leftover };
+}
+
+export interface CutStyleGuess {
+  /** The most likely cut line style first; any others are other sizes. Empty when nothing closes. */
+  styleKeys: string[];
+  /** How sure (0 to 1): the share of the main style's line length that went into outlines. */
+  confidence: number;
+}
+
+/**
+ * Guesses the cut line style(s): the style whose lines close into the most (and largest) outlines,
+ * then the styles whose outlines are mostly the same pieces in other sizes. Dashed styles aren't
+ * taken as other sizes of a solid cut line (they're usually stitching lines).
+ */
+export function guessCutStyles(
+  strokes: readonly Stroke[],
+  styles: readonly StyleInfo[],
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): CutStyleGuess {
+  const byStyle = new Map<string, Stroke[]>();
+  for (const s of strokes) {
+    const list = byStyle.get(s.styleKey);
+    if (list) list.push(s);
+    else byStyle.set(s.styleKey, [s]);
+  }
+  const dashed = new Map(styles.map((s) => [s.key, s.dashed]));
+
+  const all = strokes.flatMap((s) => s.polylines.flatMap((p) => p.points));
+  const drawing = all.length ? bboxOf(all) : null;
+  const drawingArea = drawing ? (drawing.maxX - drawing.minX) * (drawing.maxY - drawing.minY) : 0;
+
+  interface Scored {
+    key: string;
+    loops: Loop[];
+    score: number;
+    closedShare: number;
+  }
+  const scored: Scored[] = [];
+  for (const [key, list] of byStyle) {
+    const totalLen = list.reduce((s, st) => s + st.polylines.reduce((t, p) => t + polylineLength(p.points, p.closed), 0), 0);
+    if (totalLen <= 0) continue;
+    // A frame round the whole drawing isn't a piece.
+    const loops = loopsForStyle(list, options).loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
+    if (loops.length === 0) continue;
+    const area = loops.reduce((s, l) => s + l.area, 0);
+    const loopLen = loops.reduce((s, l) => s + polylineLength(l.points, true), 0);
+    const closedShare = Math.min(1, loopLen / totalLen);
+    scored.push({ key, loops, score: area * Math.sqrt(loops.length) * closedShare, closedShare });
+  }
+  if (scored.length === 0) return { styleKeys: [], confidence: 0 };
+
+  scored.sort((a, b) => b.score - a.score);
+  const main = scored[0];
+  const keys = [main.key];
+  const mainDashed = !!dashed.get(main.key);
+  for (const other of scored.slice(1)) {
+    if (!mainDashed && dashed.get(other.key)) continue;
+    const matched = other.loops.filter((l) => main.loops.some((m) => isSamePieceOtherSize(m, l, options))).length;
+    if (matched / other.loops.length >= 0.5 && matched >= Math.min(2, main.loops.length)) keys.push(other.key);
+  }
+  return { styleKeys: keys, confidence: main.closedShare };
+}
+
+export interface PieceItem {
+  id: string;
+  /** Points along it (for a line) or its corners and centre (for text); at least one. */
+  points: Point2D[];
+}
+
+/**
+ * Which piece each item belongs to: the smallest piece whose outline holds most of it (so a notch
+ * across the cut line still counts). Items in no piece map to null.
+ */
+export function assignItemsToPieces(items: readonly PieceItem[], pieces: readonly DetectedPiece[]): Map<string, string | null> {
+  const result = new Map<string, string | null>();
+  const bySize = [...pieces].sort((a, b) => a.boundary.area - b.boundary.area);
+  for (const item of items) {
+    let found: string | null = null;
+    for (const p of bySize) {
+      const b = p.boundary;
+      if (!item.points.some((pt) => bboxContainsPoint(b.bbox, pt, 1))) continue;
+      if (fractionInside(item.points, b.points, b.bbox) >= 0.5) {
+        found = p.id;
+        break;
+      }
+    }
+    result.set(item.id, found);
+  }
+  return result;
+}

@@ -1,16 +1,22 @@
 .app-rail {
-  --rail-width: var(--rail-floating-width, 60px);
+  --rail-width: 60px;
+  --floating-left: calc(8px + env(safe-area-inset-left, 0px));
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
   width: var(--rail-width);
-  height: 100%;
+  height: max-content;
+  max-height: none;
   flex-shrink: 0;
-  border-right: 2px solid var(--border-main);
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  backdrop-filter: blur(8px);
+  border: 2px solid var(--border-main);
+  border-radius: 12px;
+  background: var(--bg-header);
   display: flex;
-  padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 0 calc(0.5rem + env(safe-area-inset-bottom, 0px)) env(safe-area-inset-left, 0px);
+  padding: 0.35rem 0 0.5rem 0;
   box-sizing: border-box;
-  position: relative;
+  position: fixed;
+  left: var(--floating-left);
+  top: var(--floating-top);
   z-index: 1500;
+  overflow: visible;
   transition: opacity 0.2s ease, background 0.2s ease;
 }
 
@@ -19,36 +25,29 @@
 .app-rail[data-view="load"],
 .app-rail[data-view="import"],
 .app-rail[data-view="edit"] {
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  background: var(--bg-header);
 }
 
-/* The library has the same left rail as the other views, in the page's flow (not floating):
-   the menu, then Install. */
 .app-rail[data-view="load"] .rail-actions {
-  margin-top: 0.5rem;
+  margin-top: 0.25rem;
 }
 
 .rail-content {
   width: 100%;
-  height: 100%;
-  min-height: 0;
+  height: max-content;
+  max-height: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem;
   position: relative;
+  overflow: visible;
 }
 
 .rail-top {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-}
-
-.app-rail:not([data-view="load"]) .rail-actions,
-.app-rail:not([data-view="load"]) .rail-tools {
-  margin-top: auto;
-  margin-bottom: auto;
 }
 
 /* The menu button sits as close to the tools as the tools are to each other: an empty actions
@@ -63,8 +62,7 @@
 }
 
 /* Start-aligned, not centred: when the tools don't fit (a phone in landscape) a centred column
-   overflows above the top, where it can't be scrolled to, so the first tools were cut off. When
-   there is room the Save group's margin-top: auto lays things out, as before. */
+   overflows above the top, where it can't be scrolled to, so the first tools were cut off. */
 .app-rail:not([data-view="load"]) .rail-tools .rail-toolbar {
   justify-content: flex-start;
 }
@@ -92,21 +90,14 @@
 }
 
 .rail-tools {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 0 0 auto;
+  height: max-content;
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 0;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-
-.rail-tools::-webkit-scrollbar {
-  display: none;
+  overflow: visible;
+  padding: 0 0 4px 0;
 }
 
 .rail-tools:empty {
@@ -114,14 +105,15 @@
 }
 
 .rail-tools .rail-toolbar {
-  min-height: 100%;
+  min-height: 0;
+  height: max-content;
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: center;
   width: 100%;
   /* Room above the first button for the hover lift (4px) and its border, which the scrolling
      container would otherwise clip. */
-  padding: 6px 2px 0 2px;
+  padding: 6px 2px 4px 2px;
   box-sizing: border-box;
 }
 

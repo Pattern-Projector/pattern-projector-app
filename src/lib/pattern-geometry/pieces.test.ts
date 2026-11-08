@@ -1,0 +1,196 @@
+import { describe, it, expect } from "vitest";
+import { assignItemsToPieces, detectPieces, guessCutStyles } from "./pieces";
+import {
+  detectGrainlineForPiece,
+  guessNameStyle,
+  parseCutInfo,
+  pickPieceName,
+  type PatternTextItem,
+} from "./annotations";
+import type { Point2D, Stroke } from "./types";
+
+const P = (x: number, y: number): Point2D => ({ x, y });
+const open = (id: string, styleKey: string, pts: Point2D[]): Stroke => ({ id, styleKey, polylines: [{ points: pts, closed: false }] });
+/** A rectangle drawn as two open halves (as if split by a page join). */
+const rect = (id: string, styleKey: string, x: number, y: number, w: number, h: number): Stroke[] => [
+  open(`${id}a`, styleKey, [P(x, y), P(x + w, y), P(x + w, y + h)]),
+  open(`${id}b`, styleKey, [P(x + w, y + h), P(x, y + h), P(x, y)]),
+];
+
+describe("detectPieces", () => {
+  it("finds each piece and puts them in reading order", () => {
+    const strokes = [...rect("b", "cut", 400, 0, 200, 300), ...rect("a", "cut", 0, 0, 300, 300), ...rect("c", "cut", 0, 500, 100, 100)];
+    const { pieces } = detectPieces(strokes, ["cut"]);
+    expect(pieces).toHaveLength(3);
+    expect(pieces.map((p) => p.boundary.bbox.minX + "," + p.boundary.bbox.minY)).toEqual(["0,0", "400,0", "0,500"]);
+  });
+
+  it("groups the same piece in two sizes into one piece, with the larger as its boundary", () => {
+    const strokes = [...rect("m", "sizeM", 0, 0, 300, 400), ...rect("s", "sizeS", 10, 10, 280, 380), ...rect("o", "sizeM", 600, 0, 200, 200)];
+    const { pieces } = detectPieces(strokes, ["sizeM", "sizeS"]);
+    expect(pieces).toHaveLength(2);
+    const big = pieces.find((p) => p.outlines.length === 2)!;
+    expect(big.boundary.styleKeys).toEqual(["sizeM"]);
+    expect(big.outlines[1].styleKeys).toEqual(["sizeS"]);
+  });
+
+  it("keeps a small piece drawn inside a larger one separate, and says where it is", () => {
+    const strokes = [...rect("front", "cut", 0, 0, 400, 500), ...rect("pocket", "cut", 100, 100, 120, 120)];
+    const { pieces } = detectPieces(strokes, ["cut"]);
+    expect(pieces).toHaveLength(2);
+    const pocket = pieces.find((p) => p.boundary.area < 20000)!;
+    const front = pieces.find((p) => p !== pocket)!;
+    expect(pocket.parentId).toBe(front.id);
+  });
+
+  it("drops outlines too small to be pieces", () => {
+    const { pieces } = detectPieces([...rect("notch", "cut", 0, 0, 20, 20)], ["cut"]);
+    expect(pieces).toHaveLength(0);
+  });
+
+  it("closes sizes that share a stretch of line", () => {
+    // Two sizes share the left (fold) edge, drawn once in size M's style.
+    const strokes = [
+      open("m", "sizeM", [P(0, 0), P(300, 0), P(300, 400), P(0, 400)]),
+      open("s", "sizeS", [P(0, 20), P(280, 20), P(280, 380), P(0, 380)]),
+      open("fold", "sizeM", [P(0, 400), P(0, 0)]),
+    ];
+    const { pieces, openChains } = detectPieces(strokes, ["sizeM", "sizeS"]);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].outlines).toHaveLength(2);
+    expect(pieces[0].outlines[1].area).toBeCloseTo(280 * 360);
+    expect(openChains).toHaveLength(0);
+  });
+});
+
+describe("guessCutStyles", () => {
+  it("picks the style that closes into pieces over loose markings", () => {
+    const strokes = [
+      ...rect("a", "cut", 0, 0, 300, 300),
+      ...rect("b", "cut", 400, 0, 300, 300),
+      open("g1", "marks", [P(150, 50), P(150, 250)]),
+      open("g2", "marks", [P(550, 50), P(550, 250)]),
+    ];
+    const guess = guessCutStyles(strokes, [
+      { key: "cut", dashed: false },
+      { key: "marks", dashed: false },
+    ]);
+    expect(guess.styleKeys).toEqual(["cut"]);
+    expect(guess.confidence).toBeCloseTo(1);
+  });
+
+  it("adds other sizes but not a dashed stitching line", () => {
+    const strokes = [
+      ...rect("a", "sizeL", 0, 0, 300, 300),
+      ...rect("b", "sizeL", 400, 0, 300, 300),
+      ...rect("a2", "sizeM", 10, 10, 280, 280),
+      ...rect("b2", "sizeM", 410, 10, 280, 280),
+      ...rect("a3", "stitch", 20, 20, 260, 260),
+      ...rect("b3", "stitch", 420, 20, 260, 260),
+    ];
+    const guess = guessCutStyles(strokes, [
+      { key: "sizeL", dashed: false },
+      { key: "sizeM", dashed: false },
+      { key: "stitch", dashed: true },
+    ]);
+    expect(guess.styleKeys).toEqual(["sizeL", "sizeM"]);
+  });
+
+  it("ignores a frame round the whole drawing", () => {
+    const strokes = [...rect("frame", "border", -10, -10, 820, 420), ...rect("a", "cut", 0, 0, 300, 300), ...rect("b", "cut", 400, 0, 300, 300)];
+    const guess = guessCutStyles(strokes, [
+      { key: "border", dashed: false },
+      { key: "cut", dashed: false },
+    ]);
+    expect(guess.styleKeys[0]).toBe("cut");
+  });
+
+  it("returns nothing when no lines close", () => {
+    expect(guessCutStyles([open("l", "x", [P(0, 0), P(100, 0)])], [{ key: "x", dashed: false }]).styleKeys).toEqual([]);
+  });
+});
+
+describe("assignItemsToPieces", () => {
+  const { pieces } = detectPieces([...rect("front", "cut", 0, 0, 400, 500), ...rect("pocket", "cut", 100, 100, 120, 120), ...rect("back", "cut", 600, 0, 300, 300)], ["cut"]);
+  const id = (minX: number, minY: number) => pieces.find((p) => p.boundary.bbox.minX === minX && p.boundary.bbox.minY === minY)!.id;
+
+  it("puts items in the smallest piece holding them, and the rest nowhere", () => {
+    const result = assignItemsToPieces(
+      [
+        { id: "label", points: [P(300, 400)] },
+        { id: "pocketLabel", points: [P(150, 150)] },
+        { id: "backGrain", points: [P(750, 50), P(750, 150), P(750, 250)] },
+        { id: "title", points: [P(2000, 2000)] },
+      ],
+      pieces,
+    );
+    expect(result.get("label")).toBe(id(0, 0));
+    expect(result.get("pocketLabel")).toBe(id(100, 100));
+    expect(result.get("backGrain")).toBe(id(600, 0));
+    expect(result.get("title")).toBeNull();
+  });
+
+  it("counts a notch across the cut line as inside", () => {
+    const result = assignItemsToPieces([{ id: "notch", points: [P(605, 150), P(610, 150), P(595, 150)] }], pieces);
+    expect(result.get("notch")).toBe(id(600, 0));
+  });
+});
+
+describe("naming and grainline detection", () => {
+  const { pieces } = detectPieces(
+    [...rect("front", "cut", 0, 0, 300, 400), ...rect("back", "cut", 500, 0, 300, 400)],
+    ["cut"],
+  );
+
+  it("guesses the piece-name text style over size numbers and cutting notes", () => {
+    const texts: PatternTextItem[] = [
+      { id: "t1", text: "Front Bodice", styleKey: "title", point: P(150, 120), fontSize: 18 },
+      { id: "t2", text: "Cut 1 on fold", styleKey: "note", point: P(150, 150), fontSize: 12 },
+      { id: "t3", text: "38", styleKey: "size", point: P(20, 40), fontSize: 10 },
+      { id: "t4", text: "40", styleKey: "size", point: P(20, 60), fontSize: 10 },
+      { id: "t5", text: "Back Bodice", styleKey: "title", point: P(650, 120), fontSize: 18 },
+      { id: "t6", text: "Cut 2", styleKey: "note", point: P(650, 150), fontSize: 12 },
+      { id: "t7", text: "38", styleKey: "size", point: P(520, 40), fontSize: 10 },
+    ];
+    const style = guessNameStyle(texts, pieces);
+    expect(style).toBe("title");
+    expect(pickPieceName(texts.slice(0, 4), style, 0)).toBe("Front Bodice");
+    expect(pickPieceName(texts.slice(4), style, 1)).toBe("Back Bodice");
+    expect(parseCutInfo(texts.slice(0, 4))).toEqual({
+      count: 1,
+      onFold: true,
+      material: "self",
+      raw: "Cut 1 on fold",
+    });
+  });
+
+  it("scores an arrowed grainline above darts and paired lengthen/shorten lines", () => {
+    const piece = pieces[0];
+    const strokes: Stroke[] = [
+      // Dart legs touching the boundary at x=0
+      open("dart1", "mark", [P(0, 180), P(90, 200)]),
+      open("dart2", "mark", [P(0, 220), P(90, 200)]),
+      // Paired lengthen/shorten lines inside
+      open("len1", "mark", [P(30, 260), P(270, 260)]),
+      open("len2", "mark", [P(30, 268), P(270, 268)]),
+      // Grainline shaft + separate arrowheads at both ends
+      open("grain", "mark", [P(150, 70), P(150, 330)]),
+      open("arrTop", "mark", [P(144, 80), P(150, 70), P(156, 80)]),
+      open("arrBot", "mark", [P(144, 320), P(150, 330), P(156, 320)]),
+    ];
+    const gl = detectGrainlineForPiece(piece, strokes);
+    expect(gl).not.toBeNull();
+    expect(gl!.strokeId).toBe("grain");
+    expect(gl!.arrows).toBe("both");
+    expect(gl!.arrowStrokeIds.sort()).toEqual(["arrBot", "arrTop"]);
+  });
+
+  it("finds a sole interior line as the grainline even without arrowheads", () => {
+    const piece = pieces[1];
+    const strokes: Stroke[] = [open("solo", "mark", [P(650, 80), P(650, 320)])];
+    const gl = detectGrainlineForPiece(piece, strokes);
+    expect(gl).not.toBeNull();
+    expect(gl!.strokeId).toBe("solo");
+    expect(gl!.arrows).toBe("none");
+  });
+});

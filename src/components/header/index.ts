@@ -9,6 +9,7 @@ import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { settings as projectSettings } from "@/views/project/engine";
 import "@/components/header/index.css";
@@ -148,17 +149,21 @@ export function renderHeader() {
     { class: "rail-tools" },
     state.headerToolbar ? [state.headerToolbar] : [],
   );
-  createScrollFade(toolbarContainer, "y");
-  attachScrollPersistence(toolbarContainer, "rail-tools", "both");
 
   const isCalibrating = state.view === "project" && projectSettings.isCalibrating;
-  const header = el("header", { class: `app-rail ${isCalibrating ? "is-calibrating" : ""}`, "data-view": state.view }, [
-    el("div", { class: "rail-content" }, [
-      el("div", { class: "rail-top" }, headerLeftContent),
-      el("div", { class: "rail-actions" }, actions),
-      toolbarContainer,
-    ]),
+  const railContent = el("div", { class: "rail-content" }, [
+    el("div", { class: "rail-top" }, headerLeftContent),
+    el("div", { class: "rail-actions" }, actions),
+    toolbarContainer,
   ]);
+  const header = el("header", { class: `app-rail ${isCalibrating ? "is-calibrating" : ""}`, "data-view": state.view }, [
+    railContent,
+  ]);
+  makeFloatingDraggable(header, {
+    id: "app-rail",
+    orientation: "vertical",
+    handleContainer: railContent,
+  });
 
   return header;
 }

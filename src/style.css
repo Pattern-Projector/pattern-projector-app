@@ -293,13 +293,15 @@ textarea,
 }
 
 #header-container {
-  /* Left rail */
-  position: sticky;
+  /* Floating rail container */
+  position: absolute;
   left: 0;
   top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
   z-index: 1500;
   flex-shrink: 0;
-  height: 100%;
 }
 
 #view-container {
@@ -310,16 +312,16 @@ textarea,
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+  --rail-offset: calc(var(--rail-floating-width) + 8px);
 }
 
 /*
- * Floating rail (project, including calibration, and import): the rail sits over the view so the
- * pattern and calibration grid show through its translucent background instead of stopping at its
- * edge. Toolbars pinned to the view's left edge are shifted by --rail-offset so the rail doesn't
- * cover them. The library view keeps its top bar.
+ * Floating rail & toolbars: the rail and toolbars sit over the view so the pattern and calibration
+ * grid show through their translucent background instead of stopping at their edge. Toolbars start
+ * shifted by --rail-offset so the rail doesn't cover them in its default position.
  */
 :root {
-  --rail-floating-width: calc(60px + env(safe-area-inset-left, 0px));
+  --rail-floating-width: calc(68px + env(safe-area-inset-left, 0px));
   /* Disabled controls: the text colour blended into the solid header colour, so they look
      unavailable while staying opaque (readable over the pattern), in light and dark themes. */
   --disabled-fg: color-mix(in srgb, var(--text-main) 35%, var(--bg-header));
@@ -339,15 +341,15 @@ textarea,
 #header-container:has(.app-rail[data-view="edit"]) {
   position: absolute;
   top: 0;
-  bottom: 0;
   left: 0;
-  height: 100%;
+  width: 0;
+  height: 0;
 }
 
 #app:has(.app-rail[data-view="project"]) #view-container,
 #app:has(.app-rail[data-view="import"]) #view-container,
 #app:has(.app-rail[data-view="edit"]) #view-container {
-  --rail-offset: var(--rail-floating-width);
+  --rail-offset: calc(var(--rail-floating-width) + 8px);
 }
 
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
@@ -372,8 +374,77 @@ textarea,
 
 .app-rail {
   /* Ensure header and its dropdowns are above other view content */
-  position: relative; /* Needed for z-index to apply */
   z-index: 1500; /* Higher than toolbars and view content */
+}
+
+/* Drag handle for floating rail and toolbars */
+.floating-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  flex-shrink: 0;
+  border-radius: 6px;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.floating-drag-pill {
+  display: block;
+  border-radius: 9999px;
+  background-color: currentColor;
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.floating-drag-handle:hover {
+  color: var(--primary-contrast);
+  background: var(--bg-hover);
+}
+
+.floating-drag-handle:hover .floating-drag-pill,
+.floating-drag-handle:active .floating-drag-pill,
+.is-dragging .floating-drag-handle .floating-drag-pill {
+  opacity: 1;
+}
+
+.floating-drag-handle:active,
+.is-dragging .floating-drag-handle {
+  cursor: grabbing;
+  color: var(--primary-contrast);
+}
+
+/* Vertical rail: horizontal solid pill handle at top */
+.floating-drag-handle-vertical {
+  width: 36px;
+  height: 16px;
+  margin-bottom: 0.1rem;
+}
+
+.floating-drag-handle-vertical .floating-drag-pill {
+  width: 22px;
+  height: 6px;
+}
+
+/* Horizontal toolbar: vertical solid pill handle at left */
+.floating-drag-handle-horizontal {
+  width: 16px;
+  height: 36px;
+  margin-right: 0.15rem;
+}
+
+.floating-drag-handle-horizontal .floating-drag-pill {
+  width: 6px;
+  height: 22px;
+}
+
+.is-dragging {
+  transition: none !important;
+  user-select: none;
 }
 
 .drop-zone {

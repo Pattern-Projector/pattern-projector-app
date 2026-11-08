@@ -14,6 +14,8 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
 
@@ -129,7 +131,7 @@ export async function renderEditView(): Promise<ViewResult> {
     const ws = canvas.workspace.getBoundingClientRect();
     if (!rail) return 0;
     const r = rail.getBoundingClientRect();
-    return r.right > ws.left && r.left <= ws.left + 1 ? r.right - ws.left : 0;
+    return r.right > ws.left && r.left <= ws.left + 24 ? r.right - ws.left : 0;
   };
 
   /** Brings in the pattern's SVG the first time it's edited. */
@@ -314,6 +316,8 @@ export async function renderEditView(): Promise<ViewResult> {
   }
 
   if (historyFile !== fileName) {
+    closeFindPiecesWizard();
+    resetDiscoveryCache(fileName);
     Engine.resetHistory(t("Edit.historyOpened"));
     historyFile = fileName;
   }
@@ -437,6 +441,7 @@ export async function renderEditView(): Promise<ViewResult> {
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
     strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
+    makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
     container.classList.toggle("drawer-open", drawerOpen);
     drawerSlot.replaceChildren(
       ...(drawerOpen
@@ -449,6 +454,7 @@ export async function renderEditView(): Promise<ViewResult> {
             layOut: () => {
               setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
             },
+            selectPenTool: () => setTool("trace"),
           }, { animate: !wasAlreadyOpen })]
         : []),
     );
@@ -476,6 +482,7 @@ export async function renderEditView(): Promise<ViewResult> {
   container.append(canvas.workspace, strip, drawerSlot, status);
   renderEditRail(actions, drawerOpen);
   strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
+  makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
   container.classList.toggle("drawer-open", drawerOpen);
 
   requestAnimationFrame(() => {
@@ -495,6 +502,7 @@ export async function renderEditView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       destroyed = true;
+      closeFindPiecesWizard();
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
       state.headerToolbar = null;
       canvas.cleanup();

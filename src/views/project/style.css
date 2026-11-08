@@ -29,51 +29,59 @@ html, body {
 }
 
 .calibrate-toolbar {
+  --floating-left: var(--rail-offset, 76px);
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
   position: absolute;
-  top: 0;
-  left: var(--rail-offset, 0px);
-  right: 0;
+  top: var(--floating-top);
+  left: var(--floating-left);
+  right: auto;
+  width: max-content;
+  max-width: none;
   display: flex;
-  gap: 1rem;
-  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) calc(0.75rem + env(safe-area-inset-right, 0px)) 0.75rem 0.75rem;
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-main);
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--bg-header);
+  border: 2px solid var(--border-main);
+  border-radius: 12px;
   z-index: 1000;
   transform: translateZ(0);
+  overflow: visible;
+  box-sizing: border-box;
+}
+
+.calibrate-toolbar:empty {
+  display: none;
 }
 
 .view-project .calibrate-toolbar,
 .view-project .app-toolbar,
 .view-project .line-settings-toolbar {
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--bg-header);
 }
 
 .view-project .line-settings-toolbar:not(.scale-menu) {
+  --floating-left: var(--rail-offset, 76px);
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
   position: absolute;
-  top: 0;
-  left: var(--rail-offset, 0px);
-  right: 0;
-  width: auto;
+  top: var(--floating-top);
+  left: var(--floating-left);
+  right: auto;
+  width: max-content;
   max-width: none;
   box-sizing: border-box;
   transform: none;
-  border-radius: 0;
-  border: none;
-  border-bottom: 1px solid var(--border-main);
+  border-radius: 12px;
+  border: 2px solid var(--border-main);
   display: flex;
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
-  gap: 0.75rem;
-  padding: calc(0.4rem + env(safe-area-inset-top, 0px)) calc(0.75rem + env(safe-area-inset-right, 0px)) 0.4rem 0.75rem;
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  backdrop-filter: blur(8px);
+  gap: 0.6rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--bg-header);
   z-index: 1000;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
+  overflow: visible;
   white-space: nowrap;
 }
 

@@ -516,6 +516,23 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     nestedSvg.parentNode?.replaceChild(g, nestedSvg);
   });
 
+  // 11. Preserve data-style-group-id in data-paper-data so Paper.js retains it on item.data
+  Array.from(doc.querySelectorAll("[data-style-group-id]")).forEach((el) => {
+    const styleGroupId = el.getAttribute("data-style-group-id")?.replace(/^#/, "");
+    if (!styleGroupId) return;
+    let existing: Record<string, unknown> = {};
+    const raw = el.getAttribute("data-paper-data");
+    if (raw) {
+      try {
+        existing = JSON.parse(raw);
+      } catch {
+        // ignore invalid json
+      }
+    }
+    existing.styleGroupId = styleGroupId;
+    el.setAttribute("data-paper-data", JSON.stringify(existing));
+  });
+
   const serializer = new XMLSerializer();
   const processed = serializer.serializeToString(doc);
 

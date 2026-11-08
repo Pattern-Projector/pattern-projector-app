@@ -2,6 +2,7 @@ import { el } from "@/lib/dom";
 import { createLayerList, Layer } from "@/components/layer-list";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderAppearanceTabs, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
 export interface LayersToolbarActions {
@@ -36,6 +37,7 @@ export function renderLayersToolbar(
     ]
   );
 
+  makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
   attachScrollPersistence(toolbar, "layers-toolbar", "x");
   return toolbar;
 }
