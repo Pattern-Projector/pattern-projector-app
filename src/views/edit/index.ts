@@ -13,11 +13,10 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer, getPatternDrawerScrollKey } from "@/views/edit/drawer";
+import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
 
-const DRAWER_KEY = "edit-drawer-open";
 const DRAW_TOOL_KEY = "edit-draw-tool";
 const PATTERN_TOOL_KEY = "edit-pattern-tool";
 
@@ -42,17 +41,10 @@ function loadDrawTool(): DrawTool {
 /** The pattern the history is for; it starts again for another pattern. */
 let historyFile: string | null = null;
 
-function loadDrawerOpen(): boolean {
-  try {
-    return localStorage.getItem(DRAWER_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
 export async function renderEditView(): Promise<ViewResult> {
   let destroyed = false;
-  let drawerOpen = loadDrawerOpen();
+  const fileName = state.currentFileName || (state.fileData as File | null)?.name || "";
+  let drawerOpen = loadPatternDrawerOpen(fileName);
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
@@ -84,7 +76,6 @@ export async function renderEditView(): Promise<ViewResult> {
     }
   };
 
-  const fileName = state.currentFileName || (state.fileData as File | null)?.name || "";
   if (fileName) await Engine.loadSettings(fileName);
 
   /** The whole pattern (and the fabric, when set) in view. */
@@ -348,7 +339,7 @@ export async function renderEditView(): Promise<ViewResult> {
     }
     // Another tool: an alteration being set up is cancelled.
     if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
-    if (tool !== "trace" && tool !== "select") Engine.setActiveGrainlineItem(null);
+    if (tool !== "trace") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     if (tool !== "guideline") s.selectedGuidelineIndex = -1;
     s.activeTool = tool;
@@ -420,9 +411,7 @@ export async function renderEditView(): Promise<ViewResult> {
     },
     toggleDrawer: () => {
       drawerOpen = !drawerOpen;
-      try {
-        localStorage.setItem(DRAWER_KEY, String(drawerOpen));
-      } catch {}
+      savePatternDrawerOpen(drawerOpen, fileName);
       refreshUI();
     },
     save: () => void save(),

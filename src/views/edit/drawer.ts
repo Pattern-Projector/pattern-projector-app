@@ -31,6 +31,30 @@ export function getPatternDrawerStorageKey(patternId?: string): string {
   return `edit-drawer-collapsed:${name}`;
 }
 
+export function getPatternDrawerOpenStorageKey(patternId?: string): string {
+  const name = patternId || state.currentFileName || (state.fileData as File)?.name || "default";
+  return `edit-drawer-open:${name}`;
+}
+
+export function loadPatternDrawerOpen(patternId?: string): boolean {
+  const key = getPatternDrawerOpenStorageKey(patternId);
+  try {
+    const val = localStorage.getItem(key);
+    if (val !== null) {
+      return val === "true";
+    }
+  } catch {}
+  // First time visiting edit view: open by default
+  return true;
+}
+
+export function savePatternDrawerOpen(open: boolean, patternId?: string): void {
+  const key = getPatternDrawerOpenStorageKey(patternId);
+  try {
+    localStorage.setItem(key, String(open));
+  } catch {}
+}
+
 export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
   const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
   const key = getPatternDrawerStorageKey(patternId);
@@ -164,8 +188,13 @@ function renderPieces(
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
     Engine.pushHistory(t("Edit.historyAddPiece"));
+    const existing = pieceLayers().map((l) => l.name || "");
     const layer = new Engine.paperScope.Layer();
-    layer.name = `${t("Edit.piece")} ${pieceLayers().length}`;
+    let nextNum = 1;
+    while (existing.includes(`${t("Edit.piece")} ${nextNum}`)) {
+      nextNum++;
+    }
+    layer.name = `${t("Edit.piece")} ${nextNum}`;
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
     Engine.saveSettings();
@@ -177,7 +206,12 @@ function renderPieces(
   const rows = layers.map((layer, i) => {
     const isActive = layer === active;
     const visible = Engine.isLayerVisible(layer);
-    const name = layer.name || `${t("Edit.piece")} ${layers.length - i}`;
+    let rawName = layer.name;
+    if (rawName && /^layer\s*(\d+)$/i.test(rawName)) {
+      rawName = rawName.replace(/^layer\s*(\d+)$/i, (_m, num) => `${t("Edit.piece")} ${num}`);
+      layer.name = rawName;
+    }
+    const name = rawName || `${t("Edit.piece")} ${layers.length - i}`;
     const nameEl = el("span", { class: "edit-piece-name" }, [name]);
 
     const rename = () => {
@@ -248,7 +282,6 @@ function renderPieces(
         }
       },
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["layers"]),
       nameEl,
       smallButton(visible ? "visibility" : "visibility_off", visible ? t("Edit.hidePiece") : t("Edit.showPiece"), () => {
         Engine.setLayerVisible(layer, !visible);

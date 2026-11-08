@@ -51,7 +51,7 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(page.locator(".drafting-overlay polygon.rect-hit-target")).toHaveCount(0);
 
     // 2. Add pen line
-    const penTab = page.locator('.drafting-tabs button:has(.material-symbols-rounded:has-text("ink_pen"))');
+    const penTab = page.locator('.drafting-tabs button[data-value="line"]');
     await expect(penTab).toBeVisible();
     await penTab.click();
 

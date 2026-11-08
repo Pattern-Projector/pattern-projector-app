@@ -64,3 +64,141 @@ export function getMagnifierPosition(options: MagnifierPositionOptions): { left:
   const top = cursorY < viewportHeight / 2 ? maxTop : minTop;
   return { left, top };
 }
+
+export interface CalloutConeGeometry {
+  r1: number;
+  r2: number;
+  p1Small: { x: number; y: number };
+  p1Large: { x: number; y: number };
+  p2Small: { x: number; y: number };
+  p2Large: { x: number; y: number };
+}
+
+/**
+ * Calculates the external tangent points connecting the target sample circle around the cursor (r1)
+ * to the larger floating magnifier preview circle (r2).
+ */
+export function computeCalloutTangents(
+  c1: { x: number; y: number },
+  r1: number,
+  c2: { x: number; y: number },
+  r2: number,
+): CalloutConeGeometry | null {
+  const dx = c2.x - c1.x;
+  const dy = c2.y - c1.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= Math.abs(r2 - r1) || d === 0) return null;
+
+  const theta = Math.atan2(dy, dx);
+  const sinBeta = Math.max(-1, Math.min(1, (r2 - r1) / d));
+  const beta = Math.asin(sinBeta);
+  const a1 = theta + Math.PI / 2 - beta;
+  const a2 = theta - Math.PI / 2 + beta;
+
+  return {
+    r1,
+    r2,
+    p1Small: { x: c1.x + r1 * Math.cos(a1), y: c1.y + r1 * Math.sin(a1) },
+    p1Large: { x: c2.x + r2 * Math.cos(a1), y: c2.y + r2 * Math.sin(a1) },
+    p2Small: { x: c1.x + r1 * Math.cos(a2), y: c1.y + r1 * Math.sin(a2) },
+    p2Large: { x: c2.x + r2 * Math.cos(a2), y: c2.y + r2 * Math.sin(a2) },
+  };
+}
+
+export interface MagnifierCallout {
+  element: SVGSVGElement;
+  update: (cursorX: number, cursorY: number, magLeft: number, magTop: number, magSize: number, zoom: number) => void;
+  show: () => void;
+  hide: () => void;
+  destroy: () => void;
+}
+
+/**
+ * Creates the SVG callout spotlight overlay: a small circle around the cursor corresponding
+ * to the exact area magnified, connected by beam/cone lines to the floating magnifier lens.
+ */
+export function createMagnifierCallout(): MagnifierCallout {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg") as SVGSVGElement;
+  svg.setAttribute("class", "magnifier-callout");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.display = "none";
+
+  const cone = document.createElementNS(NS, "polygon") as SVGPolygonElement;
+  cone.setAttribute("class", "magnifier-cone");
+
+  const line1 = document.createElementNS(NS, "line") as SVGLineElement;
+  line1.setAttribute("class", "magnifier-beam-line");
+
+  const line2 = document.createElementNS(NS, "line") as SVGLineElement;
+  line2.setAttribute("class", "magnifier-beam-line");
+
+  const reticle = document.createElementNS(NS, "circle") as SVGCircleElement;
+  reticle.setAttribute("class", "magnifier-reticle");
+
+  svg.append(cone, line1, line2, reticle);
+  document.body.appendChild(svg);
+
+  return {
+    element: svg,
+    update: (cursorX, cursorY, magLeft, magTop, magSize, zoom) => {
+      const magRadius = magSize / 2;
+      const magCenterX = magLeft + magRadius;
+      const magCenterY = magTop + magRadius;
+      const sampleRadius = Math.max(8, magRadius / Math.max(1, zoom));
+
+      reticle.setAttribute("cx", String(cursorX));
+      reticle.setAttribute("cy", String(cursorY));
+      reticle.setAttribute("r", String(sampleRadius));
+
+      const tangents = computeCalloutTangents(
+        { x: cursorX, y: cursorY },
+        sampleRadius,
+        { x: magCenterX, y: magCenterY },
+        magRadius,
+      );
+
+      if (tangents) {
+        const { p1Small, p1Large, p2Small, p2Large } = tangents;
+        cone.setAttribute(
+          "points",
+          `${p1Small.x},${p1Small.y} ${p1Large.x},${p1Large.y} ${p2Large.x},${p2Large.y} ${p2Small.x},${p2Small.y}`,
+        );
+        line1.setAttribute("x1", String(p1Small.x));
+        line1.setAttribute("y1", String(p1Small.y));
+        line1.setAttribute("x2", String(p1Large.x));
+        line1.setAttribute("y2", String(p1Large.y));
+
+        line2.setAttribute("x1", String(p2Small.x));
+        line2.setAttribute("y1", String(p2Small.y));
+        line2.setAttribute("x2", String(p2Large.x));
+        line2.setAttribute("y2", String(p2Large.y));
+
+        cone.style.display = "";
+        line1.style.display = "";
+        line2.style.display = "";
+      } else {
+        cone.style.display = "none";
+        line1.style.display = "none";
+        line2.style.display = "none";
+      }
+
+      svg.style.display = "block";
+      document.body.classList.add("magnifier-active");
+    },
+    show: () => {
+      svg.style.display = "block";
+      document.body.classList.add("magnifier-active");
+    },
+    hide: () => {
+      svg.style.display = "none";
+      document.body.classList.remove("magnifier-active");
+    },
+    destroy: () => {
+      document.body.classList.remove("magnifier-active");
+      if (document.body.contains(svg)) {
+        document.body.removeChild(svg);
+      }
+    },
+  };
+}

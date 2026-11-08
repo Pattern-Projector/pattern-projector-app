@@ -146,7 +146,8 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
 
   if (layerGroups.length > 0) {
     layerGroups.forEach((group, idx) => {
-      const groupName = group.name || (group.data && group.data.groupName) || `Layer ${idx + 1}`;
+      const rawName = group.name || (group.data && group.data.groupName);
+      const groupName = rawName ? paperSafeName(rawName) : `Piece ${idx + 1}`;
       const layer = new paperScope!.Layer({ name: groupName });
       const groupMatrix = group.matrix ? group.matrix.clone() : new paperScope!.Matrix();
       const combinedMatrix = rootMatrix.isIdentity() ? groupMatrix : rootMatrix.appended(groupMatrix);
@@ -266,7 +267,8 @@ export function detectSvgBackground(svgText: string): string | null {
  */
 export function paperSafeName(name: string): string {
   const trimmed = name.trim();
-  return /^\d+$/.test(trimmed) ? `Layer ${trimmed}` : name;
+  if (/^\d+$/.test(trimmed)) return `Piece ${trimmed}`;
+  return name.replace(/^layer\s*(\d+)$/i, (_m, num) => `Piece ${num}`);
 }
 
 export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null } {

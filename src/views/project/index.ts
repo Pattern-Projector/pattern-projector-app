@@ -1,6 +1,7 @@
 import * as PrepEngine from "@/views/import/engine";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
@@ -100,6 +101,7 @@ export function renderProjectView(): ViewResult {
   // The mirrored half of the pattern in the magnifier (see setMagnifierView).
   const magMirror = el("div", { class: "magnifier-content pattern-layer magnifier-mirror", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none;" });
   const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, magMirror, crosshair]);
+  const callout = createMagnifierCallout();
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
   const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
   const draftingSvg = el("svg", { class: "drafting-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 14;" }) as SVGElement;
@@ -307,6 +309,7 @@ export function renderProjectView(): ViewResult {
     workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
       magnifier.style.display = "none";
+      callout.hide();
     }
     gridOverlay.style.pointerEvents = "none";
     if (movementPad) {
@@ -695,7 +698,7 @@ export function renderProjectView(): ViewResult {
   };
 
   const interactions = setupProjectInteractions({
-    elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg },
+    elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg, callout },
     state: vs,
     callbacks: {
       updateTransform: () => updateTransform(ctx),
@@ -1276,6 +1279,7 @@ export function renderProjectView(): ViewResult {
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }
+      callout.destroy();
       if (vs.resizeObserver) {
         vs.resizeObserver.disconnect();
         vs.resizeObserver = null;

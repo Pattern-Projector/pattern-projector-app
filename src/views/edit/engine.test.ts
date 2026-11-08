@@ -1595,6 +1595,22 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(patternTabs?.querySelector('[data-value="grainline"]')).toBeNull();
     expect(patternTabs?.querySelector('[data-value="notch"]')).not.toBeNull();
     expect(patternTabs?.querySelector('[data-value="seam_allowance"]')).not.toBeNull();
+
+    // 6. In Move (select) tool: renders selection mode, delete, and moveTo controls, not grainline toolbar
+    Engine.settings.activeTool = "select";
+    toolbar = renderEditToolbar(actions);
+    expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
+    expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
+    expect(toolbar.querySelector('.segmented [data-value="lasso"]')).not.toBeNull();
+    expect(toolbar.querySelector('.segmented [data-value="box"]')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
+
+    // Even if a grainline is active in memory or selected, the Move tool still displays Move controls
+    Engine.settings.traceIsGrainline = true;
+    toolbar = renderEditToolbar(actions);
+    expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
+    expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
   });
 
   it('manages guidelines with length/angle and excludes them from SVG export', () => {
@@ -1780,6 +1796,15 @@ describe('Edit Engine (Paper.js version)', () => {
     // Pieces, with the piece in it.
     expect(drawer.querySelectorAll(".edit-piece").length).toBe(1);
     expect(drawer.querySelector(".edit-piece-name")!.textContent).toBe("Front");
+    // Ensure no layers icon is used inside .edit-piece
+    expect(drawer.querySelector(".edit-piece")!.textContent).not.toContain("layers");
+
+    // "Layer 1" is converted to "Piece 1"
+    const piece2 = new scope.Layer({ name: "Layer 1" });
+    const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+    const names = Array.from(drawer2.querySelectorAll(".edit-piece-name")).map((el) => el.textContent);
+    expect(names).toContain("Piece 1");
+    piece2.remove();
 
     // History, newest first, with undo/redo next to the heading.
     const undoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-section-history .btn-edit-undo");
@@ -1928,6 +1953,21 @@ describe('Edit Engine (Paper.js version)', () => {
       );
       const content = drawerScrolled.querySelector<HTMLElement>('.edit-drawer-content')!;
       expect(content.scrollTop).toBe(180);
+
+      // Pattern drawer open/close persistence
+      const { getPatternDrawerOpenStorageKey, loadPatternDrawerOpen, savePatternDrawerOpen } = await import('./drawer');
+      localStorage.removeItem(getPatternDrawerOpenStorageKey("pattern-a.svg"));
+      localStorage.removeItem(getPatternDrawerOpenStorageKey("pattern-b.svg"));
+
+      // 1. First visit defaults to open (true)
+      expect(loadPatternDrawerOpen("pattern-a.svg")).toBe(true);
+
+      // 2. Save closed state for pattern-a
+      savePatternDrawerOpen(false, "pattern-a.svg");
+      expect(loadPatternDrawerOpen("pattern-a.svg")).toBe(false);
+
+      // 3. Different pattern still defaults to open (true) on its first visit
+      expect(loadPatternDrawerOpen("pattern-b.svg")).toBe(true);
     } finally {
       state.currentFileName = origFileName;
     }
@@ -2331,9 +2371,10 @@ describe('Edit Engine (Paper.js version)', () => {
 
 
 describe('opening a pattern whose layers are named with numbers (Inkscape, from a PDF)', () => {
-  it('names them so paper.js takes them: "1" becomes "Layer 1"', () => {
-    expect(Engine.paperSafeName("1")).toBe("Layer 1");
-    expect(Engine.paperSafeName(" 12 ")).toBe("Layer 12");
+  it('names them so paper.js takes them: "1" becomes "Piece 1"', () => {
+    expect(Engine.paperSafeName("1")).toBe("Piece 1");
+    expect(Engine.paperSafeName(" 12 ")).toBe("Piece 12");
+    expect(Engine.paperSafeName("Layer 1")).toBe("Piece 1");
     expect(Engine.paperSafeName("Front")).toBe("Front");
     expect(Engine.paperSafeName("1 Front")).toBe("1 Front");
   });
@@ -2343,7 +2384,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       <g inkscape:groupmode="layer" inkscape:label="1" id="g1"><path id="7" d="M0 0 L50 50" stroke="black"/></g>
     </svg>`;
     const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
-    expect(prepared).toContain('id="Layer 1"');
+    expect(prepared).toContain('id="Piece 1"');
     expect(prepared).not.toMatch(/id="\d+"/);
     const paper = require('paper');
     const scope = new paper.PaperScope();

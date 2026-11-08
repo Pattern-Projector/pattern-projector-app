@@ -84,7 +84,7 @@ describe("drafting toolbar: layout", () => {
   it("uses a pen icon for the pen tool", () => {
     const bar = renderDraftingToolbar(base(), actions());
     const pen = bar.querySelector('.drafting-tabs button[aria-label="Pen"]')!;
-    expect(pen.querySelector(".segmented-icon")?.textContent).toBe("ink_pen");
+    expect(pen.querySelector(".pen-nib-icon")).not.toBeNull();
   });
 
   it("for a selected line: duplicate and delete, then the hint after all of them", () => {

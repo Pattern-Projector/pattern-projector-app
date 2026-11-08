@@ -45,6 +45,23 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   line.data = { isHelper: true };
   liveGuidelineGroup.addChild(line);
 
+  // End handles on live preview
+  const h0 = new paperScope.Path.Circle(startPt, 5 / zoom);
+  h0.fillColor = new paperScope.Color('#ffffff');
+  h0.strokeColor = new paperScope.Color('#2563eb');
+  h0.strokeWidth = 2 / zoom;
+  h0.strokeScaling = false;
+  h0.data = { isHelper: true };
+  liveGuidelineGroup.addChild(h0);
+
+  const h1 = new paperScope.Path.Circle(endPt, 5 / zoom);
+  h1.fillColor = new paperScope.Color('#ffffff');
+  h1.strokeColor = new paperScope.Color('#2563eb');
+  h1.strokeWidth = 2 / zoom;
+  h1.strokeScaling = false;
+  h1.data = { isHelper: true };
+  liveGuidelineGroup.addChild(h1);
+
   const unit = settings.fabricDimensions.unit || "in";
   const ppi = unit === "in" ? 96 : 96 / 2.54;
   const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
@@ -77,14 +94,14 @@ export function updateGuidelinesOverlay() {
     guidelinesGroup.remove();
     guidelinesGroup = null;
   }
-  if (settings.activeTool !== "guideline" && settings.guidelines.length === 0) return;
+  if (settings.activeTool !== "guideline" && settings.activeTool !== "measure" && settings.guidelines.length === 0) return;
 
   guidelinesGroup = new paperScope.Group();
   guidelinesGroup.data = { isHelper: true };
   const zoom = paperScope.view.zoom || settings.zoom || 1;
 
   settings.guidelines.forEach((gl, idx) => {
-    const isSelected = idx === settings.selectedGuidelineIndex && settings.activeTool === "guideline";
+    const isSelected = idx === settings.selectedGuidelineIndex && (settings.activeTool === "guideline" || settings.activeTool === "measure");
     const p0 = new paperScope!.Point(gl.points[0].x, gl.points[0].y);
     const p1 = new paperScope!.Point(gl.points[1].x, gl.points[1].y);
     if (p0.getDistance(p1) === 0) return;
@@ -116,6 +133,33 @@ export function updateGuidelinesOverlay() {
     mainLine.strokeScaling = false;
     mainLine.data = { isHelper: true };
     guidelinesGroup!.addChild(mainLine);
+
+    // End handles
+    const h0Hit = new paperScope!.Path.Circle(p0, 16 / zoom);
+    h0Hit.fillColor = new paperScope!.Color(0, 0, 0, 0.001);
+    h0Hit.data = { isGuidelineHandle: true, lineIndex: idx, handleIndex: 0, isHelper: true };
+    guidelinesGroup!.addChild(h0Hit);
+
+    const h0 = new paperScope!.Path.Circle(p0, 5 / zoom);
+    h0.fillColor = new paperScope!.Color('#ffffff');
+    h0.strokeColor = new paperScope!.Color(strokeCol);
+    h0.strokeWidth = 2 / zoom;
+    h0.strokeScaling = false;
+    h0.data = { isHelper: true };
+    guidelinesGroup!.addChild(h0);
+
+    const h1Hit = new paperScope!.Path.Circle(p1, 16 / zoom);
+    h1Hit.fillColor = new paperScope!.Color(0, 0, 0, 0.001);
+    h1Hit.data = { isGuidelineHandle: true, lineIndex: idx, handleIndex: 1, isHelper: true };
+    guidelinesGroup!.addChild(h1Hit);
+
+    const h1 = new paperScope!.Path.Circle(p1, 5 / zoom);
+    h1.fillColor = new paperScope!.Color('#ffffff');
+    h1.strokeColor = new paperScope!.Color(strokeCol);
+    h1.strokeWidth = 2 / zoom;
+    h1.strokeScaling = false;
+    h1.data = { isHelper: true };
+    guidelinesGroup!.addChild(h1);
 
     const dir = p1.subtract(p0).normalize();
     const arrowLen = 14 / zoom;

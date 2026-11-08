@@ -96,7 +96,7 @@ export interface EditSettings {
   activeLayerName?: string;
   hiddenLayerNames?: string[];
 
-  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
+  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
   duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
   selectTool?: "pointer" | "lasso" | "box";
   nodeSelectTool?: "pointer" | "lasso" | "box";

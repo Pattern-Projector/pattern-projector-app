@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMagnifierPosition } from "./magnifier";
+import { getMagnifierPosition, computeCalloutTangents } from "./magnifier";
 
 describe("getMagnifierPosition", () => {
   it("places magnifier above cursor when there is enough room", () => {
@@ -120,5 +120,32 @@ describe("getMagnifierPosition", () => {
         expect(isCovering).toBe(false);
       }
     }
+  });
+
+  it("computes external callout tangents connecting small sample circle to large lens circle", () => {
+    const res = computeCalloutTangents({ x: 100, y: 100 }, 30, { x: 100, y: 300 }, 90);
+    expect(res).not.toBeNull();
+    if (!res) return;
+
+    // Small circle radius and large circle radius preserved
+    expect(res.r1).toBe(30);
+    expect(res.r2).toBe(90);
+
+    // Tangents should be symmetric across the x=100 vertical axis
+    expect(res.p1Small.x + res.p2Small.x).toBeCloseTo(200, 1);
+    expect(res.p1Large.x + res.p2Large.x).toBeCloseTo(200, 1);
+
+    // Distance from c1 to small tangent points is r1
+    const dSmall1 = Math.hypot(res.p1Small.x - 100, res.p1Small.y - 100);
+    expect(dSmall1).toBeCloseTo(30, 2);
+
+    // Distance from c2 to large tangent points is r2
+    const dLarge1 = Math.hypot(res.p1Large.x - 100, res.p1Large.y - 300);
+    expect(dLarge1).toBeCloseTo(90, 2);
+  });
+
+  it("returns null when circles overlap too closely for external tangents", () => {
+    const res = computeCalloutTangents({ x: 100, y: 100 }, 50, { x: 100, y: 120 }, 90);
+    expect(res).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { Point, transformPoint, type Matrix3x3, mmul, matTranslate, matScale, matRotate } from "@/lib/canvas-utils";
-import { getMagnifierPosition } from "@/lib/magnifier";
+import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import paper from "paper";
@@ -11,6 +11,7 @@ export function setupEditGestures(
     canvas?: HTMLCanvasElement;
     magnifier?: HTMLElement;
     magCanvas?: HTMLCanvasElement;
+    callout?: MagnifierCallout;
     updateTransform: () => void;
     renderDrawings: () => void;
     refreshUI?: () => void;
@@ -258,11 +259,18 @@ export function setupEditGestures(
       }
       magCtx.restore();
     }
+
+    if (deps.callout) {
+      deps.callout.update(e.clientX, e.clientY, magPos.left, magPos.top, magSize, 2.5);
+    }
   };
 
   const hideMagnifier = () => {
     if (deps.magnifier) {
       deps.magnifier.style.display = "none";
+    }
+    if (deps.callout) {
+      deps.callout.hide();
     }
   };
 
@@ -714,8 +722,8 @@ export function setupEditGestures(
         return;
       }
 
-      // --- 3. GUIDELINE TOOL ---
-      if (s.activeTool === "guideline") {
+      // --- 3. MEASURE / GUIDELINE TOOL ---
+      if (s.activeTool === "guideline" || s.activeTool === "measure") {
         if (!Engine.paperScope || !Engine.paperScope.project) return;
         const hit = Engine.paperScope.project.hitTest(pt, {
           segments: true,
@@ -732,6 +740,7 @@ export function setupEditGestures(
             s.selectedGuidelineIndex = lineIdx;
             activeGuidelineDrag = { lineIndex: lineIdx, handleIndex: hIdx };
             Engine.updateGuidelinesOverlay();
+            updateMagnifier(e);
             deps.renderDrawings();
             if (deps.refreshUI) deps.refreshUI();
             return;
@@ -754,14 +763,29 @@ export function setupEditGestures(
           }
         }
 
-        // Start drawing guideline
-        guidelineStart = pt;
-        isDrawingGuideline = true;
-        s.selectedGuidelineIndex = -1;
-        Engine.updateGuidelinesOverlay();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-        return;
+        // Start drawing guideline / measure
+        if (!guidelineStart) {
+          guidelineStart = pt;
+          isDrawingGuideline = true;
+          s.selectedGuidelineIndex = -1;
+          Engine.renderLiveGuidelinePreview(guidelineStart, pt);
+          updateMagnifier(e);
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+          return;
+        } else {
+          // Second click locks in the measurement
+          if (pt.getDistance(guidelineStart) > 4 / s.zoom) {
+            Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+          }
+          Engine.clearLiveGuidelinePreview();
+          isDrawingGuideline = false;
+          guidelineStart = null;
+          hideMagnifier();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+          return;
+        }
       }
 
       // --- RECTANGLE TOOL ---
@@ -1545,14 +1569,15 @@ export function setupEditGestures(
           updateMagnifier(e);
           return;
         }
+      } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
+        updateMagnifier(e);
+        if (isDrawingGuideline && guidelineStart) {
+          Engine.renderLiveGuidelinePreview(guidelineStart, pt);
+          deps.renderDrawings();
+          return;
+        }
       } else {
         hideMagnifier();
-      }
-
-      if (s.activeTool === "guideline" && isDrawingGuideline && guidelineStart) {
-        Engine.renderLiveGuidelinePreview(guidelineStart, pt);
-        deps.renderDrawings();
-        return;
       }
 
       return;
@@ -1789,8 +1814,8 @@ export function setupEditGestures(
         hideMagnifier();
       }
 
-      // Guideline dragging & preview
-      if (s.activeTool === "guideline") {
+      // Measure / Guideline dragging & preview
+      if (s.activeTool === "guideline" || s.activeTool === "measure") {
         if (activeGuidelineDrag && s.guidelines[activeGuidelineDrag.lineIndex]) {
           const gl = s.guidelines[activeGuidelineDrag.lineIndex];
           if (activeGuidelineDrag.isMovingLine && activeGuidelineDrag.startPt && activeGuidelineDrag.origP0 && activeGuidelineDrag.origP1) {
@@ -1799,8 +1824,10 @@ export function setupEditGestures(
             gl.points[1] = { x: activeGuidelineDrag.origP1.x + delta.x, y: activeGuidelineDrag.origP1.y + delta.y };
           } else if (activeGuidelineDrag.handleIndex === 0) {
             gl.points[0] = { x: pt.x, y: pt.y };
+            updateMagnifier(e);
           } else if (activeGuidelineDrag.handleIndex === 1) {
             gl.points[1] = { x: pt.x, y: pt.y };
+            updateMagnifier(e);
           }
           const p0 = new Engine.paperScope!.Point(gl.points[0].x, gl.points[0].y);
           const p1 = new Engine.paperScope!.Point(gl.points[1].x, gl.points[1].y);
@@ -1813,6 +1840,7 @@ export function setupEditGestures(
 
         if (isDrawingGuideline && guidelineStart) {
           Engine.renderLiveGuidelinePreview(guidelineStart, pt);
+          updateMagnifier(e);
           deps.renderDrawings();
           return;
         }
@@ -1934,7 +1962,7 @@ export function setupEditGestures(
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
         const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
         if (dim > 0) {
-          s.stampSize = Math.round(dim);
+          Engine.settings.stampSize = Math.round(dim);
         }
       }
       scaleCenter = null;
@@ -1964,20 +1992,22 @@ export function setupEditGestures(
       }
     }
 
-    // Guideline drag-to-draw or handle drag completion
-    if (s.activeTool === "guideline") {
+    // Measure / Guideline drag-to-draw or handle drag completion
+    if (s.activeTool === "guideline" || s.activeTool === "measure") {
       if (isDrawingGuideline && guidelineStart) {
-        if (pt.getDistance(guidelineStart) > 10 / s.zoom) {
+        if (pt.getDistance(guidelineStart) > 12 / s.zoom) {
           Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+          Engine.clearLiveGuidelinePreview();
+          isDrawingGuideline = false;
+          guidelineStart = null;
+          hideMagnifier();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
         }
-        Engine.clearLiveGuidelinePreview();
-        isDrawingGuideline = false;
-        guidelineStart = null;
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
       }
       if (activeGuidelineDrag) {
         activeGuidelineDrag = null;
+        hideMagnifier();
         Engine.pushHistory();
         Engine.saveSettings();
         deps.renderDrawings();
@@ -2130,7 +2160,7 @@ export function setupEditGestures(
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
         const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
         if (dim > 0) {
-          s.stampSize = Math.round(dim);
+          Engine.settings.stampSize = Math.round(dim);
         }
       }
       scaleCenter = null;

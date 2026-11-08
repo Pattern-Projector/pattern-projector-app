@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import type { MagnifierCallout } from "@/lib/magnifier";
 import * as PrepEngine from "@/views/import/engine";
 import * as Engine from "@/views/project/engine";
 import * as Actions from "./actions";
@@ -119,6 +120,7 @@ export interface ProjectInteractionContext {
     crosshair: HTMLElement;
     guidelinesSvg: SVGElement;
     draftingSvg: SVGElement;
+    callout?: MagnifierCallout;
   };
   state: {
     isPanning: boolean;

@@ -107,7 +107,7 @@
 }
 
 .view-edit .edit-drawer {
-  width: min(calc(340px + env(safe-area-inset-right, 0px)), 100vw);
+  width: min(calc(280px + env(safe-area-inset-right, 0px)), 100vw);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -174,7 +174,10 @@
   flex-direction: column;
   gap: 0.6rem;
   overflow-y: auto;
+  overflow-x: hidden;
   flex: 1;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Grouped card panels for each section */
@@ -187,6 +190,7 @@
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .view-edit .edit-drawer-section-title {
@@ -351,8 +355,6 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 14rem;
-  overflow-y: auto;
 }
 
 .view-edit .edit-drawer-empty {

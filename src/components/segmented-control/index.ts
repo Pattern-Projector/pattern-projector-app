@@ -5,12 +5,14 @@ export interface SegmentOption<V extends string> {
   value: V;
   /** The name: shown as text, or (with an icon) in the tooltip and to screen readers. */
   label: string;
-  /** A Material Symbols icon name. */
-  icon?: string;
+  /** A Material Symbols icon name, or an SVG/HTML element, or a factory returning one. */
+  icon?: string | SVGElement | HTMLElement | (() => SVGElement | HTMLElement);
   /** Tooltip, when it should say more than the label (a shortcut, say). */
   title?: string;
   /** Text shown in place of the label (e.g. "in" for "Inches"). */
   text?: string;
+  /** Extra class names for styling or test targeting. */
+  className?: string;
 }
 
 export interface SegmentedControlOptions<V extends string> {
@@ -53,12 +55,22 @@ export function renderSegmentedControl<V extends string>(opts: SegmentedControlO
 
   const buttons = options.map((o) => {
     const hasIcon = !!o.icon;
-    const children: (HTMLElement | string)[] = [];
-    if (hasIcon) children.push(el("span", { class: "material-symbols-rounded segmented-icon", "aria-hidden": "true" }, [o.icon!]));
+    const children: (HTMLElement | SVGElement | string)[] = [];
+    if (o.icon) {
+      if (typeof o.icon === "string") {
+        children.push(el("span", { class: "material-symbols-rounded segmented-icon", "aria-hidden": "true" }, [o.icon]));
+      } else {
+        const iconVal = o.icon;
+        const node = typeof iconVal === "function" ? iconVal() : (iconVal.cloneNode(true) as HTMLElement | SVGElement);
+        node.classList.add("segmented-icon");
+        node.setAttribute("aria-hidden", "true");
+        children.push(node);
+      }
+    }
     children.push(el("span", { class: `segmented-label ${hasIcon && labels === "auto" ? "segmented-label-auto" : ""}`.trim() }, [o.text ?? o.label]));
     const btn = el("button", {
       type: "button",
-      class: `segmented-option ${o.value === current ? "active" : ""}`.trim(),
+      class: ["segmented-option", o.className, o.value === current ? "active" : ""].filter(Boolean).join(" "),
       title: o.title ?? o.label,
       "aria-label": o.label,
       "aria-pressed": String(o.value === current),

@@ -1,5 +1,6 @@
 import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
+import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -43,7 +44,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   fabricGroup.data = { isHelper: true };
   bgLayer.addChild(fabricGroup);
   
-  const mainLayer = new scope.Layer({ name: "Main" });
+  const mainLayer = new scope.Layer({ name: "Piece 1" });
   mainLayer.activate();
 
   // ResizeObserver to ensure Paper.js updates its view size when workspace changes
@@ -288,11 +289,13 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const crosshair = el("div", { class: "magnifier-crosshair" });
   const magnifier = el("div", { class: "magnifier magnifier-trace" }, [magContent, crosshair]);
   document.body.appendChild(magnifier);
+  const callout = createMagnifierCallout();
 
   const cleanupGestures = setupEditGestures(workspace, {
     canvas,
     magnifier,
     magCanvas,
+    callout,
     updateTransform,
     renderDrawings,
     refreshUI: opts?.onUIUpdate,
@@ -311,6 +314,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }
+      callout.destroy();
       resizeObserver.disconnect();
       cleanupGestures();
       Engine.setPaperScope(null as any);

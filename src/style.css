@@ -779,7 +779,12 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 }
 
 .dropdown-item {
-  padding: 0.6rem 0.75rem;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  box-sizing: border-box;
   border-radius: 4px;
   cursor: pointer;
   font-weight: 500;
@@ -991,6 +996,41 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   width: 2px;
   height: 32px;
   background: linear-gradient(to bottom, var(--primary) 0 37.5%, transparent 37.5% 62.5%, var(--primary) 62.5%);
+}
+
+/* Magnifier Callout Overlay & Spotlight Cone */
+.magnifier-callout {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9998;
+  display: none;
+  overflow: visible;
+}
+
+.magnifier-callout .magnifier-cone {
+  fill: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.magnifier-callout .magnifier-beam-line {
+  stroke: var(--primary-contrast);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.65;
+}
+
+.magnifier-callout .magnifier-reticle {
+  fill: none;
+  stroke: var(--primary-contrast);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 1px var(--bg-app, #ffffff)) drop-shadow(0 0 1px var(--bg-app, #ffffff));
+}
+
+.magnifier-active,
+.magnifier-active * {
+  cursor: crosshair !important;
 }
 
 /*

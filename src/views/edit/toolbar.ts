@@ -11,6 +11,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { penNibIcon } from "@/components/icons";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
@@ -63,18 +64,11 @@ function railButton(opts: { icon: string; title: string; label?: string; active?
   }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
 }
 
+type EditRailTool = "select" | "node" | "draw" | "guideline" | "pattern";
+
 /** The rail: turn and flip, the tools, then Save and Project. */
 export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
   const s = Engine.settings;
-  const tool = (id: Tool, icon: string, label: string, shortcut: ShortcutId) =>
-    railButton({
-      icon,
-      title: withShortcut(label, shortcut),
-      label,
-      active: s.activeTool === id,
-      className: `btn-edit-tool btn-edit-${id}`,
-      onclick: () => (s.activeTool === id && id !== "select" ? actions.setTool("select") : actions.setTool(id)),
-    });
 
   const quickActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), onclick: actions.rotate }),
@@ -82,36 +76,81 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
     railButton({ icon: "flip", title: t("Edit.flipV"), label: "Flip V", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
   ]);
 
-  const tools = el("div", { class: "toolbar-group" }, [
-    tool("select", "near_me", t("Edit.move"), "editMove"),
-    tool("node", "polyline", t("Edit.node"), "editPoints"),
-    // Like the project view's: Draw (rectangle, pen, text) and Guideline.
-    railButton({
-      icon: "gesture",
-      title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
-      label: t("Edit.draw"),
-      active: isDrawTool(s.activeTool),
-      className: "btn-edit-tool btn-edit-draw",
-      onclick: actions.toggleDraw,
-    }),
-    tool("guideline", "square_foot", t("Core.guideline") || "Guideline", "guideline"),
-    // Edit's own: notches, seam allowance, grainline, symbols, copies.
-    railButton({
-      icon: "apparel",
-      title: t("Edit.patternTools"),
-      label: t("Edit.patternLabel"),
-      active: currentPatternTool() !== null,
-      className: "btn-edit-tool btn-edit-pattern",
-      onclick: actions.togglePattern,
-    }),
-  ]);
+  const currentRailTool: EditRailTool | null =
+    s.activeTool === "select"
+      ? "select"
+      : s.activeTool === "node"
+      ? "node"
+      : isDrawTool(s.activeTool)
+      ? "draw"
+      : s.activeTool === "guideline"
+      ? "guideline"
+      : currentPatternTool() !== null
+      ? "pattern"
+      : null;
+
+  const toolControl = renderSegmentedControl<EditRailTool>({
+    options: [
+      {
+        value: "select",
+        icon: "near_me",
+        label: t("Edit.move"),
+        title: withShortcut(t("Edit.move"), "editMove"),
+        className: "btn-edit-tool btn-edit-select",
+      },
+      {
+        value: "node",
+        icon: "polyline",
+        label: t("Edit.node"),
+        title: withShortcut(t("Edit.node"), "editPoints"),
+        className: "btn-edit-tool btn-edit-node",
+      },
+      {
+        value: "draw",
+        icon: "gesture",
+        label: t("Edit.draw"),
+        title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
+        className: "btn-edit-tool btn-edit-draw",
+      },
+      {
+        value: "guideline",
+        icon: "straighten",
+        label: t("Core.measure") || "Measure",
+        title: withShortcut(t("Core.measure") || "Measure", "guideline"),
+        className: "btn-edit-tool btn-edit-measure btn-edit-guideline",
+      },
+      {
+        value: "pattern",
+        icon: "apparel",
+        label: t("Edit.patternLabel"),
+        title: t("Edit.patternTools"),
+        className: "btn-edit-tool btn-edit-pattern",
+      },
+    ],
+    value: currentRailTool,
+    onChange: (next) => {
+      if (next === "select") actions.setTool("select");
+      else if (next === "node") actions.setTool("node");
+      else if (next === "draw") actions.toggleDraw();
+      else if (next === "guideline") actions.setTool("guideline");
+      else if (next === "pattern") actions.togglePattern();
+    },
+    onReselect: (val) => {
+      if (val !== "select") actions.setTool("select");
+    },
+    orientation: "vertical",
+    ariaLabel: t("Edit.tools") || "Tools",
+    className: "edit-tools-segmented",
+  });
+
+  const tools = el("div", { class: "toolbar-group" }, [toolControl]);
 
   const saveActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "save", title: withShortcut(t("Edit.save"), "save"), label: t("Edit.saveLabel"), className: "btn-edit-save", onclick: actions.save }),
     railButton({ icon: "videocam", title: t("Edit.project"), label: t("Edit.projectLabel"), className: "btn-edit-project", onclick: actions.project }),
   ]);
 
-  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [quickActions, tools, saveActions]);
+  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, quickActions, saveActions]);
   state.headerActions = [];
 }
 
@@ -152,83 +191,42 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   let hint = "";
 
   if (s.activeTool === "select") {
-    const redraw = () => {
-      actions.refresh();
-      actions.refreshCanvas();
-    };
-    const gl = Engine.getActiveOrSelectedGrainline();
-    const openPath = Engine.getSelectedOpenPath();
-
-    if (gl) {
-      content.push(
-        iconButton({
-          icon: "straighten",
-          title: t("Edit.removeGrainline") || "Remove grainline",
-          label: t("Core.grainline") || "Grainline",
-          active: true,
-          className: "btn-grainline-toggle",
-          onclick: () => {
-            Engine.setPathAsGrainline(gl, false);
-            s.traceIsGrainline = false;
-            redraw();
-          },
-        }),
-      );
-      renderGrainlineControls(content, gl, redraw);
-      hint = t("Edit.hintGrainSelected") || "Grainline selected. Adjust arrows or align piece.";
-    } else {
-      const hasSelection = selectedItems().length > 0;
-      content.push(
-        selectModeControl(s.selectTool ?? "pointer", (mode) => {
-          s.selectTool = mode;
-          Engine.saveSettings();
-          actions.refresh();
-        }, "items"),
-        iconButton({
-          icon: "delete",
-          title: withShortcut(t("Edit.deleteSelected"), "delete"),
-          label: t("Edit.delete"),
-          danger: true,
-          disabled: !hasSelection,
-          onclick: () => {
-            Engine.deleteSelected();
-            actions.refresh();
-            actions.refreshCanvas();
-          },
-        }),
-      );
-      if (openPath) {
-        content.push(
-          iconButton({
-            icon: "straighten",
-            title: t("Core.grainline") || "Set as grainline",
-            label: t("Core.grainline") || "Grainline",
-            active: false,
-            className: "btn-grainline-toggle",
-            onclick: () => {
-              Engine.setPathAsGrainline(openPath, true);
-              redraw();
-            },
-          }),
-        );
-      }
-      // Move what's selected to another piece (or a new one).
-      const activeLayer = Engine.getActiveLayer();
-      const others = Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && l !== activeLayer) || [];
-      const moveTo = renderDropdown(
-        [{ label: t("Edit.newPiece"), value: "new" }, ...others.map((l) => ({ label: l.name, value: l.name }))],
-        t("Edit.moveTo"),
-        (val: string) => {
-          if (!val || val === t("Edit.moveTo")) return;
-          Engine.moveSelectionToGroup(val);
+    const hasSelection = selectedItems().length > 0;
+    content.push(
+      selectModeControl(s.selectTool ?? "pointer", (mode) => {
+        s.selectTool = mode;
+        Engine.saveSettings();
+        actions.refresh();
+      }, "items"),
+      iconButton({
+        icon: "delete",
+        title: withShortcut(t("Edit.deleteSelected"), "delete"),
+        label: t("Edit.delete"),
+        danger: true,
+        disabled: !hasSelection,
+        onclick: () => {
+          Engine.deleteSelected();
           actions.refresh();
           actions.refreshCanvas();
         },
-      );
-      if (!hasSelection) moveTo.classList.add("is-disabled");
-      content.push(moveTo);
-      hint = hasSelection ? t("Edit.hintMoveSelected") : t("Edit.hintMove");
-    }
+      }),
+    );
+    // Move what's selected to another piece (or a new one).
+    const activeLayer = Engine.getActiveLayer();
+    const others = Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && l !== activeLayer) || [];
+    const moveTo = renderDropdown(
+      [{ label: t("Edit.newPiece"), value: "new" }, ...others.map((l) => ({ label: l.name, value: l.name }))],
+      t("Edit.moveTo"),
+      (val: string) => {
+        if (!val || val === t("Edit.moveTo")) return;
+        Engine.moveSelectionToGroup(val);
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    );
+    if (!hasSelection) moveTo.classList.add("is-disabled");
+    content.push(moveTo);
+    hint = hasSelection ? t("Edit.hintMoveSelected") : t("Edit.hintMove");
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
@@ -428,7 +426,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
   content.push(renderSegmentedControl<DrawTool>({
     options: [
       { value: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", title: withShortcut(t("Core.rectangle") || "Rectangle", "rectangle") },
-      { value: "trace", icon: "ink_pen", label: t("Edit.pen"), title: withShortcut(t("Edit.pen"), "line") },
+      { value: "trace", icon: penNibIcon, label: t("Edit.pen"), title: withShortcut(t("Edit.pen"), "line") },
       { value: "text", icon: "title", label: t("Core.text") || "Text", title: withShortcut(t("Core.text") || "Text", "text") },
     ],
     value: tool,
@@ -678,7 +676,7 @@ function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): 
   ]);
   if (!gl) {
     content.push(count);
-    return t("Edit.hintGuideline");
+    return t("Edit.hintMeasure") || "Click or drag between two points to measure distance.";
   }
 
   const dx = gl.points[1].x - gl.points[0].x;

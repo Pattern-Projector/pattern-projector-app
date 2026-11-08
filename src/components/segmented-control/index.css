@@ -56,7 +56,7 @@
 
 @media (hover: hover) {
   .segmented .segmented-option:not(.active):hover {
-    background: rgba(0, 0, 0, 0.05) !important;
+    background: var(--bg-hover, rgba(0, 0, 0, 0.05)) !important;
   }
 }
 
@@ -69,6 +69,20 @@
 
 .segmented .segmented-icon {
   font-size: 24px;
+}
+
+.segmented svg.segmented-icon,
+.segmented .segmented-icon svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.segmented.segmented-sm svg.segmented-icon,
+.segmented.segmented-sm .segmented-icon svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* Beside an icon, the name shows only with "Show button labels" on (it's always in the tooltip). */
@@ -86,6 +100,20 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
   align-items: stretch;
   width: 44px;
   height: auto;
+  padding: 3px;
+  gap: 3px;
+}
+
+.segmented.segmented-vertical .segmented-option {
+  height: 38px;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  justify-content: center;
+}
+
+.segmented.segmented-vertical .segmented-label {
+  display: none !important;
 }
 
 .segmented.segmented-sm .segmented-option {
@@ -145,5 +173,17 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
   .segmented .segmented-icon,
   .segmented.segmented-sm .segmented-icon {
     font-size: 24px;
+  }
+
+  .segmented.segmented-vertical {
+    min-height: auto;
+    width: 44px;
+    padding: 3px;
+  }
+
+  .segmented.segmented-vertical .segmented-option {
+    height: 40px;
+    min-width: 0;
+    width: 100%;
   }
 }

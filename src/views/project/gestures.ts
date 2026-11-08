@@ -63,26 +63,19 @@ export function updateProjectMagnifier(
     magContent.style.height = `${patternH_px}px`;
     const rect = workspace.getBoundingClientRect();
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
-    if (s.isMagnifying && !showGuidelineMagnifier && !isTouch) {
-      // Center the lens on the cursor (the system cursor is hidden). With the guideline tool
-      // open, a crosshair in the middle marks the point under the cursor.
-      magnifier.style.left = `${clientX - magHalf}px`;
-      magnifier.style.top = `${clientY - magHalf}px`;
-      crosshair.style.display = magnifierCrosshairWanted(s) ? "" : "none";
-    } else {
-      // Keep lens away from cursor/finger; show crosshair for precision drawing/viewing
-      const magPos = getMagnifierPosition({
-        cursorX: clientX,
-        cursorY: clientY,
-        magWidth: magSize,
-        magHeight: magSize,
-      });
-      magnifier.style.left = `${magPos.left}px`;
-      magnifier.style.top = `${magPos.top}px`;
-      crosshair.style.display = "";
-    }
+    const magPos = getMagnifierPosition({
+      cursorX: clientX,
+      cursorY: clientY,
+      magWidth: magSize,
+      magHeight: magSize,
+    });
+    magnifier.style.left = `${magPos.left}px`;
+    magnifier.style.top = `${magPos.top}px`;
+    crosshair.style.display = "";
+    elements.callout?.update(clientX, clientY, magPos.left, magPos.top, magSize, 4);
   } else {
     magnifier.style.display = "none";
+    elements.callout?.hide();
   }
 }
 
@@ -212,6 +205,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     updateDraftingView();
   };
 
+  const hideMagnifier = () => {
+    magnifier.style.display = "none";
+    elements.callout?.hide();
+  };
+
   /** The small magnifier beside the pointer while placing or moving a point. */
   const updateMagnifierAt = (e: PointerEvent) => {
     const s = Engine.settings;
@@ -226,6 +224,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     magContent.style.height = `${totalH * Engine.PDF_TO_CSS_UNITS}px`;
     const rect = workspace.getBoundingClientRect();
     setMagnifierView(magContent, s, totalW, totalH, { x: e.clientX - rect.left, y: e.clientY - rect.top }, 100);
+    elements.callout?.update(e.clientX, e.clientY, magPos.left, magPos.top, 200, 4);
   };
 
   const renderGuidelinesNow = () => {
@@ -934,7 +933,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           vs.drawRequestRef = requestAnimationFrame(() => {
             updateDraftingView();
             if (magnify) updateMagnifierAt(e);
-            else magnifier.style.display = "none";
+            else hideMagnifier();
             vs.drawRequestRef = null;
           });
         }
@@ -1043,7 +1042,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (isTouch || clickDistance < 10) {
           s.isMagnifying = false;
           workspace.classList.remove("magnifying");
-          magnifier.style.display = "none";
+          hideMagnifier();
           refreshView();
         }
         return;
@@ -1083,7 +1082,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           vs.dragLineIndex = -1;
           vs.dragHandleIndex = -1;
           vs.isDrawingNewLine = false;
-          magnifier.style.display = "none";
+          hideMagnifier();
           workspace.classList.remove("dragging-handle");
           document.documentElement.classList.remove("dragging-handle-active");
           refreshView();
@@ -1093,7 +1092,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         vs.dragLineIndex = -1;
         vs.dragHandleIndex = -1;
-        magnifier.style.display = "none";
+        hideMagnifier();
         workspace.classList.remove("dragging-handle");
         document.documentElement.classList.remove("dragging-handle-active");
         if (vs.isDrawingNewLine) {
@@ -1117,7 +1116,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         vs.isDrawingNewLine = false;
         vs.dragDraftingLineIndex = -1;
         vs.dragDraftingLineHandleIndex = -1;
-        magnifier.style.display = "none";
+        hideMagnifier();
         workspace.classList.remove("dragging-handle");
         document.documentElement.classList.remove("dragging-handle-active");
 
@@ -1155,7 +1154,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           vs.drawRequestRef = null;
         }
         s.isDrawing = false;
-        magnifier.style.display = "none";
+        hideMagnifier();
         
         // The rectangle tool stays on, to draw (drag) or place (tap) another. A tap places one
         // at the size set in the toolbar, centred where it was.
@@ -1220,7 +1219,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     if (s.isMagnifying && e.touches.length === 0) {
       s.isMagnifying = false;
       workspace.classList.remove("magnifying");
-      magnifier.style.display = "none";
+      hideMagnifier();
       refreshView();
     }
   };
@@ -1232,6 +1231,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   workspace.addEventListener("touchcancel", onTouchEnd);
 
   return () => {
+    hideMagnifier();
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);
     workspace.removeEventListener("touchstart", onTouch);

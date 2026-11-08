@@ -6,6 +6,7 @@ import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { penNibIcon } from "@/components/icons";
 import { getActiveMirror } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
@@ -71,9 +72,9 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   }
 
   // Rectangle | Pen | Text: icons, with their names when "Show button labels" is on.
-  const modes: { id: "rectangle" | "line" | "text"; icon: string; label: string; shortcut: ShortcutId }[] = [
+  const modes: { id: "rectangle" | "line" | "text"; icon: string | (() => SVGElement); label: string; shortcut: ShortcutId }[] = [
     { id: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", shortcut: "rectangle" },
-    { id: "line", icon: "ink_pen", label: "Pen", shortcut: "line" },
+    { id: "line", icon: penNibIcon, label: "Pen", shortcut: "line" },
     { id: "text", icon: "title", label: t("Core.text") || "Text", shortcut: "text" },
   ];
   // The segment for what's showing: the drawing mode, or else the kind of shape selected.

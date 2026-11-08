@@ -439,8 +439,11 @@
 .page-context-menu .menu-item {
   display: flex;
   align-items: center;
+  height: 44px;
+  min-height: 44px;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 0 1rem;
+  box-sizing: border-box;
   border: none;
   background: transparent;
   color: var(--text-main);

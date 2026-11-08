@@ -42,4 +42,20 @@ describe("segmented control", () => {
     const c = renderSegmentedControl({ options: [...opts], value: "a", onChange: () => {}, ariaLabel: "Pick", size: "sm", orientation: "vertical", fill: true, className: "x" });
     expect(c.className).toBe("segmented segmented-sm segmented-vertical segmented-fill x");
   });
+
+  it("applies custom className on individual options", () => {
+    const c = renderSegmentedControl({
+      options: [
+        { value: "a", label: "Alpha", className: "custom-opt-a" },
+        { value: "b", label: "Beta", className: "custom-opt-b" },
+      ],
+      value: "a",
+      onChange: () => {},
+      ariaLabel: "Pick",
+    });
+    const [a, b] = Array.from(c.querySelectorAll<HTMLButtonElement>(".segmented-option"));
+    expect(a.classList.contains("custom-opt-a")).toBe(true);
+    expect(a.classList.contains("active")).toBe(true);
+    expect(b.classList.contains("custom-opt-b")).toBe(true);
+  });
 });
