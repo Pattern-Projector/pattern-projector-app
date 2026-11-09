@@ -14,7 +14,7 @@ export const EDIT_ANNOTATION_COLOR = '#7e22ce';
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
 
-export type { EditNotch, EditLine } from "@/lib/math/geometry";
+export type { EditLine } from "@/lib/math/geometry";
 import type { EditLine } from "@/lib/math/geometry";
 
 interface EditText {
