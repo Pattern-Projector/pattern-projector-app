@@ -200,9 +200,9 @@ export function renderProjectView(): ViewResult {
       updateTransform(ctx);
       state.triggerNotify();
     },
+    // Opens the scale popover on the zoom button, as a right-click or long-press there does.
     editScale: () => {
-      Engine.settings.showScaleMenu = true;
-      state.triggerNotify();
+      if (!isScalePopoverOpen()) toolbarCallbacks.toggleScaleMenu();
     },
   };
 
