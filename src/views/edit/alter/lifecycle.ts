@@ -2,6 +2,7 @@ import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, trueDart } from "./bust";
+import { cloneBustTemplate } from "./bust/variants";
 import { applySpread, performSlash } from "./slash-spread";
 import { BustTemplate } from "./types";
 
@@ -601,40 +602,14 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         sideSeamControlUpper: p(bt.sideSeamControlUpper),
         sideSeamControlLower: p(bt.sideSeamControlLower),
       };
-      alterState.baseBustTemplate = {
-        apex: parsedBase.apex.clone(),
-        waistPoint: parsedBase.waistPoint.clone(),
-        armscyeSide: parsedBase.armscyeSide.clone(),
-        armholePoint1: parsedBase.armholePoint1.clone(),
-        shoulderPoint: parsedBase.shoulderPoint.clone(),
-        neckPoint: parsedBase.neckPoint.clone(),
-        armholePoint4: parsedBase.armholePoint4.clone(),
-        armholePoint5: parsedBase.armholePoint5.clone(),
-        waistSide: parsedBase.waistSide.clone(),
-        waistCenter: parsedBase.waistCenter.clone(),
-        waistSlashStart: parsedBase.waistSlashStart.clone(),
-        waistSlashEnd: parsedBase.waistSlashEnd.clone(),
-        sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
-        sideSeamControlUpper: parsedBase.sideSeamControlUpper ? parsedBase.sideSeamControlUpper.clone() : undefined,
-        sideSeamControlLower: parsedBase.sideSeamControlLower ? parsedBase.sideSeamControlLower.clone() : undefined,
-      };
-      alterState.bustTemplate = {
-        apex: parsedBase.apex.clone(),
-        waistPoint: parsedBase.waistPoint.clone(),
-        armscyeSide: parsedBase.armscyeSide.clone(),
-        armholePoint1: parsedBase.armholePoint1.clone(),
-        shoulderPoint: parsedBase.shoulderPoint.clone(),
-        neckPoint: parsedBase.neckPoint.clone(),
-        armholePoint4: parsedBase.armholePoint4.clone(),
-        armholePoint5: parsedBase.armholePoint5.clone(),
-        waistSide: parsedBase.waistSide.clone(),
-        waistCenter: parsedBase.waistCenter.clone(),
-        waistSlashStart: parsedBase.waistSlashStart.clone(),
-        waistSlashEnd: parsedBase.waistSlashEnd.clone(),
-        sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
-        sideSeamControlUpper: parsedBase.sideSeamControlUpper ? parsedBase.sideSeamControlUpper.clone() : undefined,
-        sideSeamControlLower: parsedBase.sideSeamControlLower ? parsedBase.sideSeamControlLower.clone() : undefined,
-      };
+      const base = cloneBustTemplate({
+        ...parsedBase,
+        sideSeamControlUpper: parsedBase.sideSeamControlUpper ?? undefined,
+        sideSeamControlLower: parsedBase.sideSeamControlLower ?? undefined,
+      });
+      if (!base.sideSeamControl) base.sideSeamControl = parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5);
+      alterState.baseBustTemplate = base;
+      alterState.bustTemplate = cloneBustTemplate(base);
       const parseExtras = () =>
         Object.fromEntries(
           Object.entries((bt.extraPoints || {}) as Record<string, { x: number; y: number }>).map(([k, v]) => [k, new scope.Point(v.x, v.y)])

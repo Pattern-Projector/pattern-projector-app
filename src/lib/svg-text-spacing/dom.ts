@@ -26,31 +26,9 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       return;
     }
     const allTexts = container.querySelectorAll("text[data-style-group-id]");
-    allTexts.forEach(textEl => {
-      helperReset(textEl as any);
-      textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as any));
-
-      // Restore clip-paths
-      let currentEl: any = textEl;
-      while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
-        const origClip = currentEl.getAttribute("data-original-clip-path");
-        if (origClip !== null) {
-          if (origClip === "") {
-            currentEl.removeAttribute("clip-path");
-            currentEl.style.clipPath = "";
-          } else {
-            currentEl.setAttribute("clip-path", origClip);
-            currentEl.style.clipPath = origClip;
-          }
-          currentEl.removeAttribute("data-original-clip-path");
-        }
-        currentEl = currentEl.parentElement;
-      }
-    });
+    allTexts.forEach((textEl) => resetTextElement(textEl, helperReset));
     return;
   }
-
-
 
   // 1. Group and process <text> elements by their style group for inter-element scaling
   const textElementsByGroup = new Map<string, any[]>();
@@ -65,27 +43,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
   textElementsByGroup.forEach((elements, groupId) => {
     const newSize = styleOverrides.get(groupId);
     if (newSize === undefined) {
-      elements.forEach(helperReset);
-      elements.forEach(textEl => {
-        textEl.querySelectorAll("tspan").forEach((tspan: any) => helperReset(tspan));
-
-        // Restore clip-paths
-        let currentEl: any = textEl;
-        while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
-          const origClip = currentEl.getAttribute("data-original-clip-path");
-          if (origClip !== null) {
-            if (origClip === "") {
-              currentEl.removeAttribute("clip-path");
-              currentEl.style.clipPath = "";
-            } else {
-              currentEl.setAttribute("clip-path", origClip);
-              currentEl.style.clipPath = origClip;
-            }
-            currentEl.removeAttribute("data-original-clip-path");
-          }
-          currentEl = currentEl.parentElement;
-        }
-      });
+      elements.forEach((textEl) => resetTextElement(textEl, helperReset));
       return;
     }
 
@@ -308,4 +266,25 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       });
     });
   });
+}
+
+/** Puts a text element, its tspans and the clip paths above it back the way they were. */
+function resetTextElement(textEl: Element, helperReset: (el: any) => void) {
+  helperReset(textEl);
+  textEl.querySelectorAll("tspan").forEach((tspan) => helperReset(tspan));
+  let currentEl: any = textEl;
+  while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
+    const origClip = currentEl.getAttribute("data-original-clip-path");
+    if (origClip !== null) {
+      if (origClip === "") {
+        currentEl.removeAttribute("clip-path");
+        currentEl.style.clipPath = "";
+      } else {
+        currentEl.setAttribute("clip-path", origClip);
+        currentEl.style.clipPath = origClip;
+      }
+      currentEl.removeAttribute("data-original-clip-path");
+    }
+    currentEl = currentEl.parentElement;
+  }
 }

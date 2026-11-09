@@ -567,9 +567,14 @@ export function splitPieceInPlan(plan: PieceDetectionPlan, pieceId: string): Pie
       });
     }
   }
+  return rebuildPlan(plan, scene, nextDetected);
+}
+
+/** The same plan with a new set of pieces, keeping its other choices. */
+function rebuildPlan(plan: PieceDetectionPlan, scene: ReturnType<typeof extractScene>, pieces: DetectedPiece[]): PieceDetectionPlan {
   return buildPlanFromPieces(
     scene,
-    nextDetected,
+    pieces,
     plan.openChains,
     plan.selectedCutStyleKeys,
     plan.selectedNameStyleKey,
@@ -612,15 +617,7 @@ export function mergePiecesInPlan(
       });
     }
   }
-  return buildPlanFromPieces(
-    scene,
-    nextDetected,
-    plan.openChains,
-    plan.selectedCutStyleKeys,
-    plan.selectedNameStyleKey,
-    plan.confidence,
-    plan.ignoreNestedPieces,
-  );
+  return rebuildPlan(plan, scene, nextDetected);
 }
 
 function detachItemToLayer(item: paper.Item, targetLayer: paper.Layer) {

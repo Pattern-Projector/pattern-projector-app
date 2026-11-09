@@ -566,21 +566,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
           [
             el("div", { class: "sidebar-header" }, [
-              el(
-                "button",
-                {
-                  class: "btn-ghost",
-                  style:
-                    "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-                  title: t("General.close"),
-                  "aria-label": t("General.close") || "Close",
-                  onclick: (e: Event) => {
-                    e.stopPropagation();
-                    document.querySelector(".sidebar-overlay")?.remove();
-                  },
-                },
-                [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
-              ),
+              sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
               el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                 t("Core.brand") || "Pattern Projector",
               ]),
@@ -600,22 +586,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             [
               el("div", { class: "sidebar-header" }, [
-                el(
-                  "button",
-                  {
-                    class: "btn-ghost",
-                    style:
-                      "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-                    title: t("General.close"),
-                    "aria-label": t("General.close") || "Close",
-                    onclick: (e: Event) => {
-                      e.stopPropagation();
-                      currentSidebarSection = "main";
-                      updateSidebar();
-                    },
-                  },
-                  [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
-                ),
+                sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { currentSidebarSection = "main"; updateSidebar(); }),
                 el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                   t(`Core.${currentSidebarSection}`),
                 ]),
@@ -642,40 +613,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               { class: "sidebar-header" },
               [
                 currentSidebarSection !== "main"
-                  ? el(
-                      "button",
-                      {
-                        class: "btn-ghost",
-                        style: "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-                        title: t("General.back") || "Back",
-                        "aria-label": t("General.back") || "Back",
-                        onclick: (e: Event) => {
-                          e.stopPropagation();
-                          currentSidebarSection = "main";
-                          updateSidebar();
-                        },
-                      },
-                      [
-                        el("span", { class: "material-symbols-rounded" }, [
-                          "arrow_back",
-                        ]),
-                      ],
-                    )
-                  : el(
-                      "button",
-                      {
-                        class: "btn-ghost",
-                        style:
-                          "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-                        title: t("General.close"),
-                        "aria-label": t("General.close") || "Close",
-                        onclick: (e: Event) => {
-                          e.stopPropagation();
-                          document.querySelector(".sidebar-overlay")?.remove();
-                        },
-                      },
-                      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
-                    ),
+                  ? sidebarHeaderButton(t("General.back") || "Back", "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
+                  : sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
                 el(
                   "h2",
                   {
@@ -714,4 +653,22 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   };
 
   container.appendChild(renderSidebar());
+}
+
+/** The back or close button at the top of a sidebar drawer. */
+function sidebarHeaderButton(label: string, icon: string, onClick: () => void): HTMLElement {
+  return el(
+    "button",
+    {
+      class: "btn-ghost",
+      style: "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
+      title: label,
+      "aria-label": label,
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        onClick();
+      },
+    },
+    [el("span", { class: "material-symbols-rounded" }, [icon])],
+  );
 }
