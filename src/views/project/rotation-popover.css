@@ -1,4 +1,5 @@
-.rotate-popover {
+.rotate-popover,
+.scale-popover {
   position: fixed;
   background: var(--bg-header);
   border: 1px solid var(--border-main);
@@ -17,19 +18,22 @@
   box-sizing: border-box;
 }
 
-.rotate-popover-header {
+.rotate-popover-header,
+.scale-popover-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.rotate-popover-title {
+.rotate-popover-title,
+.scale-popover-title {
   font-weight: 700;
   font-size: 0.9rem;
   color: var(--primary-contrast);
 }
 
-.rotate-popover-close {
+.rotate-popover-close,
+.scale-popover-close {
   width: 28px;
   height: 28px;
   padding: 0;
@@ -39,33 +43,38 @@
   cursor: pointer;
 }
 
-.rotate-popover-angle-row {
+.rotate-popover-angle-row,
+.scale-popover-row {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
 }
 
-.rotate-popover-angle-row .stepper {
+.rotate-popover-angle-row .stepper,
+.scale-popover-row .stepper {
   width: 100%;
   max-width: none;
   justify-content: space-between;
 }
 
-.rotate-popover-angle-row .stepper .stepper-input {
+.rotate-popover-angle-row .stepper .stepper-input,
+.scale-popover-row .stepper .stepper-input {
   flex: 1;
   text-align: center;
   font-size: 1rem;
   font-weight: 700;
 }
 
-.rotate-popover-presets {
+.rotate-popover-presets,
+.scale-popover-presets {
   display: flex;
   gap: 0.4rem;
   justify-content: center;
 }
 
-.rotate-preset-btn {
+.rotate-preset-btn,
+.scale-preset-btn {
   flex: 1;
   text-align: center;
   font-size: 0.85rem;
@@ -80,12 +89,14 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.rotate-preset-btn.active {
+.rotate-preset-btn.active,
+.scale-preset-btn.active {
   background: var(--primary-contrast);
   color: var(--btn-text);
 }
 
-.rotate-popover-divider {
+.rotate-popover-divider,
+.scale-popover-divider {
   border: none;
   border-top: 1px solid var(--border-main);
   margin: 0.15rem 0;
@@ -93,7 +104,8 @@
   opacity: 0.5;
 }
 
-.rotate-popover-reset {
+.rotate-popover-reset,
+.scale-popover-reset {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -109,8 +121,17 @@
   cursor: pointer;
 }
 
-.rotate-popover-reset .material-symbols-rounded {
+.rotate-popover-reset .material-symbols-rounded,
+.scale-popover-reset .material-symbols-rounded {
   font-size: 18px;
+}
+
+.scale-popover-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  margin-top: -0.2rem;
 }
 
 /* Button indicator on the rail */
@@ -146,4 +167,44 @@
   line-height: 1.1;
   pointer-events: auto;
   cursor: pointer;
+}
+
+/* Zoom out button scale indicators */
+.btn-zoom-out {
+  position: relative;
+}
+
+.zoom-btn-chevron {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  font-size: 16px !important;
+  line-height: 1;
+  opacity: 0.6;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.btn-zoom-out:hover .zoom-btn-chevron {
+  opacity: 1;
+}
+
+.zoom-btn-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+  line-height: 1.1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.btn-zoom-out.scale-active {
+  background: var(--bg-hover-strong);
+  border-color: var(--primary-contrast);
 }

@@ -21,7 +21,7 @@ test.describe("Project Drafting & Overlays", () => {
     });
   });
 
-  test("should draw rectangle, pen line, and text in drafting mode", async ({ page }) => {
+  test("should draw pen line in pen mode", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
 
@@ -29,32 +29,12 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // Turn on drafting tool
-    const draftBtn = page.locator(".btn-drafting");
-    await expect(draftBtn).toBeVisible();
-    await draftBtn.click();
+    // Turn on pen tool
+    const penBtn = page.locator(".btn-pen");
+    await expect(penBtn).toBeVisible();
+    await penBtn.click();
 
-    // 1. Add rectangle
-    const rectTab = page.locator('.drafting-tabs button:has(.material-symbols-rounded:has-text("crop_square"))');
-    await expect(rectTab).toBeVisible();
-    await rectTab.click();
-
-    const addRectBtn = page.locator('.line-settings-toolbar button.btn-primary:has-text("Add")');
-    await expect(addRectBtn).toBeVisible();
-    await addRectBtn.click();
-    await expect(page.locator(".drafting-overlay polygon.rect-hit-target").first()).toBeAttached();
-
-    // Delete the rectangle using the toolbar delete button
-    const deleteBtn = page.locator('.line-settings-toolbar button:has(.material-symbols-rounded:has-text("delete"))');
-    await expect(deleteBtn).toBeVisible();
-    await deleteBtn.click();
-    await expect(page.locator(".drafting-overlay polygon.rect-hit-target")).toHaveCount(0);
-
-    // 2. Add pen line
-    const penTab = page.locator('.drafting-tabs button[data-value="line"]');
-    await expect(penTab).toBeVisible();
-    await penTab.click();
-
+    // Add pen line
     const ws = page.locator(".project-workspace");
     await ws.click({ position: { x: 300, y: 300 } });
     await page.waitForTimeout(200);
@@ -64,19 +44,6 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(doneBtn).toBeVisible();
     await doneBtn.click();
     await expect(page.locator(".drafting-overlay path").first()).toBeAttached();
-
-    // 3. Add text
-    const textTab = page.locator('.drafting-tabs button:has(.material-symbols-rounded:has-text("title"))');
-    await expect(textTab).toBeVisible();
-    await textTab.click();
-
-    const textInput = page.locator(".drafting-text-input");
-    await expect(textInput).toBeVisible();
-    await textInput.fill("Drafting Tools Rule");
-    await page.locator('.line-settings-toolbar button.btn-primary:has-text("Add")').click();
-
-    // Verify text element in drafting SVG
-    await expect(page.locator('.drafting-overlay text:has-text("Drafting Tools Rule")')).toBeAttached();
   });
 
   test("should toggle overlays from Settings submenu", async ({ page }) => {

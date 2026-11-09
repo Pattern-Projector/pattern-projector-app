@@ -55,6 +55,8 @@ export interface MeasureGroupSpec {
   fields: MeasureFieldSpec[];
   /** Turned a quarter turn to run along an upright edge (a stepper beside the height). */
   vertical?: boolean;
+  /** When set, the placed box's top edge on screen will not go above this Y coordinate. */
+  minTop?: number;
 }
 
 export interface MeasureActions {
@@ -203,6 +205,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
         gap: 10,
         tone: "draft",
         vertical: upright(tr, br),
+        minTop: tr.y,
         fields: [stepper("h", "Rectangle height", r.h)],
       });
     }
@@ -495,6 +498,9 @@ export class MeasureInputs {
     }
     left = Math.max(margin, Math.min(left, W - w - margin));
     top = Math.max(margin, Math.min(top, H - h - margin));
+    if (g.spec.minTop !== undefined && H - h - margin >= g.spec.minTop) {
+      top = Math.max(top, g.spec.minTop);
+    }
     if (vertical) {
       // Place the unturned box so its centre lands on the turned box's centre.
       const x = left + w / 2 - boxW / 2;

@@ -7,7 +7,8 @@ import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
-import { renderScaleMenu } from "@/components/scale-menu";
+import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
+import { closeRotatePopover } from "./rotation-popover";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
@@ -279,6 +280,8 @@ export function renderProjectView(): ViewResult {
     }
 
     if (calibratingChanged) {
+      closeScalePopover();
+      closeRotatePopover();
       state.headerActions = null;
       const railActions = document.querySelector(".app-rail .rail-actions");
       if (railActions) {
@@ -809,6 +812,16 @@ export function renderProjectView(): ViewResult {
     flipV: interactions.flipV, 
     toggleMagnify: interactions.toggleMagnify, 
     toggleZoomOut: interactions.toggleZoomOut,
+    toggleScaleMenu: () => {
+      if (isScalePopoverOpen()) {
+        closeScalePopover();
+      } else {
+        const zoomBtn = document.querySelector(".btn-zoom-out") as HTMLElement;
+        if (zoomBtn) {
+          openScalePopover(zoomBtn, Engine.settings, toolbarCallbacks);
+        }
+      }
+    },
     toggleLineSettings: () => { 
       Engine.settings.showLineSettings = !Engine.settings.showLineSettings;
       if (Engine.settings.showLineSettings) {
@@ -1216,17 +1229,7 @@ export function renderProjectView(): ViewResult {
   container.append(draftingToolbarElement);
   container.append(mainArea);
   
-  const s = Engine.settings;
-  if (s.showScaleMenu && !s.isCalibrating) {
-    container.append(renderScaleMenu(s, {
-      onUpdateTransform: () => updateTransform(ctx),
-      onSaveSettings: () => Engine.saveSettings(),
-      onClose: () => {
-        Engine.settings.showScaleMenu = false;
-        state.triggerNotify();
-      }
-    }));
-  }
+
 
   if (!Engine.settings.isCalibrating && !Engine.settings.savedCalibrationContext) {
     Engine.settings.savedCalibrationContext = currentCalibrationContext();
@@ -1331,6 +1334,8 @@ export function renderProjectView(): ViewResult {
         clearTimeout(vs.resizeDebounceTimer);
         vs.resizeDebounceTimer = null;
       }
+      closeScalePopover();
+      closeRotatePopover();
       state.headerActions = null;
       state.headerToolbar = null;
       document.querySelector(".app-rail")?.classList.remove("is-calibrating");

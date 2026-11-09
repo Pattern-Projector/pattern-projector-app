@@ -7,8 +7,10 @@ import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { withShortcut } from "@/lib/shortcuts";
+import { penNibIcon } from "@/components/icons";
 import * as Extend from "@/lib/extend/controller";
 import { openRotatePopover } from "./rotation-popover";
+import { openScalePopover } from "./scale-popover";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -24,6 +26,7 @@ export interface ProjectActions {
   toggleDraftingToolbar: () => void;
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
+  toggleScaleMenu?: () => void;
   toggleLineSettings: () => void;
   toggleLayers: () => void;
   /** Whether the pattern has layers (the Layers tab is hidden otherwise). */
@@ -151,11 +154,73 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Header.magnify") || "Magnify", "magnify"),
         onclick: () => actions.toggleMagnify()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
-      el("button", { 
-        class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
-        title: withShortcut(t("Header.zoomOut") || "Zoom Out", "fit"),
-        onclick: () => actions.toggleZoomOut()
-      }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
+      (() => {
+        let zoomLongPressTimer: ReturnType<typeof setTimeout> | null = null;
+        let zoomDidLongPress = false;
+        const isCustomScale = s.patternScale !== 100;
+
+        const zoomOutBtn: HTMLButtonElement = el("button", { 
+          class: `btn-ghost btn-zoom-out ${s.isZoomedOut ? "active" : ""} ${s.showScaleMenu ? "scale-active" : ""} ${isCustomScale ? "has-custom-scale" : ""}`, 
+          title: withShortcut(t("Header.zoomOut") || "Zoom Out", "fit"),
+          onpointerdown: () => {
+            zoomDidLongPress = false;
+            zoomLongPressTimer = setTimeout(() => {
+              zoomDidLongPress = true;
+              openScalePopover(zoomOutBtn, s, actions);
+            }, 350);
+          },
+          onpointermove: () => {
+            if (zoomLongPressTimer) {
+              clearTimeout(zoomLongPressTimer);
+              zoomLongPressTimer = null;
+            }
+          },
+          onpointerup: () => {
+            if (zoomLongPressTimer) {
+              clearTimeout(zoomLongPressTimer);
+              zoomLongPressTimer = null;
+            }
+          },
+          onpointercancel: () => {
+            if (zoomLongPressTimer) {
+              clearTimeout(zoomLongPressTimer);
+              zoomLongPressTimer = null;
+            }
+          },
+          oncontextmenu: (e: MouseEvent) => {
+            e.preventDefault();
+            e.stopPropagation();
+            openScalePopover(zoomOutBtn, s, actions);
+          },
+          onclick: (e: MouseEvent) => {
+            if (zoomDidLongPress) {
+              zoomDidLongPress = false;
+              return;
+            }
+            const target = e.target as HTMLElement;
+            if (target.closest(".zoom-btn-chevron") || target.closest(".zoom-btn-badge")) {
+              e.stopPropagation();
+              openScalePopover(zoomOutBtn, s, actions);
+              return;
+            }
+            actions.toggleZoomOut();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["zoom_out"]),
+          el("span", { 
+            class: "material-symbols-rounded zoom-btn-chevron",
+            title: "Scale options (Pattern scale & pinch-to-zoom)",
+          }, ["arrow_drop_down"]),
+          ...(isCustomScale ? [
+            el("span", {
+              class: "zoom-btn-badge",
+              title: `Pattern scale: ${Math.round(s.patternScale)}%`,
+            }, [`${Math.round(s.patternScale)}%`])
+          ] : []),
+        ]) as HTMLButtonElement;
+
+        return zoomOutBtn;
+      })(),
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
         title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
@@ -187,10 +252,11 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
-        class: `btn-ghost btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
-        title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
+        class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
+        title: withShortcut(t("Edit.pen") || "Pen", "line"),
+        "data-label": t("Edit.pen") || "Pen",
         onclick: () => actions.toggleDraftingToolbar() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+      }, [penNibIcon()]),
     ]);
 
     const saveActions = el("div", { class: "toolbar-group" }, [
@@ -204,7 +270,6 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["save"])])
     ]);
 
-    if (extendButton) saveActions.append(extendButton);
     content = [quickActions, toolModes, saveActions];
   }
 

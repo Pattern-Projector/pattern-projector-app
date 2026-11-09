@@ -267,8 +267,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         });
       case "overlays":
         return renderOverlayItems();
-      case "scale":
-        return renderScaleItems();
       case "settings": {
         const isShowLabels = state.showButtonLabels;
         const isAutoFullScreen = state.autoFullScreen;
@@ -316,8 +314,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         items.push(
           sectionTitle(t("Core.overlays")),
           ...renderOverlayItems(),
-          sectionTitle(t("Core.scale")),
-          ...renderScaleItems(),
           el("hr", { class: "menu-divider" }),
         );
 
@@ -522,36 +518,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
       overlayToggle("showPaper", "description", "overlayOptionPaper"),
       overlayToggle("showFlipLines", "add", "overlayOptionFliplines"),
       overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
-    ];
-  };
-
-  /** Scale pattern actions, shown under Settings. */
-  const renderScaleItems = (): HTMLElement[] => {
-    return [
-      el("button", { 
-        class: "menu-item", 
-        onclick: () => {
-          Engine.settings.showScaleMenu = true;
-          Engine.settings.showLineSettings = false; // Hide others
-          Engine.settings.showGuideline = false;
-          state.triggerNotify();
-          document.querySelector(".sidebar-overlay")?.remove();
-        } 
-      }, [
-        el("span", { class: "material-symbols-rounded" }, ["edit"]),
-        t("Core.editScale")
-      ]),
-      el("button", { 
-        class: "menu-item", 
-        onclick: () => {
-          Engine.session.isScaleWarningDismissed = true;
-          state.triggerNotify();
-          document.querySelector(".sidebar-overlay")?.remove();
-        } 
-      }, [
-        el("span", { class: "material-symbols-rounded" }, ["notifications_off"]),
-        t("Core.hideScaleWarning")
-      ])
     ];
   };
 

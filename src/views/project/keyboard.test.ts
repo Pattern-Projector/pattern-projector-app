@@ -187,22 +187,23 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.panX).toBeCloseTo(-7 / 8 + 1 / 32);
   });
 
-  it("opens the drafting tool in a mode with R, P and T, and turns the mode off on a second press", () => {
+  it("opens the pen tool with P and turns it off on a second press; ignores R and T", () => {
     expect(Engine.settings.showDraftingToolbar).toBe(false);
 
     sendKey("r");
-    expect(Engine.settings.showDraftingToolbar).toBe(true);
-    expect(Engine.settings.draftingMode).toBe("rectangle");
+    expect(Engine.settings.showDraftingToolbar).toBe(false);
+    expect(Engine.settings.draftingMode).toBe("none");
 
     sendKey("p");
+    expect(Engine.settings.showDraftingToolbar).toBe(true);
     expect(Engine.settings.draftingMode).toBe("line");
 
     sendKey("t");
-    expect(Engine.settings.draftingMode).toBe("text");
+    expect(Engine.settings.draftingMode).toBe("line");
 
-    sendKey("t");
+    sendKey("p");
     expect(Engine.settings.draftingMode).toBe("none");
-    expect(Engine.settings.showDraftingToolbar).toBe(true);
+    expect(Engine.settings.showDraftingToolbar).toBe(false);
   });
 
   it("handles Escape to cancel / deselect", () => {

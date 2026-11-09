@@ -10,7 +10,6 @@ import * as Actions from "./actions";
 import { getMagnifierPosition } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingSegmentState } from "@/components/drafting/overlay";
-import { getNextRectangle } from "@/components/drafting/toolbar";
 
 /** Whether the magnifier marks its middle with a crosshair: with the guideline tool open. */
 export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGuideline">): boolean {
@@ -101,9 +100,6 @@ let penPress: { index: number; closes: boolean } | null = null;
 let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
-
-/** The rectangle being drawn by a press with the rectangle tool, and where the press was. */
-let newRectPress: { index: number; x: number; y: number; at: { x: number; y: number } } | null = null;
 
 /**
  * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
@@ -334,6 +330,37 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const cleanupGestures = setupGestures({
     element: workspace,
+    onZoom: (zoomDelta: number) => {
+      const s = Engine.settings;
+      if (!s.showScaleMenu) return false;
+
+      const currentScale = s.patternScale || 100;
+      const nextScale = currentScale * zoomDelta;
+      const clamped = Math.max(1, Math.min(1000, Math.round(nextScale * 10) / 10));
+      if (clamped === s.patternScale) return true;
+
+      s.patternScale = clamped;
+      Engine.session.isScaleWarningDismissed = false;
+
+      updateTransform();
+
+      const scaleInput = document.querySelector(".scale-popover input.stepper-input, .scale-menu input.stepper-input") as HTMLInputElement | null;
+      if (scaleInput && document.activeElement !== scaleInput) {
+        scaleInput.value = s.patternScale.toString();
+      }
+      const resetBtn = document.querySelector(".scale-popover-reset, .scale-menu .scale-reset-btn") as HTMLElement | null;
+      if (resetBtn) {
+        resetBtn.style.display = s.patternScale === 100 ? "none" : (resetBtn.classList.contains("scale-popover-reset") ? "flex" : "block");
+      }
+      const presetBtns = document.querySelectorAll(".scale-preset-btn");
+      presetBtns.forEach((btn) => {
+        const pScale = parseFloat(btn.getAttribute("data-scale") || "0");
+        btn.classList.toggle("active", Math.abs(s.patternScale - pScale) < 0.1);
+      });
+
+      Engine.saveSettings();
+      return true;
+    },
     onPointerDown: (e: PointerEvent) => {
       const s = Engine.settings;
 
@@ -342,7 +369,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return true;
       }
 
-      if (!e.isPrimary) return false;
+      if (!e.isPrimary && !s.showScaleMenu) return false;
+      if (!e.isPrimary) return true;
 
       const target = e.target as SVGElement;
 
@@ -668,33 +696,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return true;
       }
 
-      if (s.showDraftingToolbar && s.draftingMode === "rectangle" && e.button === 0 && s.isWaitingToDrawNewRectangle) {
-        const rect = workspace.getBoundingClientRect();
-        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        const { totalW, totalH } = getStitchedDimensions();
-    
-        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-        const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-        const patternPt = Engine.transformPoint(matPt, matToPattern);
-
-        const newRect: Engine.Rectangle = { x: patternPt.x, y: patternPt.y, w: 0, h: 0, unit: getNextRectangle(s).unit };
-        s.rectangles.push(newRect);
-        s.selectedRectangleIndex = s.rectangles.length - 1;
-        newRectPress = { index: s.selectedRectangleIndex, x: e.clientX, y: e.clientY, at: patternPt };
-        vs.dragRectIndex = s.selectedRectangleIndex;
-        vs.dragRectHandleIndex = 2; // Bottom-Right corner
-        vs.startPan = { x: patternPt.x, y: patternPt.y }; // Anchor is TL
-        s.isDrawing = true;
-        vs.isDrawingNewLine = true; // Repurpose flag for general drawing
-        s.isWaitingToDrawNewRectangle = false;
-        workspace.classList.add("dragging-handle");
-        document.documentElement.classList.add("dragging-handle-active");
-        
-        updateDraftingView();
-        return true;
-      }
-
       // Pen: a press drops a node, which follows the pointer (with the magnifier) until it's let
       // go. Pressing on the first node of a line of 3+ closes the shape; see onPointerUp.
       if (s.showDraftingToolbar && s.draftingMode === "line" && (e.button === 0 || e.pointerType !== "mouse")) {
@@ -708,25 +709,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         penPress = { index: placed.line, closes };
         startLineDrag(e, placed.line, { kind: "point", i: placed.point });
         return true;
-      }
-
-      if (s.showDraftingToolbar && s.draftingMode === "text" && e.button === 0) {
-        const rect = workspace.getBoundingClientRect();
-        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        const { totalW, totalH } = getStitchedDimensions();
-        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-        const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-        const patternPt = Engine.transformPoint(matPt, matToPattern);
-
-        if (target.tagName.toLowerCase() === "text" || target.tagName.toLowerCase() === "tspan") {
-          target.style.display = "none";
-          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y, target.textContent || "");
-        } else {
-          // Start typing right where the tap was.
-          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y);
-        }
-        return false;
       }
 
       if (s.isZoomedOut) {
@@ -1156,24 +1138,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         hideMagnifier();
         
-        // The rectangle tool stays on, to draw (drag) or place (tap) another. A tap places one
-        // at the size set in the toolbar, centred where it was.
-        const press = newRectPress;
-        newRectPress = null;
-        if (press && s.draftingMode === "rectangle") {
-          const r = s.rectangles[press.index];
-          if (r && Math.hypot(e.clientX - press.x, e.clientY - press.y) < MOVE_THRESHOLD_PX) {
-            const next = getNextRectangle(s);
-            const px = 96 * (next.unit === "cm" ? 1 / 2.54 : 1);
-            r.w = next.w * px;
-            r.h = next.h * px;
-            r.unit = next.unit;
-            r.x = press.at.x - r.w / 2;
-            r.y = press.at.y - r.h / 2;
-          }
-          s.isWaitingToDrawNewRectangle = true;
-        }
-
         vs.dragRectIndex = -1;
         vs.dragRectHandleIndex = -1;
         vs.dragDraftingLineIndex = -1;

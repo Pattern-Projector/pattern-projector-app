@@ -60,17 +60,12 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         Actions.toggleGuideline(ctx);
         return true;
       case "drafting":
+      case "line":
         Actions.toggleDraftingToolbar(ctx);
         return true;
       case "rectangle":
-        Actions.toggleDraftingTool(ctx, "rectangle");
-        return true;
-      case "line":
-        Actions.toggleDraftingTool(ctx, "line");
-        return true;
       case "text":
-        Actions.toggleDraftingTool(ctx, "text");
-        return true;
+        return false;
       case "movement":
         Actions.toggleMovement(ctx);
         return true;

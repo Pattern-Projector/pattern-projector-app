@@ -954,6 +954,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   background: var(--bg-header);
   cursor: none;
   transform: translateZ(0);
+  box-shadow: none;
 }
 
 .magnifier::after {
@@ -964,6 +965,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   border: 3px solid var(--primary-contrast);
   pointer-events: none;
   z-index: 2000;
+  box-shadow: none;
 }
 
 .magnifier-content {
@@ -983,7 +985,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   height: 32px;
   pointer-events: none;
   z-index: 1001;
-  filter: drop-shadow(0 0 1px #ffffff) drop-shadow(0 0 1px #ffffff);
   /* A dot at the very point. */
   background: radial-gradient(circle at center, var(--primary) 0 1.5px, transparent 2px);
 }
@@ -1037,7 +1038,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   fill: none;
   stroke: var(--primary-contrast);
   stroke-width: 1.5;
-  filter: drop-shadow(0 0 1px var(--bg-app, #ffffff)) drop-shadow(0 0 1px var(--bg-app, #ffffff));
 }
 
 .magnifier-active,

@@ -86,4 +86,50 @@ describe("getMeasureGroups", () => {
     s.rectangles[0].unit = "cm";
     expect(getMeasureGroups(s, view, a)[0].fields[0].step).toBe(0.5);
   });
+
+  it("sets minTop on height stepper to the top-right corner Y so it does not overlap width stepper on small rectangles", () => {
+    const s: any = base();
+    // A small rectangle: 10px by 10px
+    s.rectangles = [{ x: 100, y: 100, w: 10, h: 10, unit: "in" }];
+    s.selectedRectangleIndex = 0;
+    s.showDraftingToolbar = true;
+    const a = actions();
+    const [w, h] = getMeasureGroups(s, view, a);
+    expect(h.minTop).toBeDefined();
+    // In unrotated screen space, pattern Y=100 scales by 1000/960
+    expect(h.minTop).toBeCloseTo(100 * (1000 / 960));
+  });
+
+  it("ensures height stepper top is below the top-right corner when placed", async () => {
+    const { MeasureInputs } = await import("./index");
+    const s: any = base();
+    s.rectangles = [{ x: 100, y: 100, w: 10, h: 10, unit: "in" }];
+    s.selectedRectangleIndex = 0;
+    s.showDraftingToolbar = true;
+    const a = actions();
+    const mi = new MeasureInputs(() => getMeasureGroups(s, view, a));
+    document.body.appendChild(mi.root);
+
+    mi.sync();
+
+    const hGroup = mi.root.querySelector(".measure-group.is-vertical") as HTMLElement;
+    expect(hGroup).toBeTruthy();
+
+    Object.defineProperty(hGroup, "offsetWidth", { value: 140, configurable: true });
+    Object.defineProperty(hGroup, "offsetHeight", { value: 32, configurable: true });
+
+    mi.sync();
+
+    const transform = hGroup.style.transform;
+    const match = transform.match(/translate\(([^,]+)px,\s*([^,]+)px\)/);
+    expect(match).toBeTruthy();
+    const translateY = parseFloat(match![2]);
+    // With vertical boxW=140, boxH=32, h=140, w=32:
+    // y = top + h/2 - boxH/2 = top + 70 - 16 = top + 54.
+    const top = translateY - 54;
+    const expectedMinTop = 100 * (1000 / 960);
+    expect(top).toBeGreaterThanOrEqual(Math.round(expectedMinTop));
+
+    mi.destroy();
+  });
 });

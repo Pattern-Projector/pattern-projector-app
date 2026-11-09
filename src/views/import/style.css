@@ -525,7 +525,6 @@
   image.bookmarked-line,
   use.bookmarked-line {
     mix-blend-mode: normal !important;
-    filter: drop-shadow(0 0 8px #7e22ce) drop-shadow(0 0 16px #7e22ce) !important;
     opacity: 0.8 !important;
   }
 
@@ -544,14 +543,12 @@
   image:not(.bookmarked-line).highlighted-line,
   use:not(.bookmarked-line).highlighted-line {
     mix-blend-mode: normal !important;
-    filter: drop-shadow(0 0 6px var(--contrast)) drop-shadow(0 0 12px var(--contrast)) !important;
     opacity: 0.85 !important;
   }
 
   image.currently-selected-line,
   use.currently-selected-line {
     mix-blend-mode: normal !important;
-    filter: drop-shadow(0 0 10px #7e22ce) drop-shadow(0 0 20px #7e22ce) !important;
     opacity: 0.75 !important;
   }
 
@@ -566,7 +563,6 @@
       calc(3px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
     ) !important;
     fill: rgba(126, 34, 206, 0.25) !important;
-    filter: drop-shadow(0 0 6px #7e22ce);
   }
 
   .image-highlight-rect.hovered-image-rect {

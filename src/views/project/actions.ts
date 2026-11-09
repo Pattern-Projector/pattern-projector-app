@@ -463,6 +463,7 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
     s.isMagnifying = false;
     s.showLineSettings = false;
     s.showLayers = false;
+    s.draftingMode = "line";
   } else {
     if (getPenLine(s)) finishPen(ctx, { refresh: false });
     s.draftingMode = "none";
@@ -639,11 +640,6 @@ export function duplicateSelected(ctx: ProjectInteractionContext): boolean {
     const r = s.rectangles[s.selectedRectangleIndex];
     s.rectangles.push({ ...JSON.parse(JSON.stringify(r)), x: r.x + d, y: r.y + d });
     s.selectedRectangleIndex = s.rectangles.length - 1;
-  } else if (s.selectedDraftingLineIndex >= 0 && s.draftingLines[s.selectedDraftingLineIndex] && s.penLineIndex < 0) {
-    const copy: Engine.DraftingLine = JSON.parse(JSON.stringify(s.draftingLines[s.selectedDraftingLineIndex]));
-    Engine.translateDraftingLine(copy, d, d);
-    s.draftingLines.push(copy);
-    s.selectedDraftingLineIndex = s.draftingLines.length - 1;
   } else if (s.selectedDraftingTextIndex >= 0 && s.draftingTexts[s.selectedDraftingTextIndex]) {
     const t = s.draftingTexts[s.selectedDraftingTextIndex];
     s.draftingTexts.push({ ...JSON.parse(JSON.stringify(t)), id: crypto.randomUUID(), x: t.x + d, y: t.y + d });
