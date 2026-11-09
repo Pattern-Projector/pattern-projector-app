@@ -76,8 +76,11 @@
   font-size: var(--label-font-size);
   letter-spacing: 0;
   text-transform: none; /* Title Case labels: easier to read than all caps */
-  /* Wrap long labels (e.g. "Save & Project") between words instead of spilling out. */
+  /* Wrap long labels (e.g. "Save & Project") between words instead of spilling out; long single
+     words (German, Finnish…) are hyphenated, or broken where the browser can't hyphenate. */
   white-space: normal;
+  hyphens: auto;
+  overflow-wrap: anywhere;
   text-align: center;
   line-height: 1.1;
   max-width: 100%;

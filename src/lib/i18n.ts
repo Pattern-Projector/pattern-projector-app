@@ -60,6 +60,12 @@ function deriveInitialLanguage(): string {
 }
 
 let currentLang = deriveInitialLanguage();
+setDocumentLanguage(currentLang);
+
+/** Tells the browser the page's language: screen readers use it, and CSS hyphenation needs it. */
+function setDocumentLanguage(lang: string) {
+  if (typeof document !== "undefined") document.documentElement.lang = lang;
+}
 
 export function getLanguage() {
   return currentLang;
@@ -69,6 +75,7 @@ export function setLanguage(lang: string) {
   if (SUPPORTED_LANGS.includes(lang)) {
     currentLang = lang;
     localStorage.setItem(STORAGE_KEYS.LANGUAGE, lang);
+    setDocumentLanguage(lang);
   }
 }
 
@@ -103,6 +110,19 @@ export function t(path: string): string {
   }
 
   return path;
+}
+
+/**
+ * A count in words: "1 path", "4 paths". The string has a form for each plural category the
+ * language uses ("one", "few", "many", "other"; "other" is the fallback), with {n} for the number.
+ */
+export function tCount(path: string, n: number): string {
+  const category = new Intl.PluralRules(currentLang).select(n);
+  const lookup = (lang: string) =>
+    getNestedValue(translations[lang], [...path.split("."), category]) ??
+    getNestedValue(translations[lang], [...path.split("."), "other"]);
+  const text = lookup(currentLang) ?? lookup("en") ?? path;
+  return text.replace("{n}", String(n));
 }
 
 type TagMap = Record<string, (text: string) => Node | string>;

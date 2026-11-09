@@ -677,7 +677,9 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before {
   max-width: calc(var(--rail-floating-width, 60px) - 4px);
   letter-spacing: -0.01em;
   word-break: normal;
-  overflow-wrap: normal;
+  /* Long single words (German, Finnish…) are hyphenated, or broken where the browser can't. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
