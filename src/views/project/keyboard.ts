@@ -70,6 +70,10 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         Actions.toggleMovement(ctx);
         return true;
 
+      case "show":
+        Actions.toggleAppearance(ctx);
+        return true;
+
       case "layers":
       case "styles":
       case "paths":

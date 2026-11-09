@@ -80,6 +80,7 @@ export const SHORTCUTS = [
   { id: "movement", label: "Movement pad", group: "Tools", scopes: PROJECT, keys: [k("n")] },
 
   // Show & hide
+  { id: "show", label: "Show", group: "Show & hide", scopes: PROJECT, keys: [k("s")] },
   { id: "layers", label: "Layers", group: "Show & hide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
   { id: "styles", label: "Styles", group: "Show & hide", scopes: BOTH, keys: [k("s", { mod: true, shift: true })] },
   { id: "paths", label: "Paths", group: "Show & hide", scopes: BOTH, keys: [k("p", { mod: true, shift: true })] },

@@ -301,7 +301,7 @@ export function renderStepper(
   const container = el(
     "div",
     {
-      class: `stepper ${currentUnit ? (isClickable ? "has-unit" : "has-inside-unit") : ""} ${unitOptions?.prefix ? "has-prefix" : ""}`.trim(),
+      class: `stepper ${currentUnit ? (isClickable ? "has-unit" : "has-inside-unit") : ""} ${unitOptions?.prefix ? "has-prefix" : ""} ${vertical ? "is-vertical" : ""}`.trim(),
     },
     [
       el(

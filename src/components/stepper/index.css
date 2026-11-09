@@ -13,7 +13,7 @@
 }
 
 .stepper.has-unit {
-  max-width: 185px;
+  max-width: 200px;
 }
 
 .stepper.has-prefix {
@@ -21,7 +21,7 @@
 }
 
 .stepper.has-prefix.has-unit {
-  max-width: 215px;
+  max-width: 235px;
 }
 
 .stepper-prefix {
@@ -127,6 +127,14 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .st
 
 .stepper .stepper-unit.is-clickable {
   cursor: pointer;
+  min-width: 48px;
+  padding: 0 0.75rem;
+}
+
+.stepper.is-vertical .stepper-unit.is-clickable {
+  order: -1;
+  border-left: none;
+  border-right: 1px solid var(--primary-contrast);
 }
 
 @media (hover: hover) {
@@ -149,13 +157,13 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .st
   text-transform: none;
   pointer-events: none;
 }
-/* On a touch screen: a 44px-tall stepper with a 40px-wide unit, so each part is easy to hit. */
+/* On a touch screen: a 44px-tall stepper with a 52px-wide unit, so each part is easy to hit. */
 @media (pointer: coarse) {
   .stepper {
     height: 44px;
   }
 
   .stepper .stepper-unit.is-clickable {
-    min-width: 40px;
+    min-width: 52px;
   }
 }

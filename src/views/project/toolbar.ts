@@ -237,7 +237,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: "Show / Hide",
+        title: withShortcut("Show", "show"),
+        "data-label": "Show",
         onclick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
           const hasLayers = actions.hasLayers ? actions.hasLayers() : true;

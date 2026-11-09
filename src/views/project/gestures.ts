@@ -127,6 +127,78 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { workspace, magnifier, magContent, guidelinesSvg, draftingSvg } = elements;
   const { updateTransform, refreshView, getStitchedDimensions } = callbacks;
 
+  let isTwoFingerPanning = false;
+  let hadTwoPointers = false;
+  const activePointerIds = new Set<number>();
+  let wheelSaveTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  const cancelSinglePointerActions = () => {
+    const s = Engine.settings;
+    if (penPress) {
+      const pen = Actions.getPenLine(s);
+      if (pen && pen.nodes.length > 0) {
+        pen.nodes.pop();
+        if (pen.nodes.length === 0) {
+          const idx = s.draftingLines.indexOf(pen);
+          if (idx >= 0) s.draftingLines.splice(idx, 1);
+          s.selectedDraftingLineIndex = -1;
+        }
+      }
+      penPress = null;
+      lineDrag = null;
+      s.isDrawing = false;
+      vs.isDrawingNewLine = false;
+      hideMagnifier();
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+      updateDraftingView();
+    } else if (guidelinePress) {
+      const lineIdx = s.lines.indexOf(guidelinePress.line);
+      if (lineIdx >= 0) {
+        s.lines.splice(lineIdx, 1);
+        s.selectedLineIndex = -1;
+      }
+      guidelinePress = null;
+      s.isDrawing = false;
+      vs.isDrawingNewLine = false;
+      vs.dragLineIndex = -1;
+      vs.dragHandleIndex = -1;
+      hideMagnifier();
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+      refreshView();
+    } else if (pendingMove) {
+      pendingMove = null;
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+    } else if (lineDrag) {
+      lineDrag = null;
+      s.isDrawing = false;
+      hideMagnifier();
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+      updateDraftingView();
+    } else if (vs.dragRectIndex >= 0) {
+      vs.dragRectIndex = -1;
+      vs.dragRectHandleIndex = -1;
+      s.isDrawing = false;
+      vs.isDrawingNewLine = false;
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+      updateDraftingView();
+    } else if (vs.textTransform) {
+      vs.textTransform = null;
+      s.isDrawing = false;
+      workspace.classList.remove("dragging-handle");
+      document.documentElement.classList.remove("dragging-handle-active");
+      updateDraftingView();
+    }
+    if (vs.isPanning) {
+      vs.isPanning = false;
+      workspace.classList.remove("is-panning");
+    }
+  };
+
   const updateMagnifierPosition = (clientX: number, clientY: number, pointerType?: string) => {
     updateProjectMagnifier(ctx, clientX, clientY, pointerType);
   };
@@ -330,6 +402,55 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const cleanupGestures = setupGestures({
     element: workspace,
+    onPan: (dx: number, dy: number) => {
+      const s = Engine.settings;
+      if (s.isZoomedOut) return false;
+      vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+      const rect = workspace.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const p1 = Engine.transformPoint({ x: cx, y: cy }, vs.invCal);
+      const p2 = Engine.transformPoint({ x: cx + dx, y: cy + dy }, vs.invCal);
+      s.panX += p2.x - p1.x;
+      s.panY += p2.y - p1.y;
+      isTwoFingerPanning = true;
+      if (vs.panRequestRef === null) {
+        vs.panRequestRef = requestAnimationFrame(() => {
+          updateTransform();
+          vs.panRequestRef = null;
+        });
+      }
+      return true;
+    },
+    onWheel: (e: WheelEvent) => {
+      if (e.ctrlKey) {
+        return true;
+      }
+      const s = Engine.settings;
+      if (s.isZoomedOut) return false;
+      vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+      const rect = workspace.getBoundingClientRect();
+      const cx = rect.width / 2;
+      const cy = rect.height / 2;
+      const multiplier = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+      const dx = -e.deltaX * multiplier;
+      const dy = -e.deltaY * multiplier;
+      const p1 = Engine.transformPoint({ x: cx, y: cy }, vs.invCal);
+      const p2 = Engine.transformPoint({ x: cx + dx, y: cy + dy }, vs.invCal);
+      s.panX += p2.x - p1.x;
+      s.panY += p2.y - p1.y;
+      if (vs.panRequestRef === null) {
+        vs.panRequestRef = requestAnimationFrame(() => {
+          updateTransform();
+          vs.panRequestRef = null;
+        });
+      }
+      if (wheelSaveTimeout) clearTimeout(wheelSaveTimeout);
+      wheelSaveTimeout = setTimeout(() => {
+        Engine.saveSettings();
+      }, 300);
+      return false;
+    },
     onZoom: (zoomDelta: number) => {
       const s = Engine.settings;
       if (!s.showScaleMenu) return false;
@@ -369,8 +490,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return true;
       }
 
-      if (!e.isPrimary && !s.showScaleMenu) return false;
-      if (!e.isPrimary) return true;
+      activePointerIds.add(e.pointerId);
+
+      if (activePointerIds.size > 1 || !e.isPrimary) {
+        hadTwoPointers = true;
+        isTwoFingerPanning = true;
+        cancelSinglePointerActions();
+        return true;
+      }
 
       const target = e.target as SVGElement;
 
@@ -778,6 +905,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       return true;
     },
     onDrag: (e: PointerEvent, dx: number, dy: number) => {
+      if (hadTwoPointers || isTwoFingerPanning) return false;
       if (!e.isPrimary) return false;
       const s = Engine.settings;
       if (s.isMagnifying) {
@@ -1018,6 +1146,20 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       return false;
     },
     onPointerUp: (e: PointerEvent, clickDistance: number) => {
+      activePointerIds.delete(e.pointerId);
+      if (hadTwoPointers || isTwoFingerPanning) {
+        if (activePointerIds.size === 0) {
+          hadTwoPointers = false;
+          isTwoFingerPanning = false;
+          if (vs.panRequestRef !== null) {
+            cancelAnimationFrame(vs.panRequestRef);
+            vs.panRequestRef = null;
+          }
+          updateTransform();
+          Engine.saveSettings();
+        }
+        return;
+      }
       const s = Engine.settings;
       if (s.isMagnifying) {
         const isTouch = e.pointerType === "touch" || e.pointerType === "pen" || Engine.isTouchScreenDevice();
@@ -1195,6 +1337,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   workspace.addEventListener("touchcancel", onTouchEnd);
 
   return () => {
+    if (wheelSaveTimeout) clearTimeout(wheelSaveTimeout);
     hideMagnifier();
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);

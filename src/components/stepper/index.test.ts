@@ -234,4 +234,13 @@ describe("renderStepper", () => {
 
     stepper.remove();
   });
+
+  it("adds is-vertical class when vertical is true", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, 0, 100, oninput, 1, true, undefined, {
+      unit: "in",
+      onToggleUnit: vi.fn(),
+    });
+    expect(stepper.classList.contains("is-vertical")).toBe(true);
+  });
 });

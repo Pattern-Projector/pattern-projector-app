@@ -2,7 +2,7 @@ import { evaluateMath } from "@/components/stepper";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
-import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
+import { getLastAppearanceTab, setLastAppearanceTab, resolveAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
 export function rotate(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
@@ -502,6 +502,24 @@ export function toggleDraftingTool(ctx: ProjectInteractionContext, mode: "rectan
     return;
   }
   setDraftingMode(ctx, s.draftingMode === mode ? "none" : mode);
+}
+
+/**
+ * Toggles the Show panel (layers / styles / paths): closes whichever is open,
+ * or opens the last used appearance tab (defaults to layers, or styles if no layers).
+ */
+export function toggleAppearance(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.showLayers || s.showLineSettings) {
+    s.showLayers = false;
+    s.showLineSettings = false;
+    ctx.callbacks.refreshView();
+    return;
+  }
+  const hasLayers = ctx.callbacks.hasLayers ? ctx.callbacks.hasLayers() : true;
+  const tab = resolveAppearanceTab(hasLayers);
+  if (tab === "layers") toggleLayers(ctx);
+  else toggleLineSettings(ctx);
 }
 
 /**

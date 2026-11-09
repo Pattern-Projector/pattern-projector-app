@@ -31,6 +31,11 @@ export interface GestureOptions {
    * Fired during a drag operation (single pointer). Return false to prevent default pan behavior.
    */
   onDrag?: (e: PointerEvent, dx: number, dy: number) => boolean | void;
+
+  /**
+   * Fired on wheel events (trackpad two-finger scroll or mouse wheel). Return false to prevent default zoom.
+   */
+  onWheel?: (e: WheelEvent) => boolean | void;
 }
 
 export function setupGestures(options: GestureOptions) {
@@ -42,6 +47,9 @@ export function setupGestures(options: GestureOptions) {
 
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
+    if (options.onWheel) {
+      if (options.onWheel(e) === false) return;
+    }
     const rect = options.element.getBoundingClientRect();
     const zoomDelta = e.deltaY < 0 ? 1.1 : 1 / 1.1;
     options.onZoom?.(zoomDelta, e.clientX - rect.left, e.clientY - rect.top);

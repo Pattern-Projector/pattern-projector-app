@@ -16,6 +16,7 @@ const BASE_ICONS = [
   "aspect_ratio",
   "auto_fix_high",
   "bookmark",
+  "bug_report",
   "call_split",
   "center_focus_strong",
   "check",

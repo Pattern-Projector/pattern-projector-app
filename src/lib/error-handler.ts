@@ -66,7 +66,7 @@ export function handleGlobalError(error: any) {
   ]);
 
   const bodyContent = [
-    el("p", {}, [t("Core.errorModalDescription") || "Something went wrong! Please help fix it by copying the error below and attaching an obfuscated pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com."]),
+    el("p", {}, [t("Core.errorModalDescription") || "Something went wrong! Please help fix it by copying the error below and attaching a scrambled pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com."]),
     textAreaContainer
   ];
 
@@ -90,9 +90,9 @@ export function handleGlobalError(error: any) {
       class: "btn-primary",
       style: "margin-right: 10px;",
       onclick: async () => {
-        await downloadObfuscatedPattern();
+        await downloadScrambledPattern();
       }
-    }, [t("Core.downloadObfuscated") || "Obfuscate & Save"]));
+    }, [t("Core.downloadScrambled") || t("Core.downloadObfuscated") || "Save Scrambled Pattern"]));
   }
 
   const modal = createModal({
@@ -102,7 +102,7 @@ export function handleGlobalError(error: any) {
   });
 }
 
-async function downloadObfuscatedPattern() {
+export async function downloadScrambledPattern() {
   let blob = state.fileData;
   if (!blob && state.currentFileName) {
     try {
@@ -132,7 +132,7 @@ async function downloadObfuscatedPattern() {
     if (state.currentSvg) {
       const scrambled = scrambleSvg(state.currentSvg);
       const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-      downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
+      downloadBlob(newBlob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     } else {
       if (blob) {
          try {
@@ -141,10 +141,10 @@ async function downloadObfuscatedPattern() {
            const svgString = await withDocument(arrayBuffer, "pdf", (doc) => doc.renderSvg(0, { enabledLayers: null }));
            const scrambled = scrambleSvg(svgString);
            const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-           downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
+           downloadBlob(newBlob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
          } catch (e) {
            console.error("Failed to parse PDF for obfuscation", e);
-           downloadBlob(blob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.pdf`);
+           downloadBlob(blob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.pdf`);
          }
       }
     }
@@ -153,15 +153,17 @@ async function downloadObfuscatedPattern() {
         const text = await blob.text();
         const scrambled = scrambleSvg(text);
         const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-        downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
+        downloadBlob(newBlob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     } else if (state.currentSvg) {
         const scrambled = scrambleSvg(state.currentSvg);
         const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-        downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
+        downloadBlob(newBlob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     }
   } else {
     if (blob) {
-        downloadBlob(blob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.bin`);
+        downloadBlob(blob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.bin`);
     }
   }
 }
+
+export const downloadObfuscatedPattern = downloadScrambledPattern;

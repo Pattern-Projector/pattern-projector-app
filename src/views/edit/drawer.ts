@@ -3,7 +3,7 @@
  * pattern's pieces, the history, and downloading the edited pattern. The canvas stays usable
  * while it's open.
  */
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { confirm } from "@/components/modal";
@@ -748,7 +748,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
   ];
 }
 
-/** Download: the edited pattern as an SVG, or a PDF to print. */
+/** Download: the edited pattern as an SVG, or a PDF to print, or a scrambled copy for bug reports. */
 function renderDownload(
   isCollapsed: boolean,
   onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
@@ -764,12 +764,42 @@ function renderDownload(
         await exportSvgContent(svg, fmt, name, extra.loadAfterExport, extra.pdfOptions);
       },
     });
+
+  const downloadScrambled = async () => {
+    let svg = Engine.exportSVG();
+    if (!svg) {
+      svg = state.currentSvg || "";
+    }
+    if (!svg && state.fileData) {
+      try {
+        svg = await state.fileData.text();
+      } catch {}
+    }
+    if (!svg) return;
+    const { scrambleSvg } = await import("@/lib/obfuscate");
+    const { downloadBlob } = await import("@/lib/pdf-export");
+    const scrambled = scrambleSvg(svg);
+    const blob = new Blob([scrambled], { type: "image/svg+xml" });
+    const baseName = (state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
+    await downloadBlob(blob, `${baseName}-scrambled.svg`);
+    showToast(t("Edit.downloadScrambledToast") || "Downloaded scrambled pattern");
+  };
+
   return renderCollapsibleSection(
     "download",
     t("Edit.download"),
     [
       el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [el("span", { class: "material-symbols-rounded" }, ["description"]), t("Edit.downloadSvg")]),
       el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]), t("Edit.downloadPdf")]),
+      el("button", {
+        type: "button",
+        class: "menu-item edit-download-scrambled",
+        title: t("Edit.downloadScrambledTitle") || "Scramble lines and text so you can safely share it to troubleshoot bugs",
+        onclick: downloadScrambled,
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["bug_report"]),
+        t("Edit.downloadScrambled") || "Scrambled copy",
+      ]),
     ],
     isCollapsed,
     onToggle,

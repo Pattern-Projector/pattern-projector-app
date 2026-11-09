@@ -1853,6 +1853,11 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(historySection.classList.contains('is-collapsed')).toBe(true);
       expect(downloadSection.classList.contains('is-collapsed')).toBe(true);
 
+      const scrambledBtn = downloadSection.querySelector<HTMLButtonElement>('.edit-download-scrambled');
+      expect(scrambledBtn).not.toBeNull();
+      expect(scrambledBtn?.textContent).toContain('Scrambled copy');
+      expect(scrambledBtn?.querySelector('.material-symbols-rounded')?.textContent).toBe('bug_report');
+
       // Toggle history to expanded
       const historyToggle = historySection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
       expect(historyToggle.getAttribute('aria-expanded')).toBe('false');
@@ -1884,6 +1889,37 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-history')!.classList.contains('is-collapsed')).toBe(false);
     } finally {
       state.currentFileName = origFileName;
+    }
+  });
+
+  it('downloads a scrambled SVG copy of the pattern when clicking scrambled copy in drawer', async () => {
+    const { renderEditDrawer } = await import('./drawer');
+    const { state } = await import('@/state');
+    const pdfExport = await import('@/lib/pdf-export');
+    const downloadBlobSpy = vi.spyOn(pdfExport, 'downloadBlob').mockImplementation(async () => {});
+
+    const origFileName = state.currentFileName;
+    const origSvg = state.currentSvg;
+
+    try {
+      state.currentFileName = "my-test-pattern.svg";
+      state.currentSvg = "<svg><path d='M 10 10 L 20 20'/></svg>";
+
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const scrambledBtn = drawer.querySelector<HTMLButtonElement>('.edit-download-scrambled')!;
+      expect(scrambledBtn).not.toBeNull();
+
+      scrambledBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+
+      expect(downloadBlobSpy).toHaveBeenCalledWith(
+        expect.any(Blob),
+        'my-test-pattern-scrambled.svg'
+      );
+    } finally {
+      downloadBlobSpy.mockRestore();
+      state.currentFileName = origFileName;
+      state.currentSvg = origSvg;
     }
   });
 

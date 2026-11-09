@@ -44,4 +44,18 @@ describe("handleGlobalError", () => {
     handleGlobalError(error);
     expect(consoleErrorSpy).toHaveBeenCalledWith("Global Error Caught:", error);
   });
+
+  it("should render modal with scrambled pattern description and action button when pattern is open", async () => {
+    const { state } = await import("@/state");
+    state.currentFileName = "test-pattern.svg";
+    state.currentSvg = "<svg></svg>";
+
+    const error = new Error("Test modal error");
+    handleGlobalError(error);
+
+    const modal = document.querySelector(".modal-overlay") || document.querySelector(".modal-content");
+    expect(modal).not.toBeNull();
+    expect(modal?.textContent).toContain("attaching a scrambled pattern");
+    expect(modal?.textContent).toContain("Save Scrambled Pattern");
+  });
 });

@@ -46,12 +46,21 @@
 }
 
 .height-stepper .stepper-unit {
+  order: -1;
   transform: rotate(90deg);
   border-left: none;
-  border-bottom: 1px solid var(--primary-contrast);
-  width: 44px;
+  border-right: none;
+  border-top: 1px solid var(--primary-contrast);
+  border-bottom: none;
+  width: 48px;
   height: 44px;
   padding: 0;
+}
+
+@media (pointer: coarse) {
+  .height-stepper .stepper-unit {
+    width: 52px;
+  }
 }
 
 /* One floating panel: an outline round a see-through background (50%, like the floating rail,

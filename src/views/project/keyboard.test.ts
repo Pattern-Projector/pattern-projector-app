@@ -168,6 +168,21 @@ describe("setupKeyboard", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
+  it("toggles the Show panel with S", async () => {
+    const { setLastAppearanceTab } = await import("@/components/appearance-tabs");
+    setLastAppearanceTab("layers");
+    Engine.settings.showLayers = false;
+    Engine.settings.showLineSettings = false;
+    ctx.callbacks.hasLayers = () => true;
+
+    sendKey("s");
+    expect(Engine.settings.showLayers).toBe(true);
+
+    sendKey("s");
+    expect(Engine.settings.showLayers).toBe(false);
+    expect(Engine.settings.showLineSettings).toBe(false);
+  });
+
   it("handles panning with arrow keys and fast panning with shift", () => {
     Engine.settings.panX = 0;
     Engine.settings.panY = 0;
