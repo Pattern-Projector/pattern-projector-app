@@ -890,6 +890,7 @@ export function toggleMagnify(ctx: ProjectInteractionContext) {
     s.showLineSettings = false;
   } else {
     ctx.elements.magnifier.style.display = "none";
+    ctx.elements.magnifier.classList.remove("magnifier-lens");
     ctx.elements.callout?.hide();
   }
   ctx.callbacks.refreshView();

@@ -1,3 +1,17 @@
+/**
+ * The two kinds of magnifier.
+ * - "lens": sits right over the pointer, centred on it, and hides the pointer, so you look
+ *   through it. No crosshair or callout. The project view's magnify tool.
+ * - "loupe": sits beside the pointer so it doesn't cover the spot, with a crosshair and a
+ *   callout to the spot. For placing something precisely: guidelines, moving points, tracing.
+ */
+export type MagnifierKind = "lens" | "loupe";
+
+/** Where a lens of this size goes so its middle is on the pointer. */
+export function getLensPosition(cursorX: number, cursorY: number, size: number): { left: number; top: number } {
+  return { left: cursorX - size / 2, top: cursorY - size / 2 };
+}
+
 export interface MagnifierPositionOptions {
   cursorX: number;
   cursorY: number;

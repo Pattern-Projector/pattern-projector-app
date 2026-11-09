@@ -313,6 +313,7 @@ export function renderProjectView(): ViewResult {
     workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
       magnifier.style.display = "none";
+      magnifier.classList.remove("magnifier-lens");
       callout.hide();
     }
     gridOverlay.style.pointerEvents = "none";

@@ -7,13 +7,21 @@ import { state } from "@/state";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
-import { getMagnifierPosition } from "@/lib/magnifier";
+import { getLensPosition, getMagnifierPosition, type MagnifierKind } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingSegmentState } from "@/components/drafting/overlay";
 
 /** Whether the magnifier marks its middle with a crosshair: with the guideline tool open. */
 export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGuideline">): boolean {
   return !!s.showGuideline;
+}
+
+/**
+ * Which magnifier to show: the magnify tool looks through a lens over the pointer; the guideline
+ * tool, and any touch (where a finger would hide a lens), use the loupe beside it.
+ */
+export function projectMagnifierKind(isMagnifying: boolean, isTouch: boolean): MagnifierKind {
+  return isMagnifying && !isTouch ? "lens" : "loupe";
 }
 
 export function updateProjectMagnifier(
@@ -32,6 +40,7 @@ export function updateProjectMagnifier(
   if (shouldShowMagnifier) {
     const isTouch = (pointerType === "touch" || pointerType === "pen") || (pointerType !== "mouse" && Engine.isTouchScreenDevice());
     const isGuideline = showGuidelineMagnifier && !s.isMagnifying;
+    const kind = projectMagnifierKind(s.isMagnifying, isTouch);
     const magSize = (isGuideline || isTouch) ? 200 : 400;
     const magHalf = magSize / 2;
 
@@ -62,18 +71,22 @@ export function updateProjectMagnifier(
     magContent.style.height = `${patternH_px}px`;
     const rect = workspace.getBoundingClientRect();
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
-    const magPos = getMagnifierPosition({
-      cursorX: clientX,
-      cursorY: clientY,
-      magWidth: magSize,
-      magHeight: magSize,
-    });
+    const magPos = kind === "lens"
+      ? getLensPosition(clientX, clientY, magSize)
+      : getMagnifierPosition({ cursorX: clientX, cursorY: clientY, magWidth: magSize, magHeight: magSize });
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
-    crosshair.style.display = "";
-    elements.callout?.update(clientX, clientY, magPos.left, magPos.top, magSize, 4);
+    magnifier.classList.toggle("magnifier-lens", kind === "lens");
+    if (kind === "lens") {
+      crosshair.style.display = "none";
+      elements.callout?.hide();
+    } else {
+      crosshair.style.display = "";
+      elements.callout?.update(clientX, clientY, magPos.left, magPos.top, magSize, 4);
+    }
   } else {
     magnifier.style.display = "none";
+    magnifier.classList.remove("magnifier-lens");
     elements.callout?.hide();
   }
 }
@@ -199,8 +212,17 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     }
   };
 
+  /** Where the pointer last was, so the magnifier can follow the pattern as it scrolls under it. */
+  let lastPointer: { x: number; y: number; type?: string } | null = null;
   const updateMagnifierPosition = (clientX: number, clientY: number, pointerType?: string) => {
+    lastPointer = { x: clientX, y: clientY, type: pointerType };
     updateProjectMagnifier(ctx, clientX, clientY, pointerType);
+  };
+  /** After a scroll moves the pattern, show what's now under the pointer. */
+  const refreshMagnifierAfterScroll = () => {
+    if (lastPointer && magnifier.style.display === "block") {
+      updateProjectMagnifier(ctx, lastPointer.x, lastPointer.y, lastPointer.type);
+    }
   };
 
   const updateDraftingView = () => {
@@ -275,6 +297,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const hideMagnifier = () => {
     magnifier.style.display = "none";
+    magnifier.classList.remove("magnifier-lens");
     elements.callout?.hide();
   };
 
@@ -283,6 +306,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const s = Engine.settings;
     const { totalW, totalH } = getStitchedDimensions();
     magnifier.style.display = "block";
+    magnifier.classList.remove("magnifier-lens");
+    elements.crosshair.style.display = "";
     magnifier.style.width = "200px";
     magnifier.style.height = "200px";
     const magPos = getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: 200, magHeight: 200 });
@@ -417,6 +442,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (vs.panRequestRef === null) {
         vs.panRequestRef = requestAnimationFrame(() => {
           updateTransform();
+          refreshMagnifierAfterScroll();
           vs.panRequestRef = null;
         });
       }
@@ -442,6 +468,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (vs.panRequestRef === null) {
         vs.panRequestRef = requestAnimationFrame(() => {
           updateTransform();
+          refreshMagnifierAfterScroll();
           vs.panRequestRef = null;
         });
       }

@@ -120,6 +120,23 @@ describe("two finger scrolling in project view", () => {
     expect(ctx.state.panRequestRef).not.toBeNull();
   });
 
+  it("keeps the magnifier showing what's under the pointer as the pattern scrolls", async () => {
+    Engine.settings.isMagnifying = true;
+    workspace.dispatchEvent(
+      new PointerEvent("pointermove", { pointerId: 1, clientX: 400, clientY: 300, pointerType: "mouse", bubbles: true })
+    );
+    const magContent = ctx.elements.magContent;
+    const before = magContent.style.transform;
+    expect(before).not.toBe("");
+
+    workspace.dispatchEvent(
+      new WheelEvent("wheel", { deltaX: 0, deltaY: 100, clientX: 400, clientY: 300, bubbles: true })
+    );
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
+    expect(magContent.style.transform).not.toBe(before);
+  });
+
   it("scrolls with two touch fingers moving together", () => {
     const initialPanX = Engine.settings.panX;
     const initialPanY = Engine.settings.panY;

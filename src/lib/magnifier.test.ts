@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMagnifierPosition, computeCalloutTangents } from "./magnifier";
+import { getMagnifierPosition, getLensPosition, computeCalloutTangents } from "./magnifier";
 
 describe("getMagnifierPosition", () => {
   it("places magnifier above cursor when there is enough room", () => {
@@ -147,5 +147,11 @@ describe("getMagnifierPosition", () => {
   it("returns null when circles overlap too closely for external tangents", () => {
     const res = computeCalloutTangents({ x: 100, y: 100 }, 50, { x: 100, y: 120 }, 90);
     expect(res).toBeNull();
+  });
+});
+
+describe("getLensPosition", () => {
+  it("puts the lens's middle on the pointer", () => {
+    expect(getLensPosition(500, 300, 400)).toEqual({ left: 300, top: 100 });
   });
 });
