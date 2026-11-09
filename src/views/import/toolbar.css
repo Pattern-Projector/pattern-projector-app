@@ -1,40 +1,6 @@
-.prep-toolbar {
-  width: 100%;
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-main);
-  flex-shrink: 0;
-  z-index: 1100;
-  overflow: visible;
-}
-
 .toolbar-section {
   display: flex;
   align-items: flex-start;
-}
-
-
-.global-controls-group {
-  display: flex;
-  align-items: flex-end;
-  gap: 1rem;
-  justify-content: flex-end;
-  margin-left: auto;
-  padding: 0.5rem;
-}
-
-@container (max-width: 700px) {
-  .global-controls-group {
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-left: 0;
-    align-items: center;
-    justify-content: flex-start;
-  }
-
-  .global-controls-group .control-group {
-    align-items: center;
-  }
 }
 
 .control-group {
@@ -120,35 +86,12 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
   }
 }
 
-.layer-chip.toggle-all {
-  opacity: 1;
-  font-weight: 700;
-}
-
 .layer-chip.active {
   opacity: 1;
   background: var(--primary-contrast) !important;
   border-color: var(--primary-contrast);
   color: var(--btn-text);
   font-weight: 700;
-}
-
-.element-style-chip {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.line-sample {
-  background: var(--color-white);
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 18px;
-  width: 32px;
-  overflow: hidden;
-  border: 1px solid rgba(0, 0, 0, 0.1);
 }
 
 .checkbox-label {
@@ -204,48 +147,9 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
   align-items: center;
 }
 
-.shared-bookmark-btn {
-  font-size: 1rem;
-  font-variation-settings: "wght" 500, "FILL" 0;
-  font-weight: 500;
-  opacity: 0.6;
-  transition: opacity 0.2s ease, color 0.2s ease;
-  cursor: pointer;
-}
-
-@media (hover: hover) {
-  .shared-bookmark-btn:hover {
-    opacity: 0.8;
-  }
-}
-
-.shared-bookmark-btn.bookmarked {
-  opacity: 1;
-  color: var(--contrast);
-  font-variation-settings: "FILL" 1, "wght" 700;
-  font-weight: 700;
-}
-
-.element-style-chip.bookmarked, .layer-chip.bookmarked {
+.layer-chip.bookmarked {
   border-color: var(--contrast) !important;
   box-shadow: inset 0 0 0 1px var(--contrast) !important;
-}
-
-.element-style-chip.active .shared-bookmark-btn.bookmarked, .layer-chip.active .shared-bookmark-btn.bookmarked {
-  color: var(--contrast) !important;
-}
-
-.shared-tab-container.grid-layout {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  padding-bottom: 8px;
-}
-
-.layer-list.toolbar-menu-content.grid-layout {
-  flex-wrap: wrap !important;
-  overflow-x: visible !important;
-  max-height: 50vh;
-  overflow-y: auto;
 }
 
 .layer-chip.icon-only {
@@ -256,47 +160,6 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
   height: 44px;
   padding: 0 !important;
   border-radius: 8px;
-}
-
-.shared-tab-container.grid-layout .shared-sticky-controls {
-  flex-direction: column;
-  align-self: stretch;
-  border-right: 1px solid var(--border-main);
-  border-bottom: none;
-  padding-right: 1rem;
-}
-
-.style-settings-btn {
-  font-size: 0.9rem;
-  opacity: 0.3;
-  transition: opacity 0.2s ease, color 0.2s ease;
-  cursor: pointer;
-  margin-left: 4px;
-  color: currentColor;
-}
-
-.style-settings-btn.popup-open {
-  opacity: 0.8 !important;
-}
-
-@media (hover: hover) {
-  .style-settings-btn:hover {
-    opacity: 0.8 !important;
-  }
-}
-
-.element-style-chip.active .style-settings-btn {
-  opacity: 0.7;
-}
-
-.element-style-chip.active .style-settings-btn.popup-open {
-  opacity: 1 !important;
-}
-
-@media (hover: hover) {
-  .element-style-chip.active .style-settings-btn:hover {
-    opacity: 1 !important;
-  }
 }
 
 /* Styles Toolbar Inspector */
@@ -320,20 +183,6 @@ html[data-show-labels="true"] .stitch-overlap-wrapper {
   display: flex;
   align-items: flex-start;
   gap: 0.75rem;
-}
-
-.styles-sample {
-  height: 44px;
-  min-width: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-  border-radius: 8px;
-  padding: 0 8px;
-  box-sizing: border-box;
-  opacity: 1;
 }
 
 .styles-inspector .reset-btn {

@@ -404,23 +404,6 @@ html, body {
   pointer-events: none;
 }
 
-.toolbar-input {
-  outline: none;
-  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
-}
-
-@media (hover: hover) {
-  .toolbar-input:hover {
-    border-color: var(--primary) !important;
-  }
-}
-
-.toolbar-input:focus {
-  border-color: var(--primary) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent) !important;
-  outline: none !important;
-}
-
 
 
 html.dragging-handle-active,

@@ -267,11 +267,6 @@
   pointer-events: none;
 }
 
-.recent-grid-container {
-  width: 100%;
-  min-height: 160px;
-}
-
 .recent-card .thumbnail {
   position: relative;
   flex: 1 1 0;
@@ -300,7 +295,6 @@
   z-index: 5;
 }
 
-.recent-card .thumbnail-loader,
 .recent-card .thumbnail .material-symbols-rounded {
   margin: auto;
 }

@@ -170,16 +170,6 @@
   display: none;
 }
 
-.btn-inline-link {
-  background: none;
-  border: none;
-  color: var(--primary-contrast);
-  text-decoration: underline;
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
-}
-
 
 
 /* Sidebar Drawer */
@@ -331,83 +321,15 @@
 
 
 @container app (max-width: 1100px) {
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-label {
-    display: none !important;
-  }
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger {
-    border: none;
-    background: transparent;
-    padding: 0;
-    box-shadow: none;
-    gap: 0.25rem;
-  }
-  @media (hover: hover) {
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger:hover {
-      transform: none;
-      box-shadow: none;
-      opacity: 0.8;
-    }
-}
 }
 
 @media (max-width: 1100px) {
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-label {
-    display: none !important;
-  }
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger {
-    border: none;
-    background: transparent;
-    padding: 0;
-    box-shadow: none;
-    gap: 0.25rem;
-  }
-  @media (hover: hover) {
-  .app-rail[data-view="trace"] .view-selector-dropdown .dropdown-trigger:hover {
-      transform: none;
-      box-shadow: none;
-      opacity: 0.8;
-    }
-}
 }
 
 @container app (max-width: 850px) {
-  .view-selector-dropdown .dropdown-label {
-    display: none !important;
-  }
-  .view-selector-dropdown .dropdown-trigger {
-    border: none;
-    background: transparent;
-    padding: 0;
-    box-shadow: none;
-    gap: 0.25rem;
-  }
-  @media (hover: hover) {
-  .view-selector-dropdown .dropdown-trigger:hover {
-      transform: none;
-      box-shadow: none;
-      opacity: 0.8;
-    }
-}
 }
 
 @media (max-width: 850px) {
-  .view-selector-dropdown .dropdown-label {
-    display: none !important;
-  }
-  .view-selector-dropdown .dropdown-trigger {
-    border: none;
-    background: transparent;
-    padding: 0;
-    box-shadow: none;
-    gap: 0.25rem;
-  }
-  @media (hover: hover) {
-  .view-selector-dropdown .dropdown-trigger:hover {
-      transform: none;
-      box-shadow: none;
-      opacity: 0.8;
-    }
-}
 }
 
 /* Group headings inside a sidebar section (e.g. Overlays and Scale Pattern under Settings). */

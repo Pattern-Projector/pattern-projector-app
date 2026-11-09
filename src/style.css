@@ -383,7 +383,7 @@ textarea,
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
    pattern, while the rail itself stays a 50% tint you can see through. */
 .app-rail[data-view="project"] .btn-ghost:not(.active),
-.app-rail[data-view="project"] .rail-btn-labeled:not(.rail-btn-primary),
+.app-rail[data-view="project"] .rail-btn-labeled,
 .app-rail[data-view="import"] .btn-ghost:not(.active),
 .app-rail[data-view="import"] .import-step-dot,
 .app-rail[data-view="edit"] .btn-ghost:not(.active),
@@ -475,20 +475,6 @@ textarea,
   user-select: none;
 }
 
-.drop-zone {
-  border: 3px dashed var(--border-color);
-  border-radius: 1rem;
-  padding: 4rem;
-  text-align: center;
-  transition: all 0.2s ease;
-  background: var(--card);
-}
-
-.drop-zone.active {
-  border-color: var(--primary-contrast);
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
-}
-
 /* Recent pattern grid & card styles live in src/views/load/style.css */
 
 @keyframes pulse {
@@ -514,14 +500,6 @@ textarea,
   display: inline-block;
   animation: spin 1s linear infinite;
   color: var(--primary-contrast);
-}
-
-.install-button {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--primary-contrast);
-  font-weight: 600;
 }
 
 /* --- Shared UI Components --- */
@@ -1053,7 +1031,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 .app-toolbar,
 .line-settings-toolbar:not(.scale-menu),
 .calibrate-toolbar,
-.prep-toolbar,
 .import-panel-strip {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
