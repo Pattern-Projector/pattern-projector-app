@@ -69,7 +69,7 @@ export function finishActiveTrace() {
         }
         const glGroup = new paperScope!.Group();
         const arrowMode: GrainlineArrowMode = settings.grainlineArrows || "none";
-        const grainlineLabel = t("Core.grainline") || "Grainline";
+        const grainlineLabel = t("Core.grainline");
         renderGrainlineContent(glGroup, startPt, endPt, arrowMode, grainlineLabel);
         if (targetGroup && targetGroup !== glGroup) {
           targetGroup.addChild(glGroup);

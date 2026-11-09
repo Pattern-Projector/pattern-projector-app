@@ -104,7 +104,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             onclick: () => { toggleSidebar(); state.view = "load"; }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["apparel"]),
-            t("Core.navPatterns") || "Patterns"
+            t("Core.navPatterns")
           ])
         );
 
@@ -116,7 +116,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               onclick: () => { toggleSidebar(); state.view = "edit"; }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["edit"]),
-              t("Core.navEdit") || "Edit"
+              t("Core.navEdit")
             ])
           );
         }
@@ -134,7 +134,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["square_foot"]),
-              t("Core.navCalibration") || "Calibration"
+              t("Core.navCalibration")
             ])
           );
         }
@@ -157,7 +157,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-              t("Core.navProjection") || "Projection"
+              t("Core.navProjection")
             ])
           );
         }
@@ -192,7 +192,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               state.triggerNotify();
               updateSidebar();
             },
-            ariaLabel: t("Header.theme") || "Theme",
+            ariaLabel: t("Header.theme"),
             labels: "always",
             size: "md",
             fill: true,
@@ -202,8 +202,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
         const fullscreenActive = isFullscreen();
         const fullscreenLabel = fullscreenActive
-          ? (t("Header.fullscreenExit") || "Exit full screen")
-          : (t("Header.fullscreen") || "Enter full screen");
+          ? (t("Header.fullscreenExit"))
+          : (t("Header.fullscreen"));
         const fullscreenButton = canUseFullscreen()
           ? el("button", {
               class: "menu-item btn-fullscreen-toggle",
@@ -279,7 +279,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["label"]),
-            t("Header.showButtonLabels") || "Show Button Labels",
+            t("Header.showButtonLabels"),
             el("span", { 
               class: "material-symbols-rounded", 
               style: "margin-left: auto;" 
@@ -302,7 +302,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               }
             }, [
               el("span", { class: "material-symbols-rounded" }, [isAutoFullScreen ? "fullscreen" : "fullscreen_exit"]),
-              t(`Header.autoFullScreen`) || "Auto Fullscreen",
+              t("Header.autoFullScreen"),
               el("span", { 
                 class: "material-symbols-rounded", 
                 style: "margin-left: auto;" 
@@ -437,7 +437,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             {
               href: "https://app.patternprojector.com/privacy",
               title: "Privacy Policy",
-              label: t("Core.privacyPolicy") || "Privacy Policy",
+              label: t("Core.privacyPolicy"),
               icon: "M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z",
             },
           ],
@@ -566,9 +566,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
           [
             el("div", { class: "sidebar-header" }, [
-              sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+              sidebarHeaderButton(t("General.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
               el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
-                t("Core.brand") || "Pattern Projector",
+                t("Core.brand"),
               ]),
             ]),
             el("div", { class: "sidebar-content" }, renderSectionContent("main")),
@@ -586,7 +586,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             [
               el("div", { class: "sidebar-header" }, [
-                sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { currentSidebarSection = "main"; updateSidebar(); }),
+                sidebarHeaderButton(t("General.close"), "chevron_left", () => { currentSidebarSection = "main"; updateSidebar(); }),
                 el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                   t(`Core.${currentSidebarSection}`),
                 ]),
@@ -613,8 +613,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               { class: "sidebar-header" },
               [
                 currentSidebarSection !== "main"
-                  ? sidebarHeaderButton(t("General.back") || "Back", "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
-                  : sidebarHeaderButton(t("General.close") || "Close", "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+                  ? sidebarHeaderButton(t("General.back"), "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
+                  : sidebarHeaderButton(t("General.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
                 el(
                   "h2",
                   {

@@ -13,8 +13,8 @@ export const showAutoFullScreenModal = () => {
   localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
 
   const { close } = createModal({
-    title: t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen",
-    body: t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar.",
+    title: t("Core.autoFullScreenModalTitle"),
+    body: t("Core.autoFullScreenModalMessage"),
     actions: [
       el("button", { class: "btn-ghost", onclick: () => {
         state.autoFullScreen = false;
@@ -24,8 +24,8 @@ export const showAutoFullScreenModal = () => {
           exitFullscreen();
         }
         close();
-      } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
-      el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
+      } }, [t("Core.autoFullScreenModalTurnOff")]),
+      el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn")])
     ]
   });
 };

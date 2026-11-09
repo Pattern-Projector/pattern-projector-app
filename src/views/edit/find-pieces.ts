@@ -454,7 +454,7 @@ export function renderFindPiecesDiscoveryBanner(
   }
   if (cachedCount < 2) return null;
 
-  const promptText = (t("Edit.findPiecesPrompt") || "Looks like this pattern has {n} pieces. Split them up?").replace(
+  const promptText = (t("Edit.findPiecesPrompt")).replace(
     "{n}",
     String(cachedCount),
   );
@@ -472,7 +472,7 @@ export function renderFindPiecesDiscoveryBanner(
           class: "btn-primary edit-find-pieces-card-btn",
           onclick: () => openFindPiecesWizard(actions),
         },
-        [t("Edit.previewPieces") || "Preview"],
+        [t("Edit.previewPieces")],
       ),
       el(
         "button",
@@ -484,7 +484,7 @@ export function renderFindPiecesDiscoveryBanner(
             actions.refresh();
           },
         },
-        [t("Edit.notNow") || "Not now"],
+        [t("Edit.notNow")],
       ),
     ]),
   ]);
@@ -525,7 +525,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           actions.refreshCanvas();
         },
       },
-      [el("span", { class: "material-symbols-rounded" }, ["auto_fix_high"]), t("Edit.autoStyles") || "Auto"],
+      [el("span", { class: "material-symbols-rounded" }, ["auto_fix_high"]), t("Edit.autoStyles")],
     ),
     el(
       "button",
@@ -544,7 +544,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           actions.refreshCanvas();
         },
       },
-      [t("Edit.clearStyles") || "Clear"],
+      [t("Edit.clearStyles")],
     ),
   ]);
 
@@ -571,7 +571,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       el("span", { class: "material-symbols-rounded" }, [
         plan.ignoreNestedPieces ? "check" : "crop_square",
       ]),
-      t("Edit.removeNestedPieces") || "Remove pieces inside other pieces",
+      t("Edit.removeNestedPieces"),
     ],
   );
 
@@ -580,7 +580,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       ? el("p", { class: "edit-drawer-note edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
       : tapHint;
 
-  const applyLabel = (t("Edit.splitIntoPieces") || "Split into {n} pieces").replace(
+  const applyLabel = (t("Edit.splitIntoPieces")).replace(
     "{n}",
     String(enabledCount),
   );

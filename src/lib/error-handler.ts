@@ -31,7 +31,7 @@ export function handleGlobalError(error: any) {
 
   const stackTrace = error instanceof Error && error.stack ? error.stack : "";
 
-  const title = t("Core.errorModalTitle") || "An unexpected error occurred";
+  const title = t("Core.errorModalTitle");
 
   const errorMessage = error?.message || (error instanceof Error ? error.message : String(error));
   const messageStr = `${errorMessage}\n\n${stackTrace}\n\nBrowser: ${navigator.userAgent}`;
@@ -40,8 +40,8 @@ export function handleGlobalError(error: any) {
 
   const copyBtn = el("button", {
     class: "btn-ghost icon-only",
-    title: t("Core.copyError") || "Copy Error",
-    "aria-label": t("Core.copyError") || "Copy Error",
+    title: t("Core.copyError"),
+    "aria-label": t("Core.copyError"),
     style: "position: absolute; top: 8px; right: 8px;",
     onclick: async () => {
       try {
@@ -66,7 +66,7 @@ export function handleGlobalError(error: any) {
   ]);
 
   const bodyContent = [
-    el("p", {}, [t("Core.errorModalDescription") || "Something went wrong! Please help fix it by copying the error below and attaching a scrambled pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com."]),
+    el("p", {}, [t("Core.errorModalDescription")]),
     textAreaContainer
   ];
 
@@ -76,13 +76,13 @@ export function handleGlobalError(error: any) {
       onclick: () => {
         modal.close();
       }
-    }, [t("General.close") || "Close"]),
+    }, [t("General.close")]),
     el("button", {
       class: "btn-primary",
       onclick: () => {
         window.open("https://github.com/Pattern-Projector/pattern-projector-app/issues/new", "_blank");
       }
-    }, [t("Core.reportIssue") || "Report Issue"])
+    }, [t("Core.reportIssue")])
   ];
 
   if (state.fileData || state.currentFileName || state.currentSvg) {
@@ -92,7 +92,7 @@ export function handleGlobalError(error: any) {
       onclick: async () => {
         await downloadScrambledPattern();
       }
-    }, [t("Core.downloadScrambled") || t("Core.downloadObfuscated") || "Save Scrambled Pattern"]));
+    }, [t("Core.downloadScrambled")]));
   }
 
   const modal = createModal({
@@ -121,7 +121,7 @@ async function downloadScrambledPattern() {
   }
 
   if (!blob && !state.currentSvg) {
-    showAlert(t("Core.emptyHint") || "No pattern open");
+    showAlert(t("Core.emptyHint"));
     return;
   }
 

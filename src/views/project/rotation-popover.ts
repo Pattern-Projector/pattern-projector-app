@@ -39,10 +39,10 @@ export function openRotatePopover(
   });
 
   // Header
-  const title = el("span", { class: "rotate-popover-title" }, [t("Header.rotation") || "Rotation"]);
+  const title = el("span", { class: "rotate-popover-title" }, [t("Header.rotation")]);
   const closeBtn = el("button", {
     class: "btn-ghost icon-only rotate-popover-close",
-    title: t("General.close") || "Close",
+    title: t("General.close"),
     type: "button",
     onclick: (e: MouseEvent) => {
       e.stopPropagation();
@@ -129,7 +129,7 @@ export function openRotatePopover(
   const resetBtn = el("button", {
     class: "btn-ghost rotate-popover-reset",
     type: "button",
-    title: withShortcut(t("Header.reset") || "Reset position", "recenter"),
+    title: withShortcut(t("Header.reset"), "recenter"),
     onclick: (e: MouseEvent) => {
       e.stopPropagation();
       actions.recenter();

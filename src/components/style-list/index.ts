@@ -48,7 +48,7 @@ export function createStyleList(
       container.appendChild(
         el("div", {
           style: "padding: 0.5rem; color: var(--text-muted); font-style: italic; font-size: 0.85rem;"
-        }, [t("LayerMenu.noLayers") || "No styles available"])
+        }, [t("LayerMenu.noLayers")])
       );
       return;
     }
@@ -62,7 +62,7 @@ export function createStyleList(
 
     const toggleAllBtn = el("button", {
       class: "btn-ghost icon-only",
-      title: anyVisible ? (t("LayerMenu.hideAll") || "Hide All") : (t("LayerMenu.showAll") || "Show All"),
+      title: anyVisible ? (t("LayerMenu.hideAll")) : (t("LayerMenu.showAll")),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         const target = !anyVisible;
@@ -76,7 +76,7 @@ export function createStyleList(
 
     const keepSelectedBtn = el("button", {
       class: "btn-ghost keep-selected-btn",
-      title: isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected"),
+      title: isIsolateActive ? (t("LayerMenu.showAll")) : (t("LayerMenu.keepSelected")),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         if (isIsolateActive) {
@@ -90,12 +90,12 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keep") || "Keep")]);
+    }, [isIsolateActive ? (t("LayerMenu.showAll")) : (t("LayerMenu.keep"))]);
 
     const hideSelectedBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
       disabled: !hasSelection,
-      title: t("LayerMenu.hideSelected") || "Hide Selected",
+      title: t("LayerMenu.hideSelected"),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         styles.forEach((s) => {
@@ -110,10 +110,10 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [t("LayerMenu.hide") || "Hide"]);
+    }, [t("LayerMenu.hide")]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-      el("label", {}, [t("LayerMenu.selected") || "Selected"]),
+      el("label", {}, [t("LayerMenu.selected")]),
       el("div", { class: "selected-btn-group" }, [
         keepSelectedBtn,
         hideSelectedBtn

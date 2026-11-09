@@ -69,7 +69,7 @@ export async function alert(message: string, title?: string): Promise<void> {
             close();
             resolve();
           }
-        }, [t("Core.gotIt") || "Got it"])
+        }, [t("Core.gotIt")])
       ],
       onClose: () => resolve()
     });
@@ -95,14 +95,14 @@ export async function confirm(message: string, title?: string, options: ConfirmO
           onclick: () => {
             close();
           }
-        }, [t("Core.cancel") || "Cancel"]),
+        }, [t("Core.cancel")]),
         el("button", {
           class: options.danger ? "btn-primary btn-danger" : "btn-primary",
           onclick: () => {
             result = true;
             close();
           }
-        }, [options.confirmLabel || t("Core.confirm") || "Confirm"])
+        }, [options.confirmLabel || t("Core.confirm")])
       ],
       onClose: () => resolve(result)
     });

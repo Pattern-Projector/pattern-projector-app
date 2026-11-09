@@ -128,7 +128,7 @@ export function showExportModal(options: ExportModalOptions) {
             checked: localStitch,
             onchange: (e: any) => (localStitch = e.target.checked),
           }),
-          t("SaveMenu.exportStitches") || "Export Stitches",
+          t("SaveMenu.exportStitches"),
         ])
       );
     }
@@ -150,11 +150,11 @@ export function showExportModal(options: ExportModalOptions) {
   renderContent();
   
   modal = createModal({
-    title: t("SaveMenu.save") || "Export",
+    title: t("SaveMenu.save"),
     body: container,
     actions: [
       el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
-        t("General.close") || "Close",
+        t("General.close"),
       ]),
       el(
         "button",
@@ -173,7 +173,7 @@ export function showExportModal(options: ExportModalOptions) {
             modal.close();
           },
         },
-        [t("SaveMenu.save") || "Export"],
+        [t("SaveMenu.save")],
       ),
     ]
   });

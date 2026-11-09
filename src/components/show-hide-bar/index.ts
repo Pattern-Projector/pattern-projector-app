@@ -49,7 +49,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         1,
         false,
         undefined,
-        { prefix: lineWeightPrefix, title: t("Header.lineWeight") || "Line Width" }
+        { prefix: lineWeightPrefix, title: t("Header.lineWeight") }
       );
       const lineWeightGroup = el("div", { class: "line-weight-group" }, [lineWeightStepper]);
       container.appendChild(lineWeightGroup);

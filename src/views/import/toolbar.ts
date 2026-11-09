@@ -496,12 +496,12 @@ export function renderImportToolbar(
 function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
   return [
     el("div", { class: "control-group" }, [
-      el("label", {}, [t("StitchMenu.pageRange") || "Page Range"]),
+      el("label", {}, [t("StitchMenu.pageRange")]),
       el("input", {
         type: "text",
         value: s.currentPageRange,
         placeholder: "e.g. 1-5,>,6",
-        title: t("StitchMenu.pageRangeTooltip") || "Add 0s for blank pages, e.g. 1-3,0,0,4",
+        title: t("StitchMenu.pageRangeTooltip"),
         class: "technical-input",
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;
@@ -512,8 +512,8 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     el("div", { class: "control-group" }, [
       el("label", {}, [
         s.currentLineDirection === "column"
-          ? (t("StitchMenu.columnCount") || "Columns")
-          : (t("StitchMenu.rowCount") || "Rows"),
+          ? (t("StitchMenu.columnCount"))
+          : (t("StitchMenu.rowCount")),
       ]),
       renderStepper(s.currentLineCount, 1, Math.max(1, s.pageCount), (val) => {
         s.currentLineCount = val;
@@ -559,7 +559,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         el("button", {
           class: `btn-ghost icon-only stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
           style: "height: 44px; width: 44px; display: grid; place-content: center;",
-          title: t("StitchMenu.dragOverlap") || "Drag pages to adjust overlap",
+          title: t("StitchMenu.dragOverlap"),
           onclick: (e: MouseEvent) => {
             s.isDraggingOverlap = !s.isDraggingOverlap;
             const btn = e.currentTarget as HTMLElement;
@@ -583,7 +583,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         "button",
         {
           class: `btn-ghost icon-only toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
-          title: t("StitchMenu.advancedOptions") || "Advanced options",
+          title: t("StitchMenu.advancedOptions"),
           onclick: () => {
             s.showAdvancedStitch = !s.showAdvancedStitch;
             actions.refreshView();
@@ -610,8 +610,8 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             el("label", {}, ["Order"]),
             renderDropdown(
               [
-                { value: "column", label: t("StitchMenu.columnCount") || "Columns" },
-                { value: "row", label: t("StitchMenu.rowCount") || "Rows" },
+                { value: "column", label: t("StitchMenu.columnCount") },
+                { value: "row", label: t("StitchMenu.rowCount") },
               ],
               s.currentLineDirection,
               (val) => {
@@ -625,8 +625,8 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             el("label", {}, ["Alignment"]),
             renderDropdown(
               [
-                { value: "top", label: t("StitchMenu.topAlignment") || "Top" },
-                { value: "bottom", label: t("StitchMenu.bottomAlignment") || "Bottom" },
+                { value: "top", label: t("StitchMenu.topAlignment") },
+                { value: "bottom", label: t("StitchMenu.bottomAlignment") },
               ],
               s.currentVerticalAlignment,
               (val) => {
@@ -637,7 +637,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             ),
           ]),
             el("div", { class: "control-group h-margin-group" }, [
-            el("label", {}, [t("StitchMenu.horizontal") || "Horizontal"]),
+            el("label", {}, [t("StitchMenu.horizontal")]),
             (() => {
               const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
               const stepAmount = 1;
@@ -649,7 +649,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             })()
           ]),
           el("div", { class: "control-group v-margin-group" }, [
-            el("label", {}, [t("StitchMenu.vertical") || "Vertical"]),
+            el("label", {}, [t("StitchMenu.vertical")]),
             (() => {
               const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
               const stepAmount = 1;

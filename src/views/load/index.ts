@@ -90,13 +90,13 @@ async function handleOpenFile() {
  */
 function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
   const hintText = oldestPatternName
-    ? (t("Core.replacesOldest") || "Replaces oldest: “{name}”").replace("{name}", oldestPatternName)
-    : (t("Core.fileTypesList") || "PDF, SVG, JPEG, PNG");
+    ? (t("Core.replacesOldest")).replace("{name}", oldestPatternName)
+    : (t("Core.fileTypesList"));
 
   return el("button", {
     type: "button",
     class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
-    "aria-label": t("Core.newPattern") || "New Pattern",
+    "aria-label": t("Core.newPattern"),
     onclick: () => handleOpenFile(),
   }, [
     el("div", { class: "thumbnail open-card-thumb" }, [
@@ -107,8 +107,8 @@ function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
     ]),
     el("div", { class: "name-area open-card-footer" }, [
       el("div", { class: "open-card-text" }, [
-        el("span", { class: "open-card-title" }, [t("Core.newPattern") || "New Pattern"]),
-        el("span", { class: "open-card-subtitle" }, [t("Core.dropOrBrowse") || "Drop here or browse files"]),
+        el("span", { class: "open-card-title" }, [t("Core.newPattern")]),
+        el("span", { class: "open-card-subtitle" }, [t("Core.dropOrBrowse")]),
         el(
           "span",
           {
@@ -240,7 +240,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
   const handleDelete = async (e: Event) => {
     e.stopPropagation();
     if (await confirm(t("Core.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
-      confirmLabel: t("Core.delete") || "Delete",
+      confirmLabel: t("Core.delete"),
       danger: true,
     })) {
       await deleteFileFromIDB(file.id);
@@ -260,8 +260,8 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       type: "button",
       class: "btn-more-card",
-      title: t("Core.moreOptions") || "More options",
-      "aria-label": t("Core.moreOptions") || "More options",
+      title: t("Core.moreOptions"),
+      "aria-label": t("Core.moreOptions"),
       "aria-haspopup": "menu",
       "aria-expanded": "false",
       onclick: (e: Event) => {
@@ -301,7 +301,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
             },
             [
               el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-              el("span", {}, [t("Header.project") || "Project"]),
+              el("span", {}, [t("Header.project")]),
             ],
           ),
           el(
@@ -311,7 +311,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
               class: `dropdown-item card-menu-item card-menu-edit ${!canEdit ? "disabled" : ""}`,
               disabled: !canEdit,
               role: "menuitem",
-              title: canEdit ? (t("Core.navEdit") || "Edit") : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
+              title: canEdit ? (t("Core.navEdit")) : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
               onclick: (ev: Event) => {
                 ev.stopPropagation();
                 if (!canEdit) return;
@@ -321,7 +321,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
             },
             [
               el("span", { class: "material-symbols-rounded" }, ["edit"]),
-              el("span", {}, [t("Core.navEdit") || "Edit"]),
+              el("span", {}, [t("Core.navEdit")]),
             ],
           ),
           el("div", { class: "card-menu-divider", role: "separator" }),
@@ -338,7 +338,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
             },
             [
               el("span", { class: "material-symbols-rounded" }, ["delete"]),
-              el("span", {}, [t("Core.delete") || "Delete"]),
+              el("span", {}, [t("Core.delete")]),
             ],
           ),
         ]);
@@ -411,12 +411,12 @@ function renderCard(file: Omit<RecentFile, "data">) {
       type: "button",
       class: `btn-ghost card-action-btn card-btn-edit ${!canEdit ? "disabled" : ""}`,
       disabled: !canEdit,
-      title: canEdit ? (t("Core.navEdit") || "Edit") : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
+      title: canEdit ? (t("Core.navEdit")) : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
       onclick: handleEdit,
     },
     [
       el("span", { class: "material-symbols-rounded" }, ["edit"]),
-      el("span", { class: "card-action-label" }, [t("Core.navEdit") || "Edit"]),
+      el("span", { class: "card-action-label" }, [t("Core.navEdit")]),
     ],
   );
 
@@ -425,12 +425,12 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       type: "button",
       class: "btn-primary card-action-btn card-btn-project",
-      title: t("Header.project") || "Project",
+      title: t("Header.project"),
       onclick: handleProject,
     },
     [
       el("span", { class: "material-symbols-rounded" }, ["videocam"]),
-      el("span", { class: "card-action-label" }, [t("Header.project") || "Project"]),
+      el("span", { class: "card-action-label" }, [t("Header.project")]),
     ],
   );
 
@@ -588,7 +588,7 @@ export function renderLoadView(): ViewResult {
       const warning = el("div", {
         class: "idb-warning"
       }, [
-        el("span", {}, [t("Core.idbWarning") || "Calibration and settings will not be saved because IndexedDB is disabled in your browser."]),
+        el("span", {}, [t("Core.idbWarning")]),
         el("button", { 
           class: "btn-ghost",
           style: "white-space: nowrap;",
@@ -596,7 +596,7 @@ export function renderLoadView(): ViewResult {
             try { localStorage.setItem(STORAGE_KEYS.IDB_WARNING_DISMISSED, "true"); } catch (e) {}
             warning.remove();
           } 
-        }, [t("General.close") || "Close"])
+        }, [t("General.close")])
       ]);
       viewLoad.prepend(warning);
     }

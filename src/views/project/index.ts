@@ -128,7 +128,7 @@ export function renderProjectView(): ViewResult {
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const projectLoader = el("div", { class: "full-page-loader", style: "display: none;" }, [
     el("span", { class: "material-symbols-rounded spinning spinner", style: "font-size: 3rem;" }, ["progress_activity"]),
-    el("div", { class: "loading-text" }, [t("Core.loading") || "Loading..."]),
+    el("div", { class: "loading-text" }, [t("Core.loading")]),
   ]);
   let isTransitioningToProject = false;
   const updateLoaderVisibility = () => {

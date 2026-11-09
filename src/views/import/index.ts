@@ -987,7 +987,7 @@ export function renderImportView(): ViewResult {
 
     if (!hasExistingContent) {
       status.style.display = "flex";
-      loadingText.textContent = t("Core.loading") || "Loading...";
+      loadingText.textContent = t("Core.loading");
     }
     
     let runMime = vs.mime;
@@ -1359,7 +1359,7 @@ export function renderImportView(): ViewResult {
     stepIndex = 0;
     if (isReadingFile) {
        status.style.display = "flex";
-       loadingText.textContent = t("Core.loading") || "Loading...";
+       loadingText.textContent = t("Core.loading");
     } else {
       isReadingFile = true;
       if (state.fileData) {
@@ -1409,7 +1409,7 @@ export function renderImportView(): ViewResult {
         };
         reader.readAsArrayBuffer(fileToProcess);
         status.style.display = "flex";
-        loadingText.textContent = t("Core.loading") || "Loading...";
+        loadingText.textContent = t("Core.loading");
       } else {
         isReadingFile = false;
       }

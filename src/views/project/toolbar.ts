@@ -74,7 +74,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
     const rotateBtn: HTMLButtonElement = el("button", { 
       class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`, 
-      title: withShortcut(t("Header.rotate90") || "Rotate 90", "rotateCW"),
+      title: withShortcut(t("Header.rotate90"), "rotateCW"),
       "data-label": "Rotate",
       onpointerdown: () => {
         didLongPress = false;
@@ -137,19 +137,19 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       rotateBtn,
       el("button", { 
         class: "btn-ghost", 
-        title: withShortcut(t("Header.flipHorizontal") || "Flip Horizontal", "flipH"),
+        title: withShortcut(t("Header.flipHorizontal"), "flipH"),
         "data-label": "Flip H",
         onclick: () => actions.flipH()
       }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: withShortcut(t("Header.flipVertical") || "Flip Vertical", "flipV"),
+        title: withShortcut(t("Header.flipVertical"), "flipV"),
         "data-label": "Flip V",
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
         class: `btn-ghost btn-magnify ${s.isMagnifying ? "active" : ""}`, 
-        title: withShortcut(t("Header.magnify") || "Magnify", "magnify"),
+        title: withShortcut(t("Header.magnify"), "magnify"),
         onclick: () => actions.toggleMagnify()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
       (() => {
@@ -159,7 +159,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
         const zoomOutBtn: HTMLButtonElement = el("button", { 
           class: `btn-ghost btn-zoom-out ${s.isZoomedOut ? "active" : ""} ${s.showScaleMenu ? "scale-active" : ""} ${isCustomScale ? "has-custom-scale" : ""}`, 
-          title: withShortcut(t("Header.zoomOut") || "Zoom Out", "fit"),
+          title: withShortcut(t("Header.zoomOut"), "fit"),
           onpointerdown: () => {
             zoomDidLongPress = false;
             zoomLongPressTimer = setTimeout(() => {
@@ -247,13 +247,13 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
-        title: withShortcut(t("Core.guideline") || "Guideline", "guideline"),
+        title: withShortcut(t("Core.guideline"), "guideline"),
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
         class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
-        title: withShortcut(t("Edit.pen") || "Pen", "line"),
-        "data-label": t("Edit.pen") || "Pen",
+        title: withShortcut(t("Edit.pen"), "line"),
+        "data-label": t("Edit.pen"),
         onclick: () => actions.toggleDraftingToolbar() 
       }, [penNibIcon()]),
     ]);

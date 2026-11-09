@@ -336,7 +336,7 @@ function renderPieces(
             ),
           ]
         : []),
-      smallButton("content_cut", t("Edit.findPiecesTitle") || t("Edit.findPieces"), () => openFindPiecesWizard(actions)),
+      smallButton("content_cut", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions)),
       smallButton("add", t("Edit.addPiece"), addPiece),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click()),
     ],
@@ -776,7 +776,7 @@ function renderDownload(
     const blob = new Blob([scrambled], { type: "image/svg+xml" });
     const baseName = (state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
     await downloadBlob(blob, `${baseName}-scrambled.svg`);
-    showToast(t("Edit.downloadScrambledToast") || "Downloaded scrambled pattern");
+    showToast(t("Edit.downloadScrambledToast"));
   };
 
   return renderCollapsibleSection(
@@ -788,11 +788,11 @@ function renderDownload(
       el("button", {
         type: "button",
         class: "menu-item edit-download-scrambled",
-        title: t("Edit.downloadScrambledTitle") || "Scramble lines and text so you can safely share it to troubleshoot bugs",
+        title: t("Edit.downloadScrambledTitle"),
         onclick: downloadScrambled,
       }, [
         el("span", { class: "material-symbols-rounded" }, ["bug_report"]),
-        t("Edit.downloadScrambled") || "Scrambled copy",
+        t("Edit.downloadScrambled"),
       ]),
     ],
     isCollapsed,

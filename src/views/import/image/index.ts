@@ -393,9 +393,9 @@ export function renderImageImportView(): ViewResult {
       content.push(
         el("button", {
           class: "btn-ghost",
-          title: t("ImageImport.resetLabel") || "Reset",
+          title: t("ImageImport.resetLabel"),
           onclick: resetCorners,
-        }, [t("ImageImport.resetLabel") || "Reset"]),
+        }, [t("ImageImport.resetLabel")]),
         el("button", { class: "btn-ghost image-import-skip", title: t("ImageImport.useWithoutSizeTitle"), onclick: useWithoutSize }, [
           t("ImageImport.useWithoutSize"),
         ]),
@@ -405,12 +405,12 @@ export function renderImageImportView(): ViewResult {
       content.push(
         el("button", {
           class: "btn-ghost image-import-skip",
-          title: t("ImageImport.calibrateSizeTitle") || "Show the calibration grid to mark a rectangle of known size",
+          title: t("ImageImport.calibrateSizeTitle"),
           onclick: () => {
             s.withoutSize = false;
             refresh();
           },
-        }, [t("ImageImport.calibrateSize") || "Calibrate size"]),
+        }, [t("ImageImport.calibrateSize")]),
       );
     }
   } else {

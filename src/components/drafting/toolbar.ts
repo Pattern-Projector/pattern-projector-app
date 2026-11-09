@@ -49,7 +49,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     el("button", { class: "btn-ghost", title, ...(label ? { "data-label": label } : {}), onclick }, [
       el("span", { class: "material-symbols-rounded" }, [icon]),
     ]);
-  const delBtn = () => iconBtn("delete", withShortcut(t("Core.delete") || "Delete", "delete"), () => actions.onDeleteSelected());
+  const delBtn = () => iconBtn("delete", withShortcut(t("Core.delete"), "delete"), () => actions.onDeleteSelected());
 
   const rect = s.selectedRectangleIndex >= 0 ? s.rectangles[s.selectedRectangleIndex] : undefined;
   // While the pen is drawing, its line counts as selected; the pen's controls come first.

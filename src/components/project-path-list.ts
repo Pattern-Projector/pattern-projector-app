@@ -29,7 +29,7 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
     const showAllBtn = el("button", {
       class: `btn-ghost icon-only show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
       disabled: hiddenCount === 0,
-      title: t("LayerMenu.showAll") || "Show All",
+      title: t("LayerMenu.showAll"),
       onclick: () => callbacks.onShowAll(),
     }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
 

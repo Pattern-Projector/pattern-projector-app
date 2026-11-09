@@ -234,7 +234,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   const unitIndicator = el("button", {
     type: "button",
     class: "btn-ghost move-btn move-unit",
-    title: t("Calibration.unit") || "Unit",
+    title: t("Calibration.unit"),
     onclick: (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -267,12 +267,12 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   // Moved by dragging its background (anywhere that isn't a control).
   const pad = el("div", { class: "movement-pad", title: "Drag to move" }, [
     closeBtn,
-    createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up") || "Up", "move-up"),
-    createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left") || "Left", "move-left"),
+    createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up"), "move-up"),
+    createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left"), "move-left"),
     cycleBtn,
     amountInput,
-    createMoveBtn("right", "keyboard_arrow_right", t("MovementPad.right") || "Right", "move-right"),
-    createMoveBtn("down", "keyboard_arrow_down", t("MovementPad.down") || "Down", "move-down"),
+    createMoveBtn("right", "keyboard_arrow_right", t("MovementPad.right"), "move-right"),
+    createMoveBtn("down", "keyboard_arrow_down", t("MovementPad.down"), "move-down"),
     unitIndicator,
   ]);
 

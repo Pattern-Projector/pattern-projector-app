@@ -63,7 +63,6 @@
     "errorModalDescription": "Something went wrong! Please help fix it by copying the error below and attaching a scrambled pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com.",
     "reportIssue": "Report Issue",
     "copyError": "Copy Error",
-    "downloadObfuscated": "Save Scrambled Pattern",
     "downloadScrambled": "Save Scrambled Pattern",
     "unit": "Unit",
     "save": "Save",
@@ -71,10 +70,14 @@
     "unitIn": "Inches",
     "labelsHiddenToast": "Button labels are now hidden. Turn them back on in Settings › Show Button Labels.",
     "saveAndProject": "Save & Project",
-    "grainline": "Grainline"
+    "grainline": "Grainline",
+    "measure": "Measure",
+    "resetScale": "Reset to 100%"
   },
   "General": {
-    "close": "Close"
+    "close": "Close",
+    "back": "Back",
+    "dragToMove": "Drag to move"
   },
   "Header": {
     "autoFullScreen": "Auto Full Screen",
@@ -465,7 +468,16 @@
     "tapLinesOrTextHint": "Tap an outline to add or remove its lines, tap text for piece names, or tap inside a piece to include or exclude it.",
     "clearStyles": "Clear",
     "autoStyles": "Auto",
-    "splitIntoPieces": "Split into {n} pieces"
+    "splitIntoPieces": "Split into {n} pieces",
+    "endArrow": "End arrow",
+    "endLine": "End arrow: Off",
+    "hintMeasure": "Click or drag between two points to measure distance.",
+    "removeGrainline": "Remove grainline",
+    "startArrow": "Start arrow",
+    "startLine": "Start arrow: Off",
+    "tools": "Tools",
+    "startArrowOn": "Start arrow: On",
+    "endArrowOn": "End arrow: On"
   },
   "Guideline": {
     "snapLabel": "Snap",

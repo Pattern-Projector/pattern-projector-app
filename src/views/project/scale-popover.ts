@@ -37,10 +37,10 @@ export function openScalePopover(
   });
 
   // Header
-  const title = el("span", { class: "scale-popover-title" }, [t("Core.scale") || "Scale"]);
+  const title = el("span", { class: "scale-popover-title" }, [t("Core.scale")]);
   const closeBtn = el("button", {
     class: "btn-ghost icon-only scale-popover-close",
-    title: t("General.close") || "Close",
+    title: t("General.close"),
     type: "button",
     onclick: (e: MouseEvent) => {
       e.stopPropagation();
@@ -125,7 +125,7 @@ export function openScalePopover(
     },
   }, [
     el("span", { class: "material-symbols-rounded" }, ["restart_alt"]),
-    el("span", {}, [t("Core.resetScale") || "Reset to 100%"]),
+    el("span", {}, [t("Core.resetScale")]),
   ]);
 
   const updateResetBtnVisibility = () => {

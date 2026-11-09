@@ -455,7 +455,7 @@ function buildPlanFromPieces(
   }
 
   const usedNames = new Set<string>();
-  const piecePrefix = t("Edit.piece") || "Piece";
+  const piecePrefix = t("Edit.piece");
 
   const pieces: DetectedPiecePlan[] = detectedPieces.map((p, idx) => {
     const pTexts = textsByPiece.get(p.id) || [];
@@ -652,7 +652,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   const enabledPieces = plan.pieces.filter((p) => p.enabled);
   if (enabledPieces.length === 0) return [];
 
-  pushHistory(t("Edit.historyFindPieces") || "Find pieces");
+  pushHistory(t("Edit.historyFindPieces"));
 
   const project = paperScope.project;
   const sourceLayers = getVisiblePatternLayers();
@@ -699,7 +699,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
         glGroup.data = {
           isGrainline: true,
           grainlineArrows: gl.arrows,
-          grainlineLabel: t("Core.grainline") || "Grainline",
+          grainlineLabel: t("Core.grainline"),
           startPt,
           endPt,
         };
@@ -775,7 +775,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   }
 
   if (remainingItems.length > 0) {
-    const leftoversName = paperSafeName(t("Edit.leftovers") || "Leftovers");
+    const leftoversName = paperSafeName(t("Edit.leftovers"));
     const leftoversLayer = new paperScope.Layer({ name: leftoversName });
     for (const item of remainingItems) {
       detachItemToLayer(item, leftoversLayer);

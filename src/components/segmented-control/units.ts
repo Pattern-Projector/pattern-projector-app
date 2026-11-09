@@ -8,8 +8,8 @@ interface UnitOption<U extends string> {
 }
 
 const DEFAULT_TITLES: Record<string, () => string> = {
-  in: () => t("Core.unitIn") || "Inches",
-  cm: () => t("Core.unitCm") || "Centimeters",
+  in: () => t("Core.unitIn"),
+  cm: () => t("Core.unitCm"),
   pt: () => "Points",
 };
 
@@ -33,7 +33,7 @@ export function renderUnitToggle<U extends string>(options: {
     }),
     value: options.value,
     onChange: options.onChange,
-    ariaLabel: t("Calibration.unit") || "Unit",
+    ariaLabel: t("Calibration.unit"),
     orientation: vertical ? "vertical" : "horizontal",
     size: vertical ? "sm" : "md",
     isolate: true,

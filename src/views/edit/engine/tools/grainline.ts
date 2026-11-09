@@ -17,7 +17,7 @@ export function renderGrainlineContent(
   startPt: paper.Point,
   endPt: paper.Point,
   arrows: GrainlineArrowMode,
-  labelStr: string = t("Core.grainline") || "Grainline"
+  labelStr: string = t("Core.grainline")
 ) {
   if (!paperScope) return;
   glGroup.removeChildren();
@@ -96,7 +96,7 @@ export function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
     const startPt = target.data.startPt || (target.children[0] as paper.Path)?.firstSegment?.point;
     const endPt = target.data.endPt || (target.children[0] as paper.Path)?.lastSegment?.point;
     if (startPt && endPt) {
-      renderGrainlineContent(target, startPt, endPt, arrows, target.data.grainlineLabel || t("Core.grainline") || "Grainline");
+      renderGrainlineContent(target, startPt, endPt, arrows, target.data.grainlineLabel || t("Core.grainline"));
     }
     grainlineHooks.saveSettings?.();
   }
@@ -252,7 +252,7 @@ export function setPathAsGrainline(item: paper.Item, isGl: boolean): paper.Item 
 
     const glGroup = new paperScope.Group();
     const arrowMode: GrainlineArrowMode = settings.grainlineArrows || "none";
-    const label = t("Core.grainline") || "Grainline";
+    const label = t("Core.grainline");
     renderGrainlineContent(glGroup, startPt, endPt, arrowMode, label);
 
     if (parent && parent.className === "Group" && parent.name !== "Background") {

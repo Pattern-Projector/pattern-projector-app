@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Finds UI strings and CSS classes that nothing uses. Exits 1 if it finds any.
+// Finds UI strings and CSS classes that nothing uses, and UI strings the code uses that
+// messages/en.json doesn't have. Exits 1 if it finds any.
 // knip covers files, exports and packages; tsc's noUnusedLocals covers everything inside a file.
 import fs from "node:fs";
 import path from "node:path";
@@ -34,6 +35,28 @@ const unusedStrings = messageKeys(en)
   .filter((key) => !code.includes(key.join(".")) && !new RegExp(`\\b${escape(key.at(-1))}\\b`).test(code))
   .map((key) => key.join("."));
 
+// Strings the code asks for by name that en.json doesn't have: t() shows the key instead.
+// A `t("…") || "fallback"` never shows its fallback, for the same reason.
+const appCode = walk(srcDir, [".ts"])
+  .filter((f) => !/\.(test|spec)\.ts$/.test(f))
+  .map((f) => [path.relative(root, f), fs.readFileSync(f, "utf8")]);
+const hasKey = (key) => {
+  let o = en;
+  for (const part of key.split(".")) {
+    if (!o || typeof o !== "object" || !(part in o)) return false;
+    o = o[part];
+  }
+  return typeof o === "string";
+};
+const missingStrings = [];
+const deadFallbacks = [];
+for (const [file, text] of appCode) {
+  for (const m of text.matchAll(/\bt\(\s*["'`]([A-Za-z]+\.[\w.]+)["'`]\s*\)(\s*\|\|)?/g)) {
+    if (!hasKey(m[1])) missingStrings.push(`${m[1]}  (${file})`);
+    if (m[2]) deadFallbacks.push(`t("${m[1]}") ||  (${file})`);
+  }
+}
+
 // Translations of keys English no longer has.
 const enKeys = new Set(messageKeys(en).map((k) => k.join(".")));
 const orphanTranslations = fs.readdirSync(path.join(root, "messages"))
@@ -60,6 +83,8 @@ for (const file of walk(srcDir, [".css"])) {
 
 const sections = [
   ["UI strings in messages/en.json that nothing reads", unusedStrings],
+  ["UI strings the code uses that messages/en.json doesn't have", [...new Set(missingStrings)]],
+  ["Fallbacks after t() that never show (add the string to en.json instead)", deadFallbacks],
   ["Translations of strings English no longer has", orphanTranslations],
   ["CSS classes that nothing uses", [...unusedClasses].map(([c, f]) => `.${c}  (${f})`)],
 ];
@@ -70,7 +95,7 @@ for (const [title, items] of sections) {
   console.log(`${title} (${items.length}):\n  ${items.join("\n  ")}\n`);
 }
 if (found) {
-  console.log("Remove these, or if one is used in a way this script can't see, use it by its full name.");
+  console.log("Fix these. If a string or class is used in a way this script can't see, use it by its full name.");
   process.exit(1);
 }
-console.log("No unused UI strings or CSS classes.");
+console.log("UI strings and CSS classes all match up.");

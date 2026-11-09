@@ -40,7 +40,7 @@ export function renderLineSettings(
   // the rest). It sets the width of every line in the pattern and erodes (thickens the dark
   // parts of) images to match; nothing else.
   const lineWidth = el("div", { class: "control-group line-weight-group" }, [
-    el("label", {}, [t("Header.lineWeight") || "Line Width"]),
+    el("label", {}, [t("Header.lineWeight")]),
     renderStepper(settings.lineWeight, 1, 10, (val) => {
       settings.lineWeight = val;
       actions.onUpdateTransform();

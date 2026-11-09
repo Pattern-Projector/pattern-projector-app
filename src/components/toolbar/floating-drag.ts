@@ -262,7 +262,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
     existingHandle.remove();
   }
 
-  const label = t("General.dragToMove") || "Drag to move";
+  const label = t("General.dragToMove");
   const handle = el(
     "div",
     {

@@ -51,7 +51,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]),
-    el("div", { class: "loading-text" }, [t("Core.loading") || "Loading..."]),
+    el("div", { class: "loading-text" }, [t("Core.loading")]),
   ]);
   const container = el("div", { class: "view-edit" });
 

@@ -34,8 +34,8 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
     }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
     el("button", { 
       class: "rail-btn-labeled rail-btn-text rail-btn-outline btn-reset-calibrate", 
-      title: t("Header.delete") || "Reset",
-      "aria-label": t("Header.delete") || "Reset",
+      title: t("Header.delete"),
+      "aria-label": t("Header.delete"),
       onclick: () => { onReset(); onUpdate(); },
     }, [
       el("span", { class: "rail-btn-label" }, ["Reset"])
@@ -171,8 +171,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const centerBtn = el("button", {
     type: "button",
     class: "calibrate-center-btn btn-save-calibrate",
-    title: t("Core.saveAndProject") || "Save & Project",
-    "aria-label": t("Core.saveAndProject") || "Save & Project",
+    title: t("Core.saveAndProject"),
+    "aria-label": t("Core.saveAndProject"),
     onclick: (e: MouseEvent) => {
       if (hasDragged) {
         e.preventDefault();
@@ -183,10 +183,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   }, [
     el("span", { class: "material-symbols-rounded" }, ["check"]),
-    el("span", { class: "center-btn-label" }, [t("Core.saveAndProject") || "Save & Project"]),
+    el("span", { class: "center-btn-label" }, [t("Core.saveAndProject")]),
   ]);
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
-  const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false);
+  const warningBanner = renderWarningBanner(t("Core.warningCornersConvex"), false);
 
   /**
    * Opening calibration starts with the top-left corner selected, so the nudge pad and arrow keys

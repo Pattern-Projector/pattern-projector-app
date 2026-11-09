@@ -127,7 +127,7 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage") || "Remove Pages Before"
+      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage")
     ]),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
       el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)

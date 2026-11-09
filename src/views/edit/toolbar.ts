@@ -105,14 +105,14 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
         value: "draw",
         icon: "gesture",
         label: t("Edit.draw"),
-        title: withShortcut(t("Core.draft") || "Drafting", "drafting"),
+        title: withShortcut(t("Core.draft"), "drafting"),
         className: "btn-edit-tool btn-edit-draw",
       },
       {
         value: "guideline",
         icon: "straighten",
-        label: t("Core.measure") || "Measure",
-        title: withShortcut(t("Core.measure") || "Measure", "guideline"),
+        label: t("Core.measure"),
+        title: withShortcut(t("Core.measure"), "guideline"),
         className: "btn-edit-tool btn-edit-measure btn-edit-guideline",
       },
       {
@@ -135,7 +135,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
       if (val !== "select") actions.setTool("select");
     },
     orientation: "vertical",
-    ariaLabel: t("Edit.tools") || "Tools",
+    ariaLabel: t("Edit.tools"),
     className: "edit-tools-segmented",
   });
 
@@ -356,8 +356,8 @@ function renderGrainlineControls(
   content.push(
     iconButton({
       icon: hasStartArrow ? "arrow_back" : "horizontal_rule",
-      title: hasStartArrow ? (t("Edit.startArrow") || "Start arrow: On") : (t("Edit.startLine") || "Start arrow: Off"),
-      label: t("Edit.startArrow") || "Start arrow",
+      title: hasStartArrow ? t("Edit.startArrowOn") : t("Edit.startLine"),
+      label: t("Edit.startArrow"),
       active: hasStartArrow,
       className: "btn-grainline-arrow-start",
       onclick: () => {
@@ -367,8 +367,8 @@ function renderGrainlineControls(
     }),
     iconButton({
       icon: hasEndArrow ? "arrow_forward" : "horizontal_rule",
-      title: hasEndArrow ? (t("Edit.endArrow") || "End arrow: On") : (t("Edit.endLine") || "End arrow: Off"),
-      label: t("Edit.endArrow") || "End arrow",
+      title: hasEndArrow ? t("Edit.endArrowOn") : t("Edit.endLine"),
+      label: t("Edit.endArrow"),
       active: hasEndArrow,
       className: "btn-grainline-arrow-end",
       onclick: () => {
@@ -382,8 +382,8 @@ function renderGrainlineControls(
     content.push(
       textButton({
         icon: "straighten",
-        text: t("Edit.alignToGrain") || "Align to grain",
-        title: t("Edit.alignToGrainTitle") || "Align piece to grainline",
+        text: t("Edit.alignToGrain"),
+        title: t("Edit.alignToGrainTitle"),
         onclick: () => {
           Engine.pushHistory(t("Edit.historyGrain"));
           Engine.alignGroupToGrainline();
@@ -392,7 +392,7 @@ function renderGrainlineControls(
       }),
       iconButton({
         icon: "delete",
-        title: t("Edit.deleteGrain") || "Delete grainline",
+        title: t("Edit.deleteGrain"),
         label: t("Edit.delete"),
         danger: true,
         onclick: () => {
@@ -418,9 +418,9 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
 
   content.push(renderSegmentedControl<DrawTool>({
     options: [
-      { value: "rectangle", icon: "crop_square", label: t("Core.rectangle") || "Rectangle", title: withShortcut(t("Core.rectangle") || "Rectangle", "rectangle") },
+      { value: "rectangle", icon: "crop_square", label: t("Core.rectangle"), title: withShortcut(t("Core.rectangle"), "rectangle") },
       { value: "trace", icon: penNibIcon, label: t("Edit.pen"), title: withShortcut(t("Edit.pen"), "line") },
-      { value: "text", icon: "title", label: t("Core.text") || "Text", title: withShortcut(t("Core.text") || "Text", "text") },
+      { value: "text", icon: "title", label: t("Core.text"), title: withShortcut(t("Core.text"), "text") },
     ],
     value: tool,
     onChange: (next) => actions.setTool(next),
@@ -467,7 +467,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
         Engine.saveSettings();
       }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
       stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
-      return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") || "W:" : t("Header.height") || "H:"]), stepper]);
+      return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
     };
     content.push(side("w"), side("h"));
     if (rect) {
@@ -478,7 +478,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
       return t("Edit.hintRectSelected");
     }
     content.push(textButton({
-      text: t("Core.add") || "Add",
+      text: t("Core.add"),
       primary: true,
       className: "edit-add-rectangle",
       onclick: () => {
@@ -500,8 +500,8 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     content.push(
       iconButton({
         icon: "straighten",
-        title: isGl ? (t("Edit.removeGrainline") || "Remove grainline") : (t("Core.grainline") || "Set as grainline"),
-        label: t("Core.grainline") || "Grainline",
+        title: isGl ? (t("Edit.removeGrainline")) : (t("Core.grainline")),
+        label: t("Core.grainline"),
         active: isGl,
         className: "btn-grainline-toggle",
         onclick: () => {
@@ -577,9 +577,9 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     }
 
     if (isGl) {
-      if (gl) return t("Edit.hintGrainSelected") || "Grainline selected. Adjust arrows or align piece.";
-      if (count === 0) return t("Edit.hintGrain") || "Tap where the grainline starts, then where it ends.";
-      return t("Edit.hintGrainEnd") || "Tap where the grainline ends.";
+      if (gl) return t("Edit.hintGrainSelected");
+      if (count === 0) return t("Edit.hintGrain");
+      return t("Edit.hintGrainEnd");
     }
     if (count === 0) return t("Edit.hintPen");
     return count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
@@ -669,7 +669,7 @@ function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): 
   ]);
   if (!gl) {
     content.push(count);
-    return t("Edit.hintMeasure") || "Click or drag between two points to measure distance.";
+    return t("Edit.hintMeasure");
   }
 
   const dx = gl.points[1].x - gl.points[0].x;
