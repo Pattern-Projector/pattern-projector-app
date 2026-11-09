@@ -26,13 +26,22 @@ test.describe("Image import", () => {
 
     await page.locator(".import-rail-import").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
+    // The saved SVG's size, read from the app's IndexedDB (tests run against the build, so they
+    // can't import the app's storage module).
     const size = await page.evaluate(async () => {
-      const { getAllRecentFiles, getFileById } = await import("@/lib/storage");
-      const recents = await getAllRecentFiles();
-      const saved = recents.find((f: any) => f.name.endsWith(".svg"));
-      if (!saved) return null;
-      const full = await getFileById(saved.id);
-      const m = (full?.thumbnail || "").match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("PatternProjectorDB");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const records = await new Promise<any[]>((resolve, reject) => {
+        const req = db.transaction("files").objectStore("files").getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      const saved = records.find((f) => f.name.endsWith(".svg"));
+      const m = (saved?.thumbnail || "").match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
       return m ? [m[1], m[2]] : null;
     });
     expect(size).toEqual(["24in", "18in"]);

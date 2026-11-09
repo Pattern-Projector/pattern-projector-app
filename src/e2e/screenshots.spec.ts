@@ -1,6 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { openPattern } from "./helpers";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,8 +95,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     // Upload a pattern to populate recent files
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
 
     // Navigate back to Load view using the sidebar navigation
     await page.locator('.app-rail .btn-ghost').first().click();
@@ -118,8 +118,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.calibrate-center-btn');
     await expect(page.locator('.calibrate-center-btn')).toBeVisible();
 
@@ -137,8 +136,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.calibrate-center-btn');
     await expect(page.locator('.calibrate-center-btn')).toBeVisible();
 
@@ -156,8 +154,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.calibrate-center-btn');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
@@ -187,8 +184,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.calibrate-center-btn');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.locator('.calibrate-center-btn').click();
@@ -272,8 +268,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    await page.setInputFiles('#header-file-input', SVG_FIXTURE);
-    await page.waitForSelector('.view-project');
+    await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector('.calibrate-center-btn');
 
     await page.addStyleTag({

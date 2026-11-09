@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import path from "path";
 import { fileURLToPath } from "url";
+import { openPattern } from "./helpers";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,8 +63,7 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
 
     // Upload an SVG pattern
-    await page.setInputFiles("#header-file-input", SVG_FIXTURE);
-    await page.waitForSelector(".view-project");
+    await openPattern(page, SVG_FIXTURE);
 
     // Open sidebar
     await page.locator('.app-rail .btn-ghost').first().click();

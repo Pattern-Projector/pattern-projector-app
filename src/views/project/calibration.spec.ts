@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPattern } from "../../e2e/helpers";
 
 test.describe("Project Calibration", () => {
   test.beforeEach(async ({ page }) => {
@@ -23,9 +24,7 @@ test.describe("Project Calibration", () => {
 
   test("should render calibration grid and allow editing dimensions", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
     await expect(page.locator(".calibrate-center-btn")).toBeVisible();
 
@@ -53,9 +52,7 @@ test.describe("Project Calibration", () => {
 
   test("should allow dragging calibration handle", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
 
     const wsBox = await page.locator(".project-workspace").boundingBox();
@@ -72,9 +69,7 @@ test.describe("Project Calibration", () => {
 
   test("should toggle movement pad and nudge calibration quad", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
 
     // Toggle move pad
@@ -91,9 +86,7 @@ test.describe("Project Calibration", () => {
 
   test("should reset calibration when reset button is clicked", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
 
     // Drag handle first
@@ -116,9 +109,7 @@ test.describe("Project Calibration", () => {
 
   test("should switch to projection mode on Save & Project and return via sidebar", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-center-btn");
 
     // Click Save & Project
@@ -142,9 +133,7 @@ test.describe("Project Calibration", () => {
   test("should layout toolbar and rail properly on narrow viewports", async ({ page }) => {
     await page.setViewportSize({ width: 550, height: 700 });
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
 
     await expect(page.locator(".rail-toolbar")).toBeVisible();

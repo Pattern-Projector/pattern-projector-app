@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import path from "path";
 import { fileURLToPath } from "url";
+import { openPattern } from "./helpers";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -12,8 +13,7 @@ test.describe("App Modals", () => {
     await page.waitForSelector(".add-pattern-card");
 
     // 1. Upload an SVG file
-    await page.setInputFiles("#header-file-input", SVG_FIXTURE);
-    await page.waitForSelector(".view-project");
+    await openPattern(page, SVG_FIXTURE);
 
     // 2. Navigate back to Load view using sidebar
     await page.locator(".app-rail .btn-ghost").first().click();
@@ -55,8 +55,7 @@ test.describe("App Modals", () => {
     await page.waitForSelector(".add-pattern-card");
 
     // Upload pattern to enter project view
-    await page.setInputFiles("#header-file-input", SVG_FIXTURE);
-    await page.waitForSelector(".view-project");
+    await openPattern(page, SVG_FIXTURE);
 
     // The auto full screen modal should appear if fullscreen was requested
     const modal = page.locator(".modal-overlay");

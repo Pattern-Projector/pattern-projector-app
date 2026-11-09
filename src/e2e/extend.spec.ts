@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPattern } from "./helpers";
 
 /**
  * Extended mode: a projector window kept in step with this one over a BroadcastChannel
@@ -7,7 +8,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Extended mode", () => {
   test("opens a projector window that follows calibration and projection, and closes with it", async ({ page, context }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
     // The dialog that opens with calibration.
     const dialogButton = page.locator(".modal-actions button").last();
@@ -41,7 +42,7 @@ test.describe("Extended mode", () => {
 
   test("ends when the projector window is closed", async ({ page, context }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
@@ -59,7 +60,7 @@ test.describe("Extended mode", () => {
       (window as any).androidBridge = { postMessage: () => {} };
     });
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();

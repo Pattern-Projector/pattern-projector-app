@@ -1,16 +1,23 @@
 import { test, expect, type Page } from "@playwright/test";
+import { openPattern } from "../../e2e/helpers";
 
-/** Opens tests/fixtures/layered-pattern.svg, then the edit view from the menu. */
+/** Opens tests/fixtures/layered-pattern.svg in the edit view. */
 async function openInEditView(page: Page) {
   await page.goto("/");
-  await page.locator("#header-file-input").setInputFiles("tests/fixtures/layered-pattern.svg");
-  for (let i = 0; i < 3; i++) {
-    const confirm = page.locator(".modal-actions button:last-child");
-    if (await confirm.isVisible().catch(() => false)) await confirm.click();
-  }
-  await page.locator(".app-rail .btn-ghost").first().click();
-  await page.locator(".sidebar-content .menu-item", { hasText: "Edit" }).first().click();
-  await expect.poll(() => page.evaluate(() => (window as any).state.view)).toBe("edit");
+  await openPattern(page, "tests/fixtures/layered-pattern.svg", "edit");
+}
+
+/** Expands a section of the drawer (Alterations, Fabric and the rest start collapsed). */
+async function openSection(page: Page, id: "pieces" | "alterations" | "fabric" | "history" | "download") {
+  const section = page.locator(`.edit-drawer-section-${id}`);
+  if (await section.evaluate((e) => e.classList.contains("is-collapsed"))) await section.locator(".edit-drawer-section-toggle").click();
+  await expect(section).not.toHaveClass(/is-collapsed/);
+}
+
+/** Opens the right drawer (it starts open; the button closes it again). */
+async function openDrawer(page: Page) {
+  if (!(await page.locator(".view-edit.drawer-open").count())) await page.locator(".btn-edit-drawer").click();
+  await expect(page.locator(".view-edit")).toHaveClass(/drawer-open/);
 }
 
 /** The edit view: open a pattern from the menu, move a piece, undo it, and save. */
@@ -50,7 +57,7 @@ test.describe("Edit view", () => {
     await page.mouse.up();
 
     // The history in the drawer, newest first, with undo/redo next to the heading.
-    await page.locator(".btn-edit-drawer").click();
+    await openDrawer(page);
     const undo = page.locator(".edit-drawer-section-history button[title^='Undo']");
     const redo = page.locator(".edit-drawer-section-history button[title^='Redo']");
     await expect(undo).toBeEnabled();
@@ -68,7 +75,7 @@ test.describe("Edit view", () => {
   test("draws a rectangle, a line, text and a guideline, each one step in the history", async ({ page }) => {
     await openInEditView(page);
     const steps = page.locator(".edit-drawer .edit-history-item");
-    await page.locator(".btn-edit-drawer").click();
+    await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
     // Draw: Rectangle | Pen | Text, as in the project view.
@@ -114,7 +121,7 @@ test.describe("Edit view", () => {
   test("pattern tools: a symbol and a grainline, then the pieces laid out on fabric", async ({ page }) => {
     await openInEditView(page);
     const steps = page.locator(".edit-drawer .edit-history-item");
-    await page.locator(".btn-edit-drawer").click();
+    await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
     await page.locator(".btn-edit-pattern").click();
@@ -127,7 +134,8 @@ test.describe("Edit view", () => {
 
     // A grainline: pen tool with grainline enabled
     await page.locator(".btn-edit-draw").click();
-    await page.locator('.drafting-tabs [data-value="trace"]').click();
+    // Draw opens on the pen (clicking it again would go back to Move).
+    await expect(page.locator('.drafting-tabs [data-value="trace"]')).toHaveClass(/active/);
     await page.locator(".btn-grainline-toggle").click();
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
@@ -136,6 +144,7 @@ test.describe("Edit view", () => {
     await expect(page.locator(".btn-grainline-arrow-start")).toBeVisible();
 
     // Fabric 45 × 60 in, then the pieces fitted on it.
+    await openSection(page, "fabric");
     await page.locator('input[aria-label="Fabric width"]').fill("45");
     await page.locator('input[aria-label="Fabric width"]').press("Enter");
     await page.locator('input[aria-label="Fabric length"]').fill("60");
@@ -148,9 +157,10 @@ test.describe("Edit view", () => {
   test("alterations: slash and spread from the drawer, applied as one step, then taken back", async ({ page }) => {
     await openInEditView(page);
     const steps = page.locator(".edit-drawer .edit-history-item");
-    await page.locator(".btn-edit-drawer").click();
+    await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
+    await openSection(page, "alterations");
     await page.locator(".edit-start-slash").click();
     await expect(page.locator(".edit-toolbar")).toContainText("Slash and spread");
     await expect(page.locator(".edit-alter-apply")).toBeDisabled();

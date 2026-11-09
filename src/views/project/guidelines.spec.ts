@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPattern } from "../../e2e/helpers";
 
 test.describe("Project Guidelines & Navigation", () => {
   test.beforeEach(async ({ page }) => {
@@ -23,9 +24,7 @@ test.describe("Project Guidelines & Navigation", () => {
 
   test("should create guideline and show toolbar", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
@@ -54,9 +53,7 @@ test.describe("Project Guidelines & Navigation", () => {
 
   test("should update guideline measurement when editing measure input", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
@@ -80,9 +77,7 @@ test.describe("Project Guidelines & Navigation", () => {
 
   test("should pan pattern using arrow keys", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
     await page.waitForFunction(() => !!document.querySelector<HTMLElement>(".pattern-layer")?.style.transform);

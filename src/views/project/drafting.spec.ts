@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { openPattern } from "../../e2e/helpers";
 
 test.describe("Project Drafting & Overlays", () => {
   test.beforeEach(async ({ page }) => {
@@ -23,9 +24,7 @@ test.describe("Project Drafting & Overlays", () => {
 
   test("should draw pen line in pen mode", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
@@ -48,9 +47,7 @@ test.describe("Project Drafting & Overlays", () => {
 
   test("should toggle overlays from Settings submenu", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
@@ -76,32 +73,24 @@ test.describe("Project Drafting & Overlays", () => {
 
   test("should support changing pattern scale and show warning banner", async ({ page }) => {
     await page.goto("/");
-    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.svg");
-
-    await page.waitForSelector(".view-project");
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".calibrate-center-btn").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // Open sidebar -> Settings
-    await page.locator(".app-rail .btn-ghost").first().click();
-    await page.waitForSelector(".sidebar-overlay");
-    await page.locator('.menu-item:has-text("Settings")').click();
-
-    // Click Edit Scale
-    const editScaleBtn = page.locator('.menu-item:has(.material-symbols-rounded:text-is("edit"))', { hasText: "Scale" });
-    await expect(editScaleBtn).toBeVisible();
-    await editScaleBtn.click();
-
-    // Scale menu opens
-    await page.waitForSelector('.line-settings-toolbar:has-text("Scale")');
-    const scaleInput = page.locator('.line-settings-toolbar:has-text("Scale") input.stepper-input');
+    // Right-click the zoom button (long-press on touch) for the scale popover.
+    await page.locator(".btn-zoom-out").click({ button: "right" });
+    const scaleInput = page.locator(".scale-popover input.stepper-input");
+    await expect(scaleInput).toBeVisible();
     await scaleInput.fill("200");
     await scaleInput.press("Enter");
+    await page.locator(".scale-popover-close").click();
+    await expect(page.locator(".scale-popover")).toHaveCount(0);
 
-    // Close scale menu
-    await page.locator('.line-settings-toolbar:has-text("Scale") .sidebar-header button:has-text("close")').click();
-
-    // Warning banner should be visible
-    await expect(page.locator(".warning-banner-container")).toBeVisible();
+    // A warning says the scale isn't 100%, with a link that puts it back.
+    const banner = page.locator(".warning-banner-container");
+    await expect(banner).toContainText("200%");
+    await banner.getByText("Reset to 100%").first().click();
+    await expect(banner).toBeHidden();
+    await expect(page.locator(".btn-zoom-out")).not.toHaveClass(/has-custom-scale/);
   });
 });
