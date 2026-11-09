@@ -3,24 +3,17 @@ import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
+import { anchoredPopover } from "./anchored-popover";
 import "./rotation-popover.css";
 
-let activePopover: HTMLElement | null = null;
-let activeCleanup: (() => void) | null = null;
+const popoverScale = anchoredPopover();
 
 export function closeScalePopover() {
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
-  }
-  if (activePopover) {
-    activePopover.remove();
-    activePopover = null;
-  }
+  popoverScale.close();
 }
 
 export function isScalePopoverOpen(): boolean {
-  return activePopover !== null && activePopover.isConnected;
+  return popoverScale.isOpen();
 }
 
 export function openScalePopover(
@@ -147,47 +140,8 @@ export function openScalePopover(
 
   popover.append(header, scaleRow, presetsContainer, divider, resetBtn, hint);
 
-  // Position
-  const positionPopover = () => {
-    const rect = anchorEl.getBoundingClientRect();
-    let left = rect.right + 8;
-    let top = rect.top;
-
-    if (left + 240 > window.innerWidth) {
-      left = Math.max(8, rect.left - 240 - 8);
-    }
-    const maxTop = window.innerHeight - 250;
-    top = Math.max(8, Math.min(top, maxTop));
-
-    popover.style.left = `${left}px`;
-    popover.style.top = `${top}px`;
-  };
-
-  document.body.appendChild(popover);
-  positionPopover();
-  activePopover = popover;
-
-  const outsideClick = (e: MouseEvent | PointerEvent) => {
-    if (!popover.contains(e.target as Node) && !anchorEl.contains(e.target as Node)) {
-      closeScalePopover();
-    }
-  };
-
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      closeScalePopover();
-    }
-  };
-
-  document.addEventListener("keydown", onKey);
-  queueMicrotask(() => {
-    document.addEventListener("pointerdown", outsideClick);
-  });
-
-  activeCleanup = () => {
-    document.removeEventListener("pointerdown", outsideClick);
-    document.removeEventListener("keydown", onKey);
+  popoverScale.show(popover, anchorEl, () => {
     settings.showScaleMenu = false;
     actions.refreshView();
-  };
+  });
 }

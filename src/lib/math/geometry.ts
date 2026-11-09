@@ -16,9 +16,6 @@ export interface EditLine {
   points?: { x: number; y: number }[];
 }
 
-
-
-
 /**
  * REMINDER:
  * Display scale is standard 96 CSS pixels per inch (PPI).

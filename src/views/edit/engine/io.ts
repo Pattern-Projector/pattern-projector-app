@@ -555,3 +555,69 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
 
   return { svg: processed, wPx, hPx, viewBoxStr };
 }
+
+/** Waits (up to 1.5s) for images inside an imported SVG to load. Returns them. */
+export async function waitForImportedRasters(item: paper.Item): Promise<paper.Raster[]> {
+  const rasters = item.getItems({ match: (i: paper.Item) => i.className === "Raster" }) as paper.Raster[];
+  const pending = rasters.filter((r) => !r.loaded);
+  if (pending.length > 0) {
+    await Promise.race([
+      Promise.all(
+        pending.map(
+          (r) =>
+            new Promise<void>((res) => {
+              const done = () => setTimeout(res, 20);
+              r.on("load", done);
+              r.on("error", done);
+            }),
+        ),
+      ),
+      new Promise<void>((res) => setTimeout(res, 1500)),
+    ]);
+  }
+  return rasters;
+}
+
+/**
+ * Scales an imported SVG to its own size: its width and height, or (in points, as from
+ * a PDF) its viewBox. Returns the scale used and the parsed viewBox.
+ */
+export function scaleImportedSvg(
+  item: paper.Item,
+  scope: paper.PaperScope,
+  size: { wPx: number | null; hPx: number | null; viewBoxStr: string | null },
+): { scale: number; vb: number[] | null } {
+  const { wPx, hPx, viewBoxStr } = size;
+  const vb = viewBoxStr ? viewBoxStr.split(/\s+/).map(parseFloat) : null;
+  let sx = 1;
+  let sy = 1;
+  if (wPx && item.bounds.width > 0) {
+    sx = wPx / item.bounds.width;
+  } else if (vb && vb[2] > 0 && item.bounds.width > 0) {
+    sx = ((vb[2] / 72) * 96) / item.bounds.width;
+  }
+  if (hPx && item.bounds.height > 0) {
+    sy = hPx / item.bounds.height;
+  } else if (vb && vb[3] > 0 && item.bounds.height > 0) {
+    sy = ((vb[3] / 72) * 96) / item.bounds.height;
+  }
+  const scale = Math.min(sx, sy);
+  if (scale > 0 && isFinite(scale) && Math.abs(scale - 1) > 0.001) {
+    item.scale(scale, new scope.Point(0, 0));
+  }
+  return { scale, vb };
+}
+
+/** Gives every shape in an imported SVG a visible 1px stroke that doesn't scale with zoom. */
+export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperScope) {
+  item.getItems({ match: () => true }).forEach((p: paper.Item) => {
+    if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
+      if (!p.strokeColor && !p.fillColor) {
+        p.strokeColor = new scope.Color("black");
+        p.strokeWidth = 1;
+      }
+      p.strokeScaling = false;
+      if (p.strokeColor && !p.strokeWidth) p.strokeWidth = 1;
+    }
+  });
+}

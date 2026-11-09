@@ -14,28 +14,8 @@ export const EDIT_ANNOTATION_COLOR = '#7e22ce';
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
 
-export interface EditNotch {
-  t: number;
-  type: 1 | 2 | 3;
-}
-
-export interface EditLine {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  cx1?: number;
-  cy1?: number;
-  cx2?: number;
-  cy2?: number;
-  notches?: EditNotch[];
-  isGrainline?: boolean;
-  grainlineArrows?: "start" | "end" | "both";
-  grainlineLabel?: string;
-  pathId?: string;
-  isSeamAllowance?: boolean;
-  points?: { x: number; y: number }[];
-}
+export type { EditNotch, EditLine } from "@/lib/math/geometry";
+import type { EditLine } from "@/lib/math/geometry";
 
 interface EditText {
   x: number;

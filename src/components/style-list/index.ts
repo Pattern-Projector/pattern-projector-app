@@ -135,43 +135,8 @@ export function createStyleList(
       : null;
 
     if (selectedStyle) {
-      const inspector = el("div", { class: "styles-inspector" });
-
-      if (selectedStyle.type === "text") {
-        const currentFontSize = selectedStyle.fontSizeOverride !== undefined
-          ? Number(selectedStyle.fontSizeOverride)
-          : (parseFloat(String(selectedStyle.fontSize)) || 12);
-        const stepper = renderStepper(currentFontSize, 4, 144, (val) => {
-          selectedStyle.fontSizeOverride = val;
-          callbacks.onLiveUpdateStyle(selectedId!, true, val);
-          callbacks.onStyleChange();
-        }, 1, false, undefined, { prefix: "Size" });
-        inspector.appendChild(el("div", { class: "control-group" }, [
-          el("label", {}, ["Font Size"]),
-          stepper
-        ]));
-      }
-
-      if (selectedStyle.type === "text" && selectedStyle.fontSizeOverride !== undefined) {
-        const resetBtn = el("button", {
-          class: "btn-ghost icon-only reset-btn",
-          title: "Reset to default",
-          "data-label": "Reset",
-          onclick: () => {
-            selectedStyle.fontSizeOverride = undefined;
-            const defVal = selectedStyle.fontSize || 12;
-            callbacks.onLiveUpdateStyle(selectedId!, true, defVal);
-            callbacks.onStyleChange();
-            render();
-          }
-        }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
-        inspector.appendChild(el("div", { class: "control-group" }, [
-          el("label", { class: "label-spacer" }, ["\u00A0"]),
-          resetBtn
-        ]));
-      }
-
-      if (inspector.children.length > 0) list.appendChild(inspector);
+      const inspector = renderStyleInspector(selectedStyle, selectedId!, callbacks, render);
+      if (inspector) list.appendChild(inspector);
     } else {
       list.appendChild(
         el("span", { class: "styles-empty-hint" }, [
@@ -199,4 +164,50 @@ export function createStyleList(
       render();
     }
   };
+}
+
+/** Size controls for the selected text style, or null when there are none. */
+export function renderStyleInspector(
+  selectedStyle: LineStyle,
+  selectedId: string,
+  callbacks: Pick<StyleListCallbacks, "onLiveUpdateStyle" | "onStyleChange">,
+  render: () => void,
+): HTMLElement | null {
+  const inspector = el("div", { class: "styles-inspector" });
+
+  if (selectedStyle.type === "text") {
+    const currentFontSize = selectedStyle.fontSizeOverride !== undefined
+      ? Number(selectedStyle.fontSizeOverride)
+      : (parseFloat(String(selectedStyle.fontSize)) || 12);
+    const stepper = renderStepper(currentFontSize, 4, 144, (val) => {
+      selectedStyle.fontSizeOverride = val;
+      callbacks.onLiveUpdateStyle(selectedId, true, val);
+      callbacks.onStyleChange();
+    }, 1, false, undefined, { prefix: "Size" });
+    inspector.appendChild(el("div", { class: "control-group" }, [
+      el("label", {}, ["Font Size"]),
+      stepper
+    ]));
+  }
+
+  if (selectedStyle.type === "text" && selectedStyle.fontSizeOverride !== undefined) {
+    const resetBtn = el("button", {
+      class: "btn-ghost icon-only reset-btn",
+      title: "Reset to default",
+      "data-label": "Reset",
+      onclick: () => {
+        selectedStyle.fontSizeOverride = undefined;
+        const defVal = selectedStyle.fontSize || 12;
+        callbacks.onLiveUpdateStyle(selectedId, true, defVal);
+        callbacks.onStyleChange();
+        render();
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
+    inspector.appendChild(el("div", { class: "control-group" }, [
+      el("label", { class: "label-spacer" }, ["\u00A0"]),
+      resetBtn
+    ]));
+  }
+
+  return inspector.children.length > 0 ? inspector : null;
 }

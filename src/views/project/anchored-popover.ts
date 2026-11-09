@@ -1,0 +1,58 @@
+/**
+ * A popover that opens beside a rail button. Only one is open at a time per instance,
+ * and it closes on Escape or a click outside it.
+ */
+export function anchoredPopover() {
+  let active: HTMLElement | null = null;
+  let cleanup: (() => void) | null = null;
+
+  function close() {
+    if (cleanup) {
+      const c = cleanup;
+      cleanup = null;
+      c();
+    }
+    if (active) {
+      active.remove();
+      active = null;
+    }
+  }
+
+  function isOpen(): boolean {
+    return active !== null && active.isConnected;
+  }
+
+  /** Shows the popover next to the anchor. onClose runs after it's removed by any route. */
+  function show(popover: HTMLElement, anchorEl: HTMLElement, onClose: () => void) {
+    const rect = anchorEl.getBoundingClientRect();
+    let left = rect.right + 8;
+    if (left + 240 > window.innerWidth) {
+      left = Math.max(8, rect.left - 240 - 8);
+    }
+    const top = Math.max(8, Math.min(rect.top, window.innerHeight - 250));
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+
+    document.body.appendChild(popover);
+    active = popover;
+
+    const outsideClick = (e: MouseEvent | PointerEvent) => {
+      if (!popover.contains(e.target as Node) && !anchorEl.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    queueMicrotask(() => {
+      document.addEventListener("pointerdown", outsideClick);
+    });
+
+    cleanup = () => {
+      document.removeEventListener("pointerdown", outsideClick);
+      document.removeEventListener("keydown", onKey);
+      onClose();
+    };
+  }
+
+  return { close, isOpen, show };
+}

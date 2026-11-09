@@ -4,24 +4,17 @@ import { withShortcut } from "@/lib/shortcuts";
 import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
+import { anchoredPopover } from "./anchored-popover";
 import "./rotation-popover.css";
 
-let activePopover: HTMLElement | null = null;
-let activeCleanup: (() => void) | null = null;
+const popoverRotate = anchoredPopover();
 
 export function closeRotatePopover() {
-  if (activeCleanup) {
-    activeCleanup();
-    activeCleanup = null;
-  }
-  if (activePopover) {
-    activePopover.remove();
-    activePopover = null;
-  }
+  popoverRotate.close();
 }
 
 export function isRotatePopoverOpen(): boolean {
-  return activePopover !== null && activePopover.isConnected;
+  return popoverRotate.isOpen();
 }
 
 export function openRotatePopover(
@@ -149,46 +142,7 @@ export function openRotatePopover(
 
   popover.append(header, angleRow, presetsContainer, divider, resetBtn);
 
-  // Position
-  const positionPopover = () => {
-    const rect = anchorEl.getBoundingClientRect();
-    let left = rect.right + 8;
-    let top = rect.top;
-
-    if (left + 240 > window.innerWidth) {
-      left = Math.max(8, rect.left - 240 - 8);
-    }
-    const maxTop = window.innerHeight - 250;
-    top = Math.max(8, Math.min(top, maxTop));
-
-    popover.style.left = `${left}px`;
-    popover.style.top = `${top}px`;
-  };
-
-  document.body.appendChild(popover);
-  positionPopover();
-  activePopover = popover;
-
-  const outsideClick = (e: MouseEvent | PointerEvent) => {
-    if (!popover.contains(e.target as Node) && !anchorEl.contains(e.target as Node)) {
-      closeRotatePopover();
-    }
-  };
-
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === "Escape") {
-      closeRotatePopover();
-    }
-  };
-
-  document.addEventListener("keydown", onKey);
-  queueMicrotask(() => {
-    document.addEventListener("pointerdown", outsideClick);
-  });
-
-  activeCleanup = () => {
-    document.removeEventListener("pointerdown", outsideClick);
-    document.removeEventListener("keydown", onKey);
+  popoverRotate.show(popover, anchorEl, () => {
     actions.refreshView();
-  };
+  });
 }
