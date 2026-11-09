@@ -1,4 +1,3 @@
-import paper from "paper";
 import { paperScope } from "../state";
 
 export function getSelectedTextItem(): paper.PointText | null {

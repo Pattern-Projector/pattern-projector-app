@@ -67,7 +67,7 @@ export function chooseOutputPpi(srcPts: Point[], widthIn: number, heightIn: numb
   return Math.round(Math.min(MAX_PPI, Math.max(MIN_PPI, ppi)));
 }
 
-export function getCroppedDataUrl(unwarped: UnwarpedImageData): string {
+function getCroppedDataUrl(unwarped: UnwarpedImageData): string {
   if (unwarped.croppedDataUrl) return unwarped.croppedDataUrl;
   const { outCanvas, minX, minY, physW, physH, scaleDown } = unwarped;
   const cropX = Math.round((0 - minX) * scaleDown);

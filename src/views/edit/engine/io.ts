@@ -1,7 +1,6 @@
-import paper from "paper";
 import { paperScope, settings } from "./state";
 
-export interface IOHooks {
+interface IOHooks {
   clearTraceNodeMarkers?: () => void;
   clearPathHandles?: () => void;
   clearSeamSegmentHighlight?: () => void;

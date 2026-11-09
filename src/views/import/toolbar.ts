@@ -49,7 +49,7 @@ export interface ToolbarState {
   elementOverrides?: Record<string, { strokeWidth?: number; fontSize?: number }>;
 }
 
-export interface PathListCallbacks {
+interface PathListCallbacks {
   getSelectedCount: () => number;
   getDeletedCount: () => number;
   canUndo: () => boolean;
@@ -152,7 +152,7 @@ export function createPathList(callbacks: PathListCallbacks) {
   };
 }
 
-export interface ElementsListCallbacks {
+interface ElementsListCallbacks {
   getMode: () => "style" | "path";
   onSetMode: (mode: "style" | "path") => void;
   canUndo: () => boolean;
@@ -230,8 +230,6 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 
     if (mode === "style") {
       const selectedId = callbacks.getSelectedStyleGroupId() || localSelectedStyleGroupId;
-      const anyBookmarked = styles.some((s) => !!s.bookmarked);
-      const hasSelection = anyBookmarked || Boolean(selectedId);
 
       const stickyControls = el("div", { class: "shared-sticky-controls" }, [
         ...renderSelectionBar(selectionBarCallbacks),
@@ -289,7 +287,6 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
     } else {
       // Selection mode
       const selectedCount = callbacks.getSelectedCount();
-      const deletedCount = callbacks.getDeletedCount();
       const stickyChildren: HTMLElement[] = [...renderSelectionBar(selectionBarCallbacks), history.group];
 
       const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
@@ -531,7 +528,7 @@ export function renderImportToolbar(
 }
 
 
-export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
+function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
   return [
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange") || "Page Range"]),

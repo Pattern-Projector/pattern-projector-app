@@ -1,9 +1,8 @@
-import paper from "paper";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, type EditLine } from "./state";
 import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
 
-export interface SeamHooks {
+interface SeamHooks {
   saveSettings?: () => void;
   getActiveLayer?: () => paper.Layer | null;
 }
@@ -25,7 +24,7 @@ export function clearSeamSegmentHighlight() {
   }
 }
 
-export function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
+function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
   clearSeamSegmentHighlight();
   if (!paperScope || !path || segIdx < 0 || !path.curves[segIdx]) return;
 

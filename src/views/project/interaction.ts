@@ -13,7 +13,7 @@ const IDLE_TIMEOUT = 8000;
  * it's in use, however long that takes. (Not the nudge pad: it's open by default on touch
  * screens, so counting it would mean the menus never hide there.)
  */
-export function isToolbarOpen(s: Engine.ProjectSettings = Engine.settings): boolean {
+function isToolbarOpen(s: Engine.ProjectSettings = Engine.settings): boolean {
   return Boolean(s.showLineSettings || s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu);
 }
 

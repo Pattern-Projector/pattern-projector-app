@@ -6,7 +6,7 @@ export interface NativeFile {
   data: string;
 }
 
-export interface NativeFilePickerPlugin {
+interface NativeFilePickerPlugin {
   pickFile(): Promise<NativeFile>;
   /**
    * A pattern opened from outside the app: "Open in Pattern Projector" from Files or another app

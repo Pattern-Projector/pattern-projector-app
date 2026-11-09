@@ -18,7 +18,7 @@ let activeBar: HTMLElement | null = null;
 let activeInput: HTMLInputElement | null = null;
 let cleanupListeners: (() => void) | null = null;
 
-export function isTouchDevice(): boolean {
+function isTouchDevice(): boolean {
   if (typeof window === "undefined") return false;
   return (
     "ontouchstart" in window ||

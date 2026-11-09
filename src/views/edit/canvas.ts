@@ -5,7 +5,7 @@ import * as Engine from "@/views/edit/engine";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 
-export interface EditCanvasContext {
+interface EditCanvasContext {
   workspace: HTMLElement;
   zoomWrapper: HTMLElement;
   fabricBoundary: HTMLElement;

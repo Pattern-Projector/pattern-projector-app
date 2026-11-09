@@ -112,7 +112,7 @@ export function makeIdsUnique(svg: string, pageIndex: number): string {
   return result;
 }
 
-export function normalizeStrokeWidthToPt(val: string | undefined): number {
+function normalizeStrokeWidthToPt(val: string | undefined): number {
   if (!val) return 0;
   const str = String(val).trim().toLowerCase();
   const num = parseFloat(str);
@@ -129,7 +129,7 @@ export function normalizeStrokeWidthToPt(val: string | undefined): number {
  * Tags both paths with data-seam-role and uniform base stroke widths so they are preserved
  * across rendering views, line weight adjustments, and color inversions.
  */
-export function normalizeSeamAllowanceStrokes(svg: string): string {
+function normalizeSeamAllowanceStrokes(svg: string): string {
   const pathRegex = /<path\s+([^>]*?)>/g;
   const paths: {
     fullMatch: string;
@@ -208,7 +208,7 @@ export function normalizeSeamAllowanceStrokes(svg: string): string {
   return result;
 }
 
-export function normalizeFontFamily(fontFamily: string): string {
+function normalizeFontFamily(fontFamily: string): string {
   const trimmed = fontFamily.trim();
   if (!trimmed) return "sans-serif";
   if (
@@ -238,7 +238,7 @@ export function normalizeFontFamily(fontFamily: string): string {
  * Ensures font-family has generic fallback (e.g. sans-serif, serif) so missing embedded PDF fonts
  * don't fall back to mismatched browser default serif fonts.
  */
-export function normalizeSvgText(svg: string): string {
+function normalizeSvgText(svg: string): string {
   return svg.replace(/font-family="([^"]+)"/g, (_, family) => {
     return `font-family="${normalizeFontFamily(family)}"`;
   });

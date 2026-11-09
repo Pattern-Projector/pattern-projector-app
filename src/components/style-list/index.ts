@@ -18,7 +18,7 @@ export interface LineStyle {
   dash?: string;
 }
 
-export interface StyleListCallbacks {
+interface StyleListCallbacks {
   onStyleChange: () => void;
   onHighlightStyle: (styleGroupId: string | null) => void;
   onLiveUpdateStyle: (styleGroupId: string, isText: boolean, val: number) => void;

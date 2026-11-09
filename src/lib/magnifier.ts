@@ -12,7 +12,7 @@ export function getLensPosition(cursorX: number, cursorY: number, size: number):
   return { left: cursorX - size / 2, top: cursorY - size / 2 };
 }
 
-export interface MagnifierPositionOptions {
+interface MagnifierPositionOptions {
   cursorX: number;
   cursorY: number;
   magWidth: number;
@@ -79,7 +79,7 @@ export function getMagnifierPosition(options: MagnifierPositionOptions): { left:
   return { left, top };
 }
 
-export interface CalloutConeGeometry {
+interface CalloutConeGeometry {
   r1: number;
   r2: number;
   p1Small: { x: number; y: number };

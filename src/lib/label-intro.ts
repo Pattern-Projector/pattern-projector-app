@@ -8,7 +8,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
  * tools are icon-only once learned. After that the labels turn off, with a one-time note on how
  * to bring them back. Anyone who sets "Show Button Labels" themselves skips all of this.
  */
-export const LABEL_INTRO_SESSIONS = 3;
+const LABEL_INTRO_SESSIONS = 3;
 
 let countedThisLoad = false;
 
@@ -20,7 +20,10 @@ function readCount(): number {
   }
 }
 
-/** Call when the project view opens; counts at most once per app load. */
+/**
+ * Call when the project view opens; counts at most once per app load.
+ * @public Tests also call it through a fresh module load.
+ */
 export function noteProjectSession() {
   if (countedThisLoad || !state.isLabelIntroActive) return;
   countedThisLoad = true;
@@ -45,7 +48,3 @@ export function initLabelIntro() {
   });
 }
 
-/** Test helper. */
-export function resetLabelIntroForTests() {
-  countedThisLoad = false;
-}

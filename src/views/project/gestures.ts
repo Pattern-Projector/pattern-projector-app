@@ -24,7 +24,7 @@ export function projectMagnifierKind(isMagnifying: boolean, isTouch: boolean): M
   return isMagnifying && !isTouch ? "lens" : "loupe";
 }
 
-export function updateProjectMagnifier(
+function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
   clientX: number,
   clientY: number,

@@ -44,7 +44,7 @@ const NON_NAME_PATTERNS = [
 ];
 
 /** True when a string looks like it could be a piece's name rather than a size number or instruction. */
-export function isLikelyPieceNameText(raw: string): boolean {
+function isLikelyPieceNameText(raw: string): boolean {
   const s = raw.trim();
   if (s.length < 2 || s.length > 60) return false;
   if (!/[a-zA-Z\u00C0-\u024F]/.test(s)) return false;

@@ -24,21 +24,13 @@ export function bboxOf(points: readonly Point2D[]): BBox {
   return { minX, minY, maxX, maxY };
 }
 
-export function bboxesOverlap(a: BBox, b: BBox, margin = 0): boolean {
-  return !(
-    a.maxX + margin < b.minX ||
-    b.maxX + margin < a.minX ||
-    a.maxY + margin < b.minY ||
-    b.maxY + margin < a.minY
-  );
-}
 
 export function bboxContainsPoint(b: BBox, p: Point2D, margin = 0): boolean {
   return p.x >= b.minX - margin && p.x <= b.maxX + margin && p.y >= b.minY - margin && p.y <= b.maxY + margin;
 }
 
 /** Positive for one winding, negative for the other. */
-export function signedArea(poly: readonly Point2D[]): number {
+function signedArea(poly: readonly Point2D[]): number {
   let a = 0;
   for (let i = 0, n = poly.length; i < n; i++) {
     const p = poly[i];

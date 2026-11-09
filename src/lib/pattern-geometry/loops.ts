@@ -65,7 +65,7 @@ export interface OpenChain {
   styleKeys: string[];
 }
 
-export interface LoopResult {
+interface LoopResult {
   loops: Loop[];
   openChains: OpenChain[];
 }

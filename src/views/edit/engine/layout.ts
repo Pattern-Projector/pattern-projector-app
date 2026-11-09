@@ -1,8 +1,7 @@
-import paper from "paper";
 import { paperScope, settings, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
 
-export interface LayoutHooks {
+interface LayoutHooks {
   saveSettings?: () => void;
   getSelectedLayers?: () => paper.Layer[];
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -16,7 +15,7 @@ export function setLayoutHooks(hooks: LayoutHooks) {
   layoutHooks = { ...layoutHooks, ...hooks };
 }
 
-export interface LayerGrainInfo {
+interface LayerGrainInfo {
   glGroup: paper.Group | null;
   arrows: GrainlineArrowMode;
   oneWayVector: paper.Point | null;
@@ -153,7 +152,7 @@ export function snapSelectedPiecesToGrain() {
   layoutHooks.saveSettings?.();
 }
 
-export interface AutofitResult {
+interface AutofitResult {
   placedCount: number;
   unplacedNames: string[];
   usedWidthPx: number;

@@ -1,4 +1,3 @@
-import paper from "paper";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -38,7 +37,7 @@ export interface EditLine {
   points?: { x: number; y: number }[];
 }
 
-export interface EditText {
+interface EditText {
   x: number;
   y: number;
   text: string;
@@ -46,7 +45,7 @@ export interface EditText {
   rotation: number;
 }
 
-export interface EditStamp {
+interface EditStamp {
   x: number;
   y: number;
   icon: string;
@@ -55,7 +54,7 @@ export interface EditStamp {
   svgData?: string;
 }
 
-export interface EditFoldLine {
+interface EditFoldLine {
   x1: number;
   y1: number;
   x2: number;

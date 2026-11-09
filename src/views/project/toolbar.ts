@@ -1,8 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderToolbar } from "@/components/toolbar";
-import { showExportModal } from "@/components/export-modal";
-import { renderStepper } from "@/components/stepper";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";

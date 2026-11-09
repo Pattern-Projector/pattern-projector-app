@@ -1,4 +1,4 @@
-import { type ProjectSettings, type Rectangle, PDF_TO_CSS_UNITS } from "@/views/project/engine";
+import { type ProjectSettings } from "@/views/project/engine";
 import {
   type DraftingText,
   draftingTextBox,
@@ -6,11 +6,11 @@ import {
   DRAFTING_TEXT_FONT,
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
+import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
 import { draftingLinePathD, draftingSegmentCount, draftingLineHalfway, type PenNode } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
-export interface DraftingOverlayContext {
+interface DraftingOverlayContext {
   isPanning: boolean;
   workspaceRect: DOMRect;
   totalW: number;
@@ -40,10 +40,7 @@ export function renderDraftingOverlay(
   // With the pen out, taps put down points, even on top of other shapes.
   const penMode = toolbarOpen && settings.draftingMode === "line";
   const interactable = !ctx.isPanning && !getActiveMirror(settings) && !penMode;
-  const { isPanning, totalW, totalH } = ctx;
 
-  const patternW_px = totalW * PDF_TO_CSS_UNITS;
-  const patternH_px = totalH * PDF_TO_CSS_UNITS;
 
   /** Pattern to screen, optionally reflected first (in pattern space) like the mirrored pattern. */
   const viewMatrix = (reflect?: Matrix3x3): Matrix3x3 => {

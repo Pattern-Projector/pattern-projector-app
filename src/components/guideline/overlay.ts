@@ -1,4 +1,4 @@
-import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, getFlipAlongLineMatrix, getZoomedOutView } from "@/views/project/engine";
+import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, getZoomedOutView } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
 const MIRROR_BUTTON_OFFSET = 28;
@@ -53,7 +53,7 @@ function renderMirrorSideButton(
     `</g>`;
 }
 
-export interface GuidelineContext {
+interface GuidelineContext {
   isPanning: boolean;
   workspaceRect: { width: number; height: number };
   totalW: number;

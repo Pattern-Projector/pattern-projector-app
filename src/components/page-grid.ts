@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { getPageNumbers } from "@/lib/pagination";
 
-export interface PageGridState {
+interface PageGridState {
   settings: {
     pageWidth: number;
     pageHeight: number;
@@ -19,7 +19,7 @@ export interface PageGridState {
   svgs: string[];
 }
 
-export interface PageGridCallbacks {
+interface PageGridCallbacks {
   onShowPageMenu: (pageIdx: number, e: MouseEvent) => void;
   onHighlightStyle: (styleGroupId: string | null) => void;
   onHighlightElement?: (elementId: string | null) => void;
@@ -117,7 +117,6 @@ export function pageChipSize(pageSideOnScreen: number): { px: number; hidden: bo
 export function createPageGrid(callbacks: PageGridCallbacks) {
   const element = el("div", { class: "page-grid" });
   let lastState: PageGridState | null = null;
-  let lastTab: string | null = null;
 
   const attachSvgListeners = (svgWrapper: HTMLElement, pageIndex: number) => {
     if (svgWrapper.dataset.listenersAttached) return;

@@ -5,11 +5,11 @@ import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
-export const HOLD_DELAY_MS = 400;
-export const REPEAT_MS = 100;
-export const REPEAT_PX_COUNT = 6;
+const HOLD_DELAY_MS = 400;
+const REPEAT_MS = 100;
+const REPEAT_PX_COUNT = 6;
 
-export interface MovementPadOptions {
+interface MovementPadOptions {
   isProjecting?: () => boolean;
   getFocusIdx?: () => number;
   setFocusIdx?: (idx: number) => void;

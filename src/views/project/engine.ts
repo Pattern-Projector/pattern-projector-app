@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed, but set to 1.
 
 export * from "@/lib/canvas-utils";
-import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString, getPointInQuad, getPerspectiveTransform, transformPoint, getNormalizedCoords } from "@/lib/canvas-utils";
+import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
 import { type CalibrationContext } from "@/lib/calibration-context";
 
 export interface Line {
@@ -56,7 +56,7 @@ const finitePoint = (p: any): Point | null => (p && isFinite(p.x) && isFinite(p.
  * one bend (quadratic control point) per segment; or the line tool's single segment (x1, y1,
  * x2, y2 and an optional control point cx, cy). Bends become the same curve as handles.
  */
-export function normalizeDraftingLine(raw: any): DraftingLine | null {
+function normalizeDraftingLine(raw: any): DraftingLine | null {
   if (!raw || typeof raw !== "object") return null;
   const unit: "in" | "cm" = raw.unit === "cm" ? "cm" : "in";
   const extra = raw.lineWeight !== undefined ? { lineWeight: raw.lineWeight } : {};
@@ -398,7 +398,7 @@ export const DRAFTING_TEXT_LINE_HEIGHT = 1.2;
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 
 /** Width of one line of drafted text at `fontSize`; an estimate where there's no canvas (tests). */
-export function measureDraftingTextLine(text: string, fontSize: number): number {
+function measureDraftingTextLine(text: string, fontSize: number): number {
   if (measureCtx === undefined) {
     try {
       measureCtx = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
@@ -942,24 +942,6 @@ export function nudgePattern(
   else if (direction === "right") s.panX = (s.panX ?? 0) + stepInCalUnits;
 }
 
-/**
- * Pans the pattern by a delta (dx, dy) in moveUnit/unit.
- */
-export function panPattern(
-  s: ProjectSettings,
-  dx: number,
-  dy: number,
-  moveUnit: "in" | "cm" = state.unit || s.unit || "in"
-) {
-  let scale = 1;
-  if (moveUnit === "cm" && s.unit === "in") {
-    scale = 1 / 2.54;
-  } else if (moveUnit === "in" && s.unit === "cm") {
-    scale = 2.54;
-  }
-  s.panX = (s.panX ?? 0) + dx * scale;
-  s.panY = (s.panY ?? 0) + dy * scale;
-}
 
 
 
@@ -1032,9 +1014,6 @@ export function getRecolourMatrix(hex: string): string {
   ].join("\n");
 }
 
-export function getMatrix3d(dst: Point[], w: number, h: number): string {
-  return toMatrix3dString(getPerspectiveMatrix(dst, w, h));
-}
 
 export function resetPoints(width: number, height: number, customSettings = settings) {
   const tw = customSettings.width;
@@ -1133,8 +1112,6 @@ export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: numb
   const pdfW_units = pdfW * pxToUnits;
   const pdfH_units = pdfH * pxToUnits;
 
-  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
-  const S_to_units = matScale(pxToUnits, pxToUnits);
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
   const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
   const scale = (s.patternScale || 100) / 100;
@@ -1214,7 +1191,7 @@ export function calculateLineDistance(line: Line): number {
   return d;
 }
 
-export function calculateLineAngle(line: Line, isConstrained = false): number {
+function calculateLineAngle(line: Line, isConstrained = false): number {
   const [p0, p1] = line.points;
   const dx = p1.x - p0.x;
   const dy = p1.y - p0.y;
@@ -1244,11 +1221,4 @@ export function createLine(p0: Point, p1: Point, unit: "in" | "cm" = state.unit)
   return updateLineMeasurements(line);
 }
 
-export function calculatePointFromMetrics(startPoint: Point, distance: number, angle: number): Point {
-  const angleInRadians = (angle * Math.PI) / 180;
-  return {
-    x: startPoint.x + distance * Math.cos(angleInRadians),
-    y: startPoint.y - distance * Math.sin(angleInRadians),
-  };
-}
 

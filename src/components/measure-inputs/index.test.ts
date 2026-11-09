@@ -94,7 +94,7 @@ describe("getMeasureGroups", () => {
     s.selectedRectangleIndex = 0;
     s.showDraftingToolbar = true;
     const a = actions();
-    const [w, h] = getMeasureGroups(s, view, a);
+    const [, h] = getMeasureGroups(s, view, a);
     expect(h.minTop).toBeDefined();
     // In unrotated screen space, pattern Y=100 scales by 1000/960
     expect(h.minTop).toBeCloseTo(100 * (1000 / 960));

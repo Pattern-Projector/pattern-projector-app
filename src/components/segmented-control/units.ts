@@ -1,7 +1,7 @@
 import { t } from "@/lib/i18n";
 import { renderSegmentedControl, type SegmentedControl } from "./index";
 
-export interface UnitOption<U extends string> {
+interface UnitOption<U extends string> {
   value: U;
   label?: string;
   title?: string;
@@ -13,8 +13,6 @@ const DEFAULT_TITLES: Record<string, () => string> = {
   pt: () => "Points",
 };
 
-/** The usual in / cm choice. */
-export const IN_CM: UnitOption<"in" | "cm">[] = [{ value: "in" }, { value: "cm" }];
 
 /**
  * A unit choice (in / cm, or pt / in / cm): the app's segmented control with the units' short

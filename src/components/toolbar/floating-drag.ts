@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 
-export interface FloatingDragOptions {
+interface FloatingDragOptions {
   /** Key used to remember the bar's moved position across re-renders. */
   id: string;
   orientation: "vertical" | "horizontal";
@@ -220,7 +220,7 @@ function ensureWindowWheelCaptureInstalled() {
  * Scrolls a floating bar by moving the entire bar along its primary axis, keeping at least
  * `MIN_KEEP_VISIBLE` px on screen so it can always be scrolled back into view.
  */
-export function scrollFloatingPanel(
+function scrollFloatingPanel(
   panel: HTMLElement,
   options: FloatingDragOptions,
   scrollDelta: number,

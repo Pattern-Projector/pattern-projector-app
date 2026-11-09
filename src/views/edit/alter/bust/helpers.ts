@@ -841,7 +841,6 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   for (const def of variant.extras) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
-    const basePt = alterState.baseBustTemplate?.extraPoints?.[def.key] || pt;
     if (def.key === "sideDartCentre" || def.key === "waistDartCentre" || def.key === "sideSeamCut") {
       addLineWithInfo(pt, t.apex, purple, [4, 4], false);
     } else if (def.rides !== "side" && def.rides !== "waist" && def.rides !== "centreline" && def.rides !== "centreline_waist") {
@@ -873,7 +872,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 }
 
-export function getBustLandmarkLocations() {
+function getBustLandmarkLocations() {
   const t = alterState.bustTemplate;
   if (!t || !Engine.paperScope) return null;
 

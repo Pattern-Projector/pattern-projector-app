@@ -2,7 +2,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
 
-export interface ProjectPathListCallbacks {
+interface ProjectPathListCallbacks {
   getSelectedCount: () => number;
   getHiddenCount: () => number;
   canUndo: () => boolean;

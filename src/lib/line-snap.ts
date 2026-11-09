@@ -16,7 +16,7 @@ export interface Seg {
 }
 
 /** An affine transform as SVG and DOMMatrix give it: x' = a·x + c·y + e, y' = b·x + d·y + f. */
-export interface Affine {
+interface Affine {
   a: number;
   b: number;
   c: number;
@@ -32,7 +32,7 @@ const len = (p: Pt) => Math.hypot(p.x, p.y);
 export const segLength = (s: Seg) => len(sub(s.b, s.a));
 
 /** Distance from p to the segment, and where along it (0–1) the nearest point is. */
-export function distanceToSegment(p: Pt, s: Seg): { d: number; t: number } {
+function distanceToSegment(p: Pt, s: Seg): { d: number; t: number } {
   const v = sub(s.b, s.a);
   const l2 = v.x * v.x + v.y * v.y;
   if (l2 === 0) return { d: len(sub(p, s.a)), t: 0 };
@@ -255,7 +255,7 @@ export interface Raster {
   data: Uint8ClampedArray;
 }
 
-export interface RasterLine extends Seg {
+interface RasterLine extends Seg {
   /** The line ran to the edge of the pixels (it may carry on past them). */
   reachesEdge: boolean;
 }

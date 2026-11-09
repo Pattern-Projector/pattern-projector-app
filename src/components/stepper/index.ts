@@ -132,7 +132,7 @@ export function evaluateMath(raw: string, allowTrailingDot = false): number | nu
   return result;
 }
 
-export interface StepperUnitOptions {
+interface StepperUnitOptions {
   unit?: string;
   onToggleUnit?: () => void;
   title?: string;

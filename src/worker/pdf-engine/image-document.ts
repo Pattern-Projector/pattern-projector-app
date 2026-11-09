@@ -9,7 +9,7 @@ import type { EngineDocument } from "./types";
 const MIME: Record<string, string> = { png: "image/png", jpeg: "image/jpeg", jpg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 const DEFAULT_DPI = 96;
 
-export interface ImageInfo {
+interface ImageInfo {
   width: number;
   height: number;
   xDpi: number;
@@ -53,7 +53,7 @@ export function openImage(buffer: ArrayBuffer | Uint8Array, format: string): Eng
   };
 }
 
-export function sniffImage(b: Uint8Array): "png" | "jpeg" | "gif" | "webp" | null {
+function sniffImage(b: Uint8Array): "png" | "jpeg" | "gif" | "webp" | null {
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
   if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "gif";
@@ -70,7 +70,7 @@ function base64(bytes: Uint8Array): string {
 const sane = (dpi: number) => (dpi >= 1 && dpi <= 9600 ? dpi : 0);
 
 /** Pixel size and resolution from the file header. Null if it can't be read. */
-export function readImageInfo(b: Uint8Array, kind: string): ImageInfo | null {
+function readImageInfo(b: Uint8Array, kind: string): ImageInfo | null {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const finish = (width: number, height: number, x = 0, y = 0): ImageInfo | null => {
     if (!width || !height) return null;

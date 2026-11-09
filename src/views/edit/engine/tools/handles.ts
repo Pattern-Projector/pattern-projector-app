@@ -1,7 +1,6 @@
-import paper from "paper";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, activeTracePath } from "../state";
 
-export interface HandlesHooks {
+interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   getSelectedStampItem?: () => paper.Item | null;
   getSelectedTextItem?: () => paper.PointText | null;
@@ -17,7 +16,7 @@ export function setHandlesHooks(hooks: HandlesHooks) {
   handlesHooks = { ...handlesHooks, ...hooks };
 }
 
-export let traceNodeGroup: paper.Group | null = null;
+let traceNodeGroup: paper.Group | null = null;
 
 export function updateTraceNodeMarkers() {
   if (traceNodeGroup) {
@@ -59,9 +58,9 @@ export function clearTraceNodeMarkers() {
   }
 }
 
-export let pathHandlesGroup: paper.Group | null = null;
+let pathHandlesGroup: paper.Group | null = null;
 export let selectedPathForHandles: paper.Path | null = null;
-export let selectedSegmentsForHandles: paper.Segment[] = [];
+let selectedSegmentsForHandles: paper.Segment[] = [];
 export let layoutSelectionGroup: paper.Group | null = null;
 
 export function setSelectedSegmentForHandles(segment: paper.Segment | null) {

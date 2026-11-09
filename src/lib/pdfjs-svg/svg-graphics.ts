@@ -126,7 +126,7 @@ class GState {
 /** Where output goes: the page body, or a <mask>/<pattern> being captured. */
 interface Frame { body: string[]; open: Container[] }
 
-export interface PdfjsObjs {
+interface PdfjsObjs {
   get(id: string, callback?: (data: any) => void): any;
   has(id: string): boolean;
 }
@@ -1057,14 +1057,14 @@ export class SvgGraphics {
 }
 
 /** Width of a PDF zero-width ("thinnest possible") line, in points. */
-export const HAIRLINE_PT = 0.25;
+const HAIRLINE_PT = 0.25;
 
 // ---------------------------------------------------------------- fonts
 
 const GENERIC: Record<string, string> = { "sans-serif": "sans-serif", serif: "serif", monospace: "monospace" };
 
 /** font-family / weight / style from the PDF font name, e.g. "ABCDEF+Arial-BoldItalicMT". */
-export function fontAttrs(font: any): { family: string; weight: string | null; italic: boolean } {
+function fontAttrs(font: any): { family: string; weight: string | null; italic: boolean } {
   const raw = String(font.name ?? font.loadedName ?? "").replace(/^[A-Z]{6}\+/, "");
   const [base, style = ""] = raw.split(/[-,]/, 2);
   const lower = raw.toLowerCase();

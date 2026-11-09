@@ -129,7 +129,7 @@ export type ShortcutId = (typeof SHORTCUTS)[number]["id"];
 
 const BY_ID = new Map<string, ShortcutDef>(SHORTCUTS.map((s) => [s.id, s]));
 
-export function getShortcut(id: ShortcutId): ShortcutDef {
+function getShortcut(id: ShortcutId): ShortcutDef {
   return BY_ID.get(id)!;
 }
 
@@ -151,7 +151,7 @@ export function normalizeKey(e: Pick<KeyboardEvent, "key" | "code">): string {
   return key;
 }
 
-export function matchesCombo(e: KeyboardEvent, combo: KeyCombo): boolean {
+function matchesCombo(e: KeyboardEvent, combo: KeyCombo): boolean {
   if (normalizeKey(e) !== combo.key) return false;
   if (!!combo.mod !== (e.metaKey || e.ctrlKey)) return false;
   if (!!combo.alt !== e.altKey) return false;
@@ -168,7 +168,7 @@ export function findShortcut(e: KeyboardEvent, scope: ShortcutScope): ShortcutId
   return null;
 }
 
-export function isApplePlatform(): boolean {
+function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
   const platform = (navigator as any).userAgentData?.platform || navigator.platform || navigator.userAgent || "";
   return /mac|iphone|ipad|ipod/i.test(platform);

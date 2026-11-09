@@ -84,7 +84,7 @@ export function calculateTooltipPosition(
   return { left, top, placement };
 }
 
-export function showTooltip(
+function showTooltip(
   target: HTMLElement,
   text: string,
   touchPoint?: { x: number; y: number } | null
@@ -124,7 +124,7 @@ export function showTooltip(
   }
 }
 
-export function hideTooltip(): void {
+function hideTooltip(): void {
   if (tooltipState.showTimeout) {
     clearTimeout(tooltipState.showTimeout);
     tooltipState.showTimeout = null;

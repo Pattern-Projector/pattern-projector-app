@@ -1,4 +1,3 @@
-import { invalidateLoadViewCache } from "@/views/load";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export type ViewMode = "load" | "import" | "edit" | "project" | "info";

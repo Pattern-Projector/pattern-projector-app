@@ -1,12 +1,11 @@
 import { paperScope, settings, setActiveTracePath } from "./state";
-import type paper from "paper";
 
-export interface HistoryEntry {
+interface HistoryEntry {
   stateStr: string;
   label: string;
 }
 
-export interface HistoryHooks {
+interface HistoryHooks {
   onPreSnapshot?: () => void;
   onPostRestore?: () => void;
   saveSettings?: () => void;
@@ -32,7 +31,7 @@ export function purgeHelperAndBackgroundItems() {
   staleHelpers.forEach(i => i.remove());
 }
 
-export function getDefaultActionLabel(tool: string): string {
+function getDefaultActionLabel(tool: string): string {
   switch (tool) {
     case "select": return "Moved";
     case "node": return "Moved points";

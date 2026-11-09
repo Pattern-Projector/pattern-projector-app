@@ -6,9 +6,9 @@ import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "@/lib/
 import { IDENTITY_MATRIX, type Matrix2D, type Polyline, type Stroke } from "@/lib/pattern-geometry/types";
 
 // Kept here too: they were first exported from this file.
-export { parsePathSubpaths, parseSvgTransformAttr };
+;
 
-export interface ConnectivityGridSettings {
+interface ConnectivityGridSettings {
   pageWidth: number;
   pageHeight: number;
   currentHorizontalMargin: number;
@@ -40,7 +40,7 @@ function getElementTransformToSvg(el: Element, svgRoot: Element): Matrix2D {
  * Reads every path on the stitched pages in `pageGrid` into one coordinate space (points), as
  * strokes for the shared geometry code.
  */
-export function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSettings): Stroke[] {
+function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSettings): Stroke[] {
   const strokes: Stroke[] = [];
   const pageItems = Array.from(pageGrid.querySelectorAll(".page-item"));
   const totalPages = pageItems.length;

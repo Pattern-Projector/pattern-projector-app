@@ -43,30 +43,6 @@ export const setMatrixTranslationX = (transformStr: string, newX: number): strin
   return transformStr;
 };
 
-export const setMatrixTranslationY = (transformStr: string, newY: number): string => {
-  if (transformStr.includes("matrix")) {
-    return transformStr.replace(/matrix\(([^)]+)\)/, (fullMatch, matrixContent) => {
-      const parts = matrixContent.split(/[\s,]+/).map(parseFloat);
-      if (parts.length === 6) {
-        parts[5] = newY;
-        return `matrix(${parts.join(",")})`;
-      }
-      return fullMatch;
-    });
-  } else if (transformStr.includes("translate")) {
-    return transformStr.replace(/translate\(([^)]+)\)/, (fullMatch, translateContent) => {
-      const parts = translateContent.split(/[\s,]+/).map(parseFloat);
-      if (parts.length === 1) {
-        return `translate(${parts[0]},${newY})`;
-      } else if (parts.length >= 2) {
-        parts[1] = newY;
-        return `translate(${parts.join(",")})`;
-      }
-      return fullMatch;
-    });
-  }
-  return transformStr;
-};
 
 export const helperReset = (svgEl: Element) => {
   if (svgEl.getAttribute("data-original-x")) svgEl.setAttribute("x", svgEl.getAttribute("data-original-x")!);

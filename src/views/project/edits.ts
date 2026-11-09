@@ -91,7 +91,7 @@ export function setEditHistoryListener(listener: (() => void) | null) {
   historyListener = listener;
 }
 
-export function resetEditHistory() {
+function resetEditHistory() {
   undoStack = [];
   redoStack = [];
 }

@@ -94,15 +94,6 @@ export function nudgePattern(
   ctx.callbacks.updateTransform();
 }
 
-export function panPattern(
-  ctx: ProjectInteractionContext,
-  dx: number,
-  dy: number,
-  moveUnit?: "in" | "cm"
-) {
-  Engine.panPattern(Engine.settings, dx, dy, moveUnit);
-  ctx.callbacks.updateTransform();
-}
 
 export function toggleGuideline(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
@@ -490,19 +481,6 @@ export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "
   ctx.callbacks.refreshView();
 }
 
-/**
- * A drafting tool's shortcut (R, P, T): opens the drafting toolbar in that mode, or turns the
- * mode off when it's already on.
- */
-export function toggleDraftingTool(ctx: ProjectInteractionContext, mode: "rectangle" | "line" | "text") {
-  const s = Engine.settings;
-  if (!s.showDraftingToolbar) {
-    toggleDraftingToolbar(ctx);
-    setDraftingMode(ctx, mode);
-    return;
-  }
-  setDraftingMode(ctx, s.draftingMode === mode ? "none" : mode);
-}
 
 /**
  * Toggles the Show panel (layers / styles / paths): closes whichever is open,

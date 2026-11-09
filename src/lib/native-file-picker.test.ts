@@ -1,4 +1,4 @@
-import { describe, test, expect, vi } from "vitest";
+import { describe, test, expect } from "vitest";
 import { base64ToFile, blobToBase64, isNativePlatform } from "./native-file-picker";
 
 describe("native-file-picker", () => {

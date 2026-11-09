@@ -3,7 +3,7 @@ import { DRAFTING_TEXT_FONT, DRAFTING_TEXT_LINE_HEIGHT, draftingTextBox } from "
 import { draftingTextEditState, getDraftingTextScreenMatrix } from "./overlay";
 import "./text-editor.css";
 
-export interface DraftingTextEditorHost {
+interface DraftingTextEditorHost {
   getText(index: number): DraftingText | undefined;
   getViewMatrix(): Matrix3x3;
   /** While typing. */

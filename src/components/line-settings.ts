@@ -6,7 +6,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { t } from "@/lib/i18n";
 import { renderAppearanceTabs, getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
-export interface LineSettingsActions {
+interface LineSettingsActions {
   onUpdateTransform: () => void;
   onSaveSettings: () => void;
   onSelectTab?: (tab: AppearanceTab) => void;

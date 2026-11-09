@@ -93,14 +93,7 @@ export function getProjectorContext(): CalibrationContext | null {
   return connected ? projectorContext : null;
 }
 
-export function getControllerZoom(): number {
-  return controllerZoom;
-}
 
-/** Zooms this window's view while projecting; the projection itself never zooms. */
-export function setControllerZoom(zoom: number) {
-  controllerZoom = Math.min(16, Math.max(0.1, zoom));
-}
 
 /** Brings the projector window to the front (so its full screen button is a click away). */
 export function focusProjector() {
@@ -380,7 +373,7 @@ function currentFrame(): FrameTransform | null {
  * Where the projector's picture lands on the mat, in mat units: its window's corners taken back
  * through the calibration. Null when a corner falls beyond the horizon (a wild calibration).
  */
-export function getProjectorFootprint(points: Point[], size: Size, s: { width: number; height: number }): Point[] | null {
+function getProjectorFootprint(points: Point[], size: Size, s: { width: number; height: number }): Point[] | null {
   if (points.length < 4) return null;
   const inv = getPerspectiveMatrix(points, s.width, s.height, true);
   const corners = [{ x: 0, y: 0 }, { x: size.width, y: 0 }, { x: size.width, y: size.height }, { x: 0, y: size.height }];

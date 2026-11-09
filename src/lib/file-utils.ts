@@ -1,6 +1,5 @@
 import { state, type ViewMode } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
-import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { preRenderPDF, resetSession } from "@/views/import/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
@@ -20,40 +19,8 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
   return null;
 }
 
-export async function getPDFThumbnail(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const tempWorker = new PdfWorker();
-    let timeoutId: number | null = null;
-    
-    const cleanup = (result: string) => {
-      if (timeoutId) clearTimeout(timeoutId);
-      tempWorker.terminate();
-      resolve(result);
-    };
 
-    timeoutId = window.setTimeout(() => {
-      cleanup("");
-    }, 10000); // 10 second timeout
-
-    tempWorker.onmessage = (e) => {
-      if (e.data.type === "THUMBNAIL") cleanup(e.data.svg);
-      else if (e.data.type === "ERROR") cleanup("");
-    };
-    
-    tempWorker.onerror = () => {
-      cleanup("");
-    };
-
-    file
-      .arrayBuffer()
-      .then((buf) => {
-        tempWorker.postMessage({ type: "GET_THUMBNAIL", pdfBuffer: buf });
-      })
-      .catch(() => cleanup(""));
-  });
-}
-
-export async function getImageThumbnail(file: File): Promise<string> {
+async function getImageThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -229,19 +196,5 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
   }
 }
 
-/**
- * Returns a list of supported file types for a specific view mode.
- */
-export function getSupportedFileTypesList(view: ViewMode | "calibrate"): string[] {
-  switch (view) {
-    case "import":
-      return ["PDF", "Image"];
-    case "project":
-    case "calibrate":
-      return ["PDF", "SVG", "Image"];
-    default:
-      return [];
-  }
-}
 
 

@@ -7,7 +7,7 @@ import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
 
-export function getMirrorClipPolygon(
+function getMirrorClipPolygon(
   p0: Point,
   p1: Point,
   side: "left" | "right",
@@ -147,7 +147,7 @@ export function setMagnifierView(
 
 let lastFilterTheme = "";
 
-export function updateFilters(dom: ProjectContext["dom"]) {
+function updateFilters(dom: ProjectContext["dom"]) {
   const theme = document.documentElement.dataset.theme || "light";
   if (theme === lastFilterTheme) return;
   lastFilterTheme = theme;

@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
 
-export interface DropdownOption {
+interface DropdownOption {
   value: string;
   label: string | (() => HTMLElement);
   disabled?: boolean;

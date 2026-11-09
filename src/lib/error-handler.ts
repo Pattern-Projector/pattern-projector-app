@@ -102,7 +102,7 @@ export function handleGlobalError(error: any) {
   });
 }
 
-export async function downloadScrambledPattern() {
+async function downloadScrambledPattern() {
   let blob = state.fileData;
   if (!blob && state.currentFileName) {
     try {
@@ -166,4 +166,3 @@ export async function downloadScrambledPattern() {
   }
 }
 
-export const downloadObfuscatedPattern = downloadScrambledPattern;

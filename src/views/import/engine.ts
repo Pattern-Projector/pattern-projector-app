@@ -13,7 +13,6 @@ const taskQueue: {
   pdfBuffer: ArrayBuffer;
   mimeType: string;
   message: any;
-  sessionId: number;
   resolve: (val: any) => void;
   reject: (err: any) => void;
 }[] = [];
@@ -36,7 +35,7 @@ function processQueue() {
   const slot = getWorkerFromPool();
   if (!slot) return;
 
-  const { pdfBuffer, mimeType, message, sessionId, resolve, reject } = taskQueue.shift()!;
+  const { pdfBuffer, mimeType, message, resolve, reject } = taskQueue.shift()!;
   let settled = false;
   
   const timeoutId = window.setTimeout(() => {
@@ -69,15 +68,15 @@ function processQueue() {
   slot.w.postMessage({ ...message, pdfBuffer: buf, mimeType }, [buf]);
 }
 
-export async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
+async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
   return new Promise((resolve, reject) => {
-    taskQueue.push({ pdfBuffer, mimeType, message, sessionId: currentSessionId, resolve, reject });
+    taskQueue.push({ pdfBuffer, mimeType, message, resolve, reject });
     processQueue();
   });
 }
 
 export let currentSessionId = 0;
-export interface ImportCache {
+interface ImportCache {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
@@ -137,7 +136,7 @@ export function updateRangeDimensions(): { width: number; height: number } | nul
 }
 
 export let cachedPrepData: ImportCache | null = null;
-export let isFetchingStyles = false;
+let isFetchingStyles = false;
 export let currentPdfBuffer: ArrayBuffer | null = null;
 export const currentPageSVGs: string[] = [];
 
@@ -492,14 +491,6 @@ export function fetchStyles(refresh: () => void) {
   refresh();
 }
 
-export function fetchLayers(refresh: () => void) {
-  if (cachedPrepData?.layers || !currentPdfBuffer || !cachedPrepData) return;
-  mainWorker?.postMessage({
-    type: "GET_LAYERS",
-    pdfBuffer: currentPdfBuffer, sessionId: currentSessionId
-  });
-  refresh();
-}
 
 export function triggerExport(
   enabledLayers: number[] | null,
@@ -550,7 +541,7 @@ export function resetSession(fileName: string) {
   settings.currentPageRange = "1-";
 }
 
-export function incrementSession() {
+function incrementSession() {
   currentSessionId++;
   taskQueue.length = 0;
 }
@@ -563,4 +554,3 @@ export function updateCurrentSVGs(svgs: string[]) {
 export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
 export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
 export function setCachedPrepData(data: ImportCache | null) { cachedPrepData = data; }
-export function setWorkerMessageHandler(handler: ((data: any) => void) | null) { externalHandler = handler; }

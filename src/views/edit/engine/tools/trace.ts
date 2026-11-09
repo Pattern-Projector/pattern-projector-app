@@ -1,11 +1,10 @@
-import paper from "paper";
 import { t } from "@/lib/i18n";
 import { paperScope, settings, activeTracePath, setActiveTracePath, EDIT_ANNOTATION_COLOR, type GrainlineArrowMode } from "../state";
 import { pushHistory } from "../history";
 import { renderGrainlineContent, setActiveGrainlineItem, updateSelectedGrainlineArrows } from "./grainline";
 import { clearTraceNodeMarkers, updateTraceNodeMarkers } from "./handles";
 
-export interface TraceHooks {
+interface TraceHooks {
   saveSettings?: () => void;
 }
 
@@ -15,7 +14,7 @@ export function setTraceHooks(hooks: TraceHooks) {
   traceHooks = { ...traceHooks, ...hooks };
 }
 
-export function attachArrowsToPath(path: paper.Path, arrowMode: "end" | "both") {
+function attachArrowsToPath(path: paper.Path, arrowMode: "end" | "both") {
   if (!paperScope || path.segments.length < 2) return;
   const parent = path.parent;
   const group = new paperScope.Group();

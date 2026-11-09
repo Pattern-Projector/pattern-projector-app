@@ -44,7 +44,7 @@ import "@/views/project/style.css";
 let lastView = "";
 let lastFileName = "";
 
-const unsubViewChange = state.onViewChange((v) => {
+state.onViewChange((v) => {
   if (v !== "project") {
     lastView = "";
     Engine.settings.isZoomedOut = false;

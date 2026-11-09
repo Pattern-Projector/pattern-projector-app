@@ -1,13 +1,13 @@
 import { setupGestures, type GestureOptions } from "./gestures";
 
-export interface WorkspaceState {
+interface WorkspaceState {
   panX: number;
   panY: number;
   zoomScale: number;
   isPanning: boolean;
 }
 
-export interface WorkspaceInteractionDeps {
+interface WorkspaceInteractionDeps {
   workspace: HTMLElement;
   getState: () => WorkspaceState;
   updateTransform: (saveToCache?: boolean) => void;
@@ -17,7 +17,7 @@ export interface WorkspaceInteractionDeps {
   isCustomDragging?: () => boolean | string;
 }
 
-export function updateWorkspaceCursor(deps: WorkspaceInteractionDeps) {
+function updateWorkspaceCursor(deps: WorkspaceInteractionDeps) {
   const custom = deps.isCustomDragging ? deps.isCustomDragging() : false;
   if (custom) {
     deps.workspace.style.cursor = typeof custom === 'string' ? custom : "move";

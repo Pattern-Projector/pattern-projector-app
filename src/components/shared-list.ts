@@ -2,13 +2,13 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 
-export interface SharedListItem {
+interface SharedListItem {
   id: string | number;
   visible?: boolean;
   bookmarked?: boolean;
 }
 
-export interface SharedListCallbacks<T extends SharedListItem> {
+interface SharedListCallbacks<T extends SharedListItem> {
   getItems: () => T[];
   onItemChange: () => void;
   onHighlightItem?: (id: string | null) => void;

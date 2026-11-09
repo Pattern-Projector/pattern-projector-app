@@ -1,8 +1,7 @@
-import paper from "paper";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
 import { pushHistory } from "../history";
 
-export interface GuidelineHooks {
+interface GuidelineHooks {
   saveSettings?: () => void;
 }
 
@@ -13,7 +12,7 @@ export function setGuidelineHooks(hooks: GuidelineHooks) {
 }
 
 export let guidelinesGroup: paper.Group | null = null;
-export let liveGuidelineGroup: paper.Group | null = null;
+let liveGuidelineGroup: paper.Group | null = null;
 
 export function clearGuidelinesOverlay() {
   if (guidelinesGroup) {

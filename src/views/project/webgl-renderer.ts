@@ -8,7 +8,7 @@ export interface MirrorClipLine {
   ny: number;
 }
 
-export interface WebGLRenderParams {
+interface WebGLRenderParams {
   workspaceWidth: number;
   workspaceHeight: number;
   patternWidth: number;
@@ -1226,7 +1226,7 @@ interface IdMaps {
 const normalizeKey = (k: string) => k.replace("#", "");
 
 /** The check bits stored with an ID; the shader computes the same. */
-export function idCheck(id: number): number {
+function idCheck(id: number): number {
   return (id * 37 + Math.floor(id / 64) * 11) % 64;
 }
 

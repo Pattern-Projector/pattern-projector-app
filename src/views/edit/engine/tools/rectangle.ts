@@ -1,8 +1,7 @@
-import paper from "paper";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
 import { pushHistory } from "../history";
 
-export interface RectangleHooks {
+interface RectangleHooks {
   getActiveLayer?: () => paper.Layer | null;
   getWorkspaceCenter?: () => paper.Point;
   updateLayoutSelectionBoxes?: () => void;
@@ -15,7 +14,7 @@ export function setRectangleHooks(hooks: RectangleHooks) {
   rectangleHooks = { ...rectangleHooks, ...hooks };
 }
 
-export let activeRectangleItem: paper.Path | null = null;
+let activeRectangleItem: paper.Path | null = null;
 
 export function setActiveRectangleItem(item: paper.Path | null) {
   activeRectangleItem = item;
@@ -40,7 +39,7 @@ export function getSelectedRectangleItem(): paper.Path | null {
   return null;
 }
 
-export let liveRectanglePreview: paper.Path.Rectangle | null = null;
+let liveRectanglePreview: paper.Path.Rectangle | null = null;
 
 export function renderLiveRectanglePreview(start: paper.Point, current: paper.Point) {
   clearLiveRectanglePreview();

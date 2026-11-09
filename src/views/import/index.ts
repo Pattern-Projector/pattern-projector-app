@@ -6,7 +6,7 @@ import { el, isFullscreen, canUseFullscreen, requestFullscreen, showToast } from
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions, createPathList, createElementsList, stepIndexForTab
+  renderImportToolbar, ToolbarActions, createElementsList, stepIndexForTab
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
 import { findShortcut } from "@/lib/shortcuts";
@@ -14,7 +14,7 @@ import { applyWorkspaceZoom } from "@/lib/workspace";
 import { setLastAppearanceTab } from "@/components/appearance-tabs";
 import { planKeep } from "@/components/selection-bar";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
-import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
+import { sniffMimeType } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
@@ -59,7 +59,6 @@ export interface ImportViewState {
 let isReadingFile = false;
 let stepIndex = 0;
 let outputMode: "svg" | "pdf" = "svg";
-let targetDestination: "project" = "project";
 const elementsHistory = new ElementsHistory();
 let historyFileName = "";
 
@@ -75,7 +74,6 @@ state.onViewChange((newView) => {
   if (newView !== "import") {
     stepIndex = 0;
     outputMode = "svg";
-    targetDestination = "project";
   }
 });
 
@@ -237,8 +235,6 @@ export function renderImportView(): ViewResult {
       }
     }
   );
-  const lineStyleContainer = styleListComponent.container;
-  const lineStyleList = styleListComponent.list;
 
   const applySnapshot = (entry: ElementsHistoryEntry) => {
     settings.deletedElementIds = [...(entry.deletedElementIds || [])];
@@ -311,7 +307,6 @@ export function renderImportView(): ViewResult {
     applyHighlightToSVGs();
   };
 
-  const undoDeletedPaths = onUndo;
 
   const restoreAllDeletedPaths = () => {
     if (!settings.deletedElementIds || settings.deletedElementIds.length === 0) return;

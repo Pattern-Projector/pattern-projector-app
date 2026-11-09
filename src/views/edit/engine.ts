@@ -1,6 +1,5 @@
 import { state } from "@/state";
 import { updateFileMetadata, getFileById, getFileMetadata, getAllRecentFiles } from "@/lib/storage";
-import paper from "paper";
 
 export * from "./engine/state";
 export * from "./engine/history";
@@ -59,7 +58,7 @@ import {
 } from "./engine/tools";
 
 
-export function getWorkspaceCenter(): paper.Point {
+function getWorkspaceCenter(): paper.Point {
   const w = settings.fabricDimensions.width;
   const l = settings.fabricDimensions.length;
   if (w > 0 && l > 0) {

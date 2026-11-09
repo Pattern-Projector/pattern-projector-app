@@ -2,7 +2,6 @@ import {
   getFirstCoord,
   getMatrixTranslation,
   setMatrixTranslationX,
-  setMatrixTranslationY,
   helperReset,
   scaleCoordList
 } from "./utils";
@@ -123,37 +122,6 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       }
     });
 
-    const shiftElement = (el: any, shiftX: number, shiftY: number) => {
-      const applyShift = (node: any) => {
-        if (shiftX !== 0) {
-          const origXAttr = node.getAttribute("data-original-x") || node.getAttribute("x");
-          if (origXAttr) {
-            const scaledXAttr = scaleCoordList(origXAttr, scaleFactor, false);
-            const parts = scaledXAttr.split(/\s+/).map(parseFloat);
-            const newXList = parts.map(c => isNaN(c) ? 0 : c + shiftX).join(" ");
-            node.setAttribute("x", newXList);
-          }
-        }
-        if (shiftY !== 0) {
-          const origYAttr = node.getAttribute("data-original-y") || node.getAttribute("y");
-          if (origYAttr) {
-            const scaledYAttr = scaleCoordList(origYAttr, scaleFactor, false);
-            const parts = scaledYAttr.split(/\s+/).map(parseFloat);
-            const newYList = parts.map(c => isNaN(c) ? 0 : c + shiftY).join(" ");
-            node.setAttribute("y", newYList);
-          } else {
-            const origT = node.getAttribute("data-original-transform") || node.getAttribute("transform");
-            const tObj = getMatrixTranslation(origT);
-            if (tObj && origT) {
-              node.setAttribute("transform", setMatrixTranslationY(origT, tObj.y + shiftY));
-            }
-          }
-        }
-      };
-
-      applyShift(el);
-      el.querySelectorAll("tspan").forEach(applyShift);
-    };
 
     const elementShiftsX = new Map<any, number>();
     const elementShiftsY = new Map<any, number>();

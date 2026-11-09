@@ -1,11 +1,11 @@
 import type { EngineDocument, PdfEngine } from "./types";
 import { pdfjsEngine } from "./pdfjs-engine";
 
-export type { EngineDocument, PdfEngine } from "./types";
+export type { EngineDocument,  } from "./types";
 export { setPdfjsAssetBase } from "./pdfjs-engine";
 
 /** The PDF engine: pdf.js (Apache-2.0) with src/lib/pdfjs-svg. */
-export function currentEngine(): PdfEngine {
+function currentEngine(): PdfEngine {
   return pdfjsEngine;
 }
 
@@ -62,7 +62,3 @@ function evict() {
   }
 }
 
-/** Closes every open document (tests, and when the worker is done with a session). */
-export function closeAllDocuments() {
-  for (const e of cache.splice(0)) e.doc.then((d) => d.close(), () => {});
-}

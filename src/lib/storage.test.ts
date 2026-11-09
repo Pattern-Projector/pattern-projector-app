@@ -63,7 +63,6 @@ describe("Storage Logic", () => {
     });
 
     const saved1 = await saveFileToIDB(file1);
-    const initialList = await getAllRecentFiles();
 
     const saved2 = await saveFileToIDB(file2);
     const updatedList = await getAllRecentFiles();

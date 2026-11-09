@@ -1,8 +1,6 @@
-import paper from "paper";
 import { paperScope } from "../state";
-import { pushHistory } from "../history";
 
-export interface StampHooks {
+interface StampHooks {
   saveSettings?: () => void;
 }
 
@@ -12,7 +10,7 @@ export function setStampHooks(hooks: StampHooks) {
   stampHooks = { ...stampHooks, ...hooks };
 }
 
-export let activeStampItem: paper.Item | null = null;
+let activeStampItem: paper.Item | null = null;
 
 export function setActiveStampItem(item: paper.Item | null) {
   activeStampItem = item;
@@ -36,11 +34,3 @@ export function getSelectedStampItem(): paper.Item | null {
   return null;
 }
 
-export function rotateSelectedStamp(deg: number = 90) {
-  const item = getSelectedStampItem();
-  if (item) {
-    pushHistory();
-    item.rotate(deg, item.bounds.center);
-    stampHooks.saveSettings?.();
-  }
-}

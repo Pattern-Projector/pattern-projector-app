@@ -1,10 +1,9 @@
-import paper from "paper";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "./state";
 import { pushHistory } from "./history";
 import { getLayerContentBounds } from "./layout";
 import { setActiveSeamAllowancePath } from "./seam";
 
-export interface TransformHooks {
+interface TransformHooks {
   getActiveLayer?: () => paper.Layer | null;
   getSelectedLayers?: () => paper.Layer[];
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -35,7 +34,7 @@ export function syncGrainlineDataInItem(rootItem: paper.Item) {
   rootItem.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline }).forEach(check);
 }
 
-export function getItemsAndCenterToTransform(): { items: paper.Item[]; center: paper.Point } | null {
+function getItemsAndCenterToTransform(): { items: paper.Item[]; center: paper.Point } | null {
   if (!paperScope || !paperScope.project) return null;
   const targetLayers = transformHooks.getSelectedLayers ? transformHooks.getSelectedLayers() : [];
 
@@ -282,7 +281,7 @@ export function mirrorGroupAlongLine(p1: paper.Point, p2: paper.Point, layer?: p
   return true;
 }
 
-export function getSelectedOrActiveItems(): paper.Item[] {
+function getSelectedOrActiveItems(): paper.Item[] {
   if (!paperScope || !paperScope.project) return [];
   const selected = paperScope.project.selectedItems.filter(
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
@@ -327,7 +326,7 @@ export function getSelectedOrActiveItems(): paper.Item[] {
   return [];
 }
 
-export let internalClipboard: string[] = [];
+let internalClipboard: string[] = [];
 
 export function copySelection(): boolean {
   if (!paperScope || !paperScope.project) return false;

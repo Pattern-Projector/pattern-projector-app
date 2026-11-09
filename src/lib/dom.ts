@@ -246,7 +246,7 @@ export function showToast(message: string, durationMs: number = 3000): void {
   }, durationMs);
 }
 
-export function isFullscreenSupported(): boolean {
+function isFullscreenSupported(): boolean {
   if (typeof document === "undefined") return false;
   const doc = document as any;
   if (doc.fullscreenEnabled === false || doc.webkitFullscreenEnabled === false) {
@@ -262,7 +262,7 @@ export function isFullscreenSupported(): boolean {
 }
 
 /** A phone or tablet: iOS, iPadOS (which says it's a Mac, but has touch) or Android. */
-export function isMobileOS(): boolean {
+function isMobileOS(): boolean {
   if (typeof navigator === "undefined") return false;
   const ua = navigator.userAgent || "";
   if (/android|iphone|ipad|ipod/i.test(ua)) return true;
@@ -291,7 +291,7 @@ export function isFullscreen(): boolean {
   );
 }
 
-export async function lockLandscape(): Promise<void> {
+async function lockLandscape(): Promise<void> {
   try {
     if (screen?.orientation && typeof (screen.orientation as any).lock === "function") {
       await (screen.orientation as any).lock("landscape");

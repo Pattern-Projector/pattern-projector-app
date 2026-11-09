@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 
-export interface ModalOptions {
+interface ModalOptions {
   title?: string | HTMLElement;
   body: string | HTMLElement | (string | HTMLElement)[];
   actions?: HTMLElement[];
@@ -76,7 +76,7 @@ export async function alert(message: string, title?: string): Promise<void> {
   });
 }
 
-export interface ConfirmOptions {
+interface ConfirmOptions {
   /** The confirm button's text (default "Confirm"), e.g. "Delete". */
   confirmLabel?: string;
   /** A destructive action: the confirm button is red. */
@@ -109,50 +109,3 @@ export async function confirm(message: string, title?: string, options: ConfirmO
   });
 }
 
-export async function prompt(message: string, defaultValue: string = "", title?: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    let result: string | null = null;
-    
-    const input = el("input", {
-      type: "text",
-      class: "technical-input",
-      value: defaultValue,
-      style: "width: 100%;",
-      onkeydown: (e: KeyboardEvent) => {
-        if (e.key === "Enter") {
-          result = (input as HTMLInputElement).value;
-          close();
-        } else if (e.key === "Escape") {
-          close();
-        }
-      }
-    });
-
-    const { close } = createModal({
-      title,
-      body: [
-        el("p", {}, [message]),
-        input
-      ],
-      actions: [
-        el("button", {
-          class: "btn-ghost",
-          onclick: () => {
-            close();
-          }
-        }, [t("Core.cancel") || "Cancel"]),
-        el("button", {
-          class: "btn-primary",
-          onclick: () => {
-            result = (input as HTMLInputElement).value;
-            close();
-          }
-        }, [t("Core.confirm") || "Confirm"])
-      ],
-      onClose: () => resolve(result)
-    });
-
-    // Auto-focus input after modal is in DOM
-    setTimeout(() => input.focus(), 0);
-  });
-}

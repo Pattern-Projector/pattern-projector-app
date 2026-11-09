@@ -5,9 +5,9 @@ import { createModal } from "@/components/modal";
 import { renderDropdown } from "@/components/dropdown";
 import type { PdfExportOptions, PdfPageSize, PdfTilingStyle, PdfOrientation } from "@/lib/pdf-export";
 
-export type ExportFormat = "pdf" | "svg";
+type ExportFormat = "pdf" | "svg";
 
-export interface ExportModalOptions {
+interface ExportModalOptions {
   formats: ExportFormat[];
   defaultFormat?: ExportFormat;
   defaultNameSuffix?: string;

@@ -1,4 +1,3 @@
-import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { AlterState } from "./types";
 

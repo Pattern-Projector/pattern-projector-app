@@ -18,8 +18,8 @@ export const PROJECTOR_WINDOW_NAME = "pattern-projector-projector";
  * The iOS and Android apps open the projector themselves, in a second web view on the external
  * display, as `index.html?display=extended`: no session in the address, so both sides use this one.
  */
-export const NATIVE_DISPLAY_PARAM = "display";
-export const NATIVE_DISPLAY_VALUE = "extended";
+const NATIVE_DISPLAY_PARAM = "display";
+const NATIVE_DISPLAY_VALUE = "extended";
 export const NATIVE_SESSION_ID = "native-display";
 
 /** How often the projector says it's still there, and how long the controller waits before deciding it's gone. */

@@ -27,14 +27,14 @@ export interface SelectionBarCallbacks {
   onShowAll: () => void;
 }
 
-export interface HistoryCallbacks {
+interface HistoryCallbacks {
   canUndo: () => boolean;
   canRedo: () => boolean;
   onUndo: () => void;
   onRedo: () => void;
 }
 
-export type SelectionMode = "styles" | "paths";
+type SelectionMode = "styles" | "paths";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

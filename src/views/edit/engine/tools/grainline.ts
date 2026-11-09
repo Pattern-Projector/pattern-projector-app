@@ -1,9 +1,8 @@
-import paper from "paper";
 import { t } from "@/lib/i18n";
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, type GrainlineArrowMode } from "../state";
 import { pushHistory } from "../history";
 
-export interface GrainlineHooks {
+interface GrainlineHooks {
   saveSettings?: () => void;
 }
 
@@ -77,75 +76,8 @@ export function setActiveGrainlineItem(gl: paper.Group | null) {
   activeGrainlineItem = gl;
 }
 
-export function getSelectedGrainlineInfo(): { length: number; angle: number; unit: string } | null {
-  if (!activeGrainlineItem) return null;
-  const startPt = activeGrainlineItem.data?.startPt as paper.Point;
-  const endPt = activeGrainlineItem.data?.endPt as paper.Point;
-  if (!startPt || !endPt) return null;
 
-  const unit = settings.fabricDimensions.unit;
-  const ppi = 96;
-  const distPx = endPt.getDistance(startPt);
-  const length = unit === "cm" ? (distPx / ppi) * 2.54 : distPx / ppi;
-  const dir = endPt.subtract(startPt);
-  let angle = Math.round(-dir.angle);
-  if (angle === -180) angle = 180;
-  if (Object.is(angle, -0)) angle = 0;
-  return {
-    length: Math.round(length * 100) / 100,
-    angle,
-    unit
-  };
-}
 
-export function updateSelectedGrainlineLength(lengthVal: number) {
-  if (!paperScope || !activeGrainlineItem) return;
-  const unit = settings.fabricDimensions.unit;
-  const ppi = 96;
-  const lengthPx = unit === "cm" ? (lengthVal / 2.54) * ppi : lengthVal * ppi;
-  if (lengthPx <= 0) return;
-
-  const startPt = activeGrainlineItem.data.startPt as paper.Point;
-  const endPt = activeGrainlineItem.data.endPt as paper.Point;
-  if (!startPt || !endPt) return;
-
-  const dir = endPt.subtract(startPt).normalize();
-  const newEndPt = startPt.add(dir.multiply(lengthPx));
-
-  pushHistory();
-  renderGrainlineContent(
-    activeGrainlineItem,
-    startPt,
-    newEndPt,
-    activeGrainlineItem.data.grainlineArrows || "none",
-    activeGrainlineItem.data.grainlineLabel || t("Core.grainline") || "Grainline"
-  );
-  grainlineHooks.saveSettings?.();
-}
-
-export function updateSelectedGrainlineAngle(angleDeg: number) {
-  if (!paperScope || !activeGrainlineItem) return;
-  const startPt = activeGrainlineItem.data.startPt as paper.Point;
-  const endPt = activeGrainlineItem.data.endPt as paper.Point;
-  if (!startPt || !endPt) return;
-
-  const dist = endPt.getDistance(startPt);
-  const rad = (-angleDeg * Math.PI) / 180;
-  const newEndPt = new paperScope.Point(
-    startPt.x + dist * Math.cos(rad),
-    startPt.y + dist * Math.sin(rad)
-  );
-
-  pushHistory();
-  renderGrainlineContent(
-    activeGrainlineItem,
-    startPt,
-    newEndPt,
-    activeGrainlineItem.data.grainlineArrows || "none",
-    activeGrainlineItem.data.grainlineLabel || t("Core.grainline") || "Grainline"
-  );
-  grainlineHooks.saveSettings?.();
-}
 
 export function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
   if (!paperScope) return;
@@ -170,27 +102,6 @@ export function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
   }
 }
 
-export function updateSelectedGrainlineLabel(labelText: string) {
-  if (!paperScope) return;
-  let target = activeGrainlineItem && activeGrainlineItem.project ? activeGrainlineItem : null;
-  if (!target) {
-    const gls = paperScope.project.getItems({
-      match: (i: paper.Item) => !!i.data?.isGrainline && (i.selected || (i.parent && i.parent.selected))
-    }) as paper.Group[];
-    target = gls.length > 0 ? gls[0] : (paperScope.project.getItems({
-      match: (i: paper.Item) => !!i.data?.isGrainline
-    })[0] as paper.Group);
-  }
-
-  if (target) {
-    const startPt = target.data.startPt || (target.children[0] as paper.Path)?.firstSegment?.point;
-    const endPt = target.data.endPt || (target.children[0] as paper.Path)?.lastSegment?.point;
-    if (startPt && endPt) {
-      renderGrainlineContent(target, startPt, endPt, target.data.grainlineArrows || "none", labelText);
-    }
-    grainlineHooks.saveSettings?.();
-  }
-}
 
 export function alignGroupToGrainline(groupId?: string | null) {
   if (!paperScope) return;

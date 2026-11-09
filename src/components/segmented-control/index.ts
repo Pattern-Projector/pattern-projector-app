@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import "./index.css";
 
-export interface SegmentOption<V extends string> {
+interface SegmentOption<V extends string> {
   value: V;
   /** The name: shown as text, or (with an icon) in the tooltip and to screen readers. */
   label: string;
@@ -15,7 +15,7 @@ export interface SegmentOption<V extends string> {
   className?: string;
 }
 
-export interface SegmentedControlOptions<V extends string> {
+interface SegmentedControlOptions<V extends string> {
   options: SegmentOption<V>[];
   /** The selected option, or null for none. */
   value: V | null;

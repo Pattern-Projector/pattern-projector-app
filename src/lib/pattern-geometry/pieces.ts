@@ -48,7 +48,7 @@ export interface DetectedPiece {
   parentId?: string;
 }
 
-export interface PieceDetection {
+interface PieceDetection {
   pieces: DetectedPiece[];
   /** Cut lines that never closed into an outline. */
   openChains: OpenChain[];
@@ -65,7 +65,7 @@ function bboxIoU(a: BBox, b: BBox): number {
 }
 
 /** Whether two outlines (of different styles) look like the same piece in two sizes. */
-export function isSamePieceOtherSize(a: Loop, b: Loop, options: PieceOptions = DEFAULT_PIECE_OPTIONS): boolean {
+function isSamePieceOtherSize(a: Loop, b: Loop, options: PieceOptions = DEFAULT_PIECE_OPTIONS): boolean {
   const [big, small] = a.area >= b.area ? [a, b] : [b, a];
   if (big.area <= 0) return false;
   if (bboxIoU(big.bbox, small.bbox) >= options.sizeOverlapRatio) return true;
@@ -200,7 +200,7 @@ export function detectPieces(
   return { pieces, openChains: leftover };
 }
 
-export interface CutStyleGuess {
+interface CutStyleGuess {
   /** The most likely cut line style first; any others are other sizes. Empty when nothing closes. */
   styleKeys: string[];
   /** How sure (0 to 1): the share of the main style's line length that went into outlines. */

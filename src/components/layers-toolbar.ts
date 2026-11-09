@@ -5,7 +5,7 @@ import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderAppearanceTabs, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
-export interface LayersToolbarActions {
+interface LayersToolbarActions {
   getLayers: () => Layer[];
   onLayerChange: () => void;
   onToggleAll?: (targetVisible: boolean) => void;

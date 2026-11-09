@@ -14,12 +14,9 @@ const GROUP_ORDER: ShortcutGroup[] = ["Calibration", "Tools", "Show & hide", "Pa
 
 let openSheet: { close: () => void } | null = null;
 
-export function isShortcutSheetOpen() {
-  return openSheet !== null;
-}
 
 /** The ? sheet: every shortcut that works in this view, grouped, with the keys as chips. */
-export function showShortcutSheet(scope: ShortcutScope) {
+function showShortcutSheet(scope: ShortcutScope) {
   if (openSheet) {
     openSheet.close();
     return;

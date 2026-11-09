@@ -22,9 +22,9 @@ import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
 
-export type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
+type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
 
-export const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
+const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
   alterations: true,
   fabric: true,
@@ -79,7 +79,7 @@ export function loadCollapsedSections(patternId?: string): Record<DrawerSectionI
   return defaults;
 }
 
-export function saveCollapsedSections(sections: Record<DrawerSectionId, boolean>, patternId?: string): void {
+function saveCollapsedSections(sections: Record<DrawerSectionId, boolean>, patternId?: string): void {
   const key = getPatternDrawerStorageKey(patternId);
   try {
     localStorage.setItem(key, JSON.stringify(sections));
@@ -148,12 +148,6 @@ function renderCollapsibleSection(
   return sectionEl;
 }
 
-function sectionTitle(text: string, extra: HTMLElement[] = []) {
-  return el("div", { class: "edit-drawer-section-title" }, [
-    el("span", { class: "menu-section-title" }, [text]),
-    ...(extra.length ? [el("div", { class: "edit-drawer-section-actions" }, extra)] : []),
-  ]);
-}
 
 function smallButton(icon: string, title: string, onclick: (e: Event) => void, extraClass = "", disabled = false) {
   return el("button", {

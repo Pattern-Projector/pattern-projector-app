@@ -2,7 +2,6 @@
  * Paper.js adapter for auto-detecting pattern pieces, their names, cutting notes, and grainlines,
  * and applying the split to create one Paper.js layer per piece.
  */
-import paper from "paper";
 import { t } from "@/lib/i18n";
 import {
   assignItemsToPieces,
@@ -79,7 +78,7 @@ export interface PieceDetectionPlan {
 
 /** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
 const PX_SCALE = 96 / 72;
-export const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
+const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
 
 function getVisiblePatternLayers(): paper.Layer[] {
   if (!paperScope?.project) return [];
@@ -199,7 +198,7 @@ function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polylin
   return { points, closed };
 }
 
-export function itemToPolylines(item: paper.Item): Polyline[] {
+function itemToPolylines(item: paper.Item): Polyline[] {
   if (!paperScope) return [];
   const ancestorMatrix = getAncestorMatrixToLayer(item);
   const out: Polyline[] = [];
@@ -820,7 +819,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   return createdLayers;
 }
 
-export function isHelperHierarchy(item: paper.Item | null | undefined): boolean {
+function isHelperHierarchy(item: paper.Item | null | undefined): boolean {
   let curr: paper.Item | null | undefined = item;
   while (curr) {
     if (curr.data?.isHelper || curr.data?.isFindPiecesHelper || curr.name === "fabricBoundary") {

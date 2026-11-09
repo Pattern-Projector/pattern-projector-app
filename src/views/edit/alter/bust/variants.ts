@@ -4,16 +4,16 @@ import { BustPatternType, BustTemplate } from "../types";
 export type BustCutKey = "neckPoint" | "shoulderPoint" | "armholePoint4" | "armholePoint5";
 
 /** A cut radiating from the bust point to the outline; hinged inside the seam allowance. */
-export interface BustCutDef {
+interface BustCutDef {
   key: BustCutKey;
   /** Hinge sits on the edge→target line, inset by the seam allowance. */
   hingeToward: "apex" | "slice4";
 }
 
-export type BustExtraRide = "side" | "waist" | "centreline" | "centreline_waist";
+type BustExtraRide = "side" | "waist" | "centreline" | "centreline_waist";
 
 /** A user-placed point on the template (dart centres, dart points, dart legs, side seam cut). */
-export interface BustExtraDef {
+interface BustExtraDef {
   key: string;
   label: string;
   /** Where the point rides after the adjustment: along the side seam, waist line, or dart centreline. */
@@ -23,7 +23,7 @@ export interface BustExtraDef {
   defaultRatio: number;
 }
 
-export interface BustVariantDef {
+interface BustVariantDef {
   id: BustPatternType;
   label: string;
   cuts: BustCutDef[];
@@ -85,7 +85,7 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   },
 };
 
-export interface TruedDartResult {
+interface TruedDartResult {
   dartPoint: paper.Point;
   upperLeg: paper.Point;
   lowerLeg: paper.Point;

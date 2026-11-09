@@ -4,7 +4,7 @@ import { state } from "@/state";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
-import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/lib/canvas-utils";
+import { getPointInQuad, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
@@ -119,7 +119,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
   let hoverIndices: number[] = [];
-  let dragOffsets: { x: number, y: number }[] = [];
   let startDragPos = { x: 0, y: 0 };
   let startPoints: { x: number, y: number }[] = [];
   let isCenterBtnDown = false;
@@ -465,7 +464,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     hoverIndices = [];
 
     if (dragIndices.length > 0) {
-      dragOffsets = dragIndices.map(idx => ({ x: s.points[idx].x - x, y: s.points[idx].y - y }));
       startDragPos = { x, y };
       startPoints = s.points.map(p => ({ ...p }));
       e.stopPropagation();

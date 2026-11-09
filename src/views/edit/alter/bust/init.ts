@@ -1,4 +1,3 @@
-import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "../state";
 import { detectBodiceOrientation, joinBoundaryPaths } from "../utils";
@@ -64,7 +63,7 @@ export function initBustTemplate() {
   const h = bounds.height;
   const waistY = bounds.top + h * 0.85;
 
-  const { isCfOnRight, needsRotate90 } = detectBodiceOrientation(layer, bounds);
+  const { isCfOnRight } = detectBodiceOrientation(layer, bounds);
 
   let apex: paper.Point;
   let waistPoint: paper.Point;

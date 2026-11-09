@@ -4,10 +4,9 @@ import * as Engine from "@/views/project/engine";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
-import { getStitchedDimensions } from "./rendering";
 import { tagSvgForEditing, loadStylesFromSvg, applyStyleEdits } from "./edits";
 
-export const hasRealContent = () => 
+const hasRealContent = () => 
   PrepEngine.cachedPrepData?.fileName === state.currentFileName && 
   PrepEngine.currentPageSVGs.length > 0 && 
   PrepEngine.currentPageSVGs.some(s => s.length > 50);

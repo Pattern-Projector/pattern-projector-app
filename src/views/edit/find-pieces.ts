@@ -2,7 +2,6 @@
  * Interactive "Find pieces" wizard, canvas preview overlay, and non-intrusive discovery card for
  * splitting a vector pattern into pieces in the edit view.
  */
-import paper from "paper";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
@@ -21,7 +20,7 @@ const PIECE_PALETTE = [
   "#4f46e5",
 ];
 
-export interface FindPiecesState {
+interface FindPiecesState {
   active: boolean;
   plan: Engine.PieceDetectionPlan | null;
   pickMode: "none" | "cut" | "name";
@@ -45,7 +44,7 @@ function getPatternKey(patternId?: string): string {
   return patternId || state.currentFileName || (state.fileData as File | null)?.name || "default";
 }
 
-export function getFindPiecesDismissStorageKey(patternId?: string): string {
+function getFindPiecesDismissStorageKey(patternId?: string): string {
   return `edit-find-pieces-dismissed:${getPatternKey(patternId)}`;
 }
 
@@ -65,7 +64,7 @@ export function dismissFindPiecesDiscovery(patternId?: string): void {
   }
 }
 
-export function getCachedDiscoveryPieceCount(patternId?: string): number | undefined {
+function getCachedDiscoveryPieceCount(patternId?: string): number | undefined {
   return discoveryCountCache.get(getPatternKey(patternId));
 }
 
@@ -81,7 +80,7 @@ export function resetDiscoveryCache(patternId?: string): void {
  * Computes the likely number of pieces in the background when a single-layer pattern is opened,
  * calling `onDetected` if 2 or more pieces are found so the drawer can show the prompt card.
  */
-export function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string): void {
+function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string): void {
   const key = getPatternKey(patternId);
   if (findPiecesState.active || isFindPiecesDiscoveryDismissed(key)) return;
   if (Engine.getPatternLayers().length !== 1) return;
@@ -112,7 +111,7 @@ export function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: 
   }
 }
 
-export function clearFindPiecesOverlay(): void {
+function clearFindPiecesOverlay(): void {
   if (!Engine.paperScope?.project) return;
   const helpers = Engine.paperScope.project.getItems({
     match: (i: paper.Item) => !!i.data?.isFindPiecesHelper,
@@ -120,7 +119,7 @@ export function clearFindPiecesOverlay(): void {
   helpers.forEach((h) => h.remove());
 }
 
-export function renderFindPiecesOverlay(): void {
+function renderFindPiecesOverlay(): void {
   clearFindPiecesOverlay();
   const scope = Engine.paperScope;
   const plan = findPiecesState.plan;
@@ -319,9 +318,6 @@ export function isFindPiecesWizardActive(): boolean {
   return findPiecesState.active;
 }
 
-export function isFindPiecesPickModeActive(): boolean {
-  return findPiecesState.active && findPiecesState.pickMode !== "none";
-}
 
 /**
  * Handles a canvas tap when the Find Pieces wizard is open: tapping a line toggles its stroke style

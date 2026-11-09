@@ -11,7 +11,7 @@ import { SvgGraphics, loadDependencies, type LayerInfo, type RenderStats } from 
 import { PDFJS_VERSION } from "./ops.js";
 
 export { PDFJS_VERSION };
-export type { RenderStats };
+;
 
 /** The subset of pdf.js's PDFDocumentProxy this module uses. */
 export interface PdfjsDocument {
@@ -30,7 +30,7 @@ export interface PdfjsPage {
   commonObjs: any;
 }
 
-export interface Layer {
+interface Layer {
   /** Index used in `enabledLayers`. Numbered the way MuPDF numbers layers (see layerIds). */
   index: number;
   /** pdf.js id of the optional content group. */
@@ -64,7 +64,7 @@ export async function getLayers(doc: PdfjsDocument): Promise<Layer[]> {
   return layerIds(config).map(({ id, name, visible }, index) => ({ index, id, name, visible }));
 }
 
-export interface PageToSvgOptions {
+interface PageToSvgOptions {
   /** Indices (see getLayers) of the layers to show; others are left out. Null: the PDF's defaults. */
   enabledLayers?: number[] | null;
   /**
@@ -74,11 +74,6 @@ export interface PageToSvgOptions {
   rotation?: number;
 }
 
-/** Page size in PDF points, after /Rotate and /UserUnit, as the SVG's width/height. */
-export function pageSize(page: PdfjsPage): { width: number; height: number } {
-  const vp = page.getViewport({ scale: 1 });
-  return { width: vp.width, height: vp.height };
-}
 
 /** Converts one page to an SVG document string. */
 export async function pageToSvg(

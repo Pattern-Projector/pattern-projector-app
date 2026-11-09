@@ -16,7 +16,7 @@ import {
 import type { WebGLPatternRenderer } from "./webgl-renderer";
 
 /** How near a tap (screen pixels) a line can be and still be the one meant: a fingertip. */
-export const SNAP_RADIUS_PX = 16;
+const SNAP_RADIUS_PX = 16;
 /** Lines shorter than this (pattern units: a quarter inch) aren't worth a guideline. */
 const MIN_LENGTH = 24;
 
@@ -66,7 +66,7 @@ function runsOf(el: Element): Seg[][] {
  * (and again when its size changes): the pattern layer's transform is taken off for a moment so
  * each shape's position is read untransformed (nothing is drawn in between).
  */
-export function patternLines(patternLayer: HTMLElement): ShapeSeg[] {
+function patternLines(patternLayer: HTMLElement): ShapeSeg[] {
   const svg = patternLayer.querySelector("svg") as SVGSVGElement | null;
   if (!svg) return [];
   const key = [svg.getAttribute("viewBox"), svg.getAttribute("width"), svg.getAttribute("height"), svg.childElementCount].join("|");
@@ -110,7 +110,7 @@ function isShown(el: Element): boolean {
   return getComputedStyle(el).display !== "none";
 }
 
-export interface SnapContext {
+interface SnapContext {
   patternLayer: HTMLElement;
   renderer?: WebGLPatternRenderer | null;
   /** A point on the screen (relative to the workspace) in pattern units. */

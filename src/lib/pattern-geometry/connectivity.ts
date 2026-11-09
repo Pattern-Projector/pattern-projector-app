@@ -5,13 +5,13 @@
 import { pointToSegment } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
-export interface Endpoint2D {
+interface Endpoint2D {
   pt: Point2D;
   /** Outward unit tangent vector */
   dir: Point2D;
 }
 
-export interface Segment2D {
+interface Segment2D {
   a: Point2D;
   b: Point2D;
   /** Unit direction vector from a to b */
@@ -19,7 +19,7 @@ export interface Segment2D {
   len: number;
 }
 
-export interface StrokeGeometry {
+interface StrokeGeometry {
   id: string;
   styleKey: string;
   pageIndex: number;
@@ -31,7 +31,7 @@ export interface StrokeGeometry {
   segments: Segment2D[];
 }
 
-export interface ConnectivityOptions {
+interface ConnectivityOptions {
   /** Line ends this close always join. */
   endpointTolerance: number;
   /** Gap between lines on the same page that's bridged when they head at each other. */
@@ -53,19 +53,9 @@ export const DEFAULT_CONNECTIVITY_OPTIONS: ConnectivityOptions = {
   pageBorderBand: 48,
 };
 
-/** The same options at a different scale (for example 96/72 for CSS pixels). */
-export function scaleConnectivityOptions(o: ConnectivityOptions, k: number): ConnectivityOptions {
-  return {
-    endpointTolerance: o.endpointTolerance * k,
-    intraPageGapTolerance: o.intraPageGapTolerance * k,
-    crossPageGapTolerance: o.crossPageGapTolerance * k,
-    overlapTolerance: o.overlapTolerance * k,
-    pageBorderBand: o.pageBorderBand * k,
-  };
-}
 
 /** A stroke's line ends (with their outward directions), segments and bounds. Null if it's empty. */
-export function buildStrokeGeometry(
+function buildStrokeGeometry(
   stroke: Stroke,
   options: ConnectivityOptions = DEFAULT_CONNECTIVITY_OPTIONS,
 ): StrokeGeometry | null {
@@ -150,7 +140,7 @@ function pointToSegmentDistSq(p: Point2D, seg: Segment2D): number {
   return pointToSegment(p, seg.a, seg.b).distSq;
 }
 
-export function areStrokesConnected(
+function areStrokesConnected(
   a: StrokeGeometry,
   b: StrokeGeometry,
   options: ConnectivityOptions = DEFAULT_CONNECTIVITY_OPTIONS,

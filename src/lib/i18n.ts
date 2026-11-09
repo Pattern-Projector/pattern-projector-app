@@ -105,7 +105,7 @@ export function t(path: string): string {
   return path;
 }
 
-export type TagMap = Record<string, (text: string) => Node | string>;
+type TagMap = Record<string, (text: string) => Node | string>;
 
 /**
  * Resolves a translation and replaces <tag>content</tag> with custom elements.

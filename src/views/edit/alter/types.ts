@@ -1,4 +1,3 @@
-import paper from "paper";
 
 export type AlterMode = "none" | "slash_spread" | "bust_adjustment";
 export type SlashSpreadStep = "select" | "slash" | "spread";

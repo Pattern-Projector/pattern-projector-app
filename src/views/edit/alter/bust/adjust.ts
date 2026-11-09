@@ -398,10 +398,6 @@ export function applyBustAdjust(
   const origSideLen = baseArmscye.getDistance(baseWSide);
 
   const arm1Disp = arm1Pt.subtract(baseArmscye);
-  const totalH = Math.max(sideWaistPt.y - baseArmscye.y, 20);
-  const ctrlFactorY = Math.min(Math.max((baseCtrl.y - baseArmscye.y) / totalH, 0), 1);
-  const waistOffsetForCtrl = (alterState.reconnectMethod as string) === "straight" /* no longer a method: never true */ ? waistDelta : new paper.Point(0, 0);
-  const ctrlDisp = arm1Disp.multiply(1 - ctrlFactorY).add(waistOffsetForCtrl.multiply(ctrlFactorY));
 
   const expectedDeltaY = (amountPx * 0.5) * (direction === "remove" ? -1 : 1);
   const cfShift = new paper.Point(0, expectedDeltaY);

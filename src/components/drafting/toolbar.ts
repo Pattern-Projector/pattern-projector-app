@@ -1,6 +1,5 @@
 import { el } from "@/lib/dom";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
-import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut } from "@/lib/shortcuts";
@@ -26,12 +25,7 @@ export interface DraftingToolbarActions {
   onPenUndo?: () => void;
 }
 
-type Unit = "in" | "cm";
 
-/** Preserved for compatibility if referenced externally. */
-export function getNextRectangle(_s?: Pick<ProjectSettings, "unit">): { w: number; h: number; unit: Unit } {
-  return { w: 4, h: 4, unit: (state.unit as Unit) || "in" };
-}
 
 export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolbarActions): HTMLElement {
   const container = el("div", { class: "line-settings-toolbar", style: `display: ${s.showDraftingToolbar && !s.isCalibrating ? "flex" : "none"}` });

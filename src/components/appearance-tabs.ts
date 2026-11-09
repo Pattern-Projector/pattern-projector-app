@@ -19,7 +19,7 @@ export function resolveAppearanceTab(hasLayers: boolean): AppearanceTab {
   return !hasLayers && lastTab === "layers" ? "styles" : lastTab;
 }
 
-export interface AppearanceTabsOptions {
+interface AppearanceTabsOptions {
   /** Omit the Layers segment when the file has no layers. Defaults to true. */
   hasLayers?: boolean;
 }

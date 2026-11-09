@@ -12,9 +12,7 @@ import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { penNibIcon } from "@/components/icons";
-import { createScrollFade } from "@/components/toolbar/scroll-fade";
-import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
+import { withShortcut } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 
@@ -22,9 +20,7 @@ type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso" | "box";
 /** The drawing tools, as the project view's drafting names them. */
 export type DrawTool = "rectangle" | "trace" | "text";
-export const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
-/** A grainline is drawn with the pen, marked as grain (two taps). */
-export const isGrainlineMode = () => Engine.settings.activeTool === "trace" && !!Engine.settings.traceIsGrainline;
+const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
 export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
 /** The pattern tools: notches, seam allowance, symbols, and copies (duplicate, mirror, unfold). */
 export type PatternTool = "notch" | "seam_allowance" | "stamp" | "duplicate";

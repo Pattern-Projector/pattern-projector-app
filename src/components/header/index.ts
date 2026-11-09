@@ -1,16 +1,12 @@
 import { state } from "@/state";
-import { deferredInstallPrompt, wasInstalled } from "@/main";
+import { deferredInstallPrompt } from "@/main";
 import { handleFileSelection } from "@/lib/file-utils";
-import { t } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
-import { renderViewSelector } from "@/components/view-selector";
 import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
-import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { settings as projectSettings } from "@/views/project/engine";
 import { LOGO_SVG } from "@/components/icons";
 import "@/components/header/index.css";
@@ -66,12 +62,6 @@ export function renderHeader() {
   if (state.headerActions) {
     actions.push(...state.headerActions);
   }
-
-  const hasFile = state.currentFileName !== "";
-  const fileName = state.currentFileName.toLowerCase();
-  const isPDF = fileName.endsWith(".pdf");
-  const isSVG = fileName.endsWith(".svg");
-  const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
 
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
 

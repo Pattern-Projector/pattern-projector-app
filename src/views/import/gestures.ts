@@ -3,7 +3,7 @@ import { setupWorkspaceGestures } from "@/lib/workspace";
 import { showPageMenu, type PrepInteractionDeps } from "./actions";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
-  const { preview, lineStyleList, vs, actions, updateLineStyleList } = deps;
+  const { preview, vs, actions, updateLineStyleList } = deps;
   const { settings } = Engine;
 
   let initialTapTarget: Element | null = null;

@@ -33,7 +33,7 @@ export function formatPatternName(fileName: string): string {
   return withSpaces || withoutExt;
 }
 
-export async function handleOpenFile() {
+async function handleOpenFile() {
   const { isNativePlatform, NativeFilePicker, base64ToFile } = await import("@/lib/native-file-picker");
   if (isNativePlatform()) {
     try {

@@ -25,7 +25,7 @@ import "./style.css";
 
 export type Unit = "in" | "cm";
 
-export interface MeasureFieldSpec {
+interface MeasureFieldSpec {
   key: string;
   value: string;
   /** A unit button for lengths; "°" is shown as a plain suffix. */
@@ -45,7 +45,7 @@ export interface MeasureFieldSpec {
   min?: number;
 }
 
-export interface MeasureGroupSpec {
+interface MeasureGroupSpec {
   key: string;
   /** Screen point the box is placed beside, and the direction (unit vector) to move it away in. */
   anchor: { x: number; y: number };
@@ -71,7 +71,7 @@ export interface MeasureActions {
   onRectangleEdited?: () => void;
 }
 
-export interface MeasureViewContext {
+interface MeasureViewContext {
   isPanning: boolean;
   workspaceRect: { width: number; height: number };
   totalW: number;

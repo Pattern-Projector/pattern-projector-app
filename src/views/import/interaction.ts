@@ -1,5 +1,5 @@
 export { 
-  handlePageAction, 
+   
   showPageMenu, 
   fitToScreen, 
   type PrepInteractionDeps 

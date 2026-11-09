@@ -1,5 +1,4 @@
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
-import { Point, transformPoint, type Matrix3x3, mmul, matTranslate, matScale, matRotate } from "@/lib/canvas-utils";
 import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -169,15 +168,6 @@ export function setupEditGestures(
   let initialPinchDist = 0;
   let initialPinchCenter = { x: 0, y: 0 };
 
-  const snapAnglePoint = (origin: paper.Point, target: paper.Point, snapDegrees = 45): paper.Point => {
-    const delta = target.subtract(origin);
-    const len = delta.length;
-    if (len < 1e-4) return target;
-    const angleRad = (delta.angle * Math.PI) / 180;
-    const stepRad = (snapDegrees * Math.PI) / 180;
-    const snappedRad = Math.round(angleRad / stepRad) * stepRad;
-    return new paper.Point(origin.x + len * Math.cos(snappedRad), origin.y + len * Math.sin(snappedRad));
-  };
 
   const getPinchCenter = (p1: PointerEvent, p2: PointerEvent) => ({
     x: (p1.clientX + p2.clientX) / 2,
@@ -305,36 +295,6 @@ export function setupEditGestures(
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
   let dragStartPt: paper.Point | null = null;
 
-  const commitGrainline = (startPt: paper.Point, endPt: paper.Point) => {
-    Engine.pushHistory();
-    const mid = startPt.add(endPt).divide(2);
-    const hit = Engine.paperScope!.project.hitTest(mid, { fill: true, stroke: true, tolerance: 30 });
-    let targetGroup: paper.Item | null = null;
-    if (hit && hit.item) {
-      let curr = hit.item;
-      while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
-        targetGroup = curr.parent;
-        curr = curr.parent;
-      }
-    }
-
-    const glGroup = new Engine.paperScope!.Group();
-    Engine.renderGrainlineContent(
-      glGroup,
-      startPt,
-      endPt,
-      Engine.settings.grainlineArrows || "both",
-      "GRAINLINE"
-    );
-
-    if (targetGroup && targetGroup !== glGroup) {
-      targetGroup.addChild(glGroup);
-    }
-    Engine.paperScope!.project.deselectAll();
-    glGroup.selected = true;
-    Engine.setActiveGrainlineItem(glGroup);
-    Engine.saveSettings();
-  };
 
   const onPointerDown = (e: PointerEvent) => {
     pointers.set(e.pointerId, e);
