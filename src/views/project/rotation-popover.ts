@@ -35,7 +35,7 @@ export function openRotatePopover(
   const popover = el("div", {
     class: "rotate-popover dropdown-menu",
     role: "dialog",
-    "aria-label": "Rotation options",
+    "aria-label": t("Project.rotationOptions"),
   });
 
   // Header
@@ -137,7 +137,7 @@ export function openRotatePopover(
     },
   }, [
     el("span", { class: "material-symbols-rounded" }, ["restart_alt"]),
-    el("span", {}, ["Reset & Recenter"]),
+    el("span", {}, [t("Project.resetRecenter")]),
   ]);
 
   popover.append(header, angleRow, presetsContainer, divider, resetBtn);

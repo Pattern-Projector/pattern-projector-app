@@ -18,6 +18,7 @@ import { initOpenedFiles } from "@/lib/opened-files";
 import { isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
 import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
+import { t } from "@/lib/i18n";
 
 // Prevent iOS Safari pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault());
@@ -116,7 +117,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
             if (newWorker.state === "installed" && !navigator.serviceWorker.controller) {
               if (navigator.webdriver && !window.location.search.includes("test-toast=true")) return;
               
-              showToast("App is ready to be used offline.");
+              showToast(t("Core.offlineReady"));
             }
           });
         });

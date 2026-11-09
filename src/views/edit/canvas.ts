@@ -4,6 +4,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
+import { t } from "@/lib/i18n";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -44,7 +45,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   fabricGroup.data = { isHelper: true };
   bgLayer.addChild(fabricGroup);
   
-  const mainLayer = new scope.Layer({ name: "Piece 1" });
+  const mainLayer = new scope.Layer({ name: t("Edit.pieceName").replace("{n}", "1") });
   mainLayer.activate();
 
   // ResizeObserver to ensure Paper.js updates its view size when workspace changes

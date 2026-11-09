@@ -1,8 +1,10 @@
 import { el } from "@/lib/dom";
 import "./index.css";
+import { t } from "@/lib/i18n";
 
-export const FRACTION_ITEMS = [
-  { label: "/", insert: "/", isOperator: true, title: "Slash (division)" },
+/** The keys of the bar: operators have a translated name, fractions show their value. */
+export const FRACTION_ITEMS: { label: string; insert?: string; fraction?: string; isOperator?: boolean; title?: string; titleKey?: string }[] = [
+  { label: "/", insert: "/", isOperator: true, titleKey: "Fraction.slash" },
   { label: "⅛", fraction: "1/8", title: "1/8" },
   { label: "¼", fraction: "1/4", title: "1/4" },
   { label: "⅜", fraction: "3/8", title: "3/8" },
@@ -10,8 +12,8 @@ export const FRACTION_ITEMS = [
   { label: "⅝", fraction: "5/8", title: "5/8" },
   { label: "¾", fraction: "3/4", title: "3/4" },
   { label: "⅞", fraction: "7/8", title: "7/8" },
-  { label: "+", insert: " + ", isOperator: true, title: "Plus" },
-  { label: "−", insert: " - ", isOperator: true, title: "Minus" },
+  { label: "+", insert: " + ", isOperator: true, titleKey: "Fraction.plus" },
+  { label: "−", insert: " - ", isOperator: true, titleKey: "Fraction.minus" },
 ];
 
 let activeBar: HTMLElement | null = null;
@@ -82,7 +84,7 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
   const bar = el("div", {
     class: "fraction-accessory-bar",
     role: "toolbar",
-    "aria-label": "Fraction and math input accessory",
+    "aria-label": t("Fraction.bar"),
   });
 
   const scrollContainer = el("div", { class: "fraction-accessory-scroll" });
@@ -91,7 +93,7 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
     const btn = el("button", {
       type: "button",
       class: `fraction-accessory-btn ${item.isOperator ? "btn-operator" : ""}`.trim(),
-      title: item.title,
+      title: item.titleKey ? t(item.titleKey) : item.title,
       "data-value": item.fraction || item.insert || "",
     }, [item.label]) as HTMLButtonElement;
 
@@ -115,8 +117,8 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
   const doneBtn = el("button", {
     type: "button",
     class: "fraction-accessory-done",
-    title: "Done",
-  }, ["Done"]) as HTMLButtonElement;
+    title: t("Edit.done"),
+  }, [t("Edit.done")]) as HTMLButtonElement;
 
   doneBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();

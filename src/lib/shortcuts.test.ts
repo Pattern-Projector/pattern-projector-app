@@ -19,10 +19,10 @@ describe("shortcuts", () => {
 
   it("catches a clash, but not between shortcuts that only work in different situations", () => {
     const defs: ShortcutDef[] = [
-      { id: "a", label: "A", group: "Tools", scopes: ["project"], keys: [{ key: "x" }] },
-      { id: "b", label: "B", group: "Tools", scopes: ["project", "import"], keys: [{ key: "x" }] },
-      { id: "c", label: "C", group: "Tools", scopes: ["import"], keys: [{ key: "y" }], context: "one" },
-      { id: "d", label: "D", group: "Tools", scopes: ["import"], keys: [{ key: "y" }], context: "two" },
+      { id: "a", group: "tools", scopes: ["project"], keys: [{ key: "x" }] },
+      { id: "b", group: "tools", scopes: ["project", "import"], keys: [{ key: "x" }] },
+      { id: "c", group: "tools", scopes: ["import"], keys: [{ key: "y" }], context: "one" },
+      { id: "d", group: "tools", scopes: ["import"], keys: [{ key: "y" }], context: "two" },
     ];
     expect(findConflicts(defs)).toEqual(["a / b (project: X)"]);
   });

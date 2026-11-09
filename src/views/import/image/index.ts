@@ -336,7 +336,7 @@ export function renderImageImportView(): ViewResult {
       state.thumbnail = svgString;
       invalidateLoadViewCache();
       setStatus(null);
-      showToast(`Saved ${name}`);
+      showToast(t("Files.saved").replace("{name}", name));
     } catch (err) {
       console.error("Couldn't save the photo", err);
       setStatus(null);

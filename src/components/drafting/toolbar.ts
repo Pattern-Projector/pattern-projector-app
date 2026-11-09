@@ -36,7 +36,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   // underneath and land somewhere else once the mirror is off, so drafting waits. Say why, and
   // offer the way out, rather than greying the tool out or switching the mirror off unasked.
   if (getActiveMirror(s)) {
-    container.append(renderMirrorNote("Drafting is off while the pattern is mirrored", () => actions.onTurnOffMirror?.()));
+    container.append(renderMirrorNote(t("Project.draftingOffMirrored"), () => actions.onTurnOffMirror?.()));
     makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
     return container;
   }
@@ -61,7 +61,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   } else if (selectedLine) {
     // Its length and unit are edited beside the line (src/components/measure-inputs).
     container.append(delBtn());
-    hint = "Pull a side to curve it. Double-tap a side to straighten it.";
+    hint = t("Project.hintLineSelected");
   } else if (s.selectedDraftingTextIndex >= 0) {
     container.append(delBtn());
   } else if (s.draftingMode === "line") {
@@ -69,13 +69,13 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     const pen = s.penLineIndex >= 0 ? s.draftingLines[s.penLineIndex] : undefined;
     const count = pen?.nodes.length ?? 0;
     if (count === 0) {
-      hint = "Tap to drop points. Curve the sides after.";
+      hint = t("Project.hintPen");
     } else {
       container.append(
-        iconBtn("undo", "Undo point", () => actions.onPenUndo?.(), "Undo point"),
-        el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, ["Done"]),
+        iconBtn("undo", t("Edit.undoPoint"), () => actions.onPenUndo?.(), t("Edit.undoPoint")),
+        el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, [t("Edit.done")]),
       );
-      hint = count < 3 ? "Tap to drop points." : "Tap to drop points, or tap the first one to close.";
+      hint = count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
     }
   }
 

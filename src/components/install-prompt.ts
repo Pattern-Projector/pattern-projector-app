@@ -123,7 +123,7 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
             showOpenInstructions("install");
           },
         },
-        ["Reinstall"]
+        [t("Core.reinstall")]
       )
     );
   }

@@ -3,14 +3,16 @@ import { createModal } from "@/components/modal";
 import {
   SHORTCUTS,
   formatShortcutKeys,
+  shortcutLabel,
   normalizeKey,
   type ShortcutGroup,
   type ShortcutScope,
   type ShortcutDef,
 } from "@/lib/shortcuts";
 import "./index.css";
+import { t } from "@/lib/i18n";
 
-const GROUP_ORDER: ShortcutGroup[] = ["Calibration", "Tools", "Show & hide", "Pattern", "Guideline", "View", "General"];
+const GROUP_ORDER: ShortcutGroup[] = ["calibration", "tools", "showHide", "pattern", "guideline", "view", "general"];
 
 let openSheet: { close: () => void } | null = null;
 
@@ -29,21 +31,21 @@ function showShortcutSheet(scope: ShortcutScope) {
 
   const body = el("div", { class: "shortcut-sheet" }, groups.map(({ group, items }) =>
     el("section", { class: "shortcut-group" }, [
-      el("h3", {}, [group]),
+      el("h3", {}, [t(`Shortcuts.group.${group}`)]),
       el("dl", {}, items.flatMap((s) => [
         el("dt", {}, [
-          s.label,
-          ...(s.context ? [el("span", { class: "shortcut-context" }, [s.context])] : []),
+          shortcutLabel(s.id),
+          ...(s.context ? [el("span", { class: "shortcut-context" }, [t(`Shortcuts.context.${s.context}`)])] : []),
         ]),
         el("dd", {}, formatShortcutKeys(s.id as any).flatMap((keys, i) => [
-          ...(i > 0 ? [el("span", { class: "shortcut-or" }, ["or"])] : []),
+          ...(i > 0 ? [el("span", { class: "shortcut-or" }, [t("Warning.or")])] : []),
           el("kbd", {}, [keys]),
         ])),
       ])),
     ])
   ));
 
-  const closeBtn = el("button", { class: "btn-primary", onclick: () => modal.close() }, ["Done"]);
+  const closeBtn = el("button", { class: "btn-primary", onclick: () => modal.close() }, [t("Edit.done")]);
 
   // While the sheet is open, keys belong to it: Esc or ? closes it, the rest do nothing.
   const onKey = (e: KeyboardEvent) => {
@@ -60,7 +62,7 @@ function showShortcutSheet(scope: ShortcutScope) {
   const returnFocus = document.activeElement as HTMLElement | null;
 
   const modal = createModal({
-    title: "Keyboard shortcuts",
+    title: shortcutLabel("help"),
     body,
     actions: [closeBtn],
     onClose: () => {

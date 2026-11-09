@@ -33,7 +33,7 @@ export function openScalePopover(
   const popover = el("div", {
     class: "scale-popover dropdown-menu",
     role: "dialog",
-    "aria-label": "Scale options",
+    "aria-label": t("Project.scaleOptions"),
   });
 
   // Header
@@ -136,7 +136,7 @@ export function openScalePopover(
   // Hint
   const hint = el("span", {
     class: "scale-popover-hint",
-  }, ["Pinch canvas to zoom scale"]);
+  }, [t("Project.pinchHint")]);
 
   popover.append(header, scaleRow, presetsContainer, divider, resetBtn, hint);
 

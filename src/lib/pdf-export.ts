@@ -103,6 +103,7 @@ function drawTileGuides(
     doc.setLineWidth(0.4);
     doc.rect(sqX, sqY, cm5, cm5);
 
+    // English on purpose: the PDF's built-in fonts can't draw every language's letters.
     doc.setFontSize(7);
     doc.setTextColor(60, 60, 60);
     doc.text("TEST SQUARE", sqX + 8, sqY + 22);

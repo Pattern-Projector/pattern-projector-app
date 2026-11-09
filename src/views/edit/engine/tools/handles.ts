@@ -1,4 +1,5 @@
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, activeTracePath } from "../state";
+import { t } from "@/lib/i18n";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -146,7 +147,7 @@ export function deleteSelectedNodes(): boolean {
   if (indicesToDelete.length === 0) return false;
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory("Delete Nodes");
+    handlesHooks.pushHistory(t("Edit.historyDeletePoints"));
   }
   selectedPathForHandles = path;
   for (const idx of indicesToDelete) {
@@ -176,7 +177,7 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   const segmentsToMove = [...selectedSegmentsForHandles];
 
   if (handlesHooks.pushHistory) {
-    handlesHooks.pushHistory("Move Node(s)");
+    handlesHooks.pushHistory(t("Edit.historyMovedPoints"));
   }
   selectedPathForHandles = path;
   selectedSegmentsForHandles = segmentsToMove;

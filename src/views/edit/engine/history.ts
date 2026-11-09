@@ -1,4 +1,5 @@
 import { paperScope, settings, setActiveTracePath, snapshotProject } from "./state";
+import { t } from "@/lib/i18n";
 
 interface HistoryEntry {
   stateStr: string;
@@ -33,19 +34,19 @@ export function purgeHelperAndBackgroundItems() {
 
 function getDefaultActionLabel(tool: string): string {
   switch (tool) {
-    case "select": return "Moved";
-    case "node": return "Moved points";
-    case "trace": return settings.traceIsGrainline ? "Added a grainline" : "Drew a line";
-    case "rectangle": return "Drew a rectangle";
-    case "notch": return "Added a notch";
-    case "guideline": return "Drew a guideline";
-    case "text": return "Added text";
-    case "stamp": return "Added a symbol";
-    case "seam_allowance": return "Added seam allowance";
-    case "duplicate": return settings.duplicateMode === "linked_mirror" ? "Mirrored a piece" : settings.duplicateMode === "unfold" || settings.duplicateMode === "mirror_line" ? "Unfolded a piece" : "Copied a piece";
-    case "alter": return "Altered";
-    case "layout": return "Laid out on fabric";
-    default: return "Changed";
+    case "select": return t("Edit.historyMoved");
+    case "node": return t("Edit.historyMovedPoints");
+    case "trace": return settings.traceIsGrainline ? t("Edit.historyAddGrain") : t("Edit.historyDrewLine");
+    case "rectangle": return t("Edit.historyDrewRect");
+    case "notch": return t("Edit.historyAddNotch");
+    case "guideline": return t("Edit.historyDrewGuideline");
+    case "text": return t("Edit.historyAddText");
+    case "stamp": return t("Edit.historyAddSymbol");
+    case "seam_allowance": return t("Edit.historyAddSeam");
+    case "duplicate": return settings.duplicateMode === "linked_mirror" ? t("Edit.historyMirrored") : settings.duplicateMode === "unfold" || settings.duplicateMode === "mirror_line" ? t("Edit.historyUnfolded") : t("Edit.historyCopied");
+    case "alter": return t("Edit.historyAltered");
+    case "layout": return t("Edit.historyLaidOut");
+    default: return t("Edit.historyChanged");
   }
 }
 

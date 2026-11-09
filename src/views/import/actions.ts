@@ -157,7 +157,7 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       class: "menu-item menu-item-static",
       onclick: (e: MouseEvent) => e.stopPropagation()
     }, [
-      el("span", { style: "flex-grow: 1;" }, [`${isColFlow ? "Shift Row" : "Shift Col"} (${offsetUnit})`]),
+      el("span", { style: "flex-grow: 1;" }, [`${isColFlow ? t("Import.shiftRow") : t("Import.shiftCol")} (${offsetUnit})`]),
       // Offsets are stored in pt; shown and stepped in the stitch menu's overlap unit.
       renderStepper(Number((currentOffset / offsetConversion).toFixed(2)), -Infinity, Infinity, (val) => {
         settings.lineOffsets = settings.lineOffsets || {};

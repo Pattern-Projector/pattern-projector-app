@@ -59,7 +59,7 @@ async function handleOpenFile() {
       const [handle] = await (window as any).showOpenFilePicker({
         types: [
           {
-            description: "Pattern Files",
+            description: t("Files.patternFiles"),
             accept: {
               "image/svg+xml": [".svg"],
               "application/pdf": [".pdf"],

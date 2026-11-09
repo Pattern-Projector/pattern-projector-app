@@ -1,4 +1,4 @@
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
@@ -78,30 +78,30 @@ export function createPathList(callbacks: PathListCallbacks) {
     const mergeBtn = el("button", {
       class: `layer-chip ${mergeConnected ? "active" : ""}`,
       style: "height: 44px;",
-      title: "Automatically select connected path segments across stitched pages when you click or tap a path",
+      title: t("Import.linkPagesTitle"),
       onclick: () => callbacks.onToggleMergeConnected?.(),
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [mergeConnected ? "link" : "link_off"]),
-      mergeConnected ? "Link Pages: On" : "Link Pages: Off",
+      mergeConnected ? t("Import.linkPagesOn") : t("Import.linkPagesOff"),
     ]);
 
     const hideBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
       disabled: selectedCount === 0,
-      title: "Hide Selected",
+      title: t("LayerMenu.hideSelected"),
       onclick: () => callbacks.onDeleteSelected(),
-    }, [selectedCount > 0 ? `Hide (${selectedCount})` : "Hide"]);
+    }, [selectedCount > 0 ? t("Import.hideCount").replace("{n}", String(selectedCount)) : t("LayerMenu.hide")]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-      el("label", {}, [selectedCount > 0 ? `Selected (${selectedCount})` : "Selected"]),
+      el("label", {}, [selectedCount > 0 ? t("Select.selectedCount").replace("{n}", String(selectedCount)) : t("LayerMenu.selected")]),
       el("div", { class: "selected-btn-group" }, [
         hideBtn,
         ...(selectedCount > 0 ? [
           el("button", {
             class: "btn-ghost keep-selected-btn",
-            title: "Clear Selection",
+            title: t("LayerMenu.clearSelection"),
             onclick: () => callbacks.onClearSelection(),
-          }, ["Clear"])
+          }, [t("LayerMenu.clear")])
         ] : [])
       ]),
     ]);
@@ -109,14 +109,14 @@ export function createPathList(callbacks: PathListCallbacks) {
     const undoBtn = el("button", {
       class: `btn-ghost icon-only ${!canUndo ? "disabled" : ""}`,
       disabled: !canUndo,
-      title: "Undo",
+      title: t("Edit.undo"),
       onclick: () => callbacks.onUndo(),
     }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
 
     const restoreBtn = el("button", {
       class: `btn-ghost icon-only ${deletedCount === 0 ? "disabled" : ""}`,
       disabled: deletedCount === 0,
-      title: "Restore All",
+      title: t("Import.restoreAll"),
       onclick: () => callbacks.onRestoreAll(),
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
 
@@ -127,12 +127,12 @@ export function createPathList(callbacks: PathListCallbacks) {
     container.appendChild(list);
 
     const baseInstruction = mergeConnected
-      ? 'Click or tap any path on the pattern to select it across all pages, then "Hide Selected"'
-      : 'Click or tap individual path segments or text to select, then "Hide Selected"';
+      ? t("Import.hintLinked")
+      : t("Import.hintSegments");
     const hintText = selectedCount > 0
-      ? `${selectedCount} ${selectedCount === 1 ? "segment" : "segments"} selected — click "Hide Selected" to hide`
+      ? tCount("Import.segmentsSelected", selectedCount)
       : deletedCount > 0
-        ? `${baseInstruction} (${deletedCount} hidden)`
+        ? t("Import.hiddenSuffix").replace("{text}", baseInstruction).replace("{n}", String(deletedCount))
         : baseInstruction;
 
     list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
@@ -265,9 +265,9 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         if (details.hasText && details.fontSize !== undefined) {
           const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
             callbacks.onUpdateElementFontSize(val);
-          }, 1, false, undefined, { prefix: "Size" });
+          }, 1, false, undefined, { prefix: t("Edit.textSizeLabel") });
           inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, ["Font Size"]),
+            el("label", {}, [t("Core.fontSize")]),
             stepper
           ]));
         }
@@ -275,8 +275,8 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         if (details.hasOverride) {
           const resetBtn = el("button", {
             class: "btn-ghost icon-only reset-btn",
-            title: "Reset element overrides to style default",
-            "data-label": "Reset",
+            title: t("Import.resetOverrides"),
+            "data-label": t("Header.reset"),
             onclick: () => {
               callbacks.onResetElementOverrides();
               render();
@@ -293,7 +293,7 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
         } else {
           list.appendChild(
             el("span", { class: "styles-empty-hint" }, [
-              `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected`
+              tCount("Select.pathsSelected", selectedCount)
             ])
           );
         }
@@ -326,8 +326,8 @@ export function createElementsList(callbacks: ElementsListCallbacks) {
 
 import { getWizardSteps } from "./wizard-steps";
 
-const TAB_META: Record<string, { icon: string; label: string }> = {
-  Layout: { icon: "grid_view", label: "Stitch" },
+const TAB_META: Record<string, { icon: string; labelKey: string }> = {
+  Layout: { icon: "grid_view", labelKey: "Import.stitch" },
 };
 
 /** Wizard steps that live behind the single show/hide rail button. */
@@ -363,8 +363,8 @@ function renderImportTabs(
       const isActive = Boolean(VISIBILITY_STEPS[steps[stepIndex]]);
       buttons.push(el("button", {
         class: `import-step-dot import-rail-tab import-rail-visibility ${isActive ? "active" : ""}`,
-        title: "Show / Hide",
-        "aria-label": "Show / Hide",
+        title: t("Import.showHide"),
+        "aria-label": t("Import.showHide"),
         "aria-pressed": String(isActive),
         onclick: () => {
           if (isActive) return;
@@ -373,11 +373,12 @@ function renderImportTabs(
         },
       }, [
         el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["visibility"]),
-        el("span", {}, ["Show / Hide"]),
+        el("span", {}, [t("Import.showHide")]),
       ]));
       return;
     }
-    const meta = TAB_META[name] || { icon: "tune", label: name };
+    const tab = TAB_META[name];
+    const meta = { icon: tab?.icon ?? "tune", label: tab ? t(tab.labelKey) : name };
     buttons.push(el("button", {
       class: `import-step-dot import-rail-tab ${i === stepIndex ? "active" : ""}`,
       title: meta.label,
@@ -418,12 +419,12 @@ export function renderImportToolbar(
     bottomItems.push(
       el("button", {
         class: "import-step-dot import-rail-print",
-        title: "Download a PDF of the pattern to print (hidden layers, styles and paths are left out)",
-        "aria-label": "Print",
+        title: t("Import.printTitle"),
+        "aria-label": t("Import.print"),
         onclick: onPrint,
       }, [
         el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["print"]),
-        el("span", {}, ["Print"]),
+        el("span", {}, [t("Import.print")]),
       ])
     );
   }
@@ -431,12 +432,12 @@ export function renderImportToolbar(
   bottomItems.push(
     el("button", {
       class: "import-step-dot import-rail-import",
-      title: "Save",
-      "aria-label": "Save",
+      title: t("ImageImport.save"),
+      "aria-label": t("ImageImport.save"),
       onclick: onImport,
     }, [
       el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["save"]),
-      el("span", {}, ["Save"]),
+      el("span", {}, [t("ImageImport.save")]),
     ])
   );
 
@@ -444,12 +445,12 @@ export function renderImportToolbar(
     bottomItems.push(
       el("button", {
         class: "import-step-dot import-rail-exit",
-        title: "Exit to your patterns",
-        "aria-label": "Exit",
+        title: t("ImageImport.exitTitle"),
+        "aria-label": t("ImageImport.exit"),
         onclick: onExit,
       }, [
         el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["arrow_back"]),
-        el("span", {}, ["Exit"]),
+        el("span", {}, [t("ImageImport.exit")]),
       ])
     );
   }
@@ -500,7 +501,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       el("input", {
         type: "text",
         value: s.currentPageRange,
-        placeholder: "e.g. 1-5,>,6",
+        placeholder: t("Import.pageRangePlaceholder"),
         title: t("StitchMenu.pageRangeTooltip"),
         class: "technical-input",
         oninput: (e: any) => {
@@ -524,7 +525,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     ]),
     el("div", { class: "stitch-overlap-wrapper" }, [
       el("div", { class: "control-group overlap-group" }, [
-        el("label", {}, ["Overlap"]),
+        el("label", {}, [t("Import.overlap")]),
         el("div", { style: "display: flex; gap: 0.25rem;" }, [
           (() => {
             const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
@@ -555,7 +556,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         ])
       ]),
       el("div", { class: "control-group stitch-icon-group" }, [
-        el("label", {}, ["Drag"]),
+        el("label", {}, [t("Import.drag")]),
         el("button", {
           class: `btn-ghost icon-only stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
           style: "height: 44px; width: 44px; display: grid; place-content: center;",
@@ -578,7 +579,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       ]),
     ]),
     el("div", { class: "control-group stitch-icon-group" }, [
-      el("label", {}, ["More"]),
+      el("label", {}, [t("Import.more")]),
       el(
         "button",
         {
@@ -607,7 +608,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     s.showAdvancedStitch
       ? el("div", { class: "advanced-controls" }, [
           el("div", { class: "control-group" }, [
-            el("label", {}, ["Order"]),
+            el("label", {}, [t("Import.order")]),
             renderDropdown(
               [
                 { value: "column", label: t("StitchMenu.columnCount") },
@@ -622,7 +623,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             ),
           ]),
           el("div", { class: "control-group" }, [
-            el("label", {}, ["Alignment"]),
+            el("label", {}, [t("Import.alignment")]),
             renderDropdown(
               [
                 { value: "top", label: t("StitchMenu.topAlignment") },
@@ -661,7 +662,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             })()
           ]),
           el("div", { class: "control-group stitch-icon-group" }, [
-            el("label", {}, ["Rotate"]),
+            el("label", {}, [t("Import.rotate")]),
             el("button", {
               class: "btn-ghost icon-only",
               onclick: () => {

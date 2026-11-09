@@ -5,6 +5,7 @@ import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { formatFractionOrDecimal, renderOriginalGhost } from "../utils";
 import { getBustVariant, hasBustCut, trueDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
+import { t as i18n } from "@/lib/i18n";
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!Engine.paperScope || !Engine.paperScope.project || !alterState.bustTemplate) return;
@@ -705,11 +706,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     return c;
   };
 
-  addHandle(t.apex, "apex", "Bust Point", purple, 8.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", "Shoulder Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", "Neckline Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", "Armscye Upper", purple, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? "Armscye Centre" : "Armscye Cut", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.apex, "apex", i18n("Bust.marks.apex"), purple, 8.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", i18n("Bust.marks.shoulderPoint"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", i18n("Bust.marks.neckPoint"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", i18n("Bust.marks.armholePoint4"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? i18n("Bust.marks.armscyeCentre") : i18n("Bust.marks.armholePoint5"), purple, 6.5, new scope.Point(0, -14 / zoom));
 
   // Measurement between dart point and bust point
   if (extras.sideDartPoint && t.apex && t.apex.getDistance(extras.sideDartPoint) > 5) {
@@ -847,24 +848,24 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       addLineWithInfo(pt, t.apex, purple, [6, 3], false);
     }
     const r = def.key.toLowerCase().includes("point") ? 6 : 5;
-    addHandle(pt, def.key, def.label, purple, r, new scope.Point(0, -14 / zoom));
+    addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), purple, r, new scope.Point(0, -14 / zoom));
   }
 
-  addHandle(armscyePt, "armscyeSide", "Armscye Side", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(armscyePt, "armscyeSide", i18n("Bust.marks.armscyeSide"), purple, 6.5, new scope.Point(0, -14 / zoom));
   if (isAdjusted) {
     if (hasSideDart && extras.sideDartUpper && extras.sideDartLower) {
       const uLeg = extras.sideDartUpper;
       const lLeg = extras.sideDartLower;
       const upperCtrl = t.sideSeamControlUpper || armscyePt.add(uLeg).multiply(0.5);
       const lowerCtrl = t.sideSeamControlLower || lLeg.add(wSide).multiply(0.5);
-      addHandle(upperCtrl, "sideSeamControlUpper", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
-      addHandle(lowerCtrl, "sideSeamControlLower", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(upperCtrl, "sideSeamControlUpper", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(lowerCtrl, "sideSeamControlLower", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
     } else {
-      addHandle(sideSeamCtrl, "sideSeamControl", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(sideSeamCtrl, "sideSeamControl", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
     }
   }
-  addHandle(wSide, "waistSide", "Waist Side", purple, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(wCenter, "waistCenter", "Waist Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wCenter, "waistCenter", i18n("Bust.marks.waistCenter"), purple, 6.5, new scope.Point(0, -14 / zoom));
 
   const textItems = hGroup.children.filter((c): c is paper.PointText => c instanceof scope.PointText);
   for (const item of textItems) {

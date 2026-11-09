@@ -1003,7 +1003,7 @@ export function renderImportView(): ViewResult {
   };
 
   const handleMetadata = (data: any) => {
-    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(`PDF: ${data.pageCount} pages loaded.`);
+    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(t("Import.pagesLoaded").replace("{n}", String(data.pageCount)));
     if (Engine.cachedPrepData) {
       Engine.cachedPrepData.pageCount = data.pageCount;
       Engine.cachedPrepData.dimensions = data.dimensions;
@@ -1025,7 +1025,7 @@ export function renderImportView(): ViewResult {
   };
 
   const handleLayers = (data: any) => {
-    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
+    if (stepIndex >= 0 && currentSetStatus) currentSetStatus(t("Import.layersLoaded").replace("{n}", String(data.layers.length)));
     if (currentUpdateLayerList) currentUpdateLayerList();
     let stepChanged = false;
     const currentSteps = getWizardSteps(outputMode, data.layers.length > 0);
@@ -1114,7 +1114,7 @@ export function renderImportView(): ViewResult {
       exportData = new TextEncoder().encode(decodedSvgString ?? "");
     } else if (data.isSvgIntermediate) {
       status.style.display = "flex";
-      loadingText.textContent = "Finalizing PDF...";
+      loadingText.textContent = t("Import.finalizing");
       let svgInput = data.svgs || data.svg;
       // Take hidden styles and paths out for real: svg2pdf.js ignores the CSS that hides them.
       const hiddenStyleIds = lineStyles.filter((s: any) => s.visible === false).map((s: any) => String(s.id));
@@ -1175,13 +1175,13 @@ export function renderImportView(): ViewResult {
         // Print: the download above is all. Saving it to the library would replace the original
         // pattern (or clutter the library with print copies).
         status.style.display = "none";
-        showToast(`Downloaded ${fileName}`);
+        showToast(t("Files.downloaded").replace("{name}", fileName));
         return;
       }
       await saveFileToIDB(file, decodedSvgString ?? undefined);
       invalidateLoadViewCache();
       status.style.display = "none";
-      showToast(`Saved ${fileName}`);
+      showToast(t("Files.saved").replace("{name}", fileName));
       return;
     }
     vs.exitAfterSave = false;
@@ -1208,12 +1208,12 @@ export function renderImportView(): ViewResult {
   };
 
   const handleError = (data: any) => {
-    const msg = data.message || data.error || "Unknown error";
+    const msg = data.message || data.error || t("Import.unknownError");
     console.error("[ImportView] Worker reported error:", msg);
     status.style.display = "none";
     if (vs.loadPendingExport || data.requestType === "EXPORT") {
       vs.loadPendingExport = false;
-      alert(`Export failed: ${msg}`);
+      alert(t("Import.exportFailed").replace("{error}", msg));
     }
   };
 
@@ -1453,7 +1453,7 @@ export function renderImportView(): ViewResult {
       const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
       vs.exitAfterSave = false;
       status.style.display = "flex";
-      loadingText.textContent = "Preparing PDF...";
+      loadingText.textContent = t("Import.preparing");
       const baseName = state.currentFileName.replace(/\.[^/.]+$/, "") || "pattern";
       Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, `${baseName}-print`);
   };
@@ -1472,7 +1472,7 @@ export function renderImportView(): ViewResult {
         const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
         vs.loadPendingExport = true;
         status.style.display = "flex";
-        loadingText.textContent = "Saving...";
+        loadingText.textContent = t("ImageImport.saving");
         // Hidden paths are kept in the file too (marked hidden by handleExportResult).
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
       }

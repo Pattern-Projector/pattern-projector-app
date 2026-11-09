@@ -22,9 +22,10 @@
     "update-icons": "node scripts/update-icons.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "dead-code": "knip",
-    "check": "npm run type-check && npm run dead-code && npm run unused && npm run duplicates",
+    "check": "npm run type-check && npm run dead-code && npm run unused && npm run ui-text && npm run duplicates",
     "unused": "node scripts/check-unused.mjs",
-    "duplicates": "jscpd"
+    "duplicates": "jscpd",
+    "ui-text": "node scripts/check-ui-text.mjs"
   },
   "repository": {
     "type": "git",

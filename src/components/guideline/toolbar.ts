@@ -50,8 +50,8 @@ export function renderGuidelineToolbar(
   const bookmarkBtn = el("button", {
     class: `btn-ghost ${settings.isMirroring ? "disabled" : ""}`,
     disabled: !!settings.isMirroring,
-    title: settings.isMirroring ? "Turn off mirror to add guidelines" : "Bookmark Center (Drop 1in Guideline)",
-    "data-label": "Bookmark",
+    title: settings.isMirroring ? t("Guideline.bookmarkMirrored") : t("Guideline.bookmark"),
+    "data-label": t("Guideline.bookmarkLabel"),
     onclick: () => actions.onAddBookmark()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
     el("path", { d: "M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Zm80-122 200-86 200 86v-518H280v518Z" })
@@ -60,16 +60,16 @@ export function renderGuidelineToolbar(
   const delBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut("Delete Line", "delete"),
-    "data-label": "Delete",
+    title: withShortcut(t("Guideline.delete"), "delete"),
+    "data-label": t("Core.delete"),
     onclick: () => actions.onDeleteLine()
   }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
 
   const alignBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut("Align to Center", "alignCenter"),
-    "data-label": "Align",
+    title: withShortcut(t("Guideline.align"), "alignCenter"),
+    "data-label": t("Guideline.alignLabel"),
     onclick: () => actions.onAlignToCenter()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
     el("path", { d: "m621-321-160-160 56-56 64 64v-7c0-66.667-23.5-123.33-70.5-170s-104.17-70-171.5-70c-17.333 0-34.333 2-51 6s-33 10-49 18l-60-60c25.333-14.667 51.333-25.667 78-33s54-11 82-11c89.333 0 165.33 31 228 93s94 137.67 94 227v7l64-64 56 56z" }),
@@ -79,16 +79,16 @@ export function renderGuidelineToolbar(
   const flipBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut("Flip Pattern Along Line", "flipAlong"),
-    "data-label": "Flip",
+    title: withShortcut(t("Guideline.flip"), "flipAlong"),
+    "data-label": t("Guideline.flipLabel"),
     onclick: () => actions.onFlipAlong()
   }, [el("span", { class: "material-symbols-rounded flip-icon" }, ["flip"])]);
 
   const moveBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut("Move Pattern by Line Length", "moveByLine"),
-    "data-label": "Step",
+    title: withShortcut(t("Guideline.step"), "moveByLine"),
+    "data-label": t("Guideline.stepLabel"),
     onclick: () => actions.onTranslatePatternByLine()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
     el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
@@ -104,7 +104,7 @@ export function renderGuidelineToolbar(
     delBtn,
     // While mirrored, new guidelines can't be drawn (the far side is a reflection): say so.
     ...(settings.isMirroring && actions.onTurnOffMirror
-      ? [renderMirrorNote("New guidelines are off while mirrored", actions.onTurnOffMirror)]
+      ? [renderMirrorNote(t("Guideline.offMirrored"), actions.onTurnOffMirror)]
       : []),
     el("div", { class: "guideline-toolbar-end" }, [
       ...(actions.onToggleSnapToLines ? [snapBtn(!!actions.snapToLines, actions.onToggleSnapToLines)] : []),

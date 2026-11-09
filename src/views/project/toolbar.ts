@@ -75,7 +75,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const rotateBtn: HTMLButtonElement = el("button", { 
       class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`, 
       title: withShortcut(t("Header.rotate90"), "rotateCW"),
-      "data-label": "Rotate",
+      "data-label": t("Edit.rotateLabel"),
       onpointerdown: () => {
         didLongPress = false;
         longPressTimer = setTimeout(() => {
@@ -123,12 +123,12 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("span", { class: "material-symbols-rounded" }, ["rotate_right"]),
       el("span", { 
         class: "material-symbols-rounded rotate-btn-chevron",
-        title: "Rotation options (Custom angle, Recenter)",
+        title: t("Project.rotationOptionsTitle"),
       }, ["arrow_drop_down"]),
       ...(isCustomAngle ? [
         el("span", {
           class: "rotate-btn-badge",
-          title: `Rotated ${Math.round(s.rotation)}°`,
+          title: t("Project.rotated").replace("{n}", String(Math.round(s.rotation))),
         }, [`${Math.round(s.rotation)}°`])
       ] : []),
     ]) as HTMLButtonElement;
@@ -138,13 +138,13 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("button", { 
         class: "btn-ghost", 
         title: withShortcut(t("Header.flipHorizontal"), "flipH"),
-        "data-label": "Flip H",
+        "data-label": t("Core.flipH"),
         onclick: () => actions.flipH()
       }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
       el("button", { 
         class: "btn-ghost", 
         title: withShortcut(t("Header.flipVertical"), "flipV"),
-        "data-label": "Flip V",
+        "data-label": t("Core.flipV"),
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
@@ -207,12 +207,12 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           el("span", { class: "material-symbols-rounded" }, ["zoom_out"]),
           el("span", { 
             class: "material-symbols-rounded zoom-btn-chevron",
-            title: "Scale options (Pattern scale & pinch-to-zoom)",
+            title: t("Project.scaleOptionsTitle"),
           }, ["arrow_drop_down"]),
           ...(isCustomScale ? [
             el("span", {
               class: "zoom-btn-badge",
-              title: `Pattern scale: ${Math.round(s.patternScale)}%`,
+              title: t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))),
             }, [`${Math.round(s.patternScale)}%`])
           ] : []),
         ]) as HTMLButtonElement;
@@ -222,7 +222,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
         title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
-        "data-label": "Nudge",
+        "data-label": t("Core.nudge"),
         onclick: () => {
           s.showMovement = !s.showMovement;
           actions.refreshView();
@@ -235,8 +235,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: withShortcut("Show", "show"),
-        "data-label": "Show",
+        title: withShortcut(t("Core.show"), "show"),
+        "data-label": t("Core.show"),
         onclick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
           const hasLayers = actions.hasLayers ? actions.hasLayers() : true;
@@ -261,7 +261,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const saveActions = el("div", { class: "toolbar-group" }, [
       el("button", {
         class: "btn-ghost",
-        title: withShortcut("Save", "save"),
+        title: withShortcut(t("ImageImport.save"), "save"),
         onclick: () => {
           if (actions.save) actions.save();
           else actions.export("svg", "-drafted", true);

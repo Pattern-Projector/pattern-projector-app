@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import { showToast } from "@/lib/dom";
 import { isNativePlatform, NativeFilePicker, blobToBase64 } from "@/lib/native-file-picker";
+import { t } from "@/lib/i18n";
 
 export function isFileSystemAccessSupported(): boolean {
   if (isNativePlatform()) return true;
@@ -27,7 +28,7 @@ export async function promptForSaveHandle(
       suggestedName: `${baseName}.svg`,
       types: [
         {
-          description: "SVG Files",
+          description: t("Files.svgFiles"),
           accept: { "image/svg+xml": [".svg"] },
         },
       ],
@@ -63,14 +64,14 @@ export async function saveFileDirectly(
       state.fileData = file;
       await saveFileToIDB(file);
 
-      showToast(`Saved to ${fileName}`);
+      showToast(t("Files.savedTo").replace("{name}", fileName));
       return true;
     } catch (err: any) {
       if (err?.message?.includes("cancel") || err === "User cancelled file save") {
         return false;
       }
       console.error("Native save failed:", err);
-      showToast("Failed to save to file");
+      showToast(t("Files.saveFailed"));
       return false;
     }
   }
@@ -92,7 +93,7 @@ export async function saveFileDirectly(
       }
     } catch (err: any) {
       if (err.name === "AbortError") return false;
-      showToast("Could not open file picker");
+      showToast(t("Files.pickerFailed"));
       return false;
     }
   }
@@ -103,7 +104,7 @@ export async function saveFileDirectly(
     if ((handle as any).requestPermission) {
       const status = await (handle as any).requestPermission({ mode: "readwrite" });
       if (status !== "granted") {
-        showToast("Permission denied to save file");
+        showToast(t("Files.permissionDenied"));
         return false;
       }
     }
@@ -118,11 +119,11 @@ export async function saveFileDirectly(
     state.fileData = file;
     await saveFileToIDB(file);
 
-    showToast(`Saved to ${fileName}`);
+    showToast(t("Files.savedTo").replace("{name}", fileName));
     return true;
   } catch (err: any) {
     console.error("Failed to write to file:", err);
-    showToast("Failed to save to file");
+    showToast(t("Files.saveFailed"));
     return false;
   }
 }

@@ -12,6 +12,7 @@ import {
 } from "@/views/project/engine";
 import { getTransformedLineAngle } from "@/components/guideline/overlay";
 import "./style.css";
+import { t } from "@/lib/i18n";
 
 /**
  * Editable measurements drawn beside what they measure: a selected guideline's length and angle
@@ -132,7 +133,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
             key: `guide:${li}:len`,
             value: String(line.distance),
             unit: line.unit,
-            label: "Guideline length",
+            label: t("Edit.guidelineLength"),
             kind: "stepper",
             step: line.unit === "cm" ? 0.5 : 0.25,
             min: 0.1,
@@ -147,7 +148,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
             key: `guide:${li}:angle`,
             value: String(getTransformedLineAngle(line, settings, ctx)),
             unit: "°",
-            label: "Guideline angle in degrees",
+            label: t("Project.guidelineAngleDegrees"),
             kind: "stepper",
             step: 1,
             onLive: (expr) => actions.updateLineAngle(expr),
@@ -196,7 +197,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
         gap: 10,
         tone: "draft",
         vertical: upright(tl, tr),
-        fields: [stepper("w", "Rectangle width", r.w)],
+        fields: [stepper("w", t("Edit.rectWidth"), r.w)],
       });
       groups.push({
         key: `rect:${ri}:h`,
@@ -206,7 +207,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
         tone: "draft",
         vertical: upright(tr, br),
         minTop: tr.y,
-        fields: [stepper("h", "Rectangle height", r.h)],
+        fields: [stepper("h", t("Edit.rectHeight"), r.h)],
       });
     }
   }
@@ -234,7 +235,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
           key: `dline:${di}:len`,
           value: round(pxToUnit(len, dl.unit)),
           unit: dl.unit,
-          label: dl.closed ? "Perimeter" : "Line length",
+          label: dl.closed ? t("Project.perimeter") : t("Project.lineLength"),
           kind: "stepper",
           step: dl.unit === "cm" ? 0.5 : 0.25,
           min: 0.1,
@@ -371,7 +372,7 @@ export class MeasureInputs {
         const unitText = spec.unit;
         if (f.unit.textContent !== unitText) f.unit.textContent = unitText;
         if (spec.unit !== "°") {
-          f.unit.title = spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres";
+          f.unit.title = spec.unit === "cm" ? t("Core.switchToInches") : t("Core.switchToCm");
           f.unit.setAttribute("aria-label", f.unit.title);
         }
       }
@@ -392,7 +393,7 @@ export class MeasureInputs {
       spec.unit ? {
         unit: spec.unit,
         onToggleUnit: spec.onToggleUnit,
-        title: spec.unit === "°" ? undefined : (spec.unit === "cm" ? "Switch to inches" : "Switch to centimetres"),
+        title: spec.unit === "°" ? undefined : (spec.unit === "cm" ? t("Core.switchToInches") : t("Core.switchToCm")),
       } : undefined,
     );
     stepper.classList.add("measure-stepper");

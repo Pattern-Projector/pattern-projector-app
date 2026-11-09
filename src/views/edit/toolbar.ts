@@ -68,8 +68,8 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
 
   const quickActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), onclick: actions.rotate }),
-    railButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: "Flip H", onclick: actions.flipH }),
-    railButton({ icon: "flip", title: t("Edit.flipV"), label: "Flip V", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
+    railButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), onclick: actions.flipH }),
+    railButton({ icon: "flip", title: t("Edit.flipV"), label: t("Core.flipV"), onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
   ]);
 
   const currentRailTool: EditRailTool | null =

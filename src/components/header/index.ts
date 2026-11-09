@@ -10,6 +10,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { settings as projectSettings } from "@/views/project/engine";
 import { LOGO_SVG } from "@/components/icons";
 import "@/components/header/index.css";
+import { t } from "@/lib/i18n";
 
 
 
@@ -117,7 +118,7 @@ export function renderHeader() {
           looksInstalled ? "launch" : "install_desktop",
         ]),
         el("span", { class: "rail-btn-label" }, [
-          looksInstalled ? "Open" : "Install",
+          looksInstalled ? t("Core.open") : t("Core.install"),
         ]),
       ],
     );

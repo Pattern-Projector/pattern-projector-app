@@ -7,6 +7,7 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
+import { t } from "@/lib/i18n";
 
 export function setupEditGestures(
   wrapper: HTMLElement,
@@ -851,7 +852,7 @@ export function setupEditGestures(
 
         const textItem = new Engine.paperScope.PointText({
           point: pt,
-          content: s.currentText || "Pattern Label",
+          content: s.currentText || t("Edit.defaultText"),
           fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
           fontSize: s.textFontSize || 20,
           fontFamily: 'sans-serif',

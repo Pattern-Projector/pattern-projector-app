@@ -32,13 +32,13 @@ export const showAutoFullScreenModal = () => {
 
 export const showOnePageModal = (ctx: ProjectContext, onContinue?: () => void) => {
   const { close } = createModal({
-    title: "Only one page can be projected",
-    body: "If you'd like to stitch together your pattern and export it as a single page, go to the import view.",
+    title: t("Project.onePageTitle"),
+    body: t("Project.onePageBody"),
     actions: [
       el("button", { class: "btn-ghost", onclick: () => {
         close();
         state.view = "import";
-      } }, ["Go to Import"]),
+      } }, [t("Project.goToImport")]),
       el("button", { class: "btn-primary", onclick: () => {
         close();
         if (onContinue) {
@@ -49,7 +49,7 @@ export const showOnePageModal = (ctx: ProjectContext, onContinue?: () => void) =
           Engine.saveSettings();
           ctx.refreshView();
         }
-      } }, ["Continue"])
+      } }, [t("Project.continue")])
     ]
   });
 };

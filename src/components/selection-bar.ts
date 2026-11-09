@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
 import { withShortcut } from "@/lib/shortcuts";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 
 /**
  * Shared controls for the Styles and Paths modes of the show/hide tool, used by both the import
@@ -36,22 +36,20 @@ interface HistoryCallbacks {
 
 type SelectionMode = "styles" | "paths";
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 /** "2 styles, 4 paths": whatever is selected across the Styles and Paths modes. */
 export function describeSelection(styleCount: number, pathCount: number): string {
   const parts: string[] = [];
-  if (styleCount > 0) parts.push(plural(styleCount, "style"));
-  if (pathCount > 0) parts.push(plural(pathCount, "path"));
+  if (styleCount > 0) parts.push(tCount("Select.styles", styleCount));
+  if (pathCount > 0) parts.push(tCount("Select.paths", pathCount));
   return parts.join(", ");
 }
 
 /** The hint shown when nothing is selected; only the noun changes between modes. */
 export function selectionHint(mode: SelectionMode, options: { linkedPaths?: boolean } = {}): string {
-  if (mode === "styles") return "Click or tap lines or text on the pattern to select their styles";
+  if (mode === "styles") return t("Select.hintStyles");
   return options.linkedPaths
-    ? "Click or tap lines or text on the pattern to select paths (Alt/Option-click for one segment)"
-    : "Click or tap lines or text on the pattern to select paths";
+    ? t("Select.hintPathsLinked")
+    : t("Select.hintPathsAll");
 }
 
 /** Show all, then the Selected group (Hide · Keep · Clear). */
@@ -67,7 +65,7 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
   const showAllBtn = el("button", {
     class: `btn-ghost keep-selected-btn show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
     disabled: hiddenCount === 0,
-    title: "Show everything you've hidden",
+    title: t("Select.showAllTitle"),
     onclick: () => callbacks.onShowAll(),
   }, [t("LayerMenu.showAll")]);
 
@@ -101,8 +99,8 @@ export function createHistoryButtons(callbacks: HistoryCallbacks) {
       onclick,
     }, [el("span", { class: "material-symbols-rounded" }, [icon])]) as HTMLButtonElement;
 
-  const undoBtn = button(withShortcut("Undo", "undo"), "undo", () => callbacks.onUndo());
-  const redoBtn = button(withShortcut("Redo", "redo"), "redo", () => callbacks.onRedo());
+  const undoBtn = button(withShortcut(t("Edit.undo"), "undo"), "undo", () => callbacks.onUndo());
+  const redoBtn = button(withShortcut(t("Edit.redo"), "redo"), "redo", () => callbacks.onRedo());
   const group = el("div", { class: "history-btn-group" }, [undoBtn, redoBtn]);
 
   const update = () => {

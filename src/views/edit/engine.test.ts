@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as Engine from './engine';
 import * as AlterEngine from './alter-engine';
+import { t as i18n } from "@/lib/i18n";
 
 describe('Edit Engine (Paper.js version)', () => {
   beforeEach(() => {
@@ -1291,7 +1292,8 @@ describe('Edit Engine (Paper.js version)', () => {
 
     AlterEngine.setBustPatternType("princess");
     expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual(["sideSeamCut"]);
-    expect(AlterEngine.getBustVariant("princess").reminder).toMatch(/side panel/);
+    expect(AlterEngine.getBustVariant("princess").reminder).toBe(true);
+    expect(i18n("Bust.reminders.princess")).toMatch(/side panel/);
 
     AlterEngine.applyBustAdjust(0.5, "in", "remove");
     AlterEngine.commitBustAlteration();

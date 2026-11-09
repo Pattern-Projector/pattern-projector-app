@@ -12,10 +12,9 @@ interface BustCutDef {
 
 type BustExtraRide = "side" | "waist" | "centreline" | "centreline_waist";
 
-/** A user-placed point on the template (dart centres, dart points, dart legs, side seam cut). */
+/** A user-placed point on the template (dart centres, dart points, dart legs, side seam cut); its name is Bust.marks.<key>. */
 interface BustExtraDef {
   key: string;
-  label: string;
   /** Where the point rides after the adjustment: along the side seam, waist line, or dart centreline. */
   rides: BustExtraRide;
   /** Draw dart geometry once adjusted. */
@@ -23,26 +22,26 @@ interface BustExtraDef {
   defaultRatio: number;
 }
 
+/** A kind of bodice; its name is Bust.variants.<id>. */
 interface BustVariantDef {
   id: BustPatternType;
-  label: string;
   cuts: BustCutDef[];
   /** Landmark the hinge-to-waist lever arm is measured from. */
   lengthRef: BustCutKey;
   extras: BustExtraDef[];
-  reminder?: string;
+  /** Shows Bust.reminders.<id> under the choice. */
+  reminder?: boolean;
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
-const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", label: "Dart Centre", rides: "side", dart: true, defaultRatio: 0.4 };
-const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", label: "Dart Point", rides: "centreline", dart: true, defaultRatio: 0.35 };
-const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", label: "Upper Dart Leg", rides: "side", dart: true, defaultRatio: 0.33 };
-const SIDE_DART_LOWER: BustExtraDef = { key: "sideDartLower", label: "Lower Dart Leg", rides: "side", dart: true, defaultRatio: 0.47 };
+const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", rides: "side", dart: true, defaultRatio: 0.4 };
+const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", rides: "centreline", dart: true, defaultRatio: 0.35 };
+const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", rides: "side", dart: true, defaultRatio: 0.33 };
+const SIDE_DART_LOWER: BustExtraDef = { key: "sideDartLower", rides: "side", dart: true, defaultRatio: 0.47 };
 
 export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   dartless: {
     id: "dartless",
-    label: "No darts",
     cuts: [
       { key: "neckPoint", hingeToward: "apex" },
       { key: "shoulderPoint", hingeToward: "apex" },
@@ -54,14 +53,12 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   },
   darted: {
     id: "darted",
-    label: "Side dart",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
   },
   waist_darted: {
     id: "waist_darted",
-    label: "Side + waist darts",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [
@@ -69,19 +66,18 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
       SIDE_DART_POINT,
       SIDE_DART_UPPER,
       SIDE_DART_LOWER,
-      { key: "waistDartCentre", label: "Waist Dart Centre", rides: "waist", dart: true, defaultRatio: 0.35 },
-      { key: "waistDartPoint", label: "Waist Dart Point", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
-      { key: "waistDartLeft", label: "Waist Dart Left", rides: "waist", dart: true, defaultRatio: 0.30 },
-      { key: "waistDartRight", label: "Waist Dart Right", rides: "waist", dart: true, defaultRatio: 0.40 },
+      { key: "waistDartCentre", rides: "waist", dart: true, defaultRatio: 0.35 },
+      { key: "waistDartPoint", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
+      { key: "waistDartLeft", rides: "waist", dart: true, defaultRatio: 0.30 },
+      { key: "waistDartRight", rides: "waist", dart: true, defaultRatio: 0.40 },
     ],
   },
   princess: {
     id: "princess",
-    label: "Princess seam",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
-    extras: [{ key: "sideSeamCut", label: "Side Seam Cut", rides: "side", dart: false, defaultRatio: 0.4 }],
-    reminder: "Remember to adjust the adjoining side panel separately so the princess seams stay the same length.",
+    extras: [{ key: "sideSeamCut", rides: "side", dart: false, defaultRatio: 0.4 }],
+    reminder: true,
   },
 };
 

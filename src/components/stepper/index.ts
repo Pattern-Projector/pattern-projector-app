@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
+import { t } from "@/lib/i18n";
 
 const UNICODE_FRACTIONS: Record<string, string> = {
   "½": "1/2",
@@ -282,7 +283,7 @@ export function renderStepper(
       {
         ...(isClickable ? { type: "button" } : {}),
         class: `stepper-unit ${isClickable ? "is-clickable" : "stepper-unit-inside"}`,
-        title: unitOptions?.title ?? (currentUnit === "in" ? "Switch to cm" : currentUnit === "cm" ? "Switch to inches" : undefined),
+        title: unitOptions?.title ?? (currentUnit === "in" ? t("Core.switchToCm") : currentUnit === "cm" ? t("Core.switchToInches") : undefined),
         onpointerdown: (e: PointerEvent) => {
           e.stopPropagation();
         },
@@ -336,7 +337,7 @@ export function renderStepper(
     if (unitEl) {
       unitEl.textContent = newUnit;
       if (unitOptions?.onToggleUnit) {
-        unitEl.title = newUnit === "in" ? "Switch to cm" : newUnit === "cm" ? "Switch to inches" : "";
+        unitEl.title = newUnit === "in" ? t("Core.switchToCm") : newUnit === "cm" ? t("Core.switchToInches") : "";
       }
     }
   };

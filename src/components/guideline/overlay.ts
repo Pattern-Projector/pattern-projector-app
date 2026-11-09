@@ -1,5 +1,6 @@
 import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, getZoomedOutView } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
+import { t } from "@/lib/i18n";
 
 const MIRROR_BUTTON_OFFSET = 28;
 const MIRROR_BUTTON_RADIUS = 11;
@@ -44,7 +45,7 @@ function renderMirrorSideButton(
   const tip = { x: b.x + b.ux * 5, y: b.y + b.uy * 5 };
   const l = { x: b.x - b.ux * 3.5 + px * 4.5, y: b.y - b.uy * 3.5 + py * 4.5 };
   const r = { x: b.x - b.ux * 3.5 - px * 4.5, y: b.y - b.uy * 3.5 - py * 4.5 };
-  const title = active ? "Turn mirror off" : "Mirror this side over the line";
+  const title = escapeAttr(active ? t("Guideline.mirrorOff") : t("Guideline.mirrorSide"));
   return `<g class="mirror-side-btn ${active ? "active" : ""}" data-mirror-side="${b.side}" role="button" aria-label="${title}">` +
     `<title>${title}</title>` +
     `<circle class="mirror-side-hit" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_HIT_RADIUS}" />` +
@@ -151,4 +152,9 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
   });
 
   return { display: "block", innerHTML: paths };
+}
+
+/** Text that's safe inside a double-quoted attribute or an element of an SVG string. */
+function escapeAttr(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

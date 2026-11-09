@@ -2,6 +2,7 @@ import type { DraftingText, Matrix3x3 } from "@/views/project/engine";
 import { DRAFTING_TEXT_FONT, DRAFTING_TEXT_LINE_HEIGHT, draftingTextBox } from "@/views/project/engine";
 import { draftingTextEditState, getDraftingTextScreenMatrix } from "./overlay";
 import "./text-editor.css";
+import { t as i18n } from "@/lib/i18n";
 
 interface DraftingTextEditorHost {
   getText(index: number): DraftingText | undefined;
@@ -59,7 +60,7 @@ export class DraftingTextEditor {
     area.className = "drafting-text-editor";
     area.value = t.text;
     area.spellcheck = false;
-    area.setAttribute("aria-label", "Text");
+    area.setAttribute("aria-label", i18n("Core.text"));
     area.rows = 1;
     area.style.fontFamily = DRAFTING_TEXT_FONT;
     area.style.lineHeight = String(DRAFTING_TEXT_LINE_HEIGHT);

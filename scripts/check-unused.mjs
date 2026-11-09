@@ -30,9 +30,12 @@ function messageKeys(obj, prefix = []) {
     v && typeof v === "object" ? messageKeys(v, [...prefix, k]) : [[...prefix, k]],
   );
 }
+const PLURAL_FORMS = new Set(["zero", "one", "two", "few", "many", "other"]);
 const en = JSON.parse(fs.readFileSync(path.join(root, "messages/en.json"), "utf8"));
 const unusedStrings = messageKeys(en)
   .filter((key) => !code.includes(key.join(".")) && !new RegExp(`\\b${escape(key.at(-1))}\\b`).test(code))
+  // Plural forms ("Select.paths.one") are used through tCount("Select.paths", n).
+  .filter((key) => !(PLURAL_FORMS.has(key.at(-1)) && code.includes(`tCount("${key.slice(0, -1).join(".")}"`)))
   .map((key) => key.join("."));
 
 // Strings the code asks for by name that en.json doesn't have: t() shows the key instead.

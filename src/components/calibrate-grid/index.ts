@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { withShortcut } from "@/lib/shortcuts";
 import { state } from "@/state";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
@@ -24,8 +25,8 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
   return [
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
-      title: s.showMovement ? `${t("Header.hideMovement")} (N)` : `${t("Header.showMovement")} (N)`,
-      "data-label": "Nudge",
+      title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
+      "data-label": t("Core.nudge"),
       onclick: () => {
         s.showMovement = !s.showMovement;
         onUpdate();
@@ -38,7 +39,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
       "aria-label": t("Header.delete"),
       onclick: () => { onReset(); onUpdate(); },
     }, [
-      el("span", { class: "rail-btn-label" }, ["Reset"])
+      el("span", { class: "rail-btn-label" }, [t("Header.reset")])
     ]),
   ];
 }

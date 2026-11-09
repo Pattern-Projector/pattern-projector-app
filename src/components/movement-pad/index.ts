@@ -265,7 +265,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     : null;
 
   // Moved by dragging its background (anywhere that isn't a control).
-  const pad = el("div", { class: "movement-pad", title: "Drag to move" }, [
+  const pad = el("div", { class: "movement-pad", title: t("General.dragToMove") }, [
     closeBtn,
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up"), "move-up"),
     createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left"), "move-left"),
@@ -280,7 +280,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     const isProj = options.isProjecting ? options.isProjecting() : false;
     const moveUnit = isProj ? (state.unit || "in") : s.unit;
     unitIndicator.textContent = moveUnit;
-    unitIndicator.title = moveUnit === "cm" ? "Switch to inches" : "Switch to centimetres";
+    unitIndicator.title = moveUnit === "cm" ? t("Core.switchToInches") : t("Core.switchToCm");
     unitIndicator.setAttribute("aria-label", unitIndicator.title);
     if (isProj) {
       cycleBtn.style.display = "none";

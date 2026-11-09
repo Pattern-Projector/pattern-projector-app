@@ -61,11 +61,11 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const layersBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-layers",
-        title: "Switch to PDF Layers",
+        title: t("ShowHide.switchToLayers"),
         onclick: () => callbacks.onSelectLayers?.(),
       }, [
         el("span", { class: "material-symbols-rounded" }, ["layers"]),
-        el("span", { class: "btn-text-label" }, ["Layers"]),
+        el("span", { class: "btn-text-label" }, [t("Core.layers")]),
       ]);
       container.appendChild(layersBtn);
       container.appendChild(el("div", { class: "show-hide-divider" }));
@@ -77,19 +77,19 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         {
           value: "path",
           icon: "horizontal_rule",
-          label: "Path",
-          title: withShortcut("Path", "paths"),
+          label: t("ShowHide.path"),
+          title: withShortcut(t("ShowHide.path"), "paths"),
         },
         {
           value: "style",
           icon: "format_align_justify",
-          label: "Style",
-          title: withShortcut("Style", "styles"),
+          label: t("ShowHide.style"),
+          title: withShortcut(t("ShowHide.style"), "styles"),
         },
       ],
       value: mode,
       onChange: (newMode) => callbacks.onModeChange(newMode),
-      ariaLabel: "Selection mode",
+      ariaLabel: t("ShowHide.selectionMode"),
       className: "show-hide-mode-control",
     });
     container.appendChild(modeControl);
@@ -99,7 +99,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const chip = el("button", {
         type: "button",
         class: "selection-filter-chip",
-        title: "Clear selection",
+        title: t("LayerMenu.clearSelection"),
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
           callbacks.onClear();
@@ -117,28 +117,28 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const hideBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-hide",
-        title: "Hide selected",
+        title: t("ShowHide.hideSelected"),
         onclick: () => callbacks.onHide(),
       }, [
         el("span", { class: "material-symbols-rounded" }, ["visibility_off"]),
-        el("span", { class: "btn-text-label" }, ["Hide"]),
+        el("span", { class: "btn-text-label" }, [t("LayerMenu.hide")]),
       ]);
 
       const showOnlyBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn show-hide-btn-primary btn-show-only",
-        title: "Show only selected (hide unselected)",
+        title: t("ShowHide.showOnlyTitle"),
         onclick: () => callbacks.onShowOnly(),
       }, [
         el("span", { class: "material-symbols-rounded" }, ["visibility"]),
-        el("span", { class: "btn-text-label" }, ["Show Only"]),
+        el("span", { class: "btn-text-label" }, [t("LayerMenu.keep")]),
       ]);
 
       const actionGroup = el("div", { class: "show-hide-actions" }, [hideBtn, showOnlyBtn]);
       container.appendChild(actionGroup);
     } else {
       const idleHint = el("span", { class: "show-hide-idle-hint" }, [
-        "Select lines on pattern",
+        t("ShowHide.selectOnPattern"),
       ]);
       container.appendChild(idleHint);
     }
@@ -154,7 +154,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         type: "button",
         class: `btn-ghost icon-only btn-undo ${canUndo ? "" : "disabled"}`,
         disabled: !canUndo,
-        title: "Undo visibility change",
+        title: t("ShowHide.undo"),
         onclick: () => callbacks.onUndo?.(),
       }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
       globalGroup.appendChild(undoBtn);
@@ -165,11 +165,11 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       type: "button",
       class: `btn-ghost show-hide-btn btn-show-all ${hasHidden ? "" : "disabled"}`,
       disabled: !hasHidden,
-      title: hasHidden ? `Show all (${hiddenCount} hidden)` : "Show all (nothing hidden)",
+      title: hasHidden ? t("ShowHide.showAllHidden").replace("{n}", String(hiddenCount)) : t("ShowHide.showAllNone"),
       onclick: () => callbacks.onShowAll(),
     }, [
       el("span", { class: "material-symbols-rounded" }, ["visibility"]),
-      el("span", { class: "btn-text-label" }, ["Show All"]),
+      el("span", { class: "btn-text-label" }, [t("LayerMenu.showAll")]),
       ...(hasHidden ? [el("span", { class: "show-hide-badge" }, [`${hiddenCount}`])] : []),
     ]);
     globalGroup.appendChild(showAllBtn);

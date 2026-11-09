@@ -152,12 +152,12 @@ export function renderProjectView(): ViewResult {
   const mirrorChip = el("button", {
     type: "button",
     class: "mirror-chip",
-    title: "Turn off mirror",
-    "aria-label": "Turn off mirror",
+    title: t("Project.turnOffMirror"),
+    "aria-label": t("Project.turnOffMirror"),
     style: "display: none;",
     onclick: () => interactions.turnOffMirror(),
   }, [
-    el("span", { class: "mirror-chip-label" }, ["Mirrored"]),
+    el("span", { class: "mirror-chip-label" }, [t("Project.mirrored")]),
     el("span", { class: "mirror-chip-close material-symbols-rounded", "aria-hidden": "true" }, ["close"]),
   ]);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, mirrorChip, projectLoader]);

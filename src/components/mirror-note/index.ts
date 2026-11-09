@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import "./index.css";
+import { t } from "@/lib/i18n";
 
 /**
  * Says why a tool can't do something while the pattern is mirrored, with a one-tap way out.
@@ -10,6 +11,6 @@ export function renderMirrorNote(message: string, onTurnOffMirror: () => void): 
   return el("div", { class: "mirror-note", role: "note" }, [
     el("span", { class: "material-symbols-rounded" }, ["flip"]),
     el("span", { class: "mirror-note-text" }, [message]),
-    el("button", { type: "button", class: "btn-primary mirror-note-btn", onclick: () => onTurnOffMirror() }, ["Turn off mirror"]),
+    el("button", { type: "button", class: "btn-primary mirror-note-btn", onclick: () => onTurnOffMirror() }, [t("Project.turnOffMirror")]),
   ]);
 }

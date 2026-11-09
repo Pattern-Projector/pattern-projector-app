@@ -1,5 +1,5 @@
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
 
 interface ProjectPathListCallbacks {
@@ -34,20 +34,20 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
     }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-      el("label", {}, [selectedCount > 0 ? `Selected (${selectedCount})` : "Selected"]),
+      el("label", {}, [selectedCount > 0 ? t("Select.selectedCount").replace("{n}", String(selectedCount)) : t("LayerMenu.selected")]),
       el("div", { class: "selected-btn-group" }, [
         el("button", {
           class: `btn-ghost keep-selected-btn btn-hide-paths ${selectedCount === 0 ? "disabled" : ""}`,
           disabled: selectedCount === 0,
-          title: "Hide Selected",
+          title: t("LayerMenu.hideSelected"),
           onclick: () => callbacks.onHideSelected(),
-        }, ["Hide"]),
+        }, [t("LayerMenu.hide")]),
         ...(selectedCount > 0 ? [
           el("button", {
             class: "btn-ghost keep-selected-btn",
-            title: "Clear Selection",
+            title: t("LayerMenu.clearSelection"),
             onclick: () => callbacks.onClearSelection(),
-          }, ["Clear"]),
+          }, [t("LayerMenu.clear")]),
         ] : []),
       ]),
     ]);
@@ -55,17 +55,17 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
     const undoBtn = el("button", {
       class: `btn-ghost icon-only btn-undo-hide ${canUndo ? "" : "disabled"}`,
       disabled: !canUndo,
-      title: "Show the last hidden paths",
+      title: t("Select.undoHide"),
       onclick: () => callbacks.onUndo(),
     }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
 
     const hint = callbacks.selectionBar
-      ? (selectedCount > 0 ? `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected` : selectionHint("paths"))
+      ? (selectedCount > 0 ? tCount("Select.pathsSelected", selectedCount) : selectionHint("paths"))
       : selectedCount > 0
-      ? `${selectedCount} path${selectedCount === 1 ? "" : "s"} selected`
+      ? tCount("Select.pathsSelected", selectedCount)
       : hiddenCount > 0
-      ? `Click or tap paths or text to select (${hiddenCount} hidden)`
-      : "Click or tap paths or text on the pattern to select them";
+      ? t("Select.hintPathsHidden").replace("{n}", String(hiddenCount))
+      : t("Select.hintPaths");
 
     const sticky = callbacks.selectionBar
       ? [

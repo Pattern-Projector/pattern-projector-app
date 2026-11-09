@@ -1,5 +1,6 @@
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut } from "@/lib/shortcuts";
+import { t } from "@/lib/i18n";
 
 export type AppearanceTab = "layers" | "styles" | "paths";
 
@@ -35,16 +36,16 @@ export function renderAppearanceTabs(
 ): HTMLElement {
   const hasLayers = options.hasLayers !== false;
   const tabs: { id: AppearanceTab; icon: string; label: string }[] = [
-    ...(hasLayers ? [{ id: "layers" as const, icon: "layers", label: "Layers" }] : []),
-    { id: "styles", icon: "format_align_justify", label: "Styles" },
-    { id: "paths", icon: "horizontal_rule", label: "Paths" },
+    ...(hasLayers ? [{ id: "layers" as const, icon: "layers", label: t("Core.layers") }] : []),
+    { id: "styles", icon: "format_align_justify", label: t("Core.styles") },
+    { id: "paths", icon: "horizontal_rule", label: t("Core.paths") },
   ];
   return renderSegmentedControl<AppearanceTab>({
-    options: tabs.map((t) => ({ value: t.id, icon: t.icon, label: t.label, title: withShortcut(t.label, t.id) })),
+    options: tabs.map((tab) => ({ value: tab.id, icon: tab.icon, label: tab.label, title: withShortcut(tab.label, tab.id) })),
     value: active,
     onChange: onSelect,
     onReselect: onSelect,
-    ariaLabel: "Show or hide",
+    ariaLabel: t("Core.showOrHide"),
     className: "appearance-tabs",
   });
 }

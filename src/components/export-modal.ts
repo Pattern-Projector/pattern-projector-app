@@ -37,7 +37,7 @@ export function showExportModal(options: ExportModalOptions) {
   const renderContent = () => {
     const children: HTMLElement[] = [
       el("div", { class: "control-group" }, [
-        el("label", {}, ["Filename"]),
+        el("label", {}, [t("Export.filename")]),
         el("input", {
           type: "text",
           value: exportName,
@@ -48,7 +48,7 @@ export function showExportModal(options: ExportModalOptions) {
       ]),
       options.formats.length > 1 
         ? el("div", { class: "control-group" }, [
-            el("label", {}, ["Format"]),
+            el("label", {}, [t("Export.format")]),
             renderDropdown(
               options.formats.map(f => ({ value: f, label: f.toUpperCase() })),
               localFormat,
@@ -59,7 +59,7 @@ export function showExportModal(options: ExportModalOptions) {
             ),
           ])
         : el("div", { class: "control-group" }, [
-            el("label", {}, ["Format"]),
+            el("label", {}, [t("Export.format")]),
             el("span", { style: "color: var(--text-muted); font-size: 0.875rem;" }, [localFormat.toUpperCase()])
           ])
     ];
@@ -67,13 +67,13 @@ export function showExportModal(options: ExportModalOptions) {
     if (localFormat === "pdf") {
       children.push(
         el("div", { class: "control-group" }, [
-          el("label", {}, ["Page Size"]),
+          el("label", {}, [t("Export.pageSize")]),
           renderDropdown(
             [
-              { value: "a4", label: "A4 (210 × 297 mm)" },
-              { value: "letter", label: "US Letter (8.5 × 11 in)" },
-              { value: "a0", label: "A0 (841 × 1189 mm)" },
-              { value: "all", label: "Continuous / Untiled" },
+              { value: "a4", label: t("Export.a4") },
+              { value: "letter", label: t("Export.letter") },
+              { value: "a0", label: t("Export.a0") },
+              { value: "all", label: t("Export.continuous") },
             ],
             localPageSize,
             (val) => {
@@ -88,11 +88,11 @@ export function showExportModal(options: ExportModalOptions) {
         children.push(
           el("div", { style: "display: flex; gap: 1rem;" }, [
             el("div", { class: "control-group", style: "flex: 1;" }, [
-              el("label", {}, ["Assembly Style"]),
+              el("label", {}, [t("Export.assemblyStyle")]),
               renderDropdown(
                 [
-                  { value: "trimless", label: "Trimless (Overlap)" },
-                  { value: "trim", label: "Trim (Cut Margins)" },
+                  { value: "trimless", label: t("Export.trimless") },
+                  { value: "trim", label: t("Export.trim") },
                 ],
                 localTilingStyle,
                 (val) => {
@@ -102,11 +102,11 @@ export function showExportModal(options: ExportModalOptions) {
               )
             ]),
             el("div", { class: "control-group", style: "flex: 1;" }, [
-              el("label", {}, ["Orientation"]),
+              el("label", {}, [t("Export.orientation")]),
               renderDropdown(
                 [
-                  { value: "portrait", label: "Portrait" },
-                  { value: "landscape", label: "Landscape" },
+                  { value: "portrait", label: t("Export.portrait") },
+                  { value: "landscape", label: t("Export.landscape") },
                 ],
                 localOrientation,
                 (val) => {
@@ -140,7 +140,7 @@ export function showExportModal(options: ExportModalOptions) {
           checked: loadAfterExport,
           onchange: (e: any) => (loadAfterExport = e.target.checked),
         }),
-        "Load after export",
+        t("Export.loadAfter"),
       ])
     );
 

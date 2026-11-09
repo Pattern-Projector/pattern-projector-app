@@ -704,9 +704,9 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
           AlterEngine.setBustPatternType(v.id as typeof alter.bustPatternType);
           redraw();
         },
-      }, [el("span", { class: "material-symbols-rounded" }, [v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"]), v.label]),
+      }, [el("span", { class: "material-symbols-rounded" }, [v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"]), t(`Bust.variants.${v.id}`)]),
     )),
-    ...(variant.reminder ? [el("p", { class: "edit-drawer-note" }, [variant.reminder])] : []),
+    ...(variant.reminder ? [el("p", { class: "edit-drawer-note" }, [t(`Bust.reminders.${variant.id}`)])] : []),
     el("div", { class: "edit-drawer-field" }, [
       el("label", {}, [t("Edit.bustTemplate")]),
       el("div", { class: "edit-drawer-row" }, [
