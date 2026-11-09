@@ -1,4 +1,4 @@
-import { paperScope, settings, setActiveTracePath } from "./state";
+import { paperScope, settings, setActiveTracePath, snapshotProject } from "./state";
 
 interface HistoryEntry {
   stateStr: string;
@@ -111,18 +111,7 @@ function append(stateStr: string, label: string): boolean {
  */
 export function pushHistory(actionLabel?: string) {
   hooks.onPreSnapshot?.();
-  if (paperScope && paperScope.project) {
-    const activeLayer = paperScope.project.activeLayer;
-    if (activeLayer && activeLayer.name !== 'Background') {
-      settings.activeLayerName = activeLayer.name;
-    }
-    const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
-    bgLayers.forEach(l => l.remove());
-    settings.paperJSON = paperScope.project.exportJSON({ asString: true });
-    bgLayers.forEach(l => {
-      paperScope!.project.insertLayer(0, l);
-    });
-  }
+  snapshotProject();
 
   const label = actionLabel || pendingLabel || getDefaultActionLabel(settings.activeTool);
   if (append(JSON.stringify(settings), label)) pendingLabel = null;

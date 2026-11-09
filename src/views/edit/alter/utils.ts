@@ -247,3 +247,48 @@ export function toggleShowOriginalPiece(val?: boolean) {
   alterState.showOriginalPiece = val !== undefined ? val : !alterState.showOriginalPiece;
   renderOriginalGhost();
 }
+
+/**
+ * Rebuilds the altered layer as a fresh copy of the original piece (without helpers or the
+ * fabric outline), so an alteration always starts from the unaltered piece.
+ */
+export function resetAlteredLayer(): { origLayer: paper.Layer | null; alteredLayer: paper.Layer | null } {
+  const layers = Engine.paperScope!.project.layers;
+  const origLayer = (alterState.originalLayerName && layers.find((l) => l.name === alterState.originalLayerName)) || null;
+  const alteredLayer = (alterState.alteredLayerName && layers.find((l) => l.name === alterState.alteredLayerName)) || null;
+  if (origLayer && alteredLayer) {
+    alteredLayer.removeChildren();
+    for (const item of origLayer.children) {
+      if (!item.data?.isHelper && item.name !== "fabricBoundary") {
+        alteredLayer.addChild(item.clone({ insert: false, deep: true }));
+      }
+    }
+  }
+  return { origLayer, alteredLayer };
+}
+
+/** Cuts a path at each crossing and returns the pieces. */
+export function splitPathAtCrossings(path: paper.Path, crossings: paper.CurveLocation[]): paper.Path[] {
+  const pieces: paper.Path[] = [path];
+  for (const ix of [...crossings].sort((a, b) => b.offset - a.offset)) {
+    const split = path.splitAt(ix.offset);
+    if (split) pieces.push(split);
+  }
+  return pieces;
+}
+
+/** The outline of the upper section: its largest path, running from the waist at centre. */
+export function getUpperMainOutline(): paper.Path | null {
+  const t = alterState.bustTemplate;
+  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope!.Path);
+  if (!t || paths.length === 0) return null;
+  paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
+  const mainOutline = paths[0];
+  if (!mainOutline.closed && mainOutline.segments.length > 1) {
+    const wCenter = t.waistCenter || t.waistSlashStart;
+    const d0 = mainOutline.firstSegment.point.getDistance(wCenter);
+    const dn = mainOutline.lastSegment.point.getDistance(wCenter);
+    if (d0 > dn) mainOutline.reverse();
+  }
+  return mainOutline;
+}

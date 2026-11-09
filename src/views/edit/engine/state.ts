@@ -201,3 +201,37 @@ export const defaultSettings: EditSettings = {
 };
 
 export const settings: EditSettings = JSON.parse(JSON.stringify(defaultSettings));
+
+/**
+ * The outermost selected items: a selected item inside a selected group is left out, so the
+ * group moves, copies or deletes as a whole.
+ */
+export function getTopLevelItems(items: paper.Item[]): paper.Item[] {
+  const selectedSet = new Set(items);
+  const topItems = new Set<paper.Item>();
+  for (const item of items) {
+    let top: paper.Item = item;
+    let curr: paper.Item | null = item.parent;
+    while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
+      if (selectedSet.has(curr)) top = curr;
+      curr = curr.parent;
+    }
+    topItems.add(top);
+  }
+  return Array.from(topItems);
+}
+
+/** Saves the project into settings.paperJSON, leaving out the background layer. */
+export function snapshotProject() {
+  if (!paperScope || !paperScope.project) return;
+  const activeLayer = paperScope.project.activeLayer;
+  if (activeLayer && activeLayer.name !== 'Background') {
+    settings.activeLayerName = activeLayer.name;
+  }
+  const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
+  bgLayers.forEach(l => l.remove());
+  settings.paperJSON = paperScope.project.exportJSON({ asString: true });
+  bgLayers.forEach(l => {
+    paperScope!.project.insertLayer(0, l);
+  });
+}

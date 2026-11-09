@@ -1,4 +1,4 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "./state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, getTopLevelItems } from "./state";
 import { pushHistory } from "./history";
 import { getLayerContentBounds } from "./layout";
 import { setActiveSeamAllowancePath } from "./seam";
@@ -46,20 +46,7 @@ function getItemsAndCenterToTransform(): { items: paper.Item[]; center: paper.Po
   const effectiveSelected = selectedInActive.length > 0 ? selectedInActive : allSelectedItems;
 
   if (effectiveSelected.length > 0) {
-    const selectedSet = new Set(effectiveSelected);
-    const topItems = new Set<paper.Item>();
-    for (const item of effectiveSelected) {
-      let top: paper.Item = item;
-      let curr: paper.Item | null = item.parent;
-      while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
-        if (selectedSet.has(curr)) {
-          top = curr;
-        }
-        curr = curr.parent;
-      }
-      topItems.add(top);
-    }
-    const items = Array.from(topItems);
+    const items = getTopLevelItems(effectiveSelected);
     let bounds: paper.Rectangle | null = null;
     for (const item of items) {
       bounds = bounds ? bounds.unite(item.bounds) : item.bounds.clone();
@@ -287,20 +274,7 @@ function getSelectedOrActiveItems(): paper.Item[] {
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
   if (selected.length > 0) {
-    const selectedSet = new Set(selected);
-    const topItems = new Set<paper.Item>();
-    for (const item of selected) {
-      let top: paper.Item = item;
-      let curr: paper.Item | null = item.parent;
-      while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
-        if (selectedSet.has(curr)) {
-          top = curr;
-        }
-        curr = curr.parent;
-      }
-      topItems.add(top);
-    }
-    return Array.from(topItems);
+    return getTopLevelItems(selected);
   }
 
   const activeLayer = transformHooks.getActiveLayer ? transformHooks.getActiveLayer() : null;

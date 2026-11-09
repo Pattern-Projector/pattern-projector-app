@@ -2,6 +2,7 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { AlterNodeBackup, SlashMethod, SpreadDirection, SpreadType, SpreadUnit } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
+import { resetAlteredLayer, splitPathAtCrossings } from "./utils";
 
 export function drawSlashHelpers(p1: paper.Point, p2: paper.Point) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
@@ -109,23 +110,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   alterState.splitSideB = [];
 
   // Always recreate the preview layer cleanly from the original layer
-  const origLayer = alterState.originalLayerName
-    ? Engine.paperScope.project.layers.find((l) => l.name === alterState.originalLayerName)
-    : null;
-
-  const alteredLayer = alterState.alteredLayerName
-    ? Engine.paperScope.project.layers.find((l) => l.name === alterState.alteredLayerName)
-    : null;
-
-  if (origLayer && alteredLayer) {
-    alteredLayer.removeChildren();
-    for (const item of origLayer.children) {
-      if (!item.data?.isHelper && item.name !== "fabricBoundary") {
-        const cloned = item.clone({ insert: false, deep: true });
-        alteredLayer.addChild(cloned);
-      }
-    }
-  }
+  const { alteredLayer } = resetAlteredLayer();
 
   const layer = alteredLayer || Engine.paperScope.project.activeLayer;
 
@@ -200,20 +185,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
         intersections = path.getIntersections(extendedSlash);
       }
 
-      intersections.sort((a, b) => b.offset - a.offset);
-
-      let remaining: paper.Path = path;
-      const splitPairs: Array<{ p1: paper.Path; p2: paper.Path }> = [];
-
-      for (const ix of intersections) {
-        const split = remaining.splitAt(ix.offset);
-        if (split) {
-          splitPairs.push({ p1: remaining, p2: split });
-        }
-      }
-
-      const pathPieces = [remaining, ...splitPairs.map((s) => s.p2)];
-      for (const piece of pathPieces) {
+      for (const piece of splitPathAtCrossings(path, intersections)) {
         if (getSide(piece.bounds.center) >= 0) sideA.push(piece);
         else sideB.push(piece);
       }

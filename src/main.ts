@@ -7,6 +7,7 @@ import { openDocs } from "@/components/sidebar";
 import { handleFileSelection, isRasterImageName } from "@/lib/file-utils";
 import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
+import { showAutoFullScreenModal } from "@/views/project/modals";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { installShortcutSheetKey } from "@/components/shortcut-sheet";
@@ -14,9 +15,7 @@ import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initLabelIntro } from "@/lib/label-intro";
 import { initOpenedFiles } from "@/lib/opened-files";
-import { isStandalonePWA, showToast, el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
-import { t } from "@/lib/i18n";
-import { createModal } from "@/components/modal";
+import { isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
 import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
 
@@ -38,6 +37,11 @@ if (typeof screen !== "undefined" && (screen as any).orientation?.lock) {
   (screen as any).orientation.lock("landscape").catch(() => {});
 }
 
+/** Browser and extension noise that isn't the app's fault and shouldn't show an error. */
+function isHarmlessBrowserError(details: string): boolean {
+  return ["ResizeObserver", "Script error", "viewportDominantIFrame"].some((s) => details.includes(s));
+}
+
 window.addEventListener("error", (event: any) => {
   const details = [
     event?.message,
@@ -48,11 +52,7 @@ window.addEventListener("error", (event: any) => {
     String(event)
   ].filter(Boolean).join(" ");
 
-  if (
-    details.includes("ResizeObserver") ||
-    details.includes("Script error") ||
-    details.includes("viewportDominantIFrame")
-  ) {
+  if (isHarmlessBrowserError(details)) {
     event.stopImmediatePropagation?.();
     event.preventDefault?.();
     return;
@@ -71,11 +71,7 @@ window.addEventListener("unhandledrejection", (event: any) => {
     String(event)
   ].filter(Boolean).join(" ");
 
-  if (
-    details.includes("ResizeObserver") ||
-    details.includes("Script error") ||
-    details.includes("viewportDominantIFrame")
-  ) {
+  if (isHarmlessBrowserError(details)) {
     event.stopImmediatePropagation?.();
     event.preventDefault?.();
     return;
@@ -193,24 +189,7 @@ async function bootstrap() {
 
     if (enteringProject && state.autoFullScreen && canUseFullscreen() && !isFullscreen()) {
       requestFullscreen();
-      
-      if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
-        localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
-        const { close } = createModal({
-          title: t("Core.autoFullScreenModalTitle") || "Auto Full Screen",
-          body: t("Core.autoFullScreenModalMessage") || "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
-          actions: [
-            el("button", { class: "btn-ghost", onclick: () => {
-              state.autoFullScreen = false;
-              if (isFullscreen()) {
-                exitFullscreen();
-              }
-              close();
-            } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
-            el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
-          ]
-        });
-      }
+      showAutoFullScreenModal();
     }
 
     // Destroy the previous view before rendering the new one

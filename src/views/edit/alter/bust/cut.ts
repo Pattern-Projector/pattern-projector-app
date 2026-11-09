@@ -1,7 +1,7 @@
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "../state";
-import { joinBoundaryPaths } from "../utils";
+import { getUpperMainOutline, joinBoundaryPaths, resetAlteredLayer, splitPathAtCrossings } from "../utils";
 import { drawSlashHelpers } from "../slash-spread";
 import { getBustVariant } from "./variants";
 
@@ -27,23 +27,8 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
   let normal = new paper.Point(vLine.y, -vLine.x).normalize();
   if (normal.y < 0) normal = normal.multiply(-1);
 
-  const origLayer = alterState.originalLayerName
-    ? Engine.paperScope.project.layers.find((l) => l.name === alterState.originalLayerName)
-    : null;
-  const alteredLayer = alterState.alteredLayerName
-    ? Engine.paperScope.project.layers.find((l) => l.name === alterState.alteredLayerName)
-    : null;
-
-  if (origLayer && alteredLayer) {
-    alteredLayer.removeChildren();
-    for (const item of origLayer.children) {
-      if (!item.data?.isHelper && item.name !== "fabricBoundary") {
-        const cloned = item.clone({ insert: false, deep: true });
-        alteredLayer.addChild(cloned);
-      }
-    }
-    joinBoundaryPaths(alteredLayer);
-  }
+  const { origLayer, alteredLayer } = resetAlteredLayer();
+  if (origLayer && alteredLayer) joinBoundaryPaths(alteredLayer);
 
   const layer = alteredLayer || Engine.paperScope.project.activeLayer;
 
@@ -143,19 +128,7 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
       }
     }
 
-    intersections.sort((a, b) => b.offset - a.offset);
-    let remaining: paper.Path = path;
-    const splitPairs: Array<{ p1: paper.Path; p2: paper.Path }> = [];
-
-    for (const ix of intersections) {
-      const split = remaining.splitAt(ix.offset);
-      if (split) {
-        splitPairs.push({ p1: remaining, p2: split });
-      }
-    }
-
-    const pieces = [remaining, ...splitPairs.map((s) => s.p2)];
-    for (const piece of pieces) {
+    for (const piece of splitPathAtCrossings(path, intersections)) {
       if (piece.firstSegment) piece.firstSegment.handleIn = new scope.Point(0, 0);
       if (piece.lastSegment) piece.lastSegment.handleOut = new scope.Point(0, 0);
       if (isLower(piece.bounds.center)) {
@@ -225,19 +198,8 @@ export function insertLandmarkNodesIntoPath() {
     }
   }
 
-  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope!.Path);
-  if (paths.length === 0) return;
-  paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-  const mainOutline = paths[0];
-
-  if (!mainOutline.closed && mainOutline.segments.length > 1) {
-    const wCenter = t.waistCenter || t.waistSlashStart;
-    const d0 = mainOutline.firstSegment.point.getDistance(wCenter);
-    const dn = mainOutline.lastSegment.point.getDistance(wCenter);
-    if (d0 > dn) {
-      mainOutline.reverse();
-    }
-  }
+  const mainOutline = getUpperMainOutline();
+  if (!mainOutline) return;
 
   for (const lm of landmarks) {
     const loc = mainOutline.getNearestLocation(lm.pt);
@@ -286,19 +248,8 @@ export function backupUpperNodes() {
   if (!alterState.bustTemplate || alterState.upperSectionItems.length === 0) return;
   const t = alterState.bustTemplate;
 
-  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope!.Path);
-  if (paths.length === 0) return;
-  paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-  const mainOutline = paths[0];
-
-  if (!mainOutline.closed && mainOutline.segments.length > 1) {
-    const wCenter = t.waistCenter || t.waistSlashStart;
-    const d0 = mainOutline.firstSegment.point.getDistance(wCenter);
-    const dn = mainOutline.lastSegment.point.getDistance(wCenter);
-    if (d0 > dn) {
-      mainOutline.reverse();
-    }
-  }
+  const mainOutline = getUpperMainOutline();
+  if (!mainOutline) return;
 
   const segs = mainOutline.segments;
   const n = segs.length;

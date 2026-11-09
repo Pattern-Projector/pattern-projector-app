@@ -18,28 +18,6 @@ export const initPattern = async (
 ) => {
   const { vs, dom, refreshView, updateTransform } = ctx;
   const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-  const getEnabledLayers = () => {
-    if (!PrepEngine.cachedPrepData?.layers) return null;
-    return PrepEngine.cachedPrepData.layers
-      .filter((l: any) => l.visible !== false)
-      .flatMap((l: any) => (Array.isArray(l.indices) ? l.indices : [l.id]));
-  };
-  const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
-  const getStyleOverrides = () => {
-    const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
-    if (PrepEngine.cachedPrepData?.lineStyles) {
-      PrepEngine.cachedPrepData.lineStyles.forEach((s: any) => {
-        const styleGroupId = s.id.split(":::")[0].replace("#", "");
-        if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
-          overrides[styleGroupId] = {
-            fontSize: s.fontSizeOverride,
-            strokeWidth: s.strokeWidthOverride
-          };
-        }
-      });
-    }
-    return overrides;
-  };
 
   PrepEngine.initEngine((data: any) => {
     if (data.type === "RESULT") { 
@@ -62,7 +40,7 @@ export const initPattern = async (
       refreshView(); 
       const isMultiPage = data.pageCount > 1;
       const range = isMultiPage ? "1" : "1-";
-      PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() }); 
+      PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() }); 
       PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, sessionId: PrepEngine.currentSessionId });
       
       if (vs.pendingProjection) {
@@ -90,7 +68,7 @@ export const initPattern = async (
       const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
       if (isMultiPage) {
         vs.renderingFile = state.currentFileName;
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() });
       } else {
         const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
         const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
@@ -252,7 +230,7 @@ export const initPattern = async (
       } else {
         const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() });
         if (!PrepEngine.cachedPrepData.layers) {
           PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
         }

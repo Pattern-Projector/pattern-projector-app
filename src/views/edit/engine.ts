@@ -14,6 +14,8 @@ import {
   paperScope,
   defaultSettings,
   settings,
+  getTopLevelItems,
+  snapshotProject,
 } from "./engine/state";
 import {
   pushHistory,
@@ -187,21 +189,7 @@ export function moveSelectionToGroup(targetGroupName: string): paper.Layer | nul
   }
 
   // Get top-level items among selection so we move whole hierarchies without breaking children
-  const selectedSet = new Set(selectedItems);
-  const topItems = new Set<paper.Item>();
-  for (const item of selectedItems) {
-    let top: paper.Item = item;
-    let curr: paper.Item | null = item.parent;
-    while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
-      if (selectedSet.has(curr)) {
-        top = curr;
-      }
-      curr = curr.parent;
-    }
-    topItems.add(top);
-  }
-
-  topItems.forEach(item => {
+  getTopLevelItems(selectedItems).forEach(item => {
     targetLayer!.addChild(item);
   });
 
@@ -310,21 +298,7 @@ export function deleteSelected() {
   if (itemsToDelete.length === 0) return;
 
   pushHistory();
-  const selectedSet = new Set(itemsToDelete);
-  const topItems = new Set<paper.Item>();
-  for (const item of itemsToDelete) {
-    let top: paper.Item = item;
-    let curr: paper.Item | null = item.parent;
-    while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
-      if (selectedSet.has(curr)) {
-        top = curr;
-      }
-      curr = curr.parent;
-    }
-    topItems.add(top);
-  }
-
-  topItems.forEach((item) => {
+  getTopLevelItems(itemsToDelete).forEach((item) => {
     item.remove();
   });
 
@@ -345,16 +319,7 @@ export async function saveSettings() {
     clearPathHandles();
     clearSeamSegmentHighlight();
     clearLayoutSelectionBoxes();
-    const activeLayer = paperScope.project.activeLayer;
-    if (activeLayer && activeLayer.name !== 'Background') {
-      settings.activeLayerName = activeLayer.name;
-    }
-    const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
-    bgLayers.forEach(l => l.remove());
-    settings.paperJSON = paperScope.project.exportJSON({ asString: true });
-    bgLayers.forEach(l => {
-      paperScope!.project.insertLayer(0, l);
-    });
+    snapshotProject();
     if (prevHandlesPath && !prevHandlesPath.isDestroyed) {
       updatePathHandles(prevHandlesPath);
     }

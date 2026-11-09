@@ -689,6 +689,31 @@ export function setPersistPointsOverride(fn: (() => Point[]) | null) {
 /**
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
  */
+/** Opens the database that keeps the projector settings between visits. */
+function openConfigDB(): Promise<IDBDatabase> {
+  return new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open("pattern-projector", 2);
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
+    };
+    req.onblocked = () => reject(new Error("IndexedDB blocked"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+/** Drops what belongs to one pattern and fills in settings added since they were saved. */
+function normalizeSavedSettings(saved: any) {
+  stripPatternSpecificFields(saved);
+  if (saved.showMovement === undefined) {
+    saved.showMovement = isTouchScreenDevice();
+  }
+}
+
 export async function saveSettings() {
   // Create a copy to avoid side effects on the live settings object
   const toSave = JSON.parse(JSON.stringify(settings));
@@ -702,19 +727,7 @@ export async function saveSettings() {
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open("pattern-projector", 2);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
-      };
-      req.onblocked = () => reject(new Error("IndexedDB blocked"));
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => db.close();
-        resolve(db);
-      };
-      req.onerror = () => reject(req.error);
-    });
+    const db = await openConfigDB();
     const tx = db.transaction("config", "readwrite");
     tx.objectStore("config").put(toSave, "projector-settings");
     tx.oncomplete = () => db.close();
@@ -853,50 +866,34 @@ export async function loadSettings() {
     if (local) {
       try { 
         const parsed = JSON.parse(local);
-        stripPatternSpecificFields(parsed);
-        if (parsed.showMovement === undefined) {
-          parsed.showMovement = isTouchScreenDevice();
-        }
+        normalizeSavedSettings(parsed);
         Object.assign(settings, parsed);
       } catch (e) {}
     }
 
-    await new Promise<void>((resolve) => {
-      const req = indexedDB.open("pattern-projector", 2);
-      req.onupgradeneeded = () => {
-        if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
-      };
-      req.onblocked = () => resolve();
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => db.close();
-        if (!db.objectStoreNames.contains("config")) { db.close(); resolve(); return; }
-        const tx = db.transaction("config", "readonly");
-        const getReq = tx.objectStore("config").get("projector-settings");
-        getReq.onsuccess = () => {
-          if (getReq.result) {
-            const res = getReq.result;
-            stripPatternSpecificFields(res);
-            delete res.isMirroring;
-            delete res.mirrorSide;
-            delete res.mirroredLineIndex;
-            if (res.showMovement === undefined) {
-              res.showMovement = isTouchScreenDevice();
-            }
-            Object.assign(settings, res);
-          }
-          settingsLoaded = true;
-          db.close();
-          resolve();
-        };
-        getReq.onerror = () => {
-          db.close();
-          resolve();
-        };
-      };
-      req.onerror = () => resolve();
-      req.onblocked = () => resolve();
-    });
+    try {
+      const db = await openConfigDB();
+      try {
+        if (!db.objectStoreNames.contains("config")) return;
+        const res = await new Promise<any>((resolve, reject) => {
+          const getReq = db.transaction("config", "readonly").objectStore("config").get("projector-settings");
+          getReq.onsuccess = () => resolve(getReq.result);
+          getReq.onerror = () => reject(getReq.error);
+        });
+        if (res) {
+          normalizeSavedSettings(res);
+          delete res.isMirroring;
+          delete res.mirrorSide;
+          delete res.mirroredLineIndex;
+          Object.assign(settings, res);
+        }
+        settingsLoaded = true;
+      } finally {
+        db.close();
+      }
+    } catch {
+      // No saved settings to load.
+    }
   })();
   return loadSettingsPromise;
 }
@@ -942,34 +939,9 @@ export function nudgePattern(
   else if (direction === "right") s.panX = (s.panX ?? 0) + stepInCalUnits;
 }
 
-
-
-
 export function getProjectorMatrix3x3(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): Matrix3x3 {
-  const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
-  const mcx = s.width / 2, mcy = s.height / 2;
-
   const calMatrix: Matrix3x3 = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  
-  const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pxToUnits;
-  const pdfH_units = pdfH * pxToUnits;
-
-  const T_pan = matTranslate(s.panX, s.panY);
-  const T_mat_center = matTranslate(mcx, mcy);
-  const S_to_units = matScale(pxToUnits, pxToUnits);
-  const scale = (s.patternScale || 100) / 100;
-  const S_patternScale = matScale(scale, scale);
-  const S_zoom = matScale(s.zoom, s.zoom);
-  const R = matRotate(s.rotation);
-  const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
-  // Align center of pattern to the mat center
-  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
-
-  const patternTransform = extraTransform ? mmul(S_to_units, extraTransform) : S_to_units;
-
-  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, patternTransform)))))));
-  return mmul(calMatrix, userMatrix);
+  return mmul(calMatrix, getPatternToMatMatrix(s, pdfW, pdfH, extraTransform));
 }
 
 export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): string {
@@ -993,11 +965,6 @@ export function getThemeFilter(recolourHex?: string): string {
   if (recolourHex) result.push("url(#recolor)");
   return result.join(" ");
 }
-
-/**
- * The getLineFilter function is no longer needed as quality and theme filters are applied separately,
- * and line weight is handled by a direct stroke-width CSS property.
- */
 
 /** Calculates feColorMatrix values to map black to target hex and white to black */
 export function getRecolourMatrix(hex: string): string {

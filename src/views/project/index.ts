@@ -1172,23 +1172,13 @@ export function renderProjectView(): ViewResult {
         const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
         const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-        const getEnabledLayers = () => {
-          if (!PrepEngine.cachedPrepData?.layers) return null;
-          return PrepEngine.cachedPrepData.layers
-            .filter((l: any) => l.visible !== false)
-            .flatMap((l: any) => (Array.isArray(l.indices) ? l.indices : [l.id]));
-        };
-        const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
-        const getStyleOverrides = () => ({});
         PrepEngine.postToWorker({
           type: "RENDER",
           pageRange: range,
           renderIndividual: true,
           pdfBuffer: PrepEngine.currentPdfBuffer,
           mimeType: mime,
-          enabledLayers: getEnabledLayers(),
-          disabledStyleIds: getDisabledStyles(),
-          styleOverrides: getStyleOverrides(),
+          ...PrepEngine.getRenderFilters(),
         });
       } else {
         layers.forEach((l) => {
