@@ -1,67 +1,25 @@
 {
   "Header": {
-    "projecting": "Projekteren",
-    "calibrating": "Kalibreren",
-    "openPDF": "Open",
     "height": "H:",
     "width": "W:",
     "project": "Projecteer",
-    "calibrate": "Kalibreer",
     "delete": "Reset kalibratie",
-    "gridOn": "Raster aan",
-    "gridOff": "Raster uit",
-    "invertColor": "Draai kleuren om",
-    "invertColorOff": "Kleuren omdraaien uit",
     "flipVertical": "Spiegel vertikaal (V)",
-    "flipVerticalOff": "Spiegel vertikaal uit",
     "flipHorizontal": "Spiegel horizontaal (H)",
-    "flipHorizontalOff": "Spiegel horizontaal uit",
     "rotate90": "Draai 90 graden met de klok mee (R)",
-    "fourCornersOn": "Alle hoeken markeren",
-    "fourCornersOff": "Alleen geselecteerde hoek markeren",
-    "arrowBack": "1 pagina terug",
-    "arrowForward": "1 pagina vooruit",
-    "info": "Informatie pagina",
-    "layersOn": "Toon lagen menu",
-    "layersOff": "Verberg lagen menu",
     "recenter": "Centreer PDF opnieuw (C)",
     "fullscreen": "Start 'volledig scherm'",
     "fullscreenExit": "Verlaat 'volledig scherm'",
     "lineWeight": "Lijndikte",
-    "stitchMenuShow": "Toon het samenvoegen menu",
-    "stitchMenuHide": "Verberg het samenvoegen menu",
-    "menuShow": "Toon menu",
-    "menuHide": "Verberg menu",
-    "overlayMode": "Extra laag",
-    "overlayModeBorder": "Rand",
-    "overlayModeOff": "Geen",
-    "overlayModeGrid": "Raster",
-    "overlayModePaper": "Blad papier",
-    "measureOn": "Begin met meten",
-    "measureOff": "Stop met meten",
-    "overlayOptions": "Overlay instellingen",
     "overlayOptionBorder": "Rand",
-    "overlayOptionDisabled": "Geen",
     "overlayOptionGrid": "Raster",
     "overlayOptionPaper": "Blad papier",
     "overlayOptionFliplines": "Spiegel lijnen",
-    "flipCenterOn": "Spiegel rond midden aan",
-    "flipCenterOff": "Spiegel rond midden uit",
     "showMovement": "Toon het verplaatsgereedschap",
     "hideMovement": "Verberg het verplaatsgereedschap",
-    "ok": "OK",
-    "calibrationAlertTitle": "Kalibratie waarschuwing",
-    "calibrationAlert": "De venstergrootte is veranderd sinds het projecteren begonnen is, verander de \"schermvullend\" instelling of kalibreer opnieuw om dit op te lossen.",
-    "calibrationAlertContinue": "De venstergrootte kan niet meer veranderd worden na de kalibratie. Om in volledig venster te projekteren, kalibreer in volledig venster. Als je de venstergrootte wil veranderen, kalibreer dan opnieuw.",
-    "continue": "Sla venstergrootte op en ga door",
-    "checkCalibration": "Kalibratie nakijken",
-    "measure": "Lijn gereedschap (L)",
-    "stitchMenuDisabled": "Open PDF om het samenvoegen menu te gebruiken",
     "overlayOptionFlippedPattern": "Verkeerde zijde",
     "magnify": "Vergroot (M)",
-    "zoomOut": "Uitzoomen (Z)",
-    "invalidCalibration": "Het kalibratieraster is niet geldig. Klik op 'Kalibratie resetten' om opnieuw te proberen.",
-    "mail": "Email van Courtney"
+    "zoomOut": "Uitzoomen (Z)"
   },
   "StitchMenu": {
     "columnCount": "Kolommen",
@@ -78,21 +36,12 @@
     "next": "Volgende hoek"
   },
   "LayerMenu": {
-    "title": "Lagen",
     "showAll": "Toon alles",
     "hideAll": "Verberg alles",
     "noLayers": "Geen lagen in het patroon"
   },
-  "InstallButton": {
-    "title": "Installeer App"
-  },
   "SaveMenu": {
     "save": "Exporteer PDF"
-  },
-  "ScaleMenu": {
-    "show": "Toon schaal menu",
-    "hide": "Verberg schaal menu",
-    "scale": "Schaal patroon"
   },
   "General": {
     "close": "Sluiten"

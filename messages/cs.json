@@ -1,56 +1,25 @@
 {
-  "InstallButton": {
-    "title": "Naintalovat aplikaci"
-  },
   "Header": {
     "project": "Promítat",
-    "openPDF": "Otevřít PDF",
     "height": "H:",
     "width": "W:",
-    "calibrate": "Kalibrovat",
     "delete": "Resetovat kalibraci",
-    "gridOn": "Zobrazit mřížku",
-    "gridOff": "Schovat mřížku",
-    "overlayOptions": "Možnosti překryvu",
     "overlayOptionBorder": "Hranice",
-    "overlayOptionDisabled": "Deaktivováno",
     "overlayOptionGrid": "Mřížka",
     "overlayOptionPaper": "List papíru",
     "overlayOptionFlippedPattern": "Opačná strana (líc)",
-    "invertColor": "Prohodit barvy",
-    "invertColorOff": "Vypnout prohození barev",
     "flipVertical": "Převrátit vertikálně (V)",
     "flipHorizontal": "Převrátit horizontálně (H)",
-    "flipCenterOff": "Vypnout převrácení podél středové osy",
-    "fourCornersOn": "Zvýraznit všechny rohy",
-    "fourCornersOff": "Zvýraznit pouze vybraný roh",
     "rotate90": "Otočit o 90 stupňů po směru hodin (R)",
-    "arrowBack": "O jednu stranu zpět",
-    "arrowForward": "O jednu stranu vpřed",
     "recenter": "Zarovnat na střed a resetovat (C)",
     "fullscreen": "Přepnout na celou obrazovku",
     "fullscreenExit": "Vypnout režim celé obrazovky",
-    "ok": "OK",
-    "calibrationAlertTitle": "Upozornění kalibrace",
-    "calibrationAlert": "Velikost okna se od začátku promítání změnila, zmáčkněte tlačítko Přepnout na celou obrazovku nebo zopakujte kalibraci.",
-    "calibrationAlertContinue": "Velikost okna se nesmí v průběhu kalibrace změnit. Pro promítání v režimu celé obrazovky proveďte kalibraci na celou obrazovku. Pokud chcete změnit velikost okna, proveďte kalibraci znovu.",
-    "checkCalibration": "Kontrola kalibrace",
-    "continue": "Uložit velikost okna a pokračovat",
-    "menuShow": "Zobrazit menu",
-    "menuHide": "Schovat menu",
     "lineWeight": "Tloušťka čáry",
-    "stitchMenuDisabled": "Otevřít PDF pro použití spojovacího menu",
     "hideMovement": "Shovat nástroj posun",
     "magnify": "Přiblížit (M)",
     "zoomOut": "Oddálit (Z)",
     "overlayOptionFliplines": "Osy pro převrácení",
-    "flipCenterOn": "Převrátit podél středové osy",
-    "info": "Informace",
-    "stitchMenuShow": "Zobrazit spojovací menu",
-    "showMovement": "Zobrazit nástroj posun",
-    "stitchMenuHide": "Schovat spojovací menu",
-    "measure": "Nástroj čára (L)",
-    "mail": "Zpráva od Courtney"
+    "showMovement": "Zobrazit nástroj posun"
   },
   "StitchMenu": {
     "columnCount": "Sloupce",
@@ -59,7 +28,6 @@
     "vertical": "Vertikální"
   },
   "LayerMenu": {
-    "title": "Vrstvy",
     "showAll": "Zobrazit vše",
     "noLayers": "PDF neobsahuje vrstvy",
     "hideAll": "Schovat vše"
@@ -73,11 +41,6 @@
     "down": "Dolu",
     "left": "Doleva",
     "right": "Doprava"
-  },
-  "ScaleMenu": {
-    "hide": "Skrýt menu měřítko",
-    "scale": "Měřítko střihu",
-    "show": "Zobrazit menu měřítko"
   },
   "General": {
     "close": "Zavřít"

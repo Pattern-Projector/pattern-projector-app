@@ -1,67 +1,29 @@
 {
   "Core": {
-    "recentlyViewed": "Visto recientemente",
     "emptyHint": "Ningún patrón abierto",
     "emptyHint2": "Arrastra un archivo aquí, <openPattern>abre un patrón</openPattern> o selecciona un patrón visto recientemente."
   },
   "Header": {
-    "projecting": "Proyectando",
-    "calibrating": "Calibrando",
-    "openPDF": "Abrir PDF",
     "height": "A:",
     "width": "L:",
     "project": "Proyectar",
-    "calibrate": "Calibrar",
     "delete": "Restablecer calibración",
-    "gridOn": "Cuadrícula activada",
-    "gridOff": "Cuadrícula desactivada",
-    "overlayOptions": "Líneas de referencia",
     "overlayOptionBorder": "Borde",
-    "overlayOptionDisabled": "Deshabilitado",
     "overlayOptionGrid": "Cuadrícula",
     "overlayOptionPaper": "Hoja de papel",
     "overlayOptionFliplines": "Líneas de volteo",
-    "invertColor": "Invertir colores",
-    "invertColorOff": "Invertir colores desactivado",
     "flipVertical": "Girar verticalmente (V)",
-    "flipVerticalOff": "Voltear verticalmente desactivado",
     "flipHorizontal": "Girar horizontalmente (H)",
-    "flipHorizontalOff": "Voltear horizontalmente desactivado",
-    "flipCenterOn": "Voltear centro",
-    "flipCenterOff": "Voltear centro desactivado",
-    "fourCornersOn": "Resaltar todas las esquinas",
-    "fourCornersOff": "Resaltar sólo la esquina seleccionada",
     "rotate90": "Girar 90 grados en el sentido de las agujas del reloj (R)",
-    "arrowBack": "Retroceder 1 página",
-    "arrowForward": "Avanzar 1 página",
-    "info": "Página de inicio",
-    "layersOn": "Mostrar menú de capas",
-    "layersOff": "Ocultar menú de capas",
     "recenter": "Centrar y reiniciar (C)",
     "fullscreen": "Activar pantalla completa",
     "fullscreenExit": "Salir de pantalla completa",
-    "menuShow": "Mostrar menú superior",
-    "menuHide": "Ocultar menú superior",
     "lineWeight": "Grosor de línea",
-    "stitchMenuShow": "Mostrar menú de unión de páginas",
-    "stitchMenuHide": "Ocultar menú de unión de páginas",
-    "measureOn": "Empezar medición",
-    "measureOff": "Terminar medición",
     "showMovement": "Mostrar herramienta mover",
     "hideMovement": "Ocultar herramienta mover",
-    "fullScreenChange": "Por favor, asegúrese de que la calibración es correcta. Debe calibrar en modo de pantalla completa si desea proyectar en pantalla completa.",
-    "calibrationAlertContinue": "El tamaño de la ventana no puede cambiar después de la calibración. Para proyectar en pantalla completa, calibre en pantalla completa. Si desea cambiar el tamaño de la ventana, recalibre.",
-    "ok": "DE ACUERDO",
-    "calibrationAlertTitle": "Aviso de calibración",
-    "continue": "Guardar el tamaño de la ventana y continuar",
-    "checkCalibration": "Comprobar la calibración",
-    "calibrationAlert": "El tamaño de la ventana ha cambiado desde que comenzó la proyección, pulse el botón de pantalla completa o recalibre para solucionar este problema.",
-    "measure": "Herramienta de línea (L)",
     "overlayOptionFlippedPattern": "Lado erróneo",
-    "stitchMenuDisabled": "Abra PDF para usar el menú de unión",
     "magnify": "Aumentar (M)",
-    "zoomOut": "Alejar (Z)",
-    "mail": "Correo de Courtney"
+    "zoomOut": "Alejar (Z)"
   },
   "StitchMenu": {
     "columnCount": "Columnas",
@@ -77,23 +39,14 @@
     "down": "Bajar"
   },
   "LayerMenu": {
-    "title": "Capas",
     "showAll": "Mostrar todo",
     "hideAll": "Ocultar todo",
     "noLayers": "Sin capas en PDF"
-  },
-  "InstallButton": {
-    "title": "Instalar aplicación"
   },
   "SaveMenu": {
     "save": "Exportar el pdf"
   },
   "General": {
     "close": "Cerrar"
-  },
-  "ScaleMenu": {
-    "scale": "Patrón de escala",
-    "hide": "Ocultar menú de escala",
-    "show": "Mostrar menú de escala"
   }
 }

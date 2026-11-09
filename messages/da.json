@@ -1,67 +1,25 @@
 {
   "Header": {
-    "projecting": "Visning af mønster",
-    "calibrating": "Kalibrering",
-    "openPDF": "Åbn",
     "height": "H:",
     "width": "B:",
     "project": "Vis mønster",
-    "calibrate": "Kalibrér",
     "delete": "Nulstil kalibrering",
-    "gridOn": "Vis gitter",
-    "gridOff": "Skjul gitter",
-    "invertColor": "Vis farver omvendt",
-    "invertColorOff": "Vis farver normalt",
     "flipVertical": "Vend lodret (V)",
-    "flipVerticalOff": "Vend lodret til normal",
     "flipHorizontal": "Vend vandret (H)",
-    "flipHorizontalOff": "Vend vandret til normal",
-    "fourCornersOn": "Fremhæv alle hjørner",
-    "fourCornersOff": "Fremhæv kun valgt hjørne",
     "rotate90": "Rotér 90 grader med uret (R)",
-    "arrowBack": "Gå en side tilbage",
-    "arrowForward": "Gå en side frem",
-    "info": "Infoside",
-    "layersOn": "Vis lag-menu",
-    "layersOff": "Skjul lag-menu",
     "recenter": "Centrér og nulstil PDF'en (C)",
     "fullscreen": "Gå til fuld skærm",
     "fullscreenExit": "Forlad fuld skærm",
     "lineWeight": "Linjetykkelse",
-    "stitchMenuShow": "Vis samlemenu",
-    "stitchMenuHide": "Skjult samlemenu",
-    "overlayModeBorder": "Kant",
-    "overlayModeOff": "Skjul",
-    "overlayModeGrid": "Gitter",
-    "overlayMode": "Type af overlay",
-    "overlayModePaper": "A4-ark",
-    "measureOn": "Vis opmåling",
-    "measureOff": "Skjul opmåling",
-    "menuShow": "Vis menu",
-    "menuHide": "Skjul menu",
-    "measure": "Linjeværktøj (L)",
     "showMovement": "Vis flytte-værktøj",
-    "overlayOptions": "Overlay-funktioner",
     "overlayOptionBorder": "Kant",
-    "overlayOptionDisabled": "Deaktiveret",
     "overlayOptionGrid": "Gitter",
     "overlayOptionPaper": "Papirark",
     "overlayOptionFliplines": "Vende-linjer",
-    "calibrationAlertContinue": "Størrelsen på vinduet kan ikke ændres efter kalibrering. For at vise mønster i fuld skærm skal du kalibrere i fuld skærm. Hvis du vil ændre vinduets størrelse, skal du kalibrere igen.",
-    "ok": "OK",
     "hideMovement": "Skjul flytte-værktøj",
-    "checkCalibration": "Tjek kalibrering",
     "overlayOptionFlippedPattern": "Vrangside/bagside",
-    "calibrationAlertTitle": "Kalibreringsadvarsel",
-    "calibrationAlert": "Størrelsen på vinduet har ændret sig siden mønstervisningen begyndte, tryk på \"fuld skærm\"-knappen for at rette problemet.",
-    "continue": "Gem størrelse på vindue og fortsæt",
-    "flipCenterOn": "Vend hen over midten",
-    "flipCenterOff": "Vend hen over midten slået fra",
     "magnify": "Forstør (M)",
-    "zoomOut": "Zoom ud (Z)",
-    "stitchMenuDisabled": "Åbn PDF for at bruge samlemenu",
-    "mail": "Mail fra Courtney",
-    "invalidCalibration": "Kalibreringsgitteret er ikke korrekt. Tryk på \"Nulstil kalibrering\" for at prøve igen."
+    "zoomOut": "Zoom ud (Z)"
   },
   "StitchMenu": {
     "columnCount": "Kolonner",
@@ -73,8 +31,7 @@
   "LayerMenu": {
     "noLayers": "Ingen lag i mønsteret",
     "showAll": "Vis alle",
-    "hideAll": "Slå alle fra",
-    "title": "Lag"
+    "hideAll": "Slå alle fra"
   },
   "MovementPad": {
     "up": "Op",
@@ -83,18 +40,10 @@
     "next": "Næste hjørne",
     "down": "Ned"
   },
-  "InstallButton": {
-    "title": "Installér app"
-  },
   "SaveMenu": {
     "save": "Eksportér PDF"
   },
   "General": {
     "close": "Luk"
-  },
-  "ScaleMenu": {
-    "scale": "Skalér mønster",
-    "hide": "Skjul skaleringsmenu",
-    "show": "Vis skaleringsmenu"
   }
 }
