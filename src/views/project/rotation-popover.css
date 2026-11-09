@@ -1,0 +1,149 @@
+.rotate-popover {
+  position: fixed;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 10px;
+  box-shadow:
+    2px 2px 0 var(--border-main),
+    4px 4px 0 var(--border-main),
+    6px 6px 0 var(--shadow-color);
+  min-width: 220px;
+  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  gap: 0.6rem;
+  z-index: 2000;
+  box-sizing: border-box;
+}
+
+.rotate-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rotate-popover-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--primary-contrast);
+}
+
+.rotate-popover-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rotate-popover-angle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.rotate-popover-angle-row .stepper {
+  width: 100%;
+  max-width: none;
+  justify-content: space-between;
+}
+
+.rotate-popover-angle-row .stepper .stepper-input {
+  flex: 1;
+  text-align: center;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.rotate-popover-presets {
+  display: flex;
+  gap: 0.4rem;
+  justify-content: center;
+}
+
+.rotate-preset-btn {
+  flex: 1;
+  text-align: center;
+  font-size: 0.85rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-main);
+  font-family: inherit;
+  font-weight: 600;
+  background: transparent;
+  color: var(--primary-contrast);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.rotate-preset-btn.active {
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+}
+
+.rotate-popover-divider {
+  border: none;
+  border-top: 1px solid var(--border-main);
+  margin: 0.15rem 0;
+  width: 100%;
+  opacity: 0.5;
+}
+
+.rotate-popover-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.45rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-main);
+  color: var(--primary-contrast);
+  width: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.rotate-popover-reset .material-symbols-rounded {
+  font-size: 18px;
+}
+
+/* Button indicator on the rail */
+.btn-rotate {
+  position: relative;
+}
+
+.rotate-btn-chevron {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  font-size: 16px !important;
+  line-height: 1;
+  opacity: 0.6;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.btn-rotate:hover .rotate-btn-chevron {
+  opacity: 1;
+}
+
+.rotate-btn-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+  line-height: 1.1;
+  pointer-events: auto;
+  cursor: pointer;
+}

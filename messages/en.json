@@ -104,6 +104,7 @@
     "flipVertical": "Flip vertically",
     "flipHorizontal": "Flip horizontally",
     "rotate90": "Rotate 90 degrees clockwise",
+    "rotation": "Rotation",
     "reset": "Reset",
     "recenter": "Reset",
     "fullscreen": "Enter full screen",

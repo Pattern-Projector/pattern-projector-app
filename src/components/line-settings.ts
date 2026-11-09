@@ -14,6 +14,7 @@ export interface LineSettingsActions {
   getPathList?: () => HTMLElement;
   /** False hides the Layers segment (the file has no layers). */
   hasLayers?: () => boolean;
+  getShowHideBar?: () => HTMLElement;
 }
 
 export function renderLineSettings(
@@ -21,6 +22,16 @@ export function renderLineSettings(
   actions: LineSettingsActions
 ) {
   if (!settings.showLineSettings || settings.isCalibrating) return el("div", { style: "display: none" });
+
+  if (actions.getShowHideBar) {
+    const toolbar = el("div", { class: "line-settings-toolbar show-hide-toolbar" }, [
+      actions.getShowHideBar()
+    ]);
+    makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
+    attachScrollPersistence(toolbar, "line-settings-toolbar", "x");
+    return toolbar;
+  }
+
   // The Styles and Paths sub-tools share this toolbar.
   const tab: AppearanceTab = getLastAppearanceTab() === "paths" ? "paths" : "styles";
   setLastAppearanceTab(tab);

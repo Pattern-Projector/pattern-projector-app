@@ -156,7 +156,7 @@ export interface ProjectInteractionContext {
     getStitchedDimensions: () => { totalW: number; totalH: number; isSVG: boolean };
     save?: () => void;
     /** A tap (not a pan) on the pattern while the Styles panel is open. */
-    onPatternTap?: (clientX: number, clientY: number) => void;
+    onPatternTap?: (clientX: number, clientY: number, event?: MouseEvent | PointerEvent) => void;
     /** The straight line in the pattern at a tap (pattern units), for a guideline along it. */
     findPatternLineAt?: (clientX: number, clientY: number) => Promise<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>;
     /** Whether a tap with the guideline tool snaps to a line in the pattern. */
@@ -175,6 +175,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
 
   return {
     rotate: () => Actions.rotate(ctx),
+    setRotation: (targetAngle: number) => Actions.setRotation(ctx, targetAngle),
     flipH: () => Actions.flipH(ctx),
     flipV: () => Actions.flipV(ctx),
     recenter: () => Actions.recenter(ctx),

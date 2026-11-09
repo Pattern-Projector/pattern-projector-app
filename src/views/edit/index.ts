@@ -1,8 +1,7 @@
 /**
  * The edit view: changing the pattern itself (paper.js). The tools on the rail and their options
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
- * drawer from the right. Save puts the edited pattern back in the library; Project saves and
- * projects it.
+ * drawer from the right. Save puts the edited pattern back in the library.
  */
 import "./style.css";
 import { state, type ViewResult } from "@/state";

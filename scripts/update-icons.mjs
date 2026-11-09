@@ -42,6 +42,7 @@ const BASE_ICONS = [
   "first_page",
   "flip",
   "folder_open",
+  "format_align_justify",
   "frame_inspect",
   "fullscreen",
   "fullscreen_exit",
@@ -67,6 +68,7 @@ const BASE_ICONS = [
   "launch",
   "layers",
   "light_mode",
+  "line_style",
   "line_weight",
   "link",
   "link_off",
@@ -84,6 +86,7 @@ const BASE_ICONS = [
   "restart_alt",
   "rotate_right",
   "save",
+  "segment",
   "settings",
   "square_foot",
   "sync",
@@ -249,6 +252,9 @@ function scanCodebaseIcons(dir) {
         // el("span", { class: "material-symbols-rounded extra-class", style: "…" }, ["icon"])
         const re3 = /material-symbols-rounded[^"'`]*["'][^{}]*\}\s*,\s*\[\s*["']([a-z0-9_]+)["']\s*\]/g;
         while ((m = re3.exec(txt))) icons.add(m[1]);
+        // icon: "name" (e.g. in segmented control, toolbar, or menu configs)
+        const re4 = /\bicon:\s*["']([a-z0-9_]+)["']/g;
+        while ((m = re4.exec(txt))) icons.add(m[1]);
       }
     }
   };

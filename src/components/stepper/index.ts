@@ -1,8 +1,25 @@
 import { el } from "@/lib/dom";
+import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
+
+const UNICODE_FRACTIONS: Record<string, string> = {
+  "½": "1/2",
+  "⅓": "1/3",
+  "⅔": "2/3",
+  "¼": "1/4",
+  "¾": "3/4",
+  "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
+};
 
 export function evaluateMath(raw: string, allowTrailingDot = false): number | null {
   let str = raw.trim();
   if (!str) return null;
+  for (const [uni, frac] of Object.entries(UNICODE_FRACTIONS)) {
+    str = str.replaceAll(uni, ` ${frac} `);
+  }
+  str = str.trim();
   str = str.replace(/^([+-]?\d+)\s+(\d+)\/(\d+)$/, (_, whole, num, den) => {
     return whole.startsWith("-") ? `${whole}-${num}/${den}` : `${whole}+${num}/${den}`;
   });
@@ -119,7 +136,7 @@ export interface StepperUnitOptions {
   unit?: string;
   onToggleUnit?: () => void;
   title?: string;
-  prefix?: string;
+  prefix?: string | Node;
 }
 
 /**
@@ -146,6 +163,7 @@ export function renderStepper(
   }) as HTMLInputElement;
   if (min !== null) input.min = min.toString();
   if (max !== null) input.max = max.toString();
+  attachFractionAccessory(input);
 
   const update = (val: number, fromInput = false) => {
     if (min !== null && val < min) val = min;

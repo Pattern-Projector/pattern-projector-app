@@ -16,6 +16,23 @@ export function rotate(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
+export function setRotation(ctx: ProjectInteractionContext, targetAngle: number) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  const deltaDeg = targetAngle - s.rotation;
+  const rad = (deltaDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const newPanX = s.panX * cos - s.panY * sin;
+  const newPanY = s.panX * sin + s.panY * cos;
+  s.panX = Math.round(newPanX * 100) / 100;
+  s.panY = Math.round(newPanY * 100) / 100;
+  s.rotation = Math.round((((targetAngle % 360) + 360) % 360) * 100) / 100;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
 /** A quarter turn the other way (three clockwise turns, so flips stay consistent). */
 export function rotateCounterClockwise(ctx: ProjectInteractionContext) {
   const s = Engine.settings;

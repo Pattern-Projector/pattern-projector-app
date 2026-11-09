@@ -26,6 +26,17 @@ describe("evaluateMath", () => {
     expect(evaluateMath("(10-2)2")).toBe(16);
   });
 
+  it("evaluates unicode fractions and mixed numbers", () => {
+    expect(evaluateMath("½")).toBe(0.5);
+    expect(evaluateMath("1 ½")).toBe(1.5);
+    expect(evaluateMath("5/8")).toBe(0.625);
+    expect(evaluateMath("⅝")).toBe(0.625);
+    expect(evaluateMath("2 ⅝")).toBe(2.625);
+    expect(evaluateMath("¾")).toBe(0.75);
+    expect(evaluateMath("1 ¼")).toBe(1.25);
+    expect(evaluateMath("⅞")).toBe(0.875);
+  });
+
   it("returns null for incomplete or invalid expressions", () => {
     expect(evaluateMath("")).toBeNull();
     expect(evaluateMath("   ")).toBeNull();

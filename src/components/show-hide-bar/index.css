@@ -1,0 +1,197 @@
+.show-hide-bar {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* Stepper group with line_weight icon */
+.show-hide-bar .line-weight-group {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.show-hide-bar .line-weight-group .stepper-prefix {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.show-hide-bar .line-weight-group .stepper-prefix .material-symbols-rounded {
+  font-size: 18px;
+}
+
+/* Mode segmented control */
+.show-hide-bar .show-hide-mode-control {
+  flex-shrink: 0;
+}
+
+.show-hide-bar .show-hide-mode-control .segmented-option {
+  padding: 0 0.5rem;
+  height: 36px;
+  min-width: 36px;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+/* Interactive Filter Chip: [ 3 selected ✕ ] */
+.selection-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.75rem;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+  border: 1px solid var(--border-main);
+  color: var(--primary-contrast);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+@media (hover: hover) {
+  .selection-filter-chip:hover {
+    background: var(--bg-hover-strong, rgba(0, 0, 0, 0.12));
+    border-color: var(--primary-contrast);
+  }
+}
+
+.selection-filter-chip:active {
+  transform: scale(0.97);
+}
+
+.selection-filter-chip .chip-dismiss-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+.selection-filter-chip:hover .chip-dismiss-icon {
+  opacity: 1;
+}
+
+/* Action button group */
+.show-hide-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.show-hide-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 34px;
+  padding: 0 0.65rem;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.show-hide-btn .material-symbols-rounded {
+  font-size: 18px;
+}
+
+/* Primary accent for "Show Only" */
+.show-hide-btn-primary {
+  background: var(--primary-contrast) !important;
+  color: var(--btn-text) !important;
+  border: 1px solid var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .show-hide-btn-primary:hover:not(:disabled) {
+    opacity: 0.92;
+    transform: translate(-1px, -1px);
+    box-shadow: 1px 1px 0 var(--border-main);
+  }
+}
+
+/* Hint text shown when nothing is selected */
+.show-hide-idle-hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-style: italic;
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0 0.25rem;
+}
+
+/* Divider between control groups */
+.show-hide-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-main);
+  opacity: 0.4;
+  flex-shrink: 0;
+}
+
+/* Global actions (Undo/Redo & Show All) */
+.show-hide-global-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.show-hide-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.1rem 0.35rem;
+  border-radius: 9999px;
+  background: var(--bg-hover, rgba(0, 0, 0, 0.1));
+}
+
+/* Mobile responsive constraints (< 640px) */
+@media (max-width: 640px) {
+  .show-hide-bar {
+    gap: 0.35rem;
+  }
+
+  .show-hide-bar .show-hide-btn .btn-text-label,
+  .show-hide-bar .show-hide-mode-control .segmented-text,
+  .show-hide-bar .show-hide-mode-control .segmented-label-auto {
+    display: none !important;
+  }
+
+  .show-hide-bar .show-hide-btn {
+    padding: 0 0.5rem;
+  }
+
+  .show-hide-idle-hint {
+    display: none;
+  }
+
+  .selection-filter-chip {
+    padding: 0 0.45rem 0 0.55rem;
+  }
+
+  .selection-filter-chip .chip-text {
+    display: none;
+  }
+}

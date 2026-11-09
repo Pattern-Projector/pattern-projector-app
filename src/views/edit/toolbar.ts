@@ -47,7 +47,7 @@ export interface EditActions {
   rotate: () => void;
   toggleDrawer: () => void;
   save: () => void;
-  project: () => void;
+  project?: () => void;
   /** Redraws the rail and toolbar (after a selection or setting changes). */
   refresh: () => void;
   /** Redraws the pattern. */
@@ -66,7 +66,7 @@ function railButton(opts: { icon: string; title: string; label?: string; active?
 
 type EditRailTool = "select" | "node" | "draw" | "guideline" | "pattern";
 
-/** The rail: turn and flip, the tools, then Save and Project. */
+/** The rail: turn and flip, the tools, then Save. */
 export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
   const s = Engine.settings;
 
@@ -147,7 +147,6 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
 
   const saveActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "save", title: withShortcut(t("Edit.save"), "save"), label: t("Edit.saveLabel"), className: "btn-edit-save", onclick: actions.save }),
-    railButton({ icon: "videocam", title: t("Edit.project"), label: t("Edit.projectLabel"), className: "btn-edit-project", onclick: actions.project }),
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, quickActions, saveActions]);

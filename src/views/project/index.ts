@@ -15,6 +15,7 @@ import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderLineSettings } from "@/components/line-settings";
+import { createShowHideBar } from "@/components/show-hide-bar";
 import { createStyleList } from "@/components/style-list";
 import {
   applyStyleEdits, applyStyleHighlight, stripTransientMarkup, hitTestPattern,
@@ -705,7 +706,7 @@ export function renderProjectView(): ViewResult {
       refreshView: ctx.refreshView,
       getStitchedDimensions,
       save: handleProjectSave,
-      onPatternTap: (x, y) => handlePatternTap(x, y),
+      onPatternTap: (x, y, e) => handlePatternTap(x, y, e),
       findPatternLineAt: (clientX, clientY) => {
         const r = workspace.getBoundingClientRect();
         const { totalW, totalH } = getStitchedDimensions();
@@ -803,6 +804,7 @@ export function renderProjectView(): ViewResult {
     refreshView: ctx.refreshView, 
     recenter: interactions.recenter, 
     rotate: interactions.rotate, 
+    setRotation: interactions.setRotation, 
     flipH: interactions.flipH, 
     flipV: interactions.flipV, 
     toggleMagnify: interactions.toggleMagnify, 
@@ -909,28 +911,31 @@ export function renderProjectView(): ViewResult {
     PrepEngine.debouncedPersist();
   };
 
-  const handlePatternTap = (clientX: number, clientY: number) => {
+  const handlePatternTap = (clientX: number, clientY: number, e?: MouseEvent | PointerEvent) => {
     const tab = activeEditTab();
-    if (tab === "paths") {
+    const isStyleMode = tab === "styles" || Boolean(e?.altKey);
+    if (isStyleMode) {
+      const gid = pickOnPattern(clientX, clientY, "data-style-group-id");
+      if (!gid) return;
+      selectedStyleGroupId = toggleStyleSelection(gid, selectedStyleGroupId);
+      styleListComponent.update();
+    } else if (tab === "paths") {
       const id = pickOnPattern(clientX, clientY, "data-element-id");
       if (!id) return;
       if (selectedElementIds.has(id)) selectedElementIds.delete(id);
       else selectedElementIds.add(id);
       pathListComponent.update();
-    } else if (tab === "styles") {
-      const gid = pickOnPattern(clientX, clientY, "data-style-group-id");
-      if (!gid) return;
-      selectedStyleGroupId = toggleStyleSelection(gid, selectedStyleGroupId);
-      styleListComponent.update();
     } else {
       return;
     }
     syncStyleHighlight();
+    showHideBarComponent.update();
     updateTransform(ctx);
   };
 
   const afterPathChange = () => {
     applyEdits();
+    showHideBarComponent.update();
     pathListComponent.update();
     updateTransform(ctx);
   };
@@ -944,6 +949,7 @@ export function renderProjectView(): ViewResult {
   });
   const afterSelectionChange = () => {
     applyEdits();
+    showHideBarComponent.update();
     pathListComponent.update();
     styleListComponent.update();
     projectHistory.update();
@@ -990,7 +996,9 @@ export function renderProjectView(): ViewResult {
         });
         if (hidePathIds.length > 0) hideElements(hidePathIds);
       });
-      // The selection stays: what you kept is still selected afterwards.
+      clearStyleSelection();
+      selectedStyleGroupId = null;
+      selectedElementIds.clear();
       afterSelectionChange();
     },
     onClear: () => {
@@ -1050,7 +1058,40 @@ export function renderProjectView(): ViewResult {
     }
   );
 
+  const showHideBarComponent = createShowHideBar({
+    getMode: () => (activeEditTab() === "paths" ? "path" : "style"),
+    onModeChange: (newMode) => {
+      setLastAppearanceTab(newMode === "path" ? "paths" : "styles");
+      showHideBarComponent.update();
+      ctx.refreshView();
+    },
+    getSelectedCount: () =>
+      getSelectedStyleGroupIds(selectedStyleGroupId).length + selectedElementIds.size,
+    getHiddenCount: () => selectionBar.getHiddenCount(),
+    onShowOnly: () => selectionBar.onKeep(),
+    onHide: () => selectionBar.onHide(),
+    onClear: () => selectionBar.onClear(),
+    onShowAll: () => selectionBar.onShowAll(),
+    canUndo: canUndoEdit,
+    onUndo: () => {
+      undoEdit();
+      afterSelectionChange();
+    },
+    getLineWeight: () => Engine.settings.lineWeight,
+    onLineWeightChange: (val: number) => {
+      Engine.settings.lineWeight = val;
+      updateTransform(ctx);
+      Engine.saveSettings();
+    },
+    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
+    onSelectLayers: () => selectAppearanceTab("layers"),
+  });
+
   const lineSettingsCallbacks = {
+    getShowHideBar: () => {
+      showHideBarComponent.update();
+      return showHideBarComponent.container;
+    },
     getPathList: () => {
       pathListComponent.update();
       return pathListComponent.container;
@@ -1074,8 +1115,6 @@ export function renderProjectView(): ViewResult {
     onFlipAlong: interactions.flipAlong,
     onTranslatePatternByLine: interactions.translatePatternByLine,
     onAddBookmark: interactions.addBookmark,
-    onReset: interactions.recenter,
-    onRecenter: interactions.recenter,
     get snapToLines() {
       return getSnapToLines();
     },

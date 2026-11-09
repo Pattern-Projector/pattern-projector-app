@@ -1197,7 +1197,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
       updateTransform();
       if (s.showLineSettings && !s.isCalibrating && e.isPrimary && clickDistance < 6) {
-        callbacks.onPatternTap?.(e.clientX, e.clientY);
+        callbacks.onPatternTap?.(e.clientX, e.clientY, e);
       }
     }
   });

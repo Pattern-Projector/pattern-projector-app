@@ -13,8 +13,6 @@ export interface GuidelineToolbarActions {
   onFlipAlong: () => void;
   onTranslatePatternByLine: () => void;
   onAddBookmark: () => void;
-  onReset?: () => void;
-  onRecenter?: () => void;
   onTurnOffMirror?: () => void;
   /** Tapping a straight line in the pattern puts a guideline along it (on or off). */
   snapToLines?: boolean;
@@ -78,16 +76,6 @@ export function renderGuidelineToolbar(
     el("path", { d: "m179-187.12h602", "stroke-width": "83.761" })
   ])]);
 
-  const onReset = actions.onReset ?? actions.onRecenter;
-  const resetBtn = onReset
-    ? el("button", {
-        class: "btn-ghost btn-reset btn-recenter",
-        title: withShortcut(t("Header.reset"), "recenter"),
-        "data-label": "Reset",
-        onclick: () => onReset(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])])
-    : null;
-
   const flipBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
@@ -113,7 +101,6 @@ export function renderGuidelineToolbar(
     moveBtn,
     flipBtn,
     alignBtn,
-    ...(resetBtn ? [resetBtn] : []),
     delBtn,
     // While mirrored, new guidelines can't be drawn (the far side is a reflection): say so.
     ...(settings.isMirroring && actions.onTurnOffMirror

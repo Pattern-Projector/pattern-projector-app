@@ -8,6 +8,7 @@ import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Extend from "@/lib/extend/controller";
+import { openRotatePopover } from "./rotation-popover";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -16,6 +17,7 @@ export interface ProjectActions {
   recenter: () => void;
   fitToScreen: () => void;
   rotate: () => void;
+  setRotation?: (angleDeg: number) => void;
   flipH: () => void;
   flipV: () => void;
   toggleGuideline: () => void;
@@ -65,13 +67,73 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     // Before Reset, which stays last.
     if (extendButton) content.splice(content.length - 1, 0, extendButton);
   } else {
+    const isCustomAngle = s.rotation % 90 !== 0;
+    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+    let didLongPress = false;
+
+    const rotateBtn: HTMLButtonElement = el("button", { 
+      class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`, 
+      title: withShortcut(t("Header.rotate90") || "Rotate 90", "rotateCW"),
+      "data-label": "Rotate",
+      onpointerdown: () => {
+        didLongPress = false;
+        longPressTimer = setTimeout(() => {
+          didLongPress = true;
+          openRotatePopover(rotateBtn, s, actions);
+        }, 350);
+      },
+      onpointermove: () => {
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      },
+      onpointerup: () => {
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      },
+      onpointercancel: () => {
+        if (longPressTimer) {
+          clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+      },
+      oncontextmenu: (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openRotatePopover(rotateBtn, s, actions);
+      },
+      onclick: (e: MouseEvent) => {
+        if (didLongPress) {
+          didLongPress = false;
+          return;
+        }
+        const target = e.target as HTMLElement;
+        if (target.closest(".rotate-btn-chevron") || target.closest(".rotate-btn-badge")) {
+          e.stopPropagation();
+          openRotatePopover(rotateBtn, s, actions);
+          return;
+        }
+        actions.rotate();
+      }
+    }, [
+      el("span", { class: "material-symbols-rounded" }, ["rotate_right"]),
+      el("span", { 
+        class: "material-symbols-rounded rotate-btn-chevron",
+        title: "Rotation options (Custom angle, Recenter)",
+      }, ["arrow_drop_down"]),
+      ...(isCustomAngle ? [
+        el("span", {
+          class: "rotate-btn-badge",
+          title: `Rotated ${Math.round(s.rotation)}°`,
+        }, [`${Math.round(s.rotation)}°`])
+      ] : []),
+    ]) as HTMLButtonElement;
+
     const quickActions = el("div", { class: "toolbar-group" }, [
-      el("button", { 
-        class: "btn-ghost", 
-        title: withShortcut(t("Header.rotate90") || "Rotate 90", "rotateCW"),
-        "data-label": "Rotate",
-        onclick: () => actions.rotate()
-      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+      rotateBtn,
       el("button", { 
         class: "btn-ghost", 
         title: withShortcut(t("Header.flipHorizontal") || "Flip Horizontal", "flipH"),
@@ -104,7 +166,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           Engine.saveSettings();
         }
       }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
-      // Reset lives in the guideline tool now (C still works everywhere).
+      // Reset & Recenter lives in the rotate popover (C still works everywhere).
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
