@@ -81,11 +81,19 @@ for (const file of walk(srcDir, [".css"])) {
   }
 }
 
+// The list of machine translations still to check (messages/review): only strings English has.
+const reviewPath = path.join(root, "messages/review/machine-translated.json");
+const staleReview = fs.existsSync(reviewPath)
+  ? Object.entries(JSON.parse(fs.readFileSync(reviewPath, "utf8")))
+      .flatMap(([lang, keys]) => keys.filter((k) => !enKeys.has(k)).map((k) => `${lang}: ${k}`))
+  : [];
+
 const sections = [
   ["UI strings in messages/en.json that nothing reads", unusedStrings],
   ["UI strings the code uses that messages/en.json doesn't have", [...new Set(missingStrings)]],
   ["Fallbacks after t() that never show (add the string to en.json instead)", deadFallbacks],
   ["Translations of strings English no longer has", orphanTranslations],
+  ["Strings in messages/review/machine-translated.json that English no longer has", staleReview],
   ["CSS classes that nothing uses", [...unusedClasses].map(([c, f]) => `.${c}  (${f})`)],
 ];
 let found = 0;
