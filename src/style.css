@@ -628,7 +628,9 @@ html[data-theme="green"] .btn-primary.btn-danger {
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip]::before,
 html[data-show-labels="true"] [data-icon-only="true"][title]::before,
 html[data-show-labels="true"] .icon-only[data-tooltip]::before,
-html[data-show-labels="true"] .icon-only[title]::before {
+html[data-show-labels="true"] .icon-only[title]::before,
+/* Every button on the import rail has its name above it, so its Show button does too. */
+.app-rail[data-view="import"] .btn-appearance::before {
   content: attr(data-tooltip);
   display: block;
   font-size: var(--label-font-size);
@@ -648,7 +650,8 @@ html[data-show-labels="true"] .icon-only[title]::before {
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip]:not([style*="display: none"]),
 html[data-show-labels="true"] [data-icon-only="true"][title]:not([style*="display: none"]),
 html[data-show-labels="true"] .icon-only[data-tooltip]:not([style*="display: none"]),
-html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]) {
+html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]),
+.app-rail[data-view="import"] .btn-appearance {
   display: inline-flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -662,7 +665,8 @@ html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]) {
 
 /* Prefer the short label over the full tooltip when a button has one. */
 html[data-show-labels="true"] [data-label][data-icon-only="true"]::before,
-html[data-show-labels="true"] .icon-only[data-label]::before {
+html[data-show-labels="true"] .icon-only[data-label]::before,
+.app-rail[data-view="import"] .btn-appearance::before {
   content: attr(data-label);
 }
 
@@ -673,7 +677,8 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
   padding-right: 1px !important;
 }
 
-html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before {
+html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before,
+.app-rail[data-view="import"] .btn-appearance::before {
   max-width: calc(var(--rail-floating-width, 60px) - 4px);
   letter-spacing: -0.01em;
   word-break: normal;

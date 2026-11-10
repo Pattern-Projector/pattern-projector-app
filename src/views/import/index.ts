@@ -6,12 +6,13 @@ import { el, isFullscreen, canUseFullscreen, requestFullscreen, showToast } from
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions, createElementsList, stepIndexForTab
+  renderImportToolbar, ToolbarActions, renderSelectionDetails, stepIndexForTab
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
 import { findShortcut } from "@/lib/shortcuts";
 import { applyWorkspaceZoom } from "@/lib/workspace";
-import { setLastAppearanceTab } from "@/components/appearance-tabs";
+import { resolveAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
+import { createShowHideBar } from "@/components/show-hide-bar";
 import { planKeep } from "@/components/selection-bar";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
 import { sniffMimeType } from "@/lib/file-utils";
@@ -307,19 +308,6 @@ export function renderImportView(): ViewResult {
     applyHighlightToSVGs();
   };
 
-
-  const restoreAllDeletedPaths = () => {
-    if (!settings.deletedElementIds || settings.deletedElementIds.length === 0) return;
-    settings.deletedElementIds = [];
-    vs.deletedElementHistory = [];
-    vs.selectedElementId = Array.from(vs.selectedElementIds).pop() || null;
-    syncPathCache();
-    elementsHistory.push(getSnapshot());
-    elementsComponent.update();
-    applyHighlightToSVGs();
-    Engine.debouncedPersist();
-  };
-
   // Styles and Paths share one selection: Hide, Clear and Show all act on both.
   const baseStyleId = (id: string) => id.split(":::")[0].replace("#", "");
   const getSelectedStyleIds = (): Set<string> => {
@@ -418,20 +406,6 @@ export function renderImportView(): ViewResult {
     elementsComponent.update();
     updateLineStyleList();
     applyHighlightToSVGs();
-    Engine.debouncedPersist();
-  };
-
-  const updateElementStrokeWidth = (val: number) => {
-    if (!settings.elementOverrides) settings.elementOverrides = {};
-    for (const id of vs.selectedElementIds) {
-      settings.elementOverrides[id] = {
-        ...(settings.elementOverrides[id] || {}),
-        strokeWidth: val,
-      };
-    }
-    elementsHistory.push(getSnapshot());
-    applyHighlightToSVGs();
-    elementsComponent.update();
     Engine.debouncedPersist();
   };
 
@@ -556,80 +530,62 @@ export function renderImportView(): ViewResult {
     };
   };
 
-  const elementsComponent = createElementsList({
-    getMode: () => vs.elementsMode,
-    onSetMode: (mode) => {
-      vs.elementsMode = mode;
-      vs.activeTab = mode === "path" ? "paths" : "styles";
-      if (mode === "style") {
-        vs.highlightedElementId = null;
-      } else {
-        vs.highlightedStyleGroupId = null;
-        if (vs.connectedPathGroups.size === 0) {
-          vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
+  const liveUpdateStyle = (styleGroupId: string, isText: boolean, val: number) => {
+    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+    allSvgElements.forEach((svgEl) => {
+      const cleanId = styleGroupId.replace("#", "");
+      const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
+      elements.forEach((el) => {
+        if (el.closest(".hit-targets-group")) return;
+        const elementId = el.getAttribute("data-element-id");
+        if (elementId && settings.elementOverrides?.[elementId]) {
+          return;
         }
-      }
-      if (viewContainer) {
-        viewContainer.classList.toggle("active-tab-styles", vs.elementsMode === "style");
-        viewContainer.classList.toggle("active-tab-paths", vs.elementsMode === "path");
-      }
-      updateGridLayout(false);
-      elementsComponent.update();
-      applyHighlightToSVGs();
-    },
-    canUndo: () => elementsHistory.canUndo,
-    canRedo: () => elementsHistory.canRedo,
-    onUndo,
-    onRedo,
-    getSelectedCount: () => vs.selectedElementIds.size,
-    getDeletedCount: () => (settings.deletedElementIds || []).length,
-    selectionBar: {
-      getStyleCount: () => getSelectedStyleIds().size,
-      getPathCount: () => vs.selectedElementIds.size,
-      getHiddenCount: () => getHiddenStyleGroupCount() + (settings.deletedElementIds || []).length,
-      onHide: hideSelection,
-      onKeep: keepSelection,
-      onClear: clearSelection,
-      onShowAll: showAllHidden,
-    },
-    onDeleteSelected: deleteSelectedPaths,
-    onClearSelection: clearSelectedPaths,
-    onRestoreAll: restoreAllDeletedPaths,
-    getSelectedElementDetails,
-    onUpdateElementStrokeWidth: updateElementStrokeWidth,
-    onUpdateElementFontSize: updateElementFontSize,
-    onResetElementOverrides: resetElementOverrides,
-    getStyles: () => Engine.cachedPrepData?.lineStyles || [],
-    getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
-    onHighlightStyle: (styleGroupId) => {
-      vs.highlightedStyleGroupId = styleGroupId;
-      applyHoverHighlight("style", styleGroupId);
-    },
-    onStyleChange: handleStyleChange,
-    onLiveUpdateStyle: (styleGroupId, isText, val) => {
-      const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-      allSvgElements.forEach((svgEl) => {
-        const cleanId = styleGroupId.replace("#", "");
-        const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
-        elements.forEach((el) => {
-          if (el.closest(".hit-targets-group")) return;
-          const elementId = el.getAttribute("data-element-id");
-          if (elementId && settings.elementOverrides?.[elementId]) {
-            return;
-          }
-          if (isText) {
-            (el as SVGElement).style.fontSize = `${val}px`;
-            el.querySelectorAll("tspan").forEach((t) => ((t as SVGElement).style.fontSize = `${val}px`));
-          } else {
-            (el as SVGElement).style.strokeWidth = `${val}px`;
-          }
-        });
+        if (isText) {
+          (el as SVGElement).style.fontSize = `${val}px`;
+          el.querySelectorAll("tspan").forEach((t) => ((t as SVGElement).style.fontSize = `${val}px`));
+        } else {
+          (el as SVGElement).style.strokeWidth = `${val}px`;
+        }
       });
-      adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
-    },
-    onClearStyleSelection: () => {
-      vs.selectedStyleGroupId = null;
-    },
+    });
+    adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
+  };
+
+  const hasLayersNow = () => (Engine.cachedPrepData?.layers?.length || 0) > 0;
+  /** Opens the wizard step for a show/hide tab. */
+  const goToAppearanceTab = (tab: AppearanceTab) => {
+    const target = stepIndexForTab(getWizardSteps(outputMode, hasLayersNow()), tab);
+    if (target !== -1 && target !== stepIndex) navigateTo(target);
+  };
+
+  // Styles and Paths use the project view's show/hide bar, so the two look and work the same.
+  const elementsComponent = createShowHideBar({
+    getMode: () => vs.elementsMode,
+    onModeChange: (mode) => goToAppearanceTab(mode === "path" ? "paths" : "styles"),
+    getSelectedCount: () => getSelectedStyleIds().size + vs.selectedElementIds.size,
+    getHiddenCount: () => getHiddenStyleGroupCount() + (settings.deletedElementIds || []).length,
+    onHide: hideSelection,
+    onShowOnly: keepSelection,
+    onClear: clearSelection,
+    onShowAll: showAllHidden,
+    canUndo: () => elementsHistory.canUndo,
+    onUndo,
+    canRedo: () => elementsHistory.canRedo,
+    onRedo,
+    hasLayers: hasLayersNow,
+    onSelectLayers: () => goToAppearanceTab("layers"),
+    getSelectionDetails: () => renderSelectionDetails({
+      getMode: () => vs.elementsMode,
+      getSelectedCount: () => vs.selectedElementIds.size,
+      getSelectedElementDetails,
+      onUpdateElementFontSize: updateElementFontSize,
+      onResetElementOverrides: resetElementOverrides,
+      getStyles: () => Engine.cachedPrepData?.lineStyles || [],
+      getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
+      onStyleChange: handleStyleChange,
+      onLiveUpdateStyle: liveUpdateStyle,
+    }, () => elementsComponent.update()),
   });
 
   const pathListComponent = elementsComponent;
@@ -1304,6 +1260,15 @@ export function renderImportView(): ViewResult {
       case "actualSize":
         zoomAtCenter(1 / vs.zoomScale);
         break;
+      case "show": {
+        // Opens show/hide at the last tab used. It can't be closed here, so when it's open
+        // there's nothing to do.
+        if (isElementsOrPaths || currentStepName === "Layers") break;
+        const target = stepIndexForTab(currentSteps, resolveAppearanceTab(hasLayersSteps));
+        if (target !== -1) navigateTo(target);
+        else handled = false;
+        break;
+      }
       case "layers":
       case "styles":
       case "paths": {
@@ -1483,11 +1448,10 @@ export function renderImportView(): ViewResult {
     stepIndex,
     outputMode,
     layerList,
-    styleListComponent.container,
+    elementsComponent.container,
     hasLayers,
     navigateTo,
     () => doImport(false),
-    pathListComponent,
     printPdf,
     // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
     () => { state.view = "load"; },

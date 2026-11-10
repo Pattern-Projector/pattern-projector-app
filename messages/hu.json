@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} rejtve)",
     "resetOverrides": "Az elem visszaállítása a stílus alapértékére",
     "stitch": "Összeillesztés",
-    "showHide": "Megjelenítés / Elrejtés",
     "printTitle": "A szabásminta nyomtatható PDF-jének letöltése (a rejtett rétegek, stílusok és útvonalak kimaradnak)",
     "print": "Nyomtatás",
     "pageRangePlaceholder": "pl. 1-5,>,6",

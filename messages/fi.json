@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} piilotettu)",
     "resetOverrides": "Palauta elementti tyylin oletukseen",
     "stitch": "Kokoa",
-    "showHide": "Näytä / Piilota",
     "printTitle": "Lataa kaavasta tulostettava PDF (piilotetut tasot, tyylit ja polut jätetään pois)",
     "print": "Tulosta",
     "pageRangePlaceholder": "esim. 1-5,>,6",

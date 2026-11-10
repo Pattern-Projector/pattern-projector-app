@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} nascosti)",
     "resetOverrides": "Riporta l’elemento allo stile predefinito",
     "stitch": "Unisci",
-    "showHide": "Mostra / Nascondi",
     "printTitle": "Scarica un PDF del cartamodello da stampare (livelli, stili e tracciati nascosti sono esclusi)",
     "print": "Stampa",
     "pageRangePlaceholder": "es. 1-5,>,6",

@@ -20,10 +20,26 @@ export interface ShowHideBarCallbacks {
   onUndo?: () => void;
   canRedo?: () => boolean;
   onRedo?: () => void;
+  /** Settings for what's selected, such as a text's size. Shown after Hide and Show only. */
+  getSelectionDetails?: () => HTMLElement | null;
   getLineWeight?: () => number;
   onLineWeightChange?: (val: number) => void;
   hasLayers?: () => boolean;
   onSelectLayers?: () => void;
+}
+
+/**
+ * The rail button that opens the show/hide toolbar. The project and import views share it so it
+ * looks the same in both.
+ */
+export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string }): HTMLElement {
+  return el("button", {
+    class: `btn-ghost btn-appearance ${options.className ?? ""} ${options.active ? "active" : ""}`,
+    title: withShortcut(t("Core.show"), "show"),
+    "data-label": t("Core.show"),
+    "aria-pressed": String(options.active),
+    onclick: options.onClick,
+  }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
 }
 
 export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
@@ -136,6 +152,9 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
 
       const actionGroup = el("div", { class: "show-hide-actions" }, [hideBtn, showOnlyBtn]);
       container.appendChild(actionGroup);
+
+      const details = callbacks.getSelectionDetails?.();
+      if (details) container.appendChild(details);
     } else {
       const idleHint = el("span", { class: "show-hide-idle-hint" }, [
         t("ShowHide.selectOnPattern"),
@@ -158,6 +177,18 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         onclick: () => callbacks.onUndo?.(),
       }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
       globalGroup.appendChild(undoBtn);
+    }
+
+    if (callbacks.onRedo) {
+      const canRedo = callbacks.canRedo ? callbacks.canRedo() : false;
+      const redoBtn = el("button", {
+        type: "button",
+        class: `btn-ghost icon-only btn-redo ${canRedo ? "" : "disabled"}`,
+        disabled: !canRedo,
+        title: t("ShowHide.redo"),
+        onclick: () => callbacks.onRedo?.(),
+      }, [el("span", { class: "material-symbols-rounded" }, ["redo"])]);
+      globalGroup.appendChild(redoBtn);
     }
 
     const hasHidden = hiddenCount > 0;

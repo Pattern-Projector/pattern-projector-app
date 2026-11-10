@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} masqués)",
     "resetOverrides": "Remettre l’élément au style par défaut",
     "stitch": "Assembler",
-    "showHide": "Afficher / Masquer",
     "printTitle": "Télécharger un PDF du patron à imprimer (les calques, styles et tracés masqués sont exclus)",
     "print": "Imprimer",
     "pageRangePlaceholder": "ex. 1-5,>,6",

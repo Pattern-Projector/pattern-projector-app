@@ -166,6 +166,20 @@ export function createStyleList(
   };
 }
 
+/** Reset button that puts a text's size back to the one in the file. */
+export function renderResetSize(title: string, onReset: () => void): HTMLElement {
+  const resetBtn = el("button", {
+    class: "btn-ghost icon-only reset-btn",
+    title,
+    "data-label": t("Header.reset"),
+    onclick: onReset,
+  }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
+  return el("div", { class: "control-group" }, [
+    el("label", { class: "label-spacer" }, ["\u00A0"]),
+    resetBtn
+  ]);
+}
+
 /** Size controls for the selected text style, or null when there are none. */
 export function renderStyleInspector(
   selectedStyle: LineStyle,
@@ -191,22 +205,13 @@ export function renderStyleInspector(
   }
 
   if (selectedStyle.type === "text" && selectedStyle.fontSizeOverride !== undefined) {
-    const resetBtn = el("button", {
-      class: "btn-ghost icon-only reset-btn",
-      title: t("Core.resetToDefault"),
-      "data-label": t("Header.reset"),
-      onclick: () => {
-        selectedStyle.fontSizeOverride = undefined;
-        const defVal = selectedStyle.fontSize || 12;
-        callbacks.onLiveUpdateStyle(selectedId, true, defVal);
-        callbacks.onStyleChange();
-        render();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
-    inspector.appendChild(el("div", { class: "control-group" }, [
-      el("label", { class: "label-spacer" }, ["\u00A0"]),
-      resetBtn
-    ]));
+    inspector.appendChild(renderResetSize(t("Core.resetToDefault"), () => {
+      selectedStyle.fontSizeOverride = undefined;
+      const defVal = selectedStyle.fontSize || 12;
+      callbacks.onLiveUpdateStyle(selectedId, true, defVal);
+      callbacks.onStyleChange();
+      render();
+    }));
   }
 
   return inspector.children.length > 0 ? inspector : null;

@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} dolda)",
     "resetOverrides": "Återställ elementet till stilens standard",
     "stitch": "Sätt ihop",
-    "showHide": "Visa / Dölj",
     "printTitle": "Ladda ned en PDF av mönstret för utskrift (dolda lager, stilar och banor utelämnas)",
     "print": "Skriv ut",
     "pageRangePlaceholder": "t.ex. 1-5,>,6",

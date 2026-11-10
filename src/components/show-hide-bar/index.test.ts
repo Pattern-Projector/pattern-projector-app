@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createShowHideBar, ShowHideMode, ShowHideBarCallbacks } from "./index";
+import { createShowHideBar, renderShowButton, ShowHideMode, ShowHideBarCallbacks } from "./index";
 
 describe("ShowHideBar", () => {
   const createCallbacks = (overrides?: Partial<ShowHideBarCallbacks>): ShowHideBarCallbacks => {
@@ -148,5 +148,41 @@ describe("ShowHideBar", () => {
     expect(activeUndoBtn.disabled).toBe(false);
     activeUndoBtn.click();
     expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows Redo only when the view has redo", () => {
+    expect(createShowHideBar(createCallbacks()).container.querySelector(".btn-redo")).toBeNull();
+
+    const onRedo = vi.fn();
+    const bar = createShowHideBar(createCallbacks({ canRedo: () => true, onRedo }));
+    const redoBtn = bar.container.querySelector(".btn-redo") as HTMLButtonElement;
+    expect(redoBtn.disabled).toBe(false);
+    redoBtn.click();
+    expect(onRedo).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows settings for the selection only while something is selected", () => {
+    const details = () => {
+      const d = document.createElement("div");
+      d.className = "selection-details";
+      return d;
+    };
+    const idle = createShowHideBar(createCallbacks({ getSelectionDetails: details }));
+    expect(idle.container.querySelector(".selection-details")).toBeNull();
+
+    const selected = createShowHideBar(createCallbacks({ getSelectedCount: () => 1, getSelectionDetails: details }));
+    expect(selected.container.querySelector(".selection-details")).not.toBeNull();
+  });
+
+  it("renders the rail's Show button, pressed while show/hide is open", () => {
+    const onClick = vi.fn();
+    const btn = renderShowButton({ active: true, onClick, className: "extra" });
+    expect(btn.classList.contains("btn-appearance")).toBe(true);
+    expect(btn.classList.contains("active")).toBe(true);
+    expect(btn.classList.contains("extra")).toBe(true);
+    expect(btn.getAttribute("data-label")).toBe("Show");
+    btn.click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(renderShowButton({ active: false, onClick }).classList.contains("active")).toBe(false);
   });
 });

@@ -679,6 +679,7 @@
     "showOnlyTitle": "Show only selected (hide unselected)",
     "selectOnPattern": "Select lines on pattern",
     "undo": "Undo visibility change",
+    "redo": "Redo visibility change",
     "showAllHidden": "Show all ({n} hidden)",
     "showAllNone": "Show all (nothing hidden)"
   },
@@ -713,7 +714,6 @@
     "hiddenSuffix": "{text} ({n} hidden)",
     "resetOverrides": "Reset element overrides to style default",
     "stitch": "Stitch",
-    "showHide": "Show / Hide",
     "printTitle": "Download a PDF of the pattern to print (hidden layers, styles and paths are left out)",
     "print": "Print",
     "pageRangePlaceholder": "e.g. 1-5,>,6",

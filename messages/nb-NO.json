@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} skjult)",
     "resetOverrides": "Tilbakestill elementet til stilens standard",
     "stitch": "Sett sammen",
-    "showHide": "Vis / Skjul",
     "printTitle": "Last ned en PDF av mønsteret for utskrift (skjulte lag, stiler og baner er utelatt)",
     "print": "Skriv ut",
     "pageRangePlaceholder": "f.eks. 1-5,>,6",

@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text}（已隐藏 {n} 个）",
     "resetOverrides": "将元素恢复为样式默认值",
     "stitch": "拼接",
-    "showHide": "显示 / 隐藏",
     "printTitle": "下载用于打印的纸样 PDF（不含已隐藏的图层、样式和路径）",
     "print": "打印",
     "pageRangePlaceholder": "例如 1-5,>,6",

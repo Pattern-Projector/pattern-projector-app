@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} ausgeblendet)",
     "resetOverrides": "Änderungen am Element auf den Stil zurücksetzen",
     "stitch": "Zusammenfügen",
-    "showHide": "Zeigen / Ausblenden",
     "printTitle": "PDF des Schnittmusters zum Drucken herunterladen (ausgeblendete Ebenen, Stile und Pfade fehlen darin)",
     "print": "Drucken",
     "pageRangePlaceholder": "z. B. 1-5,>,6",

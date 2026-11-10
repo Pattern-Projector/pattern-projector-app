@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} ocultos)",
     "resetOverrides": "Volver el elemento al estilo predeterminado",
     "stitch": "Unir",
-    "showHide": "Mostrar / Ocultar",
     "printTitle": "Descargar un PDF del patrón para imprimir (sin las capas, estilos y trazados ocultos)",
     "print": "Imprimir",
     "pageRangePlaceholder": "p. ej. 1-5,>,6",

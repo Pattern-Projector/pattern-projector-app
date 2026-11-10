@@ -8,13 +8,8 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
-import { renderStyleInspector, type LineStyle } from "@/components/style-list";
-import {
-  renderSelectionBar,
-  createHistoryButtons,
-  selectionHint,
-  type SelectionBarCallbacks,
-} from "@/components/selection-bar";
+import { renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-list";
+import { renderShowButton } from "@/components/show-hide-bar";
 import {
   renderAppearanceTabs,
   resolveAppearanceTab,
@@ -152,176 +147,60 @@ export function createPathList(callbacks: PathListCallbacks) {
   };
 }
 
-interface ElementsListCallbacks {
+interface SelectionDetailsCallbacks {
   getMode: () => "style" | "path";
-  onSetMode: (mode: "style" | "path") => void;
-  canUndo: () => boolean;
-  canRedo: () => boolean;
-  onUndo: () => void;
-  onRedo: () => void;
-  // Selection
   getSelectedCount: () => number;
-  getDeletedCount: () => number;
-  /** Connected paths are always linked across pages now; kept optional for older callers. */
-  getMergeConnected?: () => boolean;
-  onToggleMergeConnected?: () => void;
-  onDeleteSelected: () => void;
-  onClearSelection: () => void;
-  onRestoreAll: () => void;
-  /** Shared Styles + Paths selection controls. Falls back to path-only actions when absent. */
-  selectionBar?: SelectionBarCallbacks;
   getSelectedElementDetails: () => {
-    hasPath: boolean;
     hasText: boolean;
-    strokeWidth?: number;
     fontSize?: number;
     hasOverride?: boolean;
   };
-  onUpdateElementStrokeWidth: (val: number) => void;
   onUpdateElementFontSize: (val: number) => void;
   onResetElementOverrides: () => void;
-  // Group
   getStyles: () => LineStyle[];
   getSelectedStyleGroupId: () => string | null;
-  onHighlightStyle: (styleGroupId: string | null) => void;
   onStyleChange: () => void;
   onLiveUpdateStyle: (styleGroupId: string, isText: boolean, val: number) => void;
-  onClearStyleSelection: () => void;
 }
 
-export function createElementsList(callbacks: ElementsListCallbacks) {
-  let localSelectedStyleGroupId: string | null = null;
-  const container = el("div", { class: "shared-tab-container styles-tab-container elements-tab-container" });
-  const list = el("div", { class: "styles-controls-content" });
-
-  const history = createHistoryButtons({
-    canUndo: callbacks.canUndo,
-    canRedo: callbacks.canRedo,
-    onUndo: callbacks.onUndo,
-    onRedo: callbacks.onRedo,
-  });
-  const { undoBtn, redoBtn } = history;
-
-  function render() {
-    const savedScrollLeft = list.scrollLeft;
-    container.innerHTML = "";
-    list.innerHTML = "";
-
-    const mode = callbacks.getMode();
-    history.update();
-
-    const styles = callbacks.getStyles();
-    const selectionBarCallbacks: SelectionBarCallbacks = callbacks.selectionBar || {
-      getStyleCount: () => 0,
-      getPathCount: callbacks.getSelectedCount,
-      getHiddenCount: () =>
-        callbacks.getDeletedCount() + styles.filter((s) => s.visible === false).length,
-      onHide: callbacks.onDeleteSelected,
-      onKeep: () => {},
-      onClear: callbacks.onClearSelection,
-      onShowAll: () => {
-        callbacks.onHighlightStyle(null);
-        styles.forEach((s) => (s.visible = true));
-        callbacks.onRestoreAll();
-        callbacks.onStyleChange();
-        render();
-      },
-    };
-
-    if (mode === "style") {
-      const selectedId = callbacks.getSelectedStyleGroupId() || localSelectedStyleGroupId;
-
-      const stickyControls = el("div", { class: "shared-sticky-controls" }, [
-        ...renderSelectionBar(selectionBarCallbacks),
-        history.group,
-      ]);
-      container.appendChild(stickyControls);
-      container.appendChild(list);
-
-      const cleanSelectedId = selectedId ? selectedId.split(":::")[0].replace("#", "") : null;
-      const selectedStyle = cleanSelectedId
-        ? styles.find((s) => s.id.split(":::")[0].replace("#", "") === cleanSelectedId)
-        : null;
-
-      if (selectedStyle) {
-        const inspector = renderStyleInspector(selectedStyle, selectedId!, callbacks, render);
-        if (inspector) list.appendChild(inspector);
-      } else {
-        list.appendChild(el("span", { class: "styles-empty-hint" }, [selectionHint("styles")]));
-      }
-    } else {
-      // Selection mode
-      const selectedCount = callbacks.getSelectedCount();
-      const stickyChildren: HTMLElement[] = [...renderSelectionBar(selectionBarCallbacks), history.group];
-
-      const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
-      container.appendChild(stickyControls);
-      container.appendChild(list);
-
-      if (selectedCount > 0) {
-        const details = callbacks.getSelectedElementDetails();
-        const inspector = el("div", { class: "styles-inspector" });
-
-        if (details.hasText && details.fontSize !== undefined) {
-          const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
-            callbacks.onUpdateElementFontSize(val);
-          }, 1, false, undefined, { prefix: t("Edit.textSizeLabel") });
-          inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", {}, [t("Core.fontSize")]),
-            stepper
-          ]));
-        }
-
-        if (details.hasOverride) {
-          const resetBtn = el("button", {
-            class: "btn-ghost icon-only reset-btn",
-            title: t("Import.resetOverrides"),
-            "data-label": t("Header.reset"),
-            onclick: () => {
-              callbacks.onResetElementOverrides();
-              render();
-            }
-          }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
-          inspector.appendChild(el("div", { class: "control-group" }, [
-            el("label", { class: "label-spacer" }, ["\u00A0"]),
-            resetBtn
-          ]));
-        }
-
-        if (inspector.children.length > 0) {
-          list.appendChild(inspector);
-        } else {
-          list.appendChild(
-            el("span", { class: "styles-empty-hint" }, [
-              tCount("Select.pathsSelected", selectedCount)
-            ])
-          );
-        }
-      } else {
-        const hintText = selectionHint("paths", { linkedPaths: true });
-        list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
-      }
-    }
-    list.scrollLeft = savedScrollLeft;
-    if (typeof requestAnimationFrame !== "undefined") {
-      requestAnimationFrame(() => { list.scrollLeft = savedScrollLeft; });
-    }
+/**
+ * Text size for what's selected: the selected text style in Style mode, or the selected text in
+ * Path mode. Null when nothing selected has a size to change.
+ */
+export function renderSelectionDetails(
+  callbacks: SelectionDetailsCallbacks,
+  rerender: () => void,
+): HTMLElement | null {
+  if (callbacks.getMode() === "style") {
+    const selectedId = callbacks.getSelectedStyleGroupId();
+    if (!selectedId) return null;
+    const cleanId = selectedId.split(":::")[0].replace("#", "");
+    const selectedStyle = callbacks.getStyles().find((s) => s.id.split(":::")[0].replace("#", "") === cleanId);
+    return selectedStyle ? renderStyleInspector(selectedStyle, selectedId, callbacks, rerender) : null;
   }
 
-  attachScrollPersistence(list, "import-elements-list", "x");
-  render();
+  if (callbacks.getSelectedCount() === 0) return null;
+  const details = callbacks.getSelectedElementDetails();
+  const inspector = el("div", { class: "styles-inspector" });
 
-  return {
-    container,
-    list,
-    update: render,
-    undoBtn,
-    redoBtn,
-    setSelectedStyleGroupId: (id: string | null) => {
-      localSelectedStyleGroupId = id;
-      render();
-    }
-  };
+  if (details.hasText && details.fontSize !== undefined) {
+    const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
+      callbacks.onUpdateElementFontSize(val);
+    }, 1, false, undefined, { prefix: t("Edit.textSizeLabel") });
+    inspector.appendChild(el("div", { class: "control-group" }, [
+      el("label", {}, [t("Core.fontSize")]),
+      stepper
+    ]));
+  }
+
+  if (details.hasOverride) {
+    inspector.appendChild(renderResetSize(t("Import.resetOverrides"), () => {
+      callbacks.onResetElementOverrides();
+      rerender();
+    }));
+  }
+
+  return inspector.children.length > 0 ? inspector : null;
 }
 
 import { getWizardSteps } from "./wizard-steps";
@@ -361,20 +240,15 @@ function renderImportTabs(
       if (visibilityAdded) return;
       visibilityAdded = true;
       const isActive = Boolean(VISIBILITY_STEPS[steps[stepIndex]]);
-      buttons.push(el("button", {
-        class: `import-step-dot import-rail-tab import-rail-visibility ${isActive ? "active" : ""}`,
-        title: t("Import.showHide"),
-        "aria-label": t("Import.showHide"),
-        "aria-pressed": String(isActive),
-        onclick: () => {
+      buttons.push(renderShowButton({
+        active: isActive,
+        className: "import-rail-tab import-rail-visibility",
+        onClick: () => {
           if (isActive) return;
           const target = stepIndexForTab(steps, resolveAppearanceTab(hasLayers));
           onNavigate(target !== -1 ? target : i);
         },
-      }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["visibility"]),
-        el("span", {}, [t("Import.showHide")]),
-      ]));
+      }));
       return;
     }
     const tab = TAB_META[name];
@@ -399,11 +273,10 @@ export function renderImportToolbar(
   stepIndex: number,
   outputMode: "svg" | "pdf",
   layerList: HTMLElement,
-  lineStyleList: HTMLElement,
+  showHideBar: HTMLElement,
   hasLayers: boolean,
   onNavigate: (index: number) => void,
   onImport: () => void,
-  pathList?: HTMLElement | { container: HTMLElement; undoBtn?: HTMLElement; redoBtn?: HTMLElement },
   onPrint?: () => void,
   onExit?: () => void,
 ) {
@@ -461,19 +334,19 @@ export function renderImportToolbar(
   } else if (stepName === "Layers") {
     content = [layerList];
   } else if (stepName === "Styles" || stepName === "Paths") {
-    const pContainer = (pathList && !(pathList instanceof HTMLElement)) ? (pathList as any).container : pathList;
-    content = [pContainer || lineStyleList];
+    // The same show/hide bar as the project view, with its own Layers button and Path | Style.
+    content = [showHideBar];
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scrollContainer, "x");
   attachScrollPersistence(scrollContainer, `import-toolbar-${stepName}`, "x");
 
-  // Layers | Styles | Paths stays pinned at the start of the toolbar while the rest scrolls.
-  const visibilityTab = VISIBILITY_STEPS[stepName];
-  const appearanceTabs = visibilityTab
+  // On Layers, Layers | Styles | Paths stays pinned at the start of the toolbar while the rest
+  // scrolls, like the project view's layers toolbar.
+  const appearanceTabs = stepName === "Layers"
     ? el("div", { class: "appearance-tabs-slot" }, [
-        renderAppearanceTabs(visibilityTab, (tab) => {
+        renderAppearanceTabs("layers", (tab) => {
           const target = stepIndexForTab(steps, tab);
           if (target !== -1 && target !== stepIndex) onNavigate(target);
         }, { hasLayers }),

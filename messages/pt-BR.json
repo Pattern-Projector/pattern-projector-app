@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} ocultos)",
     "resetOverrides": "Voltar o elemento ao estilo padrão",
     "stitch": "Montar",
-    "showHide": "Mostrar / Ocultar",
     "printTitle": "Baixar um PDF do molde para imprimir (camadas, estilos e traçados ocultos ficam de fora)",
     "print": "Imprimir",
     "pageRangePlaceholder": "ex. 1-5,>,6",

@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} (skryto: {n})",
     "resetOverrides": "Vrátit prvek na výchozí styl",
     "stitch": "Spojit",
-    "showHide": "Zobrazit / Skrýt",
     "printTitle": "Stáhnout PDF střihu k tisku (skryté vrstvy, styly a cesty se vynechají)",
     "print": "Tisk",
     "pageRangePlaceholder": "např. 1-5,>,6",

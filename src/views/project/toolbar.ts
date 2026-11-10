@@ -4,6 +4,7 @@ import { renderToolbar } from "@/components/toolbar";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
+import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
 import { penNibIcon } from "@/components/icons";
 import * as Extend from "@/lib/extend/controller";
@@ -233,18 +234,16 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
-      el("button", { 
-        class: `btn-ghost btn-appearance ${s.showLayers || s.showLineSettings ? "active" : ""}`, 
-        title: withShortcut(t("Core.show"), "show"),
-        "data-label": t("Core.show"),
-        onclick: () => {
+      renderShowButton({
+        active: s.showLayers || s.showLineSettings,
+        onClick: () => {
           // Close whichever sub-tool is open, otherwise reopen the last used one.
           const hasLayers = actions.hasLayers ? actions.hasLayers() : true;
           const useStyles = s.showLayers ? false : s.showLineSettings ? true : resolveAppearanceTab(hasLayers) !== "layers";
           if (useStyles) actions.toggleLineSettings();
           else actions.toggleLayers();
-        }
-      }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]),
+        },
+      }),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: withShortcut(t("Core.guideline"), "guideline"),

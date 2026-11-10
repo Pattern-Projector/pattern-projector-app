@@ -713,7 +713,6 @@
     "hiddenSuffix": "{text} ({n} gizli)",
     "resetOverrides": "Öğeyi stilin varsayılanına döndür",
     "stitch": "Birleştir",
-    "showHide": "Göster / Gizle",
     "printTitle": "Patronun yazdırılacak PDF'sini indir (gizli katmanlar, stiller ve yollar dahil edilmez)",
     "print": "Yazdır",
     "pageRangePlaceholder": "ör. 1-5,>,6",

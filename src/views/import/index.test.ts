@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
-import { createPathList, createElementsList } from "./toolbar";
+import { createPathList, renderSelectionDetails } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { showPageMenu } from "./actions";
 import { createStyleList, type LineStyle } from "@/components/style-list";
@@ -360,7 +360,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
-      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.getAttribute("title")).toBe("Show / Hide");
+      // The same Show button as the project view's rail.
+      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.classList.contains("btn-appearance")).toBe(true);
+      expect(state.headerToolbar?.querySelector(".btn-appearance")?.getAttribute("data-label")).toBe("Show");
       expect(view.element.querySelector(".appearance-tabs .segmented-option.active")?.getAttribute("aria-label")).toBe("Layers");
       view.destroy();
     });
@@ -406,90 +408,43 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
-  describe("createElementsList", () => {
-    it("should toggle between Style and Path modes, rendering undo/redo and inspector controls", () => {
-      let mode: "style" | "path" = "style";
-      let canUndoVal = false;
-      let canRedoVal = false;
-      const onUndo = vi.fn();
-      const onRedo = vi.fn();
-      let selectedStyleId: string | null = "s2";
-      const styles: LineStyle[] = [
-        { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
-        { id: "s2", type: "text", fontSize: 12, visible: true },
-      ];
-      let selectedCount = 0;
-      let deletedCount = 0;
-      let mergeConnected = true;
-      const onDeleteSelected = vi.fn();
-      const onClearSelection = vi.fn();
-      const onRestoreAll = vi.fn();
-      const onUpdateElementStrokeWidth = vi.fn();
-      const onUpdateElementFontSize = vi.fn();
-      const onResetElementOverrides = vi.fn();
+  describe("renderSelectionDetails", () => {
+    const styles: LineStyle[] = [
+      { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
+      { id: "s2", type: "text", fontSize: 12, visible: true },
+    ];
+    const base = () => ({
+      getMode: () => "style" as "style" | "path",
+      getSelectedCount: () => 0,
+      getSelectedElementDetails: () => ({ hasText: false, hasOverride: false }),
+      onUpdateElementFontSize: vi.fn(),
+      onResetElementOverrides: vi.fn(),
+      getStyles: () => styles,
+      getSelectedStyleGroupId: () => null as string | null,
+      onStyleChange: vi.fn(),
+      onLiveUpdateStyle: vi.fn(),
+    });
 
-      const elList = createElementsList({
-        getMode: () => mode,
-        onSetMode: (m) => {
-          mode = m;
-          elList.update();
-        },
-        canUndo: () => canUndoVal,
-        canRedo: () => canRedoVal,
-        onUndo,
-        onRedo,
-        getSelectedCount: () => selectedCount,
-        getDeletedCount: () => deletedCount,
-        getMergeConnected: () => mergeConnected,
-        onToggleMergeConnected: () => {
-          mergeConnected = !mergeConnected;
-          elList.update();
-        },
-        onDeleteSelected,
-        onClearSelection,
-        onRestoreAll,
-        getSelectedElementDetails: () => ({
-          hasPath: true,
-          hasText: false,
-          strokeWidth: 3,
-          hasOverride: true,
-        }),
-        onUpdateElementStrokeWidth,
-        onUpdateElementFontSize,
-        onResetElementOverrides,
-        getStyles: () => styles,
-        getSelectedStyleGroupId: () => selectedStyleId,
-        onHighlightStyle: vi.fn(),
-        onStyleChange: vi.fn(),
-        onLiveUpdateStyle: vi.fn(),
-        onClearStyleSelection: vi.fn(),
-      });
+    it("shows the text size for a selected text style, and nothing for a line style", () => {
+      expect(renderSelectionDetails({ ...base(), getSelectedStyleGroupId: () => "s2" }, vi.fn())?.classList.contains("styles-inspector")).toBe(true);
+      expect(renderSelectionDetails({ ...base(), getSelectedStyleGroupId: () => "s1" }, vi.fn())).toBeNull();
+      expect(renderSelectionDetails(base(), vi.fn())).toBeNull();
+    });
 
-      // Style mode assertions
-      expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
-      const undoBtn = () => elList.undoBtn;
-      const redoBtn = () => elList.redoBtn;
-      expect(undoBtn().disabled).toBe(true);
-      expect(redoBtn().disabled).toBe(true);
-
-      canUndoVal = true;
-      elList.update();
-      expect(undoBtn().disabled).toBe(false);
-      undoBtn().click();
-      expect(onUndo).toHaveBeenCalledTimes(1);
-
-      // Switch to Path mode
-      mode = "path";
-      elList.update();
-
-      // In selection mode with 1 path selected
-      selectedCount = 1;
-      elList.update();
-      expect(elList.container.querySelector(".styles-inspector")).toBeTruthy();
-      const deleteBtn = elList.container.querySelector('button[title="Hide Selected"]') as HTMLButtonElement;
-      expect(deleteBtn.disabled).toBe(false);
-      deleteBtn.click();
-      expect(onDeleteSelected).toHaveBeenCalledTimes(1);
+    it("shows a selected text's size and a reset for its own size", () => {
+      const callbacks = {
+        ...base(),
+        getMode: () => "path" as const,
+        getSelectedCount: () => 1,
+        getSelectedElementDetails: () => ({ hasText: true, fontSize: 14, hasOverride: true }),
+      };
+      const rerender = vi.fn();
+      const details = renderSelectionDetails(callbacks, rerender)!;
+      expect(details.querySelector("input.stepper-input")).toBeTruthy();
+      (details.querySelector(".reset-btn") as HTMLButtonElement).click();
+      expect(callbacks.onResetElementOverrides).toHaveBeenCalledTimes(1);
+      expect(rerender).toHaveBeenCalledTimes(1);
+      expect(renderSelectionDetails({ ...callbacks, getSelectedCount: () => 0 }, rerender)).toBeNull();
     });
   });
 
@@ -554,10 +509,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path data-style-group-id="#stroke_000000" data-element-id="e1" d="M0 0 L10 10"/><path data-style-group-id="#stroke_ff0000" data-element-id="e2" d="M0 10 L10 20"/></svg>`]);
 
       const view = renderImportView();
-      const hideBtn = Array.from(view.element.querySelectorAll("button")).find(
-        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
-      );
-      expect(hideBtn).toBeDefined();
+      const hideBtn = view.element.querySelector(".show-hide-bar .btn-hide") as HTMLButtonElement | null;
+      expect(hideBtn).toBeTruthy();
       expect(hideBtn?.hasAttribute("disabled")).toBe(false);
 
       hideBtn?.click();
@@ -767,16 +720,14 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(view.element.querySelectorAll(".image-highlight-rect").length).toBe(2);
 
       // Hide Selected in styles mode hides all images
-      const hideStylesBtn = Array.from(view.element.querySelectorAll("button")).find(
-        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
-      );
+      const hideStylesBtn = view.element.querySelector(".show-hide-bar .btn-hide") as HTMLButtonElement | null;
       expect(hideStylesBtn).toBeTruthy();
       hideStylesBtn?.click();
       expect(img1.style.display).toBe("none");
       expect(img2.style.display).toBe("none");
 
       // Switch to Paths mode
-      const pathTab = view.element.querySelector('.appearance-tabs .segmented-option[aria-label="Paths"]') as HTMLButtonElement;
+      const pathTab = view.element.querySelector('.show-hide-mode-control .segmented-option[data-value="path"]') as HTMLButtonElement;
       expect(pathTab).toBeTruthy();
       pathTab.click();
       view.destroy();
@@ -785,7 +736,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       img2 = view.element.querySelector('image[data-element-id="img2"]') as SVGElement;
 
       // Restore images first
-      const showAllBtn = view.element.querySelector(".show-all-btn") as HTMLButtonElement;
+      const showAllBtn = view.element.querySelector(".show-hide-bar .btn-show-all") as HTMLButtonElement;
       expect(showAllBtn).toBeTruthy();
       showAllBtn.click();
       expect(img1.style.display).toBe("");
@@ -799,9 +750,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img2.classList.contains("bookmarked-line")).toBe(false);
 
       // Hide Selected in paths mode hides only img1
-      const hidePathBtn = Array.from(view.element.querySelectorAll("button")).find(
-        (b) => b.title === "Hide Selected" || b.textContent?.startsWith("Hide")
-      );
+      const hidePathBtn = view.element.querySelector(".show-hide-bar .btn-hide") as HTMLButtonElement | null;
       expect(hidePathBtn).toBeTruthy();
       hidePathBtn?.click();
 

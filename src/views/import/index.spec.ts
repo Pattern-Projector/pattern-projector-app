@@ -58,9 +58,10 @@ test.describe("Import View", () => {
     await expect(visibilityBtn).toBeVisible();
     await visibilityBtn.click();
 
-    // Verify visibility toolbar / tabs
-    await page.waitForSelector(".appearance-tabs-slot");
-    await expect(page.locator(".appearance-tabs-slot")).toBeVisible();
+    // The same show/hide bar as the project view (this pattern has no layers, so Styles opens)
+    await expect(page.locator(".show-hide-bar")).toBeVisible();
+    await page.locator(".show-hide-mode-control .segmented-option[data-value='path']").click();
+    await expect(page.locator(".show-hide-mode-control .segmented-option[data-value='path']")).toHaveClass(/active/);
   });
 
   test("should save pattern and exit to patterns view", async ({ page }) => {
