@@ -84,7 +84,8 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-toolbar .drafting-tabs")).toBeVisible();
 
     await page.locator(".drafting-tabs button", { hasText: "Rectangle" }).click();
-    await page.locator(".edit-add-rectangle").click();
+    // A tap places one at the size in the toolbar.
+    await page.mouse.click(350, 450);
     await expect(steps).toHaveCount(2);
 
     await page.locator(".drafting-tabs button", { hasText: "Pen" }).click();

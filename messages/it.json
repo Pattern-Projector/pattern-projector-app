@@ -349,8 +349,6 @@
     "textPlaceholder": "Scrivi il testo, poi tocca il cartamodello",
     "textSize": "Dimensione del testo",
     "textSizeLabel": "Dimensione",
-    "rotateText": "Ruota il testo di 90°",
-    "rotateTextLabel": "Ruota",
     "hintText": "Tocca il cartamodello per posizionare il testo.",
     "hintTextSelected": "Scrivi per cambiarlo. Trascinalo per spostarlo.",
     "guidelineLength": "Lunghezza della linea guida",

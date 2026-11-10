@@ -349,8 +349,6 @@
     "textPlaceholder": "Tapez le texte, puis touchez le patron",
     "textSize": "Taille du texte",
     "textSizeLabel": "Taille",
-    "rotateText": "Tourner le texte de 90°",
-    "rotateTextLabel": "Tourner",
     "hintText": "Touchez le patron pour placer le texte.",
     "hintTextSelected": "Tapez pour le modifier. Faites-le glisser pour le déplacer.",
     "guidelineLength": "Longueur de la ligne guide",

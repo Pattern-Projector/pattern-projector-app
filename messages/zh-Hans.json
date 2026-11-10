@@ -349,8 +349,6 @@
     "textPlaceholder": "输入文字，然后轻点纸样",
     "textSize": "文字大小",
     "textSizeLabel": "大小",
-    "rotateText": "将文字旋转 90°",
-    "rotateTextLabel": "旋转",
     "hintText": "轻点纸样以放置文字。",
     "hintTextSelected": "输入即可修改，拖动即可移动。",
     "guidelineLength": "参考线长度",

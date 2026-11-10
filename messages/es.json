@@ -349,8 +349,6 @@
     "textPlaceholder": "Escribe el texto y toca el patrón",
     "textSize": "Tamaño del texto",
     "textSizeLabel": "Tamaño",
-    "rotateText": "Girar el texto 90°",
-    "rotateTextLabel": "Girar",
     "hintText": "Toca el patrón para colocar el texto.",
     "hintTextSelected": "Escribe para cambiarlo. Arrástralo para moverlo.",
     "guidelineLength": "Longitud de la línea guía",

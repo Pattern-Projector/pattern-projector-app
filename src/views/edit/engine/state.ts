@@ -11,6 +11,8 @@ export function setActiveTracePath(path: paper.Path | null) {
 }
 
 export const EDIT_ANNOTATION_COLOR = '#7e22ce';
+/** Text added in the edit view: black, like the pattern's own. */
+export const EDIT_TEXT_COLOR = '#000000';
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
 
@@ -113,8 +115,8 @@ export interface EditSettings {
   notchType: number;
   grainlineArrows: GrainlineArrowMode;
   currentText: string;
-  textFontSize: number;
-  textRotation: number;
+  /** New text's size: the last one placed or resized. A new name, so patterns saved with the old small default start at the new one. */
+  textSize: number;
 
   seamAllowanceDistance: string;
   seamAllowanceUnit: "in" | "cm";
@@ -173,8 +175,7 @@ export const defaultSettings: EditSettings = {
   notchType: 1,
   grainlineArrows: "none",
   currentText: "Label",
-  textFontSize: 24,
-  textRotation: 0,
+  textSize: 72,
 
   seamAllowanceDistance: "0.5",
   seamAllowanceUnit: "in",

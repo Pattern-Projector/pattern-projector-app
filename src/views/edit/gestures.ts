@@ -11,6 +11,14 @@ import {
 import paper from "paper";
 import { t } from "@/lib/i18n";
 
+/** The size a text shows at: its font size times how much it's been resized. */
+function textSizeOf(text: paper.PointText): number {
+  const base = Number(text.fontSize) || 72;
+  const m = text.matrix;
+  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+  return Math.max(1, Math.round(base * scale));
+}
+
 export function setupEditGestures(
   wrapper: HTMLElement,
   deps: {
@@ -778,7 +786,7 @@ export function setupEditGestures(
           Engine.paperScope.project.deselectAll();
           existingText.selected = true;
           s.currentText = existingText.content;
-          s.textFontSize = (existingText.fontSize as number) || 20;
+          s.textSize = textSizeOf(existingText);
           isDraggingItems = true;
           Engine.updateLayoutSelectionBoxes();
           deps.renderDrawings();
@@ -807,14 +815,11 @@ export function setupEditGestures(
         const textItem = new Engine.paperScope.PointText({
           point: pt,
           content: s.currentText || t("Edit.defaultText"),
-          fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
-          fontSize: s.textFontSize || 20,
+          fillColor: new Engine.paperScope.Color(Engine.EDIT_TEXT_COLOR),
+          fontSize: s.textSize || 72,
           fontFamily: 'sans-serif',
           justification: 'center'
         });
-        if (s.textRotation) {
-          textItem.rotate(s.textRotation, pt);
-        }
         if (targetGroup) {
           targetGroup.addChild(textItem);
         }
@@ -1792,6 +1797,10 @@ export function setupEditGestures(
         if (dim > 0) {
           Engine.settings.stampSize = Math.round(dim);
         }
+      }
+      // Resizing text sets the size for the next one.
+      if (scaleTargetItem && scaleTargetItem.className === "PointText") {
+        Engine.settings.textSize = textSizeOf(scaleTargetItem as paper.PointText);
       }
       scaleCenter = null;
       scaleTargetItem = null;

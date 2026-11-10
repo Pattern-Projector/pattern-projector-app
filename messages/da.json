@@ -349,8 +349,6 @@
     "textPlaceholder": "Skriv tekst, og tryk så på mønsteret",
     "textSize": "Tekststørrelse",
     "textSizeLabel": "Størrelse",
-    "rotateText": "Drej teksten 90°",
-    "rotateTextLabel": "Drej",
     "hintText": "Tryk på mønsteret for at placere teksten.",
     "hintTextSelected": "Skriv for at ændre den. Træk den for at flytte den.",
     "guidelineLength": "Hjælpelinjens længde",

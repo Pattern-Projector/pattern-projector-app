@@ -419,17 +419,6 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     className: "drafting-tabs",
   }));
 
-  const duplicateButton = () =>
-    iconButton({
-      icon: "content_copy",
-      title: withShortcut(t("Edit.duplicate"), "duplicate"),
-      label: t("Edit.duplicate"),
-      onclick: () => {
-        Engine.duplicateSelection();
-        redraw();
-      },
-    });
-
   if (tool === "rectangle") {
     const rect = Engine.getSelectedRectangleItem();
     const unit: "in" | "cm" = s.rectangleUnit === "cm" ? "cm" : "in";
@@ -457,21 +446,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
       return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
     };
     content.push(side("w"), side("h"));
-    if (rect) {
-      content.push(duplicateButton());
-      return t("Edit.hintRectSelected");
-    }
-    content.push(textButton({
-      text: t("Core.add"),
-      primary: true,
-      className: "edit-add-rectangle",
-      onclick: () => {
-        Engine.createRectangle(w, h, unit, Engine.paperScope?.view.center);
-        Engine.updateLayoutSelectionBoxes();
-        redraw();
-      },
-    }));
-    return t("Edit.hintRect");
+    return rect ? t("Edit.hintRectSelected") : t("Edit.hintRect");
   }
 
   if (tool === "trace") {
@@ -569,7 +544,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     return count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
   }
 
-  // Text: what to write (and, picked, what it says), its size, a quarter turn.
+  // Text: what to write (and, picked, what it says). Its size and turn are the handles on the canvas.
   const selected = Engine.getSelectedTextItem();
   const input = el("input", {
     type: "text",
@@ -599,39 +574,8 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     e.stopPropagation();
     if (e.key === "Enter" || e.key === "Escape") input.blur();
   });
-  const size = renderStepper(selected ? Number(selected.fontSize) || s.textFontSize : s.textFontSize, 6, 200, (val) => {
-    s.textFontSize = val;
-    const item = Engine.getSelectedTextItem();
-    if (item) {
-      Engine.pushHistory(t("Edit.historyText"));
-      item.fontSize = val;
-      actions.refreshCanvas();
-    }
-    Engine.saveSettings();
-  }, 2, false, undefined, { prefix: "Size" });
-  size.querySelector("input")?.setAttribute("aria-label", t("Edit.textSize"));
-  content.push(
-    input,
-    el("div", { class: "control-group" }, [el("label", {}, [t("Edit.textSizeLabel")]), size]),
-    iconButton({
-      icon: "rotate_90_degrees_cw",
-      title: t("Edit.rotateText"),
-      label: t("Edit.rotateTextLabel"),
-      onclick: () => {
-        const item = Engine.getSelectedTextItem();
-        Engine.pushHistory(t("Edit.historyText"));
-        s.textRotation = ((s.textRotation || 0) + 90) % 360;
-        if (item) item.rotate(90, item.bounds.center);
-        Engine.saveSettings();
-        redraw();
-      },
-    }),
-  );
-  if (selected) {
-    content.push(duplicateButton());
-    return t("Edit.hintTextSelected");
-  }
-  return t("Edit.hintText");
+  content.push(input);
+  return selected ? t("Edit.hintTextSelected") : t("Edit.hintText");
 }
 
 // ---- Measure: drag to measure (a new measurement replaces the last) ----

@@ -349,8 +349,6 @@
     "textPlaceholder": "Skriv text och tryck sedan på mönstret",
     "textSize": "Textstorlek",
     "textSizeLabel": "Storlek",
-    "rotateText": "Vrid texten 90°",
-    "rotateTextLabel": "Vrid",
     "hintText": "Tryck på mönstret för att placera texten.",
     "hintTextSelected": "Skriv för att ändra den. Dra den för att flytta den.",
     "guidelineLength": "Hjälplinjens längd",

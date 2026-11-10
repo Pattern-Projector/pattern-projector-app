@@ -349,8 +349,6 @@
     "textPlaceholder": "Digite o texto e toque no molde",
     "textSize": "Tamanho do texto",
     "textSizeLabel": "Tamanho",
-    "rotateText": "Girar o texto 90°",
-    "rotateTextLabel": "Girar",
     "hintText": "Toque no molde para colocar o texto.",
     "hintTextSelected": "Digite para mudar. Arraste para mover.",
     "guidelineLength": "Comprimento da linha guia",
