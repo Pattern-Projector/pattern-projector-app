@@ -1,0 +1,69 @@
+/**
+ * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
+ * points picked (Points), the measurement (Measure), the piece (Lay out), the picked grainline,
+ * rectangle, seam allowance or symbol, and otherwise what's selected. Each is one step to undo.
+ */
+import { t } from "@/lib/i18n";
+import * as Engine from "./engine";
+
+function selectedItems(): paper.Item[] {
+  return Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
+}
+
+/** What Delete would delete now, as what deletes it, or null when there's nothing. */
+function deletion(): (() => void) | null {
+  const s = Engine.settings;
+  switch (s.activeTool) {
+    case "node":
+      return Engine.getSelectedSegmentsForHandles().length > 0 ? () => void Engine.deleteSelectedNodes() : null;
+    case "guideline":
+      return s.guidelines.length > 0 ? () => Engine.clearMeasurement() : null;
+    case "layout": {
+      const piece = Engine.getActiveLayer();
+      if (!piece || Engine.isLayoutCopy(piece) || !Engine.getLayoutPieces().includes(piece)) return null;
+      return () => {
+        Engine.pushHistory(t("Edit.historyDeletePiece"));
+        piece.remove();
+        Engine.syncLayoutCopies();
+      };
+    }
+    case "seam_allowance":
+      return Engine.activeSeamAllowancePath ? () => void Engine.deleteActiveSeamAllowance() : null;
+    case "stamp": {
+      const stamp = Engine.getSelectedStampItem();
+      if (!stamp) break;
+      return () => {
+        Engine.pushHistory(t("Edit.historySymbol"));
+        stamp.remove();
+        Engine.setActiveStampItem(null);
+        Engine.clearLayoutSelectionBoxes();
+      };
+    }
+    case "rectangle":
+      if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();
+      break;
+    case "trace": {
+      const grainline = Engine.getActiveOrSelectedGrainline();
+      if (!grainline) break;
+      return () => {
+        Engine.pushHistory(t("Edit.historyGrain"));
+        grainline.remove();
+        Engine.setActiveGrainlineItem(null);
+      };
+    }
+  }
+  return selectedItems().length > 0 ? () => Engine.deleteSelected() : null;
+}
+
+export function canDeleteForTool(): boolean {
+  return deletion() !== null;
+}
+
+/** Deletes what Delete would (see above). Returns false when there was nothing to delete. */
+export function deleteForTool(): boolean {
+  const run = deletion();
+  if (!run) return false;
+  run();
+  Engine.saveSettings();
+  return true;
+}

@@ -622,18 +622,10 @@ function renderAlterations(
   }
   rows.push(
     el("button", { type: "button", class: "menu-item edit-start-slash", title: t("Edit.slashSpreadTitle").replace("{piece}", piece), onclick: () => start("slash_spread") }, [
-      el("span", { class: "material-symbols-rounded" }, ["call_split"]),
-      el("span", { class: "edit-alteration-option" }, [
-        el("span", {}, [t("Edit.slashSpread")]),
-        el("small", {}, [t("Edit.slashSpreadHint")]),
-      ]),
+      t("Edit.slashSpread"),
     ]),
     el("button", { type: "button", class: "menu-item edit-start-bust", title: t("Edit.bustAdjustmentTitle").replace("{piece}", piece), onclick: () => start("bust_adjustment") }, [
-      el("span", { class: "material-symbols-rounded" }, ["tune"]),
-      el("span", { class: "edit-alteration-option" }, [
-        el("span", {}, [t("Edit.bustAdjustment")]),
-        el("small", {}, [t("Edit.bustAdjustmentHint")]),
-      ]),
+      t("Edit.bustAdjustment"),
     ]),
   );
   return renderCollapsibleSection("alterations", t("Edit.alterations"), rows, isCollapsed, onToggle);

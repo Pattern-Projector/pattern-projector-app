@@ -75,10 +75,9 @@ export interface EditSettings {
   activeLayerName?: string;
   hiddenLayerNames?: string[];
 
-  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
-  duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
-  selectTool?: "pointer" | "lasso" | "box";
-  nodeSelectTool?: "pointer" | "lasso" | "box";
+  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
+  selectTool?: "pointer" | "lasso";
+  nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
 
   // legacy props for toolbar.ts
@@ -103,7 +102,6 @@ export interface EditSettings {
   traceArrowMode: "none" | "end" | "both";
   traceIsGrainline: boolean;
   guidelines: EditGuideline[];
-  selectedGuidelineIndex: number;
 
   rectangleWidth: string;
   rectangleHeight: string;
@@ -148,7 +146,6 @@ export const defaultSettings: EditSettings = {
   hiddenLayerNames: [],
   
   activeTool: "select",
-  duplicateMode: "duplicate",
   selectTool: "pointer",
   nodeSelectTool: "pointer",
   nodeUnit: "in",
@@ -165,7 +162,6 @@ export const defaultSettings: EditSettings = {
   traceArrowMode: "none",
   traceIsGrainline: false,
   guidelines: [],
-  selectedGuidelineIndex: -1,
 
   rectangleWidth: "4.00",
   rectangleHeight: "4.00",

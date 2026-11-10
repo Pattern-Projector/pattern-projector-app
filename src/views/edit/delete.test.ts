@@ -1,0 +1,66 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import paper from "paper";
+import * as Engine from "./engine";
+import { state } from "@/state";
+import { renderEditRail } from "./toolbar";
+
+describe("Edit view: one Delete on the rail", () => {
+  let scope: paper.PaperScope;
+  const actions = {
+    setTool: vi.fn(), toggleDraw: vi.fn(), togglePattern: vi.fn(), setPatternTool: vi.fn(), undo: vi.fn(), redo: vi.fn(),
+    flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
+  };
+  const railDelete = () => {
+    renderEditRail(actions);
+    return state.headerToolbar!.querySelector(".btn-edit-delete") as HTMLButtonElement;
+  };
+
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    scope.project.clear();
+  });
+
+  it("deletes what's selected in Move, and is greyed out with nothing to delete", () => {
+    new scope.Layer({ name: "Front" });
+    const a = new scope.Path.Rectangle({ point: [10, 10], size: [50, 50], strokeColor: "#000" });
+    const b = new scope.Path.Rectangle({ point: [100, 10], size: [50, 50], strokeColor: "#000" });
+    Engine.settings.activeTool = "select";
+    expect(railDelete().disabled).toBe(true);
+
+    a.selected = true;
+    const button = railDelete();
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(a.parent).toBeNull();
+    expect(b.parent).not.toBeNull();
+    expect(actions.refresh).toHaveBeenCalled();
+    expect(railDelete().disabled).toBe(true);
+  });
+
+  it("deletes the piece in Lay out (not one of its copies)", () => {
+    const front = new scope.Layer({ name: "Front", data: { cutInfo: { count: 2, raw: "" } } });
+    new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
+    new scope.Layer({ name: "Back" });
+    new scope.Path.Rectangle({ point: [100, 10], size: [50, 80], strokeColor: "#000" });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+
+    // A copy picked: nothing to delete
+    // (as tapping a piece in Lay out picks it)
+    const pick = (layer: paper.Layer) => {
+      layer.activate();
+      Engine.settings.activeLayerName = layer.name;
+    };
+    pick(scope.project.layers.find((l) => Engine.isLayoutCopy(l))!);
+    expect(railDelete().disabled).toBe(true);
+
+    pick(front);
+    railDelete().click();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Back"]);
+    // Its mirrored copy went with it
+    expect(scope.project.layers.some((l) => Engine.isLayoutCopy(l))).toBe(false);
+  });
+});

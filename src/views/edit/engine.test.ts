@@ -2,6 +2,7 @@
 // in ways its typings don't describe (segments on an Item, and so on); the engine itself is checked.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as Engine from './engine';
+import { canDeleteForTool, deleteForTool } from "./delete";
 import * as AlterEngine from './alter-engine';
 import { t as i18n } from "@/lib/i18n";
 
@@ -255,36 +256,6 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(patternGroup.layer).toBe(layer1);
   });
 
-  it('mirrors the group along a vertical line', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer1 = new scope.Layer({ name: "Group 1" });
-    const circle = new scope.Path.Circle(new scope.Point(100, 100), 10);
-
-    Engine.settings.activeLayerName = "Group 1";
-    layer1.activate();
-
-    // Mirror along vertical line x = 200 (from (200, 0) to (200, 400))
-    const p1 = new scope.Point(200, 0);
-    const p2 = new scope.Point(200, 400);
-
-    const success = Engine.mirrorGroupAlongLine(p1, p2, layer1);
-    expect(success).toBe(true);
-
-    // Group should now have: united perimeter + center mirror line (or 2 circles + center mirror line if non-touching)
-    const realChildren = layer1.children.filter((c: any) => !c.data?.isHelper);
-    expect(realChildren.length).toBe(3);
-    const mirrored = realChildren[1];
-    expect(Math.round(mirrored.position.x)).toBe(300);
-    expect(Math.round(mirrored.position.y)).toBe(100);
-
-    const centerLine = realChildren[2];
-    expect(centerLine.data.isMirrorLine).toBe(true);
-  });
-
   it('deletes the active seam allowance path', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -353,55 +324,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(resolved.data.segmentOverrides[1]).toBe(1.5);
   });
 
-  it('applies seam allowance to a mirrored piece and ignores center line', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer = new scope.Layer({ name: "Group 1" });
-    Engine.settings.activeLayerName = "Group 1";
-    layer.activate();
-
-    const p = new scope.Path();
-    p.add(new scope.Point(100, 100));
-    p.add(new scope.Point(200, 100));
-    p.add(new scope.Point(200, 300));
-    p.add(new scope.Point(100, 300));
-    p.closed = true;
-    p.strokeColor = new scope.Color('black');
-    p.strokeWidth = 1;
-
-    const p1 = new scope.Point(200, 100);
-    const p2 = new scope.Point(200, 300);
-    const mirrored = Engine.mirrorGroupAlongLine(p1, p2, layer);
-    expect(mirrored).toBe(true);
-
-    // After mirror, the active seam allowance target is the united piece
-    expect(Engine.activeSeamAllowancePath).not.toBeNull();
-    expect(Engine.activeSeamAllowancePath!.data?.isMirrorLine).toBeUndefined();
-
-    // Center line should not accept seam allowance
-    const centerLine = layer.children.find((c: any) => c.data?.isCenterLine) as paper.Path;
-    expect(centerLine).toBeDefined();
-    expect(Engine.applySeamAllowanceToPath(centerLine)).toBeNull();
-
-    // Applying seam allowance to selection or active piece succeeds
-    const sa = Engine.applySeamAllowanceToSelection();
-    expect(sa).toBe(true);
-
-    const unitedPiece = Engine.activeSeamAllowancePath!;
-    expect(unitedPiece.data.seamAllowancePathId).toBeDefined();
-
-    const saPath = scope.project.getItem({ match: (i: any) => i.id === unitedPiece.data.seamAllowancePathId }) as paper.Path;
-    expect(saPath).not.toBeNull();
-    expect(saPath.closed).toBe(true);
-    // Perimeter expands around the united shape: x from (100-48) to (300+48), y from (100-48) to (300+48)
-    expect(Math.round(saPath.bounds.x)).toBe(52);
-    expect(Math.round(saPath.bounds.width)).toBe(296);
-  });
-
-  it('duplicates group into a new group, flips it, and offsets it without overlapping', () => {
+  it('duplicates what is selected, a little below and to the right in the same piece', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -418,13 +341,16 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(duplicated.length).toBe(1);
 
     const dup = duplicated[0] as paper.Path;
-    expect(dup.layer).not.toBe(layer);
-    expect(dup.layer.name).toBe("Group 1 Copy");
-    expect(Engine.settings.activeLayerName).toBe("Group 1 Copy");
+    expect(dup.layer).toBe(layer);
     expect(dup.selected).toBe(true);
     expect(p.selected).toBe(false);
-    expect(dup.bounds.left).toBeGreaterThan(p.bounds.right);
-    expect(dup.bounds.intersects(p.bounds)).toBe(false);
+    expect(dup.bounds.left).toBe(p.bounds.left + 24);
+    expect(dup.bounds.top).toBe(p.bounds.top + 24);
+    expect(dup.bounds.width).toBe(p.bounds.width);
+
+    // Nothing selected: nothing to duplicate
+    scope.project.deselectAll();
+    expect(Engine.duplicateSelection()).toEqual([]);
   });
 
   it('supports copy and paste clipboard operations', () => {
@@ -449,43 +375,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const clone = nonHelpers[1] as paper.Path;
     expect(clone.position.x).toBe(120);
     expect(clone.position.y).toBe(120);
-  });
-
-  it('creates linked mirror in a new group and live-syncs edits bidirectionally', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer = new scope.Layer({ name: "Group 1" });
-    Engine.settings.activeLayerName = "Group 1";
-    layer.activate();
-
-    const p = new scope.Path();
-    p.add(new scope.Point(100, 100));
-    p.add(new scope.Point(200, 100));
-    p.add(new scope.Point(200, 200));
-    p.closed = true;
-    p.selected = true;
-
-    const partner = Engine.createLinkedMirror(p) as paper.Path;
-    expect(partner).not.toBeNull();
-    expect(partner.layer).not.toBe(layer);
-    expect(partner.layer.name).toBe("Group 1 Mirror");
-    expect(partner.bounds.intersects(p.bounds)).toBe(false);
-    expect(p.data.linkedPartnerId).toBe(partner.id);
-    expect(partner.data.linkedPartnerId).toBe(p.id);
-
-    // Modify a point on the source path and sync
-    p.segments[0].point = new scope.Point(80, 100);
-    Engine.syncLinkedPaths(p);
-
-    // Partner path should have synced and scaled/flipped horizontally
-    expect(partner.segments.length).toBe(p.segments.length);
-
-    partner.segments[1].point = new scope.Point(partner.segments[1].point.x + 10, partner.segments[1].point.y);
-    Engine.syncLinkedPaths(partner);
-    expect(p.segments.length).toBe(partner.segments.length);
   });
 
   it('runs bust adjustment alteration workflow', () => {
@@ -1598,13 +1487,19 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(patternTabs?.querySelector('[data-value="notch"]')).not.toBeNull();
     expect(patternTabs?.querySelector('[data-value="seam_allowance"]')).not.toBeNull();
 
-    // 6. In Move (select) tool: renders selection mode, delete, and moveTo controls, not grainline toolbar
+    // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
+    expect(patternTabs?.querySelector('[data-value="duplicate"]')).toBeNull();
+
+    // 6. In Move (select) tool: pointer or lasso, Duplicate and Move to, not the grainline toolbar,
+    // and no Delete (that's on the rail)
     Engine.settings.activeTool = "select";
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
     expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
-    expect(toolbar.querySelector('.segmented [data-value="lasso"]')).not.toBeNull();
-    expect(toolbar.querySelector('.segmented [data-value="box"]')).not.toBeNull();
+    expect(toolbar.querySelector('.segmented [data-value="lasso"]')?.textContent).toContain('lasso_select');
+    expect(toolbar.querySelector('.segmented [data-value="box"]')).toBeNull();
+    expect(toolbar.querySelector('.edit-duplicate')).not.toBeNull();
+    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull();
     expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
 
     // Even if a grainline is active in memory or selected, the Move tool still displays Move controls
@@ -1615,7 +1510,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
   });
 
-  it('manages guidelines with length/angle and excludes them from SVG export', () => {
+  it('measures with one line at a time, and leaves it out of the SVG export', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1636,13 +1531,15 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(svg).not.toContain('1.00in');
     expect(svg).not.toContain('data-line-index');
 
-    // Distance update
-    Engine.updateSelectedGuidelineDistance("2.5");
+    // A new measurement replaces it
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(100, 340), "in");
+    expect(Engine.settings.guidelines.length).toBe(1);
     expect(Engine.settings.guidelines[0].distance).toBe("2.50");
 
-    // Deletion
-    Engine.deleteSelectedGuideline();
+    // Delete (the rail's, or the key) takes it away
+    expect(deleteForTool()).toBe(true);
     expect(Engine.settings.guidelines.length).toBe(0);
+    expect(deleteForTool()).toBe(false);
   });
 
   it('creates, resizes, unit-toggles, and deletes rectangles via engine and toolbar', async () => {
@@ -1681,7 +1578,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const ppiCm = 96 / 2.54;
     expect(Math.round(parseFloat(Engine.settings.rectangleWidth))).toBe(Math.round(rect!.bounds.width / ppiCm));
 
-    // 4. The toolbar: Rectangle | Pen | Text, the picked one's size in its unit, Duplicate and Delete.
+    // 4. The toolbar: Rectangle | Pen | Text, the picked one's size in its unit, and Duplicate.
     const { renderEditToolbar } = await import('./toolbar');
     const noop = () => {};
     const toolbar = renderEditToolbar({
@@ -1693,10 +1590,11 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.textContent).toContain("H:");
     expect(toolbar.textContent).toContain("cm");
     expect(toolbar.querySelector(".edit-add-rectangle")).toBeNull(); // one's picked: no Add
-    expect(toolbar.querySelector("button[title^='Delete']")).not.toBeNull();
+    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull();
 
-    // 5. Delete rectangle
-    expect(Engine.deleteSelectedRectangle()).toBe(true);
+    // 5. Delete (the rail's) deletes the picked rectangle
+    expect(canDeleteForTool()).toBe(true);
+    expect(deleteForTool()).toBe(true);
     expect(Engine.getSelectedRectangleItem()).toBeNull();
     expect(rect!.parent).toBeNull();
   });

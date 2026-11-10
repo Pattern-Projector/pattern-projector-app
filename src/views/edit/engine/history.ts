@@ -45,7 +45,6 @@ function getDefaultActionLabel(tool: string): string {
     case "text": return t("Edit.historyAddText");
     case "stamp": return t("Edit.historyAddSymbol");
     case "seam_allowance": return t("Edit.historyAddSeam");
-    case "duplicate": return settings.duplicateMode === "linked_mirror" ? t("Edit.historyMirrored") : settings.duplicateMode === "unfold" || settings.duplicateMode === "mirror_line" ? t("Edit.historyUnfolded") : t("Edit.historyCopied");
     case "alter": return t("Edit.historyAltered");
     case "layout": return t("Edit.historyLaidOut");
     default: return t("Edit.historyChanged");

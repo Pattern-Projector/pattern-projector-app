@@ -49,7 +49,8 @@ test.describe("Edit view", () => {
     if (!at) return;
 
     await page.mouse.click(at.x, at.y);
-    await expect(page.locator(".edit-toolbar .btn-ghost.danger")).toBeEnabled();
+    // Selected: the rail's Delete can delete it.
+    await expect(page.locator(".btn-edit-delete")).toBeEnabled();
     await page.waitForTimeout(600); // not a double-click (that's the points tool)
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
@@ -72,7 +73,7 @@ test.describe("Edit view", () => {
     await expect(page.locator(".toast")).toContainText("Saved");
   });
 
-  test("draws a rectangle, a line, text and a guideline, each one step in the history", async ({ page }) => {
+  test("draws a rectangle, a line, text and a measurement, each one step in the history", async ({ page }) => {
     await openInEditView(page);
     const steps = page.locator(".edit-drawer .edit-history-item");
     await openDrawer(page);
@@ -102,16 +103,21 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-text-input")).toBeFocused();
     await page.keyboard.press("Escape");
 
-    // G: the guideline tool; drag to draw one, and its length shows.
+    // G: Measure; drag to measure (its length shows on the line). The rail's Delete takes it away.
     await page.mouse.move(600, 500);
     await page.keyboard.press("g");
     await expect(page.locator(".btn-edit-guideline")).toHaveClass(/active/);
+    const railDelete = page.locator(".btn-edit-delete");
+    await expect(railDelete).toBeDisabled();
     await page.mouse.move(250, 660);
     await page.mouse.down();
     await page.mouse.move(550, 660, { steps: 8 });
     await page.mouse.up();
     await expect(steps).toHaveCount(5);
-    await expect(page.locator(".edit-toolbar")).toContainText("Length");
+    await expect(railDelete).toBeEnabled();
+    await railDelete.click();
+    await expect(steps).toHaveCount(6);
+    await expect(railDelete).toBeDisabled();
 
     // V: back to Move.
     await page.keyboard.press("v");

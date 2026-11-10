@@ -391,12 +391,6 @@
   }
 }
 
-.view-edit .edit-guideline-count {
-  display: flex;
-  gap: 0.25em;
-  white-space: nowrap;
-}
-
 /* Fabric: its size, in the drawer. */
 .view-edit .edit-drawer-fields {
   display: flex;
@@ -436,23 +430,6 @@
 }
 
 /* Alterations, in the drawer. */
-.view-edit .edit-alteration-option {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  min-width: 0;
-}
-
-.view-edit .edit-alteration-option small {
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  white-space: normal;
-}
-
-.view-edit .menu-item.active .edit-alteration-option small {
-  color: inherit;
-}
-
 .view-edit .edit-alteration-card {
   display: flex;
   flex-direction: column;

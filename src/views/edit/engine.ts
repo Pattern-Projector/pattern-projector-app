@@ -38,7 +38,6 @@ import {
 } from "./engine/layout";
 import {
   syncGrainlineDataInItem,
-  syncLinkedPaths,
   setTransformHooks,
 } from "./engine/transforms";
 import {
@@ -271,7 +270,6 @@ setHandlesHooks({
   getSelectedStampItem,
   getSelectedTextItem,
   syncGrainlineDataInItem,
-  syncLinkedPaths,
   saveSettings,
   pushHistory,
 });

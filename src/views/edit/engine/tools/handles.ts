@@ -7,7 +7,6 @@ interface HandlesHooks {
   getSelectedTextItem?: () => paper.PointText | null;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
-  syncLinkedPaths?: (path: paper.Path) => void;
   pushHistory?: (label?: string) => void;
 }
 
@@ -155,9 +154,6 @@ export function deleteSelectedNodes(): boolean {
   }
   selectedSegmentsForHandles = [];
   updatePathHandles(path);
-  if (handlesHooks.syncLinkedPaths) {
-    handlesHooks.syncLinkedPaths(path);
-  }
   if (handlesHooks.saveSettings) {
     handlesHooks.saveSettings();
   }
@@ -187,9 +183,6 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
     seg.point = seg.point.add(delta);
   }
   updatePathHandles(selectedPathForHandles);
-  if (handlesHooks.syncLinkedPaths) {
-    handlesHooks.syncLinkedPaths(selectedPathForHandles);
-  }
   if (handlesHooks.saveSettings) {
     handlesHooks.saveSettings();
   }

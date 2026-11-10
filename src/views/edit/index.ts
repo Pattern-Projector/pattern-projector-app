@@ -26,7 +26,7 @@ const PATTERN_TOOL_KEY = "edit-pattern-tool";
 function loadPatternTool(): PatternTool {
   try {
     const v = localStorage.getItem(PATTERN_TOOL_KEY);
-    if (v === "notch" || v === "seam_allowance" || v === "stamp" || v === "duplicate") return v;
+    if (v === "notch" || v === "seam_allowance" || v === "stamp") return v;
   } catch {}
   return "notch";
 }
@@ -315,7 +315,6 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
     if (tool !== "trace") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
-    if (tool !== "guideline") s.selectedGuidelineIndex = -1;
     s.activeTool = tool;
     s.isAddingPoint = false;
     s.currentTracePoints = [];

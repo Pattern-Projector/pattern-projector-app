@@ -8,6 +8,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
@@ -17,16 +18,16 @@ import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 
 type Tool = Engine.EditSettings["activeTool"];
-type SelectMode = "pointer" | "lasso" | "box";
+type SelectMode = "pointer" | "lasso";
 /** The drawing tools, as the project view's drafting names them. */
 export type DrawTool = "rectangle" | "trace" | "text";
 const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
 export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
-/** The pattern tools: notches, seam allowance, symbols, and copies (duplicate, mirror, unfold). */
-export type PatternTool = "notch" | "seam_allowance" | "stamp" | "duplicate";
+/** The pattern tools: notches, seam allowance and symbols. */
+export type PatternTool = "notch" | "seam_allowance" | "stamp";
 export function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
-  return tool === "notch" || tool === "seam_allowance" || tool === "stamp" || tool === "duplicate" ? tool : null;
+  return tool === "notch" || tool === "seam_allowance" || tool === "stamp" ? tool : null;
 }
 
 export interface EditActions {
@@ -50,19 +51,20 @@ export interface EditActions {
   refreshCanvas: () => void;
 }
 
-function railButton(opts: { icon: string; title: string; label?: string; active?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
+function railButton(opts: { icon: string; title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
   return el("button", {
     class: `btn-ghost ${opts.className ?? ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
     ...(opts.label ? { "data-label": opts.label } : {}),
     "aria-pressed": opts.active === undefined ? undefined : String(opts.active),
+    disabled: !!opts.disabled,
     onclick: opts.onclick,
   }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
 }
 
 type EditRailTool = "select" | "node" | "draw" | "guideline" | "pattern";
 
-/** The rail: turn and flip, the tools, then Save. */
+/** The rail: the tools, turn and flip, Delete, then Save. */
 export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
   const s = Engine.settings;
 
@@ -70,6 +72,20 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
     railButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), onclick: actions.rotate }),
     railButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), onclick: actions.flipH }),
     railButton({ icon: "flip", title: t("Edit.flipV"), label: t("Core.flipV"), onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
+    // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
+    railButton({
+      icon: "delete",
+      title: withShortcut(t("Edit.delete"), "delete"),
+      label: t("Edit.delete"),
+      className: "btn-edit-delete",
+      disabled: !canDeleteForTool(),
+      onclick: () => {
+        if (deleteForTool()) {
+          actions.refresh();
+          actions.refreshCanvas();
+        }
+      },
+    }),
   ]);
 
   const currentRailTool: EditRailTool | null =
@@ -153,8 +169,7 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
   return renderSegmentedControl<SelectMode>({
     options: [
       { value: "pointer", icon: "arrow_selector_tool", label: kind === "items" ? t("Edit.pointerItems") : t("Edit.pointerNodes"), text: t("Edit.pointer") },
-      { value: "lasso", icon: "gesture", label: t("Edit.lasso"), text: t("Edit.lassoShort") },
-      { value: "box", icon: "highlight_alt", label: t("Edit.box"), text: t("Edit.boxShort") },
+      { value: "lasso", icon: "lasso_select", label: t("Edit.lasso"), text: t("Edit.lassoShort") },
     ],
     value,
     onChange,
@@ -188,19 +203,19 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   if (s.activeTool === "select") {
     const hasSelection = selectedItems().length > 0;
     content.push(
-      selectModeControl(s.selectTool ?? "pointer", (mode) => {
+      selectModeControl(s.selectTool === "lasso" ? "lasso" : "pointer", (mode) => {
         s.selectTool = mode;
         Engine.saveSettings();
         actions.refresh();
       }, "items"),
       iconButton({
-        icon: "delete",
-        title: withShortcut(t("Edit.deleteSelected"), "delete"),
-        label: t("Edit.delete"),
-        danger: true,
+        icon: "content_copy",
+        title: withShortcut(t("Edit.duplicate"), "duplicate"),
+        label: t("Edit.duplicate"),
+        className: "edit-duplicate",
         disabled: !hasSelection,
         onclick: () => {
-          Engine.deleteSelected();
+          Engine.duplicateSelection();
           actions.refresh();
           actions.refreshCanvas();
         },
@@ -225,9 +240,8 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
-    const canDelete = selectedNodes.length > 0 && (Engine.selectedPathForHandles?.segments.length || 0) > 2;
     content.push(
-      selectModeControl(s.nodeSelectTool ?? "pointer", (mode) => {
+      selectModeControl(s.nodeSelectTool === "lasso" ? "lasso" : "pointer", (mode) => {
         s.nodeSelectTool = mode;
         Engine.saveSettings();
         actions.refresh();
@@ -241,18 +255,6 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
         onclick: () => {
           s.isAddingPoint = !s.isAddingPoint;
           Engine.saveSettings();
-          actions.refresh();
-          actions.refreshCanvas();
-        },
-      }),
-      iconButton({
-        icon: "delete",
-        title: withShortcut(t("Edit.deletePoints"), "delete"),
-        label: t("Edit.delete"),
-        danger: true,
-        disabled: !canDelete,
-        onclick: () => {
-          Engine.deleteSelectedNodes();
           actions.refresh();
           actions.refreshCanvas();
         },
@@ -299,7 +301,7 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   } else if (isDrawTool(s.activeTool)) {
     hint = renderDrawControls(actions, content);
   } else if (s.activeTool === "guideline") {
-    hint = renderGuidelineControls(actions, content);
+    hint = renderGuidelineControls();
   } else if (currentPatternTool()) {
     hint = renderPatternControls(actions, content);
   } else if (s.activeTool === "layout") {
@@ -390,19 +392,6 @@ function renderGrainlineControls(
           redraw();
         },
       }),
-      iconButton({
-        icon: "delete",
-        title: t("Edit.deleteGrain"),
-        label: t("Edit.delete"),
-        danger: true,
-        onclick: () => {
-          Engine.pushHistory(t("Edit.historyGrain"));
-          gl.remove();
-          Engine.setActiveGrainlineItem(null);
-          Engine.saveSettings();
-          redraw();
-        },
-      }),
     );
   }
 }
@@ -430,8 +419,6 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     className: "drafting-tabs",
   }));
 
-  const deleteButton = (onclick: () => void) =>
-    iconButton({ icon: "delete", title: withShortcut(t("Edit.delete"), "delete"), label: t("Edit.delete"), danger: true, onclick });
   const duplicateButton = () =>
     iconButton({
       icon: "content_copy",
@@ -471,10 +458,7 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     };
     content.push(side("w"), side("h"));
     if (rect) {
-      content.push(duplicateButton(), deleteButton(() => {
-        Engine.deleteSelectedRectangle();
-        redraw();
-      }));
+      content.push(duplicateButton());
       return t("Edit.hintRectSelected");
     }
     content.push(textButton({
@@ -644,93 +628,19 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     }),
   );
   if (selected) {
-    content.push(duplicateButton(), deleteButton(() => {
-      Engine.deleteSelected();
-      redraw();
-    }));
+    content.push(duplicateButton());
     return t("Edit.hintTextSelected");
   }
   return t("Edit.hintText");
 }
 
-// ---- Guideline: draw lines to measure with; the picked one's length and angle ----
+// ---- Measure: drag to measure (a new measurement replaces the last) ----
 
-function renderGuidelineControls(actions: EditActions, content: HTMLElement[]): string {
-  const s = Engine.settings;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const idx = s.selectedGuidelineIndex;
-  const gl = idx >= 0 && idx < s.guidelines.length ? s.guidelines[idx] : null;
-  const count = el("div", { class: "toolbar-text edit-guideline-count" }, [
-    el("span", {}, [String(s.guidelines.length)]),
-    el("span", {}, [s.guidelines.length === 1 ? t("Edit.line") : t("Edit.lines")]),
-  ]);
-  if (!gl) {
-    content.push(count);
-    return t("Edit.hintMeasure");
-  }
-
-  const dx = gl.points[1].x - gl.points[0].x;
-  const dy = gl.points[1].y - gl.points[0].y;
-  const lengthPx = Math.hypot(dx, dy);
-  let angle = (Math.atan2(-dy, dx) * 180) / Math.PI;
-  if (angle < 0) angle += 360;
-  const unit = gl.unit === "cm" ? "cm" : "in";
-
-  const length = renderStepper(round2(lengthPx / PX_PER[unit]), 0.01, null, (val) => {
-    Engine.pushHistory(t("Edit.historyGuideline"));
-    Engine.updateSelectedGuidelineDistance(val);
-    actions.refreshCanvas();
-  }, unit === "cm" ? 0.1 : 0.125, false, undefined, {
-    unit,
-    onToggleUnit: () => {
-      gl.unit = unit === "in" ? "cm" : "in";
-      gl.distance = String(round2(lengthPx / PX_PER[gl.unit]));
-      Engine.saveSettings();
-      redraw();
-    },
-    prefix: "L",
-  });
-  length.querySelector("input")?.setAttribute("aria-label", t("Edit.guidelineLength"));
-  const angleStepper = renderStepper(Math.round(angle * 10) / 10, null, null, (val) => {
-    Engine.pushHistory(t("Edit.historyGuideline"));
-    Engine.updateSelectedGuidelineAngle(((val % 360) + 360) % 360);
-    actions.refreshCanvas();
-  }, 1, false, (v) => `${v}°`, { prefix: "∠" });
-  angleStepper.querySelector("input")?.setAttribute("aria-label", t("Edit.guidelineAngle"));
-
-  content.push(
-    el("div", { class: "control-group" }, [el("label", {}, [t("Edit.length")]), length]),
-    el("div", { class: "control-group" }, [el("label", {}, [t("Edit.angle")]), angleStepper]),
-    iconButton({
-      icon: "swap_horiz",
-      title: t("Edit.flipArrow"),
-      label: t("Edit.flipArrowLabel"),
-      onclick: () => {
-        Engine.pushHistory(t("Edit.historyGuideline"));
-        Engine.flipSelectedGuidelineArrow();
-        Engine.updateGuidelinesOverlay();
-        redraw();
-      },
-    }),
-    iconButton({
-      icon: "delete",
-      title: withShortcut(t("Edit.deleteGuideline"), "delete"),
-      label: t("Edit.delete"),
-      danger: true,
-      onclick: () => {
-        Engine.deleteSelectedGuideline();
-        redraw();
-      },
-    }),
-    count,
-  );
-  return t("Edit.hintGuidelineSelected");
+function renderGuidelineControls(): string {
+  return t("Edit.hintMeasure");
 }
 
-// ---- Pattern: notches, seam allowance, grainline, symbols, copies ----
+// ---- Pattern: notches, seam allowance, symbols ----
 
 /** The symbols to place: a buttonhole (drawn), then icons. */
 const SYMBOLS: { value: string; icon?: string; labelKey: string }[] = [
@@ -762,7 +672,6 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
       { value: "notch", icon: "content_cut", label: t("Edit.notch") },
       { value: "seam_allowance", icon: "select_all", label: t("Edit.seamAllowance"), text: t("Edit.seamShort") },
       { value: "stamp", icon: "approval", label: t("Edit.symbols"), text: t("Edit.symbolsShort") },
-      { value: "duplicate", icon: "control_point_duplicate", label: t("Edit.copies"), text: t("Edit.copiesShort") },
     ],
     value: tool,
     onChange: (next) => actions.setPatternTool(next),
@@ -824,86 +733,32 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
         },
       }));
     }
-    if (path) {
-      content.push(iconButton({
-        icon: "delete",
-        title: t("Edit.deleteSeam"),
-        label: t("Edit.delete"),
-        danger: true,
-        onclick: () => {
-          Engine.deleteActiveSeamAllowance();
-          redraw();
-        },
-      }));
-      return side >= 0 ? t("Edit.hintSeamSide") : t("Edit.hintSeamSelected");
-    }
+    if (path) return side >= 0 ? t("Edit.hintSeamSide") : t("Edit.hintSeamSelected");
     return t("Edit.hintSeam");
   }
 
-
-
-  if (tool === "stamp") {
-    const current = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
-    const symbols = renderSegmentedControl<string>({
-      options: SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
-      value: current,
-      onChange: (value) => {
-        s.currentStampIcon = value;
-        Engine.saveSettings();
-        actions.refresh();
-      },
-      ariaLabel: t("Edit.symbols"),
-      className: "edit-symbols",
-    });
-    // The buttonhole is drawn, not an icon.
-    const holeIcon = symbols.querySelector('[data-value="svg-buttonhole"] .segmented-icon');
-    if (holeIcon) {
-      const svg = buttonholeIcon();
-      svg.setAttribute("class", "segmented-icon edit-buttonhole-icon");
-      holeIcon.replaceWith(svg);
-    }
-    content.push(symbols);
-    const picked = Engine.getSelectedStampItem();
-    if (picked) {
-      content.push(
-        iconButton({
-          icon: "delete",
-          title: withShortcut(t("Edit.delete"), "delete"),
-          label: t("Edit.delete"),
-          danger: true,
-          onclick: () => {
-            Engine.pushHistory(t("Edit.historySymbol"));
-            Engine.getSelectedStampItem()?.remove();
-            Engine.setActiveStampItem(null);
-            Engine.clearLayoutSelectionBoxes();
-            Engine.saveSettings();
-            redraw();
-          },
-        }),
-      );
-      return t("Edit.hintSymbolSelected");
-    }
-    return t("Edit.hintSymbol");
-  }
-
-  // Copies: a plain copy, a mirrored one that follows the original, or unfolding along a fold.
-  const mode = s.duplicateMode === "linked_mirror" ? "linked_mirror" : s.duplicateMode === "unfold" || s.duplicateMode === "mirror_line" ? "unfold" : "duplicate";
-  content.push(renderSegmentedControl<"duplicate" | "linked_mirror" | "unfold">({
-    options: [
-      { value: "duplicate", icon: "content_copy", label: t("Edit.copyPlain"), text: t("Edit.copyPlainShort") },
-      { value: "linked_mirror", icon: "flip", label: t("Edit.copyMirror"), text: t("Edit.copyMirrorShort") },
-      { value: "unfold", icon: "unfold_more", label: t("Edit.copyUnfold"), text: t("Edit.copyUnfoldShort") },
-    ],
-    value: mode,
-    onChange: (next) => {
-      s.duplicateMode = next;
+  // Symbols
+  const current = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
+  const symbols = renderSegmentedControl<string>({
+    options: SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
+    value: current,
+    onChange: (value) => {
+      s.currentStampIcon = value;
       Engine.saveSettings();
       actions.refresh();
     },
-    ariaLabel: t("Edit.copies"),
-    className: "edit-copy-modes",
-  }));
-  return mode === "duplicate" ? t("Edit.hintCopy") : mode === "linked_mirror" ? t("Edit.hintMirror") : t("Edit.hintUnfold");
+    ariaLabel: t("Edit.symbols"),
+    className: "edit-symbols",
+  });
+  // The buttonhole is drawn, not an icon.
+  const holeIcon = symbols.querySelector('[data-value="svg-buttonhole"] .segmented-icon');
+  if (holeIcon) {
+    const svg = buttonholeIcon();
+    svg.setAttribute("class", "segmented-icon edit-buttonhole-icon");
+    holeIcon.replaceWith(svg);
+  }
+  content.push(symbols);
+  return Engine.getSelectedStampItem() ? t("Edit.hintSymbolSelected") : t("Edit.hintSymbol");
 }
 
 // ---- Laying out on fabric: its controls are in the drawer's Fabric section ----

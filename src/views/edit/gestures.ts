@@ -3,6 +3,7 @@ import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
+import { deleteForTool } from "@/views/edit/delete";
 import {
   handleFindPiecesCanvasPick,
   isFindPiecesWizardActive,
@@ -284,14 +285,6 @@ export function setupEditGestures(
   let guidelineStart: paper.Point | null = null;
   let isDrawingRectangle = false;
   let rectangleStart: paper.Point | null = null;
-  let activeGuidelineDrag: {
-    lineIndex: number;
-    handleIndex?: number;
-    isMovingLine?: boolean;
-    startPt?: paper.Point;
-    origP0?: paper.Point;
-    origP1?: paper.Point;
-  } | null = null;
   let dragHandle: { handleType: string; segment: paper.Segment; path: paper.Path } | null = null;
   let dragCurve: { curve: paper.Curve; path: paper.Path } | null = null;
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
@@ -319,7 +312,6 @@ export function setupEditGestures(
       dragHandle = null;
       dragCurve = null;
       isDrawingGuideline = false;
-      activeGuidelineDrag = null;
       isDrawingRectangle = false;
       rectangleStart = null;
       Engine.clearLiveRectanglePreview();
@@ -697,49 +689,10 @@ export function setupEditGestures(
       // --- 3. MEASURE / GUIDELINE TOOL ---
       if (s.activeTool === "guideline" || s.activeTool === "measure") {
         if (!Engine.paperScope || !Engine.paperScope.project) return;
-        const hit = Engine.paperScope.project.hitTest(pt, {
-          segments: true,
-          stroke: true,
-          fill: true,
-          tolerance: 16 / s.zoom,
-          match: (item: paper.HitResult) => !!item.item.data?.isGuidelineHandle || !!item.item.data?.isGuidelineLine
-        });
-
-        if (hit && hit.item) {
-          if (hit.item.data?.isGuidelineHandle) {
-            const lineIdx = hit.item.data.lineIndex;
-            const hIdx = hit.item.data.handleIndex;
-            s.selectedGuidelineIndex = lineIdx;
-            activeGuidelineDrag = { lineIndex: lineIdx, handleIndex: hIdx };
-            Engine.updateGuidelinesOverlay();
-            updateMagnifier(e);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-          if (hit.item.data?.isGuidelineLine) {
-            const lineIdx = hit.item.data.lineIndex;
-            s.selectedGuidelineIndex = lineIdx;
-            const gl = s.guidelines[lineIdx];
-            activeGuidelineDrag = {
-              lineIndex: lineIdx,
-              isMovingLine: true,
-              startPt: pt,
-              origP0: new Engine.paperScope.Point(gl.points[0].x, gl.points[0].y),
-              origP1: new Engine.paperScope.Point(gl.points[1].x, gl.points[1].y)
-            };
-            Engine.updateGuidelinesOverlay();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-        }
-
         // Start drawing guideline / measure
         if (!guidelineStart) {
           guidelineStart = pt;
           isDrawingGuideline = true;
-          s.selectedGuidelineIndex = -1;
           Engine.renderLiveGuidelinePreview(guidelineStart, pt);
           updateMagnifier(e);
           deps.renderDrawings();
@@ -1051,69 +1004,6 @@ export function setupEditGestures(
         return;
       }
 
-      // --- 7. DUPLICATE & UNFOLD / MIRROR TOOL ---
-      if (s.activeTool === "mirror" || s.activeTool === "duplicate") {
-        const mode = s.duplicateMode || (s.activeTool === "mirror" ? "unfold" : "duplicate");
-
-        if (mode === "unfold" || mode === "mirror_line") {
-          const activeLayer = Engine.getActiveLayer();
-          if (activeLayer && !Engine.isLayerLocked(activeLayer)) {
-            const hit = activeLayer.hitTest(pt, { stroke: true, tolerance: 15 / s.zoom });
-            if (hit && hit.item && hit.item.className === 'Path' && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
-              const hitPath = hit.item as paper.Path;
-              let p1: paper.Point | null = null;
-              let p2: paper.Point | null = null;
-
-              if (hit.location?.curve) {
-                p1 = hit.location.curve.segment1.point;
-                p2 = hit.location.curve.segment2.point;
-              } else if (hitPath.segments.length >= 2) {
-                p1 = hitPath.firstSegment.point;
-                p2 = hitPath.lastSegment.point;
-              }
-
-              if (p1 && p2) {
-                const success = Engine.mirrorGroupAlongLine(p1, p2, activeLayer);
-                if (success) {
-                  deps.renderDrawings();
-                  if (deps.refreshUI) deps.refreshUI();
-                }
-              }
-            }
-          }
-          return;
-        }
-
-        if (mode === "duplicate") {
-          const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 15 / s.zoom });
-          if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
-            let target = hit.item;
-            while (target.parent && target.parent.className !== 'Layer' && target.parent.className !== 'Project') {
-              target = target.parent;
-            }
-            Engine.duplicateSelection(target);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-        }
-
-        if (mode === "linked_mirror") {
-          const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 15 / s.zoom });
-          if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
-            let target = hit.item;
-            while (target.parent && target.parent.className !== 'Layer' && target.parent.className !== 'Project') {
-              target = target.parent;
-            }
-            Engine.createLinkedMirror(target);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-        }
-        return;
-      }
-
       // --- 7.5 LAYOUT / FABRIC TOOL ---
       // A drag moves a piece; a tap (on release, below) opens its menu.
       if (s.activeTool === "layout") {
@@ -1192,7 +1082,6 @@ export function setupEditGestures(
                 ly.activate();
                 s.activeLayerName = ly.name;
                 targetPath.divideAt(loc);
-                Engine.syncLinkedPaths(targetPath);
                 s.isAddingPoint = false;
                 Engine.paperScope.project.deselectAll();
                 targetPath.selected = true;
@@ -1284,8 +1173,8 @@ export function setupEditGestures(
           return;
         }
 
-        // 3. Lasso or Box selection in Node tool
-        if (s.nodeSelectTool === "lasso" || s.nodeSelectTool === "box") {
+        // 3. Lasso selection in Node tool
+        if (s.nodeSelectTool === "lasso") {
           Engine.pushHistory();
           selectionPath = new Engine.paperScope.Path();
           selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
@@ -1293,9 +1182,6 @@ export function setupEditGestures(
           selectionPath.dashArray = [4, 4];
           selectionPath.strokeScaling = false;
           selectionPath.add(pt);
-          if (s.nodeSelectTool === "box") {
-            selectionPath.data = { isBox: true, startPt: pt.clone() };
-          }
           isDrawingSelection = true;
           return;
         }
@@ -1373,7 +1259,7 @@ export function setupEditGestures(
 
       // --- 9. MOVE TOOL (V) ---
       if (s.activeTool === "select") {
-        if (s.selectTool === "lasso" || s.selectTool === "box") {
+        if (s.selectTool === "lasso") {
           Engine.pushHistory();
           selectionPath = new Engine.paperScope.Path();
           selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
@@ -1745,7 +1631,6 @@ export function setupEditGestures(
           }
         }
         Engine.updatePathHandles(dragHandle.path);
-        Engine.syncLinkedPaths(dragHandle.path);
         deps.renderDrawings();
         return;
       }
@@ -1761,7 +1646,6 @@ export function setupEditGestures(
         curve.segment1.handleOut = c1.subtract(p1);
         curve.segment2.handleIn = c2.subtract(p2);
         Engine.updatePathHandles(dragCurve.path);
-        Engine.syncLinkedPaths(dragCurve.path);
         deps.renderDrawings();
         return;
       }
@@ -1791,27 +1675,6 @@ export function setupEditGestures(
 
       // Measure / Guideline dragging & preview
       if (s.activeTool === "guideline" || s.activeTool === "measure") {
-        if (activeGuidelineDrag && s.guidelines[activeGuidelineDrag.lineIndex]) {
-          const gl = s.guidelines[activeGuidelineDrag.lineIndex];
-          if (activeGuidelineDrag.isMovingLine && activeGuidelineDrag.startPt && activeGuidelineDrag.origP0 && activeGuidelineDrag.origP1) {
-            const delta = pt.subtract(activeGuidelineDrag.startPt);
-            gl.points[0] = { x: activeGuidelineDrag.origP0.x + delta.x, y: activeGuidelineDrag.origP0.y + delta.y };
-            gl.points[1] = { x: activeGuidelineDrag.origP1.x + delta.x, y: activeGuidelineDrag.origP1.y + delta.y };
-          } else if (activeGuidelineDrag.handleIndex === 0) {
-            gl.points[0] = { x: pt.x, y: pt.y };
-            updateMagnifier(e);
-          } else if (activeGuidelineDrag.handleIndex === 1) {
-            gl.points[1] = { x: pt.x, y: pt.y };
-            updateMagnifier(e);
-          }
-          const p0 = new Engine.paperScope!.Point(gl.points[0].x, gl.points[0].y);
-          const p1 = new Engine.paperScope!.Point(gl.points[1].x, gl.points[1].y);
-          const ppi = gl.unit === "in" ? 96 : 96 / 2.54;
-          gl.distance = (p0.getDistance(p1) / ppi).toFixed(2);
-          Engine.updateGuidelinesOverlay();
-          deps.renderDrawings();
-          return;
-        }
 
         if (isDrawingGuideline && guidelineStart) {
           Engine.renderLiveGuidelinePreview(guidelineStart, pt);
@@ -1895,14 +1758,6 @@ export function setupEditGestures(
         const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
         if (toolMode === "lasso") {
           selectionPath.add(pt);
-        } else if (toolMode === "box") {
-          const first = selectionPath.firstSegment.point;
-          selectionPath.segments = [
-            new Engine.paperScope.Segment(first),
-            new Engine.paperScope.Segment(new Engine.paperScope.Point(pt.x, first.y)),
-            new Engine.paperScope.Segment(pt),
-            new Engine.paperScope.Segment(new Engine.paperScope.Point(first.x, pt.y))
-          ];
         }
       }
     }
@@ -1913,8 +1768,6 @@ export function setupEditGestures(
     const s = Engine.settings;
 
     if (dragHandle || dragCurve) {
-      if (dragHandle) Engine.syncLinkedPaths(dragHandle.path);
-      if (dragCurve) Engine.syncLinkedPaths(dragCurve.path);
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
@@ -1981,14 +1834,6 @@ export function setupEditGestures(
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
         }
-      }
-      if (activeGuidelineDrag) {
-        activeGuidelineDrag = null;
-        hideMagnifier();
-        Engine.pushHistory();
-        Engine.saveSettings();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
       }
     }
 
@@ -2128,8 +1973,6 @@ export function setupEditGestures(
     hideMagnifier();
 
     if (dragHandle || dragCurve) {
-      if (dragHandle) Engine.syncLinkedPaths(dragHandle.path);
-      if (dragCurve) Engine.syncLinkedPaths(dragCurve.path);
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
@@ -2181,10 +2024,9 @@ export function setupEditGestures(
       }
     }
 
-    if (isDrawingGuideline || activeGuidelineDrag) {
+    if (isDrawingGuideline) {
       isDrawingGuideline = false;
       guidelineStart = null;
-      activeGuidelineDrag = null;
       Engine.clearLiveGuidelinePreview();
       deps.renderDrawings();
     }
@@ -2251,28 +2093,10 @@ export function setupEditGestures(
     }
 
     if (e.key === "Backspace" || e.key === "Delete") {
-      if (Engine.settings.activeTool === "node" && Engine.getSelectedSegmentsForHandles().length > 0) {
-        if (Engine.deleteSelectedNodes()) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        }
-      }
-      if (Engine.settings.activeTool === "guideline" && Engine.settings.selectedGuidelineIndex >= 0) {
-        Engine.deleteSelectedGuideline();
+      if (deleteForTool()) {
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
-        return;
       }
-      if (Engine.settings.activeTool === "rectangle" && Engine.getSelectedRectangleItem()) {
-        Engine.deleteSelectedRectangle();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-        return;
-      }
-      Engine.deleteSelected();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
       return;
     }
 
@@ -2310,11 +2134,10 @@ export function setupEditGestures(
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
       }
-      if (isDrawingGuideline || activeGuidelineDrag) {
+      if (isDrawingGuideline) {
         Engine.clearLiveGuidelinePreview();
         isDrawingGuideline = false;
         guidelineStart = null;
-        activeGuidelineDrag = null;
         deps.renderDrawings();
       }
       if (isDrawingRectangle) {
@@ -2322,10 +2145,6 @@ export function setupEditGestures(
         isDrawingRectangle = false;
         rectangleStart = null;
         deps.renderDrawings();
-      }
-      if (Engine.settings.activeTool === "mirror" || Engine.settings.activeTool === "duplicate") {
-        Engine.settings.activeTool = "select";
-        if (deps.refreshUI) deps.refreshUI();
       }
       if (Engine.settings.activeTool === "node") {
         Engine.settings.activeTool = "select";
