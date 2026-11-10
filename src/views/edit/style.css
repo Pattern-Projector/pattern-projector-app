@@ -561,9 +561,32 @@
   border-bottom: 1px solid var(--border-main);
 }
 
-.view-edit .edit-find-pieces-warn {
+.view-edit .edit-find-pieces-warn,
+.view-edit .edit-fabric-warn {
   color: var(--warning, #d97706);
   font-weight: 600;
+}
+
+/* Laying out: Fit on fabric and Done side by side, then what's used and what doesn't fit. */
+.view-edit .edit-lay-out-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.view-edit .edit-lay-out-actions .edit-autofit {
+  flex: 1;
+}
+
+.view-edit .edit-fabric-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.view-edit .edit-fabric-warn .warning-icon {
+  flex-shrink: 0;
+  margin-top: 1px;
 }
 
 /* Undo split: set apart from the choices for finding pieces below it. */
@@ -623,4 +646,12 @@
 .view-edit .edit-find-pieces-apply {
   flex: 1;
   justify-content: center;
+}
+
+/* Lay out's menu of how to cut a piece: the piece's name above the choices. */
+.layout-cut-menu-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--primary-contrast);
+  padding: 0.25rem 0.5rem 0.4rem;
 }

@@ -9,6 +9,8 @@ interface HistoryEntry {
 interface HistoryHooks {
   onPreSnapshot?: () => void;
   onPostRestore?: () => void;
+  /** After going back or forward to another state (not after recording one). */
+  onRestored?: () => void;
   saveSettings?: () => void;
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
@@ -156,6 +158,7 @@ function restoreFromSnapshot(snapshotStr: string) {
       if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);
     }
   }
+  hooks.onRestored?.();
   hooks.onPostRestore?.();
   hooks.saveSettings?.();
 }

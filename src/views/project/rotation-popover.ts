@@ -4,7 +4,7 @@ import { withShortcut } from "@/lib/shortcuts";
 import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
-import { anchoredPopover } from "./anchored-popover";
+import { anchoredPopover } from "@/components/anchored-popover";
 import "./rotation-popover.css";
 
 const popoverRotate = anchoredPopover();

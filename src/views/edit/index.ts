@@ -14,6 +14,7 @@ import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
+import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
@@ -137,6 +138,9 @@ export async function renderEditView(): Promise<ViewResult> {
   const importInitialSvg = async (svg: string, name: string): Promise<void> => {
     const scope = Engine.paperScope;
     if (!scope?.project) return;
+    // A pattern saved with its layout: the fabric it was laid out on.
+    const saved = Engine.readLayoutMetadata(svg);
+    if (saved) Object.assign(Engine.settings.fabricDimensions, saved.fabric);
     const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
     const detectedBg = Engine.detectSvgBackground(svg);
     Engine.settings.svgBackgroundColor = detectedBg || "#ffffff";
@@ -175,7 +179,15 @@ export async function renderEditView(): Promise<ViewResult> {
           }
           Engine.normalizeImportedStrokes(item, scope);
           const fab = Engine.settings.fabricDimensions;
-          if (fab.width > 0 && fab.length > 0) {
+          // Saved with a layout: the pieces go back where they were on the fabric.
+          const fabricCorner = Engine.takeLayoutFromImport(item);
+          if (fabricCorner) {
+            item.translate(fabricCorner.multiply(-1));
+            if (Engine.settings.svgBounds) {
+              Engine.settings.svgBounds.x -= fabricCorner.x;
+              Engine.settings.svgBounds.y -= fabricCorner.y;
+            }
+          } else if (fab.width > 0 && fab.length > 0) {
             const shiftX = (fab.width * 96) / 2 - item.position.x;
             const shiftY = (fab.length * 96) / 2 - item.position.y;
             item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
@@ -198,6 +210,8 @@ export async function renderEditView(): Promise<ViewResult> {
             });
           });
 
+          // Opened in Lay out: its copies.
+          Engine.syncLayoutCopies();
           // Saved first: the history starts from the pattern as it is (saveSettings keeps it in the settings).
           Engine.saveSettings();
           Engine.resetHistory(t("Edit.historyOpened"));
@@ -273,6 +287,7 @@ export async function renderEditView(): Promise<ViewResult> {
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
     resetDiscoveryCache(fileName);
+    Engine.syncLayoutCopies();
     Engine.resetHistory(t("Edit.historyOpened"));
     historyFile = fileName;
   }
@@ -304,6 +319,9 @@ export async function renderEditView(): Promise<ViewResult> {
     s.activeTool = tool;
     s.isAddingPoint = false;
     s.currentTracePoints = [];
+    // Lay out's copies show only while laying out.
+    Engine.syncLayoutCopies();
+    if (tool !== "layout") closeLayoutChoiceMenu();
     Engine.saveSettings();
     afterChange();
   };

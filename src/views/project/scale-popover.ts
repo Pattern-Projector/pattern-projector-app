@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
-import { anchoredPopover } from "./anchored-popover";
+import { anchoredPopover } from "@/components/anchored-popover";
 import "./rotation-popover.css";
 
 const popoverScale = anchoredPopover();

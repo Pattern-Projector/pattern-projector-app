@@ -145,10 +145,19 @@ test.describe("Edit view", () => {
 
     // Fabric 45 × 60 in, then the pieces fitted on it.
     await openSection(page, "fabric");
-    await page.locator('input[aria-label="Fabric width"]').fill("45");
-    await page.locator('input[aria-label="Fabric width"]').press("Enter");
-    await page.locator('input[aria-label="Fabric length"]').fill("60");
-    await page.locator('input[aria-label="Fabric length"]').press("Enter");
+    // Typed a key at a time, as people do: the field keeps every digit.
+    const width = page.locator('input[aria-label="Fabric width"]');
+    await width.selectText();
+    await width.pressSequentially("45");
+    await expect(width).toHaveValue("45");
+    await width.press("Enter");
+    const length = page.locator('input[aria-label="Fabric length"]');
+    await length.selectText();
+    await length.pressSequentially("60");
+    await expect(length).toHaveValue("60");
+    await length.press("Enter");
+    await expect(page.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
+    await expect(page.locator('input[aria-label="Fabric length"]')).toHaveValue("60");
     await page.locator(".edit-lay-out").click();
     await page.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");

@@ -15,7 +15,8 @@ import {
 import * as Engine from "./engine";
 import type { DrawerActions } from "./drawer";
 
-const PIECE_PALETTE = [
+/** Colours for pieces on the canvas, shared with Lay out's "Choose pieces". */
+export const PIECE_PALETTE = [
   "#2563eb",
   "#059669",
   "#d97706",

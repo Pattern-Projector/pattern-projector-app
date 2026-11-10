@@ -2,6 +2,7 @@ import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
 import {
   handleFindPiecesCanvasPick,
   isFindPiecesWizardActive,
@@ -1114,6 +1115,7 @@ export function setupEditGestures(
       }
 
       // --- 7.5 LAYOUT / FABRIC TOOL ---
+      // A drag moves a piece; a tap (on release, below) opens its menu.
       if (s.activeTool === "layout") {
         Engine.paperScope.project.deselectAll();
         Engine.clearPathHandles();
@@ -1962,6 +1964,8 @@ export function setupEditGestures(
       isDraggingActiveGroup = false;
       if (didPushDragGroupHistory) {
         Engine.saveSettings();
+        // Laying out: the drawer's fabric used and left follows the piece moved.
+        if (s.activeTool === "layout" && deps.refreshUI) deps.refreshUI();
       }
     }
 
@@ -2078,6 +2082,13 @@ export function setupEditGestures(
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
         }
+      }
+
+      if (isChoosingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
+        handleLayoutChoiceTap(pt, s.zoom, { x: e.clientX, y: e.clientY }, () => {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        });
       }
 
       // Multi-touch quick tap: 2 fingers = Undo, 3 fingers = Redo

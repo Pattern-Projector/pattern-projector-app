@@ -1,7 +1,11 @@
-import { paperScope, settings, type GrainlineArrowMode } from "./state";
+import { paperScope, settings, isLayoutCopy, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
+import type { CutChoice } from "./layout-copies";
 
 interface LayoutHooks {
+  /** How a piece is cut, and its fold line (layout-copies.ts, which uses this module). */
+  getCutChoice?: (layer: paper.Layer) => CutChoice;
+  getFoldEdge?: (layer: paper.Layer) => { a: paper.Point; b: paper.Point } | null;
   saveSettings?: () => void;
   getSelectedLayers?: () => paper.Layer[];
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -100,6 +104,36 @@ export function translateLayerItems(layer: paper.Layer, delta: paper.Point) {
   });
 }
 
+function isInGrainline(item: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur && cur.className !== "Layer"; cur = cur.parent) {
+    if (cur.data?.isGrainline) return true;
+  }
+  return false;
+}
+
+/**
+ * A piece's shapes, as paths: its paths, and its shapes (an SVG <rect> or <ellipse> comes in as
+ * a Shape: `path` is a stand-in for it, not in the project). Not the lines of a grainline (its
+ * arrowheads aren't the piece's shape) or what's only on screen.
+ */
+export function getPieceShapes(root: paper.Item): { item: paper.Item; path: paper.PathItem }[] {
+  const items = root.getItems({
+    match: (item: paper.Item) =>
+      (item.className === "Path" || item.className === "CompoundPath" || item.className === "Shape") &&
+      item.name !== "fabricBoundary" &&
+      !item.data?.isHelper &&
+      !isInGrainline(item),
+  });
+  return items.map((item) => ({ item, path: item.className === "Shape" ? shapeAsPath(item as paper.Shape) : (item as paper.PathItem) }));
+}
+
+/** A Shape as a path where it is (a Shape keeps its position in its matrix). */
+function shapeAsPath(shape: paper.Shape): paper.Path {
+  const path = shape.toPath(false);
+  path.applyMatrix = true;
+  return path;
+}
+
 export function getLayerContentBounds(layer: paper.Layer): paper.Rectangle | null {
   if (!paperScope || layer.visible === false) return null;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false);
@@ -143,20 +177,121 @@ export function snapLayerToGrain(layer: paper.Layer): { hasOneWayArrow: boolean 
   return { hasOneWayArrow: false };
 }
 
-export function snapSelectedPiecesToGrain() {
-  if (!paperScope || !paperScope.project) return;
-  const targetLayers = layoutHooks.getSelectedLayers ? layoutHooks.getSelectedLayers() : [];
-  if (targetLayers.length === 0) return;
-  pushHistory();
-  targetLayers.forEach(layer => snapLayerToGrain(layer));
-  layoutHooks.saveSettings?.();
+/**
+ * The fabric, in pattern units from its top left: the part pieces go on (folded along the grain,
+ * the half next to the fold, which is the left side with the grain down the length, or the top
+ * with it across), its full width, and the space between pieces. Null with no fabric size.
+ */
+export function getFabricArea(): { width: number; length: number; fullWidth: number; fullLength: number; foldSide: "left" | "top" | null; gap: number; ppi: number } | null {
+  const fab = settings.fabricDimensions;
+  if (!(fab.width > 0 && fab.length > 0)) return null;
+  const ppi = fab.unit === "cm" ? 96 / 2.54 : 96;
+  const fullWidth = fab.width * ppi;
+  const fullLength = fab.length * ppi;
+  const foldSide = fab.folded ? ((fab.crossGrainAxis || "width") === "width" ? "left" : "top") : null;
+  return {
+    width: foldSide === "left" ? fullWidth / 2 : fullWidth,
+    length: foldSide === "top" ? fullLength / 2 : fullLength,
+    fullWidth,
+    fullLength,
+    foldSide,
+    gap: Math.max(0, (fab.gap ?? (fab.unit === "cm" ? 0.6 : 0.25)) * ppi),
+    ppi,
+  };
+}
+
+/** The layers laid out: the pieces shown and not locked, and Lay out's copies. */
+function layoutLayers(): paper.Layer[] {
+  return paperScope?.project?.layers.filter(
+    l => l.name !== 'Background' &&
+    (layoutHooks.isLayerVisible ? layoutHooks.isLayerVisible(l) : l.visible !== false) &&
+    !(layoutHooks.isLayerLocked ? layoutHooks.isLayerLocked(l) : l.locked) &&
+    l.children.some(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false)
+  ) ?? [];
+}
+
+function cutChoiceOf(layer: paper.Layer): CutChoice {
+  const piece = isLayoutCopy(layer)
+    ? paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && !isLayoutCopy(l))
+    : layer;
+  return piece && layoutHooks.getCutChoice ? layoutHooks.getCutChoice(piece) : "one";
+}
+
+/**
+ * How the layout uses the fabric, from where the pieces are now: the length used (to the bottom
+ * of the lowest piece on it) and left, in the fabric's unit, and the pieces to cut that aren't
+ * all on it. Null with no fabric size, or no piece on it yet.
+ */
+export function getLayoutSummary(): { usedLength: number; leftLength: number; offNames: string[] } | null {
+  const area = getFabricArea();
+  if (!area) return null;
+  const fabric = new paperScope!.Rectangle(0, 0, area.width, area.length).expand(1);
+  let usedPx = 0;
+  let anyOn = false;
+  const offNames: string[] = [];
+  for (const layer of layoutLayers()) {
+    if (cutChoiceOf(layer) === "skip") continue;
+    const b = getLayerContentBounds(layer);
+    if (!b) continue;
+    if (fabric.contains(b)) {
+      anyOn = true;
+      usedPx = Math.max(usedPx, b.bottom);
+    } else {
+      offNames.push(layer.name);
+    }
+  }
+  if (!anyOn) return null;
+  const round = (px: number) => Math.round((px / area.ppi) * 10) / 10;
+  return { usedLength: round(usedPx), leftLength: round(Math.max(0, area.length - usedPx)), offNames };
+}
+
+/** Moves a piece beside the fabric, below anything already there (a piece left out). */
+export function moveOffFabric(layer: paper.Layer) {
+  const area = getFabricArea();
+  const b = getLayerContentBounds(layer);
+  if (!area || !b || !paperScope) return;
+  const besideX = area.fullWidth + area.gap + 24;
+  let y = area.gap;
+  for (const other of layoutLayers()) {
+    if (other === layer) continue;
+    const ob = getLayerContentBounds(other);
+    if (ob && ob.left >= area.fullWidth) y = Math.max(y, ob.bottom + area.gap + 16);
+  }
+  translateLayerItems(layer, new paperScope.Point(besideX - b.left, y - b.top));
 }
 
 interface AutofitResult {
   placedCount: number;
   unplacedNames: string[];
+  /** Pieces cut on the fold that couldn't be turned to lie against the fabric's fold. */
+  notOnFoldNames?: string[];
   usedWidthPx: number;
   usedLengthPx: number;
+}
+
+/**
+ * Turns a piece cut on the fold so its fold line lies along the fabric's fold (the left side or
+ * the top) with the piece beside it. A quarter turn at most to line it up, and a half turn to
+ * bring the piece to the right side if `allow180`. Returns false when it can't.
+ */
+function turnFoldToSide(layer: paper.Layer, side: "left" | "top", allow180: boolean): boolean {
+  const fold = () => layoutHooks.getFoldEdge?.(layer) ?? null;
+  const edge = fold();
+  if (!edge) return false;
+  let delta = (side === "left" ? 90 : 0) - edge.b.subtract(edge.a).angle;
+  delta = ((delta % 180) + 180) % 180;
+  if (delta > 90) delta -= 180;
+  // A fold is usually along the grain, so this is usually nothing once the piece is on grain.
+  if (Math.abs(delta) > 0.01) rotateLayerItems(layer, delta);
+  const lined = fold();
+  const bounds = getLayerContentBounds(layer);
+  if (!lined || !bounds) return false;
+  const pieceIsBeside = side === "left" ? bounds.center.x >= lined.a.x : bounds.center.y >= lined.a.y;
+  if (!pieceIsBeside) {
+    if (!allow180) return false;
+    rotateLayerItems(layer, 180, bounds.center);
+  }
+  return true;
 }
 
 export function autofitPieces(): AutofitResult {
@@ -164,53 +299,65 @@ export function autofitPieces(): AutofitResult {
     return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
   }
 
-  const layers = paperScope.project.layers.filter(
-    l => l.name !== 'Background' &&
-    (layoutHooks.isLayerVisible ? layoutHooks.isLayerVisible(l) : l.visible !== false) &&
-    !(layoutHooks.isLayerLocked ? layoutHooks.isLayerLocked(l) : l.locked) &&
-    l.children.some(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false)
-  );
-
-  if (layers.length === 0 || settings.fabricDimensions.width <= 0 || settings.fabricDimensions.length <= 0) {
+  const layers = layoutLayers();
+  const area = getFabricArea();
+  if (layers.length === 0 || !area) {
     return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   pushHistory();
 
-  const unit = settings.fabricDimensions.unit || "in";
-  const ppi = unit === "in" ? 96 : 96 / 2.54;
-  const fabricW = Math.max(1, settings.fabricDimensions.width * ppi);
-  const fabricH = Math.max(1, settings.fabricDimensions.length * ppi);
-  const gapVal = settings.fabricDimensions.gap ?? (unit === "in" ? 0.25 : 0.6);
-  const gapPx = Math.max(0, gapVal * ppi);
+  const fabricW = Math.max(1, area.fullWidth);
+  const fabricH = Math.max(1, area.fullLength);
+  const gapPx = area.gap;
   const isDirectional = !!settings.fabricDimensions.directional;
 
   interface PieceCandidate {
     layer: paper.Layer;
     allow180: boolean;
+    /** Against the fabric's fold (folded fabric), its fold line on the fold. */
+    onFold: boolean;
     area: number;
   }
 
+  // Folded fabric: the pieces go on the half next to the fold.
+  const folded = area.foldSide !== null;
+  const foldSide = area.foldSide ?? "left";
+  const usableW = Math.max(1, area.width);
+  const usableH = Math.max(1, area.length);
+
   const pieces: PieceCandidate[] = [];
+  const skipped: paper.Layer[] = [];
+  const notOnFoldNames: string[] = [];
   for (const layer of layers) {
+    const cut = cutChoiceOf(layer);
+    if (cut === "skip") {
+      skipped.push(layer);
+      continue;
+    }
     const { hasOneWayArrow } = snapLayerToGrain(layer);
+    const allow180 = !hasOneWayArrow && !isDirectional;
+    const wantsFold = folded && (cut === "fold" || cut === "pairFold");
+    const onFold = wantsFold && turnFoldToSide(layer, foldSide, allow180);
+    if (wantsFold && !onFold) notOnFoldNames.push(layer.name);
     const bounds = getLayerContentBounds(layer);
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) continue;
 
-    const allow180 = !hasOneWayArrow && !isDirectional;
     pieces.push({
       layer,
-      allow180,
+      allow180: allow180 && !onFold,
+      onFold,
       area: bounds.width * bounds.height
     });
   }
 
-  pieces.sort((a, b) => b.area - a.area);
+  // Pieces on the fold first: they can only go along it.
+  pieces.sort((a, b) => Number(b.onFold) - Number(a.onFold) || b.area - a.area);
 
   const maxDim = Math.max(fabricW, fabricH, 960);
   const cellPx = Math.max(4, Math.ceil(maxDim / 260));
-  const gridW = Math.max(1, Math.floor(fabricW / cellPx));
-  const gridH = Math.max(1, Math.floor(fabricH / cellPx));
+  const gridW = Math.max(1, Math.floor(usableW / cellPx));
+  const gridH = Math.max(1, Math.floor(usableH / cellPx));
   const padCells = Math.ceil((gapPx / 2) / cellPx);
 
   const fabricGrid = new Uint8Array(gridW * gridH);
@@ -228,17 +375,13 @@ export function autofitPieces(): AutofitResult {
     const mh = rawH + padCells * 2;
     const mask = new Uint8Array(mw * mh);
 
-    const closedPaths = layer.getItems({
-      match: (item: paper.Item) =>
-        (item.className === 'Path' || item.className === 'CompoundPath') &&
-        item.name !== 'fabricBoundary' &&
-        !item.data?.isHelper &&
-        !item.data?.isGrainline &&
+    const closedPaths = getPieceShapes(layer)
+      .filter(({ item, path }) =>
         !item.data?.isNotch &&
         !item.data?.isCenterLine &&
         !item.data?.isMirrorLine &&
-        ((item as paper.Path).closed || Math.abs((item as any).area || 0) > 100)
-    }) as paper.PathItem[];
+        ((path as paper.Path).closed || Math.abs((path as paper.Path).area || 0) > 100))
+      .map(({ path }) => path);
 
     if (closedPaths.length === 0) {
       mask.fill(1);
@@ -293,10 +436,11 @@ export function autofitPieces(): AutofitResult {
     return rotated;
   };
 
-  const findBestSpot = (mask: Uint8Array, mw: number, mh: number): { gx: number; gy: number; score: number } | null => {
+  /** The first free spot, top to bottom; a piece on the fold only along the fold. */
+  const findBestSpot = (mask: Uint8Array, mw: number, mh: number, onFold = false): { gx: number; gy: number; score: number } | null => {
     if (mw > gridW || mh > gridH) return null;
-    const maxGx = gridW - mw;
-    const maxGy = gridH - mh;
+    const maxGx = onFold && foldSide === "left" ? 0 : gridW - mw;
+    const maxGy = onFold && foldSide === "top" ? 0 : gridH - mh;
 
     for (let gy = 0; gy <= maxGy; gy++) {
       for (let gx = 0; gx <= maxGx; gx++) {
@@ -339,7 +483,7 @@ export function autofitPieces(): AutofitResult {
 
   for (const piece of pieces) {
     const { mask: mask0, mw, mh, bounds } = buildMask(piece.layer);
-    const spot0 = findBestSpot(mask0, mw, mh);
+    const spot0 = findBestSpot(mask0, mw, mh, piece.onFold);
 
     let chosenSpot = spot0;
     let chosenMask = mask0;
@@ -360,8 +504,9 @@ export function autofitPieces(): AutofitResult {
         rotateLayerItems(piece.layer, 180, bounds.center);
       }
       const newBounds = getLayerContentBounds(piece.layer)!;
-      const targetX = (chosenSpot.gx + padCells) * cellPx;
-      const targetY = (chosenSpot.gy + padCells) * cellPx;
+      // On the fold, the piece's fold line goes right on the fabric's fold, with no gap.
+      const targetX = piece.onFold && foldSide === "left" ? 0 : (chosenSpot.gx + padCells) * cellPx;
+      const targetY = piece.onFold && foldSide === "top" ? 0 : (chosenSpot.gy + padCells) * cellPx;
       translateLayerItems(piece.layer, new paperScope.Point(targetX - newBounds.left, targetY - newBounds.top));
       stampMask(chosenMask, mw, mh, chosenSpot.gx, chosenSpot.gy);
       placedCount++;
@@ -377,10 +522,19 @@ export function autofitPieces(): AutofitResult {
     }
   }
 
+  // Pieces left out go beside the fabric, out of the way.
+  for (const layer of skipped) {
+    const b = getLayerContentBounds(layer);
+    if (!b) continue;
+    translateLayerItems(layer, new paperScope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
+    overflowCursorY += b.height + gapPx + 16;
+  }
+
   layoutHooks.saveSettings?.();
   return {
     placedCount,
     unplacedNames,
+    notOnFoldNames,
     usedWidthPx: maxRightPx,
     usedLengthPx: maxBottomPx
   };

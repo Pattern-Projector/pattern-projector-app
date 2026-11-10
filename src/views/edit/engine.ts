@@ -8,6 +8,7 @@ export * from "./engine/layout";
 export * from "./engine/transforms";
 export * from "./engine/io";
 export * from "./engine/piece-detect";
+export * from "./engine/layout-copies";
 export * from "./engine/tools";
 
 import {
@@ -16,7 +17,10 @@ import {
   settings,
   getTopLevelItems,
   snapshotProject,
+  setBeforeSnapshot,
+  isLayoutCopy,
 } from "./engine/state";
+import { getCutChoice, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
 import {
   pushHistory,
   resetHistory,
@@ -120,6 +124,8 @@ export function setLayerVisible(layer: paper.Layer, visible: boolean) {
   } else {
     settings.hiddenLayerNames = settings.hiddenLayerNames.filter(n => n !== layer.name);
   }
+  // A hidden piece isn't laid out: nor are its copies.
+  if (settings.activeTool === "layout") syncLayoutCopies();
   saveSettings();
 }
 
@@ -131,7 +137,7 @@ export function getSelectedLayers(): paper.Layer[] {
 
 export function getPatternLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
-  return paperScope.project.layers.filter(l => l.name !== "Background");
+  return paperScope.project.layers.filter(l => l.name !== "Background" && !isLayoutCopy(l));
 }
 
 export function setAllLayersVisible(visible: boolean) {
@@ -218,6 +224,7 @@ setHistoryHooks({
       clearLayoutSelectionBoxes();
     }
   },
+  onRestored: () => syncLayoutCopies(),
   saveSettings: () => {
     saveSettings();
   },
@@ -225,12 +232,16 @@ setHistoryHooks({
   isLayerVisible,
 });
 
+setBeforeSnapshot(recordLayoutCopyPlacements);
+
 setSeamHooks({
   saveSettings,
   getActiveLayer,
 });
 
 setLayoutHooks({
+  getCutChoice,
+  getFoldEdge,
   saveSettings,
   getSelectedLayers,
   isLayerLocked,

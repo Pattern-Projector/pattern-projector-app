@@ -72,12 +72,12 @@ describe("renderStepper", () => {
 
     input.value = "(10-2)";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(oninput).toHaveBeenLastCalledWith(8);
+    expect(oninput).toHaveBeenLastCalledWith(8, true);
     expect(input.value).toBe("(10-2)");
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(input.value).toBe("8");
-    expect(oninput).toHaveBeenLastCalledWith(8);
+    expect(oninput).toHaveBeenLastCalledWith(8, false);
   });
 
   it("evaluates 1 + (1/2) to 1.5", () => {
@@ -87,11 +87,11 @@ describe("renderStepper", () => {
 
     input.value = "1 + (1/2)";
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(oninput).toHaveBeenLastCalledWith(1.5);
+    expect(oninput).toHaveBeenLastCalledWith(1.5, true);
 
     input.dispatchEvent(new Event("blur"));
     expect(input.value).toBe("1.5");
-    expect(oninput).toHaveBeenLastCalledWith(1.5);
+    expect(oninput).toHaveBeenLastCalledWith(1.5, false);
   });
 
   it("reverts to last valid value on blur when input is invalid", () => {
@@ -104,7 +104,7 @@ describe("renderStepper", () => {
     input.dispatchEvent(new Event("blur"));
 
     expect(input.value).toBe("10");
-    expect(oninput).toHaveBeenLastCalledWith(10);
+    expect(oninput).toHaveBeenLastCalledWith(10, false);
   });
 
   it("steps from evaluated expression when clicking +/- buttons", () => {
@@ -120,7 +120,7 @@ describe("renderStepper", () => {
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
     expect(input.value).toBe("2");
-    expect(oninput).toHaveBeenLastCalledWith(2);
+    expect(oninput).toHaveBeenLastCalledWith(2, false);
     stepper.remove();
   });
 
@@ -137,7 +137,7 @@ describe("renderStepper", () => {
     document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
 
     expect(input.value).toBe("60%");
-    expect(oninput).toHaveBeenCalledWith(0.6);
+    expect(oninput).toHaveBeenCalledWith(0.6, false);
     stepper.remove();
   });
 
@@ -157,7 +157,7 @@ describe("renderStepper", () => {
     vi.advanceTimersByTime(2000);
 
     expect(oninput).toHaveBeenCalledTimes(1);
-    expect(oninput).toHaveBeenLastCalledWith(5.25);
+    expect(oninput).toHaveBeenLastCalledWith(5.25, false);
     layer.remove();
     vi.useRealTimers();
   });
@@ -242,5 +242,21 @@ describe("renderStepper", () => {
       onToggleUnit: vi.fn(),
     });
     expect(stepper.classList.contains("is-vertical")).toBe(true);
+  });
+});
+
+describe("renderStepper: typing", () => {
+  it("says whether a value is still being typed or is final", () => {
+    const calls: [number, boolean][] = [];
+    const stepper = renderStepper(0, 0, null, (val, typing) => calls.push([val, typing]));
+    const input = stepper.querySelector("input") as HTMLInputElement;
+    input.value = "4";
+    input.dispatchEvent(new Event("input"));
+    input.value = "45";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(calls[0]).toEqual([4, true]);
+    expect(calls[1]).toEqual([45, true]);
+    expect(calls.at(-1)).toEqual([45, false]);
   });
 });

@@ -29,7 +29,7 @@ import {
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
 import { bboxOf, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
-import { paperScope, settings } from "./state";
+import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { paperSafeName } from "./io";
 
@@ -94,6 +94,7 @@ function getVisiblePatternLayers(): paper.Layer[] {
     (l) =>
       l.name !== "Background" &&
       !l.data?.isHelper &&
+      !isLayoutCopy(l) &&
       l.visible !== false &&
       !settings.hiddenLayerNames?.includes(l.name),
   );

@@ -4,7 +4,7 @@
  * the right (src/views/edit/drawer.ts).
  */
 import { state } from "@/state";
-import { el, showToast } from "@/lib/dom";
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -303,7 +303,7 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
   } else if (currentPatternTool()) {
     hint = renderPatternControls(actions, content);
   } else if (s.activeTool === "layout") {
-    hint = renderLayoutControls(actions, content);
+    hint = renderLayoutControls();
   } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
     hint = renderAlterControls(actions, content);
   }
@@ -906,58 +906,11 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
   return mode === "duplicate" ? t("Edit.hintCopy") : mode === "linked_mirror" ? t("Edit.hintMirror") : t("Edit.hintUnfold");
 }
 
-// ---- Laying out on fabric (from the drawer's Fabric section) ----
+// ---- Laying out on fabric: its controls are in the drawer's Fabric section ----
 
-function renderLayoutControls(actions: EditActions, content: HTMLElement[]): string {
-  const s = Engine.settings;
-  const fab = s.fabricDimensions;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const hasFabric = fab.width > 0 && fab.length > 0;
-  content.push(
-    iconButton({
-      icon: "checklist",
-      title: t("Edit.layoutMultiTitle"),
-      label: t("Edit.layoutMulti"),
-      active: !!s.layoutMultiSelect,
-      onclick: () => {
-        s.layoutMultiSelect = !s.layoutMultiSelect;
-        Engine.saveSettings();
-        actions.refresh();
-      },
-    }),
-    iconButton({
-      icon: "straighten",
-      title: t("Edit.snapToGrainTitle"),
-      label: t("Edit.snapToGrain"),
-      onclick: () => {
-        Engine.pushHistory(t("Edit.historyLayout"));
-        Engine.snapSelectedPiecesToGrain();
-        redraw();
-      },
-    }),
-    textButton({
-      icon: "auto_awesome_mosaic",
-      text: t("Edit.autofit"),
-      title: t("Edit.autofitTitle"),
-      primary: true,
-      disabled: !hasFabric,
-      className: "edit-autofit",
-      onclick: () => {
-        Engine.pushHistory(t("Edit.historyLayout"));
-        const res = Engine.autofitPieces();
-        redraw();
-        const ppi = fab.unit === "cm" ? 96 / 2.54 : 96;
-        showToast(res.unplacedNames.length > 0
-          ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
-          : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", `${(res.usedLengthPx / ppi).toFixed(1)} ${fab.unit}`));
-      },
-    }),
-    textButton({ text: t("Edit.done"), onclick: () => actions.setTool("select") }),
-  );
-  return hasFabric ? t("Edit.hintLayout") : t("Edit.hintLayoutNoFabric");
+function renderLayoutControls(): string {
+  const fab = Engine.settings.fabricDimensions;
+  return fab.width > 0 && fab.length > 0 ? `${t("Edit.hintLayout")} ${t("Edit.hintLayoutTap")}` : t("Edit.hintLayoutNoFabric");
 }
 
 // ---- An alteration being set up (its options are in the drawer): Cancel or Apply ----

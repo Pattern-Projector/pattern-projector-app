@@ -142,13 +142,15 @@ interface StepperUnitOptions {
 
 /**
  * Reusable Stepper component for numerical inputs.
+ * @param oninput - Called with each new value. `typing` is true while a number is still being
+ *   typed; the value is final when it's false (Enter, leaving the field, or the − and + buttons).
  * @param vertical - When true, rotates the decrease button icon 90° (for height dimensions).
  */
 export function renderStepper(
   value: number,
   min: number | null,
   max: number | null,
-  oninput: (val: number) => void,
+  oninput: (val: number, typing: boolean) => void,
   stepAmount: number = 1,
   vertical: boolean = false,
   formatValue?: (val: number) => string,
@@ -175,7 +177,7 @@ export function renderStepper(
     if (!fromInput) {
       input.value = formatValue ? formatValue(val) : val.toString();
     }
-    oninput(val);
+    oninput(val, fromInput);
   };
 
   const evaluateInput = () => {

@@ -1,4 +1,5 @@
 import { paperScope, settings } from "./state";
+import { addLayoutForSaving, withLayoutMetadata } from "./layout-copies";
 import { t } from "@/lib/i18n";
 
 interface IOHooks {
@@ -14,7 +15,20 @@ export function setIOHooks(hooks: IOHooks) {
   ioHooks = { ...ioHooks, ...hooks };
 }
 
+/**
+ * The pattern as SVG, with its layout once it has one (see addLayoutForSaving) and the fabric's
+ * settings in a metadata block.
+ */
 export function exportSVG(): string {
+  const undoLayout = addLayoutForSaving();
+  try {
+    return withLayoutMetadata(exportPatternSvg());
+  } finally {
+    undoLayout();
+  }
+}
+
+function exportPatternSvg(): string {
   if (!paperScope || !paperScope.project) return "";
 
   ioHooks.clearTraceNodeMarkers?.();
@@ -128,10 +142,12 @@ export function exportSVG(): string {
 }
 
 /**
- * What a piece keeps when the pattern is saved and opened again: its cutting note, and the layer
- * it was split from by Find pieces (so the split can be undone later).
+ * What a piece keeps when the pattern is saved and opened again: its cutting note, the layer it
+ * was split from by Find pieces (so the split can be undone later), and how it's cut on the
+ * fabric layout; and which layers are the saved layout's copies and fabric (taken out on opening,
+ * see takeLayoutFromImport).
  */
-const KEPT_LAYER_DATA = ["cutInfo", "splitFrom"];
+const KEPT_LAYER_DATA = ["cutInfo", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -152,8 +168,11 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       )
     : []) as paper.Group[];
 
+  // A saved layout's copies and fabric aren't pieces: Lay out makes them afresh (see
+  // takeLayoutFromImport, which reads where the fabric was first).
+  allChildGroups.filter(g => g.data?.isLayoutCopy || g.data?.isLayoutFabric).forEach(g => g.remove());
   const layerGroups = allChildGroups.filter(
-    g => g.data?.isLayer === true || g.data?.isLayer === "true"
+    g => g.parent && (g.data?.isLayer === true || g.data?.isLayer === "true")
   );
 
   const createdLayers: paper.Layer[] = [];

@@ -2,6 +2,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
+import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
@@ -102,8 +103,12 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const w = s.fabricDimensions.width;
     const l = s.fabricDimensions.length;
     const unit = s.fabricDimensions.unit || "in";
-    const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
-    const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
+    // Folded: the half next to the fold (see getFabricArea).
+    const area = Engine.getFabricArea();
+    const folded = !!area?.foldSide;
+    const foldLeft = area?.foldSide !== "top";
+    const wPx = area?.width ?? 0;
+    const lPx = area?.length ?? 0;
     const zoom = s.zoom || 1;
 
     const prevActive = scope.project.activeLayer;
@@ -167,6 +172,28 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       });
       rect.data = { isHelper: true };
       fabricGroup.addChild(rect);
+
+      if (folded) {
+        const foldEnd = foldLeft ? new scope.Point(0, lPx) : new scope.Point(wPx, 0);
+        const foldLine = new scope.Path.Line(new scope.Point(0, 0), foldEnd);
+        foldLine.strokeColor = new scope.Color(0.15, 0.4, 0.85, 0.9);
+        foldLine.strokeWidth = 5;
+        foldLine.dashArray = [12, 8];
+        foldLine.strokeScaling = false;
+        foldLine.data = { isHelper: true };
+        fabricGroup.addChild(foldLine);
+        const foldLabel = new scope.PointText({
+          point: foldLeft ? new scope.Point(8 / zoom, lPx / 2) : new scope.Point(wPx / 2, 18 / zoom),
+          content: t("Edit.fabricFold"),
+          fillColor: new scope.Color(0.15, 0.35, 0.7, 0.85),
+          fontSize: 12 / zoom,
+          fontWeight: "600",
+          fontFamily: "sans-serif",
+          justification: foldLeft ? "left" : "center",
+        });
+        foldLabel.data = { isHelper: true };
+        fabricGroup.addChild(foldLabel);
+      }
 
       // Draw grainline / nap indicator in top-left corner of fabric rectangle
       const crossAxis = s.fabricDimensions.crossGrainAxis || "width";
@@ -273,9 +300,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
   const renderDrawings = () => {
     drawFabricBoundary();
-    if (Engine.settings.activeTool === "layout") {
-      Engine.updateLayoutSelectionBoxes();
-    }
+    // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
+    renderLayoutChoices(fabricGroup);
+    if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
     if (scope.view) {
       (scope.view as any)._needsUpdate = true;
       scope.view.update();

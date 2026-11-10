@@ -1,6 +1,6 @@
 /**
- * A popover that opens beside a rail button. Only one is open at a time per instance,
- * and it closes on Escape or a click outside it.
+ * A popover that opens beside a rail button, or at a point (a tap on the canvas). Only one is
+ * open at a time per instance, and it closes on Escape or a click outside it.
  */
 export function anchoredPopover() {
   let active: HTMLElement | null = null;
@@ -23,8 +23,11 @@ export function anchoredPopover() {
   }
 
   /** Shows the popover next to the anchor. onClose runs after it's removed by any route. */
-  function show(popover: HTMLElement, anchorEl: HTMLElement, onClose: () => void) {
-    const rect = anchorEl.getBoundingClientRect();
+  function show(popover: HTMLElement, anchor: HTMLElement | { x: number; y: number }, onClose: () => void) {
+    const anchorEl = anchor instanceof HTMLElement ? anchor : null;
+    const rect: Pick<DOMRect, "left" | "right" | "top"> = anchor instanceof HTMLElement
+      ? anchor.getBoundingClientRect()
+      : { left: anchor.x, right: anchor.x, top: anchor.y };
     let left = rect.right + 8;
     if (left + 240 > window.innerWidth) {
       left = Math.max(8, rect.left - 240 - 8);
@@ -37,7 +40,7 @@ export function anchoredPopover() {
     active = popover;
 
     const outsideClick = (e: MouseEvent | PointerEvent) => {
-      if (!popover.contains(e.target as Node) && !anchorEl.contains(e.target as Node)) close();
+      if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();

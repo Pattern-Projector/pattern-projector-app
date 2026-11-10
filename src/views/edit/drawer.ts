@@ -4,7 +4,7 @@
  * while it's open.
  */
 import { el, showToast } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
@@ -17,6 +17,7 @@ import {
   renderFindPiecesWizard,
 } from "@/views/edit/find-pieces";
 import { renderStepper } from "@/components/stepper";
+import { warningIcon } from "@/components/icons";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut } from "@/lib/shortcuts";
@@ -163,7 +164,7 @@ function smallButton(icon: string, title: string, onclick: (e: Event) => void, e
 }
 
 function pieceLayers(): paper.Layer[] {
-  return Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper) ?? [];
+  return Engine.getLayoutPieces();
 }
 
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
@@ -294,6 +295,8 @@ function renderPieces(
         Engine.pushHistory(t("Edit.historyDeletePiece"));
         layer.remove();
         if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
+        // Its copies on the layout go too.
+        if (Engine.settings.activeTool === "layout") Engine.syncLayoutCopies();
         Engine.saveSettings();
         actions.refresh();
         actions.refreshCanvas();
@@ -397,6 +400,57 @@ function renderHistory(
 }
 
 /**
+ * Laying the pieces out (from the Fabric section): Lay out the pieces, and while laying out, Fit
+ * on fabric, Done, and how much fabric is used and left, or which pieces don't fit.
+ */
+function renderLayOut(actions: DrawerActions): HTMLElement[] {
+  if (Engine.settings.activeTool !== "layout") {
+    return [
+      el("button", { type: "button", class: "menu-item edit-lay-out", onclick: () => actions.layOut?.() }, [
+        el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]),
+        t("Edit.layOut"),
+      ]),
+    ];
+  }
+  const fit = () => {
+    Engine.pushHistory(t("Edit.historyLayout"));
+    const res = Engine.autofitPieces();
+    Engine.saveSettings();
+    actions.refresh();
+    actions.refreshCanvas();
+    const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
+    const done = res.unplacedNames.length > 0
+      ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
+      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", `${(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96)).toFixed(1)} ${Engine.settings.fabricDimensions.unit}`);
+    showToast(done + notOnFold);
+  };
+  const summary = Engine.getLayoutSummary();
+  const unit = Engine.settings.fabricDimensions.unit === "cm" ? "cm" : "in";
+  return [
+    el("div", { class: "edit-lay-out-actions" }, [
+      el("button", { type: "button", class: "btn-primary edit-autofit", title: t("Edit.autofitTitle"), onclick: fit }, [
+        el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]),
+        t("Edit.autofit"),
+      ]),
+      el("button", { type: "button", class: "btn-ghost edit-lay-out", onclick: () => actions.layOut?.() }, [t("Edit.done")]),
+    ]),
+    ...(summary
+      ? [
+          el("p", { class: "edit-drawer-note edit-fabric-used" }, [
+            t("Edit.fabricUsed").replace("{used}", `${summary.usedLength} ${unit}`).replace("{left}", `${summary.leftLength} ${unit}`),
+          ]),
+          ...(summary.offNames.length > 0
+            ? [el("p", { class: "edit-drawer-note edit-fabric-warn", role: "alert" }, [
+                warningIcon(),
+                tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
+              ])]
+            : []),
+        ]
+      : []),
+  ];
+}
+
+/**
  * Fabric: its size (none: no fabric shown), which way the grain runs and whether it has a nap,
  * and laying the pieces out on it.
  */
@@ -423,17 +477,28 @@ function renderFabric(
       if (fab.gap !== undefined) fab.gap = Math.round(fab.gap * factor * 100) / 100;
       fab.unit = next;
     });
-  const size = (which: "width" | "length") => {
-    const stepper = renderStepper(fab[which] || 0, 0, null, (val) => change(() => {
-      fab[which] = val;
-    }), unit === "cm" ? 5 : 1, false, undefined, { unit, onToggleUnit: toggleUnit });
-    stepper.querySelector("input")?.setAttribute("aria-label", which === "width" ? t("Edit.fabricWidth") : t("Edit.fabricLength"));
-    return el("div", { class: "edit-drawer-field" }, [
-      el("label", {}, [which === "width" ? t("Edit.fabricWidthLabel") : t("Edit.fabricLengthLabel")]),
-      stepper,
-    ]);
-  };
+  // As the drawer shows it: with a size of 0, there's no fabric.
   const hasFabric = fab.width > 0 && fab.length > 0;
+  // While a size is typed, only the canvas follows, so the field (and its focus) stays. The
+  // drawer is redrawn only when the fabric appears or goes, which changes what's below.
+  const SIZE_FIELDS = {
+    width: { labelKey: "Edit.fabricWidthLabel", ariaKey: "Edit.fabricWidth", step: unit === "cm" ? 5 : 1 },
+    length: { labelKey: "Edit.fabricLengthLabel", ariaKey: "Edit.fabricLength", step: unit === "cm" ? 5 : 1 },
+    gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", step: unit === "cm" ? 0.25 : 0.125 },
+  } as const;
+  const size = (which: keyof typeof SIZE_FIELDS) => {
+    const field = SIZE_FIELDS[which];
+    const value = which === "gap" ? (fab.gap ?? (unit === "cm" ? 0.6 : 0.25)) : fab[which] || 0;
+    const stepper = renderStepper(value, 0, null, (val, typing) => {
+      if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
+      fab[which] = val;
+      Engine.saveSettings();
+      actions.refreshCanvas();
+      if (!typing && hasFabric !== (fab.width > 0 && fab.length > 0)) actions.refresh();
+    }, field.step, false, undefined, { unit, onToggleUnit: toggleUnit });
+    stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
+    return el("div", { class: "edit-drawer-field" }, [el("label", {}, [t(field.labelKey)]), stepper]);
+  };
   return renderCollapsibleSection(
     "fabric",
     t("Edit.fabric"),
@@ -467,9 +532,17 @@ function renderFabric(
             }, [el("span", { class: "material-symbols-rounded" }, ["south"]), t("Edit.nap")]),
             el("button", {
               type: "button",
-              class: `menu-item edit-lay-out ${Engine.settings.activeTool === "layout" ? "active" : ""}`.trim(),
-              onclick: () => actions.layOut?.(),
-            }, [el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]), t("Edit.layOut")]),
+              class: `menu-item edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
+              "aria-pressed": String(!!fab.folded),
+              title: t("Edit.foldedTitle"),
+              onclick: () => change(() => {
+                fab.folded = !fab.folded;
+                // Folded, a pair needs one placement and a piece on the fold isn't unfolded.
+                Engine.syncLayoutCopies();
+              }),
+            }, [el("span", { class: "material-symbols-rounded" }, ["flip"]), t("Edit.folded")]),
+            size("gap"),
+            ...renderLayOut(actions),
           ]
         : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noFabric")])]),
     ],

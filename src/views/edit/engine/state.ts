@@ -80,7 +80,6 @@ export interface EditSettings {
   selectTool?: "pointer" | "lasso" | "box";
   nodeSelectTool?: "pointer" | "lasso" | "box";
   nodeUnit?: "in" | "cm" | "px" | "pt";
-  layoutMultiSelect?: boolean;
 
   // legacy props for toolbar.ts
   groups: PatternGroup[];
@@ -129,6 +128,8 @@ export interface EditSettings {
     crossGrainAxis?: "width" | "length";
     directional?: boolean;
     gap?: number;
+    /** Folded in half along the grain, so each placement cuts two layers. */
+    folded?: boolean;
   };
 
   drawerCollapsedSections?: Record<string, boolean>;
@@ -151,7 +152,6 @@ export const defaultSettings: EditSettings = {
   selectTool: "pointer",
   nodeSelectTool: "pointer",
   nodeUnit: "in",
-  layoutMultiSelect: false,
 
   groups: [],
   activeGroupId: null,
@@ -221,16 +221,49 @@ export function getTopLevelItems(items: paper.Item[]): paper.Item[] {
   return Array.from(topItems);
 }
 
-/** Saves the project into settings.paperJSON, leaving out the background layer. */
+/** Lay out's copies of pieces (see layout-copies.ts): shown while laying out, never part of the
+ * pattern, so not saved, not in the history and not downloaded. */
+export function isLayoutCopy(item: paper.Item | null | undefined): boolean {
+  return !!item?.data?.isLayoutCopy;
+}
+
+/** Takes Lay out's copies out of the project, and returns what puts them back where they were. */
+export function detachLayoutCopies(): () => void {
+  const project = paperScope?.project;
+  if (!project) return () => {};
+  const layers = project.layers.filter(isLayoutCopy).map((layer) => ({ layer, index: layer.index }));
+  const items = project
+    .getItems({ match: (i: paper.Item) => i.className !== "Layer" && isLayoutCopy(i) && !isLayoutCopy(i.layer) })
+    .map((item) => ({ item, parent: item.parent, index: item.index }));
+  if (layers.length === 0 && items.length === 0) return () => {};
+  items.forEach(({ item }) => item.remove());
+  layers.forEach(({ layer }) => layer.remove());
+  return () => {
+    layers.forEach(({ layer, index }) => project.insertLayer(Math.min(index, project.layers.length), layer));
+    items.forEach(({ item, parent, index }) => parent?.insertChild(Math.min(index, parent.children.length), item));
+  };
+}
+
+/** Run first when the project is saved: Lay out records where its copies are (on their pieces). */
+let beforeSnapshot: (() => void) | null = null;
+export function setBeforeSnapshot(fn: () => void) {
+  beforeSnapshot = fn;
+}
+
+/** Saves the project into settings.paperJSON, leaving out the background layer and Lay out's
+ * copies. */
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
   if (activeLayer && activeLayer.name !== 'Background') {
     settings.activeLayerName = activeLayer.name;
   }
+  beforeSnapshot?.();
   const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
   bgLayers.forEach(l => l.remove());
+  const reattach = detachLayoutCopies();
   settings.paperJSON = paperScope.project.exportJSON({ asString: true });
+  reattach();
   bgLayers.forEach(l => {
     paperScope!.project.insertLayer(0, l);
   });
