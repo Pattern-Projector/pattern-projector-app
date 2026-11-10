@@ -144,8 +144,8 @@
     "bottomAlignment": "Onder",
     "pageRange": "Paginas aan elkaar plakken",
     "pageRangeTooltip": "Voeg nullen toe voor lege pagina’s, bijv. 1-3,0,0,4",
-    "horizontal": "Horizontale overlap",
-    "vertical": "Verticale overlap",
+    "horizontal": "Horizontaal",
+    "vertical": "Verticaal",
     "fillLine": {
       "row": "Rest van de rij vullen met lege pagina’s",
       "column": "Rest van de kolom vullen met lege pagina’s"

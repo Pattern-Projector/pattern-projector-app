@@ -144,8 +144,8 @@
     "bottomAlignment": "Alhaalla",
     "pageRange": "Ompele sivut",
     "pageRangeTooltip": "Lisää tyhjille sivuille 0, esim. 1-3,0,0,4",
-    "horizontal": "Vaakasuora päällekkäisyys",
-    "vertical": "Pystysuora päällekkäisyys",
+    "horizontal": "Vaakasuora",
+    "vertical": "Pystysuora",
     "fillLine": {
       "row": "Täytä loput rivistä tyhjillä sivuilla",
       "column": "Täytä loput sarakkeesta tyhjillä sivuilla"

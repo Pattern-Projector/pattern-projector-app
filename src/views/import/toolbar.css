@@ -37,14 +37,12 @@
   width: 100%;
 }
 
+/* Stitch: every control has its name above it, and the controls line up along the bottom. */
+.stitch-toolbar .toolbar-menu-content,
 .stitch-overlap-wrapper {
   display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-html[data-show-labels="true"] .stitch-overlap-wrapper {
   align-items: flex-end;
+  gap: 0.5rem;
 }
 
 .technical-input {

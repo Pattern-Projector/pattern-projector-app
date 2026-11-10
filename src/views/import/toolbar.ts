@@ -2,7 +2,6 @@ import { t, tCount } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
-import { renderUnitToggle } from "@/components/segmented-control/units";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -392,8 +391,6 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       renderStepper(s.currentLineCount, 1, Math.max(1, s.pageCount), (val) => {
         s.currentLineCount = val;
         actions.updateGridLayout(false);
-      }, 1, false, undefined, {
-        prefix: s.currentLineDirection === "column" ? "Col" : "Row",
       }),
     ]),
     el("div", { class: "stitch-overlap-wrapper" }, [
@@ -416,16 +413,21 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               if (vInput) vInput.value = val.toString();
 
               actions.updateGridLayout(false);
-            }, stepAmount, false, undefined, { prefix: "Lap" });
+            }, stepAmount);
           })(),
-          renderUnitToggle({
-            value: (s.overlapUnit || "pt") as "pt" | "in" | "cm",
-            units: [{ value: "pt" }, { value: "in" }, { value: "cm" }],
-            onChange: (unit) => {
-              s.overlapUnit = unit;
+          // The unit for Overlap, Horizontal and Vertical.
+          renderDropdown(
+            [
+              { value: "pt", label: "pt", title: t("Core.unitPt") },
+              { value: "in", label: "in", title: t("Core.unitIn") },
+              { value: "cm", label: "cm", title: t("Core.unitCm") },
+            ],
+            s.overlapUnit || "pt",
+            (unit) => {
+              s.overlapUnit = unit as ToolbarState["overlapUnit"];
               actions.refreshView();
             },
-          })
+          ),
         ])
       ]),
       el("div", { class: "control-group stitch-icon-group" }, [
@@ -519,7 +521,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               return renderStepper(Number((s.currentHorizontalMargin / conversion).toFixed(2)), 0, Number(((pageWidthPt - 1) / conversion).toFixed(2)), (val) => {
                 s.currentHorizontalMargin = val * conversion;
                 actions.updateGridLayout(false);
-              }, stepAmount, false, undefined, { prefix: "H" });
+              }, stepAmount);
             })()
           ]),
           el("div", { class: "control-group v-margin-group" }, [
@@ -531,13 +533,14 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               return renderStepper(Number((s.currentVerticalMargin / conversion).toFixed(2)), 0, Number(((pageHeightPt - 1) / conversion).toFixed(2)), (val) => {
                 s.currentVerticalMargin = val * conversion;
                 actions.updateGridLayout(false);
-              }, stepAmount, false, undefined, { prefix: "V" });
+              }, stepAmount);
             })()
           ]),
           el("div", { class: "control-group stitch-icon-group" }, [
             el("label", {}, [t("Import.rotate")]),
             el("button", {
               class: "btn-ghost icon-only",
+              title: t("Import.rotate"),
               onclick: () => {
                 s.pageRotation = ((s.pageRotation || 0) + 90) % 360;
                 actions.triggerRender();

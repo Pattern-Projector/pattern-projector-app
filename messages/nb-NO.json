@@ -144,8 +144,8 @@
     "bottomAlignment": "Nederst",
     "pageRange": "Sider",
     "pageRangeTooltip": "Legg til 0 for tomme sider, f.eks. 1-3,0,0,4",
-    "horizontal": "Vannrett overlapp",
-    "vertical": "Loddrett overlapp",
+    "horizontal": "Vannrett",
+    "vertical": "Loddrett",
     "fillLine": {
       "row": "Fyll resten av raden med tomme sider",
       "column": "Fyll resten av kolonnen med tomme sider"

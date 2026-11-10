@@ -68,6 +68,7 @@
     "save": "Save",
     "unitCm": "Centimeters",
     "unitIn": "Inches",
+    "unitPt": "Points",
     "labelsHiddenToast": "Button labels are now hidden. Turn them back on in Settings › Show Button Labels.",
     "saveAndProject": "Save & Project",
     "grainline": "Grainline",
@@ -144,8 +145,8 @@
     "bottomAlignment": "Bottom",
     "pageRange": "Pages",
     "pageRangeTooltip": "Add 0s for blank pages, e.g. 1-3,0,0,4",
-    "horizontal": "Horizontal Overlap",
-    "vertical": "Vertical Overlap",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
     "fillLine": {
       "row": "Fill Rest of Row With Blanks",
       "column": "Fill Rest of Column With Blanks"

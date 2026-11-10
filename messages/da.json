@@ -144,8 +144,8 @@
     "bottomAlignment": "Bund",
     "pageRange": "Saml sider",
     "pageRangeTooltip": "Tilføj 0 for tomme sider, f.eks. 1-3,0,0,4",
-    "horizontal": "Vandret overlap",
-    "vertical": "Lodret overlap",
+    "horizontal": "Vandret",
+    "vertical": "Lodret",
     "fillLine": {
       "row": "Fyld resten af rækken med tomme sider",
       "column": "Fyld resten af kolonnen med tomme sider"

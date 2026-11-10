@@ -144,8 +144,8 @@
     "bottomAlignment": "Embaixo",
     "pageRange": "Páginas",
     "pageRangeTooltip": "Adicione 0 para páginas em branco, por ex. 1-3,0,0,4",
-    "horizontal": "Sobreposição horizontal",
-    "vertical": "Sobreposição vertical",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
     "fillLine": {
       "row": "Preencher o resto da linha com páginas em branco",
       "column": "Preencher o resto da coluna com páginas em branco"

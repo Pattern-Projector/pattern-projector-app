@@ -144,8 +144,8 @@
     "bottomAlignment": "下",
     "pageRange": "页面",
     "pageRangeTooltip": "用 0 表示空白页，例如 1-3,0,0,4",
-    "horizontal": "水平重叠",
-    "vertical": "垂直重叠",
+    "horizontal": "水平",
+    "vertical": "垂直",
     "fillLine": {
       "row": "用空白页填满本行剩余部分",
       "column": "用空白页填满本列剩余部分"

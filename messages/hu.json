@@ -144,8 +144,8 @@
     "bottomAlignment": "Lent",
     "pageRange": "Oldalak",
     "pageRangeTooltip": "Üres oldalakhoz írj 0-t, pl. 1-3,0,0,4",
-    "horizontal": "Vízszintes átfedés",
-    "vertical": "Függőleges átfedés",
+    "horizontal": "Vízszintes",
+    "vertical": "Függőleges",
     "fillLine": {
       "row": "A sor többi részének kitöltése üres oldalakkal",
       "column": "Az oszlop többi részének kitöltése üres oldalakkal"

@@ -1320,7 +1320,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "de": [
     "Core.brand",
@@ -3306,7 +3308,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "fr": [
     "Core.brand",
@@ -5330,7 +5334,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "nb-NO": [
     "Core.brand",
@@ -6685,7 +6691,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "pt-BR": [
     "Core.brand",
@@ -7346,7 +7354,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "sl": [
     "Core.brand",
@@ -8010,7 +8020,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "sv": [
     "Core.brand",
@@ -9344,7 +9356,9 @@
     "Bust.reminders.princess",
     "ShowHide.redo",
     "ShowHide.selectedChip.one",
-    "ShowHide.selectedChip.other"
+    "ShowHide.selectedChip.other",
+    "StitchMenu.horizontal",
+    "StitchMenu.vertical"
   ],
   "tr": [
     "Core.brand",

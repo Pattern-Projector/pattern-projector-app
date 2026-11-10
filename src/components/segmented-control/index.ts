@@ -40,7 +40,7 @@ interface SegmentedControlOptions<V extends string> {
   className?: string;
 }
 
-export type SegmentedControl<V extends string> = HTMLElement & {
+type SegmentedControl<V extends string> = HTMLElement & {
   /** Shows a value chosen elsewhere, without calling onChange. */
   setValue: (value: V | null) => void;
 };

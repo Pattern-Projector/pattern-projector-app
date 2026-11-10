@@ -139,9 +139,8 @@
 }
 
 /* Approach 1 (Default: Show all button labels is OFF):
-   Hide external top label when the control has an embedded in-input prefix or when inside a single-height toolbar */
-html:not([data-show-labels="true"]) .control-group:has(.stepper-prefix) > label,
-html:not([data-show-labels="true"]) .toolbar-menu-content .control-group.stitch-icon-group > label {
+   Hide external top label when the control has an embedded in-input prefix */
+html:not([data-show-labels="true"]) .control-group:has(.stepper-prefix) > label {
   display: none;
 }
 

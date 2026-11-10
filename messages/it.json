@@ -144,8 +144,8 @@
     "bottomAlignment": "In basso",
     "pageRange": "Cuci pagine",
     "pageRangeTooltip": "Aggiungi 0 per le pagine vuote, ad es. 1-3,0,0,4",
-    "horizontal": "Sovrapposizione Orizzontale",
-    "vertical": "Sovrapposizione Verticale",
+    "horizontal": "Orizzontale",
+    "vertical": "Verticale",
     "fillLine": {
       "row": "Riempi il resto della riga con pagine vuote",
       "column": "Riempi il resto della colonna con pagine vuote"

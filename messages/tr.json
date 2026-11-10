@@ -144,8 +144,8 @@
     "bottomAlignment": "Alt",
     "pageRange": "Sayfalar",
     "pageRangeTooltip": "Boş sayfalar için 0 ekle, ör. 1-3,0,0,4",
-    "horizontal": "Yatay bindirme",
-    "vertical": "Dikey bindirme",
+    "horizontal": "Yatay",
+    "vertical": "Dikey",
     "fillLine": {
       "row": "Satırın kalanını boş sayfalarla doldur",
       "column": "Sütunun kalanını boş sayfalarla doldur"
