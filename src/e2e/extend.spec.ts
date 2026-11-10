@@ -40,6 +40,41 @@ test.describe("Extended mode", () => {
     await closed;
   });
 
+  test("pinching zooms this screen only, with a warning that it's not true to size", async ({ page, context }) => {
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
+    await page.waitForSelector(".calibrate-grid-svg");
+    const dialogButton = page.locator(".modal-actions button").last();
+    if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
+
+    const [projector] = await Promise.all([context.waitForEvent("page"), page.locator(".btn-extend").click()]);
+    await projector.setViewportSize({ width: 1024, height: 576 });
+    await page.locator(".btn-save-calibrate").click();
+    await expect(projector.locator(".view-projector")).toHaveClass(/is-active/);
+
+    const projected = projector.locator(".pattern-layer:not(.mirrored-layer)");
+    await expect(projected).toHaveCSS("display", "block");
+    const projectedBefore = await projected.evaluate((el) => (el as HTMLElement).style.transform);
+    // How big the projected area looks on this screen.
+    const matWidth = () => page.evaluate(() => document.querySelector(".projector-frame-edge")?.getBoundingClientRect().width ?? 0);
+    const widthBefore = await matWidth();
+
+    // A trackpad pinch: wheel events with Ctrl held.
+    const box = (await page.locator(".project-workspace").boundingBox())!;
+    await page.locator(".project-workspace").dispatchEvent("wheel", {
+      deltaY: -100, ctrlKey: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2,
+    });
+    await expect.poll(matWidth).toBeGreaterThan(widthBefore * 1.05);
+    const banner = page.locator(".warning-banner-container");
+    await expect(banner).toContainText("not true to size");
+    // The projector is still true to size.
+    expect(await projected.evaluate((el) => (el as HTMLElement).style.transform)).toBe(projectedBefore);
+
+    await banner.locator(".warning-link").first().click();
+    await expect(banner).toHaveCount(0);
+    await expect.poll(matWidth).toBeCloseTo(widthBefore, 0);
+  });
+
   test("ends when the projector window is closed", async ({ page, context }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");

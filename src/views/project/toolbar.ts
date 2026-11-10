@@ -55,7 +55,7 @@ function renderExtendButton(): HTMLElement | null {
     "data-label": t("Extend.label"),
     onclick: () => {
       if (Extend.isExtended()) Extend.stopExtend();
-      else Extend.startExtend();
+      else void Extend.startExtend();
     },
   }, [el("span", { class: "material-symbols-rounded" }, [on ? "cast_connected" : "cast"])]);
 }

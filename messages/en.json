@@ -202,7 +202,9 @@
     "imageNoSize": "Images don't store their real-world size",
     "adjustScale": "Adjust scale",
     "scaleIs": "Scale is",
-    "resetScale": "Reset to 100%"
+    "resetScale": "Reset to 100%",
+    "zoomedHere": "This screen is zoomed, so it's not true to size. Only cut from the projector",
+    "resetZoom": "Reset zoom"
   },
   "Install": {
     "iosSafari26More": "Tap <more/> beside the address bar.",
@@ -235,7 +237,8 @@
     "otherDisplays": "Another display",
     "otherDisplaysDetail": "Your browser asks to see your displays",
     "screensDenied": "Without access to your displays, drag this window onto the projector's display and choose This display.",
-    "fullscreenFailed": "That display couldn't go full screen. Drag this window onto it and choose This display."
+    "fullscreenFailed": "That display couldn't go full screen. Drag this window onto it and choose This display.",
+    "tryAgain": "Left full screen. Click Extend again to open the projector window."
   },
   "ImageImport": {
     "calibrate": "Calibrate",

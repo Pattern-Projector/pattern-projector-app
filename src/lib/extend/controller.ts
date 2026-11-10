@@ -13,6 +13,8 @@ import { state } from "@/state";
 import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
 import type { CalibrationContext } from "@/lib/calibration-context";
 import { setCalibrationNudgeScale } from "@/components/movement-pad";
+import { exitFullscreen, isFullscreen, showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import {
   channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration,
   PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS,
@@ -21,6 +23,10 @@ import {
 
 const STORED_CALIBRATION_KEY = "extended-calibration";
 const SESSION_KEY = "extend-session";
+/** How long to wait for the window to stop changing size after leaving full screen. */
+const LEAVE_FULL_SCREEN_SETTLE_MS = 150;
+/** The most to wait after leaving full screen: the browser forgets the click after a few seconds. */
+const LEAVE_FULL_SCREEN_MAX_MS = 1000;
 /** How long the projector waits for this window to come back after it reloads. */
 const PATTERN_SEND_DELAY_MS = 250;
 
@@ -40,6 +46,11 @@ let pointsUntouched = true;
 let singleWindowPoints: Point[] | null = null;
 /** This window's zoom while projecting (1 = the projected area fits the workspace). */
 let controllerZoom = 1;
+let leavingFullScreen = false;
+/** How far this window's view is moved, in its pixels, so a pinch zooms where the fingers are. */
+let controllerOffset: Point = { x: 0, y: 0 };
+const MIN_CONTROLLER_ZOOM = 0.5;
+const MAX_CONTROLLER_ZOOM = 10;
 
 let rafId: number | null = null;
 let heartbeatTimer: number | null = null;
@@ -95,6 +106,50 @@ export function getProjectorContext(): CalibrationContext | null {
 
 
 
+/** Whether this window is zoomed or moved away from the fitted view (the projector never is). */
+export function isViewZoomed(): boolean {
+  return connected && (controllerZoom !== 1 || controllerOffset.x !== 0 || controllerOffset.y !== 0);
+}
+
+/**
+ * Zooms this window's view while projecting, keeping the point under (x, y) still (workspace
+ * pixels). The projector stays true to size. Returns false while calibrating, when there's no
+ * view of the mat to zoom.
+ */
+export function zoomView(zoomDelta: number, x: number, y: number): boolean {
+  const ws = getWorkspace();
+  if (!connected || !ws || Engine.settings.isCalibrating || !Number.isFinite(zoomDelta) || zoomDelta <= 0) return false;
+  const before = getFlatView(ws);
+  if (!before) return false;
+  const wasZoomed = isViewZoomed();
+  const nextZoom = Math.max(MIN_CONTROLLER_ZOOM, Math.min(MAX_CONTROLLER_ZOOM, controllerZoom * zoomDelta));
+  const k = nextZoom / controllerZoom;
+  // The offset is what's left after the fitted view at the new zoom.
+  controllerZoom = nextZoom;
+  controllerOffset = { x: 0, y: 0 };
+  const fitted = getFlatView(ws)!;
+  controllerOffset = {
+    x: x - (x - before.offsetX) * k - fitted.offsetX,
+    y: y - (y - before.offsetY) * k - fitted.offsetY,
+  };
+  // Pinched back to about where it started: snap to the fitted view, so the warning goes.
+  if (Math.abs(controllerZoom - 1) < 0.03) resetViewState();
+  if (wasZoomed !== isViewZoomed()) notify();
+  return true;
+}
+
+/** Back to the view that fits the projected area. */
+export function resetView() {
+  const wasZoomed = isViewZoomed();
+  resetViewState();
+  if (wasZoomed) notify();
+}
+
+function resetViewState() {
+  controllerZoom = 1;
+  controllerOffset = { x: 0, y: 0 };
+}
+
 /** Brings the projector window to the front (so its full screen button is a click away). */
 export function focusProjector() {
   try {
@@ -104,13 +159,24 @@ export function focusProjector() {
 
 /**
  * Opens the projector window. Call it from the click on "Extend": browsers only open windows
- * in answer to one.
+ * in answer to one. In full screen, it leaves full screen first: a window opened from there
+ * opens behind it, or on top of this one, instead of beside it.
  */
-export function startExtend(): boolean {
+export async function startExtend(): Promise<boolean> {
   if (!canExtend()) return false;
   if (connected) {
     focusProjector();
     return true;
+  }
+  if (isFullscreen()) {
+    // A second click while leaving full screen: the first one opens the window.
+    if (leavingFullScreen) return false;
+    leavingFullScreen = true;
+    try {
+      await leaveFullScreen();
+    } finally {
+      leavingFullScreen = false;
+    }
   }
   sessionId = sessionId || randomId();
   const url = new URL(window.location.href);
@@ -119,13 +185,37 @@ export function startExtend(): boolean {
   url.searchParams.set(PROJECTOR_PARAM, sessionId);
   const features = `popup,width=${Math.round(window.outerWidth * 0.6)},height=${Math.round(window.outerHeight * 0.6)},left=${Math.round(window.screenX + 40)},top=${Math.round(window.screenY + 40)}`;
   const win = window.open(url.toString(), PROJECTOR_WINDOW_NAME, features);
-  if (!win) return false;
+  if (!win) {
+    // Blocked: leaving full screen took too long for the browser to count it as the click.
+    showToast(t("Extend.tryAgain"));
+    return false;
+  }
   projectorWindow = win;
   try {
     sessionStorage.setItem(SESSION_KEY, sessionId);
   } catch {}
   openChannel(sessionId);
   return true;
+}
+
+/** Leaves full screen and waits for the window to settle (on a Mac, it animates back). */
+async function leaveFullScreen() {
+  const settled = new Promise<void>((resolve) => {
+    let timer = window.setTimeout(done, LEAVE_FULL_SCREEN_MAX_MS);
+    function done() {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+      resolve();
+    }
+    // Done once the window stops changing size.
+    function onResize() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(done, LEAVE_FULL_SCREEN_SETTLE_MS);
+    }
+    window.addEventListener("resize", onResize);
+  });
+  await exitFullscreen();
+  await settled;
 }
 
 /** Ends extended mode: closes the projector window and puts the one-window calibration back. */
@@ -296,6 +386,7 @@ function teardown() {
   lastSentState = "";
   patternDirty = true;
   setCalibrationNudgeScale(1);
+  resetViewState();
   document.querySelector(".projector-frame")?.remove();
   if (wasConnected) {
     Engine.setPersistPointsOverride(null);
@@ -402,8 +493,8 @@ function getFlatView(ws: HTMLElement): { points: Point[]; unitScale: number; off
   const boxW = Math.max(1e-6, maxX - minX), boxH = Math.max(1e-6, maxY - minY);
   const unitScale = Math.min(area.width / boxW, area.height / boxH) * controllerZoom;
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const offsetX = area.left + area.width / 2 - cx * unitScale;
-  const offsetY = area.top + area.height / 2 - cy * unitScale;
+  const offsetX = area.left + area.width / 2 - cx * unitScale + controllerOffset.x;
+  const offsetY = area.top + area.height / 2 - cy * unitScale + controllerOffset.y;
   const toView = (u: number, v: number): Point => ({ x: offsetX + u * unitScale, y: offsetY + v * unitScale });
   const points = [toView(0, 0), toView(s.width, 0), toView(s.width, s.height), toView(0, s.height)];
   // The custom-marker handle, when there is one, where it sits on the mat.

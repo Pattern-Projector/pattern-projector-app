@@ -1,5 +1,6 @@
 import * as Engine from "@/views/project/engine";
 import { setupGestures } from "@/lib/gestures";
+import * as Extend from "@/lib/extend/controller";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
 import type { ProjectInteractionContext } from "./interaction";
@@ -478,9 +479,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }, 300);
       return false;
     },
-    onZoom: (zoomDelta: number) => {
+    onZoom: (zoomDelta: number, x: number, y: number) => {
       const s = Engine.settings;
-      if (!s.showScaleMenu) return false;
+      // Extended mode: a pinch zooms this screen only; the projector stays true to size.
+      if (!s.showScaleMenu) return Extend.zoomView(zoomDelta, x, y);
 
       const currentScale = s.patternScale || 100;
       const nextScale = currentScale * zoomDelta;

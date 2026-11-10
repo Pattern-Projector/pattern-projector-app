@@ -204,6 +204,7 @@ export function renderProjectView(): ViewResult {
     editScale: () => {
       if (!isScalePopoverOpen()) toolbarCallbacks.toggleScaleMenu();
     },
+    resetZoom: () => Extend.resetView(),
   };
 
   // While typing on a touch screen, the on-screen keyboard shrinks the window, which isn't the
@@ -221,7 +222,8 @@ export function renderProjectView(): ViewResult {
     wasInvalidated = isInvalidated;
     const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
     const isScaleChanged = s.patternScale !== 100;
-    const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
+    const isZoomed = Extend.isViewZoomed();
+    const shouldShowWarning = !s.isCalibrating && (isInvalidated || isZoomed || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
 
     const existingBanner = mainArea.querySelector(".warning-banner-container") as HTMLElement | null;
     if (!shouldShowWarning) {
@@ -230,9 +232,11 @@ export function renderProjectView(): ViewResult {
     }
     const warning: ProjectWarning = isInvalidated
       ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, currentCalibrationContext()) }
-      : isImage
-        ? { kind: "image" }
-        : { kind: "scale", percent: s.patternScale };
+      : isZoomed
+        ? { kind: "zoomed" }
+        : isImage
+          ? { kind: "image" }
+          : { kind: "scale", percent: s.patternScale };
     const parts = getWarningParts(warning, warningActions);
     // Rebuilt only when the message changes (it's redrawn on every resize).
     if (existingBanner?.dataset.message === warningText(parts)) return;
