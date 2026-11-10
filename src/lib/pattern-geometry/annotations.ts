@@ -23,6 +23,8 @@ export interface CutInfo {
 
 export interface DetectedGrainline {
   strokeId: string;
+  /** The other half, for a grainline drawn as two lines with a gap between them. */
+  extraStrokeIds?: string[];
   /** Separate small strokes (arrowheads) that belong to this grainline. */
   arrowStrokeIds: string[];
   start: Point2D;
@@ -270,20 +272,72 @@ function extractShaftFromPoints(strokeId: string, pts: readonly Point2D[]): Shaf
   return null;
 }
 
+/** Lines the person chose as grainlines, or said aren't grainlines, by stroke id. */
+export interface GrainlineChoices {
+  chosen: readonly string[];
+  removed: readonly string[];
+}
+
+/** Every stroke a grainline candidate is made of (two for a grainline drawn in two halves). */
+export function grainlineStrokeIds(gl: Pick<DetectedGrainline, "strokeId" | "extraStrokeIds">): string[] {
+  return [gl.strokeId, ...(gl.extraStrokeIds ?? [])];
+}
+
+/** Whether every line of `candidate` belongs to `grainline`, e.g. one half of a split grainline. */
+export function isPartOfGrainline(
+  candidate: Pick<DetectedGrainline, "strokeId" | "extraStrokeIds">,
+  grainline: Pick<DetectedGrainline, "strokeId" | "extraStrokeIds"> | null,
+): boolean {
+  if (!grainline) return false;
+  const ids = new Set(grainlineStrokeIds(grainline));
+  return grainlineStrokeIds(candidate).every((id) => ids.has(id));
+}
+
 /**
- * Finds the most likely grainline inside `piece` among `strokes` (excluding cut line strokes).
- * Scores straight interior lines by length, distance from the cut boundary, arrowheads at their
- * ends, alignment with any "Grainline" label, and whether they are the sole interior line.
+ * The most likely grainline inside `piece`: a line the person chose, otherwise the best scoring
+ * candidate (see findGrainlineCandidates) that they haven't removed.
  */
 export function detectGrainlineForPiece(
   piece: DetectedPiece,
   strokes: readonly Stroke[],
   textsInPiece: readonly PatternTextItem[] = [],
   excludedStrokeIds: ReadonlySet<string> = new Set(),
+  choices?: GrainlineChoices,
 ): DetectedGrainline | null {
+  return pickGrainline(findGrainlineCandidates(piece, strokes, textsInPiece, excludedStrokeIds), choices);
+}
+
+/** Picks a piece's grainline from its candidates (best first), following the person's choices. */
+export function pickGrainline(
+  candidates: readonly DetectedGrainline[],
+  choices?: GrainlineChoices,
+): DetectedGrainline | null {
+  const chosen = new Set(choices?.chosen ?? []);
+  const removed = new Set(choices?.removed ?? []);
+  const picked = candidates.find((c) => grainlineStrokeIds(c).some((id) => chosen.has(id)));
+  if (picked) return picked;
+  return candidates.find(
+    (c) => c.score >= MIN_GRAINLINE_SCORE && !grainlineStrokeIds(c).some((id) => removed.has(id)),
+  ) ?? null;
+}
+
+/** Below this score a straight line is only a grainline if the person chooses it. */
+const MIN_GRAINLINE_SCORE = 0.45;
+
+/**
+ * Straight interior lines inside `piece` that could be its grainline, best first. Excludes cut
+ * line strokes. Scores lines by length, distance from the cut boundary, arrowheads at their ends,
+ * alignment with any "Grainline" label, and whether they are the sole interior line.
+ */
+export function findGrainlineCandidates(
+  piece: DetectedPiece,
+  strokes: readonly Stroke[],
+  textsInPiece: readonly PatternTextItem[] = [],
+  excludedStrokeIds: ReadonlySet<string> = new Set(),
+): DetectedGrainline[] {
   const bbox = piece.boundary.bbox;
   const diag = Math.hypot(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY);
-  if (diag <= 10) return null;
+  if (diag <= 10) return [];
 
   const minShaftLen = Math.max(18, Math.min(diag * 0.025, 32));
   const maxShaftLen = diag * 0.96;
@@ -370,7 +424,7 @@ export function detectGrainlineForPiece(
     return dStart > boundaryClearance && dEnd > boundaryClearance;
   });
 
-  if (interiorCandidates.length === 0) return null;
+  if (interiorCandidates.length === 0) return [];
 
   // Also synthesize merged candidates for grainlines split into two colinear halves with a gap in the middle
   const baseCount = interiorCandidates.length;
@@ -426,7 +480,7 @@ export function detectGrainlineForPiece(
     /\b(grain|grainline|straight\s+of\s+grain|droit\s+fil|fadenlauf)\b/i.test(t.text),
   );
 
-  let best: DetectedGrainline | null = null;
+  const scored: DetectedGrainline[] = [];
 
   for (const c of interiorCandidates) {
     let hasStartArrow = c.builtInStartArrow;
@@ -512,17 +566,18 @@ export function detectGrainlineForPiece(
     }
 
     const score = lenScore + arrowScore + axisScore + textScore + soleBonus - parallelTwinPenalty;
-    if (score >= 0.45 && (!best || score > best.score || (score === best.score && c.length > Math.hypot(best.end.x - best.start.x, best.end.y - best.start.y)))) {
-      best = {
-        strokeId: c.strokeId,
-        arrowStrokeIds,
-        start: c.start,
-        end: c.end,
-        arrows,
-        score,
-      };
-    }
+    scored.push({
+      strokeId: c.strokeId,
+      ...(c.extraStrokeIds?.length ? { extraStrokeIds: c.extraStrokeIds } : {}),
+      arrowStrokeIds,
+      start: c.start,
+      end: c.end,
+      arrows,
+      score,
+    });
   }
 
-  return best;
+  // Best first; on a tie, the longer line.
+  const length = (g: DetectedGrainline) => Math.hypot(g.end.x - g.start.x, g.end.y - g.start.y);
+  return scored.sort((a, b) => b.score - a.score || length(b) - length(a));
 }

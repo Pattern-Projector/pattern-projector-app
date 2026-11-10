@@ -5,7 +5,13 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
-import { bboxContainsPoint, pointInPolygon, polygonCentroid } from "@/lib/pattern-geometry/polygon";
+import { bboxContainsPoint, pointInPolygon, pointToSegment, polygonCentroid } from "@/lib/pattern-geometry/polygon";
+import {
+  grainlineStrokeIds,
+  isPartOfGrainline,
+  pickGrainline,
+  type DetectedGrainline,
+} from "@/lib/pattern-geometry/annotations";
 import * as Engine from "./engine";
 import type { DrawerActions } from "./drawer";
 
@@ -23,7 +29,8 @@ const PIECE_PALETTE = [
 interface FindPiecesState {
   active: boolean;
   plan: Engine.PieceDetectionPlan | null;
-  pickMode: "none" | "cut" | "name";
+  /** "grain": taps choose or remove grainlines instead of cut lines and pieces. */
+  pickMode: "none" | "cut" | "name" | "grain";
   highlightedPieceId: string | null;
   ignoreNestedPieces: boolean;
 }
@@ -136,6 +143,7 @@ function renderFindPiecesOverlay(): void {
   markHelper(group);
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);
   const isPicking = findPiecesState.pickMode !== "none";
+  const isPickingGrain = findPiecesState.pickMode === "grain";
 
   plan.pieces.forEach((piece, idx) => {
     const colorHex = PIECE_PALETTE[idx % PIECE_PALETTE.length];
@@ -225,14 +233,31 @@ function renderFindPiecesOverlay(): void {
       }
     }
 
+    // Lines that could be the grainline instead, dashed, while choosing grainlines
+    if (isPickingGrain) {
+      for (const c of piece.grainlineCandidates) {
+        if (isPartOfGrainline(c, piece.grainline)) continue;
+        const candidate = markHelper(
+          new scope.Path.Line(new scope.Point(c.start.x, c.start.y), new scope.Point(c.end.x, c.end.y)),
+        );
+        const col = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+        col.alpha = 0.6;
+        candidate.strokeColor = col;
+        candidate.strokeWidth = 3;
+        candidate.dashArray = [6, 5];
+        candidate.strokeScaling = false;
+        group.addChild(candidate);
+      }
+    }
+
     // Detected grainline overlay
-    if (piece.grainline && !isPicking) {
+    if (piece.grainline && (!isPicking || isPickingGrain)) {
       const gl = piece.grainline;
       const sPt = new scope.Point(gl.start.x, gl.start.y);
       const ePt = new scope.Point(gl.end.x, gl.end.y);
       const glLine = markHelper(new scope.Path.Line(sPt, ePt));
       glLine.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
-      glLine.strokeWidth = 2;
+      glLine.strokeWidth = isPickingGrain ? 4 : 2;
       glLine.strokeScaling = false;
       group.addChild(glLine);
 
@@ -307,7 +332,8 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   findPiecesState.pickMode = "none";
   findPiecesState.highlightedPieceId = null;
   if (created.length > 0) {
-    discoveryCountCache.set(getPatternKey(), 0);
+    // Counted again if the split is undone, so the card can offer it again.
+    discoveryCountCache.delete(getPatternKey());
     Engine.saveSettings();
   }
   actions?.refresh();
@@ -333,6 +359,10 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
 
   const tol = 22 / Math.max(0.05, zoom);
 
+  if (findPiecesState.pickMode === "grain") {
+    return toggleGrainlineAt(plan, pt, tol);
+  }
+
   const applyCutStrokeToggle = (hitItem: paper.Item): boolean => {
     const st = Engine.getStrokeStyleKeyAndSummary(hitItem);
     const current = new Set(plan.selectedCutStyleKeys);
@@ -345,6 +375,7 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
       cutStyleKeys: [...current],
       nameStyleKey: plan.selectedNameStyleKey,
       ignoreNestedPieces: plan.ignoreNestedPieces,
+      grainlineChoices: plan.grainlineChoices,
     });
     findPiecesState.pickMode = "none";
     renderFindPiecesOverlay();
@@ -363,6 +394,7 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
       cutStyleKeys: plan.selectedCutStyleKeys,
       nameStyleKey: nextNameKey,
       ignoreNestedPieces: plan.ignoreNestedPieces,
+      grainlineChoices: plan.grainlineChoices,
     });
     findPiecesState.pickMode = "none";
     renderFindPiecesOverlay();
@@ -403,6 +435,66 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
   }
 
   return false;
+}
+
+/** The grainline candidate nearest `pt` (within `tol`) in an included piece. */
+function findGrainlineCandidateAt(
+  plan: Engine.PieceDetectionPlan,
+  pt: paper.Point,
+  tol: number,
+): { piece: Engine.DetectedPiecePlan; candidate: DetectedGrainline } | null {
+  let best: { piece: Engine.DetectedPiecePlan; candidate: DetectedGrainline; distSq: number } | null = null;
+  for (const piece of plan.pieces) {
+    if (!piece.enabled) continue;
+    for (const candidate of piece.grainlineCandidates) {
+      const { distSq } = pointToSegment({ x: pt.x, y: pt.y }, candidate.start, candidate.end);
+      if (distSq <= tol * tol && (!best || distSq < best.distSq)) best = { piece, candidate, distSq };
+    }
+  }
+  return best;
+}
+
+/**
+ * Tapping a piece's grainline removes it, leaving the piece without one; tapping another of its
+ * straight lines makes that the grainline. Choices are kept by line, so they survive working out
+ * the pieces again.
+ */
+function toggleGrainlineAt(plan: Engine.PieceDetectionPlan, pt: paper.Point, tol: number): boolean {
+  const hit = findGrainlineCandidateAt(plan, pt, tol);
+  if (!hit) return false;
+  const { piece, candidate } = hit;
+  const ids = grainlineStrokeIds(candidate);
+  const chosen = new Set(plan.grainlineChoices.chosen);
+  const removed = new Set(plan.grainlineChoices.removed);
+  if (isPartOfGrainline(candidate, piece.grainline)) {
+    // Removed means no grainline, not the next best line: none of the piece's lines are picked
+    // on their own any more, but any can still be chosen.
+    piece.grainlineCandidates.flatMap(grainlineStrokeIds).forEach((id) => {
+      chosen.delete(id);
+      removed.add(id);
+    });
+  } else {
+    // One grainline per piece: this replaces any other line chosen for it.
+    piece.grainlineCandidates.flatMap(grainlineStrokeIds).forEach((id) => chosen.delete(id));
+    ids.forEach((id) => {
+      chosen.add(id);
+      removed.delete(id);
+    });
+  }
+  plan.grainlineChoices = { chosen: [...chosen], removed: [...removed] };
+  for (const p of plan.pieces) {
+    p.grainline = pickGrainline(p.grainlineCandidates, plan.grainlineChoices);
+  }
+  renderFindPiecesOverlay();
+  return true;
+}
+
+/** Turns grainline choosing on or off in the wizard. */
+function toggleGrainlinePicking(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
+  findPiecesState.pickMode = findPiecesState.pickMode === "grain" ? "none" : "grain";
+  renderFindPiecesOverlay();
+  actions.refresh();
+  actions.refreshCanvas();
 }
 
 /**
@@ -504,10 +596,13 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
   const enabledCount = plan.pieces.filter((p) => p.enabled).length;
   const selectedCutCount = plan.selectedCutStyleKeys.length;
 
+  const isPickingGrain = findPiecesState.pickMode === "grain";
   const tapHint = el("p", { class: "edit-drawer-note" }, [
-    plan.textStyles.length > 0
-      ? t("Edit.tapLinesOrTextHint")
-      : t("Edit.tapLinesToSelectHint"),
+    isPickingGrain
+      ? t("Edit.grainlinePickHint")
+      : plan.textStyles.length > 0
+        ? t("Edit.tapLinesOrTextHint")
+        : t("Edit.tapLinesToSelectHint"),
   ]);
 
   const styleSelectionBar = el("div", { class: "edit-find-pieces-style-bar" }, [
@@ -519,6 +614,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         onclick: () => {
           findPiecesState.plan = Engine.runPieceDetection({
             ignoreNestedPieces: plan.ignoreNestedPieces,
+            grainlineChoices: plan.grainlineChoices,
           });
           renderFindPiecesOverlay();
           actions.refresh();
@@ -538,6 +634,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
             cutStyleKeys: [],
             nameStyleKey: plan.selectedNameStyleKey,
             ignoreNestedPieces: plan.ignoreNestedPieces,
+            grainlineChoices: plan.grainlineChoices,
           });
           renderFindPiecesOverlay();
           actions.refresh();
@@ -545,6 +642,17 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         },
       },
       [t("Edit.clearStyles")],
+    ),
+    el(
+      "button",
+      {
+        type: "button",
+        class: `btn-ghost edit-find-pieces-grain-btn ${isPickingGrain ? "active" : ""}`.trim(),
+        "aria-pressed": String(isPickingGrain),
+        title: t("Edit.chooseGrainlines"),
+        onclick: () => toggleGrainlinePicking(actions),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["straighten"]), t("Edit.grainlines")],
     ),
   ]);
 
@@ -561,6 +669,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           cutStyleKeys: plan.selectedCutStyleKeys,
           nameStyleKey: plan.selectedNameStyleKey,
           ignoreNestedPieces: next,
+          grainlineChoices: plan.grainlineChoices,
         });
         renderFindPiecesOverlay();
         actions.refresh();
@@ -585,7 +694,35 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
     String(enabledCount),
   );
 
+  // Pieces split before (in this visit or an earlier one) can be put back together, keeping
+  // any changes made since, to find them again with other choices.
+  const undoSplit = Engine.getSplitPieceLayers().length > 0
+    ? el("div", { class: "edit-find-pieces-undo-split" }, [
+        el("p", { class: "edit-drawer-note" }, [t("Edit.splitBefore")]),
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn-ghost edit-find-pieces-undo-split-btn",
+            onclick: () => {
+              if (!Engine.unsplitPieces()) return;
+              Engine.saveSettings();
+              findPiecesState.plan = Engine.runPieceDetection({
+                ignoreNestedPieces: plan.ignoreNestedPieces,
+                grainlineChoices: plan.grainlineChoices,
+              });
+              renderFindPiecesOverlay();
+              actions.refresh();
+              actions.refreshCanvas();
+            },
+          },
+          [el("span", { class: "material-symbols-rounded" }, ["undo"]), t("Edit.undoSplit")],
+        ),
+      ])
+    : null;
+
   return el("div", { class: "edit-find-pieces-wizard" }, [
+    ...(undoSplit ? [undoSplit] : []),
     topNotice,
     styleSelectionBar,
     removeNestedToggle,

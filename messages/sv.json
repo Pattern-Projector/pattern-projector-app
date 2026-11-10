@@ -679,6 +679,11 @@
     "showOnlyTitle": "Visa bara markerade (dölj resten)",
     "selectOnPattern": "Markera linjer i mönstret",
     "undo": "Ångra ändringen av synlighet",
+    "redo": "Gör om ändringen av synlighet",
+    "selectedChip": {
+      "one": "{n} markerad",
+      "other": "{n} markerade"
+    },
     "showAllHidden": "Visa allt ({n} dolda)",
     "showAllNone": "Visa allt (inget dolt)"
   },

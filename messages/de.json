@@ -679,6 +679,11 @@
     "showOnlyTitle": "Nur Auswahl zeigen (Rest ausblenden)",
     "selectOnPattern": "Linien im Schnittmuster auswählen",
     "undo": "Sichtbarkeitsänderung rückgängig machen",
+    "redo": "Sichtbarkeitsänderung wiederholen",
+    "selectedChip": {
+      "one": "{n} ausgewählt",
+      "other": "{n} ausgewählt"
+    },
     "showAllHidden": "Alles zeigen ({n} ausgeblendet)",
     "showAllNone": "Alles zeigen (nichts ausgeblendet)"
   },

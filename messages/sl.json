@@ -679,6 +679,11 @@
     "showOnlyTitle": "Prikaži samo izbrano (skrij ostalo)",
     "selectOnPattern": "Izberi črte na kroju",
     "undo": "Razveljavi spremembo vidnosti",
+    "redo": "Znova uveljavi spremembo vidnosti",
+    "selectedChip": {
+      "one": "Izbrano: {n}",
+      "other": "Izbrano: {n}"
+    },
     "showAllHidden": "Prikaži vse (skritih: {n})",
     "showAllNone": "Prikaži vse (nič ni skrito)"
   },

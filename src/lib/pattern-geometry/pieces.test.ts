@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { assignItemsToPieces, detectPieces, guessCutStyles } from "./pieces";
 import {
   detectGrainlineForPiece,
+  findGrainlineCandidates,
   guessNameStyle,
+  isPartOfGrainline,
   parseCutInfo,
   pickPieceName,
   type PatternTextItem,
@@ -220,5 +222,50 @@ describe("naming and grainline detection", () => {
     expect(splitGl!.start).toEqual(P(150, 90));
     expect(splitGl!.end).toEqual(P(150, 310));
     expect(splitGl!.arrowStrokeIds).toContain("half2");
+  });
+
+  it("lists every straight interior line as a candidate, best first", () => {
+    const piece = pieces[0];
+    const strokes: Stroke[] = [
+      open("grain", "mark", [P(150, 70), P(150, 330)]),
+      open("arrTop", "mark", [P(144, 80), P(150, 70), P(156, 80)]),
+      open("other", "mark", [P(60, 120), P(240, 120)]),
+    ];
+    const candidates = findGrainlineCandidates(piece, strokes);
+    expect(candidates[0].strokeId).toBe("grain");
+    expect(candidates.map((c) => c.strokeId)).toContain("other");
+  });
+
+  it("uses a chosen line as the grainline, and never a removed one", () => {
+    const piece = pieces[0];
+    const strokes: Stroke[] = [
+      open("grain", "mark", [P(150, 70), P(150, 330)]),
+      open("arrTop", "mark", [P(144, 80), P(150, 70), P(156, 80)]),
+      open("arrBot", "mark", [P(144, 320), P(150, 330), P(156, 320)]),
+      open("other", "mark", [P(60, 120), P(240, 120)]),
+    ];
+    expect(detectGrainlineForPiece(piece, strokes)!.strokeId).toBe("grain");
+    // Chosen wins over a better-scoring line
+    expect(detectGrainlineForPiece(piece, strokes, [], new Set(), { chosen: ["other"], removed: [] })!.strokeId).toBe("other");
+    // Removed: the next best line takes over if it scores well enough
+    const next = detectGrainlineForPiece(piece, strokes, [], new Set(), { chosen: [], removed: ["grain"] });
+    expect(next?.strokeId).not.toBe("grain");
+    // Removing every line leaves the piece without a grainline
+    expect(detectGrainlineForPiece(piece, strokes, [], new Set(), { chosen: [], removed: ["grain", "other"] })).toBeNull();
+  });
+
+  it("treats each half of a split grainline as part of it", () => {
+    const piece = pieces[0];
+    const splitStrokes: Stroke[] = [
+      open("half1", "mark", [P(150, 90), P(150, 180)]),
+      open("half2", "mark", [P(150, 220), P(150, 310)]),
+    ];
+    const candidates = findGrainlineCandidates(piece, splitStrokes);
+    const joined = candidates.find((c) => c.extraStrokeIds?.length)!;
+    const half2 = candidates.find((c) => c.strokeId === "half2")!;
+    expect(isPartOfGrainline(half2, joined)).toBe(true);
+    expect(isPartOfGrainline(joined, half2)).toBe(false);
+    // Removing the joined line removes both halves
+    expect(detectGrainlineForPiece(piece, splitStrokes, [], new Set(), { chosen: [], removed: ["half1", "half2"] })).toBeNull();
   });
 });

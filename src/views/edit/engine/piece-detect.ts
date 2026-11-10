@@ -15,13 +15,15 @@ import {
   type StyleInfo,
 } from "@/lib/pattern-geometry/pieces";
 import {
-  detectGrainlineForPiece,
   findContainingPieceId,
+  findGrainlineCandidates,
   guessNameStyle,
   parseCutInfo,
+  pickGrainline,
   pickPieceName,
   type CutInfo,
   type DetectedGrainline,
+  type GrainlineChoices,
   type PatternTextItem,
 } from "@/lib/pattern-geometry/annotations";
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
@@ -61,6 +63,8 @@ export interface DetectedPiecePlan {
   /** Paper.js item IDs that form the piece outlines. */
   outlineItemIds: number[];
   grainline: DetectedGrainline | null;
+  /** Straight lines inside the piece that could be its grainline, best first. */
+  grainlineCandidates: DetectedGrainline[];
   cutInfo: CutInfo | null;
 }
 
@@ -73,8 +77,12 @@ export interface PieceDetectionPlan {
   selectedCutStyleKeys: string[];
   selectedNameStyleKey: string | null;
   ignoreNestedPieces: boolean;
+  /** Lines the person chose as grainlines or removed; kept when the plan is worked out again. */
+  grainlineChoices: GrainlineChoices;
   confidence: number;
 }
+
+const NO_GRAINLINE_CHOICES: GrainlineChoices = { chosen: [], removed: [] };
 
 /** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
 const PX_SCALE = 96 / 72;
@@ -394,6 +402,7 @@ function buildPlanFromPieces(
   selectedNameStyleKey: string | null | undefined,
   confidence: number,
   ignoreNestedPieces = false,
+  grainlineChoices: GrainlineChoices = NO_GRAINLINE_CHOICES,
 ): PieceDetectionPlan {
   const autoNameStyle =
     selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
@@ -467,7 +476,8 @@ function buildPlanFromPieces(
     }
     usedNames.add(uniqueName.toLowerCase());
 
-    const grainline = detectGrainlineForPiece(p, scene.strokes, pTexts, allOutlineStrokeIds);
+    const grainlineCandidates = findGrainlineCandidates(p, scene.strokes, pTexts, allOutlineStrokeIds);
+    const grainline = pickGrainline(grainlineCandidates, grainlineChoices);
     const cutInfo = parseCutInfo(pTexts);
 
     return {
@@ -480,6 +490,7 @@ function buildPlanFromPieces(
       itemIds: [...(itemsByPiece.get(p.id) || [])],
       outlineItemIds: [...(outlinesByPiece.get(p.id) || [])],
       grainline,
+      grainlineCandidates,
       cutInfo,
     };
   });
@@ -493,6 +504,7 @@ function buildPlanFromPieces(
     selectedCutStyleKeys,
     selectedNameStyleKey: autoNameStyle,
     ignoreNestedPieces,
+    grainlineChoices,
     confidence,
   };
 }
@@ -505,6 +517,7 @@ export function runPieceDetection(options?: {
   cutStyleKeys?: string[];
   nameStyleKey?: string | null;
   ignoreNestedPieces?: boolean;
+  grainlineChoices?: GrainlineChoices;
 }): PieceDetectionPlan {
   const scene = extractScene();
   const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({
@@ -538,6 +551,7 @@ export function runPieceDetection(options?: {
     options?.nameStyleKey,
     confidence,
     ignoreNestedPieces,
+    options?.grainlineChoices,
   );
 }
 
@@ -580,6 +594,7 @@ function rebuildPlan(plan: PieceDetectionPlan, scene: ReturnType<typeof extractS
     plan.selectedNameStyleKey,
     plan.confidence,
     plan.ignoreNestedPieces,
+    plan.grainlineChoices,
   );
 }
 
@@ -667,12 +682,14 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
 
   const movedIds = new Set<number>();
   const createdLayers: paper.Layer[] = [];
+  // The layer the pieces came from, so the split can be undone (see unsplitPieces). Splitting
+  // pieces that were split before keeps the first layer's name.
+  const splitFrom: string =
+    sourceLayers.find((l) => l.data?.splitFrom)?.data.splitFrom ?? sourceLayers[0]?.name ?? t("Edit.pattern");
 
   for (const piece of enabledPieces) {
     const layer = new paperScope.Layer({ name: paperSafeName(piece.name) });
-    if (piece.cutInfo) {
-      layer.data = { ...layer.data, cutInfo: piece.cutInfo };
-    }
+    layer.data = { ...layer.data, splitFrom, ...(piece.cutInfo ? { cutInfo: piece.cutInfo } : {}) };
 
     const glShaftId = piece.grainline ? Number(piece.grainline.strokeId) : NaN;
     const glArrowIds = new Set<number>(
@@ -698,6 +715,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
         const glGroup = new paperScope.Group();
         glGroup.data = {
           isGrainline: true,
+          madeBySplit: true,
           grainlineArrows: gl.arrows,
           grainlineLabel: t("Core.grainline"),
           startPt,
@@ -715,6 +733,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
           const guidePath = new paperScope.Path.Line(startPt, endPt);
           guidePath.strokeColor = null;
           guidePath.fillColor = null;
+          guidePath.data = { splitGuide: true };
           glGroup.addChild(guidePath);
         }
         glGroup.addChild(shaftItem);
@@ -743,6 +762,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
         !(firstStrokeItem as paper.Path).closed
       ) {
         (firstStrokeItem as paper.Path).closed = true;
+        firstStrokeItem.data = { ...firstStrokeItem.data, closedBySplit: true };
         continue;
       }
       for (const gap of loop.bridgedGaps) {
@@ -758,6 +778,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
           bridge.dashArray = [...firstStrokeItem.dashArray];
         }
         bridge.strokeScaling = false;
+        bridge.data = { splitBridge: true };
         layer.addChild(bridge);
       }
     }
@@ -776,7 +797,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
 
   if (remainingItems.length > 0) {
     const leftoversName = paperSafeName(t("Edit.leftovers"));
-    const leftoversLayer = new paperScope.Layer({ name: leftoversName });
+    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom } });
     for (const item of remainingItems) {
       detachItemToLayer(item, leftoversLayer);
     }
@@ -939,4 +960,58 @@ export function findPatternStrokeAtPoint(pt: paper.Point, tolerancePx: number): 
   }
 
   return bestItem;
+}
+
+/** Pieces made by Find pieces (they know the layer they came from). */
+export function getSplitPieceLayers(): paper.Layer[] {
+  if (!paperScope?.project) return [];
+  return paperScope.project.layers.filter((l) => typeof l.data?.splitFrom === "string");
+}
+
+/**
+ * Undoes Find pieces as a new change, so later edits are kept: puts everything in the pieces it
+ * made back in the layer they came from, takes out the lines it added to close gaps, reopens the
+ * outlines it closed, and turns the grainlines it made back into plain lines. Pieces added by
+ * hand are left as they are. Returns the layer, or null when there's nothing to undo.
+ */
+export function unsplitPieces(): paper.Layer | null {
+  const project = paperScope?.project;
+  const splitLayers = getSplitPieceLayers();
+  if (!project || splitLayers.length === 0) return null;
+
+  pushHistory(t("Edit.undoSplit"));
+  const name = paperSafeName(splitLayers[0].data.splitFrom);
+  const target =
+    project.layers.find((l) => l.name === name && !splitLayers.includes(l)) ??
+    project.insertLayer(splitLayers[0].index, new paperScope!.Layer({ name, insert: false }))!;
+
+  for (const layer of splitLayers) {
+    const matrix = layer.matrix;
+    for (const child of [...layer.children]) {
+      if (!matrix.isIdentity()) child.transform(matrix);
+      target.addChild(child);
+    }
+    layer.remove();
+  }
+
+  for (const bridge of target.getItems({ match: (i: paper.Item) => !!i.data?.splitBridge })) {
+    bridge.remove();
+  }
+  for (const path of target.getItems({ match: (i: paper.Item) => !!i.data?.closedBySplit })) {
+    (path as paper.Path).closed = false;
+    delete path.data.closedBySplit;
+  }
+  for (const group of target.getItems({ match: (i: paper.Item) => !!i.data?.madeBySplit })) {
+    const lines = group.children.filter((c) => !c.data?.splitGuide);
+    if (!group.matrix.isIdentity()) lines.forEach((c) => c.transform(group.matrix));
+    group.parent.insertChildren(group.index, lines);
+    group.remove();
+  }
+
+  const removedNames = new Set(splitLayers.map((l) => l.name));
+  settings.hiddenLayerNames = (settings.hiddenLayerNames || []).filter((n) => !removedNames.has(n));
+  target.visible = true;
+  target.activate();
+  settings.activeLayerName = target.name;
+  return target;
 }

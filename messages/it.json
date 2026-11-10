@@ -679,6 +679,11 @@
     "showOnlyTitle": "Mostra solo la selezione (nascondi il resto)",
     "selectOnPattern": "Seleziona linee sul cartamodello",
     "undo": "Annulla modifica di visibilità",
+    "redo": "Ripeti modifica di visibilità",
+    "selectedChip": {
+      "one": "{n} selezionato",
+      "other": "{n} selezionati"
+    },
     "showAllHidden": "Mostra tutto ({n} nascosti)",
     "showAllNone": "Mostra tutto (niente nascosto)"
   },

@@ -655,7 +655,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "da": [
     "Core.brand",
@@ -1314,7 +1317,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "de": [
     "Core.brand",
@@ -1977,7 +1983,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "es": [
     "Core.brand",
@@ -2634,7 +2643,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "fi": [
     "Core.brand",
@@ -3291,7 +3303,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "fr": [
     "Core.brand",
@@ -3957,7 +3972,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "hu": [
     "Core.brand",
@@ -4649,7 +4667,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "it": [
     "Core.brand",
@@ -5306,7 +5327,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "nb-NO": [
     "Core.brand",
@@ -5998,7 +6022,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "nl": [
     "Core.brand",
@@ -6655,7 +6682,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "pt-BR": [
     "Core.brand",
@@ -7313,7 +7343,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "sl": [
     "Core.brand",
@@ -7974,7 +8007,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "sv": [
     "Core.brand",
@@ -8642,7 +8678,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "ta": [
     "Core.brand",
@@ -9302,7 +9341,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "tr": [
     "Core.brand",
@@ -9994,7 +10036,10 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.one",
+    "ShowHide.selectedChip.other"
   ],
   "zh-Hans": [
     "Core.brand",
@@ -10686,6 +10731,8 @@
     "Bust.variants.darted",
     "Bust.variants.waist_darted",
     "Bust.variants.princess",
-    "Bust.reminders.princess"
+    "Bust.reminders.princess",
+    "ShowHide.redo",
+    "ShowHide.selectedChip.other"
   ]
 }

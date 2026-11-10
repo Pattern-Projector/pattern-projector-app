@@ -679,6 +679,11 @@
     "showOnlyTitle": "Zobrazit jen vybrané (zbytek skrýt)",
     "selectOnPattern": "Vybrat čáry ve střihu",
     "undo": "Vrátit změnu viditelnosti",
+    "redo": "Znovu provést změnu viditelnosti",
+    "selectedChip": {
+      "one": "Vybráno: {n}",
+      "other": "Vybráno: {n}"
+    },
     "showAllHidden": "Zobrazit vše (skryto: {n})",
     "showAllNone": "Zobrazit vše (nic není skryto)"
   },

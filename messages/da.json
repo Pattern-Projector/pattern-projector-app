@@ -679,6 +679,11 @@
     "showOnlyTitle": "Vis kun det valgte (skjul resten)",
     "selectOnPattern": "Vælg linjer i mønsteret",
     "undo": "Fortryd ændring af synlighed",
+    "redo": "Gentag ændring af synlighed",
+    "selectedChip": {
+      "one": "{n} valgt",
+      "other": "{n} valgt"
+    },
     "showAllHidden": "Vis alt ({n} skjult)",
     "showAllNone": "Vis alt (intet skjult)"
   },

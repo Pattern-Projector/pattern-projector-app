@@ -127,6 +127,21 @@ export function exportSVG(): string {
   return svg;
 }
 
+/**
+ * What a piece keeps when the pattern is saved and opened again: its cutting note, and the layer
+ * it was split from by Find pieces (so the split can be undone later).
+ */
+const KEPT_LAYER_DATA = ["cutInfo", "splitFrom"];
+
+function keptLayerData(data: unknown): Record<string, unknown> {
+  if (!data || typeof data !== "object") return {};
+  const kept: Record<string, unknown> = {};
+  for (const key of KEPT_LAYER_DATA) {
+    if (key in data) kept[key] = (data as Record<string, unknown>)[key];
+  }
+  return kept;
+}
+
 export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: string): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
   const project = paperScope.project;
@@ -149,6 +164,8 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       const rawName = group.name || (group.data && group.data.groupName);
       const groupName = rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1));
       const layer = new paperScope!.Layer({ name: groupName });
+      const kept = keptLayerData(group.data);
+      if (Object.keys(kept).length > 0) layer.data = kept;
       const groupMatrix = group.matrix ? group.matrix.clone() : new paperScope!.Matrix();
       const combinedMatrix = rootMatrix.isIdentity() ? groupMatrix : rootMatrix.appended(groupMatrix);
       const children = [...group.children];
@@ -303,7 +320,13 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
                     g.getAttribute("data-groupmode") === "layer" ||
                     g.getAttribute("data-layer") === "true";
     if (isLayer) {
-      g.setAttribute("data-paper-data", JSON.stringify({ isLayer: true }));
+      let saved: unknown = null;
+      try {
+        saved = JSON.parse(g.getAttribute("data-paper-data") || "null");
+      } catch {
+        // not ours: nothing to keep
+      }
+      g.setAttribute("data-paper-data", JSON.stringify({ ...keptLayerData(saved), isLayer: true }));
       const label = g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
       if (label) {
         const layerName = paperSafeName(label);

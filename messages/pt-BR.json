@@ -679,6 +679,11 @@
     "showOnlyTitle": "Mostrar só a seleção (ocultar o resto)",
     "selectOnPattern": "Selecionar linhas no molde",
     "undo": "Desfazer mudança de visibilidade",
+    "redo": "Refazer mudança de visibilidade",
+    "selectedChip": {
+      "one": "{n} selecionado",
+      "other": "{n} selecionados"
+    },
     "showAllHidden": "Mostrar tudo ({n} ocultos)",
     "showAllNone": "Mostrar tudo (nada oculto)"
   },

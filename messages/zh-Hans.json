@@ -679,6 +679,10 @@
     "showOnlyTitle": "只显示所选（隐藏其余）",
     "selectOnPattern": "在纸样上选择线条",
     "undo": "撤销可见性更改",
+    "redo": "重做可见性更改",
+    "selectedChip": {
+      "other": "已选 {n} 项"
+    },
     "showAllHidden": "全部显示（已隐藏 {n} 个）",
     "showAllNone": "全部显示（没有隐藏内容）"
   },

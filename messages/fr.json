@@ -679,6 +679,11 @@
     "showOnlyTitle": "Afficher seulement la sélection (masquer le reste)",
     "selectOnPattern": "Sélectionner des lignes sur le patron",
     "undo": "Annuler le changement de visibilité",
+    "redo": "Rétablir le changement de visibilité",
+    "selectedChip": {
+      "one": "{n} sélectionné",
+      "other": "{n} sélectionnés"
+    },
     "showAllHidden": "Tout afficher ({n} masqués)",
     "showAllNone": "Tout afficher (rien de masqué)"
   },

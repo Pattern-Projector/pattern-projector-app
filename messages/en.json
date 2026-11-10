@@ -494,6 +494,11 @@
     "tapLinesOrTextHint": "Tap an outline to add or remove its lines, tap text for piece names, or tap inside a piece to include or exclude it.",
     "clearStyles": "Clear",
     "autoStyles": "Auto",
+    "splitBefore": "This pattern was split into pieces before. Undo that to find the pieces again.",
+    "undoSplit": "Undo split",
+    "grainlines": "Grainlines",
+    "chooseGrainlines": "Choose grainlines",
+    "grainlinePickHint": "Tap a dashed line to make it the piece's grainline, or tap a grainline to remove it.",
     "splitIntoPieces": "Split into {n} pieces",
     "endArrow": "End arrow",
     "endLine": "End arrow: Off",
@@ -680,6 +685,10 @@
     "selectOnPattern": "Select lines on pattern",
     "undo": "Undo visibility change",
     "redo": "Redo visibility change",
+    "selectedChip": {
+      "one": "{n} selected",
+      "other": "{n} selected"
+    },
     "showAllHidden": "Show all ({n} hidden)",
     "showAllNone": "Show all (nothing hidden)"
   },

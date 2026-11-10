@@ -679,6 +679,11 @@
     "showOnlyTitle": "Csak a kijelölt megjelenítése (a többi elrejtése)",
     "selectOnPattern": "Vonalak kijelölése a szabásmintán",
     "undo": "Láthatósági módosítás visszavonása",
+    "redo": "Láthatósági módosítás újra",
+    "selectedChip": {
+      "one": "{n} kijelölve",
+      "other": "{n} kijelölve"
+    },
     "showAllHidden": "Összes megjelenítése ({n} rejtve)",
     "showAllNone": "Összes megjelenítése (nincs rejtve semmi)"
   },

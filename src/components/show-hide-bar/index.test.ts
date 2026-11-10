@@ -185,4 +185,10 @@ describe("ShowHideBar", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(renderShowButton({ active: false, onClick }).classList.contains("active")).toBe(false);
   });
+
+  it("names the selection count in a translatable phrase", () => {
+    const bar = createShowHideBar(createCallbacks({ getSelectedCount: () => 3 }));
+    expect(bar.container.querySelector(".chip-text")?.textContent).toBe("3 selected");
+    expect(bar.container.querySelector(".chip-count")?.textContent).toBe("3");
+  });
 });

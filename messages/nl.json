@@ -679,6 +679,11 @@
     "showOnlyTitle": "Alleen selectie tonen (rest verbergen)",
     "selectOnPattern": "Lijnen in het patroon selecteren",
     "undo": "Zichtbaarheidswijziging ongedaan maken",
+    "redo": "Zichtbaarheidswijziging opnieuw uitvoeren",
+    "selectedChip": {
+      "one": "{n} geselecteerd",
+      "other": "{n} geselecteerd"
+    },
     "showAllHidden": "Alles tonen ({n} verborgen)",
     "showAllNone": "Alles tonen (niets verborgen)"
   },

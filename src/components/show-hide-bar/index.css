@@ -88,6 +88,11 @@
   opacity: 1;
 }
 
+/* The bare number is for narrow screens, where the phrase is hidden. */
+.selection-filter-chip .chip-count {
+  display: none;
+}
+
 /* Action button group */
 .show-hide-actions {
   display: flex;
@@ -193,5 +198,9 @@
 
   .selection-filter-chip .chip-text {
     display: none;
+  }
+
+  .selection-filter-chip .chip-count {
+    display: inline;
   }
 }

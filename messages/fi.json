@@ -679,6 +679,11 @@
     "showOnlyTitle": "Näytä vain valitut (piilota loput)",
     "selectOnPattern": "Valitse viivoja kaavasta",
     "undo": "Kumoa näkyvyyden muutos",
+    "redo": "Tee näkyvyyden muutos uudelleen",
+    "selectedChip": {
+      "one": "{n} valittu",
+      "other": "{n} valittu"
+    },
     "showAllHidden": "Näytä kaikki ({n} piilotettu)",
     "showAllNone": "Näytä kaikki (ei piilotettuja)"
   },

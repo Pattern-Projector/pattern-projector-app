@@ -566,21 +566,34 @@
   font-weight: 600;
 }
 
+/* Undo split: set apart from the choices for finding pieces below it. */
+.view-edit .edit-find-pieces-undo-split {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0 0.25rem 0.6rem;
+  border-bottom: 1px solid var(--border-main);
+}
+
 .view-edit .edit-find-pieces-style-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   padding: 0 0.25rem;
 }
 
-.view-edit .edit-find-pieces-style-bar .btn-ghost {
+.view-edit .edit-find-pieces-style-bar .btn-ghost,
+.view-edit .edit-find-pieces-undo-split .btn-ghost {
   height: 36px;
   padding: 0 0.65rem;
   font-size: 0.85rem;
   border: 1px solid var(--border-main);
 }
 
-.view-edit .edit-find-pieces-style-bar .btn-ghost .material-symbols-rounded {
+.view-edit .edit-find-pieces-style-bar .btn-ghost .material-symbols-rounded,
+.view-edit .edit-find-pieces-undo-split .btn-ghost .material-symbols-rounded {
   font-size: 18px;
 }
 

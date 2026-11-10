@@ -1,5 +1,5 @@
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
 import { withShortcut } from "@/lib/shortcuts";
@@ -121,9 +121,11 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
           callbacks.onClear();
         },
       }, [
+        // The whole phrase, so each language keeps its own word order; narrow screens show
+        // just the number instead.
         el("span", { class: "chip-label" }, [
+          el("span", { class: "chip-text" }, [tCount("ShowHide.selectedChip", selectedCount)]),
           el("span", { class: "chip-count" }, [`${selectedCount}`]),
-          el("span", { class: "chip-text" }, [" selected"]),
         ]),
         el("span", { class: "material-symbols-rounded chip-dismiss-icon" }, ["close"]),
       ]);

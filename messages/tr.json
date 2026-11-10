@@ -679,6 +679,11 @@
     "showOnlyTitle": "Yalnızca seçileni göster (gerisini gizle)",
     "selectOnPattern": "Patronda çizgi seç",
     "undo": "Görünürlük değişikliğini geri al",
+    "redo": "Görünürlük değişikliğini yinele",
+    "selectedChip": {
+      "one": "{n} seçildi",
+      "other": "{n} seçildi"
+    },
     "showAllHidden": "Tümünü göster ({n} gizli)",
     "showAllNone": "Tümünü göster (gizli yok)"
   },
