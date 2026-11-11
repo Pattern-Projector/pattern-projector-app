@@ -80,7 +80,7 @@ test.describe("Edit view", () => {
     await expect(steps).toHaveCount(1);
 
     // Draw: Rectangle | Pen | Text, as in the project view.
-    await page.locator(".btn-edit-draw").click();
+    await page.locator(".btn-edit-pen").click();
     await expect(page.locator(".edit-toolbar .drafting-tabs")).toBeVisible();
 
     await page.locator(".drafting-tabs button", { hasText: "Rectangle" }).click();
@@ -131,7 +131,7 @@ test.describe("Edit view", () => {
     await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
-    await page.locator(".btn-edit-pattern").click();
+    await page.locator(".btn-edit-notch").click();
     await expect(page.locator(".edit-pattern-tabs")).toBeVisible();
 
     // A symbol, tapped onto the pattern.
@@ -140,7 +140,7 @@ test.describe("Edit view", () => {
     await expect(steps).toHaveCount(2);
 
     // A grainline: pen tool with grainline enabled
-    await page.locator(".btn-edit-draw").click();
+    await page.locator(".btn-edit-pen").click();
     // Draw opens on the pen (clicking it again would go back to Move).
     await expect(page.locator('.drafting-tabs [data-value="trace"]')).toHaveClass(/active/);
     await page.locator(".btn-grainline-toggle").click();

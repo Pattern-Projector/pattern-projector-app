@@ -2,6 +2,7 @@
 // in ways its typings don't describe (segments on an Item, and so on); the engine itself is checked.
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as Engine from './engine';
+import { state } from '@/state';
 import { canDeleteForTool, deleteForTool } from "./delete";
 import * as AlterEngine from './alter-engine';
 import { t as i18n } from "@/lib/i18n";
@@ -1322,7 +1323,6 @@ describe('Edit Engine (Paper.js version)', () => {
       flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     });
-    expect(toolbar.querySelector(".edit-pattern-tabs")).not.toBeNull();
     const input = toolbar.querySelector("input[aria-label='Notches at each mark']") as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe("2");
@@ -1481,17 +1481,19 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.settings.activeTool = "notch";
     Engine.settings.notchMode = true;
     toolbar = renderEditToolbar(actions);
-    const patternTabs = toolbar.querySelector('.edit-pattern-tabs');
-    expect(patternTabs).not.toBeNull();
-    expect(patternTabs?.querySelector('[data-value="grainline"]')).toBeNull();
-    expect(patternTabs?.querySelector('[data-value="notch"]')).not.toBeNull();
-    expect(patternTabs?.querySelector('[data-value="seam_allowance"]')).not.toBeNull();
-
+    // Grainline isn't a pattern tool; the pattern tools are on the rail, not the toolbar.
+    const { renderEditRail } = await import('./toolbar');
+    renderEditRail(actions);
+    const rail = state.headerToolbar!;
+    expect(rail.querySelector('.btn-edit-grainline')).toBeNull();
+    expect(rail.querySelector('.btn-edit-notch')).not.toBeNull();
+    expect(rail.querySelector('.btn-edit-seam')).not.toBeNull();
+    expect(rail.querySelector('.btn-edit-stamp')).not.toBeNull();
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
-    expect(patternTabs?.querySelector('[data-value="duplicate"]')).toBeNull();
+    expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
 
     // 6. In Move (select) tool: pointer or lasso, Duplicate and Move to, not the grainline toolbar,
-    // and no Delete (that's on the rail)
+    // plus Rotate, Flip and Delete
     Engine.settings.activeTool = "select";
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
@@ -1499,7 +1501,10 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.segmented [data-value="lasso"]')?.textContent).toContain('lasso_select');
     expect(toolbar.querySelector('.segmented [data-value="box"]')).toBeNull();
     expect(toolbar.querySelector('.edit-duplicate')).not.toBeNull();
-    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull();
+    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail
+    expect(toolbar.querySelector('.btn-edit-rotate')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-edit-flip-h')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-edit-flip-v')).not.toBeNull();
     expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
 
     // Even if a grainline is active in memory or selected, the Move tool still displays Move controls
@@ -1585,12 +1590,11 @@ describe('Edit Engine (Paper.js version)', () => {
       setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
       toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
-    expect(toolbar.querySelector(".drafting-tabs")).not.toBeNull();
     expect(toolbar.textContent).toContain("W:");
     expect(toolbar.textContent).toContain("H:");
     expect(toolbar.textContent).toContain("cm");
     expect(toolbar.querySelector(".edit-add-rectangle")).toBeNull(); // one's picked: no Add
-    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull();
+    expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail
 
     // 5. Delete (the rail's) deletes the picked rectangle
     expect(canDeleteForTool()).toBe(true);

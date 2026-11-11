@@ -51,7 +51,7 @@ export interface EditActions {
   refreshCanvas: () => void;
 }
 
-function railButton(opts: { icon: string; title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
+function railButton(opts: { icon: string | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
   return el("button", {
     class: `btn-ghost ${opts.className ?? ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
@@ -59,20 +59,45 @@ function railButton(opts: { icon: string; title: string; label?: string; active?
     "aria-pressed": opts.active === undefined ? undefined : String(opts.active),
     disabled: !!opts.disabled,
     onclick: opts.onclick,
-  }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
+  }, [typeof opts.icon === "string"
+    ? el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])
+    : opts.icon()]);
 }
 
-type EditRailTool = "select" | "node" | "draw" | "guideline" | "pattern";
 
-/** The rail: the tools, turn and flip, Delete, then Save. */
+/** The rail: the tools (filled while on), Delete, then Save. */
 export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
-  const s = Engine.settings;
+  const active = Engine.settings.activeTool;
 
-  const quickActions = el("div", { class: "toolbar-group" }, [
-    railButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), onclick: actions.rotate }),
-    railButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), onclick: actions.flipH }),
-    railButton({ icon: "flip", title: t("Edit.flipV"), label: t("Core.flipV"), onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
-    // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
+  const toolButton = (value: Tool, icon: string | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
+    railButton({
+      icon,
+      title,
+      label,
+      active: active === value,
+      className: `btn-edit-tool ${className}`,
+      // Pressing the tool that's on goes back to Move.
+      onclick: () => {
+        if (active === value && value !== "select") actions.setTool("select");
+        else if (value === "notch" || value === "seam_allowance" || value === "stamp") actions.setPatternTool(value);
+        else actions.setTool(value);
+      },
+    });
+
+  const tools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
+    toolButton("select", "near_me", withShortcut(t("Edit.move"), "editMove"), t("Edit.move"), "btn-edit-select"),
+    toolButton("node", "polyline", withShortcut(t("Edit.node"), "editPoints"), t("Edit.node"), "btn-edit-node"),
+    toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
+    toolButton("trace", penNibIcon, withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
+    toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
+    toolButton("notch", "content_cut", t("Edit.notch"), t("Edit.notch"), "btn-edit-notch"),
+    toolButton("seam_allowance", "select_all", t("Edit.seamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
+    toolButton("stamp", "approval", t("Edit.symbols"), t("Edit.symbolsShort"), "btn-edit-stamp"),
+    toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "guideline"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
+  ]);
+
+  // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
+  const deleteAction = el("div", { class: "toolbar-group" }, [
     railButton({
       icon: "delete",
       title: withShortcut(t("Edit.delete"), "delete"),
@@ -88,80 +113,11 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
     }),
   ]);
 
-  const currentRailTool: EditRailTool | null =
-    s.activeTool === "select"
-      ? "select"
-      : s.activeTool === "node"
-      ? "node"
-      : isDrawTool(s.activeTool)
-      ? "draw"
-      : s.activeTool === "guideline"
-      ? "guideline"
-      : currentPatternTool() !== null
-      ? "pattern"
-      : null;
-
-  const toolControl = renderSegmentedControl<EditRailTool>({
-    options: [
-      {
-        value: "select",
-        icon: "near_me",
-        label: t("Edit.move"),
-        title: withShortcut(t("Edit.move"), "editMove"),
-        className: "btn-edit-tool btn-edit-select",
-      },
-      {
-        value: "node",
-        icon: "polyline",
-        label: t("Edit.node"),
-        title: withShortcut(t("Edit.node"), "editPoints"),
-        className: "btn-edit-tool btn-edit-node",
-      },
-      {
-        value: "draw",
-        icon: "gesture",
-        label: t("Edit.draw"),
-        title: withShortcut(t("Core.draft"), "drafting"),
-        className: "btn-edit-tool btn-edit-draw",
-      },
-      {
-        value: "guideline",
-        icon: "straighten",
-        label: t("Core.measure"),
-        title: withShortcut(t("Core.measure"), "guideline"),
-        className: "btn-edit-tool btn-edit-measure btn-edit-guideline",
-      },
-      {
-        value: "pattern",
-        icon: "apparel",
-        label: t("Edit.patternLabel"),
-        title: t("Edit.patternTools"),
-        className: "btn-edit-tool btn-edit-pattern",
-      },
-    ],
-    value: currentRailTool,
-    onChange: (next) => {
-      if (next === "select") actions.setTool("select");
-      else if (next === "node") actions.setTool("node");
-      else if (next === "draw") actions.toggleDraw();
-      else if (next === "guideline") actions.setTool("guideline");
-      else if (next === "pattern") actions.togglePattern();
-    },
-    onReselect: (val) => {
-      if (val !== "select") actions.setTool("select");
-    },
-    orientation: "vertical",
-    ariaLabel: t("Edit.tools"),
-    className: "edit-tools-segmented",
-  });
-
-  const tools = el("div", { class: "toolbar-group" }, [toolControl]);
-
   const saveActions = el("div", { class: "toolbar-group" }, [
     railButton({ icon: "save", title: withShortcut(t("Edit.save"), "save"), label: t("Edit.saveLabel"), className: "btn-edit-save", onclick: actions.save }),
   ]);
 
-  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, quickActions, saveActions]);
+  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, deleteAction, saveActions]);
   state.headerActions = [];
 }
 
@@ -177,7 +133,7 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
   });
 }
 
-function iconButton(opts: { icon: string; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
+function iconButton(opts: { iconStyle?: string; icon: string; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
   return el("button", {
     class: `btn-ghost icon-only ${opts.className ?? ""} ${opts.danger ? "danger" : ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
@@ -187,7 +143,7 @@ function iconButton(opts: { icon: string; title: string; label?: string; disable
     onclick: () => {
       if (!opts.disabled) opts.onclick();
     },
-  }, [el("span", { class: "material-symbols-rounded" }, [opts.icon])]);
+  }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
 }
 
 function selectedItems(): paper.Item[] {
@@ -220,6 +176,11 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
           actions.refreshCanvas();
         },
       }),
+    );
+    content.push(
+      iconButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), className: "btn-edit-rotate", onclick: actions.rotate }),
+      iconButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
+      iconButton({ icon: "flip", title: t("Edit.flipV"), label: t("Core.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
     // Move what's selected to another piece (or a new one).
     const activeLayer = Engine.getActiveLayer();
@@ -404,20 +365,6 @@ function renderDrawControls(actions: EditActions, content: HTMLElement[]): strin
     actions.refresh();
     actions.refreshCanvas();
   };
-
-  content.push(renderSegmentedControl<DrawTool>({
-    options: [
-      { value: "rectangle", icon: "crop_square", label: t("Core.rectangle"), title: withShortcut(t("Core.rectangle"), "rectangle") },
-      { value: "trace", icon: penNibIcon, label: t("Edit.pen"), title: withShortcut(t("Edit.pen"), "line") },
-      { value: "text", icon: "title", label: t("Core.text"), title: withShortcut(t("Core.text"), "text") },
-    ],
-    value: tool,
-    onChange: (next) => actions.setTool(next),
-    // Pressing the tool that's on turns drawing off, as in the project view.
-    onReselect: () => actions.setTool("select"),
-    ariaLabel: t("Edit.drawTool"),
-    className: "drafting-tabs",
-  }));
 
   if (tool === "rectangle") {
     const rect = Engine.getSelectedRectangleItem();
@@ -610,19 +557,6 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     actions.refresh();
     actions.refreshCanvas();
   };
-
-  content.push(renderSegmentedControl<PatternTool>({
-    options: [
-      { value: "notch", icon: "content_cut", label: t("Edit.notch") },
-      { value: "seam_allowance", icon: "select_all", label: t("Edit.seamAllowance"), text: t("Edit.seamShort") },
-      { value: "stamp", icon: "approval", label: t("Edit.symbols"), text: t("Edit.symbolsShort") },
-    ],
-    value: tool,
-    onChange: (next) => actions.setPatternTool(next),
-    onReselect: () => actions.setTool("select"),
-    ariaLabel: t("Edit.patternTools"),
-    className: "drafting-tabs edit-pattern-tabs",
-  }));
 
   if (tool === "notch") {
     const count = renderStepper(s.notchType || 1, 1, 5, (val) => {

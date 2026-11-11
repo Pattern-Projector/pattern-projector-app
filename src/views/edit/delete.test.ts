@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { state } from "@/state";
 import { renderEditRail } from "./toolbar";
+import { state } from "@/state";
 
 describe("Edit view: one Delete on the rail", () => {
   let scope: paper.PaperScope;
