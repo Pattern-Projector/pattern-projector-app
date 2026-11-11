@@ -25,7 +25,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should create guideline and show toolbar", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool
@@ -54,7 +54,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should update guideline measurement when editing measure input", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool and drop bookmark
@@ -78,7 +78,7 @@ test.describe("Project Guidelines & Navigation", () => {
   test("should pan pattern using arrow keys", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
     await page.waitForFunction(() => !!document.querySelector<HTMLElement>(".pattern-layer")?.style.transform);
 

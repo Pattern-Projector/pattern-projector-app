@@ -17,7 +17,6 @@ html.projector-window body {
 
 /* Nothing here is for clicking: no steppers, buttons, handles or mirror arrows. */
 .view-projector .calibrate-stepper,
-.view-projector .calibrate-center-btn,
 .view-projector .guidelines-overlay .mirror-side-btn,
 .view-projector .guidelines-overlay .mirror-side-hit,
 .view-projector .drafting-overlay .rect-handle {

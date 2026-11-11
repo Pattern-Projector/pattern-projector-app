@@ -301,15 +301,35 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
     // Under Save & Project: the nudge tool, then Reset (outlined).
     expect(controls.length).toBe(2);
-    expect((controls[0] as HTMLElement).textContent).toBe("open_with");
+    expect(controls[0].querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
+    expect(controls[0].querySelector(".material-symbols-rounded")?.textContent).toBe("open_with");
     const resetBtn = controls[1] as HTMLButtonElement;
-    expect(resetBtn.classList.contains("rail-btn-outline")).toBe(true);
-    expect(resetBtn.querySelector(".material-symbols-rounded")).toBeNull();
-    expect(resetBtn.textContent).toContain("Reset");
+    expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
+    expect(resetBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("restart_alt");
+    expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
 
     resetBtn.click();
     expect(onReset).toHaveBeenCalled();
     expect(onUpdate).toHaveBeenCalled();
+  });
+
+  it("renders Save & Project as a primary button at the top when onSaveAndProject is provided", async () => {
+    const { renderCalibrateControls } = await import("./index");
+    const onUpdate = vi.fn();
+    const onReset = vi.fn();
+    const onSave = vi.fn();
+    const onSaveAndProject = vi.fn();
+    const settings: any = { unit: "in", showMovement: false };
+
+    const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave, onSaveAndProject);
+    expect(controls.length).toBe(3);
+    const saveAndProjectBtn = controls[0] as HTMLButtonElement;
+    expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
+    expect(saveAndProjectBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("videocam");
+    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save & Project");
+
+    saveAndProjectBtn.click();
+    expect(onSaveAndProject).toHaveBeenCalled();
   });
 
   it("toggles unit when clicking unit toggle on width/height steppers", async () => {
@@ -477,32 +497,14 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
       } as any;
     });
 
-    it("renders and positions center button at quad perspective center", () => {
+    it("does not render a center button inside the calibration grid", () => {
       const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
-      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
-      expect(centerBtn).not.toBeNull();
-      expect(centerBtn.style.display).toBe("inline-flex");
-      expect(centerBtn.textContent).toContain("Save & Project");
-
-      // For quad (100,100) to (500,400), center is (300, 250)
-      expect(centerBtn.style.left).toBe("300px");
-      expect(centerBtn.style.top).toBe("250px");
+      const centerBtn = container.querySelector(".calibrate-center-btn");
+      expect(centerBtn).toBeNull();
     });
 
-    it("hides center button when in overlay mode", () => {
-      const container = renderCalibrateGrid(settings, { 
-        onUpdate, 
-        onSave, 
-        onSaveAndProject, 
-        isOverlay: () => true 
-      });
-      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
-      expect(centerBtn.style.display).toBe("none");
-    });
-
-    it("triggers onSaveAndProject on tap / click without drag", () => {
+    it("pans quad when dragging from inside the quad", () => {
       const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
-      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
       container.getBoundingClientRect = () => ({
         left: 0,
         top: 0,
@@ -516,57 +518,17 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
       });
       container.setPointerCapture = vi.fn();
 
-      // Pointerdown on center button
+      // Pointerdown inside the quad at (300, 250)
       container.onpointerdown!({
         clientX: 300,
         clientY: 250,
         pointerId: 1,
-        target: centerBtn,
+        target: container,
         focus: vi.fn(),
         stopPropagation: vi.fn(),
       } as any);
 
-      // Pointerup without moving > 5px
-      container.onpointerup!({} as any);
-
-      expect(onSaveAndProject).toHaveBeenCalledTimes(1);
-    });
-
-    it("pans quad and suppresses onSaveAndProject when dragging > 5px from center button", () => {
-      const container = renderCalibrateGrid(settings, { onUpdate, onSave, onSaveAndProject });
-      const centerBtn = container.querySelector(".calibrate-center-btn") as HTMLElement;
-      container.getBoundingClientRect = () => ({
-        left: 0,
-        top: 0,
-        right: 800,
-        bottom: 600,
-        width: 800,
-        height: 600,
-        x: 0,
-        y: 0,
-        toJSON: () => {},
-      });
-      container.setPointerCapture = vi.fn();
-
-      // Pointerdown on center button
-      container.onpointerdown!({
-        clientX: 300,
-        clientY: 250,
-        pointerId: 1,
-        target: centerBtn,
-        focus: vi.fn(),
-        stopPropagation: vi.fn(),
-      } as any);
-
-      // Jitter <= 5px should NOT move points yet
-      container.onpointermove!({
-        clientX: 302,
-        clientY: 251,
-      } as any);
-      expect(settings.points[0]).toEqual({ x: 100, y: 100 });
-      expect(container.classList.contains("is-dragging-grid")).toBe(false);
-
-      // Drag > 5px (dx = 40, dy = 30)
+      // Drag (dx = 40, dy = 30)
       container.onpointermove!({
         clientX: 340,
         clientY: 280,
@@ -582,7 +544,6 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
       container.onpointerup!({} as any);
 
       expect(container.classList.contains("is-dragging-grid")).toBe(false);
-      expect(onSaveAndProject).not.toHaveBeenCalled();
       expect(onSave).toHaveBeenCalled();
     });
   });

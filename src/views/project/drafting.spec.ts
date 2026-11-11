@@ -25,7 +25,7 @@ test.describe("Project Drafting & Overlays", () => {
   test("should draw pen line in pen mode", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on pen tool
@@ -48,7 +48,7 @@ test.describe("Project Drafting & Overlays", () => {
   test("should toggle overlays from Settings submenu", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Open sidebar
@@ -74,7 +74,7 @@ test.describe("Project Drafting & Overlays", () => {
   test("should support changing pattern scale and show warning banner", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Right-click the zoom button (long-press on touch) for the scale popover.

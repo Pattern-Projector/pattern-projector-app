@@ -119,8 +119,8 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     await openPattern(page, SVG_FIXTURE);
-    await page.waitForSelector('.calibrate-center-btn');
-    await expect(page.locator('.calibrate-center-btn')).toBeVisible();
+    await page.waitForSelector('.btn-save-project-calibrate');
+    await expect(page.locator('.btn-save-project-calibrate')).toBeVisible();
 
     await disableAnimations(page);
     await page.waitForTimeout(300);
@@ -137,8 +137,8 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     await openPattern(page, SVG_FIXTURE);
-    await page.waitForSelector('.calibrate-center-btn');
-    await expect(page.locator('.calibrate-center-btn')).toBeVisible();
+    await page.waitForSelector('.btn-save-project-calibrate');
+    await expect(page.locator('.btn-save-project-calibrate')).toBeVisible();
 
     await disableAnimations(page);
     await page.waitForTimeout(300);
@@ -155,11 +155,11 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     await openPattern(page, SVG_FIXTURE);
-    await page.waitForSelector('.calibrate-center-btn');
+    await page.waitForSelector('.btn-save-project-calibrate');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
-    // Click center Save & Project button to enter projection mode
-    await page.locator('.calibrate-center-btn').click();
+    // Click Save & Project button to enter projection mode
+    await page.locator('.btn-save-project-calibrate').click();
     await page.waitForSelector('.project-workspace.webgl-ready');
     await page.waitForFunction(() => {
       const loader = document.querySelector('.full-page-loader') as HTMLElement | null;
@@ -185,9 +185,9 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     await openPattern(page, SVG_FIXTURE);
-    await page.waitForSelector('.calibrate-center-btn');
+    await page.waitForSelector('.btn-save-project-calibrate');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
-    await page.locator('.calibrate-center-btn').click();
+    await page.locator('.btn-save-project-calibrate').click();
     await page.waitForSelector('.project-workspace.webgl-ready');
     await page.waitForFunction(() => {
       const loader = document.querySelector('.full-page-loader') as HTMLElement | null;
@@ -269,7 +269,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     await openPattern(page, SVG_FIXTURE);
-    await page.waitForSelector('.calibrate-center-btn');
+    await page.waitForSelector('.btn-save-project-calibrate');
 
     await page.addStyleTag({
       content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }',

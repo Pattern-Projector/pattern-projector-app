@@ -25,6 +25,7 @@
   align-items: center;
   gap: 0.25rem;
   width: 52px;
+  height: auto;
   box-sizing: border-box;
   font-size: 0.85rem;
   color: var(--primary-contrast);
@@ -51,14 +52,56 @@
   box-shadow: none;
 }
 
-/* Words only, no icon (Reset and Save & Project while calibrating). */
-.rail-btn-labeled.rail-btn-text {
-  padding: 0.55rem 0.15rem;
+/* Calibrate Rail Toolbar (styled like import view rail) */
+.app-rail.is-calibrating .rail-toolbar {
+  gap: 0.35rem;
 }
 
-/* Outlined (Reset while calibrating). */
-.rail-btn-labeled.rail-btn-outline {
+.app-rail.is-calibrating .rail-btn-labeled {
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .app-rail.is-calibrating .rail-btn-labeled:hover {
+    transform: translate(-2px, -2px);
+    border-color: var(--primary-contrast);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+  }
+}
+
+.app-rail.is-calibrating .rail-btn-labeled.active {
+  color: var(--primary-contrast);
+  font-weight: 600;
   border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  transform: translate(-2px, -2px);
+}
+
+.app-rail.is-calibrating .btn-save-project-calibrate,
+.btn-save-project-calibrate.btn-primary {
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 0.35rem 0.15rem !important;
+  background: var(--primary-contrast) !important;
+  color: var(--btn-text) !important;
+  border-color: var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .app-rail.is-calibrating .btn-save-project-calibrate:hover,
+  .btn-save-project-calibrate.btn-primary:hover {
+    background: var(--primary-contrast) !important;
+    color: var(--btn-text) !important;
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+  }
+}
+
+.app-rail.is-calibrating .btn-save-project-calibrate:active,
+.btn-save-project-calibrate.btn-primary:active {
+  transform: translate(0, 0);
+  box-shadow: none;
 }
 
 .rail-btn-labeled .material-symbols-rounded {

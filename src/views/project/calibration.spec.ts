@@ -26,7 +26,7 @@ test.describe("Project Calibration", () => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
-    await expect(page.locator(".calibrate-center-btn")).toBeVisible();
+    await expect(page.locator(".btn-save-project-calibrate")).toBeVisible();
 
     // Adjust width
     const widthInput = page.locator(".width-stepper input.stepper-input");
@@ -110,15 +110,15 @@ test.describe("Project Calibration", () => {
   test("should switch to projection mode on Save & Project and return via sidebar", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
-    await page.waitForSelector(".calibrate-center-btn");
+    await page.waitForSelector(".btn-save-project-calibrate");
 
     // Click Save & Project
-    await page.locator(".calibrate-center-btn").click();
+    await page.locator(".btn-save-project-calibrate").click();
 
-    // In projection mode, pattern layer is visible and calibrate center button is hidden
+    // In projection mode, pattern layer is visible and calibrate Save & Project button is hidden
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
     await expect(page.locator(".pattern-layer").first()).toBeVisible();
-    await expect(page.locator(".calibrate-center-btn")).toBeHidden();
+    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
 
     // Open sidebar and return to Calibration
     await page.locator(".app-rail .btn-ghost").first().click();
@@ -127,7 +127,7 @@ test.describe("Project Calibration", () => {
 
     // Back in calibration mode
     await page.waitForSelector(".calibrate-grid-svg");
-    await expect(page.locator(".calibrate-center-btn")).toBeVisible();
+    await expect(page.locator(".btn-save-project-calibrate")).toBeVisible();
   });
 
   test("should layout toolbar and rail properly on narrow viewports", async ({ page }) => {
@@ -137,6 +137,6 @@ test.describe("Project Calibration", () => {
     await page.waitForSelector(".calibrate-grid-svg");
 
     await expect(page.locator(".rail-toolbar")).toBeVisible();
-    await expect(page.locator(".calibrate-center-btn")).toBeVisible();
+    await expect(page.locator(".btn-save-project-calibrate")).toBeVisible();
   });
 });
