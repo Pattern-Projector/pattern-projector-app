@@ -47,3 +47,168 @@
 .view-image-import .image-import-skip {
   white-space: nowrap;
 }
+
+.view-image-import .image-import-zoom-wrapper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.view-image-import.step-enhance .image-import-body {
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+
+.view-image-import.step-enhance .image-import-body.is-panning {
+  cursor: grabbing;
+}
+
+/* Loupe container and surrounding nudge buttons. */
+.loupe-container {
+  position: fixed;
+  width: 180px;
+  height: 180px;
+  z-index: 9999;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  --bg-header: #ffffff;
+  --card-bg: #ffffff;
+  --primary: #7e22ce;
+  --primary-contrast: #7e22ce;
+  --btn-text: #ffffff;
+  --text-main: #0f172a;
+  --border-main: #c4b5d9;
+  --bg-hover: #f3eef8;
+  color-scheme: light;
+}
+
+.loupe-container .magnifier {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  display: block;
+  background: #ffffff;
+}
+
+.loupe-container .magnifier-content {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.loupe-container canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+html[data-theme="dark"] .loupe-nudge-btn,
+html[data-theme="green"] .loupe-nudge-btn,
+html[data-theme] .loupe-nudge-btn,
+html .loupe-nudge-btn,
+.loupe-nudge-btn {
+  position: absolute;
+  width: 36px !important;
+  height: 36px !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  border: 1px solid #7e22ce !important;
+  color: #7e22ce !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 10002;
+  box-sizing: border-box !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.loupe-nudge-btn::before,
+.loupe-nudge-btn::after {
+  display: none !important;
+  content: none !important;
+}
+
+@media (hover: hover) {
+  html[data-theme="dark"] .loupe-nudge-btn:not(.active):hover,
+  html[data-theme="green"] .loupe-nudge-btn:not(.active):hover,
+  html[data-theme] .loupe-nudge-btn:hover,
+  html .loupe-nudge-btn:hover,
+  .loupe-nudge-btn:hover {
+    background: #ffffff !important;
+    color: #7e22ce !important;
+    border-color: #7e22ce !important;
+    transform: translate(-2px, -2px) !important;
+    box-shadow: 2px 2px 0 #7e22ce !important;
+  }
+}
+
+html[data-theme="dark"] .loupe-nudge-btn:active,
+html[data-theme="green"] .loupe-nudge-btn:active,
+html[data-theme] .loupe-nudge-btn:active,
+html .loupe-nudge-btn:active,
+.loupe-nudge-btn:active {
+  background: #7e22ce !important;
+  color: #ffffff !important;
+  border-color: #7e22ce !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.loupe-nudge-btn .material-symbols-rounded {
+  font-size: 24px !important;
+  color: inherit !important;
+  line-height: 1 !important;
+}
+
+/* Explicit pixel offsets centered in 180px circle ((180 - 36) / 2 = 72px) so hover transforms don't overwrite centering */
+.loupe-nudge-up {
+  top: 8px;
+  left: 72px;
+}
+
+.loupe-nudge-down {
+  bottom: 8px;
+  left: 72px;
+}
+
+.loupe-nudge-left {
+  top: 72px;
+  left: 8px;
+}
+
+.loupe-nudge-right {
+  top: 72px;
+  right: 8px;
+}
+
+.view-image-import .magnifier-callout .magnifier-reticle {
+  stroke: #7e22ce;
+}
+.view-image-import .magnifier-callout .magnifier-beam-line {
+  stroke: color-mix(in srgb, #7e22ce 45%, transparent);
+}
+.view-image-import .magnifier-callout .magnifier-cone {
+  fill: color-mix(in srgb, #7e22ce 12%, transparent);
+}
+
+

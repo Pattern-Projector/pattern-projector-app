@@ -10,13 +10,18 @@ import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import { saveFileToIDB } from "@/lib/storage";
+import { createMagnifierCallout, getMagnifierPosition } from "@/lib/magnifier";
+import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
+import { isRasterImageName } from "@/lib/file-utils";
+import { createModal } from "@/components/modal";
 import * as Engine from "@/views/project/engine";
 import type { Point } from "@/lib/canvas-utils";
 import {
@@ -48,6 +53,9 @@ interface Session {
   calibration: ImageCalibration;
   enhance: ImageEnhanceSettings;
   withoutSize: boolean;
+  zoomScale: number;
+  panX: number;
+  panY: number;
   imageUrl: string;
   natural: { width: number; height: number } | null;
   unwarped: UnwarpedImageData | null;
@@ -92,6 +100,9 @@ function getSession(): Session {
     fileName,
     step: "calibrate",
     withoutSize: false,
+    zoomScale: 1,
+    panX: 0,
+    panY: 0,
     // Unless this photo was calibrated before: the size and unit of the projector's calibration
     // (most often the same cutting mat).
     calibration: stored?.calibration ?? {
@@ -114,9 +125,65 @@ function calibrationKey(c: ImageCalibration): string {
   return JSON.stringify(c);
 }
 
+export function promptSaveSvgModal(options: {
+  onSave: () => void | Promise<void>;
+  onDiscard: () => void;
+  onCancel?: () => void;
+}) {
+  let actionTaken = false;
+  const modal = createModal({
+    title: t("ImageImport.saveModalTitle"),
+    body: t("ImageImport.saveModalBody"),
+    actions: [
+      el("button", {
+        type: "button",
+        class: "btn-ghost",
+        onclick: () => {
+          actionTaken = true;
+          modal.close();
+          options.onCancel?.();
+        },
+      }, [t("Core.cancel")]),
+      el("button", {
+        type: "button",
+        class: "btn-ghost btn-danger modal-discard-btn",
+        onclick: () => {
+          actionTaken = true;
+          modal.close();
+          options.onDiscard();
+        },
+      }, [t("ImageImport.saveModalDiscard")]),
+      el("button", {
+        type: "button",
+        class: "btn-primary modal-save-btn",
+        onclick: async () => {
+          actionTaken = true;
+          modal.close();
+          await options.onSave();
+        },
+      }, [t("ImageImport.saveModalSave")]),
+    ],
+    onClose: () => {
+      if (!actionTaken) {
+        options.onCancel?.();
+      }
+    },
+  });
+  return modal;
+}
+
 export function renderImageImportView(): ViewResult {
   const s = getSession();
   const cleanups: (() => void)[] = [];
+  let isSaved = false;
+
+  // Clean up any stray loupes or callouts from previous renders
+  document.querySelectorAll(".loupe-container, .magnifier-callout").forEach((el) => el.remove());
+
+  const element = el("div", { class: `view-import view-prep view-image-import step-${s.step}` });
+
+  let zoomAtCenter: ((factor: number) => void) | null = null;
+  let fitEnhance: (() => void) | null = null;
 
   // ---- The workspace: the photo with the corners, or the straightened result. ----
   // The app's loader, over the workspace (it's slow to straighten a large photo).
@@ -169,6 +236,201 @@ export function renderImageImportView(): ViewResult {
     let box: { x: number; y: number; w: number; h: number } | null = null;
     let grid: HTMLElement | null = null;
 
+    // Loupe magnifier for inspecting and nudging corners precisely.
+    const magSize = 180;
+    const magCanvas = el("canvas", {
+      style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;",
+    }) as HTMLCanvasElement;
+    const magContent = el("div", {
+      class: "magnifier-content",
+      style: "position: absolute; inset: 0; width: 100%; height: 100%;",
+    }, [magCanvas]);
+    const crosshair = el("div", { class: "magnifier-crosshair" });
+    const magnifier = el("div", {
+      class: "magnifier",
+      style: "position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; pointer-events: none;",
+    }, [magContent, crosshair]);
+
+    const onCalibrationChange = () => {
+      if (!box || gridSettings.points.length < 4) return;
+      s.calibration = {
+        points: toPhoto(gridSettings.points.slice(0, 4)),
+        width: gridSettings.width,
+        height: gridSettings.height,
+        unit: gridSettings.unit,
+      };
+      saveStored(s);
+    };
+
+    let repeatTimer: ReturnType<typeof setTimeout> | null = null;
+    let intervalTimer: ReturnType<typeof setInterval> | null = null;
+    let repeatCount = 0;
+
+    const stopNudge = () => {
+      if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = null; }
+      if (intervalTimer) { clearInterval(intervalTimer); intervalTimer = null; }
+      repeatCount = 0;
+    };
+
+    const nudge = (direction: "up" | "right" | "down" | "left", mult: number = 1) => {
+      const indices = (grid as any)?.getFocusIndices?.() ?? [0];
+      nudgeCalibrationPoints(gridSettings, indices.length ? indices : [0], direction, mult);
+      onCalibrationChange();
+      (grid as any)?.updateUI?.();
+    };
+
+    const startNudge = (direction: "up" | "right" | "down" | "left", e: PointerEvent) => {
+      stopNudge();
+      e.preventDefault();
+      e.stopPropagation();
+      const mult = e.shiftKey ? 10 : 1;
+      nudge(direction, mult);
+      repeatCount = 0;
+      repeatTimer = setTimeout(() => {
+        intervalTimer = setInterval(() => {
+          repeatCount++;
+          const px = e.shiftKey ? 10 : heldNudgePixels(repeatCount);
+          nudge(direction, px);
+        }, 100);
+      }, 400);
+    };
+
+    const createLoupeButton = (direction: "up" | "right" | "down" | "left", icon: string, title: string) => {
+      const btn = el("button", {
+        type: "button",
+        class: `btn-ghost icon-only loupe-nudge-btn loupe-nudge-${direction}`,
+        title,
+        "aria-label": title,
+        onpointerdown: (e: PointerEvent) => {
+          (btn as HTMLElement).setPointerCapture?.(e.pointerId);
+          startNudge(direction, e);
+        },
+        onpointerup: stopNudge,
+        onpointercancel: stopNudge,
+        onpointerleave: stopNudge,
+        onclick: (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+        },
+      }, [
+        el("span", { class: "material-symbols-rounded" }, [icon]),
+      ]);
+      return btn;
+    };
+
+    const loupeContainer = el("div", {
+      class: "loupe-container",
+      style: "display: none;",
+    }, [
+      magnifier,
+      createLoupeButton("up", "keyboard_arrow_up", t("MovementPad.up")),
+      createLoupeButton("right", "keyboard_arrow_right", t("MovementPad.right")),
+      createLoupeButton("down", "keyboard_arrow_down", t("MovementPad.down")),
+      createLoupeButton("left", "keyboard_arrow_left", t("MovementPad.left")),
+    ]);
+    element.appendChild(loupeContainer);
+    const callout = createMagnifierCallout(element);
+    cleanups.push(() => {
+      stopNudge();
+      loupeContainer.remove();
+      callout.destroy();
+    });
+
+    const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
+      if (
+        !active ||
+        !photo.naturalWidth ||
+        !photo.naturalHeight ||
+        !box ||
+        box.w <= 0 ||
+        box.h <= 0 ||
+        !Number.isFinite(screenX) ||
+        !Number.isFinite(screenY) ||
+        screenX <= 0 ||
+        screenY <= 0
+      ) {
+        loupeContainer.style.display = "none";
+        callout.hide();
+        return;
+      }
+      const magPos = getMagnifierPosition({
+        cursorX: screenX,
+        cursorY: screenY,
+        magWidth: magSize,
+        magHeight: magSize,
+        margin: 24,
+        gap: 24,
+      });
+      loupeContainer.style.left = `${magPos.left}px`;
+      loupeContainer.style.top = `${magPos.top}px`;
+      loupeContainer.style.display = "block";
+
+      const dpr = window.devicePixelRatio || 1;
+      if (magCanvas.width !== magSize * dpr || magCanvas.height !== magSize * dpr) {
+        magCanvas.width = magSize * dpr;
+        magCanvas.height = magSize * dpr;
+      }
+      const magCtx = magCanvas.getContext("2d");
+      const pr = photo.getBoundingClientRect();
+      if (magCtx && pr.width > 0 && pr.height > 0) {
+        magCtx.save();
+        magCtx.fillStyle = "#ffffff";
+        magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
+
+        const localX = screenX - pr.left;
+        const localY = screenY - pr.top;
+        const scaleX = (photo.naturalWidth || pr.width) / pr.width;
+        const scaleY = (photo.naturalHeight || pr.height) / pr.height;
+        const photoX = localX * scaleX;
+        const photoY = localY * scaleY;
+
+        const zoom = 4;
+        const srcW = (magSize / zoom) * scaleX;
+        const srcH = (magSize / zoom) * scaleY;
+        let sx = photoX - srcW / 2;
+        let sy = photoY - srcH / 2;
+        let sw = srcW;
+        let sh = srcH;
+        let dx = 0;
+        let dy = 0;
+        let dw = magCanvas.width;
+        let dh = magCanvas.height;
+
+        if (sx < 0) {
+          const diff = -sx;
+          dx += (diff / sw) * dw;
+          dw -= (diff / sw) * dw;
+          sw -= diff;
+          sx = 0;
+        }
+        if (sy < 0) {
+          const diff = -sy;
+          dy += (diff / sh) * dh;
+          dh -= (diff / sh) * dh;
+          sh -= diff;
+          sy = 0;
+        }
+        const natW = photo.naturalWidth || pr.width;
+        const natH = photo.naturalHeight || pr.height;
+        if (sx + sw > natW) {
+          const diff = (sx + sw) - natW;
+          dw -= (diff / sw) * dw;
+          sw -= diff;
+        }
+        if (sy + sh > natH) {
+          const diff = (sy + sh) - natH;
+          dh -= (diff / sh) * dh;
+          sh -= diff;
+        }
+        if (sw > 0 && sh > 0 && dw > 0 && dh > 0) {
+          magCtx.drawImage(photo, sx, sy, sw, sh, dx, dy, dw, dh);
+        }
+        magCtx.restore();
+      }
+
+      callout.update(screenX, screenY, magPos.left, magPos.top, magSize, 4);
+    };
+
     const toScreen = (pts: Point[]) => pts.map((p) => ({ x: box!.x + p.x * box!.w, y: box!.y + p.y * box!.h }));
     const toPhoto = (pts: Point[]) => pts.map((p) => ({ x: (p.x - box!.x) / box!.w, y: (p.y - box!.y) / box!.h }));
 
@@ -186,21 +448,11 @@ export function renderImageImportView(): ViewResult {
     if (s.withoutSize) {
       body.appendChild(photo);
     } else {
-      const onCalibrationChange = () => {
-        if (!box || gridSettings.points.length < 4) return;
-        s.calibration = {
-          points: toPhoto(gridSettings.points.slice(0, 4)),
-          width: gridSettings.width,
-          height: gridSettings.height,
-          unit: gridSettings.unit,
-        };
-        saveStored(s);
-      };
-
       grid = renderCalibrateGrid(gridSettings, {
         theme: "light",
         onUpdate: onCalibrationChange,
         onSave: onCalibrationChange,
+        onDragHandle: updateLoupe,
         onResetPoints: () => {
           s.calibration = { ...s.calibration, points: defaultPoints() };
           if (box) gridSettings.points = toScreen(s.calibration.points);
@@ -214,7 +466,7 @@ export function renderImageImportView(): ViewResult {
 
     const onLoad = () => {
       s.natural = { width: photo.naturalWidth, height: photo.naturalHeight };
-      requestAnimationFrame(layout);
+      layout();
     };
     if (photo.complete && photo.naturalWidth) onLoad();
     else photo.addEventListener("load", onLoad, { once: true });
@@ -225,13 +477,52 @@ export function renderImageImportView(): ViewResult {
   } else {
     // Enhance: the straightened photo as it will be saved, with the clean-up applied.
     const preview = el("img", { class: "image-import-result", alt: "", draggable: "false" }) as HTMLImageElement;
-    body.appendChild(preview);
+    const zoomWrapper = el("div", {
+      class: "image-import-zoom-wrapper",
+    }, [preview]);
+    body.appendChild(zoomWrapper);
+
     let resultSize: { width: number; height: number } | null = null;
+    const wsState = {
+      zoomScale: s.zoomScale,
+      panX: s.panX,
+      panY: s.panY,
+      isPanning: false,
+    };
+
+    const updateTransform = () => {
+      zoomWrapper.style.transform = `translate(${wsState.panX}px, ${wsState.panY}px) scale(${wsState.zoomScale})`;
+      s.panX = wsState.panX;
+      s.panY = wsState.panY;
+      s.zoomScale = wsState.zoomScale;
+    };
+
+    zoomAtCenter = (factor: number) => {
+      const rect = body.getBoundingClientRect();
+      applyWorkspaceZoom({ workspace: body, getState: () => wsState, updateTransform }, factor, rect.width / 2, rect.height / 2);
+    };
+
+    fitEnhance = () => {
+      wsState.zoomScale = 1;
+      wsState.panX = 0;
+      wsState.panY = 0;
+      updateTransform();
+    };
+
     const layout = () => {
       if (!resultSize) return;
       const box = getFitBox(resultSize);
       Object.assign(preview.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+      updateTransform();
     };
+
+    const cleanupGestures = setupWorkspaceGestures({
+      workspace: body,
+      getState: () => wsState,
+      updateTransform,
+    });
+    cleanups.push(cleanupGestures);
+
     (async () => {
       try {
         // Straightened for these corners already (the toolbar then has its size)?
@@ -283,8 +574,12 @@ export function renderImageImportView(): ViewResult {
       s.natural = null;
       s.unwarped = null;
       s.unwarpKey = "";
+      s.zoomScale = 1;
+      s.panX = 0;
+      s.panY = 0;
       state.fileData = file;
       saveStored(s);
+      await saveFileToIDB(file);
     } finally {
       rotating = false;
       setStatus(null);
@@ -305,7 +600,7 @@ export function renderImageImportView(): ViewResult {
     refresh();
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
     try {
       setStatus(t("ImageImport.saving"));
       let svgString: string;
@@ -336,7 +631,7 @@ export function renderImageImportView(): ViewResult {
         const saved = await saveFileDirectly(svgString, name);
         if (!saved) {
           setStatus(null);
-          return;
+          return false;
         }
       } else {
         const file = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
@@ -347,13 +642,42 @@ export function renderImageImportView(): ViewResult {
         state.thumbnail = svgString;
         showToast(t("Files.saved").replace("{name}", name));
       }
+      s.fileName = name;
       invalidateLoadViewCache();
       setStatus(null);
+      isSaved = true;
+      return true;
     } catch (err) {
       console.error("Couldn't save the photo", err);
       setStatus(null);
+      return false;
     }
   };
+
+  const confirmExitIfNeeded = (proceed: () => void) => {
+    if (isSaved || !isRasterImageName(state.currentFileName)) {
+      proceed();
+      return;
+    }
+    promptSaveSvgModal({
+      onSave: async () => {
+        const ok = await save();
+        if (ok) {
+          proceed();
+        }
+      },
+      onDiscard: () => {
+        proceed();
+      },
+    });
+  };
+
+  state.onNavigateRequest = (_newView, proceed) => {
+    confirmExitIfNeeded(proceed);
+  };
+  cleanups.push(() => {
+    state.onNavigateRequest = null;
+  });
 
   /** Removes the calibration grid to use the photo without calibration. */
   const useWithoutSize = () => {
@@ -437,27 +761,26 @@ export function renderImageImportView(): ViewResult {
         el("span", { class: "material-symbols-rounded" }, [icon]),
         el("span", {}, [label]),
       ]);
+    const lineWeightPrefix = el("span", { class: "material-symbols-rounded" }, ["line_weight"]);
     content.push(
+      el("button", {
+        class: "btn-ghost icon-only",
+        title: withShortcut(t("ImageImport.rotate"), "rotatePhoto"),
+        "data-label": t("ImageImport.rotateLabel"),
+        onclick: rotate,
+      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
       toggle(e.cropToGrid, "crop", t("ImageImport.crop"), t("ImageImport.cropTitle"), () => setEnhance({ cropToGrid: !e.cropToGrid })),
       toggle(e.cleanBackground, "auto_fix_high", t("ImageImport.clean"), t("ImageImport.cleanTitle"), () => setEnhance({ cleanBackground: !e.cleanBackground })),
-    );
-    if (e.cleanBackground) {
-      content.push(
-        el("div", { class: "control-group" }, [
-          el("label", {}, [t("ImageImport.smoothing")]),
-          renderStepper(e.blurRadius, 1, 200, (v) => setEnhance({ blurRadius: v }), 1),
-        ]),
-        el("div", { class: "control-group" }, [
-          el("label", {}, [t("ImageImport.contrast")]),
-          renderStepper(e.contrast, 1, 10, (v) => setEnhance({ contrast: v }), 0.25),
-        ]),
-      );
-    }
-    content.push(
-      el("div", { class: "control-group" }, [
-        el("label", {}, [t("ImageImport.thicken")]),
-        renderStepper(e.erode, 0, 10, (v) => setEnhance({ erode: v }), 1),
-      ]),
+      renderStepper(
+        e.erode,
+        0,
+        10,
+        (v) => setEnhance({ erode: v }),
+        1,
+        false,
+        undefined,
+        { prefix: lineWeightPrefix, title: t("ImageImport.thicken") }
+      ),
     );
     if (s.unwarped) {
       const { physW, physH, ppi } = s.unwarped;
@@ -473,13 +796,25 @@ export function renderImageImportView(): ViewResult {
   attachScrollPersistence(scrollContainer, `image-import-toolbar-${s.step}`, "x");
   const toolbar = el("div", { class: "app-toolbar" }, [el("div", { class: "toolbar-section" }, [scrollContainer])]);
 
-  // ⌘] (Ctrl+] elsewhere) turns the photo while calibrating, like turning a pattern.
+  // ⌘] (Ctrl+] elsewhere) turns the photo, like turning a pattern.
   const onKeyDown = (e: KeyboardEvent) => {
     const target = e.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.isContentEditable)) return;
-    if (s.step === "calibrate" && findShortcut(e, "import") === "rotatePhoto") {
+    const shortcut = findShortcut(e, "import");
+    if (shortcut === "rotatePhoto") {
       e.preventDefault();
       rotate();
+    } else if (s.step === "enhance") {
+      if (shortcut === "zoomIn") {
+        e.preventDefault();
+        zoomAtCenter?.(1.25);
+      } else if (shortcut === "zoomOut") {
+        e.preventDefault();
+        zoomAtCenter?.(0.8);
+      } else if (shortcut === "fit" || shortcut === "actualSize") {
+        e.preventDefault();
+        fitEnhance?.();
+      }
     }
   };
   // One listener, however many times the view is drawn (an earlier drawing may not be torn down
@@ -497,11 +832,7 @@ export function renderImageImportView(): ViewResult {
   const importStrip = el("div", { class: "import-panel-strip" }, [toolbar]);
   makeFloatingDraggable(importStrip, { id: "import-toolbar", orientation: "horizontal" });
 
-  const element = el("div", { class: `view-import view-prep view-image-import step-${s.step}` }, [
-    importStrip,
-    body,
-    status,
-  ]);
+  element.append(importStrip, body, status);
 
   return {
     element,

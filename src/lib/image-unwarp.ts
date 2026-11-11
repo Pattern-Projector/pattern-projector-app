@@ -279,14 +279,16 @@ export async function unwarpImage(file: Blob, calibration: ImageCalibration): Pr
 /** The photo turned a quarter turn clockwise (or by `angle`, a multiple of 90). */
 export async function rotateImageBlob(blob: Blob, angle: number): Promise<Blob> {
   const img = await loadImage(blob);
+  const w = img.naturalWidth || img.width;
+  const h = img.naturalHeight || img.height;
   const canvas = document.createElement("canvas");
   const quarter = Math.abs(angle) % 180 === 90;
-  canvas.width = quarter ? img.height : img.width;
-  canvas.height = quarter ? img.width : img.height;
+  canvas.width = quarter ? h : w;
+  canvas.height = quarter ? w : h;
   const ctx = canvas.getContext("2d")!;
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate((angle * Math.PI) / 180);
-  ctx.drawImage(img, -img.width / 2, -img.height / 2);
+  ctx.drawImage(img, -w / 2, -h / 2);
   const type = blob.type && blob.type.startsWith("image/") ? blob.type : "image/jpeg";
   return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas toBlob failed"))), type, 0.95);

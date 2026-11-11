@@ -27,6 +27,8 @@ export class AppState {
   headerToolbar: HTMLElement | null = null;
   headerActions: HTMLElement[] | null = null;
   forceShowInstallButton: boolean = false;
+  /** Optional interceptor for navigation requests (e.g. prompt for unsaved changes before leaving). */
+  onNavigateRequest: ((newView: ViewMode, proceed: () => void) => void) | null = null;
 
   private _autoFullScreen: boolean = true;
   /** null until the person picks "Show Button Labels" themselves. */
@@ -65,6 +67,13 @@ export class AppState {
   // Standard update: Changes view + Pushes to Browser History
   set view(newView: ViewMode) {
     if (this._view === newView) return;
+    if (this.onNavigateRequest) {
+      this.onNavigateRequest(newView, () => {
+        this.onNavigateRequest = null;
+        this.view = newView;
+      });
+      return;
+    }
     this._view = newView;
     this.headerToolbar = null;
     this.headerActions = null;
@@ -162,6 +171,17 @@ export class AppState {
   // Used specifically for the 'popstate' (Back/Forward) listener
   silentSetView(newView: ViewMode) {
     if (this._view === newView) return;
+    if (this.onNavigateRequest) {
+      const current = this._view;
+      this.onNavigateRequest(newView, () => {
+        this.onNavigateRequest = null;
+        this.silentSetView(newView);
+      });
+      try {
+        history.pushState({ view: current }, "", "");
+      } catch (e) {}
+      return;
+    }
     this._view = newView;
     this.headerToolbar = null;
     this.headerActions = null;

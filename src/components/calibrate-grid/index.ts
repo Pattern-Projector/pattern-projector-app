@@ -284,6 +284,18 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       if (wInput && !isUpdatingWidth && document.activeElement !== wInput) wInput.value = s.width.toString();
       if (hInput && !isUpdatingHeight && document.activeElement !== hInput) hInput.value = s.height.toString();
     }
+
+    if (focusIndices.length === 1 && s.points[focusIndices[0]] && isCal) {
+      const r = container.getBoundingClientRect();
+      const pt = s.points[focusIndices[0]];
+      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        options.onDragHandle?.(r.left + pt.x, r.top + pt.y, true);
+      } else {
+        options.onDragHandle?.(0, 0, false);
+      }
+    } else if (dragIndices.length === 0) {
+      options.onDragHandle?.(0, 0, false);
+    }
   };
 
   const container = el("div", { 
@@ -368,7 +380,12 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const onDocPointerDown = (e: PointerEvent) => {
     // A press elsewhere deselects. Not the nudge pad (it moves the selection), nor a dialog or the
     // menu on top (dismissing the one that opens with calibration would drop the top-left corner).
-    if (!container.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.(".movement-pad, .modal-overlay, .sidebar-overlay")) {
+    if (
+      !container.contains(e.target as Node) &&
+      !(e.target as HTMLElement)?.closest?.(
+        ".movement-pad, .modal-overlay, .sidebar-overlay, .rail-toolbar, .app-rail, .import-rail-actions, .loupe-container, .loupe-nudge-btn, .magnifier"
+      )
+    ) {
       if (focusIndices.length > 0) {
         focusIndices = [];
         updateUI();

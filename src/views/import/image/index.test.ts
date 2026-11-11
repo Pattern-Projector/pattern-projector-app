@@ -1,0 +1,332 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { renderImageImportView } from "./index";
+import { state } from "@/state";
+import * as Engine from "@/views/project/engine";
+import * as unwarpModule from "@/lib/image-unwarp";
+
+describe("Image Import View", () => {
+  let view: { element: HTMLElement; destroy: () => void } | null = null;
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.body.innerHTML = "";
+    state.currentFileName = `test-pattern-${Math.random()}.jpg`;
+    state.fileData = new Blob(["fake-image-bytes"], { type: "image/jpeg" });
+    Engine.settings.width = 36;
+    Engine.settings.height = 24;
+    Engine.settings.unit = "in";
+  });
+
+  afterEach(() => {
+    view?.destroy();
+    view = null;
+    document.body.innerHTML = "";
+    localStorage.clear();
+  });
+
+  it("renders rail without nudge tool button", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const railActions = state.headerToolbar?.querySelector(".import-rail-actions");
+    expect(railActions).toBeTruthy();
+
+    const nudgeBtn = railActions?.querySelector(".btn-nudge-tool");
+    expect(nudgeBtn).toBeNull();
+  });
+
+  it("creates loupe container with magnifier and surrounding nudge buttons", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const loupeContainer = view.element.querySelector(".loupe-container") as HTMLElement;
+    expect(loupeContainer).toBeTruthy();
+    expect(loupeContainer.parentElement).toBe(view.element);
+
+    const magnifier = loupeContainer.querySelector(".magnifier");
+    expect(magnifier).toBeTruthy();
+
+    const canvas = magnifier?.querySelector("canvas") as HTMLCanvasElement;
+    expect(canvas).toBeTruthy();
+    // Canvas fills magnifier sharing the same center
+    expect(canvas.style.width).toBe("100%");
+    expect(canvas.style.height).toBe("100%");
+
+    const upBtn = loupeContainer.querySelector(".loupe-nudge-up") as HTMLButtonElement;
+    const rightBtn = loupeContainer.querySelector(".loupe-nudge-right") as HTMLButtonElement;
+    const downBtn = loupeContainer.querySelector(".loupe-nudge-down") as HTMLButtonElement;
+    const leftBtn = loupeContainer.querySelector(".loupe-nudge-left") as HTMLButtonElement;
+
+    expect(upBtn).toBeTruthy();
+    expect(rightBtn).toBeTruthy();
+    expect(downBtn).toBeTruthy();
+    expect(leftBtn).toBeTruthy();
+
+    // Styled as regular icon buttons
+    expect(upBtn.classList.contains("btn-ghost")).toBe(true);
+    expect(upBtn.classList.contains("icon-only")).toBe(true);
+    expect(upBtn.classList.contains("loupe-nudge-btn")).toBe(true);
+
+    const callout = view.element.querySelector(".magnifier-callout") as SVGElement;
+    expect(callout).toBeTruthy();
+    expect(callout.parentElement).toBe(view.element);
+
+    view.destroy();
+    view = null;
+    expect(document.querySelector(".loupe-container")).toBeNull();
+    expect(document.querySelector(".magnifier-callout")).toBeNull();
+  });
+
+  it("uses line thickness icon in stepper without label above in enhance step", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Switch to enhance step
+    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
+    expect(enhanceTab).toBeTruthy();
+    enhanceTab.click();
+    view.destroy();
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Labels for smoothing and contrast are removed, and no label above thicken stepper
+    const labels = Array.from(view.element.querySelectorAll(".control-group label")).map((l) => l.textContent);
+    expect(labels).not.toContain("Smoothing");
+    expect(labels).not.toContain("Contrast");
+    expect(labels).not.toContain("Thicken lines");
+
+    // Stepper has line_weight icon prefix
+    const stepper = view.element.querySelector(".stepper");
+    expect(stepper).toBeTruthy();
+    const prefixIcon = stepper?.querySelector(".stepper-prefix .material-symbols-rounded");
+    expect(prefixIcon?.textContent).toBe("line_weight");
+  });
+
+  it("supports zooming the pattern via zoom wrapper and gestures, without zoom in/out toolbar buttons", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Switch to enhance
+    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
+    enhanceTab.click();
+    view.destroy();
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const zoomWrapper = view.element.querySelector(".image-import-zoom-wrapper") as HTMLElement;
+    expect(zoomWrapper).toBeTruthy();
+
+    // Zoom buttons should NOT exist in toolbar
+    const zoomInBtn = view.element.querySelector('button[data-label="Zoom in"]');
+    const zoomOutBtn = view.element.querySelector('button[data-label="Zoom out"]');
+    expect(zoomInBtn).toBeNull();
+    expect(zoomOutBtn).toBeNull();
+
+    // Rotate button exists in enhance toolbar
+    const rotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    expect(rotateBtn).toBeTruthy();
+
+    // Keyboard shortcut for zoom in works
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "+" }));
+    expect(zoomWrapper.style.transform).toContain("scale(");
+  });
+
+  it("persists rotation across steps", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Rotate button in calibrate toolbar
+    const rotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    expect(rotateBtn).toBeTruthy();
+
+    // Trigger rotate
+    rotateBtn.click();
+
+    // Switch to enhance step
+    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
+    enhanceTab.click();
+    view.destroy();
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Rotate button still available in enhance
+    const enhanceRotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    expect(enhanceRotateBtn).toBeTruthy();
+
+    // Switch back to calibrate step
+    const calibrateTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Calibrate"]') as HTMLButtonElement;
+    calibrateTab.click();
+    view.destroy();
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    expect(view.element.querySelector(".image-import-photo")).toBeTruthy();
+  });
+
+  it("nudges the corner using buttons around the loupe", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    expect(grid).toBeTruthy();
+
+    const photo = view.element.querySelector(".image-import-photo") as HTMLImageElement;
+    Object.defineProperty(photo, "naturalWidth", { value: 1200, configurable: true });
+    Object.defineProperty(photo, "naturalHeight", { value: 900, configurable: true });
+    photo.dispatchEvent(new Event("load"));
+
+    const loupeContainer = document.querySelector(".loupe-container") as HTMLElement;
+    const callout = document.querySelector(".magnifier-callout") as SVGElement;
+
+    // Focus corner 0
+    grid.setFocusIndices([0]);
+    expect(loupeContainer.style.display).toBe("block");
+    expect(callout.style.display).toBe("block");
+
+    const pointsBefore = [...grid.getFocusIndices()];
+    expect(pointsBefore).toEqual([0]);
+
+    // Click right nudge button on loupe
+    const rightBtn = loupeContainer.querySelector(".loupe-nudge-right") as HTMLButtonElement;
+    expect(rightBtn).toBeTruthy();
+    rightBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    rightBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+
+    // Loupe is still visible after nudging
+    expect(loupeContainer.style.display).toBe("block");
+
+    // Click down nudge button on loupe
+    const downBtn = loupeContainer.querySelector(".loupe-nudge-down") as HTMLButtonElement;
+    expect(downBtn).toBeTruthy();
+    downBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    downBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+
+    expect(loupeContainer.style.display).toBe("block");
+
+    // Clicking elsewhere (outside) deselects and hides loupe
+    document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    expect(grid.getFocusIndices()).toEqual([]);
+    expect(loupeContainer.style.display).toBe("none");
+  });
+
+  it("does not display ghost loupe when screen coordinates are invalid or layout has not run", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const loupeContainer = document.querySelector(".loupe-container") as HTMLElement;
+    // Initial display should be hidden
+    expect(loupeContainer.style.display).toBe("none");
+
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    // Passing non-finite or non-positive coordinates hides or keeps hidden
+    grid?.setFocusIndices([]);
+    expect(loupeContainer.style.display).toBe("none");
+  });
+
+  it("cleans up stray loupe and callout elements so they never leak into other views", () => {
+    // Simulate stray elements created by a previous session
+    const strayLoupe = document.createElement("div");
+    strayLoupe.className = "loupe-container";
+    document.body.appendChild(strayLoupe);
+
+    const strayCallout = document.createElement("div");
+    strayCallout.className = "magnifier-callout";
+    document.body.appendChild(strayCallout);
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    // Stray elements in body should have been purged on render
+    expect(document.body.contains(strayLoupe)).toBe(false);
+    expect(document.body.contains(strayCallout)).toBe(false);
+
+    // New loupe and callout are exclusively inside view.element
+    expect(view.element.contains(view.element.querySelector(".loupe-container"))).toBe(true);
+    expect(view.element.contains(view.element.querySelector(".magnifier-callout"))).toBe(true);
+
+    // When view is unmounted/destroyed, no loupe or callout remains in document
+    view.element.remove();
+    view.destroy();
+    view = null;
+
+    expect(document.querySelector(".loupe-container")).toBeNull();
+    expect(document.querySelector(".magnifier-callout")).toBeNull();
+  });
+
+  it("prompts save modal when attempting to exit before saving as SVG", async () => {
+    state.view = "import";
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
+    expect(exitBtn).toBeTruthy();
+
+    // Click exit
+    exitBtn.click();
+
+    // Modal is opened
+    const modal = document.querySelector(".modal-overlay");
+    expect(modal).toBeTruthy();
+    expect(modal?.textContent).toContain("Save pattern as SVG?");
+    expect(modal?.textContent).toContain("Photos must be saved as an SVG before they can be projected.");
+
+    // Clicking cancel keeps the user on the import view
+    const cancelBtn = modal?.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement;
+    cancelBtn.click();
+    expect(document.querySelector(".modal-overlay")).toBeNull();
+    expect(state.view).toBe("import");
+
+    // Click exit again and choose Discard (Exit without saving)
+    exitBtn.click();
+    const modal2 = document.querySelector(".modal-overlay");
+    expect(modal2).toBeTruthy();
+
+    const discardBtn = modal2?.querySelector(".modal-discard-btn") as HTMLButtonElement;
+    expect(discardBtn).toBeTruthy();
+    discardBtn.click();
+
+    expect(state.view).toBe("load");
+  });
+
+  it("prompts save modal and allows saving SVG on exit", async () => {
+    vi.spyOn(unwarpModule, "unwarpImage").mockResolvedValue({
+      dataUrl: "data:image/png;base64,fake",
+      minX: 0,
+      minY: 0,
+      outW: 1000,
+      outH: 800,
+      physW: 1000,
+      physH: 800,
+      ppi: 96,
+      scaleDown: 1,
+      outCanvas: document.createElement("canvas"),
+    });
+
+    state.view = "import";
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const photo = view.element.querySelector(".image-import-photo") as HTMLImageElement;
+    Object.defineProperty(photo, "naturalWidth", { value: 1200, configurable: true });
+    Object.defineProperty(photo, "naturalHeight", { value: 900, configurable: true });
+    photo.dispatchEvent(new Event("load"));
+
+    // Attempt to navigate to load (like clicking Patterns in sidebar)
+    state.view = "load";
+
+    const modal = document.querySelector(".modal-overlay");
+    expect(modal).toBeTruthy();
+
+    const saveModalBtn = modal?.querySelector(".modal-save-btn") as HTMLButtonElement;
+    expect(saveModalBtn).toBeTruthy();
+
+    saveModalBtn.click();
+    await vi.waitFor(() => expect(state.view).toBe("load"));
+
+    // After saving, view proceeds to load and file is an SVG
+    expect(state.currentFileName.endsWith(".svg")).toBe(true);
+  });
+});

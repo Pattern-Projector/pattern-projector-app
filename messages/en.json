@@ -268,7 +268,11 @@
     "rotating": "Turning the photo…",
     "straightening": "Straightening the photo…",
     "saving": "Saving…",
-    "failed": "The photo couldn't be straightened. Check the corners are on a rectangle, then try again."
+    "failed": "The photo couldn't be straightened. Check the corners are on a rectangle, then try again.",
+    "saveModalTitle": "Save pattern as SVG?",
+    "saveModalBody": "Photos must be saved as an SVG before they can be projected.",
+    "saveModalSave": "Save SVG",
+    "saveModalDiscard": "Exit without saving"
   },
   "Edit": {
     "rotate": "Rotate 90° clockwise",

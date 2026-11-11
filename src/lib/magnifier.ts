@@ -131,7 +131,7 @@ export interface MagnifierCallout {
  * Creates the SVG callout spotlight overlay: a small circle around the cursor corresponding
  * to the exact area magnified, connected by beam/cone lines to the floating magnifier lens.
  */
-export function createMagnifierCallout(): MagnifierCallout {
+export function createMagnifierCallout(container: HTMLElement = document.body): MagnifierCallout {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg") as SVGSVGElement;
   svg.setAttribute("class", "magnifier-callout");
@@ -151,7 +151,7 @@ export function createMagnifierCallout(): MagnifierCallout {
   reticle.setAttribute("class", "magnifier-reticle");
 
   svg.append(cone, line1, line2, reticle);
-  document.body.appendChild(svg);
+  container.appendChild(svg);
 
   return {
     element: svg,
@@ -210,8 +210,8 @@ export function createMagnifierCallout(): MagnifierCallout {
     },
     destroy: () => {
       document.body.classList.remove("magnifier-active");
-      if (document.body.contains(svg)) {
-        document.body.removeChild(svg);
+      if (svg.parentElement) {
+        svg.parentElement.removeChild(svg);
       }
     },
   };

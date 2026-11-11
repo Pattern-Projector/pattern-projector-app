@@ -199,6 +199,9 @@ async function bootstrap() {
       activeViewDestroy = null;
     }
 
+    // Clean up any stray loupes or callouts from previous views
+    document.querySelectorAll(".loupe-container, .magnifier-callout").forEach((el) => el.remove());
+
     state.headerToolbar = null;
     state.headerActions = null;
     headerContainer.classList.remove("idle-hidden");
