@@ -2360,4 +2360,74 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       });
     });
   });
+
+  it('accurately scales imported SVG based on viewBox and width, not item bounds', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 1000));
+
+    // A 10-inch square (960px) placed inside a larger 24x36 inch canvas (2304x3456)
+    const item = new scope.Group([
+      new scope.Path.Rectangle(new scope.Rectangle(100, 100, 960, 960)),
+    ]);
+    expect(item.bounds.width).toBe(960);
+
+    // Canvas width is 24in (2304px), viewBox is 2304x3456
+    const { scale, vb } = Engine.scaleImportedSvg(item, scope, {
+      wPx: 2304,
+      hPx: 3456,
+      viewBoxStr: "0 0 2304 3456",
+    });
+
+    expect(scale).toBe(1);
+    expect(item.bounds.width).toBe(960); // exactly 10 inches at 96 DPI
+  });
+
+  it('correctly converts 72 DPI (pt) viewBox to 96 DPI CSS pixels on SVG import', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 1000));
+
+    // A 10-inch square in points (720pt) inside a 10in x 10in (720pt x 720pt) viewBox
+    const item = new scope.Group([
+      new scope.Path.Rectangle(new scope.Rectangle(0, 0, 720, 720)),
+    ]);
+
+    const { scale } = Engine.scaleImportedSvg(item, scope, {
+      wPx: 960, // 10in * 96
+      hPx: 960,
+      viewBoxStr: "0 0 720 720",
+    });
+
+    expect(scale).toBeCloseTo(96 / 72);
+    expect(item.bounds.width).toBeCloseTo(960); // 10 inches at 96 DPI
+  });
+
+  it('correctly scales an imported SVG piece that does not fill the artboard', async () => {
+    // 36in x 48in artboard with a 10-inch test square and a pattern piece
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="36in" height="48in" viewBox="0 0 3456 4608">
+        <rect id="test-square" x="100" y="100" width="960" height="960" stroke="#000" fill="none" />
+        <path d="M 500 500 L 1500 500 L 1500 2000 Z" stroke="#000" fill="none" />
+      </svg>
+    `;
+    const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(4000, 5000));
+    Engine.setPaperScope(scope);
+
+    await new Promise<void>((resolve) => {
+      scope.project.importSVG(prepared, {
+        onLoad: (item: any) => {
+          Engine.scaleImportedSvg(item, scope, { wPx, hPx, viewBoxStr });
+          const square = item.children.find((c: any) => c.bounds.width > 0 && Math.abs(c.bounds.width - c.bounds.height) < 1);
+          expect(square).toBeDefined();
+          // The 10-inch square must be exactly 960px (10 inches * 96 ppi)
+          expect(square.bounds.width).toBeCloseTo(960, 1);
+          resolve();
+        },
+      });
+    });
+  });
 });

@@ -137,8 +137,8 @@ export const initPattern = async (
         const vb = svgEl.viewBox.baseVal;
         let w = vb.width || 1000;
         let h = vb.height || 800;
-        w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w * (72 / 96));
-        h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h * (72 / 96));
+        w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w);
+        h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h);
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
 
         const inkscapeLayers = Array.from(svgEl.querySelectorAll("g[inkscape\\:groupmode='layer'], g[*|groupmode='layer']"));

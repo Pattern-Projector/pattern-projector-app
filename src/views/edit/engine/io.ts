@@ -1,6 +1,7 @@
 import { paperScope, settings } from "./state";
 import { addLayoutForSaving, withLayoutMetadata } from "./layout-copies";
 import { t } from "@/lib/i18n";
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 
 interface IOHooks {
   clearTraceNodeMarkers?: () => void;
@@ -582,19 +583,8 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   const serializer = new XMLSerializer();
   const processed = serializer.serializeToString(doc);
 
-  const parseUnit = (str: string) => {
-    const val = parseFloat(str);
-    if (isNaN(val)) return null;
-    if (str.includes("mm")) return (val / 25.4) * 96;
-    if (str.includes("cm")) return (val / 2.54) * 96;
-    if (str.includes("in")) return val * 96;
-    if (str.includes("pt")) return (val / 72) * 96;
-    if (str.includes("px")) return val;
-    return val;
-  };
-
-  const wPx = parseUnit(widthStr);
-  const hPx = parseUnit(heightStr);
+  const wPx = widthStr && !widthStr.includes("%") ? parseSvgLengthToPixels(widthStr, null as any) : null;
+  const hPx = heightStr && !heightStr.includes("%") ? parseSvgLengthToPixels(heightStr, null as any) : null;
 
   return { svg: processed, wPx, hPx, viewBoxStr };
 }
@@ -622,8 +612,8 @@ export async function waitForImportedRasters(item: paper.Item): Promise<paper.Ra
 }
 
 /**
- * Scales an imported SVG to its own size: its width and height, or (in points, as from
- * a PDF) its viewBox. Returns the scale used and the parsed viewBox.
+ * Scales an imported SVG to its own size based on its width, height, and viewBox.
+ * Returns the scale used and the parsed viewBox.
  */
 export function scaleImportedSvg(
   item: paper.Item,
@@ -631,18 +621,20 @@ export function scaleImportedSvg(
   size: { wPx: number | null; hPx: number | null; viewBoxStr: string | null },
 ): { scale: number; vb: number[] | null } {
   const { wPx, hPx, viewBoxStr } = size;
-  const vb = viewBoxStr ? viewBoxStr.split(/\s+/).map(parseFloat) : null;
+  const vb = viewBoxStr ? viewBoxStr.trim().split(/[\s,]+/).map(parseFloat) : null;
   let sx = 1;
   let sy = 1;
-  if (wPx && item.bounds.width > 0) {
-    sx = wPx / item.bounds.width;
-  } else if (vb && vb[2] > 0 && item.bounds.width > 0) {
-    sx = ((vb[2] / 72) * 96) / item.bounds.width;
-  }
-  if (hPx && item.bounds.height > 0) {
-    sy = hPx / item.bounds.height;
-  } else if (vb && vb[3] > 0 && item.bounds.height > 0) {
-    sy = ((vb[3] / 72) * 96) / item.bounds.height;
+  if (vb && vb.length >= 4 && vb[2] > 0 && vb[3] > 0) {
+    if (wPx && hPx) {
+      sx = wPx / vb[2];
+      sy = hPx / vb[3];
+    } else if (wPx) {
+      sx = wPx / vb[2];
+      sy = sx;
+    } else if (hPx) {
+      sy = hPx / vb[3];
+      sx = sy;
+    }
   }
   const scale = Math.min(sx, sy);
   if (scale > 0 && isFinite(scale) && Math.abs(scale - 1) > 0.001) {
