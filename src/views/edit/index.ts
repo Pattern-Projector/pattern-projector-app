@@ -447,6 +447,7 @@ export async function renderEditView(): Promise<ViewResult> {
         restoreScrollPosition(newContent, getPatternDrawerScrollKey(), "y");
       }
     }
+    canvas.updateCursor();
   }
 
   // After each gesture on the canvas: the change into the history, and Undo, Delete and the rest

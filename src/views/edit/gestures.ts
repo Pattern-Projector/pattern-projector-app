@@ -32,6 +32,7 @@ export function setupEditGestures(
     onSave?: () => void;
     /** A shortcut from the registry (src/lib/shortcuts.ts) for the view to handle: true if it did. */
     onShortcut?: (id: ShortcutId) => boolean;
+    updateCursor?: () => void;
   }
 ) {
   const pointers = new Map<number, PointerEvent>();
@@ -2096,6 +2097,7 @@ export function setupEditGestures(
       if (!isSpacePressed) {
         isSpacePressed = true;
         wrapper.style.cursor = "grab";
+        if (deps.canvas) deps.canvas.style.cursor = "grab";
       }
       e.preventDefault();
       return;
@@ -2256,7 +2258,12 @@ export function setupEditGestures(
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === "Space") {
       isSpacePressed = false;
-      wrapper.style.cursor = "";
+      if (deps.updateCursor) {
+        deps.updateCursor();
+      } else {
+        wrapper.style.cursor = "";
+        if (deps.canvas) deps.canvas.style.cursor = "";
+      }
     }
   };
 

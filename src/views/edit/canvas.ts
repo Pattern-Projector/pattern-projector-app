@@ -6,6 +6,7 @@ import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
+import { getSymbolCursor } from "./symbol-cursor";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -14,6 +15,7 @@ interface EditCanvasContext {
   canvas: HTMLCanvasElement;
   updateTransform: () => void;
   renderDrawings: () => void;
+  updateCursor: () => void;
   cleanup: () => void;
 }
 
@@ -94,6 +96,22 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       Engine.updateGuidelinesOverlay();
     } else {
       Engine.clearGuidelinesOverlay();
+    }
+    updateCursor();
+  };
+
+  const updateCursor = () => {
+    const s = Engine.settings;
+    if (s.activeTool === "stamp") {
+      const icon = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
+      const size = s.stampSize || 20;
+      const zoom = s.zoom || 1;
+      const cursor = getSymbolCursor(icon, size, zoom);
+      workspace.style.cursor = cursor;
+      canvas.style.cursor = cursor;
+    } else {
+      workspace.style.cursor = "default";
+      canvas.style.cursor = "";
     }
   };
 
@@ -303,6 +321,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
+    updateCursor();
     if (scope.view) {
       (scope.view as any)._needsUpdate = true;
       scope.view.update();
@@ -319,6 +338,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   document.body.appendChild(magnifier);
   const callout = createMagnifierCallout();
 
+  updateCursor();
+
   const cleanupGestures = setupEditGestures(workspace, {
     canvas,
     magnifier,
@@ -326,6 +347,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     callout,
     updateTransform,
     renderDrawings,
+    updateCursor,
     refreshUI: opts?.onUIUpdate,
     onSave: opts?.onSave,
     onShortcut: opts?.onShortcut,
@@ -338,6 +360,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     canvas,
     updateTransform,
     renderDrawings,
+    updateCursor,
     cleanup: () => {
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
