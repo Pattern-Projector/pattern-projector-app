@@ -101,6 +101,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   };
 
   const updateCursor = () => {
+    if (workspace.dataset.cursor === "rotate") return;
     const s = Engine.settings;
     if (s.activeTool === "stamp") {
       const icon = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";

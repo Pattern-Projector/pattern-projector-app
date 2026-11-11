@@ -10,6 +10,7 @@ import {
 } from "@/views/edit/find-pieces";
 import paper from "paper";
 import { t } from "@/lib/i18n";
+import { getRotateCursor } from "./rotate-cursor";
 
 /** The size a text shows at: its font size times how much it's been resized. */
 function textSizeOf(text: paper.PointText): number {
@@ -56,6 +57,28 @@ export function setupEditGestures(
   let scaleTargetItem: paper.Item | null = null;
   let lastTapTime = 0;
   let lastTapPos = { clientX: 0, clientY: 0 };
+  let isHoveringRotate = false;
+
+  const applyRotateCursor = () => {
+    wrapper.dataset.cursor = "rotate";
+    const rotateCursor = getRotateCursor();
+    if (wrapper.style.cursor !== rotateCursor) {
+      wrapper.style.cursor = rotateCursor;
+    }
+    if (deps.canvas && deps.canvas.style.cursor !== rotateCursor) {
+      deps.canvas.style.cursor = rotateCursor;
+    }
+  };
+
+  const restoreCursor = () => {
+    delete wrapper.dataset.cursor;
+    if (deps.updateCursor) {
+      deps.updateCursor();
+    } else {
+      wrapper.style.cursor = "";
+      if (deps.canvas) deps.canvas.style.cursor = "";
+    }
+  };
 
   const placeStampAt = (pt: paper.Point, iconName?: string): paper.Group | null => {
     if (!Engine.paperScope || !Engine.paperScope.project) return null;
@@ -377,6 +400,7 @@ export function setupEditGestures(
           rotateCenter = hitRotate.item.data.center;
           rotateStartAngle = pt.subtract(rotateCenter!).angle;
           rotateTargetItem = hitRotate.item.data.targetItem || null;
+          applyRotateCursor();
           return;
         }
 
@@ -1440,6 +1464,25 @@ export function setupEditGestures(
         }
       }
 
+      if (!isSpacePressed && (s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
+        const hitRotate = Engine.layoutSelectionGroup.hitTest(pt, {
+          fill: true,
+          stroke: true,
+          tolerance: 14 / s.zoom,
+          match: (h: paper.HitResult) => !!h.item?.data?.isRotateHandle,
+        });
+        if (hitRotate && hitRotate.item?.data?.isRotateHandle) {
+          isHoveringRotate = true;
+          applyRotateCursor();
+        } else if (isHoveringRotate) {
+          isHoveringRotate = false;
+          restoreCursor();
+        }
+      } else if (isHoveringRotate) {
+        isHoveringRotate = false;
+        restoreCursor();
+      }
+
       return;
     }
     pointers.set(e.pointerId, e);
@@ -1495,6 +1538,7 @@ export function setupEditGestures(
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
 
       if (isRotatingSelection && rotateCenter) {
+        applyRotateCursor();
         const pt = viewToProject(e.clientX, e.clientY);
         const currentAngle = pt.subtract(rotateCenter).angle;
         let deltaAngle = currentAngle - rotateStartAngle;
@@ -1821,6 +1865,12 @@ export function setupEditGestures(
       }
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
+      restoreCursor();
+    }
+
+    if (isHoveringRotate) {
+      isHoveringRotate = false;
+      restoreCursor();
     }
 
     if (isDraggingActiveGroup) {
@@ -2025,6 +2075,12 @@ export function setupEditGestures(
       }
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
+      restoreCursor();
+    }
+
+    if (isHoveringRotate) {
+      isHoveringRotate = false;
+      restoreCursor();
     }
 
     if (isDraggingActiveGroup) {
@@ -2258,12 +2314,7 @@ export function setupEditGestures(
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === "Space") {
       isSpacePressed = false;
-      if (deps.updateCursor) {
-        deps.updateCursor();
-      } else {
-        wrapper.style.cursor = "";
-        if (deps.canvas) deps.canvas.style.cursor = "";
-      }
+      restoreCursor();
     }
   };
 
