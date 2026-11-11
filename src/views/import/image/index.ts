@@ -328,15 +328,27 @@ export function renderImageImportView(): ViewResult {
         svgString = res.svgString;
       }
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
-      const file = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
-      const saved = await saveFileToIDB(file, svgString);
-      state.fileData = saved.data;
-      state.currentFileName = saved.name;
-      state.currentSvg = svgString;
-      state.thumbnail = svgString;
+      if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
+        state.fileHandle = null;
+      }
+      const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
+      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || state.fileHandle)) {
+        const saved = await saveFileDirectly(svgString, name);
+        if (!saved) {
+          setStatus(null);
+          return;
+        }
+      } else {
+        const file = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
+        const saved = await saveFileToIDB(file, svgString);
+        state.fileData = saved.data;
+        state.currentFileName = saved.name;
+        state.currentSvg = svgString;
+        state.thumbnail = svgString;
+        showToast(t("Files.saved").replace("{name}", name));
+      }
       invalidateLoadViewCache();
       setStatus(null);
-      showToast(t("Files.saved").replace("{name}", name));
     } catch (err) {
       console.error("Couldn't save the photo", err);
       setStatus(null);

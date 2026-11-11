@@ -1810,12 +1810,12 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(scrambledBtn).not.toBeNull();
 
       scrambledBtn.click();
-      await new Promise((r) => setTimeout(r, 20));
-
-      expect(downloadBlobSpy).toHaveBeenCalledWith(
-        expect.any(Blob),
-        'my-test-pattern-scrambled.svg'
-      );
+      await vi.waitFor(() => {
+        expect(downloadBlobSpy).toHaveBeenCalledWith(
+          expect.any(Blob),
+          'my-test-pattern-scrambled.svg'
+        );
+      });
     } finally {
       downloadBlobSpy.mockRestore();
       state.currentFileName = origFileName;
@@ -2429,5 +2429,40 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         },
       });
     });
+  });
+
+  it('saves directly to state.fileHandle when save button is clicked in edit view', async () => {
+    (window as any).showSaveFilePicker = vi.fn();
+    const { renderEditView } = await import("./index");
+    const { state } = await import("@/state");
+
+    const mockWritable = {
+      write: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const mockHandle = {
+      name: "my-pattern.svg",
+      requestPermission: vi.fn().mockResolvedValue("granted"),
+      createWritable: vi.fn().mockResolvedValue(mockWritable),
+    };
+
+    state.currentFileName = "my-pattern.svg";
+    state.currentSvg = "<svg width='100' height='100'><path d='M0 0 L10 10' stroke='black'/></svg>";
+    state.fileHandle = mockHandle as any;
+
+    const editView = await renderEditView();
+    await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
+
+    // In edit view, railButton is added to state.headerToolbar
+    const saveBtn = state.headerToolbar?.querySelector(".btn-edit-save") as HTMLButtonElement;
+    expect(saveBtn).not.toBeNull();
+
+    saveBtn.click();
+    await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
+
+    expect(mockWritable.write).toHaveBeenCalled();
+    expect(mockWritable.close).toHaveBeenCalled();
+
+    editView.destroy();
   });
 });

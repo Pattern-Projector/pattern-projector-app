@@ -181,6 +181,10 @@ function renderCard(file: Omit<RecentFile, "data">) {
       return false;
     }
 
+    if (fullFile.handle) {
+      state.fileHandle = fullFile.handle;
+    }
+
     if ((fullFile.name.endsWith(".svg") || fullFile.mimeType.includes("svg")) && fullFile.thumbnail && fullFile.thumbnail.includes("<svg")) {
       state.currentSvg = fullFile.thumbnail;
     }

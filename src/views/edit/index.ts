@@ -338,13 +338,27 @@ export async function renderEditView(): Promise<ViewResult> {
       const svg = Engine.exportSVG();
       if (!svg) return false;
       const name = /\.svg$/i.test(fileName) ? fileName : `${fileName.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
-      const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
       await Engine.saveSettings();
+
+      const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
+      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || state.fileHandle)) {
+        const saved = await saveFileDirectly(svg, name);
+        if (saved) {
+          const { resetSession } = await import("@/views/import/engine");
+          resetSession(state.currentFileName);
+          return true;
+        }
+        return false;
+      }
+
+      const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
       const saved = await saveFileToIDB(file, svg);
       state.fileData = saved.data;
       state.currentFileName = saved.name;
       state.currentSvg = svg;
       state.thumbnail = svg;
+      const { invalidateLoadViewCache } = await import("@/views/load");
+      invalidateLoadViewCache();
       // The project view shows this version from now on, not what it had cached.
       const { resetSession } = await import("@/views/import/engine");
       resetSession(saved.name);

@@ -85,4 +85,64 @@ describe("file-system", () => {
     expect(result).toBe(false);
     expect(state.fileHandle).toBeNull();
   });
+
+  test("saveFileDirectly checks queryPermission before requestPermission", async () => {
+    const mockWritable = {
+      write: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const mockHandle = {
+      name: "granted.svg",
+      queryPermission: vi.fn().mockResolvedValue("granted"),
+      requestPermission: vi.fn(),
+      createWritable: vi.fn().mockResolvedValue(mockWritable),
+    };
+
+    state.fileHandle = mockHandle as any;
+    const result = await saveFileDirectly("<svg>granted</svg>");
+
+    expect(result).toBe(true);
+    expect(mockHandle.queryPermission).toHaveBeenCalledWith({ mode: "readwrite" });
+    expect(mockHandle.requestPermission).not.toHaveBeenCalled();
+    expect(mockWritable.write).toHaveBeenCalledWith("<svg>granted</svg>");
+  });
+
+  test("saveFileDirectly returns false if permission is denied", async () => {
+    const mockHandle = {
+      name: "denied.svg",
+      queryPermission: vi.fn().mockResolvedValue("prompt"),
+      requestPermission: vi.fn().mockResolvedValue("denied"),
+      createWritable: vi.fn(),
+    };
+
+    state.fileHandle = mockHandle as any;
+    const result = await saveFileDirectly("<svg>denied</svg>");
+
+    expect(result).toBe(false);
+    expect(mockHandle.createWritable).not.toHaveBeenCalled();
+  });
+
+  test("saveFileDirectly discards non-svg handle and prompts picker for svg", async () => {
+    const mockPdfHandle = {
+      name: "pattern.pdf",
+    };
+    state.fileHandle = mockPdfHandle as any;
+
+    const mockWritable = {
+      write: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const mockSvgHandle = {
+      name: "pattern.svg",
+      requestPermission: vi.fn().mockResolvedValue("granted"),
+      createWritable: vi.fn().mockResolvedValue(mockWritable),
+    };
+    (window as any).showSaveFilePicker = vi.fn().mockResolvedValue(mockSvgHandle);
+
+    const result = await saveFileDirectly("<svg>content</svg>", "pattern.svg");
+    expect(result).toBe(true);
+    expect((window as any).showSaveFilePicker).toHaveBeenCalled();
+    expect(state.fileHandle).toBe(mockSvgHandle);
+  });
 });

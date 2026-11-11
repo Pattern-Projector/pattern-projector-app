@@ -321,10 +321,10 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   // 0. Ensure overflow="visible" on root <svg> and all nested <svg> elements
   // This prevents Paper.js from injecting an unwanted viewBox clip mask (paper-full.js line 15495)
   svgEl.setAttribute("overflow", "visible");
-  svgEl.style.overflow = "visible";
+  if (svgEl.style) svgEl.style.overflow = "visible";
   Array.from(doc.querySelectorAll("svg")).forEach(s => {
     s.setAttribute("overflow", "visible");
-    s.style.overflow = "visible";
+    if (s.style) s.style.overflow = "visible";
   });
 
   // Remove width and height if viewBox exists to prevent Paper.js from misinterpreting "in" or "cm" as raw pixels

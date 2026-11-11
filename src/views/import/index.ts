@@ -1089,6 +1089,9 @@ export function renderImportView(): ViewResult {
 
     if (data.format === "svg" && !navigator.webdriver) {
       const { isDesktopWithFileSystemAccess, promptForSaveHandle } = await import("@/lib/file-system");
+      if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
+        state.fileHandle = null;
+      }
       if (isDesktopWithFileSystemAccess() && !state.fileHandle) {
         try {
           await promptForSaveHandle(data.fileName || state.currentFileName.replace(/\.[^/.]+$/, ""));
@@ -1105,6 +1108,14 @@ export function renderImportView(): ViewResult {
       try {
         if ((state.fileHandle as any).name) {
           fileName = (state.fileHandle as any).name;
+        }
+        if ((state.fileHandle as any).queryPermission) {
+          let statusMode = await (state.fileHandle as any).queryPermission({ mode: "readwrite" });
+          if (statusMode !== "granted" && (state.fileHandle as any).requestPermission) {
+            statusMode = await (state.fileHandle as any).requestPermission({ mode: "readwrite" });
+          }
+        } else if ((state.fileHandle as any).requestPermission) {
+          await (state.fileHandle as any).requestPermission({ mode: "readwrite" });
         }
         const writable = await (state.fileHandle as any).createWritable();
         await writable.write(exportData);
@@ -1134,7 +1145,13 @@ export function renderImportView(): ViewResult {
         showToast(t("Files.downloaded").replace("{name}", fileName));
         return;
       }
-      await saveFileToIDB(file, decodedSvgString ?? undefined);
+      if (data.format === "svg") {
+        state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
+        state.fileData = file;
+        state.currentFileName = fileName;
+        state.thumbnail = state.currentSvg;
+      }
+      await saveFileToIDB(file, decodedSvgString ?? undefined, state.fileHandle || undefined);
       invalidateLoadViewCache();
       status.style.display = "none";
       showToast(t("Files.saved").replace("{name}", fileName));
@@ -1149,7 +1166,7 @@ export function renderImportView(): ViewResult {
       state.thumbnail = state.currentSvg;
       Engine.setPdfBuffer(undefined as any);
       Engine.updateCurrentSVGs([]);
-      await saveFileToIDB(file, state.currentSvg);
+      await saveFileToIDB(file, state.currentSvg, state.fileHandle || undefined);
       invalidateLoadViewCache();
       state.view = "load";
       state.triggerNotify();

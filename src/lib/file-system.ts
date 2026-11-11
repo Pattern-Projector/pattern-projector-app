@@ -62,7 +62,10 @@ export async function saveFileDirectly(
       state.currentFileName = fileName;
       const file = new File([content], fileName, { type: "image/svg+xml" });
       state.fileData = file;
-      await saveFileToIDB(file);
+      state.thumbnail = content;
+      await saveFileToIDB(file, content);
+      const { invalidateLoadViewCache } = await import("@/views/load");
+      invalidateLoadViewCache();
 
       showToast(t("Files.savedTo").replace("{name}", fileName));
       return true;
@@ -83,7 +86,7 @@ export async function saveFileDirectly(
   }
 
   if (!handle) {
-    if (!isFileSystemAccessSupported()) {
+    if (!isFileSystemAccessSupported() || (typeof navigator !== "undefined" && navigator.webdriver)) {
       return false;
     }
     try {
@@ -101,7 +104,16 @@ export async function saveFileDirectly(
   if (!handle) return false;
 
   try {
-    if ((handle as any).requestPermission) {
+    if ((handle as any).queryPermission) {
+      let status = await (handle as any).queryPermission({ mode: "readwrite" });
+      if (status !== "granted" && (handle as any).requestPermission) {
+        status = await (handle as any).requestPermission({ mode: "readwrite" });
+      }
+      if (status !== "granted") {
+        showToast(t("Files.permissionDenied"));
+        return false;
+      }
+    } else if ((handle as any).requestPermission) {
       const status = await (handle as any).requestPermission({ mode: "readwrite" });
       if (status !== "granted") {
         showToast(t("Files.permissionDenied"));
@@ -113,11 +125,16 @@ export async function saveFileDirectly(
     await writable.write(content);
     await writable.close();
 
+    state.fileHandle = handle;
     state.currentSvg = content;
-    const fileName = state.currentFileName || handle.name || "pattern.svg";
-    const file = new File([content], fileName, { type: "image/svg+xml" });
+    const fileName = handle.name || state.currentFileName || suggestedName || "pattern.svg";
+    state.currentFileName = fileName;
+    const file = new File([content], fileName, { type: "image/svg+xml", lastModified: Date.now() });
     state.fileData = file;
-    await saveFileToIDB(file);
+    state.thumbnail = content;
+    await saveFileToIDB(file, content, handle);
+    const { invalidateLoadViewCache } = await import("@/views/load");
+    invalidateLoadViewCache();
 
     showToast(t("Files.savedTo").replace("{name}", fileName));
     return true;

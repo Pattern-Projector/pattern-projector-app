@@ -1,3 +1,5 @@
+import { state } from "@/state";
+
 export interface RecentFile {
   id: string;
   name: string;
@@ -5,6 +7,7 @@ export interface RecentFile {
   lastOpened: number;
   data: Blob;
   thumbnail?: string;
+  handle?: FileSystemFileHandle;
   metadata?: {
     settings?: unknown;
     layers?: unknown[];
@@ -87,6 +90,7 @@ function evictRecordInStore(store: IDBObjectStore, record: Omit<RecentFile, "dat
       thumbnail: undefined,
       evicted: true,
       metadata: record.metadata,
+      handle: (record as any).handle,
     });
   } else {
     store.delete(record.id);
@@ -96,6 +100,7 @@ function evictRecordInStore(store: IDBObjectStore, record: Omit<RecentFile, "dat
 export async function saveFileToIDB(
   file: File,
   thumbnail?: string,
+  handle?: FileSystemFileHandle,
 ): Promise<RecentFile> {
   const db = await getDB();
   const allRecords = await getAllRecordsSummary(db);
@@ -122,7 +127,9 @@ export async function saveFileToIDB(
     }).catch(() => new ArrayBuffer(0));
   }
 
-  const recordToStore = {
+  const fileHandle = handle || (state.fileHandle && state.fileHandle.name === file.name ? state.fileHandle : (existing as any)?.handle);
+
+  const recordToStore: any = {
     id,
     name: file.name,
     mimeType: file.type,
@@ -132,18 +139,20 @@ export async function saveFileToIDB(
     thumbnail: thumbnail || existing?.thumbnail,
     metadata: existing?.metadata,
   };
+  if (fileHandle) {
+    recordToStore.handle = fileHandle;
+  }
 
   const returnedFile: RecentFile = {
     ...recordToStore,
     data: file,
   };
 
-  let saved: RecentFile;
-  try {
-    saved = await new Promise<RecentFile>((resolve, reject) => {
+  const putRecord = async (record: any): Promise<void> => {
+    return new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, "readwrite");
-      transaction.objectStore(STORE_NAME).put(recordToStore);
-      transaction.oncomplete = () => resolve(returnedFile);
+      transaction.objectStore(STORE_NAME).put(record);
+      transaction.oncomplete = () => resolve();
       transaction.onerror = () => {
         if (transaction.error?.name === "QuotaExceededError") {
           reject(new Error("QuotaExceededError"));
@@ -152,6 +161,25 @@ export async function saveFileToIDB(
         }
       };
     });
+  };
+
+  const safePutRecord = async (record: any): Promise<void> => {
+    try {
+      await putRecord(record);
+    } catch (err: any) {
+      if (record.handle && (err?.name === "DataCloneError" || err?.message?.includes("DataCloneError"))) {
+        delete record.handle;
+        await putRecord(record);
+      } else {
+        throw err;
+      }
+    }
+  };
+
+  let saved: RecentFile;
+  try {
+    await safePutRecord(recordToStore);
+    saved = returnedFile;
   } catch (error: any) {
     if (error instanceof Error && (error.message === "QuotaExceededError" || error.name === "QuotaExceededError")) {
       // If we hit quota, evict the oldest file's heavy data (preserving its metadata) and retry once
@@ -166,12 +194,8 @@ export async function saveFileToIDB(
           evictTx.onerror = () => reject(evictTx.error);
         });
         
-        saved = await new Promise<RecentFile>((resolve, reject) => {
-          const transaction = db.transaction(STORE_NAME, "readwrite");
-          transaction.objectStore(STORE_NAME).put(recordToStore);
-          transaction.oncomplete = () => resolve(returnedFile);
-          transaction.onerror = () => reject(transaction.error);
-        });
+        await safePutRecord(recordToStore);
+        saved = returnedFile;
       } else {
         throw new Error("Cannot save file: Insufficient storage quota.");
       }

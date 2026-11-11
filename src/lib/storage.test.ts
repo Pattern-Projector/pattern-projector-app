@@ -53,6 +53,20 @@ describe("Storage Logic", () => {
     expect(recents[0].id).toBe(saved.id);
   });
 
+  it("should save and retrieve file handle when provided", async () => {
+    const mockFile = new File(["<svg></svg>"], "pattern.svg", {
+      type: "image/svg+xml",
+    });
+    const mockHandle = { name: "pattern.svg", kind: "file" } as any;
+
+    const saved = await saveFileToIDB(mockFile, "<svg></svg>", mockHandle);
+    expect(saved.handle).toBe(mockHandle);
+
+    const retrieved = await getFileById(saved.id);
+    expect(retrieved).toBeDefined();
+    expect(retrieved?.handle).toEqual(mockHandle);
+  });
+
   it("should prevent duplicate files in the list by updating existing entries", async () => {
     const fileName = "unique-pattern.pdf";
     const file1 = new File(["content 1"], fileName, {
