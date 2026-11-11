@@ -330,8 +330,6 @@
     "drawTool": "Tekengereedschap",
     "pen": "Pen",
     "undoPoint": "Punt ongedaan maken",
-    "closeShape": "Vorm sluiten (of tik op het eerste punt)",
-    "closeShapeNeeds": "Vorm sluiten (3 punten nodig)",
     "closeLabel": "Sluiten",
     "done": "Klaar",
     "cancelLine": "De lijn annuleren",

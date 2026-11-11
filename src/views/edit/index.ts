@@ -303,9 +303,6 @@ export async function renderEditView(): Promise<ViewResult> {
     const s = Engine.settings;
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
-    if (tool === "rectangle" || tool === "text") {
-      s.traceIsGrainline = false;
-    }
     if (tool === "rectangle" || tool === "trace" || tool === "text") {
       try {
         localStorage.setItem(DRAW_TOOL_KEY, tool);

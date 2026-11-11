@@ -330,8 +330,6 @@
     "drawTool": "Çizim aracı",
     "pen": "Kalem",
     "undoPoint": "Noktayı geri al",
-    "closeShape": "Şekli kapat (veya ilk noktaya dokun)",
-    "closeShapeNeeds": "Şekli kapat (3 nokta gerekir)",
     "closeLabel": "Kapat",
     "done": "Bitti",
     "cancelLine": "Çizgiyi iptal et",

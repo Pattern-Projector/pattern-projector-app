@@ -330,8 +330,6 @@
     "drawTool": "绘图工具",
     "pen": "钢笔",
     "undoPoint": "撤销节点",
-    "closeShape": "闭合形状（或轻点第一个节点）",
-    "closeShapeNeeds": "闭合形状（需要 3 个节点）",
     "closeLabel": "闭合",
     "done": "完成",
     "cancelLine": "取消这条线",

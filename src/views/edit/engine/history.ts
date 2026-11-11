@@ -38,7 +38,7 @@ function getDefaultActionLabel(tool: string): string {
   switch (tool) {
     case "select": return t("Edit.historyMoved");
     case "node": return t("Edit.historyMovedPoints");
-    case "trace": return settings.traceIsGrainline ? t("Edit.historyAddGrain") : t("Edit.historyDrewLine");
+    case "trace": return t("Edit.historyDrewLine");
     case "rectangle": return t("Edit.historyDrewRect");
     case "notch": return t("Edit.historyAddNotch");
     case "guideline": return t("Edit.historyDrewGuideline");

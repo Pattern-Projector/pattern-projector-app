@@ -330,8 +330,6 @@
     "drawTool": "Rajzeszköz",
     "pen": "Toll",
     "undoPoint": "Pont visszavonása",
-    "closeShape": "Alakzat lezárása (vagy koppints az első pontra)",
-    "closeShapeNeeds": "Alakzat lezárása (3 pont kell)",
     "closeLabel": "Lezárás",
     "done": "Kész",
     "cancelLine": "Vonal elvetése",

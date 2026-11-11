@@ -330,8 +330,6 @@
     "drawTool": "Kreslicí nástroj",
     "pen": "Pero",
     "undoPoint": "Vrátit bod",
-    "closeShape": "Uzavřít tvar (nebo klepněte na první bod)",
-    "closeShapeNeeds": "Uzavřít tvar (potřebuje 3 body)",
     "closeLabel": "Uzavřít",
     "done": "Hotovo",
     "cancelLine": "Zrušit čáru",

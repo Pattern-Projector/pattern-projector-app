@@ -330,8 +330,6 @@
     "drawTool": "Ritverktyg",
     "pen": "Penna",
     "undoPoint": "Ångra punkt",
-    "closeShape": "Stäng formen (eller tryck på första punkten)",
-    "closeShapeNeeds": "Stäng formen (kräver 3 punkter)",
     "closeLabel": "Stäng",
     "done": "Klar",
     "cancelLine": "Avbryt linjen",

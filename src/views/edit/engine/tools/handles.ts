@@ -8,6 +8,7 @@ interface HandlesHooks {
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
   pushHistory?: (label?: string) => void;
+  onUpdateHandles?: (path: paper.Path) => void;
 }
 
 let handlesHooks: HandlesHooks = {};
@@ -462,6 +463,9 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     return;
   }
   selectedPathForHandles = path;
+  if (handlesHooks.onUpdateHandles) {
+    handlesHooks.onUpdateHandles(path);
+  }
   selectedSegmentsForHandles = selectedSegmentsForHandles.filter(s => path.segments.includes(s));
 
   pathHandlesGroup = new paperScope.Group();

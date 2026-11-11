@@ -330,8 +330,6 @@
     "drawTool": "Strumento di disegno",
     "pen": "Penna",
     "undoPoint": "Annulla punto",
-    "closeShape": "Chiudi forma (o tocca il primo punto)",
-    "closeShapeNeeds": "Chiudi forma (servono 3 punti)",
     "closeLabel": "Chiudi",
     "done": "Fatto",
     "cancelLine": "Annulla la linea",

@@ -222,7 +222,7 @@
   },
   "Extend": {
     "label": "Extend",
-    "start": "Project from a second window (on the projector's display), and use this one to control it",
+    "start": "Project from a second window",
     "stop": "Stop projecting from a second window",
     "projectorTitle": "Projector",
     "waiting": "Waiting for Pattern Projector… Open a pattern in the other window.",
@@ -334,8 +334,6 @@
     "drawTool": "Drawing tool",
     "pen": "Pen",
     "undoPoint": "Undo point",
-    "closeShape": "Close shape (or select the first point)",
-    "closeShapeNeeds": "Close shape (needs 3 points)",
     "closeLabel": "Close",
     "done": "Done",
     "cancelLine": "Cancel the line",

@@ -330,8 +330,6 @@
     "drawTool": "Tegneverktøy",
     "pen": "Penn",
     "undoPoint": "Angre punkt",
-    "closeShape": "Lukk formen (eller trykk på det første punktet)",
-    "closeShapeNeeds": "Lukk formen (trenger 3 punkter)",
     "closeLabel": "Lukk",
     "done": "Ferdig",
     "cancelLine": "Avbryt linjen",

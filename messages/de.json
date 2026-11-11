@@ -330,8 +330,6 @@
     "drawTool": "Zeichenwerkzeug",
     "pen": "Stift",
     "undoPoint": "Punkt rückgängig",
-    "closeShape": "Form schließen (oder auf den ersten Punkt tippen)",
-    "closeShapeNeeds": "Form schließen (braucht 3 Punkte)",
     "closeLabel": "Schließen",
     "done": "Fertig",
     "cancelLine": "Linie abbrechen",

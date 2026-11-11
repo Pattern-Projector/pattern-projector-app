@@ -330,8 +330,6 @@
     "drawTool": "Herramienta de dibujo",
     "pen": "Pluma",
     "undoPoint": "Deshacer punto",
-    "closeShape": "Cerrar forma (o toca el primer punto)",
-    "closeShapeNeeds": "Cerrar forma (necesita 3 puntos)",
     "closeLabel": "Cerrar",
     "done": "Hecho",
     "cancelLine": "Cancelar la línea",

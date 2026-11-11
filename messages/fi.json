@@ -330,8 +330,6 @@
     "drawTool": "Piirtotyökalu",
     "pen": "Kynä",
     "undoPoint": "Kumoa piste",
-    "closeShape": "Sulje muoto (tai napauta ensimmäistä pistettä)",
-    "closeShapeNeeds": "Sulje muoto (vaatii 3 pistettä)",
     "closeLabel": "Sulje",
     "done": "Valmis",
     "cancelLine": "Peruuta viiva",

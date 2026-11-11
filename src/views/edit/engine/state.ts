@@ -101,8 +101,7 @@ export interface EditSettings {
   isSelectingFoldLine?: boolean;
   currentTracePathId?: string;
 
-  traceArrowMode: "none" | "end" | "both";
-  traceIsGrainline: boolean;
+  traceArrowMode: "none" | "start" | "end" | "both";
   guidelines: EditGuideline[];
 
   rectangleWidth: string;
@@ -162,7 +161,6 @@ export const defaultSettings: EditSettings = {
   currentTracePoints: [],
 
   traceArrowMode: "none",
-  traceIsGrainline: false,
   guidelines: [],
 
   rectangleWidth: "4.00",

@@ -522,30 +522,6 @@ export function setupEditGestures(
           isDraggingCanvas = true;
           return;
         }
-        // Grainline: tapping one there already picks it (to change or delete it).
-        if (s.traceIsGrainline && !Engine.activeTracePath) {
-          const glHit = Engine.paperScope.project.hitTest(pt, {
-            fill: true,
-            stroke: true,
-            tolerance: 12 / s.zoom,
-            match: (h: paper.HitResult) => {
-              let c: paper.Item | null = h.item;
-              while (c && !c.data?.isGrainline) c = c.parent;
-              return !!c;
-            },
-          });
-          if (glHit?.item) {
-            let gl: paper.Item | null = glHit.item;
-            while (gl && !gl.data?.isGrainline) gl = gl.parent;
-            Engine.paperScope.project.deselectAll();
-            gl!.selected = true;
-            Engine.setActiveGrainlineItem(gl as paper.Group);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-          Engine.setActiveGrainlineItem(null);
-        }
         if (!Engine.activeTracePath) {
           Engine.pushHistory();
           const newPath = new Engine.paperScope.Path();
@@ -560,23 +536,19 @@ export function setupEditGestures(
           // Check if clicking near the starting segment to close loop
           if (Engine.activeTracePath.segments.length > 2 && pt.getDistance(Engine.activeTracePath.firstSegment.point) < 20 / s.zoom) {
             Engine.activeTracePath.closed = true;
-            Engine.finishActiveTrace();
+            const finished = Engine.finishActiveTrace();
             Engine.clearTraceNodeMarkers();
             if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
-            s.activeTool = "select";
+            s.activeTool = "node";
+            if (finished) {
+              Engine.updatePathHandles(finished);
+            }
             hideMagnifier();
           } else {
             Engine.activeTracePath.add(pt);
             s.currentTracePoints.push({ x: pt.x, y: pt.y });
             Engine.updateTraceNodeMarkers();
             // (The whole line is one step in the history, recorded when it's finished.)
-
-            if (s.traceIsGrainline && Engine.activeTracePath.segments.length >= 2) {
-              Engine.finishActiveTrace();
-              Engine.clearTraceNodeMarkers();
-              if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
-              hideMagnifier();
-            }
           }
         }
         deps.renderDrawings();
@@ -1223,14 +1195,26 @@ export function setupEditGestures(
           const ly = unlockedLayers[i];
           const hit = ly.hitTest(pt, {
             stroke: true,
+            fill: true,
             tolerance: strokeTolerance,
-            match: (h: paper.HitResult) => h.item?.className === 'Path' && h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
+            match: (h: paper.HitResult) =>
+              (h.item?.className === 'Path' || h.item?.className === 'PointText') &&
+              h.item?.name !== 'fabricBoundary' &&
+              !h.item?.data?.isHelper
           });
-          if (hit && hit.item && hit.item.className === 'Path') {
-            hitPath = hit.item as paper.Path;
-            ly.activate();
-            s.activeLayerName = ly.name;
-            break;
+          if (hit && hit.item) {
+            const item = hit.item;
+            if (item.parent && item.parent.className === "Group" && (item.parent.data?.isGrainline || item.parent.data?.isArrowGroup)) {
+              const grp = item.parent as paper.Group;
+              hitPath = (grp.children.find((c) => c.className === 'Path' && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path) || null;
+            } else if (item.className === 'Path') {
+              hitPath = item as paper.Path;
+            }
+            if (hitPath) {
+              ly.activate();
+              s.activeLayerName = ly.name;
+              break;
+            }
           }
         }
 
@@ -1424,7 +1408,7 @@ export function setupEditGestures(
             tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
             tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
             tracePreviewLine.dashArray = [4, 4];
-            tracePreviewLine.data = { isHelper: true };
+            tracePreviewLine.data = { isHelper: true, isTracePreview: true };
             tracePreviewLine.strokeWidth = 1;
             tracePreviewLine.strokeScaling = false;
           } else {
@@ -1434,16 +1418,25 @@ export function setupEditGestures(
           deps.renderDrawings();
           updateMagnifier(e);
           return;
-        }
-      } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
-        updateMagnifier(e);
-        if (isDrawingGuideline && guidelineStart) {
-          Engine.renderLiveGuidelinePreview(guidelineStart, pt);
-          deps.renderDrawings();
-          return;
+        } else if (tracePreviewLine) {
+          tracePreviewLine.remove();
+          tracePreviewLine = null;
         }
       } else {
-        hideMagnifier();
+        if (tracePreviewLine) {
+          tracePreviewLine.remove();
+          tracePreviewLine = null;
+        }
+        if (s.activeTool === "guideline" || s.activeTool === "measure") {
+          updateMagnifier(e);
+          if (isDrawingGuideline && guidelineStart) {
+            Engine.renderLiveGuidelinePreview(guidelineStart, pt);
+            deps.renderDrawings();
+            return;
+          }
+        } else {
+          hideMagnifier();
+        }
       }
 
       return;
@@ -1663,7 +1656,7 @@ export function setupEditGestures(
             tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
             tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
             tracePreviewLine.dashArray = [4, 4];
-            tracePreviewLine.data = { isHelper: true };
+            tracePreviewLine.data = { isHelper: true, isTracePreview: true };
             tracePreviewLine.strokeWidth = 1;
             tracePreviewLine.strokeScaling = false;
           } else {
@@ -1673,8 +1666,15 @@ export function setupEditGestures(
           deps.renderDrawings();
           updateMagnifier(e);
           return;
+        } else if (tracePreviewLine) {
+          tracePreviewLine.remove();
+          tracePreviewLine = null;
         }
       } else {
+        if (tracePreviewLine) {
+          tracePreviewLine.remove();
+          tracePreviewLine = null;
+        }
         hideMagnifier();
       }
 
@@ -2136,31 +2136,39 @@ export function setupEditGestures(
       if (Engine.activeTracePath) {
         if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
         if (e.key === "Enter") {
-          Engine.finishActiveTrace();
+          const finished = Engine.finishActiveTrace();
+          Engine.settings.activeTool = "node";
+          if (finished) {
+            Engine.updatePathHandles(finished);
+          }
         } else {
           Engine.cancelActiveTrace();
         }
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
+        return;
       }
       if (isDrawingGuideline) {
         Engine.clearLiveGuidelinePreview();
         isDrawingGuideline = false;
         guidelineStart = null;
         deps.renderDrawings();
+        return;
       }
       if (isDrawingRectangle) {
         Engine.clearLiveRectanglePreview();
         isDrawingRectangle = false;
         rectangleStart = null;
         deps.renderDrawings();
+        return;
       }
-      if (Engine.settings.activeTool === "node") {
+      if (e.key === "Escape" && Engine.settings.activeTool === "node") {
         Engine.settings.activeTool = "select";
         Engine.clearPathHandles();
         Engine.updateLayoutSelectionBoxes();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
+        return;
       }
       if (Engine.settings.activeTool === "alter") {
         if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }

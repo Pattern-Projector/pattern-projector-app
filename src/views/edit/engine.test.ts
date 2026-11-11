@@ -1328,32 +1328,6 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(input.value).toBe("2");
   });
 
-  it('marks trace path as grainline with arrows and label upon finishing trace', () => {
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
-
-    const layer = new scope.Layer({ name: "Layer 1" });
-    const tracePath = new scope.Path();
-    tracePath.add(new scope.Point(100, 100));
-    tracePath.add(new scope.Point(100, 300));
-    Engine.setActiveTracePath(tracePath);
-    Engine.setTraceIsGrainline(true);
-    Engine.setTraceArrowMode("both");
-
-    Engine.finishActiveTrace();
-
-    expect(Engine.activeTracePath).toBeNull();
-    expect(Engine.activeGrainlineItem).not.toBeNull();
-    expect(Engine.activeGrainlineItem!.data?.isGrainline).toBe(true);
-    expect(Engine.activeGrainlineItem!.data?.grainlineArrows).toBe("both");
-
-    const label = Engine.activeGrainlineItem!.children.find((c: any) => c.className === 'PointText') as paper.PointText;
-    expect(label).toBeDefined();
-    expect(label.content).toBe("Grainline");
-  });
-
   it('attaches arrowheads to trace path when arrow mode is enabled', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -1365,7 +1339,6 @@ describe('Edit Engine (Paper.js version)', () => {
     tracePath.add(new scope.Point(100, 100));
     tracePath.add(new scope.Point(200, 100));
     Engine.setActiveTracePath(tracePath);
-    Engine.setTraceIsGrainline(false);
     Engine.setTraceArrowMode("end");
 
     Engine.finishActiveTrace();
@@ -1386,38 +1359,43 @@ describe('Edit Engine (Paper.js version)', () => {
     const line = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(100, 300));
     line.selected = true;
 
-    // Convert pen line to grainline
+    // Convert pen line to grainline (defaults to bidirectional arrows "both")
     const gl = Engine.setPathAsGrainline(line, true);
     expect(gl).not.toBeNull();
     expect(gl!.data?.isGrainline).toBe(true);
-    expect(gl!.data?.grainlineArrows).toBe("none");
+    expect(gl!.data?.grainlineArrows).toBe("both");
 
     const label = gl!.children.find((c: any) => c.className === 'PointText') as paper.PointText;
     expect(label).toBeDefined();
     expect(label.content).toBe("Grainline");
+    expect(label.fontSize).toBeGreaterThanOrEqual(24);
 
-    // Initially "none", no arrow heads (just the main line and the label)
-    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(1);
-
-    // Toggle start arrow -> mode becomes "start"
-    const mode1 = Engine.toggleGrainlineStartArrow();
-    expect(mode1).toBe("start");
-    expect(gl!.data?.grainlineArrows).toBe("start");
-    // Main line + 1 arrowhead
-    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(2);
-
-    // Toggle end arrow -> mode becomes "both"
-    const mode2 = Engine.toggleGrainlineEndArrow();
-    expect(mode2).toBe("both");
-    expect(gl!.data?.grainlineArrows).toBe("both");
-    // Main line + 2 arrowheads
+    // Initially "both", 2 arrow heads + main line = 3 paths
     expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(3);
 
-    // Toggle start arrow again -> mode becomes "end"
-    const mode3 = Engine.toggleGrainlineStartArrow();
-    expect(mode3).toBe("end");
+    // Toggle start arrow off -> mode becomes "end"
+    const mode1 = Engine.toggleGrainlineStartArrow();
+    expect(mode1).toBe("end");
     expect(gl!.data?.grainlineArrows).toBe("end");
     expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(2);
+
+    // Toggle end arrow off -> mode becomes "none"
+    const mode2 = Engine.toggleGrainlineEndArrow();
+    expect(mode2).toBe("none");
+    expect(gl!.data?.grainlineArrows).toBe("none");
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(1);
+
+    // Toggle start arrow on -> mode becomes "start"
+    const mode3 = Engine.toggleGrainlineStartArrow();
+    expect(mode3).toBe("start");
+    expect(gl!.data?.grainlineArrows).toBe("start");
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(2);
+
+    // Toggle end arrow on -> mode becomes "both"
+    const mode4 = Engine.toggleGrainlineEndArrow();
+    expect(mode4).toBe("both");
+    expect(gl!.data?.grainlineArrows).toBe("both");
+    expect(gl!.children.filter((c: any) => c.className === 'Path').length).toBe(3);
 
     // Convert back to regular pen line
     const regularLine = Engine.setPathAsGrainline(gl!, false);
@@ -1427,7 +1405,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(regularLine!.data?.isGrainline).toBeUndefined();
   });
 
-  it('renders grainline toggle and arrow buttons in pen tool and removes grainline from pattern tabs', async () => {
+  it('renders only the line-end arrow buttons in the pen tool (no grainline toggle)', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const actions = {
       setTool: vi.fn(),
@@ -1441,41 +1419,66 @@ describe('Edit Engine (Paper.js version)', () => {
       refreshCanvas: vi.fn(),
     };
 
-    // 1. In Pen mode without grainline: shows grainline toggle button (inactive)
+    // 1. Pen tool has no arrow or grainline buttons
     Engine.settings.activeTool = "trace";
-    Engine.settings.traceIsGrainline = false;
-    Engine.setActiveGrainlineItem(null);
     let toolbar = renderEditToolbar(actions);
-    const glToggle = toolbar.querySelector('.btn-grainline-toggle');
-    expect(glToggle).not.toBeNull();
-    expect(glToggle?.classList.contains('active')).toBe(false);
-    expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
+    expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
+    expect(toolbar.querySelector('.btn-pen-arrow-start')).toBeNull();
+    expect(toolbar.querySelector('.btn-node-arrow-start')).toBeNull();
 
-    // 2. In Pen mode with grainline: shows grainline toggle (active) and two arrow buttons showing horizontal_rule initially
-    Engine.settings.traceIsGrainline = true;
-    Engine.settings.grainlineArrows = "none";
+    // 2. In Node (Points) tool with an open line: arrow buttons and grainline toggle appear
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+
+    // 2a. An open path with 3 points (polyline): arrows and grainline toggle do NOT appear
+    const polyline = new scope.Path();
+    polyline.add(new scope.Point(0, 0));
+    polyline.add(new scope.Point(50, 50));
+    polyline.add(new scope.Point(100, 50));
+    layer.addChild(polyline);
+
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(polyline);
     toolbar = renderEditToolbar(actions);
-    const glToggleActive = toolbar.querySelector('.btn-grainline-toggle');
-    expect(glToggleActive?.classList.contains('active')).toBe(true);
+    expect(toolbar.querySelector('.btn-node-arrow-start')).toBeNull();
+    expect(toolbar.querySelector('.btn-node-arrow-end')).toBeNull();
+    expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
 
-    const startBtn = toolbar.querySelector('.btn-grainline-arrow-start');
-    const endBtn = toolbar.querySelector('.btn-grainline-arrow-end');
+    // 2b. An open path with exactly 2 points: arrows and grainline toggle DO appear
+    const line = new scope.Path();
+    line.add(new scope.Point(100, 100));
+    line.add(new scope.Point(200, 100));
+    layer.addChild(line);
+
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(line);
+
+    toolbar = renderEditToolbar(actions);
+    const startBtn = toolbar.querySelector('.btn-node-arrow-start') as HTMLButtonElement;
+    const endBtn = toolbar.querySelector('.btn-node-arrow-end') as HTMLButtonElement;
+    const glToggle = toolbar.querySelector('.btn-grainline-toggle') as HTMLButtonElement;
+
     expect(startBtn).not.toBeNull();
     expect(endBtn).not.toBeNull();
-    expect(startBtn?.textContent).toContain('horizontal_rule');
-    expect(endBtn?.textContent).toContain('horizontal_rule');
+    expect(glToggle).not.toBeNull();
+    expect(startBtn.textContent).toContain('horizontal_rule');
+    expect(endBtn.textContent).toContain('horizontal_rule');
+    expect(glToggle.classList.contains('active')).toBe(false);
 
-    // 3. When start arrow is active, start button shows arrow_back
-    Engine.settings.grainlineArrows = "start";
+    // 3. Toggling start arrow
+    startBtn.click();
     toolbar = renderEditToolbar(actions);
-    expect(toolbar.querySelector('.btn-grainline-arrow-start')?.textContent).toContain('arrow_back');
-    expect(toolbar.querySelector('.btn-grainline-arrow-end')?.textContent).toContain('horizontal_rule');
+    expect(toolbar.querySelector('.btn-node-arrow-start')?.textContent).toContain('arrow_back');
 
-    // 4. When end arrow is also active, end button shows arrow_forward
-    Engine.settings.grainlineArrows = "both";
+    // 4. Setting as grainline adds the grainline group
+    glToggle.click();
     toolbar = renderEditToolbar(actions);
-    expect(toolbar.querySelector('.btn-grainline-arrow-start')?.textContent).toContain('arrow_back');
-    expect(toolbar.querySelector('.btn-grainline-arrow-end')?.textContent).toContain('arrow_forward');
+    expect(toolbar.querySelector('.btn-grainline-toggle')?.classList.contains('active')).toBe(true);
+    expect(layer.children.some((c: any) => c.data?.isGrainline)).toBe(true);
 
     // 5. In Pattern tools: grainline is NOT one of the pattern tabs
     Engine.settings.activeTool = "notch";
@@ -1507,8 +1510,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.btn-edit-flip-v')).not.toBeNull();
     expect(toolbar.querySelector('.btn-grainline-arrow-start')).toBeNull();
 
-    // Even if a grainline is active in memory or selected, the Move tool still displays Move controls
-    Engine.settings.traceIsGrainline = true;
+    // Even if a grainline is selected, the Move tool still displays Move controls
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
     expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
@@ -1990,6 +1992,45 @@ describe('Edit Engine (Paper.js version)', () => {
 
     expect(event.defaultPrevented).toBe(true);
     expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+    expect(uiRefreshed).toBe(true);
+    expect(drawingsRendered).toBe(true);
+
+    cleanup();
+  });
+
+  it('switches to node (Points) tool and updates handles when Enter is pressed during pen trace', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeTool = "trace";
+
+    const { setupEditGestures } = await import('./gestures');
+    const wrapper = document.createElement("div");
+    let uiRefreshed = false;
+    let drawingsRendered = false;
+    const cleanup = setupEditGestures(wrapper, {
+      updateTransform: () => {},
+      renderDrawings: () => { drawingsRendered = true; },
+      refreshUI: () => { uiRefreshed = true; },
+    });
+
+    const trace = new scope.Path();
+    trace.add(new scope.Point(100, 100));
+    trace.add(new scope.Point(200, 200));
+    Engine.setActiveTracePath(trace);
+
+    const enterEvent = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(enterEvent);
+
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.selectedPathForHandles).toBe(trace);
     expect(uiRefreshed).toBe(true);
     expect(drawingsRendered).toBe(true);
 

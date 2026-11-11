@@ -330,8 +330,6 @@
     "drawTool": "Tegneværktøj",
     "pen": "Pen",
     "undoPoint": "Fortryd punkt",
-    "closeShape": "Luk formen (eller tryk på det første punkt)",
-    "closeShapeNeeds": "Luk formen (kræver 3 punkter)",
     "closeLabel": "Luk",
     "done": "Færdig",
     "cancelLine": "Annuller linjen",

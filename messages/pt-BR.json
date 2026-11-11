@@ -330,8 +330,6 @@
     "drawTool": "Ferramenta de desenho",
     "pen": "Caneta",
     "undoPoint": "Desfazer ponto",
-    "closeShape": "Fechar forma (ou toque no primeiro ponto)",
-    "closeShapeNeeds": "Fechar forma (precisa de 3 pontos)",
     "closeLabel": "Fechar",
     "done": "Pronto",
     "cancelLine": "Cancelar a linha",

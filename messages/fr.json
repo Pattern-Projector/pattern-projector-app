@@ -330,8 +330,6 @@
     "drawTool": "Outil de dessin",
     "pen": "Stylo",
     "undoPoint": "Annuler le point",
-    "closeShape": "Fermer la forme (ou toucher le premier point)",
-    "closeShapeNeeds": "Fermer la forme (3 points nécessaires)",
     "closeLabel": "Fermer",
     "done": "Terminé",
     "cancelLine": "Annuler la ligne",

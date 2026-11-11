@@ -330,8 +330,6 @@
     "drawTool": "Orodje za risanje",
     "pen": "Pero",
     "undoPoint": "Razveljavi točko",
-    "closeShape": "Zapri obliko (ali tapni prvo točko)",
-    "closeShapeNeeds": "Zapri obliko (potrebne so 3 točke)",
     "closeLabel": "Zapri",
     "done": "Končano",
     "cancelLine": "Prekliči črto",
