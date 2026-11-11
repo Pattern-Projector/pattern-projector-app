@@ -6,6 +6,7 @@
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
+import { formatPatternName } from "@/views/load";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
@@ -911,7 +912,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   }, [
     el("div", { class: "edit-drawer-header" }, [
       el("span", { class: "edit-drawer-title", title: patternName || t("Edit.pattern") }, [
-        patternName || t("Edit.pattern"),
+        formatPatternName(patternName) || t("Edit.pattern"),
       ]),
       drawerToggle,
     ]),
