@@ -444,7 +444,8 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       let transformStr = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
       
       const isCol = settings.currentLineDirection === "column";
-      const lineIndex = isCol ? Math.floor(i / settings.currentLineCount) : i % settings.currentLineCount;
+      const lineCount = Math.max(1, settings.currentLineCount || 1);
+      const lineIndex = Math.floor(i / lineCount);
       const offset = settings.lineOffsets?.[lineIndex] || 0;
       if (offset !== 0) {
         if (isCol) {

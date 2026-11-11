@@ -147,17 +147,16 @@
     "horizontal": "Vannrett",
     "vertical": "Loddrett",
     "fillLine": {
-      "row": "Fyll resten av raden med tomme sider",
-      "column": "Fyll resten av kolonnen med tomme sider"
+      "row": "Start ny rad her",
+      "column": "Start ny kolonne her"
     },
     "deletePage": "Slett siden",
-    "setAsFirstPage": "Fjern sidene før",
-    "insertLeft": "Sett inn tom side til venstre/før",
-    "insertRight": "Sett inn tom side til høyre/etter",
-    "insertUp": "Sett inn tom side over",
-    "insertDown": "Sett inn tom side under",
+    "setAsFirstPage": "Start mønster her",
     "dragOverlap": "Dra siden for å overlappe",
-    "advancedOptions": "Avanserte valg"
+    "advancedOptions": "Avanserte valg",
+    "moveRight": "Flytt til høyre",
+    "moveDown": "Flytt ned",
+    "moveUp": "Flyt opp"
   },
   "SaveMenu": {
     "save": "Eksporter",

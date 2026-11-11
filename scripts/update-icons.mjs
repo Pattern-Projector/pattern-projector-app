@@ -12,6 +12,7 @@ const BASE_ICONS = [
   "apparel",
   "arrow_back",
   "arrow_downward",
+  "arrow_forward",
   "arrow_upward",
   "aspect_ratio",
   "auto_fix_high",

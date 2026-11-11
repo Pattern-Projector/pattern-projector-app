@@ -147,17 +147,16 @@
     "horizontal": "Yatay",
     "vertical": "Dikey",
     "fillLine": {
-      "row": "Satırın kalanını boş sayfalarla doldur",
-      "column": "Sütunun kalanını boş sayfalarla doldur"
+      "row": "Yeni satırı buradan başlat",
+      "column": "Yeni sütunu buradan başlat"
     },
     "deletePage": "Sayfayı sil",
-    "setAsFirstPage": "Önceki sayfaları kaldır",
-    "insertLeft": "Sola/önüne boş ekle",
-    "insertRight": "Sağa/arkasına boş ekle",
-    "insertUp": "Üstüne boş ekle",
-    "insertDown": "Altına boş ekle",
+    "setAsFirstPage": "Kalıbı buradan başlat",
     "dragOverlap": "Bindirmek için sayfayı sürükle",
-    "advancedOptions": "Gelişmiş seçenekler"
+    "advancedOptions": "Gelişmiş seçenekler",
+    "moveRight": "Sağa taşı",
+    "moveDown": "Aşağı taşı",
+    "moveUp": "Yukarı taşı"
   },
   "SaveMenu": {
     "save": "Dışa aktar",

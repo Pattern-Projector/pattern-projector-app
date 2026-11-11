@@ -147,17 +147,16 @@
     "horizontal": "Vízszintes",
     "vertical": "Függőleges",
     "fillLine": {
-      "row": "A sor többi részének kitöltése üres oldalakkal",
-      "column": "Az oszlop többi részének kitöltése üres oldalakkal"
+      "row": "Új sor indítása innen",
+      "column": "Új oszlop indítása innen"
     },
     "deletePage": "Oldal törlése",
-    "setAsFirstPage": "Előző oldalak eltávolítása",
-    "insertLeft": "Üres beszúrása balra/elé",
-    "insertRight": "Üres beszúrása jobbra/mögé",
-    "insertUp": "Üres beszúrása fölé",
-    "insertDown": "Üres beszúrása alá",
+    "setAsFirstPage": "Minta indítása innen",
     "dragOverlap": "Húzd az oldalt az átfedéshez",
-    "advancedOptions": "Speciális beállítások"
+    "advancedOptions": "Speciális beállítások",
+    "moveRight": "Mozgatás jobbra",
+    "moveDown": "Mozgatás le",
+    "moveUp": "Mozgatás fel"
   },
   "SaveMenu": {
     "save": "Exportálás",

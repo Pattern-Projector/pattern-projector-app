@@ -147,17 +147,16 @@
     "horizontal": "Horisontellt",
     "vertical": "Vertikalt",
     "fillLine": {
-      "row": "Fyll resten av raden med tomma sidor",
-      "column": "Fyll resten av kolumnen med tomma sidor"
+      "row": "Starta ny rad här",
+      "column": "Starta ny kolumn här"
     },
     "deletePage": "Radera sidan",
-    "setAsFirstPage": "Ta bort sidorna före",
-    "insertLeft": "Infoga tom sida till vänster/före",
-    "insertRight": "Infoga tom sida till höger/efter",
-    "insertUp": "Infoga tom sida ovanför",
-    "insertDown": "Infoga tom sida nedanför",
+    "setAsFirstPage": "Starta mönster här",
     "dragOverlap": "Dra sidan för att överlappa",
-    "advancedOptions": "Avancerade alternativ"
+    "advancedOptions": "Avancerade alternativ",
+    "moveRight": "Flytta åt höger",
+    "moveDown": "Flytta nedåt",
+    "moveUp": "Flytta uppåt"
   },
   "SaveMenu": {
     "save": "Exportera",

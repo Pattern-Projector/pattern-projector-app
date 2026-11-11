@@ -147,17 +147,16 @@
     "horizontal": "Horizontal",
     "vertical": "Vertical",
     "fillLine": {
-      "row": "Preencher o resto da linha com páginas em branco",
-      "column": "Preencher o resto da coluna com páginas em branco"
+      "row": "Começar nova linha aqui",
+      "column": "Começar nova coluna aqui"
     },
     "deletePage": "Excluir página",
-    "setAsFirstPage": "Remover páginas anteriores",
-    "insertLeft": "Inserir em branco à esquerda/antes",
-    "insertRight": "Inserir em branco à direita/depois",
-    "insertUp": "Inserir em branco acima",
-    "insertDown": "Inserir em branco abaixo",
+    "setAsFirstPage": "Começar molde aqui",
     "dragOverlap": "Arraste a página para sobrepor",
-    "advancedOptions": "Opções avançadas"
+    "advancedOptions": "Opções avançadas",
+    "moveRight": "Mover para a direita",
+    "moveDown": "Mover para baixo",
+    "moveUp": "Mover para cima"
   },
   "SaveMenu": {
     "save": "Exportar PDF",

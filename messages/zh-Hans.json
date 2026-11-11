@@ -147,17 +147,16 @@
     "horizontal": "水平",
     "vertical": "垂直",
     "fillLine": {
-      "row": "用空白页填满本行剩余部分",
-      "column": "用空白页填满本列剩余部分"
+      "row": "从此开始新行",
+      "column": "从此开始新列"
     },
     "deletePage": "删除页面",
-    "setAsFirstPage": "移除前面的页面",
-    "insertLeft": "在左侧/之前插入空白页",
-    "insertRight": "在右侧/之后插入空白页",
-    "insertUp": "在上方插入空白页",
-    "insertDown": "在下方插入空白页",
+    "setAsFirstPage": "从此开始纸样",
     "dragOverlap": "拖动页面以重叠",
-    "advancedOptions": "高级选项"
+    "advancedOptions": "高级选项",
+    "moveRight": "右移",
+    "moveDown": "下移",
+    "moveUp": "上移"
   },
   "SaveMenu": {
     "save": "导出",

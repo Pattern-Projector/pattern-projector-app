@@ -261,6 +261,132 @@ describe("Import Wizard Steps & Path Deletion", () => {
       vi.useRealTimers();
     });
 
+    it("should display simplified page context menu with Move Right in column order", async () => {
+      const Engine = await import("./engine");
+      Engine.settings.currentPageRange = "1-10";
+      Engine.settings.pageCount = 10;
+      Engine.settings.currentLineCount = 3;
+      Engine.settings.currentLineDirection = "column";
+      Engine.settings.currentVerticalAlignment = "top";
+
+      const pageItem = document.createElement("div");
+      pageItem.className = "page-item";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "page-more-btn";
+      pageItem.appendChild(moreBtn);
+      const pageGrid = document.createElement("div");
+      pageGrid.appendChild(pageItem);
+      document.body.appendChild(pageGrid);
+
+      const deps: any = { pageGrid, actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
+      Object.defineProperty(event, "currentTarget", { value: moreBtn });
+
+      showPageMenu(deps, 0, event);
+
+      const menu = document.querySelector(".page-context-menu")!;
+      expect(menu).toBeTruthy();
+
+      const itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      expect(itemTexts).toContain("deleteDelete Page");
+      expect(itemTexts).toContain("first_pageStart Pattern Here");
+      expect(itemTexts).toContain("last_pageStart New Row Here");
+      expect(itemTexts).toContain("arrow_forwardMove Right");
+      expect(itemTexts.some(t => t?.includes("Insert Blank"))).toBe(false);
+
+      menu.remove();
+      pageGrid.remove();
+    });
+
+    it("should display Move Down in row order with top alignment and Move Up with bottom alignment", async () => {
+      const Engine = await import("./engine");
+      Engine.settings.currentPageRange = "1-10";
+      Engine.settings.pageCount = 10;
+      Engine.settings.currentLineCount = 3;
+      Engine.settings.currentLineDirection = "row";
+      Engine.settings.currentVerticalAlignment = "top";
+
+      const pageItem = document.createElement("div");
+      pageItem.className = "page-item";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "page-more-btn";
+      pageItem.appendChild(moreBtn);
+      const pageGrid = document.createElement("div");
+      pageGrid.appendChild(pageItem);
+      document.body.appendChild(pageGrid);
+
+      const deps: any = { pageGrid, actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
+      Object.defineProperty(event, "currentTarget", { value: moreBtn });
+
+      // Top alignment -> Move Down, Start New Column Here
+      showPageMenu(deps, 0, event);
+      let menu = document.querySelector(".page-context-menu")!;
+      let itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      expect(itemTexts).toContain("last_pageStart New Column Here");
+      expect(itemTexts).toContain("arrow_downwardMove Down");
+      menu.remove();
+
+      // Bottom alignment -> Move Up, Start New Column Here
+      Engine.settings.currentVerticalAlignment = "bottom";
+      showPageMenu(deps, 0, event);
+      menu = document.querySelector(".page-context-menu")!;
+      itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      expect(itemTexts).toContain("last_pageStart New Column Here");
+      expect(itemTexts).toContain("arrow_upwardMove Up");
+      menu.remove();
+      pageGrid.remove();
+    });
+
+    it("should shift only the target column in row order via page menu stepper", async () => {
+      const Engine = await import("./engine");
+      Engine.settings.currentPageRange = "1-6";
+      Engine.settings.pageCount = 6;
+      Engine.settings.currentLineCount = 3; // 3 rows per col: col 0 has pages 0, 1, 2; col 1 has pages 3, 4, 5
+      Engine.settings.currentLineDirection = "row";
+      Engine.settings.currentVerticalAlignment = "top";
+      Engine.settings.lineOffsets = {};
+
+      const pageGrid = document.createElement("div");
+      for (let i = 0; i < 6; i++) {
+        const item = document.createElement("div");
+        item.className = "page-item";
+        const btn = document.createElement("button");
+        btn.className = "page-more-btn";
+        item.appendChild(btn);
+        pageGrid.appendChild(item);
+      }
+      document.body.appendChild(pageGrid);
+
+      const deps: any = { pageGrid, actions: { updateGridLayout: vi.fn(), triggerRender: vi.fn() } };
+      
+      // Open menu for page 4 (which is in column 1)
+      const page4Btn = pageGrid.querySelectorAll(".page-more-btn")[4] as HTMLElement;
+      const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
+      Object.defineProperty(event, "currentTarget", { value: page4Btn });
+
+      showPageMenu(deps, 4, event);
+
+      const menu = document.querySelector(".page-context-menu")!;
+      expect(menu).toBeTruthy();
+
+      const staticItem = menu.querySelector(".menu-item-static");
+      expect(staticItem?.textContent).toContain("Shift Col");
+
+      // Click the + button in the stepper to increase offset for column 1
+      const plusBtn = staticItem?.querySelectorAll("button")[1];
+      expect(plusBtn).toBeTruthy();
+      plusBtn?.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+
+      // Column 1 (index 1) should be offset by 1
+      expect(Engine.settings.lineOffsets[1]).toBe(1);
+      // Column 0 should not have an offset set
+      expect(Engine.settings.lineOffsets[0]).toBeUndefined();
+
+      menu.remove();
+      pageGrid.remove();
+    });
+
     it("should remove pages before the selected one and shift pan coordinates when setFirstPage is triggered", async () => {
       const { handlePageAction } = await import("./actions");
       const Engine = await import("./engine");

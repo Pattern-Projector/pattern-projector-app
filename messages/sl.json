@@ -147,17 +147,16 @@
     "horizontal": "Vodoravno",
     "vertical": "Navpično",
     "fillLine": {
-      "row": "Zapolni preostanek vrstice s praznimi stranmi",
-      "column": "Zapolni preostanek stolpca s praznimi stranmi"
+      "row": "Začni novo vrstico tukaj",
+      "column": "Začni nov stolpec tukaj"
     },
     "deletePage": "Izbriši stran",
-    "setAsFirstPage": "Odstrani prejšnje strani",
-    "insertLeft": "Vstavi prazno levo/pred",
-    "insertRight": "Vstavi prazno desno/za",
-    "insertUp": "Vstavi prazno zgoraj",
-    "insertDown": "Vstavi prazno spodaj",
+    "setAsFirstPage": "Začni kroj tukaj",
     "dragOverlap": "Povleci stran za prekrivanje",
-    "advancedOptions": "Napredne možnosti"
+    "advancedOptions": "Napredne možnosti",
+    "moveRight": "Premakni desno",
+    "moveDown": "Premakni navzdol",
+    "moveUp": "Premakni navzgor"
   },
   "SaveMenu": {
     "save": "Izvozi v PDF",

@@ -147,17 +147,16 @@
     "horizontal": "Horizontální",
     "vertical": "Vertikální",
     "fillLine": {
-      "row": "Doplnit zbytek řádku prázdnými stranami",
-      "column": "Doplnit zbytek sloupce prázdnými stranami"
+      "row": "Začít nový řádek zde",
+      "column": "Začít nový sloupec zde"
     },
     "deletePage": "Smazat stranu",
-    "setAsFirstPage": "Odebrat předchozí strany",
-    "insertLeft": "Vložit prázdnou vlevo/před",
-    "insertRight": "Vložit prázdnou vpravo/za",
-    "insertUp": "Vložit prázdnou nad",
-    "insertDown": "Vložit prázdnou pod",
+    "setAsFirstPage": "Začít střih zde",
     "dragOverlap": "Přetáhněte stranu, aby se překrývala",
-    "advancedOptions": "Pokročilé možnosti"
+    "advancedOptions": "Pokročilé možnosti",
+    "moveRight": "Posunout doprava",
+    "moveDown": "Posunout dolů",
+    "moveUp": "Posunout nahoru"
   },
   "SaveMenu": {
     "save": "Exportovat PDF",

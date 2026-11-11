@@ -147,17 +147,16 @@
     "horizontal": "Vandret",
     "vertical": "Lodret",
     "fillLine": {
-      "row": "Fyld resten af rækken med tomme sider",
-      "column": "Fyld resten af kolonnen med tomme sider"
+      "row": "Start ny række her",
+      "column": "Start ny kolonne her"
     },
     "deletePage": "Slet side",
-    "setAsFirstPage": "Fjern siderne før",
-    "insertLeft": "Indsæt tom side til venstre/før",
-    "insertRight": "Indsæt tom side til højre/efter",
-    "insertUp": "Indsæt tom side over",
-    "insertDown": "Indsæt tom side under",
+    "setAsFirstPage": "Start mønster her",
     "dragOverlap": "Træk siden for at overlappe",
-    "advancedOptions": "Avancerede indstillinger"
+    "advancedOptions": "Avancerede indstillinger",
+    "moveRight": "Flyt til højre",
+    "moveDown": "Flyt ned",
+    "moveUp": "Flyt op"
   },
   "SaveMenu": {
     "save": "Eksportér PDF",

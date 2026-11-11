@@ -147,17 +147,16 @@
     "horizontal": "Horizontal",
     "vertical": "Vertical",
     "fillLine": {
-      "row": "Remplir le reste de la rangée avec des pages vides",
-      "column": "Remplir le reste de la colonne avec des pages vides"
+      "row": "Commencer une nouvelle ligne ici",
+      "column": "Commencer une nouvelle colonne ici"
     },
     "deletePage": "Supprimer la page",
-    "setAsFirstPage": "Retirer les pages précédentes",
-    "insertLeft": "Insérer une page vide à gauche/avant",
-    "insertRight": "Insérer une page vide à droite/après",
-    "insertUp": "Insérer une page vide au-dessus",
-    "insertDown": "Insérer une page vide en dessous",
+    "setAsFirstPage": "Commencer le patron ici",
     "dragOverlap": "Faites glisser la page pour la chevaucher",
-    "advancedOptions": "Options avancées"
+    "advancedOptions": "Options avancées",
+    "moveRight": "Déplacer vers la droite",
+    "moveDown": "Déplacer vers le bas",
+    "moveUp": "Déplacer vers le haut"
   },
   "SaveMenu": {
     "save": "Exporter",

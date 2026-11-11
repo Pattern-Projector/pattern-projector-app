@@ -147,17 +147,16 @@
     "horizontal": "Vaakasuora",
     "vertical": "Pystysuora",
     "fillLine": {
-      "row": "Täytä loput rivistä tyhjillä sivuilla",
-      "column": "Täytä loput sarakkeesta tyhjillä sivuilla"
+      "row": "Aloita uusi rivi tästä",
+      "column": "Aloita uusi sarake tästä"
     },
     "deletePage": "Poista sivu",
-    "setAsFirstPage": "Poista edeltävät sivut",
-    "insertLeft": "Lisää tyhjä vasemmalle/ennen",
-    "insertRight": "Lisää tyhjä oikealle/jälkeen",
-    "insertUp": "Lisää tyhjä yläpuolelle",
-    "insertDown": "Lisää tyhjä alapuolelle",
+    "setAsFirstPage": "Aloita kaava tästä",
     "dragOverlap": "Vedä sivua limittääksesi sen",
-    "advancedOptions": "Lisäasetukset"
+    "advancedOptions": "Lisäasetukset",
+    "moveRight": "Siirrä oikealle",
+    "moveDown": "Siirrä alas",
+    "moveUp": "Siirrä ylös"
   },
   "SaveMenu": {
     "save": "Tallenna PDF",

@@ -148,15 +148,14 @@
     "horizontal": "Horizontal",
     "vertical": "Vertical",
     "fillLine": {
-      "row": "Fill Rest of Row With Blanks",
-      "column": "Fill Rest of Column With Blanks"
+      "row": "Start New Row Here",
+      "column": "Start New Column Here"
     },
     "deletePage": "Delete Page",
-    "setAsFirstPage": "Remove Pages Before",
-    "insertLeft": "Insert Blank Left/Before",
-    "insertRight": "Insert Blank Right/After",
-    "insertUp": "Insert Blank Above",
-    "insertDown": "Insert Blank Below",
+    "setAsFirstPage": "Start Pattern Here",
+    "moveRight": "Move Right",
+    "moveDown": "Move Down",
+    "moveUp": "Move Up",
     "dragOverlap": "Drag page to overlap",
     "advancedOptions": "Advanced options"
   },

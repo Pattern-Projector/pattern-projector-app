@@ -147,17 +147,16 @@
     "horizontal": "Horizontal",
     "vertical": "Vertikal",
     "fillLine": {
-      "row": "Rest der Zeile mit leeren Seiten füllen",
-      "column": "Rest der Spalte mit leeren Seiten füllen"
+      "row": "Neue Zeile hier beginnen",
+      "column": "Neue Spalte hier beginnen"
     },
     "deletePage": "Seite löschen",
-    "setAsFirstPage": "Vorherige Seiten entfernen",
-    "insertLeft": "Leere Seite links/davor einfügen",
-    "insertRight": "Leere Seite rechts/danach einfügen",
-    "insertUp": "Leere Seite darüber einfügen",
-    "insertDown": "Leere Seite darunter einfügen",
+    "setAsFirstPage": "Schnittmuster hier beginnen",
     "dragOverlap": "Seite ziehen, um sie zu überlappen",
-    "advancedOptions": "Erweiterte Optionen"
+    "advancedOptions": "Erweiterte Optionen",
+    "moveRight": "Nach rechts verschieben",
+    "moveDown": "Nach unten verschieben",
+    "moveUp": "Nach oben verschieben"
   },
   "SaveMenu": {
     "save": "Exportieren",

@@ -104,8 +104,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
 
   const { settings } = Engine;
   const isColFlow = settings.currentLineDirection === "column";
-  const lineCount = settings.currentLineCount;
-  const lineIndex = isColFlow ? Math.floor(index / lineCount) : index % lineCount;
+  const lineCount = Math.max(1, settings.currentLineCount || 1);
+  const lineIndex = Math.floor(index / lineCount);
   const currentOffset = settings.lineOffsets?.[lineIndex] || 0;
   const offsetUnit = settings.overlapUnit || "pt";
   const offsetConversion = offsetUnit === "in" ? 72 : offsetUnit === "cm" ? 72 / 2.54 : 1;
@@ -114,6 +114,17 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   let currentFirstIndex = flat.findIndex((val) => val !== "0" && val !== ">");
   if (currentFirstIndex === -1) currentFirstIndex = 0;
   const isCurrentFirst = index === currentFirstIndex;
+
+  const moveText = isColFlow
+    ? t("StitchMenu.moveRight")
+    : settings.currentVerticalAlignment === "bottom"
+      ? t("StitchMenu.moveUp")
+      : t("StitchMenu.moveDown");
+  const moveIcon = isColFlow
+    ? "arrow_forward"
+    : settings.currentVerticalAlignment === "bottom"
+      ? "arrow_upward"
+      : "arrow_downward";
 
   const menu = el("div", { 
     class: "page-context-menu",
@@ -130,27 +141,12 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
       el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage")
     ]),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
-      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)
+      el("span", { class: "material-symbols-rounded" }, ["last_page"]),
+      isColFlow ? t("StitchMenu.fillLine.row") : t("StitchMenu.fillLine.column")
     ]),
     el("div", { class: "page-divider" }),
-    // Relative to visual grid
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
-      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab_rtl"]), t("StitchMenu.insertLeft")
-    ]),
-    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 1) }, [
-      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab"]), t("StitchMenu.insertRight")
-    ]),
-    el("button", { class: "menu-item", onclick: () => {
-      const offset = isColFlow ? -lineCount : -1;
-      handlePageAction(deps, index, "insert", offset);
-    } }, [
-      el("span", { class: "material-symbols-rounded" }, ["arrow_upward"]), t("StitchMenu.insertUp")
-    ]),
-    el("button", { class: "menu-item", onclick: () => {
-      const offset = isColFlow ? lineCount : 1;
-      handlePageAction(deps, index, "insert", offset + 1);
-    } }, [
-      el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), t("StitchMenu.insertDown")
+      el("span", { class: "material-symbols-rounded" }, [moveIcon]), moveText
     ]),
     el("div", { class: "page-divider" }),
     el("div", { 

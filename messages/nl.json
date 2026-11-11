@@ -147,17 +147,16 @@
     "horizontal": "Horizontaal",
     "vertical": "Verticaal",
     "fillLine": {
-      "row": "Rest van de rij vullen met lege pagina’s",
-      "column": "Rest van de kolom vullen met lege pagina’s"
+      "row": "Nieuwe rij hier beginnen",
+      "column": "Nieuwe kolom hier beginnen"
     },
     "deletePage": "Pagina verwijderen",
-    "setAsFirstPage": "Pagina’s ervoor weghalen",
-    "insertLeft": "Lege pagina links/ervoor invoegen",
-    "insertRight": "Lege pagina rechts/erna invoegen",
-    "insertUp": "Lege pagina erboven invoegen",
-    "insertDown": "Lege pagina eronder invoegen",
+    "setAsFirstPage": "Patroon hier beginnen",
     "dragOverlap": "Sleep de pagina om te overlappen",
-    "advancedOptions": "Geavanceerde opties"
+    "advancedOptions": "Geavanceerde opties",
+    "moveRight": "Naar rechts verplaatsen",
+    "moveDown": "Omlaag verplaatsen",
+    "moveUp": "Omhoog verplaatsen"
   },
   "SaveMenu": {
     "save": "Exporteer PDF",
