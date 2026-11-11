@@ -145,4 +145,48 @@ describe("file-system", () => {
     expect((window as any).showSaveFilePicker).toHaveBeenCalled();
     expect(state.fileHandle).toBe(mockSvgHandle);
   });
+
+  test("saveFileDirectly with silent: true writes to handle without showing toast", async () => {
+    const { showToast } = await import("@/lib/dom");
+    const mockWritable = {
+      write: vi.fn().mockResolvedValue(undefined),
+      close: vi.fn().mockResolvedValue(undefined),
+    };
+    const mockHandle = {
+      name: "pattern.svg",
+      queryPermission: vi.fn().mockResolvedValue("granted"),
+      createWritable: vi.fn().mockResolvedValue(mockWritable),
+    };
+    state.fileHandle = mockHandle as any;
+
+    const result = await saveFileDirectly("<svg>silent</svg>", "pattern.svg", { silent: true });
+    expect(result).toBe(true);
+    expect(mockWritable.write).toHaveBeenCalledWith("<svg>silent</svg>");
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  test("saveFileDirectly with silent: true returns false without opening picker when no handle exists", async () => {
+    state.fileHandle = null;
+    const pickerSpy = vi.fn();
+    (window as any).showSaveFilePicker = pickerSpy;
+
+    const result = await saveFileDirectly("<svg>no-handle</svg>", "pattern.svg", { silent: true });
+    expect(result).toBe(false);
+    expect(pickerSpy).not.toHaveBeenCalled();
+  });
+
+  test("saveFileDirectly with silent: true returns false without requesting permission if not granted", async () => {
+    const mockHandle = {
+      name: "pattern.svg",
+      queryPermission: vi.fn().mockResolvedValue("prompt"),
+      requestPermission: vi.fn(),
+      createWritable: vi.fn(),
+    };
+    state.fileHandle = mockHandle as any;
+
+    const result = await saveFileDirectly("<svg>prompt</svg>", "pattern.svg", { silent: true });
+    expect(result).toBe(false);
+    expect(mockHandle.requestPermission).not.toHaveBeenCalled();
+    expect(mockHandle.createWritable).not.toHaveBeenCalled();
+  });
 });

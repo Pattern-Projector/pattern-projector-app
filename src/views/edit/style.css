@@ -632,3 +632,21 @@
   color: var(--primary-contrast);
   padding: 0.25rem 0.5rem 0.4rem;
 }
+
+/* Unsaved changes indicator on the save rail button */
+.btn-edit-save {
+  position: relative;
+}
+
+.btn-edit-save.is-dirty::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--primary-contrast);
+  border: 1.5px solid var(--bg-header, #fff);
+  border-radius: 50%;
+  pointer-events: none;
+}

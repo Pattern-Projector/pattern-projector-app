@@ -49,6 +49,8 @@ export interface EditActions {
   refresh: () => void;
   /** Redraws the pattern. */
   refreshCanvas: () => void;
+  /** Whether there are unsaved edits to the pattern. */
+  isDirty?: boolean;
 }
 
 function railButton(opts: { icon: string | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
@@ -66,7 +68,8 @@ function railButton(opts: { icon: string | (() => SVGElement | HTMLElement); tit
 
 
 /** The rail: the tools (filled while on), Delete, then Save. */
-export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
+export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDirty?: boolean) {
+  const dirty = isDirty ?? actions.isDirty ?? false;
   const active = Engine.settings.activeTool;
 
   const toolButton = (value: Tool, icon: string | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
@@ -114,7 +117,13 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean) {
   ]);
 
   const saveActions = el("div", { class: "toolbar-group" }, [
-    railButton({ icon: "save", title: withShortcut(t("Edit.save"), "save"), label: t("Edit.saveLabel"), className: "btn-edit-save", onclick: actions.save }),
+    railButton({
+      icon: "save",
+      title: withShortcut(t("Edit.save"), "save"),
+      label: t("Edit.saveLabel"),
+      className: `btn-edit-save ${dirty ? "is-dirty" : ""}`.trim(),
+      onclick: actions.save,
+    }),
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, deleteAction, saveActions]);

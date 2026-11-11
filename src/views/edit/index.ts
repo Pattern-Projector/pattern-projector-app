@@ -56,9 +56,76 @@ export async function renderEditView(): Promise<ViewResult> {
   ]);
   const container = el("div", { class: "view-edit" });
 
+  let actions!: EditActions;
+  let isDirty = false;
+  let autosaveTimer: number | null = null;
+  let isSaving = false;
+  let saveQueued = false;
+
+  const updateDirtyIndicator = () => {
+    if (actions) actions.isDirty = isDirty;
+    const saveBtn = document.querySelector(".btn-edit-save") || state.headerToolbar?.querySelector(".btn-edit-save");
+    if (saveBtn) {
+      saveBtn.classList.toggle("is-dirty", isDirty);
+    }
+  };
+
+  const markClean = () => {
+    isDirty = false;
+    if (actions) actions.isDirty = false;
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    updateDirtyIndicator();
+  };
+
+  const scheduleAutosave = () => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = window.setTimeout(() => {
+      autosaveTimer = null;
+      void triggerAutosave();
+    }, 2000);
+  };
+
+  const triggerAutosave = async () => {
+    if (destroyed || !isDirty) return;
+    if (isSaving) {
+      saveQueued = true;
+      return;
+    }
+    isSaving = true;
+    try {
+      await save({ silent: true });
+    } finally {
+      isSaving = false;
+      if (saveQueued) {
+        saveQueued = false;
+        scheduleAutosave();
+      }
+    }
+  };
+
+  const markDirty = () => {
+    if (!isDirty) {
+      isDirty = true;
+      if (actions) actions.isDirty = true;
+      updateDirtyIndicator();
+    }
+    scheduleAutosave();
+  };
+
+  Engine.setHistoryHooks({
+    onChange: () => {
+      markDirty();
+    },
+  });
+
   const canvas = createEditCanvas({
     onUIUpdate: () => refreshUI(),
-    onSave: () => void save(),
+    onSave: () => void handleManualSave(),
     onShortcut: (id) => handleShortcut(id),
   });
 
@@ -330,7 +397,8 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
   /** The edited pattern back into the library (it replaces the pattern's copy there). */
-  const save = async (): Promise<boolean> => {
+  const save = async (options?: { silent?: boolean }): Promise<boolean> => {
+    const silent = Boolean(options?.silent);
     try {
       const svg = Engine.exportSVG();
       if (!svg) return false;
@@ -339,17 +407,20 @@ export async function renderEditView(): Promise<ViewResult> {
 
       const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
       if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || state.fileHandle)) {
-        const saved = await saveFileDirectly(svg, name);
-        if (saved) {
-          const { resetSession } = await import("@/views/import/engine");
-          resetSession(state.currentFileName);
-          return true;
+        if (!silent || state.fileHandle) {
+          const saved = await saveFileDirectly(svg, name, { silent });
+          if (saved) {
+            const { resetSession } = await import("@/views/import/engine");
+            resetSession(state.currentFileName);
+            markClean();
+            return true;
+          }
+          if (!silent) return false;
         }
-        return false;
       }
 
       const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
-      const saved = await saveFileToIDB(file, svg);
+      const saved = await saveFileToIDB(file, svg, state.fileHandle || undefined);
       state.fileData = saved.data;
       state.currentFileName = saved.name;
       state.currentSvg = svg;
@@ -359,16 +430,29 @@ export async function renderEditView(): Promise<ViewResult> {
       // The project view shows this version from now on, not what it had cached.
       const { resetSession } = await import("@/views/import/engine");
       resetSession(saved.name);
-      showToast(t("Edit.saved"));
+      markClean();
+      if (!silent) {
+        showToast(t("Edit.saved"));
+      }
       return true;
     } catch (err) {
       console.error("Couldn't save the edited pattern", err);
-      showToast(t("Edit.saveFailed"));
+      if (!silent) {
+        showToast(t("Edit.saveFailed"));
+      }
       return false;
     }
   };
 
-  const actions: EditActions = {
+  const handleManualSave = async (): Promise<boolean> => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    return await save({ silent: false });
+  };
+
+  actions = {
     setTool,
     toggleDraw: () => setTool(isDrawTool(Engine.settings.activeTool) ? "select" : loadDrawTool()),
     togglePattern: () => (currentPatternTool() ? setTool("select") : setPatternTool(loadPatternTool())),
@@ -401,13 +485,32 @@ export async function renderEditView(): Promise<ViewResult> {
       savePatternDrawerOpen(drawerOpen, fileName);
       refreshUI();
     },
-    save: () => void save(),
+    save: () => void handleManualSave(),
     project: async () => {
-      if (await save()) state.view = "project";
+      if (await handleManualSave()) state.view = "project";
     },
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
+    isDirty,
   };
+
+  const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (isDirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  };
+  window.addEventListener("beforeunload", handleBeforeUnload);
+
+  const unsubViewChange = state.onViewChange((newView) => {
+    if (newView !== "edit" && isDirty) {
+      if (autosaveTimer) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      void save({ silent: true });
+    }
+  });
 
   // ---- Drawing the rail, toolbar and drawer ----
   function refreshUI() {
@@ -420,7 +523,7 @@ export async function renderEditView(): Promise<ViewResult> {
       saveScrollPosition(getPatternDrawerScrollKey(), existingContent.scrollLeft, existingContent.scrollTop);
     }
     const wasAlreadyOpen = Boolean(drawerSlot.querySelector(".edit-drawer"));
-    renderEditRail(actions, drawerOpen);
+    renderEditRail(actions, drawerOpen, isDirty);
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
     strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
@@ -464,7 +567,7 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
   container.append(canvas.workspace, strip, drawerSlot, status);
-  renderEditRail(actions, drawerOpen);
+  renderEditRail(actions, drawerOpen, isDirty);
   strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
   makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
   container.classList.toggle("drawer-open", drawerOpen);
@@ -486,6 +589,16 @@ export async function renderEditView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       destroyed = true;
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      unsubViewChange();
+      Engine.setHistoryHooks({ onChange: undefined });
+      if (autosaveTimer) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      if (isDirty) {
+        void save({ silent: true });
+      }
       closeFindPiecesWizard();
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
       state.headerToolbar = null;

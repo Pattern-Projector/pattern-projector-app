@@ -14,6 +14,7 @@ interface HistoryHooks {
   saveSettings?: () => void;
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
+  onChange?: () => void;
 }
 
 let historyStack: HistoryEntry[] = [];
@@ -103,6 +104,7 @@ function append(stateStr: string, label: string): boolean {
   historyStack.push({ stateStr, label });
   if (historyStack.length > 50) historyStack.shift();
   historyIndex = historyStack.length - 1;
+  hooks.onChange?.();
   return true;
 }
 
@@ -160,6 +162,7 @@ function restoreFromSnapshot(snapshotStr: string) {
   hooks.onRestored?.();
   hooks.onPostRestore?.();
   hooks.saveSettings?.();
+  hooks.onChange?.();
 }
 
 export function undo(): boolean {

@@ -44,9 +44,13 @@ export async function promptForSaveHandle(
 
 export async function saveFileDirectly(
   content: string,
-  suggestedName?: string
+  suggestedName?: string,
+  options?: { silent?: boolean }
 ): Promise<boolean> {
+  const silent = Boolean(options?.silent);
+
   if (isNativePlatform()) {
+    if (silent) return false;
     try {
       const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
       const fileName = `${baseName}.svg`;
@@ -86,7 +90,7 @@ export async function saveFileDirectly(
   }
 
   if (!handle) {
-    if (!isFileSystemAccessSupported() || (typeof navigator !== "undefined" && navigator.webdriver)) {
+    if (silent || !isFileSystemAccessSupported() || (typeof navigator !== "undefined" && navigator.webdriver)) {
       return false;
     }
     try {
@@ -106,14 +110,18 @@ export async function saveFileDirectly(
   try {
     if ((handle as any).queryPermission) {
       let status = await (handle as any).queryPermission({ mode: "readwrite" });
-      if (status !== "granted" && (handle as any).requestPermission) {
-        status = await (handle as any).requestPermission({ mode: "readwrite" });
+      if (status !== "granted") {
+        if (silent) return false;
+        if ((handle as any).requestPermission) {
+          status = await (handle as any).requestPermission({ mode: "readwrite" });
+        }
       }
       if (status !== "granted") {
-        showToast(t("Files.permissionDenied"));
+        if (!silent) showToast(t("Files.permissionDenied"));
         return false;
       }
     } else if ((handle as any).requestPermission) {
+      if (silent) return false;
       const status = await (handle as any).requestPermission({ mode: "readwrite" });
       if (status !== "granted") {
         showToast(t("Files.permissionDenied"));
@@ -136,11 +144,15 @@ export async function saveFileDirectly(
     const { invalidateLoadViewCache } = await import("@/views/load");
     invalidateLoadViewCache();
 
-    showToast(t("Files.savedTo").replace("{name}", fileName));
+    if (!silent) {
+      showToast(t("Files.savedTo").replace("{name}", fileName));
+    }
     return true;
   } catch (err: any) {
     console.error("Failed to write to file:", err);
-    showToast(t("Files.saveFailed"));
+    if (!silent) {
+      showToast(t("Files.saveFailed"));
+    }
     return false;
   }
 }
