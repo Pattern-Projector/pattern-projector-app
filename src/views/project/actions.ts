@@ -176,46 +176,6 @@ export function alignToCenter(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
-export function addBookmark(ctx: ProjectInteractionContext) {
-  const s = Engine.settings;
-  if (s.isMirroring) return;
-  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
-
-  const matPt = { x: s.width / 2, y: s.height / 2 };
-  const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-  const patternCenter = Engine.transformPoint(matPt, matToPattern);
-
-  const halfLen = 48; // 1 inch total = 96px at 96 DPI
-  const p0 = { x: patternCenter.x - halfLen, y: patternCenter.y };
-  const p1 = { x: patternCenter.x + halfLen, y: patternCenter.y };
-
-  const newLine = Engine.createLine(p0, p1, state.unit);
-  s.lines.push(newLine);
-  s.selectedLineIndex = s.lines.length - 1;
-  s.isWaitingToDrawNewLine = false;
-
-  Engine.saveSettings();
-  ctx.callbacks.updateTransform();
-  ctx.callbacks.refreshView();
-}
-
-export function flipAlong(ctx: ProjectInteractionContext) {
-  const s = Engine.settings;
-  if (s.selectedLineIndex < 0) return;
-  const line = s.lines[s.selectedLineIndex];
-
-  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
-
-  const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
-  const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
-  const U_new = Engine.mmul(U_old, F_pattern);
-
-  Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
-  Engine.saveSettings();
-  ctx.callbacks.updateTransform();
-  ctx.callbacks.refreshView();
-}
-
 /** Back to the pattern as it is (the "Mirrored ×" chip, and the notes in tools that can't mirror). */
 export function turnOffMirror(ctx: ProjectInteractionContext) {
   const s = Engine.settings;

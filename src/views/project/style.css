@@ -347,7 +347,11 @@ html, body {
 }
 
 .guidelines-overlay .mirror-side-icon {
-  fill: var(--primary-ink);
+  fill: none;
+  stroke: var(--primary-ink);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .guidelines-overlay .mirror-side-btn.active .mirror-side-circle {
@@ -355,7 +359,7 @@ html, body {
 }
 
 .guidelines-overlay .mirror-side-btn.active .mirror-side-icon {
-  fill: var(--bg-header);
+  stroke: var(--bg-header);
 }
 
 .guidelines-overlay .line-main {

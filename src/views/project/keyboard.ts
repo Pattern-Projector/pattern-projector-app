@@ -113,10 +113,6 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         if (!guidelineSelected) return false;
         Actions.alignToCenter(ctx);
         return true;
-      case "flipAlong":
-        if (!guidelineSelected) return false;
-        Actions.flipAlong(ctx);
-        return true;
       case "moveByLine":
         if (!guidelineSelected) return false;
         Actions.translatePatternByLine(ctx);

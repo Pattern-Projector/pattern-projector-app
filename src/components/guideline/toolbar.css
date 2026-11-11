@@ -1,34 +1,7 @@
-.guideline-toolbar .toolbar-text {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  line-height: 1;
-  margin-right: 0.5rem;
-}
-
-.guideline-toolbar .toolbar-text span:first-child {
-  font-weight: bold;
-}
-
-.guideline-toolbar .flip-icon {
-  transform: rotate(45deg);
-}
-
 .guideline-toolbar .btn-ghost:disabled {
   /* Opaque but clearly unavailable: muted colour instead of see-through. */
   opacity: 1;
   color: var(--disabled-fg) !important;
   pointer-events: none;
   cursor: not-allowed;
-}
-
-/* Bookmark and the line count sit at the far right of the guideline toolbar. */
-.guideline-toolbar .guideline-toolbar-end {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-left: auto;
-  flex-shrink: 0;
 }

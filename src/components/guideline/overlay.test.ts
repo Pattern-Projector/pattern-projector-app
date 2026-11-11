@@ -65,5 +65,7 @@ describe("mirror side buttons", () => {
     });
     expect(innerHTML).toContain('data-mirror-side="left"');
     expect(innerHTML).toContain('data-mirror-side="right"');
+    expect(innerHTML).toContain('polyline class="mirror-side-icon"');
+    expect(innerHTML).not.toContain('polygon class="mirror-side-icon"');
   });
 });

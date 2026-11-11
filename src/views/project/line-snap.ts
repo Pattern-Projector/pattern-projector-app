@@ -177,19 +177,9 @@ async function findInPixels(ctx: SnapContext, p: Pt, tolerance: number): Promise
   return whole && len(whole) > len(near) ? { a: whole.a, b: whole.b } : { a: near.a, b: near.b };
 }
 
-const SNAP_KEY = "guideline-snap-to-lines";
-
-/** Whether a tap with the guideline tool snaps to a line in the pattern (on unless turned off). */
+/** Whether a tap with the guideline tool snaps to a line in the pattern (on by default). */
 export function getSnapToLines(): boolean {
-  try {
-    return localStorage.getItem(SNAP_KEY) !== "false";
-  } catch {
-    return true;
-  }
+  return true;
 }
 
-export function setSnapToLines(on: boolean) {
-  try {
-    localStorage.setItem(SNAP_KEY, String(on));
-  } catch {}
-}
+export function setSnapToLines(_on: boolean) {}

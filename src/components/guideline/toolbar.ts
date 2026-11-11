@@ -10,29 +10,8 @@ import { renderMirrorNote } from "@/components/mirror-note";
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
   onAlignToCenter: () => void;
-  onFlipAlong: () => void;
   onTranslatePatternByLine: () => void;
-  onAddBookmark: () => void;
   onTurnOffMirror?: () => void;
-  /** Tapping a straight line in the pattern puts a guideline along it (on or off). */
-  snapToLines?: boolean;
-  onToggleSnapToLines?: () => void;
-}
-
-/** On: a tap on a straight line in the pattern puts a guideline along it (a drag still draws one). */
-function snapBtn(on: boolean, onToggle: () => void) {
-  return el("button", {
-    class: `btn-ghost btn-snap-lines ${on ? "active" : ""}`.trim(),
-    title: on ? t("Guideline.snapOn") : t("Guideline.snapOff"),
-    "aria-pressed": String(on),
-    "data-label": t("Guideline.snapLabel"),
-    onclick: () => onToggle(),
-  }, [el("svg", { width: "24", height: "24", viewBox: "0 0 24 24", "aria-hidden": "true", style: "fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;" }, [
-    // A line in the pattern, and a guideline laid along it.
-    el("path", { d: "M3 17 L21 5", "stroke-dasharray": "2.5 2.5", style: "stroke-width: 1.6" }),
-    el("path", { d: "M5 20.5 L21 9.8" }),
-    el("circle", { cx: "12", cy: "11", r: "2.6", style: "fill: currentColor; stroke: none" }),
-  ])]);
 }
 
 export function renderGuidelineToolbar(
@@ -46,16 +25,6 @@ export function renderGuidelineToolbar(
   const selectedLine = settings.selectedLineIndex >= 0 && settings.selectedLineIndex < settings.lines.length
     ? settings.lines[settings.selectedLineIndex]
     : null;
-  
-  const bookmarkBtn = el("button", {
-    class: `btn-ghost ${settings.isMirroring ? "disabled" : ""}`,
-    disabled: !!settings.isMirroring,
-    title: settings.isMirroring ? t("Guideline.bookmarkMirrored") : t("Guideline.bookmark"),
-    "data-label": t("Guideline.bookmarkLabel"),
-    onclick: () => actions.onAddBookmark()
-  }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
-    el("path", { d: "M200-120v-640q0-33 23.5-56.5T280-840h400q33 0 56.5 23.5T760-760v640L480-240 200-120Zm80-122 200-86 200 86v-518H280v518Z" })
-  ])]);
 
   const delBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
@@ -76,14 +45,6 @@ export function renderGuidelineToolbar(
     el("path", { d: "m179-187.12h602", "stroke-width": "83.761" })
   ])]);
 
-  const flipBtn = el("button", {
-    class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
-    disabled: !selectedLine,
-    title: withShortcut(t("Guideline.flip"), "flipAlong"),
-    "data-label": t("Guideline.flipLabel"),
-    onclick: () => actions.onFlipAlong()
-  }, [el("span", { class: "material-symbols-rounded flip-icon" }, ["flip"])]);
-
   const moveBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
@@ -95,25 +56,14 @@ export function renderGuidelineToolbar(
   ])]);
 
   // Length and angle are edited beside the line itself (src/components/measure-inputs).
-  // The everyday actions on the left,
-  // then Delete (kept away from them), and the rarely needed Bookmark and line count at the end.
   const toolbar = el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
     moveBtn,
-    flipBtn,
     alignBtn,
     delBtn,
     // While mirrored, new guidelines can't be drawn (the far side is a reflection): say so.
     ...(settings.isMirroring && actions.onTurnOffMirror
       ? [renderMirrorNote(t("Guideline.offMirrored"), actions.onTurnOffMirror)]
       : []),
-    el("div", { class: "guideline-toolbar-end" }, [
-      ...(actions.onToggleSnapToLines ? [snapBtn(!!actions.snapToLines, actions.onToggleSnapToLines)] : []),
-      bookmarkBtn,
-      el("div", { class: "toolbar-text" }, [
-        el("span", {}, [settings.lines.length.toString()]),
-        el("span", {}, [settings.lines.length === 1 ? "line" : "lines"]),
-      ]),
-    ]),
   ]);
   attachScrollPersistence(toolbar, "guideline-toolbar", "x");
   makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });

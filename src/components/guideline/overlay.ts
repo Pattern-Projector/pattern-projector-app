@@ -39,10 +39,10 @@ function renderMirrorSideButton(
   b: { side: "left" | "right"; x: number; y: number; ux: number; uy: number },
   active: boolean
 ): string {
-  // An arrow pointing across the line: "fold this side over".
+  // A chevron pointing across the line: "fold this side over".
   const px = -b.uy;
   const py = b.ux;
-  const tip = { x: b.x + b.ux * 5, y: b.y + b.uy * 5 };
+  const tip = { x: b.x + b.ux * 4.5, y: b.y + b.uy * 4.5 };
   const l = { x: b.x - b.ux * 3.5 + px * 4.5, y: b.y - b.uy * 3.5 + py * 4.5 };
   const r = { x: b.x - b.ux * 3.5 - px * 4.5, y: b.y - b.uy * 3.5 - py * 4.5 };
   const title = escapeAttr(active ? t("Guideline.mirrorOff") : t("Guideline.mirrorSide"));
@@ -50,7 +50,7 @@ function renderMirrorSideButton(
     `<title>${title}</title>` +
     `<circle class="mirror-side-hit" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_HIT_RADIUS}" />` +
     `<circle class="mirror-side-circle" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_RADIUS}" />` +
-    `<polygon class="mirror-side-icon" points="${tip.x},${tip.y} ${l.x},${l.y} ${r.x},${r.y}" />` +
+    `<polyline class="mirror-side-icon" points="${l.x},${l.y} ${tip.x},${tip.y} ${r.x},${r.y}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` +
     `</g>`;
 }
 

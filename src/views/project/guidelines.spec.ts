@@ -35,20 +35,25 @@ test.describe("Project Guidelines & Navigation", () => {
     await expect(guidelineBtn).toHaveClass(/active/);
     await expect(page.locator(".guideline-toolbar")).toBeVisible();
 
-    // Drop a bookmark guideline
-    const bookmarkBtn = page.locator('.guideline-toolbar button[title*="Bookmark"]');
-    await expect(bookmarkBtn).toBeVisible();
-    await bookmarkBtn.click();
+    // Draw a guideline by dragging across the workspace
+    const workspace = page.locator(".project-workspace");
+    const box = await workspace.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2);
+      await page.mouse.up();
+    }
 
     // Verify guideline line exists in overlay
-    await expect(page.locator(".guidelines-overlay line").first()).toBeAttached();
-    await expect(page.locator(".guideline-toolbar .toolbar-text")).toContainText(/1\s*line/);
+    await expect(page.locator(".guidelines-overlay line.line-main").first()).toBeAttached();
 
     // Delete guideline
     const delBtn = page.locator('.guideline-toolbar button:has(.material-symbols-rounded:has-text("delete"))');
     await expect(delBtn).toBeVisible();
     await delBtn.click();
-    await expect(page.locator(".guideline-toolbar .toolbar-text")).toContainText(/0\s*lines/);
+    await expect(page.locator(".guidelines-overlay line.line-main")).toHaveCount(0);
   });
 
   test("should update guideline measurement when editing measure input", async ({ page }) => {
@@ -57,10 +62,18 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // Turn on guideline tool and drop bookmark
+    // Turn on guideline tool and draw a guideline
     const guidelineBtn = page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))');
     await guidelineBtn.click();
-    await page.locator('.guideline-toolbar button[title*="Bookmark"]').click();
+    const workspace = page.locator(".project-workspace");
+    const box = await workspace.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + 100, box.y + box.height / 2);
+      await page.mouse.up();
+    }
 
     // Measure input should be visible for the selected guideline
     const distanceInput = page.locator(".measure-group.tone-guide input").first();

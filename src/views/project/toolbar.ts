@@ -33,7 +33,6 @@ export interface ProjectActions {
   startProjecting: () => void;
   deleteLine: () => void;
   alignToCenter: () => void;
-  flipAlong: () => void;
   export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean, pdfOptions?: any) => void;
   save?: () => void;
   translatePatternByLine: () => void;

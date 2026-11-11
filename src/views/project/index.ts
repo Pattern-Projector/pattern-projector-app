@@ -34,7 +34,7 @@ import { DraftingTextEditor } from "@/components/drafting/text-editor";
 import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal, showOnePageModal } from "./modals";
-import { findPatternLineAt, getSnapToLines, setSnapToLines } from "./line-snap";
+import { findPatternLineAt, getSnapToLines } from "./line-snap";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
@@ -860,7 +860,6 @@ export function renderProjectView(): ViewResult {
     toggleGuideline: interactions.toggleGuideline,
     deleteLine: interactions.deleteLine,
     alignToCenter: interactions.alignToCenter,
-    flipAlong: interactions.flipAlong,
     translatePatternByLine: interactions.translatePatternByLine,
     updateLineDistance: interactions.updateLineDistance,
     updateLineAngle: interactions.updateLineAngle,
@@ -1130,16 +1129,7 @@ export function renderProjectView(): ViewResult {
     onTurnOffMirror: () => interactions.turnOffMirror(),
     onDeleteLine: interactions.deleteLine,
     onAlignToCenter: interactions.alignToCenter,
-    onFlipAlong: interactions.flipAlong,
     onTranslatePatternByLine: interactions.translatePatternByLine,
-    onAddBookmark: interactions.addBookmark,
-    get snapToLines() {
-      return getSnapToLines();
-    },
-    onToggleSnapToLines: () => {
-      setSnapToLines(!getSnapToLines());
-      ctx.refreshView();
-    },
   };
     
   const draftingToolbarCallbacks = {

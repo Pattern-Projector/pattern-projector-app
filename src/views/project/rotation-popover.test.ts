@@ -44,7 +44,6 @@ describe("rotation popover", () => {
       startProjecting: vi.fn(),
       deleteLine: vi.fn(),
       alignToCenter: vi.fn(),
-      flipAlong: vi.fn(),
       export: vi.fn(),
       translatePatternByLine: vi.fn(),
       updateLineDistance: vi.fn(),

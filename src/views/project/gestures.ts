@@ -1225,7 +1225,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
         const press = guidelinePress;
         guidelinePress = null;
-        if (press && callbacks.findPatternLineAt && (callbacks.snapToLines?.() ?? false) &&
+        if (press && callbacks.findPatternLineAt && (callbacks.snapToLines?.() ?? true) &&
             Math.hypot(e.clientX - press.x, e.clientY - press.y) < MOVE_THRESHOLD_PX) {
           // A tap: not a line of its own, but one along the line in the pattern there.
           const at = s.lines.indexOf(press.line);

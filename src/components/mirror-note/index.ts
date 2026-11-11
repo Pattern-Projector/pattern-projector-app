@@ -9,7 +9,6 @@ import { t } from "@/lib/i18n";
  */
 export function renderMirrorNote(message: string, onTurnOffMirror: () => void): HTMLElement {
   return el("div", { class: "mirror-note", role: "note" }, [
-    el("span", { class: "material-symbols-rounded" }, ["flip"]),
     el("span", { class: "mirror-note-text" }, [message]),
     el("button", { type: "button", class: "btn-primary mirror-note-btn", onclick: () => onTurnOffMirror() }, [t("Project.turnOffMirror")]),
   ]);
