@@ -1854,7 +1854,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(header).not.toBeNull();
       expect(header.querySelector('h2')).toBeNull();
       const title = header.querySelector('.edit-drawer-title');
-      expect(title?.textContent).toBe('scroll-pattern.svg');
+      expect(title?.textContent).toBe('scroll pattern');
       const toggle = header.querySelector('.btn-edit-drawer');
       expect(toggle?.textContent).toContain('view_sidebar');
 

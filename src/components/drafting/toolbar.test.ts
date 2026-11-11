@@ -48,7 +48,7 @@ describe("pen tool toolbar: drawing mode", () => {
     s.draftingMode = "line";
     s.penLineIndex = -1;
     const bar = renderDraftingToolbar(s, actions());
-    expect(bar.lastElementChild?.textContent).toContain("Tap to drop points. Curve the sides after.");
+    expect(bar.lastElementChild?.textContent).toContain("Select to drop points. Curve the sides after.");
   });
 
   it("when placing points: shows Undo and Done, and does NOT show Close button", () => {
@@ -75,8 +75,8 @@ describe("pen tool toolbar: drawing mode", () => {
     const closeBtn = bar.querySelector('button[data-label="Close"], button[title*="Close shape"]');
     expect(closeBtn).toBeNull();
 
-    // Hint mentions tapping the first one to close
-    expect(bar.lastElementChild?.textContent).toContain("tap the first one to close");
+    // Hint mentions selecting the first one to close
+    expect(bar.lastElementChild?.textContent).toContain("select the first one to close");
   });
 });
 
