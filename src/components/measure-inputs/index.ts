@@ -114,7 +114,7 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
 
   // Guideline: length and angle together, past the arrow end.
   const li = settings.selectedLineIndex;
-  if (li >= 0 && li < settings.lines.length) {
+  if (settings.showGuideline && li >= 0 && li < settings.lines.length) {
     const line = settings.lines[li];
     const p0 = transformPointSafe(line.points[0], m);
     const p1 = transformPointSafe(line.points[1], m);

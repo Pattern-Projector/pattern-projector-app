@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getZoomedOutView, getPatternToMatMatrix, transformPoint } from "./engine";
+import { getZoomedOutView, getZoomOutInsets, getPatternToMatMatrix, transformPoint } from "./engine";
 
 const base = {
   unit: "in", width: 24, height: 18, zoom: 1, savedZoom: 1, patternScale: 100,
@@ -21,9 +21,25 @@ describe("zoomed-out overview", () => {
   });
 
   it("fits the rotated pattern's bounding box", () => {
-    const turned = getZoomedOutView({ ...base, rotation: 90 }, rect, W, H);
+    const insets = { top: 76, right: 24, bottom: 24, left: 84 };
+    const turned = getZoomedOutView({ ...base, rotation: 90 }, rect, W, H, insets);
     // Rotated 90°, the 600×300 pattern is 300 wide and 600 tall on screen.
-    expect(turned.fitScale).toBeCloseTo(Math.min((1200 - 60) / 300, (900 - 160) / 600));
+    expect(turned.fitScale).toBeCloseTo(Math.min((1200 - 108) / 300, (900 - 100) / 600));
+  });
+
+  it("keeps clear of the rail and toolbars in their usual places", () => {
+    for (const t of [{}, { rotation: 90 }, { rotation: 45 }]) {
+      const s = { ...base, ...t };
+      const insets = getZoomOutInsets();
+      const { matrix } = getZoomedOutView(s, rect, W, H);
+      for (const p of [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: 0, y: H }, { x: W, y: H }]) {
+        const q = transformPoint(p, matrix);
+        expect(q.x).toBeGreaterThanOrEqual(insets.left - 1e-6);
+        expect(q.y).toBeGreaterThanOrEqual(insets.top - 1e-6);
+        expect(q.x).toBeLessThanOrEqual(rect.width - insets.right + 1e-6);
+        expect(q.y).toBeLessThanOrEqual(rect.height - insets.bottom + 1e-6);
+      }
+    }
   });
 
   it("tapping a spot centres the projector on that spot of the pattern", () => {

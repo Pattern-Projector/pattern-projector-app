@@ -97,8 +97,9 @@ export function nudgePattern(
 
 export function toggleGuideline(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
-  const isActive = s.showGuideline || s.isWaitingToDrawNewLine || s.selectedLineIndex >= 0;
-  
+  // A line left selected by another tool doesn't count: the tool is only on while it's shown.
+  const isActive = s.showGuideline || s.isWaitingToDrawNewLine;
+
   if (isActive) {
     s.showGuideline = false;
     s.isWaitingToDrawNewLine = false;
@@ -114,7 +115,7 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.showLayers = false;
     if (s.isMirroring && s.mirroredLineIndex !== undefined && s.mirroredLineIndex >= 0 && s.mirroredLineIndex < s.lines.length) {
       s.selectedLineIndex = s.mirroredLineIndex;
-    } else if (s.lines.length > 0 && s.selectedLineIndex < 0) {
+    } else if (s.lines.length > 0 && (s.selectedLineIndex < 0 || s.selectedLineIndex >= s.lines.length)) {
       s.selectedLineIndex = s.lines.length - 1;
     }
   }

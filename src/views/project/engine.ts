@@ -1003,11 +1003,31 @@ export function resetPoints(width: number, height: number, customSettings = sett
  * way it is projected on the mat. `matrix` maps pattern px to workspace px; `center` is where
  * the pattern's centre lands, and offsets from it are in mat-aligned px times `fitScale`.
  */
+interface Insets { top: number; right: number; bottom: number; left: number }
+
+/**
+ * Room (px) the overview leaves clear for the rail and toolbars in their usual places, so none
+ * of the pattern is hidden behind them: toolbars along the top, and the rail down the left (or
+ * along the bottom when it's turned sideways).
+ */
+export function getZoomOutInsets(): Insets {
+  let sideways = false;
+  try {
+    sideways = localStorage.getItem(STORAGE_KEYS.RAIL_ORIENTATION) === "horizontal";
+  } catch {
+    // Storage can be off: the rail is upright then.
+  }
+  return sideways
+    ? { top: 76, right: 24, bottom: 84, left: 24 }
+    : { top: 76, right: 24, bottom: 24, left: 84 };
+}
+
 export function getZoomedOutView(
   s: ProjectSettings,
   rect: { width: number; height: number },
   totalW: number,
-  totalH: number
+  totalH: number,
+  insets: Insets = getZoomOutInsets()
 ): { matrix: Matrix3x3; fitScale: number; center: Point } {
   const w = totalW * PDF_TO_CSS_UNITS;
   const h = totalH * PDF_TO_CSS_UNITS;
@@ -1016,8 +1036,11 @@ export function getZoomedOutView(
   // Fit the rotated pattern's bounding box.
   const boxW = cos * w + sin * h;
   const boxH = sin * w + cos * h;
-  const fitScale = Math.min((rect.width - 60) / boxW, (rect.height - 160) / boxH);
-  const center = { x: rect.width / 2, y: rect.height / 2 + 40 };
+  // Fit and centre in the area the rail and toolbars leave clear.
+  const areaW = Math.max(1, rect.width - insets.left - insets.right);
+  const areaH = Math.max(1, rect.height - insets.top - insets.bottom);
+  const fitScale = Math.min(areaW / boxW, areaH / boxH);
+  const center = { x: insets.left + areaW / 2, y: insets.top + areaH / 2 };
   const matrix = mmul(
     matTranslate(center.x, center.y),
     mmul(matScale(fitScale, fitScale),

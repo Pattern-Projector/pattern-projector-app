@@ -539,6 +539,8 @@
     "turnOffMirror": "Turn off mirror",
     "mirrored": "Mirrored",
     "onePageTitle": "Only one page can be projected",
+    "openingPattern": "Getting your pattern ready…",
+    "openingPatternHint": "Big patterns can take a few seconds.",
     "onePageBody": "If you'd like to stitch together your pattern and export it as a single page, go to the import view.",
     "goToImport": "Go to Import",
     "continue": "Continue",

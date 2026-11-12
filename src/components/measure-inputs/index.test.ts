@@ -39,6 +39,7 @@ describe("getMeasureGroups", () => {
     const s: any = base();
     s.lines = [{ points: [{ x: 0, y: 480 }, { x: 192, y: 480 }], distance: "2", unit: "in", arrowEndIndex: 1 }];
     s.selectedLineIndex = 0;
+    s.showGuideline = true;
     const a = actions();
     const [g] = getMeasureGroups(s, view, a);
     expect(g.fields.map((f) => [f.value, f.unit, f.kind])).toEqual([["2", "in", "stepper"], ["0", "°", "stepper"]]);
@@ -50,6 +51,14 @@ describe("getMeasureGroups", () => {
     g.fields[0].onCommit(5, "cm");
     expect(a.toggleLineUnit).toHaveBeenCalledBefore(a.updateLineDistance as any);
     expect(a.updateLineDistance).toHaveBeenCalledWith("5");
+  });
+
+  it("shows no guideline boxes once another tool is chosen", () => {
+    const s: any = base();
+    s.lines = [{ points: [{ x: 0, y: 480 }, { x: 192, y: 480 }], distance: "2", unit: "in", arrowEndIndex: 1 }];
+    s.selectedLineIndex = 0;
+    s.showGuideline = false;
+    expect(getMeasureGroups(s, view, actions())).toEqual([]);
   });
 
   it("puts a rectangle's width above it and height to its right, only while drafting", () => {

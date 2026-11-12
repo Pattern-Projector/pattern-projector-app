@@ -83,6 +83,9 @@ const ICONS = {
   link_off: "link-simple-break:regular",
   mail: "envelope",
   menu: "list:regular",
+  // The "mirror this side" buttons beside a guideline: an arc over toward the line.
+  mirror_side_left: "arrow-arc-left:bold",
+  mirror_side_right: "arrow-arc-right:bold",
   near_me: "navigation-arrow",
   open_with: "arrows-out-cardinal:regular",
   pan_tool_alt: "hand-pointing",

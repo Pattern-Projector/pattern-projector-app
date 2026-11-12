@@ -128,21 +128,35 @@ export function renderProjectView(): ViewResult {
     closeTitle: withShortcut(t("Header.hideMovement"), "movement"),
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
-  const projectLoader = el("div", { class: "full-page-loader", style: "display: none;" }, [
+  const loaderText = el("div", { class: "loading-text" });
+  const loaderHint = el("div", { class: "loading-hint" });
+  const projectLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite", style: "display: none;" }, [
     icon("progress_activity", { class: "spinning spinner", style: "font-size: 3rem;" }),
-    el("div", { class: "loading-text" }, [t("Core.loading")]),
+    loaderText,
+    // Moves on its own (no script), so it keeps going while a big pattern is being drawn.
+    el("div", { class: "loading-bar" }, [el("div", { class: "loading-bar-fill" })]),
+    loaderHint,
   ]);
   let isTransitioningToProject = false;
+  // The grid overlay is hidden behind the loader; it's drawn again once the loader goes.
+  let gridHiddenForLoader = false;
   const updateLoaderVisibility = () => {
+    const openingProjection = vs.pendingProjection || isTransitioningToProject;
     const shouldShowLoader =
-      vs.pendingProjection ||
+      openingProjection ||
       (!Engine.settings.isCalibrating &&
-        (isTransitioningToProject ||
-          vs.renderingFile !== "" ||
+        (vs.renderingFile !== "" ||
           webglRenderer.isLoadingTexture()));
     projectLoader.style.display = shouldShowLoader ? "flex" : "none";
-    if (vs.pendingProjection || isTransitioningToProject) {
+    loaderText.textContent = openingProjection ? t("Project.openingPattern") : t("Core.loading");
+    loaderHint.textContent = openingProjection ? t("Project.openingPatternHint") : "";
+    if (openingProjection) {
       gridOverlay.style.display = "none";
+      gridHiddenForLoader = true;
+    } else if (gridHiddenForLoader) {
+      // Draw the overlays (grid, wrong side) the loader was hiding, without waiting for a move.
+      gridHiddenForLoader = false;
+      updateTransform(ctx);
     }
   };
   const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
@@ -780,7 +794,8 @@ export function renderProjectView(): ViewResult {
     isTransitioningToProject = true;
     updateLoaderVisibility();
 
-    setTimeout(() => {
+    // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
+    requestAnimationFrame(() => setTimeout(() => {
       Engine.settings.isCalibrating = false;
       Engine.settings.showMovement = false;
       Engine.settings.savedCalibrationContext = currentCalibrationContext();
@@ -801,7 +816,7 @@ export function renderProjectView(): ViewResult {
         updateLoaderVisibility();
       };
       setTimeout(finishTransition, 300);
-    }, 20);
+    }, 0));
   };
 
   const proceed = () => {
@@ -1231,6 +1246,17 @@ export function renderProjectView(): ViewResult {
   // Check again once the keyboard has gone (focus can leave after the last resize).
   const onFocusOut = () => setTimeout(updateWarningBanner, 0);
   document.addEventListener("focusout", onFocusOut);
+  // A click off the guideline (another tool, a menu) unselects it. Presses on the pattern are
+  // handled by the gestures, and the guideline's own toolbar keeps it.
+  const onClickOffGuideline = (e: MouseEvent) => {
+    const s = Engine.settings;
+    if (!s.showGuideline || s.selectedLineIndex < 0) return;
+    const target = e.target as Element | null;
+    if (!target?.closest || target.closest(".project-workspace, .guideline-toolbar, .btn-guideline")) return;
+    s.selectedLineIndex = -1;
+    ctx.refreshView();
+  };
+  document.addEventListener("click", onClickOffGuideline, true);
 
   if (!vs.resizeObserver) {
     vs.resizeObserver = new ResizeObserver((entries) => {
@@ -1304,6 +1330,7 @@ export function renderProjectView(): ViewResult {
       window.removeEventListener("resize", onViewportResize);
       window.removeEventListener("fullscreenchange", onViewportResize);
       document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("click", onClickOffGuideline, true);
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }

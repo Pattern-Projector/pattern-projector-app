@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMirrorSideButtons } from "./overlay";
+import { getMirrorSideButtons, getMirrorSideIcon } from "./overlay";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 import type { Line, Matrix3x3 } from "@/views/project/engine";
 
@@ -65,7 +65,21 @@ describe("mirror side buttons", () => {
     });
     expect(innerHTML).toContain('data-mirror-side="left"');
     expect(innerHTML).toContain('data-mirror-side="right"');
-    expect(innerHTML).toContain('polyline class="mirror-side-icon"');
-    expect(innerHTML).not.toContain('polygon class="mirror-side-icon"');
+    expect(innerHTML).toContain('class="mirror-side-icon" data-icon="mirror_side_');
+  });
+
+  it("points each arc arrow at the line, with both arcing the same way", () => {
+    const [left, right] = getMirrorSideButtons(vertical, identity);
+    for (const b of [left, right]) {
+      const { glyph, rotation } = getMirrorSideIcon(b.ux, b.uy);
+      // Unturned, mirror_side_right points +x and mirror_side_left -x.
+      const base = glyph === "mirror_side_right" ? 0 : Math.PI;
+      const a = base + (rotation * Math.PI) / 180;
+      expect(Math.cos(a)).toBeCloseTo(b.ux);
+      expect(Math.sin(a)).toBeCloseTo(b.uy);
+    }
+    // A vertical line: the buttons point opposite ways, so they're each other's mirror image.
+    expect(getMirrorSideIcon(left.ux, left.uy).glyph).not.toBe(getMirrorSideIcon(right.ux, right.uy).glyph);
+    expect(getMirrorSideIcon(left.ux, left.uy).rotation % 360).toBeCloseTo(0);
   });
 });

@@ -1,9 +1,11 @@
 import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, getZoomedOutView } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 import { t } from "@/lib/i18n";
+import { ICONS } from "@/lib/icon-data";
 
-const MIRROR_BUTTON_OFFSET = 28;
-const MIRROR_BUTTON_RADIUS = 11;
+const MIRROR_BUTTON_OFFSET = 30;
+const MIRROR_BUTTON_RADIUS = 13;
+const MIRROR_ICON_SIZE = 18;
 // Larger invisible hit area so the small buttons stay easy to tap.
 const MIRROR_BUTTON_HIT_RADIUS = 18;
 
@@ -35,22 +37,37 @@ export function getMirrorSideButtons(
   ];
 }
 
+/** How a button's arc arrow is drawn: which way it turns and how far it's rotated (degrees). */
+export function getMirrorSideIcon(ux: number, uy: number): { glyph: "mirror_side_left" | "mirror_side_right"; rotation: number } {
+  // The arrow points along (ux, uy), across the line. Unturned, mirror_side_right points right and
+  // mirror_side_left points left, both arcing up; pick the one (and turn) whose arc stays nearest
+  // to up on screen, so the pair on either side of a line arc the same way, like a fold.
+  const phi = Math.atan2(uy, ux);
+  const right = { glyph: "mirror_side_right" as const, rotation: phi, bow: { x: Math.sin(phi), y: -Math.cos(phi) } };
+  const left = { glyph: "mirror_side_left" as const, rotation: phi + Math.PI, bow: { x: -Math.sin(phi), y: Math.cos(phi) } };
+  const eps = 1e-6;
+  const pick = Math.abs(right.bow.y - left.bow.y) > eps
+    ? (right.bow.y < left.bow.y ? right : left)
+    : (right.bow.x >= left.bow.x ? right : left);
+  return { glyph: pick.glyph, rotation: (pick.rotation * 180) / Math.PI };
+}
+
 function renderMirrorSideButton(
   b: { side: "left" | "right"; x: number; y: number; ux: number; uy: number },
   active: boolean
 ): string {
-  // A chevron pointing across the line: "fold this side over".
-  const px = -b.uy;
-  const py = b.ux;
-  const tip = { x: b.x + b.ux * 4.5, y: b.y + b.uy * 4.5 };
-  const l = { x: b.x - b.ux * 3.5 + px * 4.5, y: b.y - b.uy * 3.5 + py * 4.5 };
-  const r = { x: b.x - b.ux * 3.5 - px * 4.5, y: b.y - b.uy * 3.5 - py * 4.5 };
+  // An arc arrow over toward the line: "fold this side over".
+  const { glyph, rotation } = getMirrorSideIcon(b.ux, b.uy);
+  const [, body] = ICONS[glyph];
+  const scale = MIRROR_ICON_SIZE / 256;
+  // The arc's middle in the 256 grid (the glyphs aren't centred on it).
+  const cx = glyph === "mirror_side_left" ? 124 : 132;
   const title = escapeAttr(active ? t("Guideline.mirrorOff") : t("Guideline.mirrorSide"));
   return `<g class="mirror-side-btn ${active ? "active" : ""}" data-mirror-side="${b.side}" role="button" aria-label="${title}">` +
     `<title>${title}</title>` +
     `<circle class="mirror-side-hit" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_HIT_RADIUS}" />` +
     `<circle class="mirror-side-circle" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_RADIUS}" />` +
-    `<polyline class="mirror-side-icon" points="${l.x},${l.y} ${tip.x},${tip.y} ${r.x},${r.y}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />` +
+    `<g class="mirror-side-icon" data-icon="${glyph}" transform="translate(${b.x} ${b.y}) rotate(${rotation}) scale(${scale}) translate(${-cx} -136)">${body}</g>` +
     `</g>`;
 }
 
@@ -97,7 +114,8 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
     const p0 = transformPointSafe(line.points[0], combinedMatrix);
     const p1 = transformPointSafe(line.points[1], combinedMatrix);
     if (!p0 || !p1) return;
-    const isSelected = (index === settings.selectedLineIndex);
+    // Only the guideline tool shows a selection: another tool leaves the line unselected.
+    const isSelected = settings.showGuideline && index === settings.selectedLineIndex;
 
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;

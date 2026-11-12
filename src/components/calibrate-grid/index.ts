@@ -9,7 +9,7 @@ import { getPointInQuad, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
-import { icon } from "@/lib/icons";
+import { icon, setIcon } from "@/lib/icons";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -37,7 +37,17 @@ export function renderCalibrateControls(
         title: t("Core.saveAndProject"),
         "aria-label": t("Core.saveAndProject"),
         "data-label": t("Core.saveAndProject"),
-        onclick: () => {
+        onclick: (e: MouseEvent) => {
+          // Says right away that it's working: drawing a big pattern can take a few seconds.
+          const btn = e.currentTarget as HTMLButtonElement;
+          if (btn.classList.contains("is-busy")) return;
+          btn.classList.add("is-busy");
+          btn.setAttribute("aria-busy", "true");
+          const glyph = btn.querySelector(".icon");
+          if (glyph) {
+            setIcon(glyph, "progress_activity");
+            glyph.classList.add("spinning");
+          }
           onSaveAndProject();
         },
       }, [

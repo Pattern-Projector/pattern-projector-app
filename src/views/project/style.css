@@ -315,22 +315,9 @@ html, body {
   pointer-events: none !important;
 }
 
-/* "Mirror this side" buttons beside the selected guideline. */
-/* Quiet until you reach for them: small, translucent, sharpening on hover. */
+/* "Mirror this side" buttons beside the selected guideline: solid, so they read over any pattern. */
 .guidelines-overlay .mirror-side-btn {
   cursor: pointer;
-  opacity: 0.55;
-  transition: opacity 0.15s ease;
-}
-
-.guidelines-overlay .mirror-side-btn.active {
-  opacity: 1;
-}
-
-@media (hover: hover) {
-  .guidelines-overlay .mirror-side-btn:hover {
-    opacity: 1;
-  }
 }
 
 .guidelines-overlay .mirror-side-hit {
@@ -340,18 +327,23 @@ html, body {
 }
 
 .guidelines-overlay .mirror-side-circle {
-  fill: color-mix(in srgb, var(--bg-header) 70%, transparent);
+  fill: var(--bg-header);
   stroke: var(--primary-ink);
-  stroke-width: 1px;
+  stroke-width: 1.5px;
   pointer-events: none;
+  transition: fill 0.15s ease;
 }
 
 .guidelines-overlay .mirror-side-icon {
-  fill: none;
-  stroke: var(--primary-ink);
-  stroke-width: 2px;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  fill: var(--primary-ink);
+  stroke: none;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .guidelines-overlay .mirror-side-btn:hover .mirror-side-circle {
+    fill: color-mix(in srgb, var(--primary-ink) 15%, var(--bg-header));
+  }
 }
 
 .guidelines-overlay .mirror-side-btn.active .mirror-side-circle {
@@ -359,7 +351,7 @@ html, body {
 }
 
 .guidelines-overlay .mirror-side-btn.active .mirror-side-icon {
-  stroke: var(--bg-header);
+  fill: var(--bg-header);
 }
 
 .guidelines-overlay .line-main {
