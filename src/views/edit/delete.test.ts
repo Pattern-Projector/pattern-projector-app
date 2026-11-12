@@ -40,6 +40,23 @@ describe("Edit view: one Delete on the rail", () => {
     expect(railDelete().disabled).toBe(true);
   });
 
+  it("deletes the notch picked with the notch tool, and only that", () => {
+    new scope.Layer({ name: "Front" });
+    const outline = new scope.Path.Rectangle({ point: [10, 10], size: [50, 50], strokeColor: "#000" });
+    const notch = new scope.Group({ data: { isNotch: true, notchType: 1 } });
+    notch.addChild(new scope.Path({ segments: [[30, 10], [33, 24], [36, 10]], closed: true, data: { isNotch: true } }));
+    Engine.settings.activeTool = "notch";
+    expect(railDelete().disabled).toBe(true);
+
+    Engine.setActiveNotch(Engine.notchOf(notch.firstChild));
+    expect(Engine.getActiveNotch()).toBe(notch);
+    railDelete().click();
+    expect(notch.parent).toBeNull();
+    expect(outline.parent).not.toBeNull();
+    expect(Engine.getActiveNotch()).toBeNull();
+    expect(railDelete().disabled).toBe(true);
+  });
+
   it("deletes the piece in Lay out (not one of its copies)", () => {
     const front = new scope.Layer({ name: "Front", data: { cutInfo: { count: 2, raw: "" } } });
     new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });

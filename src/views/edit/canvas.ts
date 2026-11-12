@@ -92,6 +92,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     } else {
       Engine.clearLayoutSelectionBoxes();
     }
+    Engine.updateNotchRing();
     if (Engine.settings.activeTool === "guideline") {
       Engine.updateGuidelinesOverlay();
     } else {
@@ -101,7 +102,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   };
 
   const updateCursor = () => {
-    if (workspace.dataset.cursor === "rotate") return;
+    if (workspace.dataset.cursor) return;
     const s = Engine.settings;
     if (s.activeTool === "stamp") {
       const icon = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";

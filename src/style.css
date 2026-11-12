@@ -209,12 +209,26 @@ html[data-theme="green"] {
   --bg-active: color-mix(in srgb, var(--primary) var(--active-opacity, 12%), transparent);
 }
 
-/* View-specific key colours (set in one place via --primary) */
-#app[data-view="edit"],
-.app-rail[data-view="edit"],
-.view-edit,
-body:has(#app[data-view="edit"]) > .dropdown-menu {
+/* The edit view's colours: blue where the rest of the app is purple, for the key colour and
+   the subtle tints of the background and borders. Set on the page, so menus and dialogs opened
+   from the edit view match. main.ts marks #app as the edit view only once it has loaded, so
+   nothing turns blue while it's still loading. */
+html:has(#app[data-view="edit"]) {
   --primary: var(--color-blue);
+  --primary-rgb: var(--color-blue-rgb);
+  --bg-app: #eef3f9;
+  --border-main: #b5c4d9;
+  --card-border: #b5c4d9;
+  --border-color: #b5c4d9;
+  --border: #b5c4d9;
+}
+
+html[data-theme="green"]:has(#app[data-view="edit"]) {
+  --bg-app: #0a0d12;
+  --border-main: rgba(96, 165, 250, 0.28);
+  --card-border: rgba(96, 165, 250, 0.28);
+  --border-color: rgba(96, 165, 250, 0.28);
+  --border: rgba(96, 165, 250, 0.28);
 }
 
 /* Dark theme: deep ink-violet canvas with elevated dark-plum surfaces and violet-tinted borders.
@@ -229,6 +243,19 @@ html[data-theme="dark"] {
   --card-border: #3b2f4d;
   --border-color: #3b2f4d;
   --border: #3b2f4d;
+}
+
+/* The edit view in the dark theme: the same surfaces, tinted blue. */
+html[data-theme="dark"]:has(#app[data-view="edit"]) {
+  --bg-app: #0b0e14;
+  --bg-header: #121721;
+  --card-bg: #121721;
+  --bg-panel: #121721;
+  --bg-surface: #121721;
+  --border-main: #2f3b4d;
+  --card-border: #2f3b4d;
+  --border-color: #2f3b4d;
+  --border: #2f3b4d;
 }
 
 @media (hover: hover) {

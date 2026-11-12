@@ -241,7 +241,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             {
               class: `menu-item ${isSelected ? "active" : ""}`,
               style: isSelected
-                ? "background: rgba(126, 34, 206, 0.15); font-weight: 600; color: var(--primary);"
+                ? "background: color-mix(in srgb, var(--primary) 15%, transparent); font-weight: 600; color: var(--primary);"
                 : "",
               onclick: () => {
                 setLanguage(lang);

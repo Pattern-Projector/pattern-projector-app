@@ -1,7 +1,7 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
  * points picked (Points), the measurement (Measure), the piece (Lay out), the picked grainline,
- * rectangle, seam allowance or symbol, and otherwise what's selected. Each is one step to undo.
+ * rectangle, notch, seam allowance or stamp, and otherwise what's selected. Each is one step to undo.
  */
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
@@ -29,11 +29,20 @@ function deletion(): (() => void) | null {
     }
     case "seam_allowance":
       return Engine.activeSeamAllowancePath ? () => void Engine.deleteActiveSeamAllowance() : null;
+    case "notch": {
+      const notch = Engine.getActiveNotch();
+      if (!notch) break;
+      return () => {
+        Engine.pushHistory(t("Edit.historyDeleteNotch"));
+        notch.remove();
+        Engine.setActiveNotch(null);
+      };
+    }
     case "stamp": {
       const stamp = Engine.getSelectedStampItem();
       if (!stamp) break;
       return () => {
-        Engine.pushHistory(t("Edit.historySymbol"));
+        Engine.pushHistory(t("Edit.historyStamp"));
         stamp.remove();
         Engine.setActiveStampItem(null);
         Engine.clearLayoutSelectionBoxes();

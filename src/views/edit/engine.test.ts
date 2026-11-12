@@ -1868,18 +1868,17 @@ describe('Edit Engine (Paper.js version)', () => {
       const heading = drawerStatic.querySelector('.edit-drawer-section-heading');
       expect(heading).not.toBeNull();
 
-      // Top toolbar shows view_sidebar toggle when closed, hides it when drawer is open
-      const { renderEditToolbar } = await import('./toolbar');
+      // The drawer opens from its own floating button, not the top toolbar
+      const { renderEditToolbar, renderDrawerToggle } = await import('./toolbar');
       const noop = () => {};
       const actions = {
         setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
         flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
-      const toolbarClosed = renderEditToolbar(actions, false);
-      expect(toolbarClosed.querySelector('.edit-toolbar-side .btn-edit-drawer')).not.toBeNull();
-      const toolbarOpen = renderEditToolbar(actions, true);
-      expect(toolbarOpen.querySelector('.edit-toolbar-side')).toBeNull();
+      expect(renderEditToolbar(actions).querySelector('.btn-edit-drawer')).toBeNull();
+      const drawerToggle = renderDrawerToggle(actions);
+      expect(drawerToggle.querySelector('.btn-edit-drawer [data-icon="view_sidebar"]')).not.toBeNull();
 
       // Scroll persistence key matches pattern
       const key = getPatternDrawerScrollKey();

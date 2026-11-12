@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { renderEditRail, renderEditToolbar, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
+import { renderEditRail, renderEditToolbar, renderDrawerToggle, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
@@ -51,6 +51,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
+  const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     icon("progress_activity", { class: "spinning spinner" }),
     el("div", { class: "loading-text" }, [t("Core.loading")]),
@@ -346,7 +347,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (svg) {
       state.currentSvg = svg;
       status.style.display = "flex";
-      await importInitialSvg(svg, fileName || t("Edit.pattern"));
+      await importInitialSvg(svg, t("Edit.patternPiece"));
       status.style.display = "none";
       freshlyImported = true;
     }
@@ -527,9 +528,10 @@ export async function renderEditView(): Promise<ViewResult> {
     renderEditRail(actions, drawerOpen, isDirty);
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
-    strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
+    strip.replaceChildren(renderEditToolbar(actions));
     makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
     container.classList.toggle("drawer-open", drawerOpen);
+    drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
     drawerSlot.replaceChildren(
       ...(drawerOpen
         ? [renderEditDrawer({
@@ -567,9 +569,10 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
-  container.append(canvas.workspace, strip, drawerSlot, status);
+  container.append(canvas.workspace, strip, drawerToggleSlot, drawerSlot, status);
   renderEditRail(actions, drawerOpen, isDirty);
-  strip.replaceChildren(renderEditToolbar(actions, drawerOpen));
+  strip.replaceChildren(renderEditToolbar(actions));
+  drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
   makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
   container.classList.toggle("drawer-open", drawerOpen);
 

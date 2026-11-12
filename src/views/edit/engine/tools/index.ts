@@ -5,3 +5,4 @@ export * from "./grainline";
 export * from "./stamp";
 export * from "./text";
 export * from "./trace";
+export * from "./notch";

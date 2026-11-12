@@ -23,7 +23,7 @@ type SelectMode = "pointer" | "lasso";
 export type DrawTool = "rectangle" | "trace" | "text";
 const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
 export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
-/** The pattern tools: notches, seam allowance and symbols. */
+/** The pattern tools: notches, seam allowance and stamps. */
 export type PatternTool = "notch" | "seam_allowance" | "stamp";
 export function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
@@ -93,8 +93,8 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     toolButton("trace", "pen", withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
-    toolButton("notch", "content_cut", t("Edit.notch"), t("Edit.notch"), "btn-edit-notch"),
-    toolButton("stamp", "approval", t("Edit.symbols"), t("Edit.symbolsShort"), "btn-edit-stamp"),
+    toolButton("notch", "notch", t("Edit.notch"), t("Edit.notch"), "btn-edit-notch"),
+    toolButton("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
     toolButton("seam_allowance", "select_all", t("Edit.seamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "guideline"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
   ]);
@@ -160,7 +160,7 @@ function selectedItems(): paper.Item[] {
 }
 
 /** The top toolbar: the active tool's options, then a hint about what to do. */
-export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = false): HTMLElement {
+export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
   let hint = "";
@@ -352,18 +352,21 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  const drawerToggle = iconButton({
-    icon: "view_sidebar",
-    title: drawerOpen ? t("Edit.hidePieces") : t("Edit.showPieces"),
-    label: t("Edit.pieces"),
-    active: drawerOpen,
-    className: "btn-edit-drawer",
-    onclick: actions.toggleDrawer,
-  });
-
   return el("div", { class: "app-toolbar edit-toolbar" }, [
     el("div", { class: "toolbar-section edit-toolbar-tools" }, [scroll]),
-    ...(drawerOpen ? [] : [el("div", { class: "toolbar-section edit-toolbar-side" }, [drawerToggle])]),
+  ]);
+}
+
+/** The floating button in the top right that opens the drawer (pieces, history, downloads). */
+export function renderDrawerToggle(actions: EditActions): HTMLElement {
+  return el("div", { class: "edit-drawer-toggle" }, [
+    iconButton({
+      icon: "view_sidebar",
+      title: t("Edit.showPieces"),
+      label: t("Edit.pieces"),
+      className: "btn-edit-drawer",
+      onclick: actions.toggleDrawer,
+    }),
   ]);
 }
 
@@ -525,7 +528,7 @@ function renderGuidelineControls(): string {
   return t("Edit.hintMeasure");
 }
 
-// ---- Pattern: notches, seam allowance, symbols ----
+// ---- Pattern: notches, seam allowance, stamps ----
 
 /** The symbols to place: a buttonhole (drawn), then icons. */
 const SYMBOLS: { value: string; icon?: IconName; labelKey: string }[] = [
@@ -559,7 +562,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     }, 1, false, (v) => String(Math.round(v)));
     count.querySelector("input")?.setAttribute("aria-label", t("Edit.notchCount"));
     content.push(count);
-    return t("Edit.hintNotch");
+    return Engine.getActiveNotch() ? t("Edit.hintNotchSelected") : t("Edit.hintNotch");
   }
 
   if (tool === "seam_allowance") {
@@ -609,7 +612,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     return t("Edit.hintSeam");
   }
 
-  // Symbols
+  // Stamps
   const current = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
   const symbols = renderSegmentedControl<string>({
     options: SYMBOLS.map((sym) => ({ value: sym.value, icon: sym.icon ?? "horizontal_rule", label: t(sym.labelKey) })),
@@ -619,7 +622,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
       Engine.saveSettings();
       actions.refresh();
     },
-    ariaLabel: t("Edit.symbols"),
+    ariaLabel: t("Edit.stamps"),
     className: "edit-symbols",
   });
   // The buttonhole is drawn, not an icon.

@@ -64,12 +64,32 @@
   align-items: center;
 }
 
-.view-edit .edit-toolbar-side {
+/* The button that opens the drawer floats on its own in the top right, like the rail. */
+.view-edit .edit-drawer-toggle-slot {
+  display: contents;
+}
+
+.view-edit .edit-drawer-toggle {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  /* Above the toolbar, which can run under it when it's long. */
+  z-index: 21;
   display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 0.5rem;
+  padding: 0.4rem;
+  background: var(--bg-header);
+  border: 2px solid var(--border-main);
+  border-radius: 12px;
+  box-sizing: border-box;
+}
+
+.view-edit .edit-drawer-toggle .btn-ghost:not(.active) {
+  background: var(--bg-header);
+}
+
+/* Phosphor's sidebar has its panel on the left; turned round, it's on the right like the drawer. */
+.view-edit .btn-edit-drawer .icon {
+  transform: rotate(180deg);
 }
 
 .view-edit .edit-panel-strip .btn-ghost:not(.active) {

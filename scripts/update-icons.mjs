@@ -128,8 +128,10 @@ const ICONS = {
 };
 
 // Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
-// select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
+// notch, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
+  // A notch as patterns mark it: a long, narrow triangle pointing in from the cutting line.
+  notch: { viewBox: "0 0 256 256", body: '<path d="M88 64H168L128 216Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 64H224M88 64L128 216L168 64"/>' },
   // Three lines, one picked (the tone band) under a pointer.
   select_paths: { viewBox: "0 0 256 256", body: '<path d="M48 100H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 64H216M40 128H216M40 192H116M144 144l84 28-36 20-20 36ZM192 192l36 36"/>' },
   // Two dashed lines picked together around a solid one: every line that looks alike.

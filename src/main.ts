@@ -205,8 +205,6 @@ async function bootstrap() {
     state.headerToolbar = null;
     state.headerActions = null;
     headerContainer.classList.remove("idle-hidden");
-    headerContainer.dataset.view = state.view;
-    appRoot.dataset.view = state.view;
     document.documentElement.classList.remove("project-idle");
 
     let viewResult: HTMLElement | ViewResult;
@@ -240,6 +238,10 @@ async function bootstrap() {
     } else {
       viewNode = viewResult as HTMLElement;
     }
+
+    // The view's colours change with the new view, not while it's loading (see style.css).
+    headerContainer.dataset.view = state.view;
+    appRoot.dataset.view = state.view;
 
     // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());

@@ -44,7 +44,7 @@ function getDefaultActionLabel(tool: string): string {
     case "notch": return t("Edit.historyAddNotch");
     case "guideline": return t("Edit.historyDrewGuideline");
     case "text": return t("Edit.historyAddText");
-    case "stamp": return t("Edit.historyAddSymbol");
+    case "stamp": return t("Edit.historyAddStamp");
     case "seam_allowance": return t("Edit.historyAddSeam");
     case "alter": return t("Edit.historyAltered");
     case "layout": return t("Edit.historyLaidOut");

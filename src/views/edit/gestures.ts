@@ -322,6 +322,202 @@ export function setupEditGestures(
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
   let dragStartPt: paper.Point | null = null;
 
+  // ---- Bending a line (Points and Pen): grab a line between its points and drag it into a curve ----
+  type Bend = { curve: paper.Curve; path: paper.Path };
+  /** The edit view's key colour, for feedback drawn on the canvas (not part of the pattern). */
+  const UI_BLUE = "#2563eb";
+  /** The line under the pointer, shown thicker so it's clear it can be grabbed. */
+  let bendHighlight: paper.Path | null = null;
+  let hoverBend: Bend | null = null;
+  /** Pen: a press on a line, which bends it if the pointer moves and drops a point if it doesn't. */
+  let pendingBend: (Bend & { pt: paper.Point }) | null = null;
+  /** Pen: the ring round the first point when a select there would close the shape. */
+  let closeRing: paper.Path | null = null;
+
+  const lineTolerance = (e: PointerEvent) => (e.pointerType === "touch" ? 20 : 10) / Engine.settings.zoom;
+
+  const isBendable = (item: paper.Item | null): boolean => {
+    if (!item || item.className !== "Path" || item.name === "fabricBoundary") return false;
+    const d = item.data || {};
+    if (d.isHelper || d.isGrainline || d.isSeamAllowance || d.isArrowHead || d.isCenterLine || d.isMirrorLine) return false;
+    if (item === Engine.activeTracePath || Engine.notchOf(item)) return false;
+    const parent = item.parent;
+    if (parent && (parent.data?.isGrainline || parent.data?.isArrowGroup || parent.data?.isStamp)) return false;
+    return !Engine.isLayoutCopy(item.layer);
+  };
+
+  /** The line (between two points of a path) under pt, or null; near a point, the point is what's grabbed. */
+  const bendableCurveAt = (pt: paper.Point, tolerance: number): Bend | null => {
+    const project = Engine.paperScope?.project;
+    if (!project) return null;
+    const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const hit = layers[i].hitTest(pt, { stroke: true, tolerance, match: (h: paper.HitResult) => isBendable(h.item) });
+      const curve = hit?.location?.curve;
+      if (!hit || !curve) continue;
+      const path = hit.item as paper.Path;
+      if (path.segments.some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
+      return { curve, path };
+    }
+    return null;
+  };
+
+  const showBendHighlight = (bend: Bend | null) => {
+    bendHighlight?.remove();
+    bendHighlight = null;
+    if (!bend || !Engine.paperScope) return;
+    const c = bend.curve;
+    const scope = Engine.paperScope;
+    const line = new scope.Path([
+      new scope.Segment(c.point1, undefined, c.handle1),
+      new scope.Segment(c.point2, c.handle2, undefined),
+    ]);
+    line.transform(bend.path.globalMatrix);
+    line.strokeColor = new scope.Color(UI_BLUE);
+    line.strokeColor.alpha = 0.35;
+    line.strokeWidth = 7;
+    line.strokeCap = "round";
+    line.strokeScaling = false;
+    line.data = { isHelper: true };
+    bendHighlight = line;
+  };
+
+  const setBendCursor = (cursor: "grab" | "grabbing" | null) => {
+    if (!cursor) {
+      if (wrapper.dataset.cursor === "bend") restoreCursor();
+      return;
+    }
+    wrapper.dataset.cursor = "bend";
+    wrapper.style.cursor = cursor;
+    if (deps.canvas) deps.canvas.style.cursor = cursor;
+  };
+
+  /** Hovering: highlights the line the pointer would bend, with a grab cursor. */
+  const updateBendHover = (pt: paper.Point, e: PointerEvent) => {
+    const s = Engine.settings;
+    let bend: Bend | null = null;
+    const canBend = !isSpacePressed && ((s.activeTool === "node" && !s.isAddingPoint) || (s.activeTool === "trace" && !Engine.activeTracePath));
+    const onHandle = canBend && !!Engine.paperScope?.project.hitTest(pt, {
+      fill: true,
+      stroke: true,
+      tolerance: 14 / s.zoom,
+      match: (h: paper.HitResult) => !!h.item?.data?.isHandle,
+    });
+    if (canBend && !onHandle) {
+      bend = bendableCurveAt(pt, lineTolerance(e));
+      // With the lasso, only the line already picked can be bent: elsewhere a drag draws round things.
+      if (bend && s.activeTool === "node" && s.nodeSelectTool === "lasso" && bend.path !== Engine.selectedPathForHandles) bend = null;
+    }
+    if (bend?.curve === hoverBend?.curve && bend?.path === hoverBend?.path) return;
+    hoverBend = bend;
+    showBendHighlight(bend);
+    setBendCursor(bend ? "grab" : null);
+    deps.renderDrawings();
+  };
+
+  const clearBendHover = () => {
+    hoverBend = null;
+    showBendHighlight(null);
+    setBendCursor(null);
+  };
+
+  /** Starts bending a line: one step in the history. */
+  const startBend = (bend: Bend) => {
+    Engine.pushHistory();
+    dragCurve = bend;
+    hoverBend = bend;
+    setBendCursor("grabbing");
+  };
+
+  /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select would close the shape. */
+  const updateTracePreview = (pt: paper.Point): boolean => {
+    const path = Engine.activeTracePath;
+    const hadRing = !!closeRing;
+    closeRing?.remove();
+    closeRing = null;
+    if (!path || !path.lastSegment || !Engine.paperScope) {
+      tracePreviewLine?.remove();
+      tracePreviewLine = null;
+      if (hadRing) restoreCursor();
+      return false;
+    }
+    const scope = Engine.paperScope;
+    const first = path.firstSegment.point;
+    const closes = canCloseTrace(pt);
+    const end = closes ? first : pt;
+    if (!tracePreviewLine || !tracePreviewLine.parent) {
+      tracePreviewLine = new scope.Path.Line(path.lastSegment.point, end);
+      tracePreviewLine.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+      tracePreviewLine.dashArray = [4, 4];
+      tracePreviewLine.data = { isHelper: true, isTracePreview: true };
+      tracePreviewLine.strokeWidth = 1;
+      tracePreviewLine.strokeScaling = false;
+    } else {
+      tracePreviewLine.firstSegment.point = path.lastSegment.point;
+      tracePreviewLine.lastSegment.point = end;
+    }
+    if (closes) {
+      closeRing = new scope.Path.Circle(first, 7 / Engine.settings.zoom);
+      closeRing.strokeColor = new scope.Color(UI_BLUE);
+      closeRing.fillColor = new scope.Color(UI_BLUE);
+      closeRing.fillColor.alpha = 0.2;
+      closeRing.strokeWidth = 2;
+      closeRing.strokeScaling = false;
+      closeRing.data = { isHelper: true, isTracePreview: true };
+    }
+    if (closes) {
+      wrapper.style.cursor = "pointer";
+      if (deps.canvas) deps.canvas.style.cursor = "pointer";
+    } else if (hadRing) {
+      restoreCursor();
+    }
+    return true;
+  };
+
+  /** Pen: whether a select at pt would close the shape (on the first point, with at least three). */
+  const canCloseTrace = (pt: paper.Point): boolean => {
+    const path = Engine.activeTracePath;
+    return !!path && path.segments.length > 2 && pt.getDistance(path.firstSegment.point) < 20 / Engine.settings.zoom;
+  };
+
+
+  /** Pen: drops a point, starting a line or closing the shape on its first point. */
+  const dropTracePoint = (pt: paper.Point, e: PointerEvent) => {
+    const s = Engine.settings;
+    if (!Engine.paperScope) return;
+    if (!Engine.activeTracePath) {
+      Engine.pushHistory();
+      const newPath = new Engine.paperScope.Path();
+      newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
+      newPath.strokeWidth = 1;
+      newPath.strokeScaling = false;
+      newPath.add(pt);
+      Engine.setActiveTracePath(newPath);
+      s.currentTracePoints = [{ x: pt.x, y: pt.y }];
+      Engine.updateTraceNodeMarkers();
+    } else {
+      // Check if clicking near the starting segment to close loop
+      if (canCloseTrace(pt)) {
+        Engine.activeTracePath.closed = true;
+        const finished = Engine.finishActiveTrace();
+        Engine.clearTraceNodeMarkers();
+        updateTracePreview(pt);
+        s.activeTool = "node";
+        if (finished) {
+          Engine.updatePathHandles(finished);
+        }
+        hideMagnifier();
+      } else {
+        Engine.activeTracePath.add(pt);
+        s.currentTracePoints.push({ x: pt.x, y: pt.y });
+        Engine.updateTraceNodeMarkers();
+        // (The whole line is one step in the history, recorded when it's finished.)
+      }
+    }
+    deps.renderDrawings();
+    updateMagnifier(e);
+    if (deps.refreshUI) deps.refreshUI();
+  };
 
   const onPointerDown = (e: PointerEvent) => {
     pointers.set(e.pointerId, e);
@@ -343,6 +539,7 @@ export function setupEditGestures(
       isDraggingItems = false;
       dragHandle = null;
       dragCurve = null;
+      pendingBend = null;
       isDrawingGuideline = false;
       isDrawingRectangle = false;
       rectangleStart = null;
@@ -547,43 +744,34 @@ export function setupEditGestures(
           isDraggingCanvas = true;
           return;
         }
-        if (!Engine.activeTracePath) {
-          Engine.pushHistory();
-          const newPath = new Engine.paperScope.Path();
-          newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-          newPath.strokeWidth = 1;
-          newPath.strokeScaling = false;
-          newPath.add(pt);
-          Engine.setActiveTracePath(newPath);
-          s.currentTracePoints = [{ x: pt.x, y: pt.y }];
-          Engine.updateTraceNodeMarkers();
-        } else {
-          // Check if clicking near the starting segment to close loop
-          if (Engine.activeTracePath.segments.length > 2 && pt.getDistance(Engine.activeTracePath.firstSegment.point) < 20 / s.zoom) {
-            Engine.activeTracePath.closed = true;
-            const finished = Engine.finishActiveTrace();
-            Engine.clearTraceNodeMarkers();
-            if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
-            s.activeTool = "node";
-            if (finished) {
-              Engine.updatePathHandles(finished);
-            }
-            hideMagnifier();
-          } else {
-            Engine.activeTracePath.add(pt);
-            s.currentTracePoints.push({ x: pt.x, y: pt.y });
-            Engine.updateTraceNodeMarkers();
-            // (The whole line is one step in the history, recorded when it's finished.)
-          }
+        // On a line, between lines: a drag bends it, a select (on pointer up) starts a line there.
+        const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
+        if (bend) {
+          pendingBend = { ...bend, pt };
+          return;
         }
-        deps.renderDrawings();
-        updateMagnifier(e);
-        if (deps.refreshUI) deps.refreshUI();
+        dropTracePoint(pt, e);
         return;
       }
 
       // --- 2. NOTCH TOOL ---
       if (s.activeTool === "notch") {
+        // A notch that's there already: pick it, so Delete can take it away.
+        const notchHit = Engine.paperScope.project.hitTest(pt, {
+          fill: true,
+          stroke: true,
+          tolerance: (e.pointerType === "touch" ? 12 : 6) / s.zoom,
+          match: (hit: paper.HitResult) => !!Engine.notchOf(hit.item) && !Engine.isLayerLocked(hit.item.layer),
+        });
+        const pickedNotch = notchHit ? Engine.notchOf(notchHit.item) : null;
+        Engine.paperScope.project.deselectAll();
+        Engine.setActiveNotch(pickedNotch);
+        if (pickedNotch) {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+          return;
+        }
+
         let closestPath: paper.Path | null = null;
         let closestLoc: paper.CurveLocation | null = null;
         let minDist = Infinity;
@@ -648,8 +836,10 @@ export function setupEditGestures(
         const maxTolerance = 60 / s.zoom;
         if (closestPath && closestLoc && minDist < maxTolerance) {
           Engine.pushHistory();
+          // A notch is a long, narrow triangle: its base on the outline, its point going in.
+          // More than one sit side by side.
           const length = 14;
-          const gap = 5;
+          const width = 6;
           const notchGroup = new Engine.paperScope.Group();
           notchGroup.data = { isNotch: true, notchType: s.notchType };
           
@@ -662,25 +852,27 @@ export function setupEditGestures(
           }
           const tangent = closestLoc.tangent;
           const p0 = closestLoc.point;
+          const color = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
           
-          const drawTick = (offset: number) => {
-            const ox = p0.x + tangent.x * offset;
-            const oy = p0.y + tangent.y * offset;
-            const ex = ox + normal.x * length;
-            const ey = oy + normal.y * length;
-            const tick = new Engine.paperScope!.Path.Line(
-              new Engine.paperScope!.Point(ox, oy),
-              new Engine.paperScope!.Point(ex, ey)
-            );
-            tick.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-            tick.strokeWidth = 1;
-            tick.strokeScaling = false;
-            notchGroup.addChild(tick);
+          const drawNotch = (offset: number) => {
+            const base = p0.add(tangent.multiply(offset));
+            const notch = new Engine.paperScope!.Path([
+              base.add(tangent.multiply(-width / 2)),
+              base.add(normal.multiply(length)),
+              base.add(tangent.multiply(width / 2)),
+            ]);
+            notch.closed = true;
+            notch.data = { isNotch: true };
+            notch.fillColor = color;
+            notch.strokeColor = color;
+            notch.strokeWidth = 1;
+            notch.strokeScaling = false;
+            notchGroup.addChild(notch);
           };
           
           const nType = Math.max(1, Math.min(5, Math.round(s.notchType || 1)));
           for (let i = 0; i < nType; i++) {
-            drawTick((i - (nType - 1) / 2) * gap);
+            drawNotch((i - (nType - 1) / 2) * width);
           }
           
           const pathGroup = Engine.getOrCreateGroupForPath(closestPath);
@@ -688,6 +880,7 @@ export function setupEditGestures(
           Engine.saveSettings();
           deps.renderDrawings();
         }
+        if (deps.refreshUI) deps.refreshUI();
         return;
       }
 
@@ -1175,7 +1368,24 @@ export function setupEditGestures(
           return;
         }
 
-        // 3. Lasso selection in Node tool
+        // 3. A line between two points: grab it to bend it (picking its path, if it isn't yet)
+        const strokeTolerance = lineTolerance(e);
+        const bend = bendableCurveAt(pt, strokeTolerance);
+        if (bend && (s.nodeSelectTool !== "lasso" || bend.path === Engine.selectedPathForHandles)) {
+          if (bend.path !== Engine.selectedPathForHandles) {
+            bend.path.layer.activate();
+            s.activeLayerName = bend.path.layer.name;
+            Engine.paperScope.project.deselectAll();
+            Engine.clearSelectedSegmentsForHandles();
+            Engine.updatePathHandles(bend.path);
+          }
+          startBend(bend);
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+          return;
+        }
+
+        // 4. Lasso selection in Node tool
         if (s.nodeSelectTool === "lasso") {
           Engine.pushHistory();
           selectionPath = new Engine.paperScope.Path();
@@ -1186,32 +1396,6 @@ export function setupEditGestures(
           selectionPath.add(pt);
           isDrawingSelection = true;
           return;
-        }
-
-        // 4. Check if clicking on an already-selected path edge/stroke to pull into a curve
-        const activeLayer = Engine.getActiveLayer();
-        const strokeTolerance = (e.pointerType === "touch" ? 20 : 10) / s.zoom;
-        if (activeLayer && !Engine.isLayerLocked(activeLayer)) {
-          const hitStroke = activeLayer.hitTest(pt, {
-            stroke: true,
-            tolerance: strokeTolerance,
-            match: (h: paper.HitResult) =>
-              h.item?.className === 'Path' &&
-              h.item?.name !== 'fabricBoundary' &&
-              !h.item?.data?.isHelper &&
-              !h.item?.data?.isGrainline &&
-              !h.item?.data?.isNotch
-          });
-          if (hitStroke && hitStroke.item) {
-            const targetPath = hitStroke.item as paper.Path;
-            if (targetPath === Engine.selectedPathForHandles && hitStroke.location?.curve) {
-              Engine.pushHistory();
-              dragCurve = { curve: hitStroke.location.curve, path: targetPath };
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
-              return;
-            }
-          }
         }
 
         // 5. Hit-test path to select it and show its nodes
@@ -1426,26 +1610,13 @@ export function setupEditGestures(
       const pt = viewToProject(e.clientX, e.clientY);
       const s = Engine.settings;
 
+      updateBendHover(pt, e);
+
       if (s.activeTool === "trace") {
         updateMagnifier(e);
-        if (Engine.activeTracePath && Engine.activeTracePath.lastSegment) {
-          if (!tracePreviewLine) {
-            tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
-            tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-            tracePreviewLine.dashArray = [4, 4];
-            tracePreviewLine.data = { isHelper: true, isTracePreview: true };
-            tracePreviewLine.strokeWidth = 1;
-            tracePreviewLine.strokeScaling = false;
-          } else {
-            tracePreviewLine.firstSegment.point = Engine.activeTracePath.lastSegment.point;
-            tracePreviewLine.lastSegment.point = pt;
-          }
+        if (updateTracePreview(pt)) {
           deps.renderDrawings();
-          updateMagnifier(e);
           return;
-        } else if (tracePreviewLine) {
-          tracePreviewLine.remove();
-          tracePreviewLine = null;
         }
       } else {
         if (tracePreviewLine) {
@@ -1536,6 +1707,12 @@ export function setupEditGestures(
       const dxScreen = e.clientX - lastPointerPos.clientX;
       const dyScreen = e.clientY - lastPointerPos.clientY;
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
+
+      // Pen: a press on a line that moves bends it.
+      if (pendingBend) {
+        startBend(pendingBend);
+        pendingBend = null;
+      }
 
       if (isRotatingSelection && rotateCenter) {
         applyRotateCursor();
@@ -1679,16 +1856,19 @@ export function setupEditGestures(
       }
 
       if (dragCurve) {
+        // The curve goes through the pointer, halfway along it (in the path's own coordinates).
         const curve = dragCurve.curve;
+        const local = dragCurve.path.globalToLocal(pt);
         const p1 = curve.segment1.point;
         const p2 = curve.segment2.point;
         const m = p1.add(p2).divide(2);
-        const q = pt.multiply(2).subtract(m);
+        const q = local.multiply(2).subtract(m);
         const c1 = p1.add(q.subtract(p1).multiply(2/3));
         const c2 = p2.add(q.subtract(p2).multiply(2/3));
         curve.segment1.handleOut = c1.subtract(p1);
         curve.segment2.handleIn = c2.subtract(p2);
-        Engine.updatePathHandles(dragCurve.path);
+        if (s.activeTool === "node") Engine.updatePathHandles(dragCurve.path);
+        showBendHighlight(dragCurve);
         deps.renderDrawings();
         return;
       }
@@ -1696,24 +1876,9 @@ export function setupEditGestures(
       // Trace line preview & magnifier
       if (s.activeTool === "trace") {
         updateMagnifier(e);
-        if (Engine.activeTracePath && Engine.activeTracePath.lastSegment) {
-          if (!tracePreviewLine) {
-            tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
-            tracePreviewLine.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-            tracePreviewLine.dashArray = [4, 4];
-            tracePreviewLine.data = { isHelper: true, isTracePreview: true };
-            tracePreviewLine.strokeWidth = 1;
-            tracePreviewLine.strokeScaling = false;
-          } else {
-            tracePreviewLine.firstSegment.point = Engine.activeTracePath.lastSegment.point;
-            tracePreviewLine.lastSegment.point = pt;
-          }
+        if (updateTracePreview(pt)) {
           deps.renderDrawings();
-          updateMagnifier(e);
           return;
-        } else if (tracePreviewLine) {
-          tracePreviewLine.remove();
-          tracePreviewLine = null;
         }
       } else {
         if (tracePreviewLine) {
@@ -1817,7 +1982,15 @@ export function setupEditGestures(
     const pt = viewToProject(e.clientX, e.clientY);
     const s = Engine.settings;
 
+    // Pen: a press on a line that didn't move drops a point there.
+    if (pendingBend) {
+      const at = pendingBend.pt;
+      pendingBend = null;
+      dropTracePoint(at, e);
+    }
+
     if (dragHandle || dragCurve) {
+      if (dragCurve) clearBendHover();
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
@@ -2031,8 +2204,10 @@ export function setupEditGestures(
 
   const stopDragging = () => {
     hideMagnifier();
+    pendingBend = null;
 
     if (dragHandle || dragCurve) {
+      if (dragCurve) clearBendHover();
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
