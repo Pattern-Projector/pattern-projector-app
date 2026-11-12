@@ -3,7 +3,7 @@ export { stitchSVGs } from "@/lib/svg-stitching";
 import { state } from "@/state";
 import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
-import { getAllRecentFiles, getFileById, getFileMetadata, updateFileMetadata } from "@/lib/storage";
+import { getAllRecentFiles, getFileById, getFileMetadata, loadImportSettings, saveImportSettings, updateFileMetadata } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
@@ -306,13 +306,18 @@ export async function persistState() {
     pageSizes: cachedPrepData.pageSizes ? cachedPrepData.pageSizes.map(s => ({ ...s })) : undefined,
   };
 
-  await updateFileMetadata(state.currentFileName, {
+  const toSave = {
     settings: metadata.settings,
     layers: metadata.layers,
     lineStyles: metadata.lineStyles,
     importSettings: metadata.settings,
     pageSizes: metadata.pageSizes,
-  });
+  };
+  // For the file being imported, whether or not it's in the library (a PDF isn't).
+  await Promise.all([
+    saveImportSettings(cachedPrepData.fileName, toSave),
+    updateFileMetadata(state.currentFileName, toSave),
+  ]);
 }
 
 let saveTimeout: number | null = null;
@@ -350,53 +355,7 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
       mainWorker?.postMessage({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime, sessionId: currentSessionId });
     }
 
-    const recents = await getAllRecentFiles();
-    const match = recents.find(f => f.name === file.name);
-    const savedMetadata = match
-      ? (await getFileById(match.id))?.metadata
-      : await getFileMetadata(file.name);
-    if (savedMetadata && cachedPrepData && cachedPrepData.fileName === file.name) {
-      const fullFile = { metadata: savedMetadata };
-      if (fullFile.metadata) {
-        const fileSettings = (fullFile.metadata.importSettings || fullFile.metadata.settings) as any;
-        if (fileSettings) {
-          Object.assign(settings, fileSettings);
-          settings.currentHorizontalMargin = Math.round(settings.currentHorizontalMargin || 0);
-          settings.currentVerticalMargin = Math.round(settings.currentVerticalMargin || 0);
-          settings.currentOverlap = Math.round(settings.currentOverlap || 0);
-
-          if (settings.pageCount) cachedPrepData.pageCount = settings.pageCount;
-          if (settings.pageWidth && settings.pageHeight) {
-            cachedPrepData.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
-          }
-          if (settings.currentOverlap === undefined) {
-            settings.currentOverlap = settings.currentHorizontalMargin;
-          }
-        }
-        if (fullFile.metadata.pageSizes) {
-          cachedPrepData.pageSizes = fullFile.metadata.pageSizes;
-          updateRangeDimensions();
-        }
-        if (fullFile.metadata.layers) cachedPrepData.layers = fullFile.metadata.layers;
-        if (fullFile.metadata.lineStyles) {
-          const styleMap = new Map<string, any>();
-          (fullFile.metadata.lineStyles || []).forEach((item: any) => {
-            if (item.type !== "path" && item.type !== "text" && item.type !== "image" && item.type !== "clip-path") return;
-            const migratedId = item.id.replace(/\|/g, "__");
-            const baseId = migratedId.includes(":::") ? migratedId.split(":::")[0] : migratedId;
-            const variants = Array.isArray(item.variants) ? item.variants : Array.from(item.variants || []);
-            const sortedVariants = [...new Set(variants)].sort();
-            const finalId = `${baseId}:::${sortedVariants.join(";")}`;
-            if (!styleMap.has(finalId)) {
-              styleMap.set(finalId, { ...item, id: finalId, variants: sortedVariants, visible: item.visible ?? true });
-            }
-          });
-          cachedPrepData.lineStyles = Array.from(styleMap.values());
-          isFetchingStyles = false;
-        }
-        state.triggerNotify();
-      }
-    }
+    await restoreImportSettings(file.name);
   };
 
   if (existingBuffer) {
@@ -405,6 +364,58 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
     const reader = new FileReader();
     reader.onload = () => handleBuffer(reader.result as ArrayBuffer);
     reader.readAsArrayBuffer(file);
+  }
+}
+
+/** Puts back the import settings the file had last time (stitching, layers, line styles). */
+export async function restoreImportSettings(fileName: string) {
+  // This file's last import; else (saved before import settings were kept apart) the library's.
+  const recents = await getAllRecentFiles();
+  const match = recents.find(f => f.name === fileName);
+  const savedMetadata = (await loadImportSettings(fileName)) ?? (match
+    ? (await getFileById(match.id))?.metadata
+    : await getFileMetadata(fileName));
+  if (savedMetadata && cachedPrepData && cachedPrepData.fileName === fileName) {
+    const fullFile = { metadata: savedMetadata };
+    if (fullFile.metadata) {
+      const fileSettings = (fullFile.metadata.importSettings || fullFile.metadata.settings) as any;
+      if (fileSettings) {
+        Object.assign(settings, fileSettings);
+        settings.currentHorizontalMargin = Math.round(settings.currentHorizontalMargin || 0);
+        settings.currentVerticalMargin = Math.round(settings.currentVerticalMargin || 0);
+        settings.currentOverlap = Math.round(settings.currentOverlap || 0);
+
+        if (settings.pageCount) cachedPrepData.pageCount = settings.pageCount;
+        if (settings.pageWidth && settings.pageHeight) {
+          cachedPrepData.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
+        }
+        if (settings.currentOverlap === undefined) {
+          settings.currentOverlap = settings.currentHorizontalMargin;
+        }
+      }
+      if (fullFile.metadata.pageSizes) {
+        cachedPrepData.pageSizes = fullFile.metadata.pageSizes;
+        updateRangeDimensions();
+      }
+      if (fullFile.metadata.layers) cachedPrepData.layers = fullFile.metadata.layers;
+      if (fullFile.metadata.lineStyles) {
+        const styleMap = new Map<string, any>();
+        (fullFile.metadata.lineStyles || []).forEach((item: any) => {
+          if (item.type !== "path" && item.type !== "text" && item.type !== "image" && item.type !== "clip-path") return;
+          const migratedId = item.id.replace(/\|/g, "__");
+          const baseId = migratedId.includes(":::") ? migratedId.split(":::")[0] : migratedId;
+          const variants = Array.isArray(item.variants) ? item.variants : Array.from(item.variants || []);
+          const sortedVariants = [...new Set(variants)].sort();
+          const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+          if (!styleMap.has(finalId)) {
+            styleMap.set(finalId, { ...item, id: finalId, variants: sortedVariants, visible: item.visible ?? true });
+          }
+        });
+        cachedPrepData.lineStyles = Array.from(styleMap.values());
+        isFetchingStyles = false;
+      }
+      state.triggerNotify();
+    }
   }
 }
 

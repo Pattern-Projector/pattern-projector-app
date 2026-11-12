@@ -43,11 +43,6 @@
   color: #000000 !important;
 }
 
-/* "Use without a size" sits before the hint text. */
-.view-image-import .image-import-skip {
-  white-space: nowrap;
-}
-
 .view-image-import .image-import-zoom-wrapper {
   position: absolute;
   inset: 0;
@@ -67,12 +62,13 @@
   cursor: grabbing;
 }
 
-/* Loupe container and surrounding nudge buttons. */
+/* Loupe container and surrounding nudge buttons. Over the workspace and the top toolbar, under
+   menus, the rail, the sidebar and dialogs. */
 .loupe-container {
   position: fixed;
   width: 180px;
   height: 180px;
-  z-index: 9999;
+  z-index: 1150;
   pointer-events: none;
   touch-action: none;
   user-select: none;
@@ -201,6 +197,10 @@ html .loupe-nudge-btn:active,
   right: 8px;
 }
 
+.view-image-import .magnifier-callout {
+  z-index: 1149;
+}
+
 .view-image-import .magnifier-callout .magnifier-reticle {
   stroke: #7e22ce;
 }
@@ -212,3 +212,8 @@ html .loupe-nudge-btn:active,
 }
 
 
+
+/* The loupe's arrows are buttons, not a spot to place. */
+.magnifier-active .loupe-nudge-btn {
+  cursor: pointer !important;
+}

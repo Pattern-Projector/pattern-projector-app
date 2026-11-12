@@ -354,3 +354,68 @@ export async function getFileById(id: string): Promise<RecentFile | undefined> {
     };
   });
 }
+
+/*
+ * Import settings (stitching, layers, line styles) for each file by name. Kept apart from the
+ * library: a PDF being imported isn't in the library, and its settings should outlive it, so the
+ * next import of the same file starts where the last one left off.
+ */
+const IMPORTS_DB_NAME = "PatternProjectorImports";
+const IMPORTS_STORE_NAME = "settings";
+// The most files whose settings are kept; the longest unused go first.
+const MAX_IMPORT_SETTINGS = 100;
+
+type ImportSettings = NonNullable<RecentFile["metadata"]>;
+
+function getImportsDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(IMPORTS_DB_NAME, 1);
+    request.onupgradeneeded = () =>
+      request.result.createObjectStore(IMPORTS_STORE_NAME, { keyPath: "name" });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function saveImportSettings(fileName: string, settings: ImportSettings): Promise<void> {
+  if (!fileName) return;
+  try {
+    const db = await getImportsDB();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(IMPORTS_STORE_NAME, "readwrite");
+      const store = transaction.objectStore(IMPORTS_STORE_NAME);
+      store.put({ name: fileName.trim(), savedAt: Date.now(), settings });
+      const all = store.getAll();
+      all.onsuccess = () => {
+        const records = all.result as { name: string; savedAt: number }[];
+        if (records.length <= MAX_IMPORT_SETTINGS) return;
+        records
+          .sort((a, b) => b.savedAt - a.savedAt)
+          .slice(MAX_IMPORT_SETTINGS)
+          .forEach((r) => store.delete(r.name));
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    db.close();
+  } catch (err) {
+    console.warn("[Storage] Couldn't save import settings", err);
+  }
+}
+
+export async function loadImportSettings(fileName: string): Promise<ImportSettings | undefined> {
+  if (!fileName) return undefined;
+  try {
+    const db = await getImportsDB();
+    const record = await new Promise<{ settings?: ImportSettings } | undefined>((resolve, reject) => {
+      const request = db.transaction(IMPORTS_STORE_NAME, "readonly").objectStore(IMPORTS_STORE_NAME).get(fileName.trim());
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return record?.settings;
+  } catch (err) {
+    console.warn("[Storage] Couldn't read import settings", err);
+    return undefined;
+  }
+}

@@ -1389,6 +1389,8 @@ export function renderImportView(): ViewResult {
             Engine.setPdfBuffer(buf); 
             startWorkerTasks(buf);
           }
+          // The settings this file had last time it was imported.
+          void Engine.restoreImportSettings(state.currentFileName);
         };
         reader.readAsArrayBuffer(fileToProcess);
         status.style.display = "flex";

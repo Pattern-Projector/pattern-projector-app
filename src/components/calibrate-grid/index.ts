@@ -450,6 +450,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   (container as any).getFocusIdx = () => focusIndices[0] ?? -1;
   (container as any).setFocusIdx = (idx: number) => { focusIndices = idx >= 0 ? [idx] : []; updateUI(); };
   (container as any).getFocusIndices = () => focusIndices;
+  (container as any).isDragging = () => dragIndices.length > 0;
   (container as any).setFocusIndices = (indices: number[]) => { focusIndices = indices; updateUI(); };
   
   updateUI(); updateHandlesVisibility();

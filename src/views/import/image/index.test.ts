@@ -329,4 +329,70 @@ describe("Image Import View", () => {
     // After saving, view proceeds to load and file is an SVG
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
   });
+
+  const loadPhoto = (element: HTMLElement, width: number, height: number) => {
+    const photo = element.querySelector(".image-import-photo") as HTMLImageElement;
+    Object.defineProperty(photo, "naturalWidth", { value: width, configurable: true });
+    Object.defineProperty(photo, "naturalHeight", { value: height, configurable: true });
+    photo.dispatchEvent(new Event("load"));
+  };
+
+  it("starts with the grid on the photo's edges at the photo's own size", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+
+    // 96 pixels to the inch: 1200 × 900 is 12.5 × 9.375 in.
+    const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
+    expect(inputs.map((i) => i.value)).toEqual(["12.5", "9.375"]);
+    // Nothing to skip: saving straight away keeps the photo as it is.
+    expect(view.element.querySelector(".image-import-skip")).toBeNull();
+    expect(view.element.textContent).not.toContain("Use without a size");
+  });
+
+  it("keeps the photo's own size in centimetres when that's the unit", () => {
+    Engine.settings.unit = "cm";
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 960, 480);
+
+    const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
+    expect(inputs.map((i) => i.value)).toEqual(["25.4", "12.7"]);
+  });
+
+  it("keeps the corners a photo had last time", () => {
+    localStorage.setItem(`image-import:${state.currentFileName}`, JSON.stringify({
+      calibration: { points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }], width: 24, height: 18, unit: "in" },
+      enhance: { cropToGrid: true },
+    }));
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+
+    const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
+    expect(inputs.map((i) => i.value)).toEqual(["24", "18"]);
+  });
+
+  it("leaves the loupe where it is while its arrows are clicked, and gives them no tooltips", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    grid.setFocusIndices([0]);
+
+    const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
+    const before = { left: loupe.style.left, top: loupe.style.top };
+    const right = loupe.querySelector(".loupe-nudge-right") as HTMLButtonElement;
+    expect(right.hasAttribute("title")).toBe(false);
+    expect(right.getAttribute("aria-label")).toBe("Right");
+
+    // The mouse is over the arrow when it's clicked: the loupe mustn't move away from it.
+    const r = right.getBoundingClientRect();
+    view.element.dispatchEvent(new PointerEvent("pointermove", { clientX: r.left, clientY: r.top, pointerType: "mouse" }));
+    right.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    right.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "mouse" }));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(loupe.style.display).toBe("block");
+    expect({ left: loupe.style.left, top: loupe.style.top }).toEqual(before);
+  });
 });

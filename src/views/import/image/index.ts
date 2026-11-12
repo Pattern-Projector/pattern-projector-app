@@ -2,7 +2,8 @@
  * Importing a photo of a pattern: Calibrate (four corners on a rectangle of known size, such as a
  * cutting mat's grid, which straightens the photo and gives it its true size; Rotate turns it
  * upright) and Enhance (crop, and clean up the background), then Save, which makes it an SVG at
- * true size. "Use without a size" projects the photo as it is, as before.
+ * true size. Until the corners are moved, the grid is the whole photo at 96 pixels to the inch, so
+ * saving straight away keeps the photo as it is.
  *
  * The same rail and top toolbar as the PDF import (src/views/import).
  */
@@ -43,8 +44,13 @@ import { icon, type IconName } from "@/lib/icons";
 type Step = "calibrate" | "enhance";
 
 interface StoredImageImport {
-  calibration: ImageCalibration;
+  /** Left out until the photo's own size is known (see Session.needsDefault). */
+  calibration?: ImageCalibration;
   enhance: ImageEnhanceSettings;
+  /** Quarter turns clockwise from the photo as it was imported. */
+  turns?: number;
+  /** The photo's size in bytes as it was imported, to tell it from a turned copy. */
+  sourceSize?: number;
 }
 
 /** One photo's import, kept while its view is redrawn (the app redraws views on every change). */
@@ -52,8 +58,13 @@ interface Session {
   fileName: string;
   step: Step;
   calibration: ImageCalibration;
+  /** No corners yet: they go on the photo's edges once its size is known. */
+  needsDefault: boolean;
   enhance: ImageEnhanceSettings;
-  withoutSize: boolean;
+  turns: number;
+  sourceSize: number;
+  /** Turns saved from before, still to make on the photo as it was imported. */
+  pendingTurns: number;
   zoomScale: number;
   panX: number;
   panY: number;
@@ -67,6 +78,7 @@ interface Session {
 let session: Session | null = null;
 let activeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 let rotating = false;
+let restoringTurns = false;
 
 const storageKey = (fileName: string) => `image-import:${fileName}`;
 
@@ -81,14 +93,76 @@ function loadStored(fileName: string): StoredImageImport | null {
 
 function saveStored(s: Session) {
   try {
-    const stored: StoredImageImport = { calibration: s.calibration, enhance: s.enhance };
+    const stored: StoredImageImport = {
+      calibration: s.needsDefault ? undefined : s.calibration,
+      enhance: s.enhance,
+      turns: s.turns,
+      sourceSize: s.sourceSize,
+    };
     localStorage.setItem(storageKey(s.fileName), JSON.stringify(stored));
   } catch {}
 }
 
-/** Corners a little in from the photo's edges, for a photo not calibrated before. */
-function defaultPoints(): Point[] {
-  return [{ x: 0.15, y: 0.15 }, { x: 0.85, y: 0.15 }, { x: 0.85, y: 0.85 }, { x: 0.15, y: 0.85 }];
+// A photo's pixels per inch until it's calibrated: the same as a pattern's.
+const PHOTO_PPI = 96;
+
+/**
+ * For a photo not calibrated before: the corners on the photo's edges, and its size at 96 pixels
+ * to the inch, so saving it as it is keeps it as it is.
+ */
+function defaultCalibration(natural: { width: number; height: number }): ImageCalibration {
+  const unit = Engine.settings.unit;
+  const size = (px: number) => Math.round((px / PHOTO_PPI) * (unit === "cm" ? 2.54 : 1) * 1000) / 1000;
+  return {
+    points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
+    width: size(natural.width),
+    height: size(natural.height),
+    unit,
+  };
+}
+
+function setDefaultCalibration(s: Session, natural: { width: number; height: number }) {
+  s.calibration = defaultCalibration(natural);
+  s.needsDefault = false;
+}
+
+/** The corners for the photo, put on its edges if it has none yet. */
+async function ensureCalibration(s: Session) {
+  if (!s.needsDefault) return;
+  if (!s.natural) {
+    const img = await loadImage(state.fileData as Blob);
+    s.natural = { width: img.naturalWidth, height: img.naturalHeight };
+  }
+  setDefaultCalibration(s, s.natural);
+}
+
+/** Shows a new copy of the photo (turned), starting its layout and straightening again. */
+function setPhoto(s: Session, file: File) {
+  URL.revokeObjectURL(s.imageUrl);
+  s.imageUrl = URL.createObjectURL(file);
+  s.natural = null;
+  s.unwarped = null;
+  s.unwarpKey = "";
+  s.zoomScale = 1;
+  s.panX = 0;
+  s.panY = 0;
+  state.fileData = file;
+}
+
+/** Turns the photo as it was last time, when it's opened as it was imported. */
+async function restoreTurns(s: Session) {
+  if (restoringTurns || !state.fileData) return;
+  restoringTurns = true;
+  try {
+    const rotated = await rotateImageBlob(state.fileData as Blob, 90 * s.pendingTurns);
+    setPhoto(s, new File([rotated], s.fileName, { type: rotated.type || "image/jpeg", lastModified: Date.now() }));
+  } catch (err) {
+    console.error("Couldn't turn the photo", err);
+  } finally {
+    s.pendingTurns = 0;
+    restoringTurns = false;
+    state.triggerNotify();
+  }
 }
 
 function getSession(): Session {
@@ -97,22 +171,23 @@ function getSession(): Session {
   if (session?.imageUrl) URL.revokeObjectURL(session.imageUrl);
   if (session?.previewUrl) URL.revokeObjectURL(session.previewUrl);
   const stored = loadStored(fileName);
+  const storedCalibration = stored?.calibration?.points?.length === 4 ? stored.calibration : null;
+  const size = state.fileData?.size ?? 0;
+  const turns = stored?.turns ?? 0;
   session = {
     fileName,
     step: "calibrate",
-    withoutSize: false,
     zoomScale: 1,
     panX: 0,
     panY: 0,
-    // Unless this photo was calibrated before: the size and unit of the projector's calibration
-    // (most often the same cutting mat).
-    calibration: stored?.calibration ?? {
-      points: defaultPoints(),
-      width: Engine.settings.width,
-      height: Engine.settings.height,
-      unit: Engine.settings.unit,
-    },
+    // Unless this photo was calibrated before, the whole photo, once its size is known.
+    calibration: storedCalibration ?? { points: [], width: 1, height: 1, unit: Engine.settings.unit },
+    needsDefault: !storedCalibration,
     enhance: { ...DEFAULT_ENHANCE, ...(stored?.enhance ?? {}) },
+    turns,
+    sourceSize: stored?.sourceSize ?? size,
+    // Opened from the file as it was imported (a turned copy is a different size): turn it again.
+    pendingTurns: turns > 0 && size === stored?.sourceSize ? turns : 0,
     imageUrl: state.fileData ? URL.createObjectURL(state.fileData) : "",
     natural: null,
     unwarped: null,
@@ -221,7 +296,11 @@ export function renderImageImportView(): ViewResult {
     return { x: left + (areaW - w) / 2, y: top + (areaH - h) / 2, w, h };
   };
 
-  if (s.step === "calibrate") {
+  if (s.pendingTurns > 0) {
+    // Turning the photo as it was last time; the corners are drawn once it's turned.
+    setStatus(t("ImageImport.rotating"));
+    void restoreTurns(s);
+  } else if (s.step === "calibrate") {
     // The grid's own settings: corners in its pixels, size and unit of the rectangle.
     const gridSettings: Engine.CalibrateSettings & { isCalibrating: boolean } = {
       points: [],
@@ -240,6 +319,7 @@ export function renderImageImportView(): ViewResult {
     // Loupe magnifier for inspecting and nudging corners precisely. Bigger than the other loupes,
     // to fit its nudge buttons (see .loupe-container).
     const magSize = 180;
+    const magZoom = 4;
     const magCanvas = el("canvas", {
       style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;",
     }) as HTMLCanvasElement;
@@ -253,7 +333,8 @@ export function renderImageImportView(): ViewResult {
       style: "position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; pointer-events: none;",
     }, [magContent, crosshair]);
 
-    const onCalibrationChange = () => {
+    /** Keeps the session's corners and size in step with the grid's (saved when a change ends). */
+    const syncCalibration = () => {
       if (!box || gridSettings.points.length < 4) return;
       s.calibration = {
         points: toPhoto(gridSettings.points.slice(0, 4)),
@@ -261,6 +342,10 @@ export function renderImageImportView(): ViewResult {
         height: gridSettings.height,
         unit: gridSettings.unit,
       };
+      s.needsDefault = false;
+    };
+    const saveCalibration = () => {
+      syncCalibration();
       saveStored(s);
     };
 
@@ -269,15 +354,17 @@ export function renderImageImportView(): ViewResult {
     let repeatCount = 0;
 
     const stopNudge = () => {
+      const wasNudging = !!repeatTimer || !!intervalTimer;
       if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = null; }
       if (intervalTimer) { clearInterval(intervalTimer); intervalTimer = null; }
       repeatCount = 0;
+      if (wasNudging) saveCalibration();
     };
 
     const nudge = (direction: "up" | "right" | "down" | "left", mult: number = 1) => {
       const indices = (grid as any)?.getFocusIndices?.() ?? [0];
       nudgeCalibrationPoints(gridSettings, indices.length ? indices : [0], direction, mult);
-      onCalibrationChange();
+      syncCalibration();
       (grid as any)?.updateUI?.();
     };
 
@@ -297,12 +384,12 @@ export function renderImageImportView(): ViewResult {
       }, 400);
     };
 
-    const createLoupeButton = (direction: "up" | "right" | "down" | "left", iconName: IconName, title: string) => {
+    // No tooltip: it would cover the loupe. The arrows say which way they go.
+    const createLoupeButton = (direction: "up" | "right" | "down" | "left", iconName: IconName, label: string) => {
       const btn = el("button", {
         type: "button",
         class: `btn-ghost icon-only loupe-nudge-btn loupe-nudge-${direction}`,
-        title,
-        "aria-label": title,
+        "aria-label": label,
         onpointerdown: (e: PointerEvent) => {
           (btn as HTMLElement).setPointerCapture?.(e.pointerId);
           startNudge(direction, e);
@@ -339,11 +426,80 @@ export function renderImageImportView(): ViewResult {
     };
     element.addEventListener("pointermove", trackMouse, { capture: true });
     element.addEventListener("pointerdown", trackMouse, { capture: true });
+
+    // Where the loupe is, and the spot it shows. It's drawn once a frame however often the corner
+    // moves, so dragging keeps up.
+    let loupePos: { left: number; top: number } | null = null;
+    let loupeSpot: { x: number; y: number } | null = null;
+    let loupeFrame = 0;
     cleanups.push(() => {
       stopNudge();
+      if (loupeFrame) cancelAnimationFrame(loupeFrame);
       loupeContainer.remove();
       callout.destroy();
     });
+
+    const hideLoupe = () => {
+      if (loupeFrame) cancelAnimationFrame(loupeFrame);
+      loupeFrame = 0;
+      loupePos = null;
+      loupeSpot = null;
+      loupeContainer.style.display = "none";
+      callout.hide();
+    };
+
+    /**
+     * Moves the loupe only while a corner is dragged, so it stays put under the mouse to click its
+     * arrows. Otherwise only when the spot would be under it, or far from it (another corner).
+     */
+    const loupeNeedsMoving = (x: number, y: number) => {
+      if (!loupePos || (grid as any)?.isDragging?.()) return true;
+      const d = Math.hypot(x - (loupePos.left + magSize / 2), y - (loupePos.top + magSize / 2));
+      return d < magSize / 2 + 16 || d > magSize * 1.5;
+    };
+
+    const drawLoupe = () => {
+      loupeFrame = 0;
+      if (!loupeSpot || !box) return;
+      const { x: screenX, y: screenY } = loupeSpot;
+      if (loupeNeedsMoving(screenX, screenY)) {
+        loupePos = callout.place(screenX, screenY, magSize, { margin: 24, pointer: mouse, pointerType: mouse && "mouse" });
+        loupeContainer.style.left = `${loupePos.left}px`;
+        loupeContainer.style.top = `${loupePos.top}px`;
+      }
+      loupeContainer.style.display = "block";
+
+      const dpr = window.devicePixelRatio || 1;
+      if (magCanvas.width !== magSize * dpr || magCanvas.height !== magSize * dpr) {
+        magCanvas.width = magSize * dpr;
+        magCanvas.height = magSize * dpr;
+      }
+      const magCtx = magCanvas.getContext("2d");
+      const pr = photo.getBoundingClientRect();
+      if (magCtx && pr.width > 0 && pr.height > 0) {
+        magCtx.fillStyle = "#ffffff";
+        magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
+        // The part of the photo round the spot, clipped to the photo.
+        const natW = photo.naturalWidth;
+        const natH = photo.naturalHeight;
+        const scaleX = natW / pr.width;
+        const scaleY = natH / pr.height;
+        const srcW = (magSize / magZoom) * scaleX;
+        const srcH = (magSize / magZoom) * scaleY;
+        const sx = (screenX - pr.left) * scaleX - srcW / 2;
+        const sy = (screenY - pr.top) * scaleY - srcH / 2;
+        const x0 = Math.max(0, sx);
+        const y0 = Math.max(0, sy);
+        const x1 = Math.min(natW, sx + srcW);
+        const y1 = Math.min(natH, sy + srcH);
+        if (x1 > x0 && y1 > y0) {
+          const kx = magCanvas.width / srcW;
+          const ky = magCanvas.height / srcH;
+          magCtx.drawImage(photo, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * kx, (y0 - sy) * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+        }
+      }
+      callout.update(screenX, screenY, loupePos!.left, loupePos!.top, magSize, magZoom);
+    };
 
     const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
       if (
@@ -358,79 +514,13 @@ export function renderImageImportView(): ViewResult {
         screenX <= 0 ||
         screenY <= 0
       ) {
-        loupeContainer.style.display = "none";
-        callout.hide();
+        hideLoupe();
         return;
       }
-      const magPos = callout.place(screenX, screenY, magSize, { margin: 24, pointer: mouse, pointerType: mouse && "mouse" });
-      loupeContainer.style.left = `${magPos.left}px`;
-      loupeContainer.style.top = `${magPos.top}px`;
-      loupeContainer.style.display = "block";
-
-      const dpr = window.devicePixelRatio || 1;
-      if (magCanvas.width !== magSize * dpr || magCanvas.height !== magSize * dpr) {
-        magCanvas.width = magSize * dpr;
-        magCanvas.height = magSize * dpr;
-      }
-      const magCtx = magCanvas.getContext("2d");
-      const pr = photo.getBoundingClientRect();
-      if (magCtx && pr.width > 0 && pr.height > 0) {
-        magCtx.save();
-        magCtx.fillStyle = "#ffffff";
-        magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
-
-        const localX = screenX - pr.left;
-        const localY = screenY - pr.top;
-        const scaleX = (photo.naturalWidth || pr.width) / pr.width;
-        const scaleY = (photo.naturalHeight || pr.height) / pr.height;
-        const photoX = localX * scaleX;
-        const photoY = localY * scaleY;
-
-        const zoom = 4;
-        const srcW = (magSize / zoom) * scaleX;
-        const srcH = (magSize / zoom) * scaleY;
-        let sx = photoX - srcW / 2;
-        let sy = photoY - srcH / 2;
-        let sw = srcW;
-        let sh = srcH;
-        let dx = 0;
-        let dy = 0;
-        let dw = magCanvas.width;
-        let dh = magCanvas.height;
-
-        if (sx < 0) {
-          const diff = -sx;
-          dx += (diff / sw) * dw;
-          dw -= (diff / sw) * dw;
-          sw -= diff;
-          sx = 0;
-        }
-        if (sy < 0) {
-          const diff = -sy;
-          dy += (diff / sh) * dh;
-          dh -= (diff / sh) * dh;
-          sh -= diff;
-          sy = 0;
-        }
-        const natW = photo.naturalWidth || pr.width;
-        const natH = photo.naturalHeight || pr.height;
-        if (sx + sw > natW) {
-          const diff = (sx + sw) - natW;
-          dw -= (diff / sw) * dw;
-          sw -= diff;
-        }
-        if (sy + sh > natH) {
-          const diff = (sy + sh) - natH;
-          dh -= (diff / sh) * dh;
-          sh -= diff;
-        }
-        if (sw > 0 && sh > 0 && dw > 0 && dh > 0) {
-          magCtx.drawImage(photo, sx, sy, sw, sh, dx, dy, dw, dh);
-        }
-        magCtx.restore();
-      }
-
-      callout.update(screenX, screenY, magPos.left, magPos.top, magSize, 4);
+      loupeSpot = { x: screenX, y: screenY };
+      // Shown straight away; after that, once a frame.
+      if (!loupePos) drawLoupe();
+      else if (!loupeFrame) loupeFrame = requestAnimationFrame(drawLoupe);
     };
 
     const toScreen = (pts: Point[]) => pts.map((p) => ({ x: box!.x + p.x * box!.w, y: box!.y + p.y * box!.h }));
@@ -439,32 +529,33 @@ export function renderImageImportView(): ViewResult {
     /** Places the photo and its corners for the space there is. */
     const layout = () => {
       if (!s.natural) return;
+      if (s.needsDefault) setDefaultCalibration(s, s.natural);
       box = getFitBox(s.natural);
       Object.assign(photo.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
-      if (!s.withoutSize && grid) {
-        gridSettings.points = toScreen(s.calibration.points);
-        (grid as any).updateUI?.();
-      }
+      Object.assign(gridSettings, {
+        points: toScreen(s.calibration.points),
+        width: s.calibration.width,
+        height: s.calibration.height,
+        unit: s.calibration.unit,
+      });
+      (grid as any)?.updateUI?.();
     };
 
-    if (s.withoutSize) {
-      body.appendChild(photo);
-    } else {
-      grid = renderCalibrateGrid(gridSettings, {
-        theme: "light",
-        onUpdate: onCalibrationChange,
-        onSave: onCalibrationChange,
-        onDragHandle: updateLoupe,
-        onResetPoints: () => {
-          s.calibration = { ...s.calibration, points: defaultPoints() };
-          if (box) gridSettings.points = toScreen(s.calibration.points);
-        },
-        isLoaded: () => !!box,
-        content: [photo],
-      });
-      grid.classList.add("image-import-grid");
-      body.appendChild(grid);
-    }
+    grid = renderCalibrateGrid(gridSettings, {
+      theme: "light",
+      onUpdate: syncCalibration,
+      onSave: saveCalibration,
+      onDragHandle: updateLoupe,
+      onResetPoints: () => {
+        if (!s.natural || !box) return;
+        setDefaultCalibration(s, s.natural);
+        gridSettings.points = toScreen(s.calibration.points);
+      },
+      isLoaded: () => !!box,
+      content: [photo],
+    });
+    grid.classList.add("image-import-grid");
+    body.appendChild(grid);
 
     const onLoad = () => {
       s.natural = { width: photo.naturalWidth, height: photo.naturalHeight };
@@ -565,21 +656,16 @@ export function renderImageImportView(): ViewResult {
       const rotated = await rotateImageBlob(state.fileData as Blob, 90);
       const file = new File([rotated], s.fileName, { type: rotated.type || "image/jpeg", lastModified: Date.now() });
       // The corners stay on the same spots of the photo and rectangle width/height swap for 90deg turn.
-      s.calibration = {
-        ...s.calibration,
-        points: rotatePointsClockwise(s.calibration.points),
-        width: s.calibration.height,
-        height: s.calibration.width,
-      };
-      URL.revokeObjectURL(s.imageUrl);
-      s.imageUrl = URL.createObjectURL(file);
-      s.natural = null;
-      s.unwarped = null;
-      s.unwarpKey = "";
-      s.zoomScale = 1;
-      s.panX = 0;
-      s.panY = 0;
-      state.fileData = file;
+      if (!s.needsDefault) {
+        s.calibration = {
+          ...s.calibration,
+          points: rotatePointsClockwise(s.calibration.points),
+          width: s.calibration.height,
+          height: s.calibration.width,
+        };
+      }
+      s.turns = (s.turns + 1) % 4;
+      setPhoto(s, file);
       saveStored(s);
       await saveFileToIDB(file);
     } finally {
@@ -589,15 +675,16 @@ export function renderImageImportView(): ViewResult {
     }
   };
 
+  /** Back to the whole photo at its own size. */
   const resetCorners = () => {
-    s.calibration = { ...s.calibration, points: defaultPoints() };
+    if (s.natural) setDefaultCalibration(s, s.natural);
+    else s.needsDefault = true;
     saveStored(s);
     refresh();
   };
 
   const goTo = (step: Step) => {
     if (s.step === step) return;
-    if (step === "enhance") s.withoutSize = false;
     s.step = step;
     refresh();
   };
@@ -605,25 +692,8 @@ export function renderImageImportView(): ViewResult {
   const save = async (): Promise<boolean> => {
     try {
       setStatus(t("ImageImport.saving"));
-      let svgString: string;
-      if (s.withoutSize) {
-        const img = await loadImage(state.fileData as Blob);
-        const w = img.naturalWidth || 1000;
-        const h = img.naturalHeight || 1000;
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result as string);
-          reader.onerror = reject;
-          reader.readAsDataURL(state.fileData as Blob);
-        });
-        const widthIn = (w / 96).toFixed(2);
-        const heightIn = (h / 96).toFixed(2);
-        svgString = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 ${w} ${h}" width="${widthIn}in" height="${heightIn}in">\n  <image href="${dataUrl}" xlink:href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`;
-      } else {
-        const unwarped = await ensureUnwarped(s, setStatus);
-        const res = buildUnwarpedSvg(unwarped, s.enhance);
-        svgString = res.svgString;
-      }
+      const unwarped = await ensureUnwarped(s, setStatus);
+      const svgString = buildUnwarpedSvg(unwarped, s.enhance).svgString;
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
       if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
         state.fileHandle = null;
@@ -681,12 +751,6 @@ export function renderImageImportView(): ViewResult {
     state.onNavigateRequest = null;
   });
 
-  /** Removes the calibration grid to use the photo without calibration. */
-  const useWithoutSize = () => {
-    s.withoutSize = true;
-    refresh();
-  };
-
   // ---- Rail: the two steps, then Save and Exit. ----
   const railTab = (step: Step, iconName: IconName, label: string, title: string) =>
     el("button", {
@@ -727,30 +791,14 @@ export function renderImageImportView(): ViewResult {
         onclick: rotate,
       }, [icon("rotate_right")]),
     );
-    if (!s.withoutSize) {
-      content.push(
-        el("button", {
-          class: "btn-ghost",
-          title: t("ImageImport.resetLabel"),
-          onclick: resetCorners,
-        }, [t("ImageImport.resetLabel")]),
-        el("button", { class: "btn-ghost image-import-skip", title: t("ImageImport.useWithoutSizeTitle"), onclick: useWithoutSize }, [
-          t("ImageImport.useWithoutSize"),
-        ]),
-        el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
-      );
-    } else {
-      content.push(
-        el("button", {
-          class: "btn-ghost image-import-skip",
-          title: t("ImageImport.calibrateSizeTitle"),
-          onclick: () => {
-            s.withoutSize = false;
-            refresh();
-          },
-        }, [t("ImageImport.calibrateSize")]),
-      );
-    }
+    content.push(
+      el("button", {
+        class: "btn-ghost",
+        title: t("ImageImport.resetLabel"),
+        onclick: resetCorners,
+      }, [t("ImageImport.resetLabel")]),
+      el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
+    );
   } else {
     const e = s.enhance;
     const setEnhance = (patch: Partial<ImageEnhanceSettings>) => {
@@ -844,9 +892,10 @@ export function renderImageImportView(): ViewResult {
 
 /** The straightened photo for the current corners, worked out once per calibration. */
 async function ensureUnwarped(s: Session, setStatus: (text: string | null) => void): Promise<UnwarpedImageData> {
+  if (!state.fileData) throw new Error("No photo");
+  await ensureCalibration(s);
   const key = calibrationKey(s.calibration);
   if (s.unwarped && s.unwarpKey === key) return s.unwarped;
-  if (!state.fileData) throw new Error("No photo");
   setStatus(t("ImageImport.straightening"));
   // Let the status show before the (synchronous, heavy) work starts.
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

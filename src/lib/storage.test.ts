@@ -7,6 +7,8 @@ import {
   getFileById,
   getFileMetadata,
   updateFileMetadata,
+  saveImportSettings,
+  loadImportSettings,
   MAX_RECENT_FILES,
 } from "@/lib/storage";
 
@@ -257,5 +259,16 @@ describe("Storage Logic", () => {
     await clearAllRecentFiles();
 
     expect((await getAllRecentFiles()).length).toBe(0);
+  });
+
+  it("keeps a file's import settings without it being in the library", async () => {
+    // A PDF being imported isn't saved to the library, but its stitching is kept for next time.
+    await saveImportSettings("pattern.pdf", { importSettings: { currentLineCount: 3 } });
+    expect(await getAllRecentFiles()).toHaveLength(0);
+    expect(await loadImportSettings("pattern.pdf")).toEqual({ importSettings: { currentLineCount: 3 } });
+    expect(await loadImportSettings("other.pdf")).toBeUndefined();
+
+    await saveImportSettings("pattern.pdf", { importSettings: { currentLineCount: 4 } });
+    expect(await loadImportSettings("pattern.pdf")).toEqual({ importSettings: { currentLineCount: 4 } });
   });
 });

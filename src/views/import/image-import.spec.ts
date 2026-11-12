@@ -47,15 +47,34 @@ test.describe("Image import", () => {
     expect(size).toEqual(["24in", "18in"]);
   });
 
-  test("can use a photo without a size by removing the calibration grid without navigating", async ({ page }) => {
+  test("saves a photo straight away at its own size, 96 pixels to the inch", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/mat-photo.jpg");
-    await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
-    await page.locator(".view-image-import .image-import-skip").click();
-    await expect(page.locator(".calibrate-grid-svg")).toHaveCount(0);
-    expect(await page.evaluate(() => (window as any).state.view)).toBe("import");
-    // Toggling back restores the calibration grid
-    await page.locator(".view-image-import .image-import-skip").click();
-    await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
+    await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
+    // The grid is the whole photo (600 × 800 pixels), so there's nothing to skip.
+    await expect(page.locator(".view-image-import .image-import-skip")).toHaveCount(0);
+    await expect(page.locator(".calibrate-stepper input").nth(0)).toHaveValue("6.25");
+    await expect(page.locator(".calibrate-stepper input").nth(1)).toHaveValue("8.333");
+
+    await page.locator(".import-rail-import").click();
+    await expect(page.locator(".toast")).toHaveText(/Saved/);
+    const size = await page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("PatternProjectorDB");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      const records = await new Promise<any[]>((resolve, reject) => {
+        const req = db.transaction("files").objectStore("files").getAll();
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      const saved = records.find((f) => f.name.endsWith(".svg"));
+      const m = (saved?.thumbnail || "").match(/<svg[^>]*width="([^"]+)in" height="([^"]+)in"/);
+      return m ? [Number(m[1]), Number(m[2])] : null;
+    });
+    expect(size?.[0]).toBeCloseTo(6.25, 2);
+    expect(size?.[1]).toBeCloseTo(8.333, 2);
   });
 });
