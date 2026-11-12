@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Aan laten",
     "idbWarning": "Je kalibratie en instellingen kunnen niet worden opgeslagen, omdat je browser gegevensopslag blokkeert. Dat gebeurt vaak in privé-/incognitomodus of bij strenge privacy-instellingen. Gebruik een gewoon browservenster of sta sitegegevens toe voor deze site.",
     "errorModalTitle": "Er is een onverwachte fout opgetreden",
-    "errorModalDescription": "Er ging iets mis! Help het op te lossen door de fout hieronder te kopiëren en een versleuteld patroon aan een GitHub-issue toe te voegen. Je kunt ze ook mailen naar courtney@patternprojector.com.",
+    "errorModalDescription": "Er ging iets mis! Help het op te lossen door de fout hieronder te kopiëren en een versleuteld patroon aan een <github>GitHub-issue</github> toe te voegen. Je kunt ze ook mailen naar <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Probleem melden",
     "copyError": "Fout kopiëren",
     "downloadScrambled": "Versleuteld patroon opslaan",

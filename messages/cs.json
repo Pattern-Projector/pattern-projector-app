@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Nechat zapnuté",
     "idbWarning": "Kalibraci a nastavení nelze uložit, protože prohlížeč blokuje ukládání dat. Často se to stává v anonymním režimu nebo při přísném nastavení soukromí. Použijte běžné okno prohlížeče nebo povolte data webu pro tento web.",
     "errorModalTitle": "Došlo k neočekávané chybě",
-    "errorModalDescription": "Něco se pokazilo! Pomozte to opravit: zkopírujte chybu níže a připojte zakódovaný střih k hlášení na GitHubu. Můžete je také poslat e-mailem na courtney@patternprojector.com.",
+    "errorModalDescription": "Něco se pokazilo! Pomozte to opravit: zkopírujte chybu níže a připojte zakódovaný střih k <github>hlášení na GitHubu</github>. Můžete je také poslat e-mailem na <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Nahlásit problém",
     "copyError": "Kopírovat chybu",
     "downloadScrambled": "Uložit zakódovaný střih",

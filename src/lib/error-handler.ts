@@ -1,10 +1,13 @@
 import { state } from "@/state";
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { t, tNode } from "@/lib/i18n";
 import { createModal, alert as showAlert } from "@/components/modal";
 import { scrambleSvg } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 import { icon, setIcon } from "@/lib/icons";
+
+const ISSUES_URL = "https://github.com/Pattern-Projector/pattern-projector-app/issues/new";
+const EMAIL = "courtney@patternprojector.com";
 
 export function handleGlobalError(error: any) {
   if (!error) return;
@@ -40,10 +43,9 @@ export function handleGlobalError(error: any) {
   const copyIconSpan = icon("content_copy");
 
   const copyBtn = el("button", {
-    class: "btn-ghost icon-only",
+    class: "btn-ghost icon-only error-copy-btn",
     title: t("Core.copyError"),
     "aria-label": t("Core.copyError"),
-    style: "position: absolute; top: 8px; right: 8px;",
     onclick: async () => {
       try {
         await navigator.clipboard.writeText(messageStr);
@@ -67,7 +69,10 @@ export function handleGlobalError(error: any) {
   ]);
 
   const bodyContent = [
-    el("p", {}, [t("Core.errorModalDescription")]),
+    el("p", {}, tNode("Core.errorModalDescription", {
+      github: (text) => el("a", { href: ISSUES_URL, target: "_blank", rel: "noopener" }, [text]),
+      email: (text) => el("a", { href: `mailto:${EMAIL}` }, [text]),
+    })),
     textAreaContainer
   ];
 
@@ -81,7 +86,7 @@ export function handleGlobalError(error: any) {
     el("button", {
       class: "btn-primary",
       onclick: () => {
-        window.open("https://github.com/Pattern-Projector/pattern-projector-app/issues/new", "_blank");
+        window.open(ISSUES_URL, "_blank");
       }
     }, [t("Core.reportIssue")])
   ];
@@ -89,7 +94,6 @@ export function handleGlobalError(error: any) {
   if (state.fileData || state.currentFileName || state.currentSvg) {
     actions.splice(1, 0, el("button", {
       class: "btn-primary",
-      style: "margin-right: 10px;",
       onclick: async () => {
         await downloadScrambledPattern();
       }
@@ -100,6 +104,7 @@ export function handleGlobalError(error: any) {
     title,
     body: bodyContent,
     actions,
+    className: "error-modal",
   });
 }
 

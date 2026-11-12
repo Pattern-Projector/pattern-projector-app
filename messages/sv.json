@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Låt vara på",
     "idbWarning": "Din kalibrering och dina inställningar kan inte sparas eftersom webbläsaren blockerar datalagring. Det händer ofta i privat läge/inkognitoläge eller med strikta integritetsinställningar. Använd ett vanligt webbläsarfönster eller tillåt webbplatsdata för den här webbplatsen.",
     "errorModalTitle": "Ett oväntat fel uppstod",
-    "errorModalDescription": "Något gick fel! Hjälp till att rätta det genom att kopiera felet nedan och bifoga ett förvrängt mönster till ett GitHub-ärende. Du kan också mejla dem till courtney@patternprojector.com.",
+    "errorModalDescription": "Något gick fel! Hjälp till att rätta det genom att kopiera felet nedan och bifoga ett förvrängt mönster till ett <github>GitHub-ärende</github>. Du kan också mejla dem till <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Rapportera problem",
     "copyError": "Kopiera felet",
     "downloadScrambled": "Spara förvrängt mönster",

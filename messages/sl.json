@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Pusti vklopljeno",
     "idbWarning": "Kalibracije in nastavitev ni mogoče shraniti, ker brskalnik blokira shranjevanje podatkov. To se pogosto zgodi v zasebnem načinu ali pri strogih nastavitvah zasebnosti. Uporabi običajno okno brskalnika ali dovoli podatke spletnega mesta za to stran.",
     "errorModalTitle": "Prišlo je do nepričakovane napake",
-    "errorModalDescription": "Nekaj je šlo narobe! Pomagaj odpraviti napako tako, da jo spodaj kopiraš in premešan kroj priložiš prijavi na GitHubu. Lahko ju pošlješ tudi na courtney@patternprojector.com.",
+    "errorModalDescription": "Nekaj je šlo narobe! Pomagaj odpraviti napako tako, da jo spodaj kopiraš in premešan kroj priložiš <github>prijavi na GitHubu</github>. Lahko ju pošlješ tudi na <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Prijavi težavo",
     "copyError": "Kopiraj napako",
     "downloadScrambled": "Shrani premešan kroj",

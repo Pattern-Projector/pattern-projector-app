@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "La være på",
     "idbWarning": "Kalibreringen og innstillingene dine kan ikke lagres fordi nettleseren blokkerer datalagring. Dette skjer ofte i privat modus/inkognitomodus eller med strenge personverninnstillinger. Bruk et vanlig nettleservindu, eller tillat nettstedsdata for dette nettstedet.",
     "errorModalTitle": "Det oppstod en uventet feil",
-    "errorModalDescription": "Noe gikk galt! Hjelp til med å rette det ved å kopiere feilen nedenfor og legge ved et forvrengt mønster i en GitHub-sak. Du kan også sende dem på e-post til courtney@patternprojector.com.",
+    "errorModalDescription": "Noe gikk galt! Hjelp til med å rette det ved å kopiere feilen nedenfor og legge ved et forvrengt mønster i en <github>GitHub-sak</github>. Du kan også sende dem på e-post til <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Rapporter problem",
     "copyError": "Kopier feilen",
     "downloadScrambled": "Lagre forvrengt mønster",

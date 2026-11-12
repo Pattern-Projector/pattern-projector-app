@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Pidä päällä",
     "idbWarning": "Kalibrointia ja asetuksia ei voi tallentaa, koska selaimesi estää tietojen tallennuksen. Näin käy usein yksityisessä selauksessa tai tiukoilla tietosuoja-asetuksilla. Käytä tavallista selainikkunaa tai salli sivuston tiedot tälle sivustolle.",
     "errorModalTitle": "Tapahtui odottamaton virhe",
-    "errorModalDescription": "Jokin meni pieleen! Auta korjaamaan se kopioimalla alla oleva virhe ja liittämällä sekoitettu kaava GitHub-ilmoitukseen. Voit myös lähettää ne sähköpostitse osoitteeseen courtney@patternprojector.com.",
+    "errorModalDescription": "Jokin meni pieleen! Auta korjaamaan se kopioimalla alla oleva virhe ja liittämällä sekoitettu kaava <github>GitHub-ilmoitukseen</github>. Voit myös lähettää ne sähköpostitse osoitteeseen <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Ilmoita ongelmasta",
     "copyError": "Kopioi virhe",
     "downloadScrambled": "Tallenna sekoitettu kaava",

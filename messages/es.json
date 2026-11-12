@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Mantener activada",
     "idbWarning": "No se pueden guardar tu calibración ni tus ajustes porque el navegador está bloqueando el almacenamiento de datos. Suele pasar en el modo privado/incógnito o con ajustes de privacidad estrictos. Usa una ventana normal o permite los datos de este sitio.",
     "errorModalTitle": "Se ha producido un error inesperado",
-    "errorModalDescription": "¡Algo salió mal! Ayuda a arreglarlo copiando el error de abajo y adjuntando un patrón codificado a una incidencia de GitHub. También puedes enviarlos por correo a courtney@patternprojector.com.",
+    "errorModalDescription": "¡Algo salió mal! Ayuda a arreglarlo copiando el error de abajo y adjuntando un patrón codificado a una <github>incidencia de GitHub</github>. También puedes enviarlos por correo a <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Informar de un problema",
     "copyError": "Copiar error",
     "downloadScrambled": "Guardar patrón codificado",

@@ -7,6 +7,8 @@ interface ModalOptions {
   actions?: HTMLElement[];
   onClose?: () => void;
   disableBackdropClick?: boolean;
+  /** Added to the dialog, for styling one kind of dialog. */
+  className?: string;
 }
 
 export function createModal(options: ModalOptions): { close: () => void } {
@@ -22,7 +24,7 @@ export function createModal(options: ModalOptions): { close: () => void } {
     },
   });
 
-  const content = el("div", { class: "modal-content" });
+  const content = el("div", { class: options.className ? `modal-content ${options.className}` : "modal-content" });
 
   if (options.title) {
     content.appendChild(

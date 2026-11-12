@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Behold slået til",
     "idbWarning": "Din kalibrering og dine indstillinger kan ikke gemmes, fordi din browser blokerer datalagring. Det sker ofte i privat/inkognito-tilstand eller med strenge privatlivsindstillinger. Brug et almindeligt browservindue, eller tillad webstedsdata for dette websted.",
     "errorModalTitle": "Der opstod en uventet fejl",
-    "errorModalDescription": "Noget gik galt! Hjælp med at rette det ved at kopiere fejlen nedenfor og vedhæfte et forvrænget mønster til et GitHub-issue. Du kan også maile dem til courtney@patternprojector.com.",
+    "errorModalDescription": "Noget gik galt! Hjælp med at rette det ved at kopiere fejlen nedenfor og vedhæfte et forvrænget mønster til et <github>GitHub-issue</github>. Du kan også maile dem til <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Rapportér problem",
     "copyError": "Kopiér fejl",
     "downloadScrambled": "Gem forvrænget mønster",

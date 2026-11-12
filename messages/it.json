@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Lascia attivo",
     "idbWarning": "Calibrazione e impostazioni non possono essere salvate perché il browser blocca l’archiviazione dei dati. Succede spesso in modalità privata/in incognito o con impostazioni sulla privacy rigide. Usa una finestra normale o consenti i dati per questo sito.",
     "errorModalTitle": "Si è verificato un errore imprevisto",
-    "errorModalDescription": "Qualcosa è andato storto! Aiuta a risolverlo copiando l’errore qui sotto e allegando un cartamodello offuscato a una segnalazione su GitHub. In alternativa puoi inviarli a courtney@patternprojector.com.",
+    "errorModalDescription": "Qualcosa è andato storto! Aiuta a risolverlo copiando l’errore qui sotto e allegando un cartamodello offuscato a una <github>segnalazione su GitHub</github>. In alternativa puoi inviarli a <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Segnala un problema",
     "copyError": "Copia errore",
     "downloadScrambled": "Salva cartamodello offuscato",

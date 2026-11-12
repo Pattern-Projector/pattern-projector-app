@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Açık kalsın",
     "idbWarning": "Tarayıcın veri depolamayı engellediği için kalibrasyonun ve ayarların kaydedilemiyor. Bu genellikle gizli/özel modda veya katı gizlilik ayarlarında olur. Normal bir tarayıcı penceresi kullan ya da bu site için site verilerine izin ver.",
     "errorModalTitle": "Beklenmeyen bir hata oluştu",
-    "errorModalDescription": "Bir şeyler ters gitti! Aşağıdaki hatayı kopyalayıp karıştırılmış bir patronu bir GitHub kaydına ekleyerek düzeltilmesine yardım et. İstersen bunları courtney@patternprojector.com adresine de gönderebilirsin.",
+    "errorModalDescription": "Bir şeyler ters gitti! Aşağıdaki hatayı kopyalayıp karıştırılmış bir patronu bir <github>GitHub kaydına</github> ekleyerek düzeltilmesine yardım et. İstersen bunları <email>courtney@patternprojector.com</email> adresine de gönderebilirsin.",
     "reportIssue": "Sorun bildir",
     "copyError": "Hatayı kopyala",
     "downloadScrambled": "Karıştırılmış patronu kaydet",

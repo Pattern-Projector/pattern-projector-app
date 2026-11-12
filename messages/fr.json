@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Laisser activé",
     "idbWarning": "Votre calibration et vos réglages ne peuvent pas être enregistrés, car votre navigateur bloque le stockage des données. Cela arrive souvent en navigation privée ou avec des paramètres de confidentialité stricts. Utilisez une fenêtre de navigation normale ou autorisez les données de site pour ce site.",
     "errorModalTitle": "Une erreur inattendue s’est produite",
-    "errorModalDescription": "Un problème est survenu ! Aidez à le corriger en copiant l’erreur ci-dessous et en joignant un patron brouillé à un ticket GitHub. Vous pouvez aussi les envoyer à courtney@patternprojector.com.",
+    "errorModalDescription": "Un problème est survenu ! Aidez à le corriger en copiant l’erreur ci-dessous et en joignant un patron brouillé à un <github>ticket GitHub</github>. Vous pouvez aussi les envoyer à <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Signaler un problème",
     "copyError": "Copier l’erreur",
     "downloadScrambled": "Enregistrer un patron brouillé",

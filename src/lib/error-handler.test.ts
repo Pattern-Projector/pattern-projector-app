@@ -56,6 +56,11 @@ describe("handleGlobalError", () => {
     const modal = document.querySelector(".modal-overlay") || document.querySelector(".modal-content");
     expect(modal).not.toBeNull();
     expect(modal?.textContent).toContain("attaching a scrambled pattern");
-    expect(modal?.textContent).toContain("Save Scrambled Pattern");
+    expect(modal?.textContent).toContain("Save scrambled pattern");
+    const links = [...document.querySelectorAll<HTMLAnchorElement>(".modal-content p a")].map((a) => a.href);
+    expect(links).toEqual([
+      "https://github.com/Pattern-Projector/pattern-projector-app/issues/new",
+      "mailto:courtney@patternprojector.com",
+    ]);
   });
 });

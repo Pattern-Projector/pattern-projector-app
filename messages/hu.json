@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Maradjon bekapcsolva",
     "idbWarning": "A kalibrálás és a beállítások nem menthetők, mert a böngésződ letiltja az adattárolást. Ez gyakran privát/inkognitó módban vagy szigorú adatvédelmi beállítások mellett fordul elő. Használj normál böngészőablakot, vagy engedélyezd az oldal adatait ennél a webhelynél.",
     "errorModalTitle": "Váratlan hiba történt",
-    "errorModalDescription": "Valami hiba történt! Segíts kijavítani: másold ki az alábbi hibát, és csatolj egy összekevert szabásmintát egy GitHub-hibajegyhez. E-mailben is elküldheted őket ide: courtney@patternprojector.com.",
+    "errorModalDescription": "Valami hiba történt! Segíts kijavítani: másold ki az alábbi hibát, és csatolj egy összekevert szabásmintát egy <github>GitHub-hibajegyhez</github>. E-mailben is elküldheted őket ide: <email>courtney@patternprojector.com</email>.",
     "reportIssue": "Hiba bejelentése",
     "copyError": "Hiba másolása",
     "downloadScrambled": "Összekevert szabásminta mentése",

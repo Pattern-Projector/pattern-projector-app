@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { chooseOutputPpi, rotatePointsClockwise, buildEnhanceFilterDefs } from "./image-unwarp";
+import { chooseOutputPpi, rotatePointsClockwise, buildEnhanceFilterDefs, canvasScale, MAX_CANVAS_AREA } from "./image-unwarp";
 
 describe("straightening a photo", () => {
   it("is as fine as the photo across the rectangle, no finer", () => {
@@ -41,6 +41,22 @@ describe("straightening a photo", () => {
     expect(turned[2].y).toBeCloseTo(0.8);
     expect(turned[3].x).toBeCloseTo(0.3); // new BL
     expect(turned[3].y).toBeCloseTo(0.8);
+  });
+});
+
+describe("canvas size", () => {
+  it("leaves a canvas that fits as it is", () => {
+    expect(canvasScale(4032, 3024)).toBe(1);
+  });
+
+  it("shrinks a canvas too big for iOS to fit", () => {
+    // A 48 MP photo, and a straightened copy wider than the photo.
+    for (const [w, h] of [[8064, 6048], [8192, 6000], [12000, 3000]]) {
+      const k = canvasScale(w, h);
+      expect(k).toBeLessThan(1);
+      expect(Math.floor(w * k) * Math.floor(h * k)).toBeLessThanOrEqual(MAX_CANVAS_AREA);
+      expect(Math.floor(w * k)).toBeLessThanOrEqual(8192);
+    }
   });
 });
 

@@ -52,6 +52,17 @@ export interface UnwarpedImageData {
 const MAX_PPI = 300;
 const MIN_PPI = 50;
 const MAX_DIM = 8192;
+/**
+ * The most pixels a canvas can have on iOS (4096 × 4096). A bigger one gets no memory there, and
+ * drawing from it fails, so photos and their straightened copies are kept under this everywhere.
+ */
+export const MAX_CANVAS_AREA = 16_777_216;
+
+/** How much to shrink a w × h canvas so it's at most MAX_DIM a side and MAX_CANVAS_AREA in all. */
+export function canvasScale(w: number, h: number): number {
+  if (w <= 0 || h <= 0) return 1;
+  return Math.min(1, MAX_DIM / w, MAX_DIM / h, Math.sqrt(MAX_CANVAS_AREA / (w * h)));
+}
 
 /**
  * How many output pixels per inch: as fine as the photo is across the rectangle (more would only
@@ -185,8 +196,13 @@ export async function unwarpImage(file: Blob, calibration: ImageCalibration, tur
   const natW = img.naturalWidth;
   const natH = img.naturalHeight;
   const quarter = turns % 2 === 1;
-  const srcW = quarter ? natH : natW;
-  const srcH = quarter ? natW : natH;
+  // A large photo (48 MP, say) is read at a size that fits in a canvas. The corners are fractions
+  // of the photo, so they still land in the same places.
+  const srcScale = canvasScale(natW, natH);
+  const drawW = Math.max(1, Math.floor(natW * srcScale));
+  const drawH = Math.max(1, Math.floor(natH * srcScale));
+  const srcW = quarter ? drawH : drawW;
+  const srcH = quarter ? drawW : drawH;
 
   const canvas = document.createElement("canvas");
   canvas.width = srcW;
@@ -195,10 +211,10 @@ export async function unwarpImage(file: Blob, calibration: ImageCalibration, tur
   if (turns % 4) {
     ctx.translate(srcW / 2, srcH / 2);
     ctx.rotate((turns * Math.PI) / 2);
-    ctx.drawImage(img, -natW / 2, -natH / 2);
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   } else {
-    ctx.drawImage(img, 0, 0);
+    ctx.drawImage(img, 0, 0, drawW, drawH);
   }
   const srcData = new Uint32Array(ctx.getImageData(0, 0, srcW, srcH).data.buffer);
 
@@ -232,15 +248,10 @@ export async function unwarpImage(file: Blob, calibration: ImageCalibration, tur
   const outW = Math.ceil(maxX - minX);
   const outH = Math.ceil(maxY - minY);
 
-  // Capped, so it fits in memory.
-  let finalW = outW;
-  let finalH = outH;
-  let scaleDown = 1;
-  if (finalW > MAX_DIM || finalH > MAX_DIM) {
-    scaleDown = Math.min(MAX_DIM / finalW, MAX_DIM / finalH);
-    finalW = Math.round(finalW * scaleDown);
-    finalH = Math.round(finalH * scaleDown);
-  }
+  // Capped, so it fits in a canvas on every device.
+  const scaleDown = canvasScale(outW, outH);
+  const finalW = Math.max(1, Math.floor(outW * scaleDown));
+  const finalH = Math.max(1, Math.floor(outH * scaleDown));
 
   const outCanvas = document.createElement("canvas");
   outCanvas.width = finalW;

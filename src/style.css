@@ -929,6 +929,38 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   margin-top: 1rem;
 }
 
+/* The heading sits close to the message under it. */
+.modal-content > h2 {
+  margin: 0 0 -0.75rem;
+}
+
+.modal-content > p {
+  margin: 0;
+}
+
+/* Error dialog (src/lib/error-handler.ts). The copy button sits over the error text, so it has
+   its own background to stand out from it. */
+.error-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--bg-header);
+  border-color: var(--primary-contrast);
+}
+
+/* On a phone the buttons don't fit side by side: one per row, full width, the main one on top. */
+@media (max-width: 480px) {
+  .error-modal .modal-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0.5rem;
+  }
+
+  .error-modal .modal-actions > button {
+    justify-content: center;
+  }
+}
+
 /* Inputs */
 .technical-input {
   border: 1px solid var(--primary-contrast);

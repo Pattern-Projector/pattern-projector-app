@@ -57,7 +57,7 @@
     "autoFullScreenModalKeepOn": "Eingeschaltet lassen",
     "idbWarning": "Deine Kalibrierung und Einstellungen können nicht gespeichert werden, weil dein Browser die Datenspeicherung blockiert. Das passiert oft im privaten/Inkognito-Modus oder bei strengen Datenschutzeinstellungen. Verwende ein normales Browserfenster oder erlaube Websitedaten für diese Seite.",
     "errorModalTitle": "Ein unerwarteter Fehler ist aufgetreten",
-    "errorModalDescription": "Etwas ist schiefgelaufen! Bitte hilf bei der Behebung, indem du den Fehler unten kopierst und ein verfremdetes Schnittmuster an ein GitHub-Issue anhängst. Du kannst beides auch an courtney@patternprojector.com senden.",
+    "errorModalDescription": "Etwas ist schiefgelaufen! Bitte hilf bei der Behebung, indem du den Fehler unten kopierst und ein verfremdetes Schnittmuster an ein <github>GitHub-Issue</github> anhängst. Du kannst beides auch an <email>courtney@patternprojector.com</email> senden.",
     "reportIssue": "Problem melden",
     "copyError": "Fehler kopieren",
     "downloadScrambled": "Verfremdetes Schnittmuster speichern",
