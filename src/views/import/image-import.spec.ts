@@ -51,10 +51,10 @@ test.describe("Image import", () => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/mat-photo.jpg");
     await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
-    // The grid is the whole photo (600 × 800 pixels), so there's nothing to skip.
+    // The grid is the whole photo (800 × 600 pixels), so there's nothing to skip.
     await expect(page.locator(".view-image-import .image-import-skip")).toHaveCount(0);
-    await expect(page.locator(".calibrate-stepper input").nth(0)).toHaveValue("6.25");
-    await expect(page.locator(".calibrate-stepper input").nth(1)).toHaveValue("8.333");
+    await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("8.333");
+    await expect(page.locator(".calibrate-stepper.height-stepper input")).toHaveValue("6.25");
 
     await page.locator(".import-rail-import").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
@@ -74,7 +74,7 @@ test.describe("Image import", () => {
       const m = (saved?.thumbnail || "").match(/<svg[^>]*width="([^"]+)in" height="([^"]+)in"/);
       return m ? [Number(m[1]), Number(m[2])] : null;
     });
-    expect(size?.[0]).toBeCloseTo(6.25, 2);
-    expect(size?.[1]).toBeCloseTo(8.333, 2);
+    expect(size?.[0]).toBeCloseTo(8.333, 2);
+    expect(size?.[1]).toBeCloseTo(6.25, 2);
   });
 });

@@ -99,7 +99,7 @@ export function renderGrainlineContent(
   glGroup.addChild(label);
 }
 
-export let activeGrainlineItem: paper.Group | null = null;
+let activeGrainlineItem: paper.Group | null = null;
 
 export function setActiveGrainlineItem(gl: paper.Group | null) {
   activeGrainlineItem = gl;
@@ -108,7 +108,7 @@ export function setActiveGrainlineItem(gl: paper.Group | null) {
 
 
 
-export function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
+function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
   if (!paperScope) return;
   let target = activeGrainlineItem && activeGrainlineItem.project ? activeGrainlineItem : null;
   if (!target) {
@@ -131,83 +131,6 @@ export function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
   }
 }
 
-
-export function alignGroupToGrainline(groupId?: string | null) {
-  if (!paperScope) return;
-  let glGroup = activeGrainlineItem && activeGrainlineItem.project ? activeGrainlineItem : null;
-  if (!glGroup) {
-    const gls = paperScope.project.getItems({
-      match: (i: paper.Item) => !!i.data?.isGrainline && (i.selected || (i.parent && i.parent.selected))
-    }) as paper.Group[];
-    glGroup = gls.length > 0 ? gls[0] : (paperScope.project.getItems({
-      match: (i: paper.Item) => !!i.data?.isGrainline
-    })[0] as paper.Group);
-  }
-
-  if (!glGroup) return;
-
-  const line = glGroup.children.find(c => c.className === 'Path') as paper.Path;
-  const startPt = glGroup.data.startPt || line?.firstSegment?.point;
-  const endPt = glGroup.data.endPt || line?.lastSegment?.point;
-  if (!startPt || !endPt) return;
-
-  const dir = endPt.subtract(startPt);
-  const currentAngle = dir.angle;
-  const targetAngle = 0;
-  let delta = targetAngle - currentAngle;
-  while (delta > 180) delta -= 360;
-  while (delta < -180) delta += 360;
-
-  pushHistory();
-  const mid = startPt.add(endPt).divide(2);
-  let targetPiece: paper.Item | null = null;
-
-  let p = glGroup.parent;
-  while (p && p.className !== 'Layer') {
-    if (p.className === 'Group' && p !== glGroup) {
-      targetPiece = p;
-    }
-    p = p.parent;
-  }
-
-  if (!targetPiece) {
-    const layerItems = paperScope.project.activeLayer.children.filter(
-      c => c !== glGroup && c.name !== 'fabricBoundary'
-    );
-    for (const item of layerItems) {
-      if (item.bounds.contains(mid) || item.bounds.contains(startPt)) {
-        targetPiece = item;
-        break;
-      }
-    }
-    if (!targetPiece && layerItems.length > 0) {
-      let closestDist = Infinity;
-      for (const item of layerItems) {
-        const d = item.bounds.center.getDistance(mid);
-        if (d < closestDist) {
-          closestDist = d;
-          targetPiece = item;
-        }
-      }
-    }
-  }
-
-  if (targetPiece) {
-    targetPiece.rotate(delta, mid);
-    glGroup.rotate(delta, mid);
-    if (targetPiece.className === 'Group' && glGroup.parent !== targetPiece) {
-      targetPiece.addChild(glGroup);
-    }
-  } else {
-    paperScope.project.activeLayer.children.forEach(c => {
-      if (c.name !== 'Background') c.rotate(delta, mid);
-    });
-  }
-
-  glGroup.data.startPt = startPt.rotate(delta, mid);
-  glGroup.data.endPt = endPt.rotate(delta, mid);
-  grainlineHooks.saveSettings?.();
-}
 
 export function getActiveOrSelectedGrainline(): paper.Group | null {
   if (!paperScope?.project) return null;
@@ -249,18 +172,6 @@ export function toggleGrainlineEndArrow(): GrainlineArrowMode {
   }
   grainlineHooks.saveSettings?.();
   return nextMode;
-}
-
-export function getSelectedOpenPath(): paper.Path | null {
-  if (!paperScope?.project) return null;
-  const items = paperScope.project.selectedItems.filter(
-    (i) => i.name !== "fabricBoundary" && !i.data?.isHelper && !i.data?.isGrainline
-  );
-  if (items.length === 1 && items[0].className === "Path") {
-    const path = items[0] as paper.Path;
-    if (!path.closed && path.segments.length >= 2) return path;
-  }
-  return null;
 }
 
 export function setGrainlineArrowMode(glGroup: paper.Group, arrows: GrainlineArrowMode) {
@@ -348,7 +259,7 @@ export function setPathArrowMode(path: paper.Path, arrowMode: "none" | "start" |
   return group;
 }
 
-export interface ActiveNodeOpenPathInfo {
+interface ActiveNodeOpenPathInfo {
   path: paper.Path;
   grainlineGroup: paper.Group | null;
   arrowGroup: paper.Group | null;
@@ -539,7 +450,7 @@ export function setPathAsGrainline(item: paper.Item, isGl: boolean): paper.Item 
 }
 
 let isUpdatingDecorations = false;
-export function updateAttachedPathDecorations(path: paper.Path) {
+function updateAttachedPathDecorations(path: paper.Path) {
   if (isUpdatingDecorations || !paperScope || !path || path.segments.length !== 2 || !path.parent || path.parent.className !== "Group") return;
   const grp = path.parent as paper.Group;
   if (grp.data?.isGrainline) {

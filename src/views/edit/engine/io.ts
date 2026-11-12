@@ -8,6 +8,8 @@ interface IOHooks {
   clearPathHandles?: () => void;
   clearSeamSegmentHighlight?: () => void;
   clearLayoutSelectionBoxes?: () => void;
+  /** Draws again what's picked (its points, its box), taken off for saving. */
+  redrawSelection?: () => void;
 }
 
 let ioHooks: IOHooks = {};
@@ -87,6 +89,8 @@ function exportPatternSvg(): string {
       paperScope!.project.activeLayer.addChild(record.item);
     }
   });
+  // Saving doesn't change what's picked.
+  ioHooks.redrawSelection?.();
 
   if (!svg.includes('xmlns=')) {
     svg = svg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');

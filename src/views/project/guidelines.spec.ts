@@ -27,6 +27,10 @@ test.describe("Project Guidelines & Navigation", () => {
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+    // Projecting (it starts a moment after), and the loader that covers the workspace while the
+    // pattern gets ready gone.
+    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
+    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
 
     // Turn on guideline tool
     const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
@@ -61,6 +65,10 @@ test.describe("Project Guidelines & Navigation", () => {
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+    // Projecting (it starts a moment after), and the loader that covers the workspace while the
+    // pattern gets ready gone.
+    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
+    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
 
     // Turn on guideline tool and draw a guideline
     const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
@@ -93,6 +101,10 @@ test.describe("Project Guidelines & Navigation", () => {
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+    // Projecting (it starts a moment after), and the loader that covers the workspace while the
+    // pattern gets ready gone.
+    await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
+    await expect(page.locator(".view-project .full-page-loader")).toBeHidden();
     await page.waitForFunction(() => !!document.querySelector<HTMLElement>(".pattern-layer")?.style.transform);
 
     const patternLayer = page.locator(".pattern-layer").first();

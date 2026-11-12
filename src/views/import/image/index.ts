@@ -11,7 +11,8 @@ import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
-import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
+import { nudgeCalibrationPoints } from "@/components/movement-pad";
+import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
@@ -178,7 +179,7 @@ function calibrationKey(s: Session): string {
   return JSON.stringify({ calibration: s.calibration, turns: s.turns });
 }
 
-export function promptSaveSvgModal(options: {
+function promptSaveSvgModal(options: {
   onSave: () => void | Promise<void>;
   onDiscard: () => void;
   onCancel?: () => void;
@@ -336,73 +337,20 @@ export function renderImageImportView(): ViewResult {
       saveStored(s);
     };
 
-    let repeatTimer: ReturnType<typeof setTimeout> | null = null;
-    let intervalTimer: ReturnType<typeof setInterval> | null = null;
-    let repeatCount = 0;
-
-    const stopNudge = () => {
-      const wasNudging = !!repeatTimer || !!intervalTimer;
-      if (repeatTimer) { clearTimeout(repeatTimer); repeatTimer = null; }
-      if (intervalTimer) { clearInterval(intervalTimer); intervalTimer = null; }
-      repeatCount = 0;
-      if (wasNudging) saveCalibration();
-    };
-
-    const nudge = (direction: "up" | "right" | "down" | "left", mult: number = 1) => {
+    const nudge = (direction: NudgeDirection, px: number) => {
       const indices = (grid as any)?.getFocusIndices?.() ?? [0];
-      nudgeCalibrationPoints(gridSettings, indices.length ? indices : [0], direction, mult);
+      nudgeCalibrationPoints(gridSettings, indices.length ? indices : [0], direction, px);
       syncCalibration();
       (grid as any)?.updateUI?.();
     };
-
-    const startNudge = (direction: "up" | "right" | "down" | "left", e: PointerEvent) => {
-      stopNudge();
-      e.preventDefault();
-      e.stopPropagation();
-      const mult = e.shiftKey ? 10 : 1;
-      nudge(direction, mult);
-      repeatCount = 0;
-      repeatTimer = setTimeout(() => {
-        intervalTimer = setInterval(() => {
-          repeatCount++;
-          const px = e.shiftKey ? 10 : heldNudgePixels(repeatCount);
-          nudge(direction, px);
-        }, 100);
-      }, 400);
-    };
-
-    // No tooltip: it would cover the loupe. The arrows say which way they go.
-    const createLoupeButton = (direction: "up" | "right" | "down" | "left", iconName: IconName, label: string) => {
-      const btn = el("button", {
-        type: "button",
-        class: `btn-ghost icon-only loupe-nudge-btn loupe-nudge-${direction}`,
-        "aria-label": label,
-        onpointerdown: (e: PointerEvent) => {
-          (btn as HTMLElement).setPointerCapture?.(e.pointerId);
-          startNudge(direction, e);
-        },
-        onpointerup: stopNudge,
-        onpointercancel: stopNudge,
-        onpointerleave: stopNudge,
-        onclick: (e: MouseEvent) => {
-          e.preventDefault();
-          e.stopPropagation();
-        },
-      }, [
-        icon(iconName),
-      ]);
-      return btn;
-    };
+    const { buttons: nudgeButtons, stop: stopNudge } = createLoupeNudgeButtons(nudge, saveCalibration);
 
     const loupeContainer = el("div", {
       class: "loupe-container",
       style: "display: none;",
     }, [
       magnifier,
-      createLoupeButton("up", "keyboard_arrow_up", t("MovementPad.up")),
-      createLoupeButton("right", "keyboard_arrow_right", t("MovementPad.right")),
-      createLoupeButton("down", "keyboard_arrow_down", t("MovementPad.down")),
-      createLoupeButton("left", "keyboard_arrow_left", t("MovementPad.left")),
+      ...nudgeButtons,
     ]);
     element.appendChild(loupeContainer);
     const callout = createMagnifierCallout(element);
@@ -419,9 +367,15 @@ export function renderImageImportView(): ViewResult {
     let loupePos: { left: number; top: number } | null = null;
     let loupeSpot: { x: number; y: number } | null = null;
     let loupeFrame = 0;
+    // Gone (another step, or the view closed): the loupe isn't drawn again, as the decoded photo
+    // it draws from is closed. The grid can still report a corner as it's taken down.
+    let loupeGone = false;
     cleanups.push(() => {
+      loupeGone = true;
       stopNudge();
       if (loupeFrame) cancelAnimationFrame(loupeFrame);
+      loupeFrame = 0;
+      loupeSource = photo;
       loupeBitmap?.close();
       loupeBitmap = null;
       loupeContainer.remove();
@@ -449,7 +403,7 @@ export function renderImageImportView(): ViewResult {
 
     const drawLoupe = () => {
       loupeFrame = 0;
-      if (!loupeSpot || !box) return;
+      if (loupeGone || !loupeSpot || !box) return;
       const { x: screenX, y: screenY } = loupeSpot;
       if (loupeNeedsMoving(screenX, screenY)) {
         loupePos = callout.place(screenX, screenY, magSize, { margin: 24, pointer: mouse, pointerType: mouse && "mouse" });
@@ -496,6 +450,7 @@ export function renderImageImportView(): ViewResult {
     };
 
     const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
+      if (loupeGone) return;
       if (
         !active ||
         !photo.naturalWidth ||
@@ -570,7 +525,7 @@ export function renderImageImportView(): ViewResult {
       layout();
       if (typeof createImageBitmap === "function" && !loupeBitmap) {
         createImageBitmap(photo).then((bitmap) => {
-          if (!photo.isConnected) {
+          if (loupeGone || !photo.isConnected) {
             bitmap.close();
             return;
           }

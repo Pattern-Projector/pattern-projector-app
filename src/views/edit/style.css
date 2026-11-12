@@ -16,6 +16,33 @@
   background: var(--bg-app);
 }
 
+/* Writing a text on the pattern: a see-through box over it. The text you see is the pattern's,
+   changing as you type; the box gives it a cursor and a highlight. */
+.view-edit .edit-text-on-pattern {
+  position: absolute;
+  z-index: 5;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: transparent;
+  caret-color: #2563eb;
+  text-align: center;
+  line-height: 1.25;
+  box-sizing: border-box;
+  transform-origin: center;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.view-edit .edit-text-on-pattern::selection {
+  color: transparent;
+  background: rgb(37 99 235 / 25%);
+}
+
 /* The top toolbar: floating, content-sized with rounded corners, overflowing the screen rather than shrinking. */
 .view-edit .edit-panel-strip {
   --floating-left: var(--rail-offset, 76px);
@@ -665,4 +692,21 @@
   border: 1.5px solid var(--bg-header, #fff);
   border-radius: 50%;
   pointer-events: none;
+}
+
+/* The pen's loupe with arrows: its callout under it, in the pen's colour. */
+.edit-pen-nudge-callout.magnifier-callout {
+  z-index: 1149;
+}
+
+.edit-pen-nudge-callout .magnifier-reticle {
+  stroke: #7e22ce;
+}
+
+.edit-pen-nudge-callout .magnifier-beam-line {
+  stroke: color-mix(in srgb, #7e22ce 45%, transparent);
+}
+
+.edit-pen-nudge-callout .magnifier-cone {
+  fill: color-mix(in srgb, #7e22ce 12%, transparent);
 }

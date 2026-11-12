@@ -1,5 +1,5 @@
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
-import { getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
+import { drawMagnified, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
@@ -11,6 +11,8 @@ import {
 import paper from "paper";
 import { t } from "@/lib/i18n";
 import { getRotateCursor } from "./rotate-cursor";
+import type { PenNudge } from "./pen-nudge";
+import { editTextOnPattern, finishTextEditing } from "./text-editor";
 
 /** Screen pixels between the lasso's points. */
 const LASSO_STEP_PX = 3;
@@ -30,6 +32,8 @@ export function setupEditGestures(
     magnifier?: HTMLElement;
     magCanvas?: HTMLCanvasElement;
     callout?: MagnifierCallout;
+    /** Pen: the loupe with arrows for moving the point just dropped (touch). */
+    penNudge?: PenNudge | null;
     updateTransform: () => void;
     renderDrawings: () => void;
     refreshUI?: () => void;
@@ -58,7 +62,7 @@ export function setupEditGestures(
   let scaleCenter: paper.Point | null = null;
   let scaleStartDistance = 0;
   let scaleTargetItem: paper.Item | null = null;
-  let lastTapTime = 0;
+  let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
   let isHoveringRotate = false;
 
@@ -228,66 +232,7 @@ export function setupEditGestures(
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
 
-    const dpr = window.devicePixelRatio || 1;
-    if (magCanvas.width !== magSize * dpr || magCanvas.height !== magSize * dpr) {
-      magCanvas.width = magSize * dpr;
-      magCanvas.height = magSize * dpr;
-    }
-    const magCtx = magCanvas.getContext("2d");
-    if (magCtx && canvas.width > 0 && canvas.height > 0) {
-      magCtx.save();
-      magCtx.fillStyle = "#ffffff";
-      magCtx.fillRect(0, 0, magCanvas.width, magCanvas.height);
-
-      const rect = canvas.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      const scaleX = canvas.width / rect.width;
-      const scaleY = canvas.height / rect.height;
-      const canvasX = localX * scaleX;
-      const canvasY = localY * scaleY;
-
-      const zoom = 2.5;
-      const srcW = (magSize / zoom) * scaleX;
-      const srcH = (magSize / zoom) * scaleY;
-      let sx = canvasX - srcW / 2;
-      let sy = canvasY - srcH / 2;
-      let sw = srcW;
-      let sh = srcH;
-      let dx = 0;
-      let dy = 0;
-      let dw = magCanvas.width;
-      let dh = magCanvas.height;
-
-      if (sx < 0) {
-        const diff = -sx;
-        dx += (diff / sw) * dw;
-        dw -= (diff / sw) * dw;
-        sw -= diff;
-        sx = 0;
-      }
-      if (sy < 0) {
-        const diff = -sy;
-        dy += (diff / sh) * dh;
-        dh -= (diff / sh) * dh;
-        sh -= diff;
-        sy = 0;
-      }
-      if (sx + sw > canvas.width) {
-        const diff = (sx + sw) - canvas.width;
-        dw -= (diff / sw) * dw;
-        sw -= diff;
-      }
-      if (sy + sh > canvas.height) {
-        const diff = (sy + sh) - canvas.height;
-        dh -= (diff / sh) * dh;
-        sh -= diff;
-      }
-      if (sw > 0 && sh > 0 && dw > 0 && dh > 0) {
-        magCtx.drawImage(canvas, sx, sy, sw, sh, dx, dy, dw, dh);
-      }
-      magCtx.restore();
-    }
+    drawMagnified(canvas, magCanvas, magSize, e.clientX, e.clientY, 2.5);
 
     if (deps.callout) {
       deps.callout.update(e.clientX, e.clientY, magPos.left, magPos.top, magSize, 2.5);
@@ -350,6 +295,10 @@ export function setupEditGestures(
   let hoverBend: Bend | null = null;
   /** Pen: a press on a line, which bends it if the pointer moves and drops a point if it doesn't. */
   let pendingBend: (Bend & { pt: paper.Point }) | null = null;
+  /** Pen: pressed, not on a line: a point's dropped where the pointer's let go. */
+  let pendingTraceDrop = false;
+  /** A text pressed to write in: opened on the pattern when it's let go, unless it was dragged. */
+  let pendingTextEdit: paper.PointText | null = null;
   /** Pen: the ring round the first point when a select there would close the shape. */
   let closeRing: paper.Path | null = null;
 
@@ -365,20 +314,93 @@ export function setupEditGestures(
     return !Engine.isLayoutCopy(item.layer);
   };
 
+  /**
+   * The path under pt, in any piece that's shown and not locked, with its piece made the active
+   * one. Of the lines near enough, the nearest: zoomed out, a big pattern has several lines within
+   * reach of the pointer, and the one drawn on top isn't always the one meant. A grainline or
+   * arrow gives its line. Null when there's none.
+   */
+  const pathAt = (pt: paper.Point, tolerance: number): paper.Path | null => {
+    const project = Engine.paperScope?.project;
+    if (!project) return null;
+    const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+    let best: { path: paper.Path; layer: paper.Layer; dist: number } | null = null;
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const ly = layers[i];
+      const hits = ly.hitTestAll(pt, {
+        stroke: true,
+        fill: true,
+        tolerance,
+        match: (h: paper.HitResult) =>
+          (h.item?.className === "Path" || h.item?.className === "PointText") &&
+          h.item?.name !== "fabricBoundary" &&
+          // Not what's drawn over the pattern: the points shown, the box.
+          !h.item?.data?.isHelper &&
+          !h.item?.data?.isHandle &&
+          !h.item?.parent?.data?.isHelper,
+      });
+      for (const hit of hits) {
+        const item = hit.item;
+        let path: paper.Path | null = null;
+        if (item.parent && item.parent.className === "Group" && (item.parent.data?.isGrainline || item.parent.data?.isArrowGroup)) {
+          path = (item.parent.children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path) || null;
+        } else if (item.className === "Path") {
+          path = item as paper.Path;
+        }
+        if (!path) continue;
+        // How far the line is from the pointer (inside a filled shape counts as on it).
+        const local = path.globalToLocal(pt);
+        const dist = hit.type === "fill" ? tolerance : path.localToGlobal(path.getNearestPoint(local)).getDistance(pt);
+        if (!best || dist < best.dist) best = { path, layer: ly, dist };
+      }
+    }
+    if (!best) return null;
+    best.layer.activate();
+    Engine.settings.activeLayerName = best.layer.name;
+    return best.path;
+  };
+
+  /**
+   * Whether this press is the second of a double-click (or double-tap). Timed by when the press
+   * was, not when it's handled: on a big pattern the first can take a while, and the second waits
+   * behind it. A third press starts afresh.
+   */
+  const isSecondTap = (e: PointerEvent): boolean => {
+    const now = e.timeStamp;
+    const second = now - lastTapTime < 350 && Math.hypot(e.clientX - lastTapPos.clientX, e.clientY - lastTapPos.clientY) < 15;
+    lastTapTime = second ? -Infinity : now;
+    lastTapPos = { clientX: e.clientX, clientY: e.clientY };
+    return second;
+  };
+
+  /** Points: shows a line's points (the line's piece is made the active one by pathAt). */
+  const showPointsOf = (path: paper.Path) => {
+    Engine.paperScope?.project.deselectAll();
+    Engine.clearSelectedSegmentsForHandles();
+    Engine.updatePathHandles(path);
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
+
   /** The line (between two points of a path) under pt, or null; near a point, the point is what's grabbed. */
   const bendableCurveAt = (pt: paper.Point, tolerance: number): Bend | null => {
     const project = Engine.paperScope?.project;
     if (!project) return null;
     const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+    // The nearest line within reach, not the one drawn on top (see pathAt).
+    let best: { bend: Bend; dist: number } | null = null;
     for (let i = layers.length - 1; i >= 0; i--) {
-      const hit = layers[i].hitTest(pt, { stroke: true, tolerance, match: (h: paper.HitResult) => isBendable(h.item) });
-      const curve = hit?.location?.curve;
-      if (!hit || !curve) continue;
-      const path = hit.item as paper.Path;
-      if (path.segments.some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
-      return { curve, path };
+      for (const hit of layers[i].hitTestAll(pt, { stroke: true, tolerance, match: (h: paper.HitResult) => isBendable(h.item) })) {
+        const curve = hit.location?.curve;
+        if (!curve) continue;
+        const dist = hit.point.getDistance(pt);
+        if (!best || dist < best.dist) best = { bend: { curve, path: hit.item as paper.Path }, dist };
+      }
     }
-    return null;
+    if (!best) return null;
+    const path = best.bend.path;
+    if (path.segments.some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
+    return best.bend;
   };
 
   const showBendHighlight = (bend: Bend | null) => {
@@ -559,6 +581,8 @@ export function setupEditGestures(
       dragHandle = null;
       dragCurve = null;
       pendingBend = null;
+      pendingTraceDrop = false;
+      pendingTextEdit = null;
       isDrawingGuideline = false;
       isDrawingRectangle = false;
       rectangleStart = null;
@@ -587,6 +611,9 @@ export function setupEditGestures(
     }
 
     if (pointers.size === 1) {
+      deps.penNudge?.hide();
+      finishTextEditing();
+      pendingTextEdit = null;
       if (isSpacePressed || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "node")) {
         isDraggingCanvas = true;
         return;
@@ -769,7 +796,14 @@ export function setupEditGestures(
           pendingBend = { ...bend, pt };
           return;
         }
-        dropTracePoint(pt, e);
+        // The point goes where the pointer's let go, so a finger can slide to the right spot
+        // watching the loupe.
+        pendingTraceDrop = true;
+        try {
+          wrapper.setPointerCapture(e.pointerId);
+        } catch {}
+        updateMagnifier(e);
+        if (updateTracePreview(pt)) deps.renderDrawings();
         return;
       }
 
@@ -979,10 +1013,19 @@ export function setupEditGestures(
           return;
         }
 
-        const hitText = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 16 / s.zoom });
-        let existingText: paper.PointText | null = null;
-        if (hitText && hitText.item) {
-          let curr: paper.Item | null = hitText.item;
+        // A text there already: the one picked (anywhere in its box), then one under the pointer.
+        // The box and its handles aren't text: a press on them mustn't add one.
+        const selectedText = Engine.getSelectedTextItem();
+        let existingText: paper.PointText | null =
+          selectedText && selectedText.bounds.expand(Math.max(6 / s.zoom, 3)).contains(pt) ? selectedText : null;
+        if (!existingText) {
+          const hitText = Engine.paperScope.project.hitTest(pt, {
+            fill: true,
+            stroke: true,
+            tolerance: 16 / s.zoom,
+            match: (h: paper.HitResult) => !h.item?.data?.isHelper && !Engine.isLayerLocked(h.item?.layer),
+          });
+          let curr: paper.Item | null = hitText?.item ?? null;
           while (curr && curr.className !== 'PointText' && curr.parent && curr.parent.className !== 'Layer') {
             curr = curr.parent;
           }
@@ -991,22 +1034,17 @@ export function setupEditGestures(
           }
         }
 
+        // Picked to move, or (let go where it was) to write in on the pattern.
         if (existingText) {
           Engine.paperScope.project.deselectAll();
           existingText.selected = true;
           s.currentText = existingText.content;
           s.textSize = textSizeOf(existingText);
           isDraggingItems = true;
+          pendingTextEdit = existingText;
           Engine.updateLayoutSelectionBoxes();
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
-          setTimeout(() => {
-            const input = document.querySelector('.edit-text-input') as HTMLInputElement;
-            if (input) {
-              input.focus();
-              input.select();
-            }
-          }, 30);
           return;
         }
 
@@ -1035,17 +1073,11 @@ export function setupEditGestures(
         Engine.paperScope.project.deselectAll();
         textItem.selected = true;
         isDraggingItems = true;
+        pendingTextEdit = textItem;
         Engine.saveSettings();
         Engine.updateLayoutSelectionBoxes();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
-        setTimeout(() => {
-          const input = document.querySelector('.edit-text-input') as HTMLInputElement;
-          if (input) {
-            input.focus();
-            input.select();
-          }
-        }, 30);
         return;
       }
 
@@ -1275,6 +1307,7 @@ export function setupEditGestures(
 
       // --- 8. NODE TOOL (A) ---
       if (s.activeTool === "node") {
+        const isDoubleTap = isSecondTap(e);
         const unlockedLayers = Engine.paperScope.project.layers.filter(
           l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
         );
@@ -1306,6 +1339,16 @@ export function setupEditGestures(
                 return;
               }
             }
+          }
+        }
+
+        // A double-click on another line: its points (the nearest line, in whichever piece it's
+        // in). First, as the points of the line showing can be in the way of it.
+        if (isDoubleTap) {
+          const path = pathAt(pt, lineTolerance(e));
+          if (path && path !== Engine.selectedPathForHandles) {
+            showPointsOf(path);
+            return;
           }
         }
 
@@ -1411,34 +1454,7 @@ export function setupEditGestures(
         }
 
         // 5. Hit-test path to select it and show its nodes
-        let hitPath: paper.Path | null = null;
-        for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-          const ly = unlockedLayers[i];
-          const hit = ly.hitTest(pt, {
-            stroke: true,
-            fill: true,
-            tolerance: strokeTolerance,
-            match: (h: paper.HitResult) =>
-              (h.item?.className === 'Path' || h.item?.className === 'PointText') &&
-              h.item?.name !== 'fabricBoundary' &&
-              !h.item?.data?.isHelper
-          });
-          if (hit && hit.item) {
-            const item = hit.item;
-            if (item.parent && item.parent.className === "Group" && (item.parent.data?.isGrainline || item.parent.data?.isArrowGroup)) {
-              const grp = item.parent as paper.Group;
-              hitPath = (grp.children.find((c) => c.className === 'Path' && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path) || null;
-            } else if (item.className === 'Path') {
-              hitPath = item as paper.Path;
-            }
-            if (hitPath) {
-              ly.activate();
-              s.activeLayerName = ly.name;
-              break;
-            }
-          }
-        }
-
+        const hitPath = pathAt(pt, strokeTolerance);
         if (hitPath) {
           Engine.paperScope.project.deselectAll();
           hitPath.selected = false;
@@ -1479,6 +1495,20 @@ export function setupEditGestures(
           let hitItem: paper.Item | null = null;
           let hitLayer: paper.Layer | null = null;
           const selectTolerance = (e.pointerType === "touch" ? 20 : 12) / s.zoom;
+
+          const isDoubleTap = isSecondTap(e);
+
+          // A line picked on its own (a double-click): a press on it again moves just it.
+          const picked = Engine.getPickedPath();
+          if (picked && !isDoubleTap && pathAt(pt, lineTolerance(e)) === picked) {
+            Engine.paperScope.project.deselectAll();
+            picked.selected = true;
+            isDraggingItems = true;
+            didPushDragGroupHistory = false;
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+            return;
+          }
 
           const clickedStamp = findStampAtPoint(pt, selectTolerance);
           if (clickedStamp) {
@@ -1523,26 +1553,42 @@ export function setupEditGestures(
           }
 
           if (hitLayer) {
-            const now = Date.now();
-            const isDoubleTap = (now - lastTapTime < 350) && (Math.hypot(e.clientX - lastTapPos.clientX, e.clientY - lastTapPos.clientY) < 15);
-            lastTapTime = now;
-            lastTapPos = { clientX: e.clientX, clientY: e.clientY };
-
-            if (isDoubleTap) {
-              // Double-click / double-tap piece in Move Tool -> switch to Node Tool for that piece
-              s.activeTool = "node";
-              hitLayer.activate();
-              s.activeLayerName = hitLayer.name;
-              Engine.clearLayoutSelectionBoxes();
-              const paths = hitLayer.getItems({ match: (i: paper.Item) => i.className === 'Path' && !i.data?.isHelper }) as paper.Path[];
-              if (paths.length > 0) {
-                Engine.paperScope.project.deselectAll();
-                paths[0].selected = true;
-                Engine.updatePathHandles(paths[0]);
-              }
+            // Double-click on a text: write in it, on the pattern. Only right on it: a small
+            // label next to a line mustn't get in the way of picking the line.
+            if (isDoubleTap && hitItem?.className === 'PointText' && hitItem.bounds.contains(pt)) {
+              Engine.paperScope.project.deselectAll();
+              hitItem.selected = true;
+              pendingTextEdit = hitItem as paper.PointText;
+              Engine.updateLayoutSelectionBoxes();
               deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
               return;
+            }
+
+            // Double-click on a line: that line on its own, to move or turn (the nearest line, in
+            // whichever piece it's in). Double-click it again: its points. A grainline or arrow
+            // stays one thing with its heads.
+            if (isDoubleTap) {
+              const path = pathAt(pt, lineTolerance(e));
+              const inGroup = !!(path?.parent?.data?.isGrainline || path?.parent?.data?.isArrowGroup);
+              if (path && path === picked) {
+                s.activeTool = "node";
+                Engine.setPickedPath(null);
+                Engine.clearLayoutSelectionBoxes();
+                showPointsOf(path);
+                return;
+              }
+              if (path && !inGroup) {
+                Engine.paperScope.project.deselectAll();
+                Engine.setActiveGrainlineItem(null);
+                Engine.setActiveStampItem(null);
+                path.selected = true;
+                Engine.setPickedPath(path);
+                Engine.clearPathHandles();
+                Engine.updateLayoutSelectionBoxes();
+                deps.renderDrawings();
+                if (deps.refreshUI) deps.refreshUI();
+                return;
+              }
             }
 
             hitLayer.activate();
@@ -1990,11 +2036,28 @@ export function setupEditGestures(
     const pt = viewToProject(e.clientX, e.clientY);
     const s = Engine.settings;
 
-    // Pen: a press on a line that didn't move drops a point there.
-    if (pendingBend) {
-      const at = pendingBend.pt;
+    // Pen: a press on a line that didn't move drops a point there; elsewhere, where it's let go.
+    if (pendingBend || pendingTraceDrop) {
+      const at = pendingBend ? pendingBend.pt : pt;
       pendingBend = null;
+      pendingTraceDrop = false;
       dropTracePoint(at, e);
+      // On a touch screen, arrows round a loupe to move it a pixel at a time.
+      if (e.pointerType !== "mouse" && Engine.activeTracePath) {
+        hideMagnifier();
+        deps.penNudge?.show();
+      }
+    }
+
+    if (pendingTextEdit) {
+      const text = pendingTextEdit;
+      pendingTextEdit = null;
+      if (!isDragThresholdExceeded && text.parent) {
+        editTextOnPattern(text, wrapper, {
+          renderDrawings: deps.renderDrawings,
+          onDone: () => deps.refreshUI?.(),
+        });
+      }
     }
 
     if (dragHandle || dragCurve) {
@@ -2213,6 +2276,8 @@ export function setupEditGestures(
   const stopDragging = () => {
     hideMagnifier();
     pendingBend = null;
+    pendingTraceDrop = false;
+    pendingTextEdit = null;
 
     if (dragHandle || dragCurve) {
       if (dragCurve) clearBendHover();

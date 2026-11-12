@@ -785,16 +785,20 @@ export function renderProjectView(): ViewResult {
       Engine.saveSettings();
       ctx.refreshView();
 
+      // The loader stays until the pattern's drawn for projecting: with WebGL that starts a moment
+      // after, and ending at a set time showed the loader, hid it, then showed it again. A few
+      // seconds at most.
+      const started = Date.now();
       const finishTransition = () => {
+        const drawing = webglRenderer.isSupported() && !webglRenderer.hasTexture();
+        if (drawing && Date.now() - started < 3000) {
+          setTimeout(finishTransition, 100);
+          return;
+        }
         isTransitioningToProject = false;
         updateLoaderVisibility();
       };
-
-      if (webglRenderer.isSupported() && webglRenderer.isLoadingTexture()) {
-        setTimeout(finishTransition, 2500);
-      } else {
-        setTimeout(finishTransition, 300);
-      }
+      setTimeout(finishTransition, 300);
     }, 20);
   };
 

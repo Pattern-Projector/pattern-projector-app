@@ -79,16 +79,12 @@ test.describe("Edit view", () => {
     await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
-    // Draw: Rectangle | Pen | Text, as in the project view.
-    await page.locator(".btn-edit-pen").click();
-    await expect(page.locator(".edit-toolbar .drafting-tabs")).toBeVisible();
-
-    await page.locator(".drafting-tabs button", { hasText: "Rectangle" }).click();
-    // A tap places one at the size in the toolbar.
+    // The drawing tools are on the rail. Rectangle: a tap places one at the size in the toolbar.
+    await page.locator(".btn-edit-rectangle").click();
     await page.mouse.click(350, 450);
     await expect(steps).toHaveCount(2);
 
-    await page.locator(".drafting-tabs button", { hasText: "Pen" }).click();
+    await page.locator(".btn-edit-pen").click();
     for (const [x, y] of [[250, 600], [350, 560], [450, 620]]) {
       await page.mouse.click(x, y);
       await page.waitForTimeout(450); // not a double-click
@@ -96,13 +92,17 @@ test.describe("Edit view", () => {
     await page.locator(".edit-pen-done").click();
     await expect(steps).toHaveCount(3);
 
-    await page.locator(".drafting-tabs button", { hasText: "Text" }).click();
+    await page.locator(".btn-edit-text").click();
     await page.locator(".edit-text-input").fill("FRONT");
-    await page.mouse.click(350, 700);
+    // Off the pattern: on a text already there, a select picks that one to write in.
+    await page.mouse.click(150, 620);
     await expect(steps).toHaveCount(4);
-    // Placed, its words are ready to change; Esc puts them down.
-    await expect(page.locator(".edit-text-input")).toBeFocused();
+    // Placed, its words are ready to change on the pattern; Esc puts them down.
+    await expect(page.locator(".edit-text-on-pattern")).toBeFocused();
+    await expect(page.locator(".edit-text-on-pattern")).toHaveValue("FRONT");
     await page.keyboard.press("Escape");
+    await expect(page.locator(".edit-text-on-pattern")).toHaveCount(0);
+    await expect(steps).toHaveCount(4);
 
     // G: Measure; drag to measure (its length shows on the line). The rail's Delete takes it away.
     await page.mouse.move(600, 500);
@@ -131,24 +131,23 @@ test.describe("Edit view", () => {
     await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
-    await page.locator(".btn-edit-notch").click();
-    await expect(page.locator(".edit-pattern-tabs")).toBeVisible();
-
     // A symbol, tapped onto the pattern.
-    await page.locator('.edit-pattern-tabs [data-value="stamp"]').click();
+    await page.locator(".btn-edit-stamp").click();
     await page.mouse.click(400, 400);
     await expect(steps).toHaveCount(2);
 
-    // A grainline: pen tool with grainline enabled
+    // A grainline: a line drawn with the pen, then made a grainline in Points.
     await page.locator(".btn-edit-pen").click();
-    // Draw opens on the pen (clicking it again would go back to Move).
-    await expect(page.locator('.drafting-tabs [data-value="trace"]')).toHaveClass(/active/);
-    await page.locator(".btn-grainline-toggle").click();
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
+    await page.locator(".edit-pen-done").click();
     await expect(steps).toHaveCount(3);
-    await expect(page.locator(".btn-grainline-arrow-start")).toBeVisible();
+    await expect(page.locator(".btn-edit-node")).toHaveClass(/active/);
+    await page.locator(".btn-grainline-toggle").click();
+    await expect(steps).toHaveCount(4);
+    await expect(page.locator(".btn-grainline-toggle")).toHaveClass(/active/);
+    await expect(page.locator(".btn-node-arrow-start")).toBeVisible();
 
     // Fabric 45 × 60 in, then the pieces fitted on it.
     await openSection(page, "fabric");

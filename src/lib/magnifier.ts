@@ -353,3 +353,71 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
     },
   };
 }
+
+/**
+ * Draws the spot at (clientX, clientY) on `source`, `zoom` times bigger, into `target`: a loupe
+ * `size` CSS pixels across. Past the edge of the source is white.
+ */
+export function drawMagnified(
+  source: HTMLCanvasElement,
+  target: HTMLCanvasElement,
+  size: number,
+  clientX: number,
+  clientY: number,
+  zoom: number,
+) {
+  const dpr = window.devicePixelRatio || 1;
+  if (target.width !== size * dpr || target.height !== size * dpr) {
+    target.width = size * dpr;
+    target.height = size * dpr;
+  }
+  const ctx = target.getContext("2d");
+  if (!ctx || source.width <= 0 || source.height <= 0) return;
+  ctx.save();
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, target.width, target.height);
+
+  const rect = source.getBoundingClientRect();
+  const scaleX = source.width / rect.width;
+  const scaleY = source.height / rect.height;
+  const srcW = (size / zoom) * scaleX;
+  const srcH = (size / zoom) * scaleY;
+  let sx = (clientX - rect.left) * scaleX - srcW / 2;
+  let sy = (clientY - rect.top) * scaleY - srcH / 2;
+  let sw = srcW;
+  let sh = srcH;
+  let dx = 0;
+  let dy = 0;
+  let dw = target.width;
+  let dh = target.height;
+
+  // Only the part that's on the source: the rest stays white.
+  if (sx < 0) {
+    const diff = -sx;
+    dx += (diff / sw) * dw;
+    dw -= (diff / sw) * dw;
+    sw -= diff;
+    sx = 0;
+  }
+  if (sy < 0) {
+    const diff = -sy;
+    dy += (diff / sh) * dh;
+    dh -= (diff / sh) * dh;
+    sh -= diff;
+    sy = 0;
+  }
+  if (sx + sw > source.width) {
+    const diff = (sx + sw) - source.width;
+    dw -= (diff / sw) * dw;
+    sw -= diff;
+  }
+  if (sy + sh > source.height) {
+    const diff = (sy + sh) - source.height;
+    dh -= (diff / sh) * dh;
+    sh -= diff;
+  }
+  if (sw > 0 && sh > 0 && dw > 0 && dh > 0) {
+    ctx.drawImage(source, sx, sy, sw, sh, dx, dy, dw, dh);
+  }
+  ctx.restore();
+}

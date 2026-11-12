@@ -1,4 +1,4 @@
-export interface RotateCursorInfo {
+interface RotateCursorInfo {
   svg: string;
   hotX: number;
   hotY: number;

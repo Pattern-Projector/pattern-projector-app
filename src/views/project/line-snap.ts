@@ -182,4 +182,3 @@ export function getSnapToLines(): boolean {
   return true;
 }
 
-export function setSnapToLines(_on: boolean) {}

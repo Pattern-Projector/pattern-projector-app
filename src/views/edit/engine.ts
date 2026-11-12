@@ -19,6 +19,7 @@ import {
   snapshotProject,
   setBeforeSnapshot,
   isLayoutCopy,
+  activeTracePath,
 } from "./engine/state";
 import { getCutChoice, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
 import {
@@ -45,6 +46,7 @@ import {
 } from "./engine/io";
 import {
   clearTraceNodeMarkers,
+  updateTraceNodeMarkers,
   selectedPathForHandles,
   clearPathHandles,
   updatePathHandles,
@@ -203,14 +205,20 @@ setHistoryHooks({
   },
   onPostRestore: () => {
     clearTraceNodeMarkers();
-    clearPathHandles();
+    // Only the points drawn: the line whose points they are stays picked (saving draws them
+    // again), so a press on a point that doesn't move it doesn't lose them.
+    clearPathHandles(false);
     if (settings.activeTool === "layout") {
       updateLayoutSelectionBoxes();
     } else {
       clearLayoutSelectionBoxes();
     }
   },
-  onRestored: () => syncLayoutCopies(),
+  onRestored: () => {
+    // Going back or forward replaces the pattern: the line that was picked isn't in it now.
+    clearPathHandles();
+    syncLayoutCopies();
+  },
   saveSettings: () => {
     saveSettings();
   },
@@ -247,9 +255,15 @@ setTransformHooks({
 
 setIOHooks({
   clearTraceNodeMarkers,
-  clearPathHandles,
+  // Only the points drawn: the line stays picked through an autosave.
+  clearPathHandles: () => clearPathHandles(false),
   clearSeamSegmentHighlight,
   clearLayoutSelectionBoxes,
+  redrawSelection: () => {
+    if (selectedPathForHandles) updatePathHandles(selectedPathForHandles);
+    if (activeTracePath) updateTraceNodeMarkers();
+    updateLayoutSelectionBoxes();
+  },
 });
 
 setHandlesHooks({
@@ -319,9 +333,8 @@ export async function saveSettings() {
     if (prevHandlesPath && !prevHandlesPath.isDestroyed) {
       updatePathHandles(prevHandlesPath);
     }
-    if (settings.activeTool === "layout") {
-      updateLayoutSelectionBoxes();
-    }
+    // What's picked keeps its box after a change (turning or resizing text, say).
+    updateLayoutSelectionBoxes();
   }
 
   // Ensure file is present in IndexedDB so metadata updates persist reliably

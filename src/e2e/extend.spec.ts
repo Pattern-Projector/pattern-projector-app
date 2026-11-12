@@ -29,7 +29,7 @@ test.describe("Extended mode", () => {
     await expect.poll(cornerX).toBeCloseTo(before + 1, 5);
 
     // Projecting: the projector window shows the pattern.
-    await page.locator(".btn-save-calibrate").click();
+    await page.locator(".btn-save-project-calibrate").click();
     await expect(projector.locator(".view-projector")).toHaveClass(/is-active/);
     await expect(projector.locator(".pattern-layer:not(.mirrored-layer) > svg")).toHaveCount(1);
     await expect(projector.locator(".pattern-layer:not(.mirrored-layer)")).toHaveCSS("display", "block");
@@ -49,7 +49,9 @@ test.describe("Extended mode", () => {
 
     const [projector] = await Promise.all([context.waitForEvent("page"), page.locator(".btn-extend").click()]);
     await projector.setViewportSize({ width: 1024, height: 576 });
-    await page.locator(".btn-save-calibrate").click();
+    // Connected (it shows here): a new screen goes back to calibrating, so not before.
+    await expect(page.locator(".projector-frame-edge")).toBeVisible();
+    await page.locator(".btn-save-project-calibrate").click();
     await expect(projector.locator(".view-projector")).toHaveClass(/is-active/);
 
     const projected = projector.locator(".pattern-layer:not(.mirrored-layer)");

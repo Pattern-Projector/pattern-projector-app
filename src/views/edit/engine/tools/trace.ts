@@ -13,7 +13,7 @@ export function setTraceHooks(hooks: TraceHooks) {
   traceHooks = { ...traceHooks, ...hooks };
 }
 
-export function clearTracePreviewLine() {
+function clearTracePreviewLine() {
   if (!paperScope || !paperScope.project) return;
   const previews = paperScope.project.getItems({
     match: (i: paper.Item) => !!i.data?.isTracePreview,

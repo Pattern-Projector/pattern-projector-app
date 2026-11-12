@@ -1,0 +1,196 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import paper from "paper";
+import { setupEditGestures } from "./gestures";
+import { createPenNudge } from "./pen-nudge";
+import { finishTextEditing } from "./text-editor";
+import * as Engine from "./engine";
+
+const pointer = (type: string, x: number, y: number, pointerType = "mouse") =>
+  new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType, bubbles: true });
+
+describe("edit view gestures", () => {
+  let scope: paper.PaperScope;
+  let wrapper: HTMLDivElement;
+  let cleanup: (() => void) | null = null;
+
+  beforeEach(() => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    Engine.setActiveTracePath(null);
+    Engine.settings.currentTracePoints = [];
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    wrapper = document.createElement("div");
+    document.body.appendChild(wrapper);
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });
+  });
+
+  afterEach(() => {
+    finishTextEditing();
+    cleanup?.();
+    cleanup = null;
+    wrapper.remove();
+    Engine.setActiveTracePath(null);
+  });
+
+  it("pen: drops the point where the pointer's let go, not where it was pressed", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.settings.activeTool = "trace";
+
+    wrapper.dispatchEvent(pointer("pointerdown", 100, 100, "touch"));
+    expect(Engine.activeTracePath).toBeNull();
+    wrapper.dispatchEvent(pointer("pointermove", 120, 130, "touch"));
+    wrapper.dispatchEvent(pointer("pointermove", 140, 150, "touch"));
+    wrapper.dispatchEvent(pointer("pointerup", 140, 150, "touch"));
+
+    const path = Engine.activeTracePath as paper.Path | null;
+    expect(path?.segments.length).toBe(1);
+    expect(path?.firstSegment.point.x).toBeCloseTo(140);
+    expect(path?.firstSegment.point.y).toBeCloseTo(150);
+  });
+
+  it("pen: the loupe's arrows move the point just dropped", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.settings.activeTool = "trace";
+    Engine.settings.zoom = 2;
+    const line = new scope.Path([new scope.Point(10, 10), new scope.Point(50, 60)]);
+    Engine.setActiveTracePath(line);
+    Engine.settings.currentTracePoints = [{ x: 10, y: 10 }, { x: 50, y: 60 }];
+
+    const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
+    nudge.show();
+    const right = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-right")!;
+    right.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
+    right.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
+
+    // One screen pixel: half a pattern unit at twice the size.
+    expect(line.lastSegment.point.x).toBeCloseTo(50.5);
+    expect(line.lastSegment.point.y).toBeCloseTo(60);
+    expect(Engine.settings.currentTracePoints[1]).toEqual({ x: 50.5, y: 60 });
+    expect(line.firstSegment.point.x).toBeCloseTo(10);
+    nudge.destroy();
+  });
+
+  it("select: a double-click picks a line on its own, in whichever piece it's in; another, its points", () => {
+    const front = new scope.Layer({ name: "Front" });
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    new scope.Layer({ name: "Back" });
+    new scope.Group([new scope.Path.Line({ from: [350, 100], to: [350, 300], strokeColor: "black" })]);
+    const back = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });
+    new scope.Group([new scope.Group([back])]);
+    front.activate();
+    Engine.settings.activeTool = "select";
+    const doubleClick = (x: number, y: number) => {
+      for (let i = 0; i < 2; i++) {
+        wrapper.dispatchEvent(pointer("pointerdown", x, y));
+        wrapper.dispatchEvent(pointer("pointerup", x, y));
+      }
+    };
+
+    doubleClick(401, 200);
+    expect(Engine.settings.activeTool).toBe("select");
+    expect(Engine.getPickedPath()).toBe(back);
+    expect(scope.project.selectedItems).toEqual([back]);
+    expect(scope.project.activeLayer.name).toBe("Back");
+    // Its own box, with the button to turn it.
+    const turn = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isRotateHandle);
+    expect(turn?.data.targetItem).toBe(back);
+
+    // A drag moves just it.
+    wrapper.dispatchEvent(pointer("pointerdown", 401, 150));
+    wrapper.dispatchEvent(pointer("pointermove", 421, 150));
+    wrapper.dispatchEvent(pointer("pointermove", 441, 150));
+    wrapper.dispatchEvent(pointer("pointerup", 441, 150));
+    window.dispatchEvent(pointer("pointerup", 441, 150));
+    expect(back.bounds.center.x).toBeCloseTo(440);
+
+    doubleClick(441, 200);
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.selectedPathForHandles).toBe(back);
+  });
+
+  it("points: a double-click on a line shows its points, in whichever piece it's in", () => {
+    new scope.Layer({ name: "Front" });
+    const front = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    new scope.Layer({ name: "Back" });
+    const back = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(front);
+
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 401, 200));
+    }
+
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.selectedPathForHandles).toBe(back);
+  });
+
+  it("points: the line whose points are shown stays shown through a step in the history and a save", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black" });
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(line);
+
+    // A press on a point records a step first, in case it moves.
+    Engine.pushHistory();
+    expect(Engine.selectedPathForHandles).toBe(line);
+    // An autosave.
+    Engine.exportSVG();
+    expect(Engine.selectedPathForHandles).toBe(line);
+  });
+
+  it("select: a double-click picks the nearest line, not the one drawn on top", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const near = new scope.Path.Line({ from: [100, 200], to: [300, 200], strokeColor: "black" });
+    // Drawn after (on top), and still within reach of the pointer.
+    new scope.Path.Line({ from: [100, 206], to: [300, 206], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 201));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 201));
+    }
+
+    expect(Engine.getPickedPath()).toBe(near);
+  });
+
+  it("text: selecting a text writes in it on the pattern, all one step", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const text = new scope.PointText({ point: [200, 200], content: "Front", fontSize: 30, justification: "center" });
+    Engine.settings.activeTool = "text";
+    const at = text.bounds.center;
+
+    wrapper.dispatchEvent(pointer("pointerdown", at.x, at.y));
+    wrapper.dispatchEvent(pointer("pointerup", at.x, at.y));
+
+    const input = wrapper.querySelector<HTMLInputElement>(".edit-text-on-pattern");
+    expect(input).not.toBeNull();
+    expect(input!.value).toBe("Front");
+    input!.value = "Front bodice";
+    input!.dispatchEvent(new Event("input"));
+    input!.value = "Front bodice (cut 1)";
+    input!.dispatchEvent(new Event("input"));
+    expect(text.content).toBe("Front bodice (cut 1)");
+
+    input!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(wrapper.querySelector(".edit-text-on-pattern")).toBeNull();
+    expect(Engine.getHistoryList().map((h) => h.label)).toHaveLength(2);
+  });
+
+  it("text: a drag moves it without writing in it", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const text = new scope.PointText({ point: [200, 200], content: "Front", fontSize: 30, justification: "center" });
+    Engine.settings.activeTool = "text";
+    const at = text.bounds.center;
+
+    wrapper.dispatchEvent(pointer("pointerdown", at.x, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 40, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 80, at.y));
+    wrapper.dispatchEvent(pointer("pointerup", at.x + 80, at.y));
+
+    expect(wrapper.querySelector(".edit-text-on-pattern")).toBeNull();
+    expect(text.bounds.center.x).toBeGreaterThan(at.x + 30);
+  });
+});

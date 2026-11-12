@@ -17,6 +17,12 @@ export const initPattern = async (
   toolbarCallbacks: any
 ) => {
   const { vs, dom, refreshView, updateTransform } = ctx;
+  // Save & Project selected before the pattern was ready: it's projected once it is.
+  const projectIfAsked = () => {
+    if (!vs.pendingProjection) return;
+    vs.pendingProjection = false;
+    toolbarCallbacks.startProjecting();
+  };
   const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
 
   PrepEngine.initEngine((data: any) => {
@@ -35,6 +41,7 @@ export const initPattern = async (
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
 
       updateTransform(); 
+      projectIfAsked();
     }
     else if (data.type === "METADATA") { 
       refreshView(); 
@@ -42,11 +49,6 @@ export const initPattern = async (
       const range = isMultiPage ? "1" : "1-";
       PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() }); 
       PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, sessionId: PrepEngine.currentSessionId });
-      
-      if (vs.pendingProjection) {
-        vs.pendingProjection = false;
-        toolbarCallbacks.startProjecting();
-      }
     }
     else if (data.type === "LAYERS") {
       if (PrepEngine.cachedPrepData && data.layers) {
@@ -190,7 +192,7 @@ export const initPattern = async (
       updateCachedPages();
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       loadStylesFromSvg(finalText);
-      vs.renderingFile = ""; updateTransform(); refreshView();
+      vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
     } else if (state.fileData && state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i)) {
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -215,7 +217,7 @@ export const initPattern = async (
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
       if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
       updateCachedPages();
-      vs.renderingFile = ""; updateTransform(); refreshView();
+      vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
     } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
       const buf = await state.fileData.arrayBuffer(); 
       PrepEngine.resetSession(state.currentFileName);

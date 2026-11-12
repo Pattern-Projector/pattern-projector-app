@@ -7,6 +7,7 @@ import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
 import { getSymbolCursor } from "./symbol-cursor";
+import { createPenNudge, type PenNudge } from "./pen-nudge";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -87,11 +88,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     } else if (Engine.settings.activeTool !== "node") {
       Engine.clearPathHandles();
     }
-    if (Engine.settings.activeTool === "layout" || Engine.settings.activeTool === "select" || Engine.settings.activeTool === "rectangle") {
-      Engine.updateLayoutSelectionBoxes();
-    } else {
-      Engine.clearLayoutSelectionBoxes();
-    }
+    Engine.updateLayoutSelectionBoxes();
     Engine.updateNotchRing();
     if (Engine.settings.activeTool === "guideline") {
       Engine.updateGuidelinesOverlay();
@@ -318,6 +315,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
   };
 
+  // The pen's loupe with arrows: drawn again with the pattern (made just below).
+  let penNudge: PenNudge | null = null;
   const renderDrawings = () => {
     drawFabricBoundary();
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
@@ -328,7 +327,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       (scope.view as any)._needsUpdate = true;
       scope.view.update();
     }
+    penNudge?.sync();
   };
+  penNudge = createPenNudge({ workspace, canvas, renderDrawings });
 
   const magCanvas = el("canvas", {
     class: "trace-background-canvas",
@@ -347,6 +348,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     magnifier,
     magCanvas,
     callout,
+    penNudge,
     updateTransform,
     renderDrawings,
     updateCursor,
@@ -368,6 +370,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
         document.body.removeChild(magnifier);
       }
       callout.destroy();
+      penNudge?.destroy();
       resizeObserver.disconnect();
       cleanupGestures();
       Engine.setPaperScope(null as any);

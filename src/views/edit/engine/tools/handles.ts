@@ -275,173 +275,205 @@ export function clearLayoutSelectionBoxes() {
   }
 }
 
+/** Move tool: the one line picked with a double-click, rather than the whole of its piece. */
+let pickedPath: paper.Path | null = null;
+
+export function setPickedPath(path: paper.Path | null) {
+  pickedPath = path;
+}
+
+/**
+ * The line picked on its own, while it still is: in the move tool, selected, and in the pattern.
+ * Picking anything else (or undoing) unpicks it.
+ */
+export function getPickedPath(): paper.Path | null {
+  if (!pickedPath || !pickedPath.parent || !pickedPath.selected || settings.activeTool !== "select") return null;
+  return pickedPath;
+}
+
+/** The edit view's key colour, for the selection box and its handles. */
+const SELECTION_BLUE = '#2563eb';
+
+/** Something drawn for the selection, in screen pixels however far in or out the view is. */
+function selectionHelper<T extends paper.Item>(item: T): T {
+  item.data = { ...(item.data || {}), isHelper: true };
+  return item;
+}
+
+/**
+ * The box round what's picked: a soft rounded outline, round handles at its corners to resize,
+ * and a round button with a turning arrow above it to turn it.
+ */
+function drawSelectionBox(
+  group: paper.Group,
+  bounds: paper.Rectangle,
+  zoom: number,
+  rotateData: Record<string, unknown>,
+  /** Each corner's handle, or null for none (what it is can't be resized). */
+  cornerData: ((corner: "tl" | "tr" | "bl" | "br", pt: paper.Point, origin: paper.Point) => Record<string, unknown>) | null,
+) {
+  if (!paperScope) return;
+  const scope = paperScope;
+  const px = (n: number) => n / zoom;
+  const blue = () => new scope.Color(SELECTION_BLUE);
+  const soft = (alpha: number) => {
+    const c = blue();
+    c.alpha = alpha;
+    return c;
+  };
+
+  // A wide, faint glow under a thin line, with rounded corners.
+  const radius = Math.min(px(8), bounds.width / 2, bounds.height / 2);
+  const glow = selectionHelper(new scope.Path.Rectangle(bounds, new scope.Size(radius, radius)));
+  glow.strokeColor = soft(0.15);
+  glow.strokeWidth = 6;
+  glow.strokeScaling = false;
+  group.addChild(glow);
+  const outline = selectionHelper(new scope.Path.Rectangle(bounds, new scope.Size(radius, radius)));
+  outline.strokeColor = soft(0.9);
+  outline.strokeWidth = 1.5;
+  outline.strokeScaling = false;
+  group.addChild(outline);
+
+  // Turn: a round button floating above the box, with a curved arrow in it.
+  const r = px(11);
+  const center = bounds.topCenter.subtract(new scope.Point(0, px(20) + r));
+  const button = new scope.Path.Circle({
+    center,
+    radius: r,
+    fillColor: blue(),
+    strokeColor: new scope.Color('#ffffff'),
+    strokeWidth: 2,
+    strokeScaling: false,
+    shadowColor: new scope.Color(0, 0, 0, 0.25),
+    shadowBlur: 4,
+    shadowOffset: new scope.Point(0, 1),
+  });
+  button.data = { ...rotateData, isRotateHandle: true, isHelper: true };
+  group.addChild(button);
+  const arcR = r * 0.5;
+  const from = center.add(new scope.Point({ length: arcR, angle: -150 }));
+  const through = center.add(new scope.Point({ length: arcR, angle: 60 }));
+  const to = center.add(new scope.Point({ length: arcR, angle: -30 }));
+  const arc = selectionHelper(new scope.Path.Arc(from, through, to));
+  arc.strokeColor = new scope.Color('#ffffff');
+  arc.strokeWidth = 1.75;
+  arc.strokeCap = 'round';
+  arc.strokeScaling = false;
+  group.addChild(arc);
+  // The arrow's head, pointing on round the circle from where the arc ends.
+  const tangent = to.subtract(center).rotate(-90, new scope.Point(0, 0)).normalize(px(3.5));
+  const side = to.subtract(center).normalize(px(3));
+  const head = selectionHelper(new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]));
+  head.closed = true;
+  head.fillColor = new scope.Color('#ffffff');
+  group.addChild(head);
+
+  // Resize: a white dot with a blue ring at each corner.
+  if (!cornerData) return;
+  const corners: Array<["tl" | "tr" | "bl" | "br", paper.Point, paper.Point]> = [
+    ["tl", bounds.topLeft, bounds.bottomRight],
+    ["tr", bounds.topRight, bounds.bottomLeft],
+    ["bl", bounds.bottomLeft, bounds.topRight],
+    ["br", bounds.bottomRight, bounds.topLeft],
+  ];
+  for (const [corner, pt, origin] of corners) {
+    const dot = new scope.Path.Circle({
+      center: pt,
+      radius: px(5),
+      fillColor: new scope.Color('#ffffff'),
+      strokeColor: blue(),
+      strokeWidth: 2,
+      strokeScaling: false,
+      shadowColor: new scope.Color(0, 0, 0, 0.2),
+      shadowBlur: 3,
+      shadowOffset: new scope.Point(0, 1),
+    });
+    dot.data = { ...cornerData(corner, pt, origin), isHelper: true };
+    group.addChild(dot);
+  }
+}
+
+/** Puts the selection's helpers over the pattern. */
+function bringSelectionToFront(group: paper.Group) {
+  if (!paperScope) return;
+  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  if (topLayer) topLayer.addChild(group);
+  group.bringToFront();
+}
+
 export function updateLayoutSelectionBoxes() {
   clearLayoutSelectionBoxes();
   if (!paperScope || !paperScope.project || (settings.activeTool !== "layout" && settings.activeTool !== "select" && settings.activeTool !== "stamp" && settings.activeTool !== "text")) return;
 
-  layoutSelectionGroup = new paperScope.Group();
-  layoutSelectionGroup.data = { isHelper: true };
+  const group = new paperScope.Group();
+  group.data = { isHelper: true };
+  layoutSelectionGroup = group;
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   const selectedStamp = handlesHooks.getSelectedStampItem?.();
   const selectedText = handlesHooks.getSelectedTextItem?.();
 
-  if (selectedStamp || selectedText) {
-    const item = (selectedStamp || selectedText)!;
+  // A line picked on its own: its own box, to turn it. No corners: resizing one line of a pattern
+  // at its true size isn't wanted.
+  const picked = getPickedPath();
+  if (picked && !selectedStamp && !selectedText) {
+    const bounds = picked.bounds;
+    drawSelectionBox(
+      group,
+      bounds.expand(Math.max(6 / zoom, 3)),
+      zoom,
+      { isItemRotateHandle: true, targetItem: picked, center: bounds.center },
+      null,
+    );
+    bringSelectionToFront(group);
+    return;
+  }
+
+  // A stamp or a text: its own box, with handles to turn and resize it.
+  const item = selectedStamp || selectedText;
+  if (item) {
     const itemBounds = item.bounds;
     const fs = typeof (item as any).fontSize === "number" ? (item as any).fontSize : 20;
     const bounds = (itemBounds && itemBounds.width > 0 && itemBounds.height > 0)
       ? itemBounds
       : new paperScope.Rectangle(item.bounds.center.x - 25, item.bounds.center.y - fs / 2, 50, fs);
-    if (bounds) {
-      const strokeCol = '#2563eb';
-      const expandedBounds = bounds.expand(Math.max(6 / zoom, 3));
-      const box = new paperScope.Path.Rectangle(expandedBounds);
-      box.strokeColor = new paperScope.Color(strokeCol);
-      box.strokeWidth = 1.5;
-      box.dashArray = [5, 4];
-      box.strokeScaling = false;
-      box.data = { isHelper: true };
-      layoutSelectionGroup.addChild(box);
-
-      const stemLength = 24 / zoom;
-      const rotateHandlePos = expandedBounds.topCenter.subtract(new paperScope.Point(0, stemLength));
-      const stem = new paperScope.Path.Line(expandedBounds.topCenter, rotateHandlePos);
-      stem.strokeColor = new paperScope.Color(strokeCol);
-      stem.strokeWidth = 1.5;
-      stem.strokeScaling = false;
-      stem.data = { isHelper: true };
-      layoutSelectionGroup.addChild(stem);
-
-      const handleRadius = 5 / zoom;
-      const rotateHandle = new paperScope.Path.Circle({
-        center: rotateHandlePos,
-        radius: handleRadius,
-        fillColor: new paperScope.Color('#ffffff'),
-        strokeColor: new paperScope.Color(strokeCol),
-        strokeWidth: 1.5,
-        strokeScaling: false,
-      });
-      rotateHandle.data = {
-        isRotateHandle: true,
-        isItemRotateHandle: true,
+    const box = bounds.expand(Math.max(6 / zoom, 3));
+    drawSelectionBox(
+      group,
+      box,
+      zoom,
+      { isItemRotateHandle: true, targetItem: item, center: bounds.center },
+      (corner, _pt, origin) => ({
+        isScaleHandle: true,
+        isItemScaleHandle: true,
         targetItem: item,
+        scaleCorner: corner,
+        scaleOrigin: origin,
         center: bounds.center,
-        isHelper: true,
-      };
-      layoutSelectionGroup.addChild(rotateHandle);
-
-      const cornerRadius = 4 / zoom;
-      const corners = [
-        { pt: expandedBounds.topLeft, origin: expandedBounds.bottomRight, type: "tl" },
-        { pt: expandedBounds.topRight, origin: expandedBounds.bottomLeft, type: "tr" },
-        { pt: expandedBounds.bottomLeft, origin: expandedBounds.topRight, type: "bl" },
-        { pt: expandedBounds.bottomRight, origin: expandedBounds.topLeft, type: "br" },
-      ];
-      corners.forEach(({ pt, origin, type }) => {
-        const cornerBox = new paperScope!.Path.Rectangle({
-          center: pt,
-          size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
-          fillColor: new paperScope!.Color('#ffffff'),
-          strokeColor: new paperScope!.Color(strokeCol),
-          strokeWidth: 1.5,
-          strokeScaling: false,
-        });
-        cornerBox.data = {
-          isScaleHandle: true,
-          isItemScaleHandle: true,
-          targetItem: item,
-          scaleCorner: type,
-          scaleOrigin: origin,
-          center: bounds.center,
-          startBounds: expandedBounds.clone(),
-          isHelper: true,
-        };
-        layoutSelectionGroup!.addChild(cornerBox);
-      });
-
-      const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
-      if (topLayer) {
-        topLayer.addChild(layoutSelectionGroup);
-      }
-      layoutSelectionGroup.bringToFront();
-      return;
-    }
+        startBounds: box.clone(),
+      }),
+    );
+    bringSelectionToFront(group);
+    return;
   }
 
-  // Draw selection bounds for active/selected layer
+  // Otherwise the piece that's picked: a box round all of it.
   const activeLayer = paperScope.project.activeLayer;
   if (!activeLayer || activeLayer.name === 'Background' || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(activeLayer))) return;
 
-  const targetLayers = [activeLayer];
-  targetLayers.forEach((layer) => {
-    const realChildren = layer.children.filter(
-      (c) => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false
-    );
-    if (realChildren.length === 0) return;
-
-    let bounds = realChildren[0].bounds.clone();
-    for (let i = 1; i < realChildren.length; i++) {
-      bounds = bounds.unite(realChildren[i].bounds);
-    }
-    if (!bounds || bounds.width === 0 || bounds.height === 0) return;
-
-    const strokeCol = '#2563eb';
-    const box = new paperScope!.Path.Rectangle(bounds);
-    box.strokeColor = new paperScope!.Color(strokeCol);
-    box.strokeWidth = 1.5;
-    box.dashArray = [5, 4];
-    box.strokeScaling = false;
-    box.data = { isHelper: true };
-    layoutSelectionGroup!.addChild(box);
-
-    const stemLength = 24 / zoom;
-    const rotateHandlePos = bounds.topCenter.subtract(new paperScope!.Point(0, stemLength));
-    const stem = new paperScope!.Path.Line(bounds.topCenter, rotateHandlePos);
-    stem.strokeColor = new paperScope!.Color(strokeCol);
-    stem.strokeWidth = 1.5;
-    stem.strokeScaling = false;
-    stem.data = { isHelper: true };
-    layoutSelectionGroup!.addChild(stem);
-
-    const handleRadius = 5 / zoom;
-    const rotateHandle = new paperScope!.Path.Circle({
-      center: rotateHandlePos,
-      radius: handleRadius,
-      fillColor: new paperScope!.Color('#ffffff'),
-      strokeColor: new paperScope!.Color(strokeCol),
-      strokeWidth: 1.5,
-      strokeScaling: false,
-    });
-    rotateHandle.data = {
-      isRotateHandle: true,
-      layer,
-      center: bounds.center,
-      isHelper: true,
-    };
-    layoutSelectionGroup!.addChild(rotateHandle);
-
-    const cornerRadius = 3 / zoom;
-    const corners = [bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight];
-    corners.forEach(cornerPt => {
-      const cornerBox = new paperScope!.Path.Rectangle({
-        center: cornerPt,
-        size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
-        fillColor: new paperScope!.Color('#ffffff'),
-        strokeColor: new paperScope!.Color(strokeCol),
-        strokeWidth: 1.5,
-        strokeScaling: false,
-      });
-      cornerBox.data = { isHelper: true };
-      layoutSelectionGroup!.addChild(cornerBox);
-    });
-  });
-
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
-  if (topLayer) {
-    topLayer.addChild(layoutSelectionGroup);
+  const realChildren = activeLayer.children.filter(
+    (c) => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false
+  );
+  if (realChildren.length === 0) return;
+  let bounds = realChildren[0].bounds.clone();
+  for (let i = 1; i < realChildren.length; i++) {
+    bounds = bounds.unite(realChildren[i].bounds);
   }
-  layoutSelectionGroup.bringToFront();
+  if (!bounds || bounds.width === 0 || bounds.height === 0) return;
+
+  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, () => ({}));
+  bringSelectionToFront(group);
 }
 
 export function clearPathHandles(clearSegment: boolean = true) {
