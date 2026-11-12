@@ -6,14 +6,33 @@ import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
+import { makeFloatingDraggable, forgetFloatingPosition } from "@/components/toolbar/floating-drag";
 import { settings as projectSettings } from "@/views/project/engine";
 import { LOGO_SVG } from "@/components/icons";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icons";
 
+/** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
+function isRailHorizontal(): boolean {
+  if (state.view === "load") return false;
+  try {
+    return localStorage.getItem(STORAGE_KEYS.RAIL_ORIENTATION) === "horizontal";
+  } catch {
+    return false;
+  }
+}
 
+/** Turns the rail sideways or back upright, in its usual place for that way round. */
+function toggleRailOrientation() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.RAIL_ORIENTATION, isRailHorizontal() ? "vertical" : "horizontal");
+  } catch {
+    // Storage can be off; the rail still turns until the next view.
+  }
+  forgetFloatingPosition("app-rail");
+  document.querySelector(".app-rail")?.replaceWith(renderHeader());
+}
 
 export function renderHeader() {
   const fileInput = el("input", {
@@ -150,13 +169,18 @@ export function renderHeader() {
     el("div", { class: "rail-actions" }, actions),
     toolbarContainer,
   ]);
-  const header = el("header", { class: `app-rail ${isCalibrating ? "is-calibrating" : ""}`, "data-view": state.view }, [
+  const horizontal = isRailHorizontal();
+  const header = el("header", {
+    class: `app-rail ${isCalibrating ? "is-calibrating" : ""} ${horizontal ? "rail-horizontal" : ""}`,
+    "data-view": state.view,
+  }, [
     railContent,
   ]);
   makeFloatingDraggable(header, {
     id: "app-rail",
-    orientation: "vertical",
+    orientation: horizontal ? "horizontal" : "vertical",
     handleContainer: railContent,
+    onHandleDoubleTap: state.view === "load" ? undefined : toggleRailOrientation,
   });
 
   return header;

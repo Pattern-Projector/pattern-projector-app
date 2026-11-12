@@ -23,4 +23,6 @@ export const STORAGE_KEYS = {
   RECENT_NOTE_DISMISSED: "recent-note-dismissed",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
   UNIT: "app-unit",
+  /** "horizontal" when the rail has been turned sideways (a double tap on its handle). */
+  RAIL_ORIENTATION: "rail-orientation",
 } as const;

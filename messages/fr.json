@@ -495,7 +495,6 @@
     "pinchHint": "Pincez le canevas pour changer l’échelle",
     "rotationOptionsTitle": "Options de rotation (angle personnalisé, recentrer)",
     "rotated": "Tourné de {n}°",
-    "scaleOptionsTitle": "Options d’échelle (échelle du patron et pincement)",
     "patternScale": "Échelle du patron : {n} %"
   },
   "Export": {

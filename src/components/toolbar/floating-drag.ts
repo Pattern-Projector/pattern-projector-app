@@ -9,7 +9,14 @@ interface FloatingDragOptions {
   handleContainer?: HTMLElement;
   /** Optional callback fired when the bar is moved. */
   onMove?: (pos: { left: number; top: number }) => void;
+  /** What a double tap (or double click) on a handle does, such as turning the rail sideways. */
+  onHandleDoubleTap?: () => void;
 }
+
+/** Two taps on a handle closer together than this (ms) are a double tap. */
+const DOUBLE_TAP_MS = 350;
+/** A tap moves less than this (px); more is a drag. */
+const TAP_SLOP_PX = 6;
 
 interface SavedPosition {
   left: number;
@@ -57,6 +64,11 @@ export function resetFloatingPositions(): void {
   for (const id of activeInertiaFrames.keys()) {
     cancelInertia(id);
   }
+}
+
+/** Forgets where a bar was moved to, so it goes back to its usual place. */
+export function forgetFloatingPosition(id: string): void {
+  savedPositions.delete(id);
 }
 
 export function getFloatingPosition(id: string): SavedPosition | undefined {
@@ -265,7 +277,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   host.querySelectorAll(":scope > .floating-drag-handle").forEach((h) => h.remove());
 
   // One handle at each end, so the bar can be grabbed from whichever end is on screen.
-  const label = t("General.dragToMove");
+  const label = options.onHandleDoubleTap ? t("General.dragToMoveOrTurn") : t("General.dragToMove");
   const makeHandle = (end: "start" | "end") =>
     el(
       "div",
@@ -315,6 +327,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   let startClientY = 0;
   let startLeft = 0;
   let startTop = 0;
+  let lastTapTime = 0;
 
   const bindHandle = (h: HTMLElement) => {
     h.addEventListener("pointerdown", (e: PointerEvent) => {
@@ -365,12 +378,26 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
     const endHandleDrag = (e: PointerEvent) => {
       if (!isHandleDragging) return;
       isHandleDragging = false;
+      let doubleTapped = false;
+      if (options.onHandleDoubleTap && e.type === "pointerup") {
+        const moved = Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > TAP_SLOP_PX;
+        const now = performance.now();
+        if (moved) {
+          lastTapTime = 0;
+        } else if (now - lastTapTime < DOUBLE_TAP_MS) {
+          lastTapTime = 0;
+          doubleTapped = true;
+        } else {
+          lastTapTime = now;
+        }
+      }
       panel.classList.remove("is-dragging");
       try {
         h.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
+      if (doubleTapped) options.onHandleDoubleTap?.();
     };
 
     h.addEventListener("pointerup", endHandleDrag);

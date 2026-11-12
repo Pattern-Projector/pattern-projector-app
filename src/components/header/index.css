@@ -356,3 +356,54 @@
   margin: 0 0 0.75rem;
 }
 
+
+/* Turned sideways (a double tap on a handle): a row along the bottom of the screen, tools left to
+   right, groups split by upright lines. */
+.app-rail.rail-horizontal {
+  --floating-top: auto;
+  top: auto;
+  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  width: max-content;
+  max-width: none;
+  padding: 0 0.35rem;
+  align-items: center;
+}
+
+.app-rail.rail-horizontal .rail-content {
+  flex-direction: row;
+  width: max-content;
+  align-items: center;
+}
+
+.app-rail.rail-horizontal .rail-actions {
+  flex-direction: row;
+}
+
+.app-rail.rail-horizontal .rail-tools {
+  flex-direction: row;
+  width: max-content;
+  padding: 0;
+}
+
+.app-rail.rail-horizontal .rail-tools .rail-toolbar {
+  flex-direction: row;
+  width: max-content;
+  /* Room above the buttons for the hover lift, as the upright rail keeps it at the top. */
+  padding: 6px 4px 4px 6px;
+}
+
+.app-rail.rail-horizontal .rail-tools .toolbar-group {
+  flex-direction: row;
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: none;
+  padding-right: 0.5rem;
+  margin-right: 0.25rem;
+  border-right: 1px solid var(--border-main);
+}
+
+.app-rail.rail-horizontal .rail-tools .toolbar-group:last-child {
+  border-right: none;
+  padding-right: 0;
+  margin-right: 0;
+}

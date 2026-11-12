@@ -41,4 +41,36 @@ describe("Header Component", () => {
     expect(headerLoad.querySelector("#btn-open")).toBeNull();
     expect(headerLoad.querySelector("#btn-install")).not.toBeNull();
   });
+
+  it("turns sideways on a double tap of its handle, and back upright on the next", () => {
+    localStorage.removeItem("rail-orientation");
+    state.view = "project";
+    document.body.appendChild(renderHeader());
+    const doubleTap = () => {
+      const handle = document.querySelector(".app-rail .floating-drag-handle") as HTMLElement;
+      for (let i = 0; i < 2; i++) {
+        handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 5, clientY: 5 }));
+        handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 5, clientY: 5 }));
+      }
+    };
+
+    expect(document.querySelector(".app-rail")?.classList.contains("rail-horizontal")).toBe(false);
+    doubleTap();
+    const rail = document.querySelector(".app-rail") as HTMLElement;
+    expect(rail.classList.contains("rail-horizontal")).toBe(true);
+    expect(rail.classList.contains("floating-bar-horizontal")).toBe(true);
+    expect(localStorage.getItem("rail-orientation")).toBe("horizontal");
+    expect(document.querySelectorAll(".app-rail")).toHaveLength(1);
+
+    doubleTap();
+    expect(document.querySelector(".app-rail")?.classList.contains("rail-horizontal")).toBe(false);
+    localStorage.removeItem("rail-orientation");
+  });
+
+  it("stays upright on the load view", () => {
+    localStorage.setItem("rail-orientation", "horizontal");
+    state.view = "load";
+    expect(renderHeader().classList.contains("rail-horizontal")).toBe(false);
+    localStorage.removeItem("rail-orientation");
+  });
 });

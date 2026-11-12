@@ -495,7 +495,6 @@
     "pinchHint": "Mit zwei Fingern auf der Fläche zoomen, um zu skalieren",
     "rotationOptionsTitle": "Drehoptionen (eigener Winkel, Zentrieren)",
     "rotated": "Um {n}° gedreht",
-    "scaleOptionsTitle": "Skalierungsoptionen (Schnittmusterskalierung & Zoomen mit zwei Fingern)",
     "patternScale": "Skalierung: {n} %"
   },
   "Export": {

@@ -4,6 +4,7 @@ import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { popoverHeader } from "./rail-popover";
 import "./rotation-popover.css";
 import { icon } from "@/lib/icons";
 
@@ -37,19 +38,7 @@ export function openScalePopover(
     "aria-label": t("Project.scaleOptions"),
   });
 
-  // Header
-  const title = el("span", { class: "scale-popover-title" }, [t("Core.scale")]);
-  const closeBtn = el("button", {
-    class: "btn-ghost icon-only scale-popover-close",
-    title: t("General.close"),
-    type: "button",
-    onclick: (e: MouseEvent) => {
-      e.stopPropagation();
-      closeScalePopover();
-    },
-  }, [icon("close")]);
-
-  const header = el("div", { class: "scale-popover-header" }, [title, closeBtn]);
+  const header = popoverHeader(t("Core.scale"), closeScalePopover, { title: "scale-popover-title", close: "scale-popover-close" });
 
   const applyScale = (targetScale: number) => {
     const clamped = Math.max(1, Math.min(1000, Math.round(targetScale * 10) / 10));

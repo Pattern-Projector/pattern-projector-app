@@ -495,7 +495,6 @@
     "pinchHint": "Knib på lærredet for at ændre skalaen",
     "rotationOptionsTitle": "Rotationsmuligheder (egen vinkel, centrér)",
     "rotated": "Drejet {n}°",
-    "scaleOptionsTitle": "Skalamuligheder (mønsterskala og knib)",
     "patternScale": "Mønsterskala: {n} %"
   },
   "Export": {

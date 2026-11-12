@@ -495,7 +495,6 @@
     "pinchHint": "Pellizca el lienzo para cambiar la escala",
     "rotationOptionsTitle": "Opciones de rotación (ángulo personalizado, centrar)",
     "rotated": "Girado {n}°",
-    "scaleOptionsTitle": "Opciones de escala (escala del patrón y pellizcar)",
     "patternScale": "Escala del patrón: {n} %"
   },
   "Export": {

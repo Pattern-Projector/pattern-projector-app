@@ -495,7 +495,6 @@
     "pinchHint": "Knijp in het canvas om de schaal te wijzigen",
     "rotationOptionsTitle": "Draai-opties (eigen hoek, centreren)",
     "rotated": "{n}° gedraaid",
-    "scaleOptionsTitle": "Schaalopties (patroonschaal en knijpen)",
     "patternScale": "Patroonschaal: {n}%"
   },
   "Export": {

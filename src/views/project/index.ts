@@ -9,6 +9,7 @@ import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
 import { closeRotatePopover } from "./rotation-popover";
+import { closeLineWeightPopover } from "./line-weight-popover";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
@@ -201,7 +202,7 @@ export function renderProjectView(): ViewResult {
       updateTransform(ctx);
       state.triggerNotify();
     },
-    // Opens the scale popover on the zoom button, as a right-click or long-press there does.
+    // Opens the scale popover on the rail's scale button.
     editScale: () => {
       if (!isScalePopoverOpen()) toolbarCallbacks.toggleScaleMenu();
     },
@@ -287,6 +288,7 @@ export function renderProjectView(): ViewResult {
     if (calibratingChanged) {
       closeScalePopover();
       closeRotatePopover();
+      closeLineWeightPopover();
       state.headerActions = null;
       const railActions = document.querySelector(".app-rail .rail-actions");
       if (railActions) {
@@ -826,9 +828,9 @@ export function renderProjectView(): ViewResult {
       if (isScalePopoverOpen()) {
         closeScalePopover();
       } else {
-        const zoomBtn = document.querySelector(".btn-zoom-out") as HTMLElement;
-        if (zoomBtn) {
-          openScalePopover(zoomBtn, Engine.settings, toolbarCallbacks);
+        const scaleBtn = document.querySelector(".btn-scale") as HTMLElement;
+        if (scaleBtn) {
+          openScalePopover(scaleBtn, Engine.settings, toolbarCallbacks);
         }
       }
     },
@@ -1099,12 +1101,6 @@ export function renderProjectView(): ViewResult {
       undoEdit();
       afterSelectionChange();
     },
-    getLineWeight: () => Engine.settings.lineWeight,
-    onLineWeightChange: (val: number) => {
-      Engine.settings.lineWeight = val;
-      updateTransform(ctx);
-      Engine.saveSettings();
-    },
     hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
     onSelectLayers: () => selectAppearanceTab("layers"),
   });
@@ -1326,6 +1322,7 @@ export function renderProjectView(): ViewResult {
       }
       closeScalePopover();
       closeRotatePopover();
+      closeLineWeightPopover();
       state.headerActions = null;
       state.headerToolbar = null;
       document.querySelector(".app-rail")?.classList.remove("is-calibrating");

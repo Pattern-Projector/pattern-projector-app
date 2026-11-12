@@ -495,7 +495,6 @@
     "pinchHint": "Ölçeği değiştirmek için tuvali sıkıştır",
     "rotationOptionsTitle": "Döndürme seçenekleri (özel açı, ortala)",
     "rotated": "{n}° döndürüldü",
-    "scaleOptionsTitle": "Ölçek seçenekleri (patron ölçeği ve sıkıştırma)",
     "patternScale": "Patron ölçeği: %{n}"
   },
   "Export": {

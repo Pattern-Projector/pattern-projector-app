@@ -112,7 +112,8 @@
   "General": {
     "close": "Close",
     "back": "Back",
-    "dragToMove": "Drag to move"
+    "dragToMove": "Drag to move",
+    "dragToMoveOrTurn": "Drag to move. Double-tap to turn sideways or upright."
   },
   "Header": {
     "autoFullScreen": "Auto Full Screen",
@@ -547,8 +548,9 @@
     "pinchHint": "Pinch canvas to zoom scale",
     "rotationOptionsTitle": "Rotation options (Custom angle, Recenter)",
     "rotated": "Rotated {n}°",
-    "scaleOptionsTitle": "Scale options (Pattern scale & pinch-to-zoom)",
-    "patternScale": "Pattern scale: {n}%"
+    "patternScale": "Pattern scale: {n}%",
+    "scaleLabel": "Scale",
+    "lineWeightLabel": "Width"
   },
   "Export": {
     "filename": "Filename",

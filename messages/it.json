@@ -495,7 +495,6 @@
     "pinchHint": "Pizzica l’area di lavoro per cambiare la scala",
     "rotationOptionsTitle": "Opzioni di rotazione (angolo personalizzato, centra)",
     "rotated": "Ruotato di {n}°",
-    "scaleOptionsTitle": "Opzioni di scala (scala del cartamodello e pizzico)",
     "patternScale": "Scala del cartamodello: {n}%"
   },
   "Export": {

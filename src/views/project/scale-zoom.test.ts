@@ -3,9 +3,10 @@ import { renderProjectToolbar, ProjectActions } from "./toolbar";
 import * as Engine from "./engine";
 import { state } from "@/state";
 import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
+import { closeLineWeightPopover, isLineWeightPopoverOpen } from "./line-weight-popover";
 import { t } from "@/lib/i18n";
 
-describe("Scale menu and Zoom Out toolbar button", () => {
+describe("Zoom out, scale and line width rail tools", () => {
   let mockActions: ProjectActions;
   let defaultSettings: any;
 
@@ -62,71 +63,71 @@ describe("Scale menu and Zoom Out toolbar button", () => {
     vi.useRealTimers();
   });
 
-  it("normal click on zoom out button triggers toggleZoomOut", () => {
+  it("a tap on zoom out toggles the overview, and it has no scale menu", () => {
     renderProjectToolbar(Engine.settings, mockActions);
     const zoomOutBtn = state.headerToolbar?.querySelector(".btn-zoom-out") as HTMLButtonElement;
     expect(zoomOutBtn).toBeTruthy();
+    expect(zoomOutBtn.querySelector('[data-icon="picture_in_picture"]')).toBeTruthy();
 
     zoomOutBtn.click();
     expect(mockActions.toggleZoomOut).toHaveBeenCalledTimes(1);
-    expect(isScalePopoverOpen()).toBe(false);
-  });
 
-  it("contextmenu (right click) on zoom out button opens scale popover", () => {
-    renderProjectToolbar(Engine.settings, mockActions);
-    const zoomOutBtn = state.headerToolbar?.querySelector(".btn-zoom-out") as HTMLButtonElement;
-
-    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-    zoomOutBtn.dispatchEvent(event);
-
-    expect(isScalePopoverOpen()).toBe(true);
-    const popover = document.querySelector(".scale-popover");
-    expect(popover).toBeTruthy();
-    expect(mockActions.toggleZoomOut).not.toHaveBeenCalled();
-  });
-
-  it("long press on zoom out button opens scale popover", () => {
-    renderProjectToolbar(Engine.settings, mockActions);
-    const zoomOutBtn = state.headerToolbar?.querySelector(".btn-zoom-out") as HTMLButtonElement;
-
+    zoomOutBtn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     zoomOutBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     vi.advanceTimersByTime(400);
-
-    expect(isScalePopoverOpen()).toBe(true);
-
-    // Releasing after long press should not fire toggleZoomOut
-    zoomOutBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    zoomOutBtn.click();
-    expect(mockActions.toggleZoomOut).not.toHaveBeenCalled();
+    expect(isScalePopoverOpen()).toBe(false);
   });
 
-  it("clicking the chevron or custom scale badge opens scale popover", () => {
+  it("the scale tool opens the scale popover on a tap and closes it on the next", () => {
+    renderProjectToolbar(Engine.settings, mockActions);
+    const scaleBtn = state.headerToolbar?.querySelector(".btn-scale") as HTMLButtonElement;
+    expect(scaleBtn).toBeTruthy();
+    document.body.appendChild(state.headerToolbar!);
+
+    scaleBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    scaleBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    scaleBtn.click();
+    expect(isScalePopoverOpen()).toBe(true);
+    expect(document.querySelector(".scale-popover")).toBeTruthy();
+
+    scaleBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    scaleBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    scaleBtn.click();
+    expect(isScalePopoverOpen()).toBe(false);
+    expect(mockActions.toggleZoomOut).not.toHaveBeenCalled();
+    state.headerToolbar?.remove();
+  });
+
+  it("the scale tool shows a custom scale as a badge", () => {
     Engine.settings.patternScale = 125;
     renderProjectToolbar(Engine.settings, mockActions);
-    const chevron = state.headerToolbar?.querySelector(".zoom-btn-chevron") as HTMLElement;
-    const badge = state.headerToolbar?.querySelector(".zoom-btn-badge") as HTMLElement;
-
-    expect(chevron).toBeTruthy();
-    expect(badge).toBeTruthy();
-    expect(badge.textContent).toBe("125%");
-
-    chevron.click();
-    expect(isScalePopoverOpen()).toBe(true);
-
-    closeScalePopover();
-    expect(isScalePopoverOpen()).toBe(false);
-
-    badge.click();
-    expect(isScalePopoverOpen()).toBe(true);
-    expect(mockActions.toggleZoomOut).not.toHaveBeenCalled();
+    const badge = state.headerToolbar?.querySelector(".btn-scale .rail-value-badge") as HTMLElement;
+    expect(badge?.textContent).toBe("125%");
   });
 
-  it("shows scale-active class when showScaleMenu is true", () => {
+  it("the scale tool is highlighted while its popover is open", () => {
     Engine.settings.showScaleMenu = true;
     renderProjectToolbar(Engine.settings, mockActions);
-    const zoomOutBtn = state.headerToolbar?.querySelector(".btn-zoom-out") as HTMLButtonElement;
+    const scaleBtn = state.headerToolbar?.querySelector(".btn-scale") as HTMLButtonElement;
+    expect(scaleBtn.classList.contains("active")).toBe(true);
+  });
 
-    expect(zoomOutBtn.classList.contains("scale-active")).toBe(true);
+  it("the line width tool opens a popover that sets the line width", () => {
+    Engine.settings.lineWeight = 1;
+    renderProjectToolbar(Engine.settings, mockActions);
+    const btn = state.headerToolbar?.querySelector(".btn-line-weight") as HTMLButtonElement;
+    expect(btn).toBeTruthy();
+    btn.click();
+    expect(isLineWeightPopoverOpen()).toBe(true);
+
+    const input = document.querySelector(".line-weight-popover input.stepper-input") as HTMLInputElement;
+    expect(input.value).toBe("1");
+    const plus = document.querySelectorAll(".line-weight-popover .stepper-btn")[1] as HTMLButtonElement;
+    plus.dispatchEvent(new PointerEvent("pointerdown", { button: 0, isPrimary: true }));
+    window.dispatchEvent(new PointerEvent("pointerup", { button: 0 }));
+    expect(Engine.settings.lineWeight).toBe(2);
+    expect(mockActions.updateTransform).toHaveBeenCalled();
+    closeLineWeightPopover();
   });
 });
 

@@ -495,7 +495,6 @@
     "pinchHint": "Csippentsd a vásznat a méretarány módosításához",
     "rotationOptionsTitle": "Forgatási beállítások (egyéni szög, középre igazítás)",
     "rotated": "Elforgatva: {n}°",
-    "scaleOptionsTitle": "Méretarány-beállítások (szabásminta mérete és csippentés)",
     "patternScale": "Szabásminta mérete: {n}%"
   },
   "Export": {

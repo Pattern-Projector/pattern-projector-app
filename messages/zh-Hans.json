@@ -495,7 +495,6 @@
     "pinchHint": "双指捏合画布以调整比例",
     "rotationOptionsTitle": "旋转选项（自定义角度、居中）",
     "rotated": "已旋转 {n}°",
-    "scaleOptionsTitle": "比例选项（纸样比例和双指缩放）",
     "patternScale": "纸样比例：{n}%"
   },
   "Export": {

@@ -11,23 +11,6 @@
   box-sizing: border-box;
 }
 
-/* Stepper group with line_weight icon */
-.show-hide-bar .line-weight-group {
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.show-hide-bar .line-weight-group .stepper-prefix {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.show-hide-bar .line-weight-group .stepper-prefix .icon {
-  font-size: 18px;
-}
-
 /* Mode segmented control */
 .show-hide-bar .show-hide-mode-control {
   flex-shrink: 0;

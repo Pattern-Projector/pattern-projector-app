@@ -77,8 +77,8 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // Right-click the zoom button (long-press on touch) for the scale popover.
-    await page.locator(".btn-zoom-out").click({ button: "right" });
+    // The rail's scale tool opens the scale popover.
+    await page.locator(".btn-scale").click();
     const scaleInput = page.locator(".scale-popover input.stepper-input");
     await expect(scaleInput).toBeVisible();
     await scaleInput.fill("200");
@@ -91,6 +91,6 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(banner).toContainText("200%");
     await banner.getByText("Reset to 100%").first().click();
     await expect(banner).toBeHidden();
-    await expect(page.locator(".btn-zoom-out")).not.toHaveClass(/has-custom-scale/);
+    await expect(page.locator(".btn-scale .rail-value-badge")).toHaveCount(0);
   });
 });

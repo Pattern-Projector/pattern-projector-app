@@ -1,7 +1,6 @@
 import { el } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { renderSegmentedControl } from "@/components/segmented-control";
-import { renderStepper } from "@/components/stepper";
 import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
 import { icon } from "@/lib/icons";
@@ -23,8 +22,6 @@ export interface ShowHideBarCallbacks {
   onRedo?: () => void;
   /** Settings for what's selected, such as a text's size. Shown after Hide and Show only. */
   getSelectionDetails?: () => HTMLElement | null;
-  getLineWeight?: () => number;
-  onLineWeightChange?: (val: number) => void;
   hasLayers?: () => boolean;
   onSelectLayers?: () => void;
 }
@@ -54,26 +51,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
     const hiddenCount = callbacks.getHiddenCount();
     const hasSelection = selectedCount > 0;
 
-    // 1. Line weight stepper (if supported)
-    if (callbacks.getLineWeight && callbacks.onLineWeightChange) {
-      const lineWeightVal = callbacks.getLineWeight();
-      const lineWeightPrefix = icon("line_weight");
-      const lineWeightStepper = renderStepper(
-        lineWeightVal,
-        1,
-        10,
-        (val) => callbacks.onLineWeightChange?.(val),
-        1,
-        false,
-        undefined,
-        { prefix: lineWeightPrefix, title: t("Header.lineWeight") }
-      );
-      const lineWeightGroup = el("div", { class: "line-weight-group" }, [lineWeightStepper]);
-      container.appendChild(lineWeightGroup);
-      container.appendChild(el("div", { class: "show-hide-divider" }));
-    }
-
-    // 2. Layers button (if document has native PDF layers)
+    // 1. Layers button (if document has native PDF layers)
     if (callbacks.hasLayers && callbacks.hasLayers() && callbacks.onSelectLayers) {
       const layersBtn = el("button", {
         type: "button",
@@ -88,7 +66,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       container.appendChild(el("div", { class: "show-hide-divider" }));
     }
 
-    // 3. Mode Selector (Path vs Style)
+    // 2. Mode Selector (Path vs Style)
     const modeControl = renderSegmentedControl<ShowHideMode>({
       options: [
         {
@@ -111,7 +89,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
     });
     container.appendChild(modeControl);
 
-    // 4. Selection Filter Chip or Idle Hint
+    // 3. Selection Filter Chip or Idle Hint
     if (hasSelection) {
       const chip = el("button", {
         type: "button",
@@ -132,7 +110,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       ]);
       container.appendChild(chip);
 
-      // 5. Action Buttons (Hide & Show Only)
+      // 4. Action Buttons (Hide & Show Only)
       const hideBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-hide",

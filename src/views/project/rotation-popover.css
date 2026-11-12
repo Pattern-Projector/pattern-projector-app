@@ -1,5 +1,6 @@
 .rotate-popover,
-.scale-popover {
+.scale-popover,
+.line-weight-popover {
   position: fixed;
   background: var(--bg-header);
   border: 1px solid var(--border-main);
@@ -18,22 +19,23 @@
   box-sizing: border-box;
 }
 
-.rotate-popover-header,
-.scale-popover-header {
+.rail-popover-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
 .rotate-popover-title,
-.scale-popover-title {
+.scale-popover-title,
+.line-weight-popover-title {
   font-weight: 700;
   font-size: 0.9rem;
   color: var(--primary-contrast);
 }
 
 .rotate-popover-close,
-.scale-popover-close {
+.scale-popover-close,
+.line-weight-popover-close {
   width: 28px;
   height: 28px;
   padding: 0;
@@ -44,7 +46,8 @@
 }
 
 .rotate-popover-angle-row,
-.scale-popover-row {
+.scale-popover-row,
+.line-weight-popover-row {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -52,14 +55,16 @@
 }
 
 .rotate-popover-angle-row .stepper,
-.scale-popover-row .stepper {
+.scale-popover-row .stepper,
+.line-weight-popover-row .stepper {
   width: 100%;
   max-width: none;
   justify-content: space-between;
 }
 
 .rotate-popover-angle-row .stepper .stepper-input,
-.scale-popover-row .stepper .stepper-input {
+.scale-popover-row .stepper .stepper-input,
+.line-weight-popover-row .stepper .stepper-input {
   flex: 1;
   text-align: center;
   font-size: 1rem;
@@ -169,27 +174,13 @@
   cursor: pointer;
 }
 
-/* Zoom out button scale indicators */
-.btn-zoom-out {
+/* The scale and line width buttons show their value when it isn't the usual one. */
+.btn-scale,
+.btn-line-weight {
   position: relative;
 }
 
-.zoom-btn-chevron {
-  position: absolute;
-  bottom: -2px;
-  right: -2px;
-  font-size: 16px !important;
-  line-height: 1;
-  opacity: 0.6;
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-.btn-zoom-out:hover .zoom-btn-chevron {
-  opacity: 1;
-}
-
-.zoom-btn-badge {
+.rail-value-badge {
   position: absolute;
   top: -4px;
   right: -6px;
@@ -200,11 +191,14 @@
   padding: 1px 3px;
   border-radius: 4px;
   line-height: 1.1;
-  pointer-events: auto;
-  cursor: pointer;
+  pointer-events: none;
 }
 
-.btn-zoom-out.scale-active {
-  background: var(--bg-hover-strong);
-  border-color: var(--primary-contrast);
+/* A long press on a rail button opens its popover: no text selection or callout menu. */
+.btn-rotate,
+.btn-scale,
+.btn-line-weight {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }

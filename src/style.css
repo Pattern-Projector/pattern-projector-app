@@ -414,6 +414,11 @@ textarea,
   --rail-offset: calc(var(--rail-floating-width) + 8px);
 }
 
+/* A sideways rail sits along the bottom, so toolbars at the top needn't make room for it. */
+#app:has(.app-rail.rail-horizontal) #view-container {
+  --rail-offset: calc(8px + env(safe-area-inset-left, 0px));
+}
+
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
    pattern, while the rail itself stays a 50% tint you can see through. */
 .app-rail[data-view="project"] .btn-ghost:not(.active),

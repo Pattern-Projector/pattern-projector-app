@@ -90,6 +90,7 @@ const ICONS = {
   pen: "pen-nib",
   perspective: "perspective",
   picture_as_pdf: "file-pdf",
+  picture_in_picture: "picture-in-picture",
   polyline: "line-segments:regular",
   print: "printer",
   privacy: "shield-checkered",
@@ -98,6 +99,7 @@ const ICONS = {
   radio_button_unchecked: "circle",
   redo: "arrow-u-up-right:regular",
   remove: "minus:regular",
+  resize: "resize",
   restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
   save: "floppy-disk",
@@ -121,7 +123,6 @@ const ICONS = {
   visibility: "eye",
   visibility_off: "eye-slash",
   zoom_in: "magnifying-glass-plus",
-  zoom_out: "magnifying-glass-minus",
   youtube: "youtube-logo",
 };
 

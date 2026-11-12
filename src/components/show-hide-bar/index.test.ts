@@ -17,19 +17,13 @@ describe("ShowHideBar", () => {
       onShowAll: vi.fn(),
       canUndo: () => false,
       onUndo: vi.fn(),
-      getLineWeight: () => 1,
-      onLineWeightChange: vi.fn(),
       ...overrides,
     };
   };
 
-  it("renders line weight stepper with line_weight icon", () => {
-    const callbacks = createCallbacks();
-    const bar = createShowHideBar(callbacks);
-
-    const prefix = bar.container.querySelector(".line-weight-group .stepper-prefix .icon");
-    expect(prefix).not.toBeNull();
-    expect(prefix?.getAttribute("data-icon")).toBe("line_weight");
+  it("has no line width control (that's the rail's own tool now)", () => {
+    const bar = createShowHideBar(createCallbacks());
+    expect(bar.container.querySelector('[data-icon="line_weight"]')).toBeNull();
   });
 
   it("renders mode switcher with Path and Style options and triggers onModeChange", () => {

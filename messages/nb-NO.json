@@ -495,7 +495,6 @@
     "pinchHint": "Knip på lerretet for å endre skalaen",
     "rotationOptionsTitle": "Rotasjonsvalg (egen vinkel, midtstill)",
     "rotated": "Rotert {n}°",
-    "scaleOptionsTitle": "Skalavalg (mønsterskala og knip)",
     "patternScale": "Mønsterskala: {n} %"
   },
   "Export": {

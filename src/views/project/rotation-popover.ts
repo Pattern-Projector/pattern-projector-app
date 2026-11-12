@@ -5,6 +5,7 @@ import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { popoverHeader } from "./rail-popover";
 import "./rotation-popover.css";
 import { icon } from "@/lib/icons";
 
@@ -39,19 +40,7 @@ export function openRotatePopover(
     "aria-label": t("Project.rotationOptions"),
   });
 
-  // Header
-  const title = el("span", { class: "rotate-popover-title" }, [t("Header.rotation")]);
-  const closeBtn = el("button", {
-    class: "btn-ghost icon-only rotate-popover-close",
-    title: t("General.close"),
-    type: "button",
-    onclick: (e: MouseEvent) => {
-      e.stopPropagation();
-      closeRotatePopover();
-    },
-  }, [icon("close")]);
-
-  const header = el("div", { class: "rotate-popover-header" }, [title, closeBtn]);
+  const header = popoverHeader(t("Header.rotation"), closeRotatePopover, { title: "rotate-popover-title", close: "rotate-popover-close" });
 
   const applyAngle = (targetDeg: number) => {
     if (actions.setRotation) {
@@ -74,7 +63,6 @@ export function openRotatePopover(
     if (stepperInput && document.activeElement !== stepperInput) {
       stepperInput.value = formatAngle(settings.rotation);
     }
-    updatePresetHighlights();
   };
 
   // App-wide stepper for degree input
@@ -92,34 +80,20 @@ export function openRotatePopover(
 
   const angleRow = el("div", { class: "rotate-popover-angle-row" }, [stepper]);
 
-  // Quick options: 45, 90, 180
-  const presets = [
-    { label: "45°", deg: 45 },
-    { label: "90°", deg: 90 },
-    { label: "180°", deg: 180 },
-  ];
+  // Quick turns: each adds to the angle the pattern is at now (after aligning to a line, say).
+  const presets = [45, 90, 180];
 
-  const presetButtons = presets.map((p) => {
-    const btn = el("button", {
+  const presetButtons = presets.map((deg) =>
+    el("button", {
       class: "btn-ghost rotate-preset-btn",
       type: "button",
-      "data-angle": p.deg.toString(),
+      "data-angle": deg.toString(),
       onclick: (e: MouseEvent) => {
         e.stopPropagation();
-        applyAngle(p.deg);
+        applyAngle(settings.rotation + deg);
       },
-    }, [p.label]) as HTMLButtonElement;
-    return btn;
-  });
-
-  const updatePresetHighlights = () => {
-    const current = Math.round((((settings.rotation % 360) + 360) % 360) * 10) / 10;
-    presetButtons.forEach((btn, idx) => {
-      const p = presets[idx];
-      btn.classList.toggle("active", Math.abs(current - p.deg) < 0.1);
-    });
-  };
-  updatePresetHighlights();
+    }, [`+${deg}°`]) as HTMLButtonElement
+  );
 
   const presetsContainer = el("div", { class: "rotate-popover-presets" }, presetButtons);
 

@@ -495,7 +495,6 @@
     "pinchHint": "Za spremembo merila uščipni platno",
     "rotationOptionsTitle": "Možnosti vrtenja (lasten kot, usredini)",
     "rotated": "Zavrteno za {n}°",
-    "scaleOptionsTitle": "Možnosti merila (merilo kroja in ščip)",
     "patternScale": "Merilo kroja: {n} %"
   },
   "Export": {

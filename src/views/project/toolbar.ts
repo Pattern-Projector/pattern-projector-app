@@ -7,8 +7,10 @@ import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Extend from "@/lib/extend/controller";
-import { openRotatePopover } from "./rotation-popover";
-import { openScalePopover } from "./scale-popover";
+import { openRotatePopover, closeRotatePopover, isRotatePopoverOpen } from "./rotation-popover";
+import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
+import { openLineWeightPopover, closeLineWeightPopover, isLineWeightPopoverOpen } from "./line-weight-popover";
+import { bindPopoverButton } from "./rail-popover";
 import { icon } from "@/lib/icons";
 
 export interface ProjectActions {
@@ -90,56 +92,10 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     if (extendButton) content.splice(content.length - 1, 0, extendButton);
   } else {
     const isCustomAngle = s.rotation % 90 !== 0;
-    let longPressTimer: ReturnType<typeof setTimeout> | null = null;
-    let didLongPress = false;
-
-    const rotateBtn: HTMLButtonElement = el("button", { 
-      class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`, 
+    const rotateBtn: HTMLButtonElement = el("button", {
+      class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`,
       title: withShortcut(t("Header.rotate90"), "rotateCW"),
       "data-label": t("Edit.rotateLabel"),
-      onpointerdown: () => {
-        didLongPress = false;
-        longPressTimer = setTimeout(() => {
-          didLongPress = true;
-          openRotatePopover(rotateBtn, s, actions);
-        }, 350);
-      },
-      onpointermove: () => {
-        if (longPressTimer) {
-          clearTimeout(longPressTimer);
-          longPressTimer = null;
-        }
-      },
-      onpointerup: () => {
-        if (longPressTimer) {
-          clearTimeout(longPressTimer);
-          longPressTimer = null;
-        }
-      },
-      onpointercancel: () => {
-        if (longPressTimer) {
-          clearTimeout(longPressTimer);
-          longPressTimer = null;
-        }
-      },
-      oncontextmenu: (e: MouseEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openRotatePopover(rotateBtn, s, actions);
-      },
-      onclick: (e: MouseEvent) => {
-        if (didLongPress) {
-          didLongPress = false;
-          return;
-        }
-        const target = e.target as HTMLElement;
-        if (target.closest(".rotate-btn-chevron") || target.closest(".rotate-btn-badge")) {
-          e.stopPropagation();
-          openRotatePopover(rotateBtn, s, actions);
-          return;
-        }
-        actions.rotate();
-      }
     }, [
       icon("rotate_right"),
       icon("arrow_drop_down", { class: "rotate-btn-chevron", title: t("Project.rotationOptionsTitle") }),
@@ -150,6 +106,43 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         }, [`${Math.round(s.rotation)}°`])
       ] : []),
     ]) as HTMLButtonElement;
+    // A tap turns a quarter; a long press, right-click or the chevron opens the angle options.
+    bindPopoverButton(rotateBtn, {
+      isOpen: isRotatePopoverOpen,
+      open: () => openRotatePopover(rotateBtn, s, actions),
+      close: closeRotatePopover,
+      onTap: () => actions.rotate(),
+      opensOn: ".rotate-btn-chevron, .rotate-btn-badge",
+    });
+
+    const isCustomScale = s.patternScale !== 100;
+    const scaleBtn: HTMLButtonElement = el("button", {
+      class: `btn-ghost btn-scale ${s.showScaleMenu ? "active" : ""}`,
+      title: isCustomScale ? t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))) : t("Core.scale"),
+      "data-label": t("Project.scaleLabel"),
+    }, [
+      icon("resize"),
+      ...(isCustomScale ? [el("span", { class: "rail-value-badge" }, [`${Math.round(s.patternScale)}%`])] : []),
+    ]) as HTMLButtonElement;
+    bindPopoverButton(scaleBtn, {
+      isOpen: isScalePopoverOpen,
+      open: () => openScalePopover(scaleBtn, s, actions),
+      close: closeScalePopover,
+    });
+
+    const lineWeightBtn: HTMLButtonElement = el("button", {
+      class: "btn-ghost btn-line-weight",
+      title: t("Header.lineWeight"),
+      "data-label": t("Project.lineWeightLabel"),
+    }, [
+      icon("line_weight"),
+      ...(s.lineWeight !== 1 ? [el("span", { class: "rail-value-badge" }, [String(s.lineWeight)])] : []),
+    ]) as HTMLButtonElement;
+    bindPopoverButton(lineWeightBtn, {
+      isOpen: isLineWeightPopoverOpen,
+      open: () => openLineWeightPopover(lineWeightBtn, s, actions),
+      close: closeLineWeightPopover,
+    });
 
     const quickActions = el("div", { class: "toolbar-group" }, [
       rotateBtn,
@@ -170,70 +163,12 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Header.magnify"), "magnify"),
         onclick: () => actions.toggleMagnify()
       }, [icon("zoom_in")]),
-      (() => {
-        let zoomLongPressTimer: ReturnType<typeof setTimeout> | null = null;
-        let zoomDidLongPress = false;
-        const isCustomScale = s.patternScale !== 100;
-
-        const zoomOutBtn: HTMLButtonElement = el("button", { 
-          class: `btn-ghost btn-zoom-out ${s.isZoomedOut ? "active" : ""} ${s.showScaleMenu ? "scale-active" : ""} ${isCustomScale ? "has-custom-scale" : ""}`, 
-          title: withShortcut(t("Header.zoomOut"), "fit"),
-          onpointerdown: () => {
-            zoomDidLongPress = false;
-            zoomLongPressTimer = setTimeout(() => {
-              zoomDidLongPress = true;
-              openScalePopover(zoomOutBtn, s, actions);
-            }, 350);
-          },
-          onpointermove: () => {
-            if (zoomLongPressTimer) {
-              clearTimeout(zoomLongPressTimer);
-              zoomLongPressTimer = null;
-            }
-          },
-          onpointerup: () => {
-            if (zoomLongPressTimer) {
-              clearTimeout(zoomLongPressTimer);
-              zoomLongPressTimer = null;
-            }
-          },
-          onpointercancel: () => {
-            if (zoomLongPressTimer) {
-              clearTimeout(zoomLongPressTimer);
-              zoomLongPressTimer = null;
-            }
-          },
-          oncontextmenu: (e: MouseEvent) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openScalePopover(zoomOutBtn, s, actions);
-          },
-          onclick: (e: MouseEvent) => {
-            if (zoomDidLongPress) {
-              zoomDidLongPress = false;
-              return;
-            }
-            const target = e.target as HTMLElement;
-            if (target.closest(".zoom-btn-chevron") || target.closest(".zoom-btn-badge")) {
-              e.stopPropagation();
-              openScalePopover(zoomOutBtn, s, actions);
-              return;
-            }
-            actions.toggleZoomOut();
-          }
-        }, [
-          icon("zoom_out"),
-          icon("arrow_drop_down", { class: "zoom-btn-chevron", title: t("Project.scaleOptionsTitle") }),
-          ...(isCustomScale ? [
-            el("span", {
-              class: "zoom-btn-badge",
-              title: t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))),
-            }, [`${Math.round(s.patternScale)}%`])
-          ] : []),
-        ]) as HTMLButtonElement;
-
-        return zoomOutBtn;
-      })(),
+      el("button", {
+        class: `btn-ghost btn-zoom-out ${s.isZoomedOut ? "active" : ""}`,
+        title: withShortcut(t("Header.zoomOut"), "fit"),
+        onclick: () => actions.toggleZoomOut(),
+      }, [icon("picture_in_picture")]),
+      scaleBtn,
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
         title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
@@ -258,6 +193,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           else actions.toggleLayers();
         },
       }),
+      lineWeightBtn,
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: withShortcut(t("Core.guideline"), "guideline"),

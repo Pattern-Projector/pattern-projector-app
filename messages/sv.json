@@ -495,7 +495,6 @@
     "pinchHint": "Nyp i ytan för att ändra skalan",
     "rotationOptionsTitle": "Rotationsalternativ (egen vinkel, centrera)",
     "rotated": "Roterad {n}°",
-    "scaleOptionsTitle": "Skalalternativ (mönsterskala och nypning)",
     "patternScale": "Mönsterskala: {n} %"
   },
   "Export": {

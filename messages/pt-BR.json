@@ -495,7 +495,6 @@
     "pinchHint": "Faça pinça na tela para mudar a escala",
     "rotationOptionsTitle": "Opções de rotação (ângulo personalizado, centralizar)",
     "rotated": "Girado {n}°",
-    "scaleOptionsTitle": "Opções de escala (escala do molde e pinça)",
     "patternScale": "Escala do molde: {n}%"
   },
   "Export": {

@@ -495,7 +495,6 @@
     "pinchHint": "Nipistä piirtoaluetta muuttaaksesi skaalausta",
     "rotationOptionsTitle": "Kiertoasetukset (oma kulma, keskitys)",
     "rotated": "Kierretty {n}°",
-    "scaleOptionsTitle": "Skaalausasetukset (kaavan skaalaus ja nipistys)",
     "patternScale": "Kaavan skaalaus: {n} %"
   },
   "Export": {

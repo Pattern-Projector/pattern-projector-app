@@ -39,6 +39,16 @@ export function anchoredPopover() {
     document.body.appendChild(popover);
     active = popover;
 
+    // On a rail turned sideways along the bottom, it opens above the button instead.
+    if (anchorEl?.closest(".rail-horizontal")) {
+      const r = anchorEl.getBoundingClientRect();
+      const width = popover.offsetWidth || 240;
+      const height = popover.offsetHeight || 250;
+      const above = r.top - height - 8;
+      popover.style.top = `${above >= 8 ? above : Math.min(r.bottom + 8, window.innerHeight - height - 8)}px`;
+      popover.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - width - 8))}px`;
+    }
+
     const outsideClick = (e: MouseEvent | PointerEvent) => {
       if (!popover.contains(e.target as Node) && !anchorEl?.contains(e.target as Node)) close();
     };

@@ -93,9 +93,9 @@ describe("rotation popover", () => {
     // Check presets (only 45, 90, 180)
     const presets = popover.querySelectorAll(".rotate-preset-btn");
     expect(presets.length).toBe(3);
-    expect(presets[0].textContent).toBe("45°");
-    expect(presets[1].textContent).toBe("90°");
-    expect(presets[2].textContent).toBe("180°");
+    expect(presets[0].textContent).toBe("+45°");
+    expect(presets[1].textContent).toBe("+90°");
+    expect(presets[2].textContent).toBe("+180°");
 
     // Check Reset & Recenter button
     const resetBtn = popover.querySelector(".rotate-popover-reset") as HTMLButtonElement;
@@ -110,6 +110,15 @@ describe("rotation popover", () => {
 
     btn45.click();
     expect(actions.setRotation).toHaveBeenCalledWith(45);
+  });
+
+  it("adds a preset to the angle the pattern is already at", () => {
+    // As after aligning a line to the centre.
+    settings.rotation = 23.5;
+    openRotatePopover(anchor, settings, actions);
+    const popover = document.querySelector(".rotate-popover") as HTMLElement;
+    (popover.querySelector(".rotate-preset-btn[data-angle='90']") as HTMLButtonElement).click();
+    expect(actions.setRotation).toHaveBeenCalledWith(113.5);
   });
 
   it("steps angle up and down using stepper buttons", () => {
@@ -178,6 +187,29 @@ describe("rotation popover", () => {
     rotateBtn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(isRotatePopoverOpen()).toBe(true);
     state.headerToolbar?.remove();
+  });
+
+  it("a touch hold opens the popover and keeps it open when the finger lifts", () => {
+    vi.useFakeTimers();
+    try {
+      renderProjectToolbar(settings, actions);
+      document.body.appendChild(state.headerToolbar!);
+      const rotateBtn = document.querySelector(".btn-rotate") as HTMLButtonElement;
+
+      rotateBtn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+      vi.advanceTimersByTime(400);
+      expect(isRotatePopoverOpen()).toBe(true);
+
+      // Touch devices fire contextmenu for the hold (some only on release), then maybe a click.
+      rotateBtn.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      rotateBtn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+      rotateBtn.click();
+      expect(isRotatePopoverOpen()).toBe(true);
+      expect(actions.rotate).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      state.headerToolbar?.remove();
+    }
   });
 
   it("renders an angle badge on rotate button when rotation is a custom angle", () => {

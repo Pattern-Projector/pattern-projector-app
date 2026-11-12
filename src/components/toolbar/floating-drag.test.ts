@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { el } from "@/lib/dom";
 import {
   makeFloatingDraggable,
@@ -202,5 +202,28 @@ describe("makeFloatingDraggable", () => {
     // Scrolling up moves the rail down until 64px remains visible at the bottom (top = 528px).
     rail.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true, cancelable: true }));
     expect(rail.style.top).toBe("528px");
+  });
+
+  it("a double tap on a handle runs onHandleDoubleTap, but a drag or a single tap doesn't", () => {
+    const onHandleDoubleTap = vi.fn();
+    const panel = el("div", {}, [el("span", {}, ["Content"])]);
+    document.body.appendChild(panel);
+    const handle = makeFloatingDraggable(panel, { id: "double-tap", orientation: "vertical", onHandleDoubleTap });
+    const tap = (x = 10, y = 10, toX = x, toY = y) => {
+      handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: x, clientY: y, pointerType: "touch" }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: toX, clientY: toY, pointerType: "touch" }));
+    };
+
+    tap();
+    expect(onHandleDoubleTap).not.toHaveBeenCalled();
+    tap();
+    expect(onHandleDoubleTap).toHaveBeenCalledTimes(1);
+
+    // A drag between taps isn't a double tap.
+    tap();
+    tap(10, 10, 80, 80);
+    tap();
+    expect(onHandleDoubleTap).toHaveBeenCalledTimes(1);
+    expect(handle.title).toBe("Drag to move. Double-tap to turn sideways or upright.");
   });
 });

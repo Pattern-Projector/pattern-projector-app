@@ -495,7 +495,6 @@
     "pinchHint": "Měřítko změníte sevřením plochy prsty",
     "rotationOptionsTitle": "Možnosti otočení (vlastní úhel, vycentrovat)",
     "rotated": "Otočeno o {n}°",
-    "scaleOptionsTitle": "Možnosti měřítka (měřítko střihu a sevření prsty)",
     "patternScale": "Měřítko střihu: {n} %"
   },
   "Export": {
