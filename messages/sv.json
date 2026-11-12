@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Ersätter det äldsta: ”{name}”",
     "moreOptions": "Fler alternativ",
-    "noFileTooltip": "Öppna en {fileTypes}-fil för att använda verktyget",
     "confirmDelete": "Vill du verkligen radera ”{name}”?",
     "menu": "Pattern Projector",
     "docs": "Dokumentation",

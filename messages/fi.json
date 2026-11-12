@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Korvaa vanhimman: ”{name}”",
     "moreOptions": "Lisää vaihtoehtoja",
-    "noFileTooltip": "Avaa {fileTypes}-tiedosto käyttääksesi tätä työkalua",
     "confirmDelete": "Haluatko varmasti poistaa kaavan ”{name}”?",
     "menu": "Pattern Projector",
     "docs": "Ohjeet",

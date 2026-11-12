@@ -317,8 +317,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
               class: `dropdown-item card-menu-item card-menu-edit ${!canEdit ? "disabled" : ""}`,
               disabled: !canEdit,
               role: "menuitem",
-              title: canEdit ? (t("Core.navEdit")) : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
-              onclick: (ev: Event) => {
+                      onclick: (ev: Event) => {
                 ev.stopPropagation();
                 if (!canEdit) return;
                 closeMenu();
@@ -417,7 +416,6 @@ function renderCard(file: Omit<RecentFile, "data">) {
       type: "button",
       class: `btn-ghost card-action-btn card-btn-edit ${!canEdit ? "disabled" : ""}`,
       disabled: !canEdit,
-      title: canEdit ? (t("Core.navEdit")) : (t("Core.noFileTooltip").replace("{fileTypes}", "SVG")),
       onclick: handleEdit,
     },
     [
@@ -431,7 +429,6 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       type: "button",
       class: "btn-primary card-action-btn card-btn-project",
-      title: t("Header.project"),
       onclick: handleProject,
     },
     [
@@ -627,8 +624,32 @@ export function renderLoadView(): ViewResult {
   };
 
   // A quiet line saying what the cards are: recent patterns, kept on this device for a while.
-  const renderRecentHeading = () =>
-    el("p", { class: "recent-heading" }, [icon("history"), tCount("Core.recentNote", MAX_RECENT_FILES)]);
+  // Once closed, it stays closed.
+  let recentNoteHidden = false;
+  try { recentNoteHidden = !!localStorage.getItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED); } catch (e) {}
+  const renderRecentHeading = () => {
+    if (recentNoteHidden) return "";
+    const heading = el("div", { class: "recent-heading" }, [
+      icon("history"),
+      el("p", { class: "recent-heading-text" }, [tCount("Core.recentNote", MAX_RECENT_FILES)]),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn-ghost icon-only recent-heading-close",
+          title: t("Core.hideRecentNote"),
+          "aria-label": t("Core.hideRecentNote"),
+          onclick: () => {
+            try { localStorage.setItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED, "true"); } catch (e) {}
+            recentNoteHidden = true;
+            heading.remove();
+          },
+        },
+        [icon("close")],
+      ),
+    ]);
+    return heading;
+  };
 
   if (cachedRecentFiles) {
     const isNewFileLoading = state.isLoading && !state.currentFileName;

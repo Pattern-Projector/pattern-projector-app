@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "将替换最旧的：“{name}”",
     "moreOptions": "更多选项",
-    "noFileTooltip": "打开 {fileTypes} 文件即可使用此工具",
     "confirmDelete": "确定要删除“{name}”吗？",
     "menu": "Pattern Projector",
     "docs": "使用文档",

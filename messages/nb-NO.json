@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Erstatter det eldste: «{name}»",
     "moreOptions": "Flere valg",
-    "noFileTooltip": "Åpne en {fileTypes}-fil for å bruke dette verktøyet",
     "confirmDelete": "Er du sikker på at du vil slette «{name}»?",
     "menu": "Pattern Projector",
     "docs": "Dokumentasjon",

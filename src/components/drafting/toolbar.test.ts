@@ -17,6 +17,9 @@ const actions = (): DraftingToolbarActions => ({
   onTurnOffMirror: vi.fn(),
 });
 
+// The last item on the bar, before the drag handle at its end.
+const lastItem = (bar: HTMLElement) => bar.querySelector(":scope > .floating-drag-handle-end")?.previousElementSibling;
+
 const base = (): any => ({ ...structuredClone(defaults), isCalibrating: false, showDraftingToolbar: true, unit: "in" });
 
 describe("pen tool toolbar: selected line", () => {
@@ -37,8 +40,8 @@ describe("pen tool toolbar: selected line", () => {
     expect(a.onDeleteSelected).toHaveBeenCalled();
 
     // Hint is present after controls
-    expect(bar.lastElementChild?.classList.contains("drafting-hint")).toBe(true);
-    expect(bar.lastElementChild?.textContent).toContain("Pull a side to curve it");
+    expect(lastItem(bar)?.classList.contains("drafting-hint")).toBe(true);
+    expect(lastItem(bar)?.textContent).toContain("Pull a side to curve it");
   });
 });
 
@@ -48,7 +51,7 @@ describe("pen tool toolbar: drawing mode", () => {
     s.draftingMode = "line";
     s.penLineIndex = -1;
     const bar = renderDraftingToolbar(s, actions());
-    expect(bar.lastElementChild?.textContent).toContain("Select to drop points. Curve the sides after.");
+    expect(lastItem(bar)?.textContent).toContain("Select to drop points. Curve the sides after.");
   });
 
   it("when placing points: shows Undo and Done, and does NOT show Close button", () => {
@@ -76,7 +79,7 @@ describe("pen tool toolbar: drawing mode", () => {
     expect(closeBtn).toBeNull();
 
     // Hint mentions selecting the first one to close
-    expect(bar.lastElementChild?.textContent).toContain("select the first one to close");
+    expect(lastItem(bar)?.textContent).toContain("select the first one to close");
   });
 });
 

@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "A legrégebbit cseréli: „{name}”",
     "moreOptions": "További lehetőségek",
-    "noFileTooltip": "Nyiss meg egy {fileTypes}-fájlt az eszköz használatához",
     "confirmDelete": "Biztosan törlöd ezt: „{name}”?",
     "menu": "Pattern Projector",
     "docs": "Dokumentáció",

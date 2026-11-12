@@ -30,6 +30,32 @@ describe("makeFloatingDraggable", () => {
     expect(panel.querySelector(".btn-ghost")?.textContent).toBe("First tool");
   });
 
+  it("adds a second handle at the far end, and doesn't pile handles up on re-render", () => {
+    const panel = el("div", { class: "test-toolbar" }, [el("span", {}, ["Content"])]);
+    makeFloatingDraggable(panel, { id: "two-ends", orientation: "horizontal" });
+    makeFloatingDraggable(panel, { id: "two-ends", orientation: "horizontal" });
+
+    const handles = panel.querySelectorAll(":scope > .floating-drag-handle");
+    expect(handles).toHaveLength(2);
+    expect(panel.firstElementChild?.classList.contains("floating-drag-handle-start")).toBe(true);
+    expect(panel.lastElementChild?.classList.contains("floating-drag-handle-end")).toBe(true);
+  });
+
+  it("moves the bar from the end handle too", () => {
+    const panel = el("div", { class: "test-toolbar" }, [el("span", {}, ["Content"])]);
+    document.body.appendChild(panel);
+    makeFloatingDraggable(panel, { id: "end-drag", orientation: "horizontal" });
+    const endHandle = panel.lastElementChild as HTMLElement;
+
+    endHandle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 100, clientY: 20, bubbles: true }));
+    endHandle.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 150, clientY: 60, bubbles: true }));
+    endHandle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+
+    const pos = getFloatingPosition("end-drag");
+    expect(pos?.left).toBe(50);
+    expect(pos?.top).toBe(40);
+  });
+
   it("updates left/top and --floating-left/--floating-top when dragged, and persists position across re-renders", () => {
     const container = el("div", {});
     const panel = el("div", { class: "test-toolbar" }, [

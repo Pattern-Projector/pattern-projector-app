@@ -257,25 +257,27 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   panel.classList.add("floating-bar", `floating-bar-${options.orientation}`);
 
   const host = options.handleContainer ?? panel;
-  const existingHandle = host.querySelector(":scope > .floating-drag-handle") as HTMLElement | null;
-  if (existingHandle) {
-    existingHandle.remove();
-  }
+  host.querySelectorAll(":scope > .floating-drag-handle").forEach((h) => h.remove());
 
+  // One handle at each end, so the bar can be grabbed from whichever end is on screen.
   const label = t("General.dragToMove");
-  const handle = el(
-    "div",
-    {
-      class: `floating-drag-handle floating-drag-handle-${options.orientation}`,
-      role: "button",
-      tabindex: "0",
-      "aria-label": label,
-      title: label,
-    },
-    [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })],
-  );
+  const makeHandle = (end: "start" | "end") =>
+    el(
+      "div",
+      {
+        class: `floating-drag-handle floating-drag-handle-${options.orientation} floating-drag-handle-${end}`,
+        role: "button",
+        tabindex: "0",
+        "aria-label": label,
+        title: label,
+      },
+      [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })],
+    );
+  const handle = makeHandle("start");
+  const endHandle = makeHandle("end");
 
   host.prepend(handle);
+  host.append(endHandle);
 
   const saved = savedPositions.get(options.id);
   if (saved) {
@@ -309,61 +311,65 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   let startLeft = 0;
   let startTop = 0;
 
-  handle.addEventListener("pointerdown", (e: PointerEvent) => {
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    cancelInertia(options.id);
-    isHandleDragging = true;
-    startClientX = e.clientX;
-    startClientY = e.clientY;
+  const bindHandle = (h: HTMLElement) => {
+    h.addEventListener("pointerdown", (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      cancelInertia(options.id);
+      isHandleDragging = true;
+      startClientX = e.clientX;
+      startClientY = e.clientY;
 
-    const current = readPanelPosition(panel);
-    startLeft = current.left;
-    startTop = current.top;
+      const current = readPanelPosition(panel);
+      startLeft = current.left;
+      startTop = current.top;
 
-    try {
-      handle.setPointerCapture(e.pointerId);
-    } catch {
-      // ignore in synthetic test events without pointer capture
-    }
-    panel.classList.add("is-dragging");
-    e.preventDefault();
-    e.stopPropagation();
-  });
+      try {
+        h.setPointerCapture(e.pointerId);
+      } catch {
+        // ignore in synthetic test events without pointer capture
+      }
+      panel.classList.add("is-dragging");
+      e.preventDefault();
+      e.stopPropagation();
+    });
 
-  handle.addEventListener("pointermove", (e: PointerEvent) => {
-    if (!isHandleDragging) return;
-    const dx = e.clientX - startClientX;
-    const dy = e.clientY - startClientY;
+    h.addEventListener("pointermove", (e: PointerEvent) => {
+      if (!isHandleDragging) return;
+      const dx = e.clientX - startClientX;
+      const dy = e.clientY - startClientY;
 
-    const vw = window.innerWidth || 1024;
-    const vh = window.innerHeight || 768;
-    const rect = panel.getBoundingClientRect();
-    const width = rect.width || panel.offsetWidth || 0;
-    const height = rect.height || panel.offsetHeight || 0;
-    const minLeft = Math.min(4, vw - MIN_KEEP_VISIBLE - width);
-    const minTop = Math.min(4, vh - MIN_KEEP_VISIBLE - height);
-    const nextLeft = Math.max(minLeft, Math.min(vw - MIN_KEEP_VISIBLE, startLeft + dx));
-    const nextTop = Math.max(minTop, Math.min(vh - MIN_KEEP_VISIBLE, startTop + dy));
+      const vw = window.innerWidth || 1024;
+      const vh = window.innerHeight || 768;
+      const rect = panel.getBoundingClientRect();
+      const width = rect.width || panel.offsetWidth || 0;
+      const height = rect.height || panel.offsetHeight || 0;
+      const minLeft = Math.min(4, vw - MIN_KEEP_VISIBLE - width);
+      const minTop = Math.min(4, vh - MIN_KEEP_VISIBLE - height);
+      const nextLeft = Math.max(minLeft, Math.min(vw - MIN_KEEP_VISIBLE, startLeft + dx));
+      const nextTop = Math.max(minTop, Math.min(vh - MIN_KEEP_VISIBLE, startTop + dy));
 
-    applyFloatingPosition(panel, nextLeft, nextTop);
-    const pos = { left: Math.round(nextLeft), top: Math.round(nextTop) };
-    savedPositions.set(options.id, pos);
-    options.onMove?.(pos);
-  });
+      applyFloatingPosition(panel, nextLeft, nextTop);
+      const pos = { left: Math.round(nextLeft), top: Math.round(nextTop) };
+      savedPositions.set(options.id, pos);
+      options.onMove?.(pos);
+    });
 
-  const endHandleDrag = (e: PointerEvent) => {
-    if (!isHandleDragging) return;
-    isHandleDragging = false;
-    panel.classList.remove("is-dragging");
-    try {
-      handle.releasePointerCapture(e.pointerId);
-    } catch {
-      // ignore
-    }
+    const endHandleDrag = (e: PointerEvent) => {
+      if (!isHandleDragging) return;
+      isHandleDragging = false;
+      panel.classList.remove("is-dragging");
+      try {
+        h.releasePointerCapture(e.pointerId);
+      } catch {
+        // ignore
+      }
+    };
+
+    h.addEventListener("pointerup", endHandleDrag);
+    h.addEventListener("pointercancel", endHandleDrag);
   };
-
-  handle.addEventListener("pointerup", endHandleDrag);
-  handle.addEventListener("pointercancel", endHandleDrag);
+  bindHandle(handle);
+  bindHandle(endHandle);
 
   // 2. Whole-bar scrolling: moves the entire bar along its axis while keeping enough on screen to scroll back
   if (!panel.dataset.floatingScrollBound) {

@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Nahradí nejstarší: „{name}“",
     "moreOptions": "Další možnosti",
-    "noFileTooltip": "Otevřete soubor {fileTypes}, abyste mohli použít tento nástroj",
     "confirmDelete": "Opravdu chcete smazat „{name}“?",
     "menu": "Pattern Projector",
     "docs": "Dokumentace",

@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "பழமையானதை மாற்றும்: “{name}”",
     "moreOptions": "மேலும் விருப்பங்கள்",
-    "noFileTooltip": "இந்தக் கருவியைப் பயன்படுத்த ஒரு {fileTypes} கோப்பைத் திறங்கள்",
     "confirmDelete": "“{name}”-ஐ நிச்சயமாக நீக்க வேண்டுமா?",
     "menu": "Pattern Projector",
     "docs": "ஆவணங்கள்",

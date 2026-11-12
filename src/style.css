@@ -510,6 +510,17 @@ textarea,
   height: 22px;
 }
 
+/* The second handle, at the bottom of a rail or the right of a toolbar */
+.floating-drag-handle-vertical.floating-drag-handle-end {
+  margin-bottom: 0;
+  margin-top: 0.1rem;
+}
+
+.floating-drag-handle-horizontal.floating-drag-handle-end {
+  margin-right: 0;
+  margin-left: 0.15rem;
+}
+
 .is-dragging {
   transition: none !important;
   user-select: none;

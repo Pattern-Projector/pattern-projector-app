@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Zamenja najstarejšega: »{name}«",
     "moreOptions": "Več možnosti",
-    "noFileTooltip": "Odpri datoteko {fileTypes}, da omogočiš to orodje",
     "confirmDelete": "Ali res želiš izbrisati »{name}«?",
     "menu": "Pattern Projector",
     "docs": "Dokumentacija",

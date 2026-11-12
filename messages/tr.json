@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "En eskisinin yerini alır: “{name}”",
     "moreOptions": "Diğer seçenekler",
-    "noFileTooltip": "Bu aracı kullanmak için bir {fileTypes} dosyası aç",
     "confirmDelete": "“{name}” silinsin mi, emin misin?",
     "menu": "Pattern Projector",
     "docs": "Belgeler",

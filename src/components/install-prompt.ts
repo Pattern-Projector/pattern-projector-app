@@ -35,6 +35,7 @@ const ICONS = {
   share: () => svgIcon("share"),
   more: () => svgIcon("moreHoriz"),
   menu: () => svgIcon("moreVert"),
+  down: () => appIcon("keyboard_arrow_down"),
   add: () => appIcon("add_box"),
   install: () => appIcon("install_desktop"),
   b: (text: string) => el("strong", {}, [text]),

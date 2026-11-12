@@ -29,10 +29,10 @@
       "one": "Your most recent pattern is saved here on this device. A new one takes its place.",
       "other": "Your {n} most recent patterns are saved here on this device. New ones take the place of the oldest."
     },
+    "hideRecentNote": "Hide this note",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Replaces oldest: “{name}”",
     "moreOptions": "More options",
-    "noFileTooltip": "Open a {fileTypes} to enable this tool",
     "confirmDelete": "Are you sure you want to delete “{name}”?",
     "menu": "Pattern Projector",
     "docs": "Documentation",

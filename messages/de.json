@@ -26,7 +26,6 @@
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Ersetzt das älteste: „{name}“",
     "moreOptions": "Weitere Optionen",
-    "noFileTooltip": "Öffne eine {fileTypes}-Datei, um dieses Werkzeug zu nutzen",
     "confirmDelete": "Möchtest du „{name}“ wirklich löschen?",
     "menu": "Pattern Projector",
     "docs": "Dokumentation",
