@@ -512,16 +512,19 @@ export function renderLoadView(): ViewResult {
     e.stopPropagation();
     dragCounter = 0;
     viewLoad.classList.remove("drag-active");
+    // Take everything from the drop before the first await: the browser empties it after that.
+    const file = e.dataTransfer?.files?.[0];
     const item = e.dataTransfer?.items?.[0];
-    if (item && "getAsFileSystemHandle" in item) {
+    const handlePromise: Promise<FileSystemHandle | null> | null =
+      item && "getAsFileSystemHandle" in item ? (item as any).getAsFileSystemHandle() : null;
+    if (handlePromise) {
       try {
-        const handle = await (item as any).getAsFileSystemHandle();
+        const handle = await handlePromise;
         if (handle && handle.kind === "file") {
           state.fileHandle = handle as FileSystemFileHandle;
         }
       } catch (err) {}
     }
-    const file = e.dataTransfer?.files?.[0];
     if (file) {
       invalidateLoadViewCache();
       await handleFileSelection(file, () => {
