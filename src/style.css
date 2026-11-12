@@ -412,6 +412,12 @@ textarea,
   z-index: 1500; /* Higher than toolbars and view content */
 }
 
+/* Floating rail and toolbars scroll by moving the whole bar, so one-finger drags
+   must go to the bar and not start the browser's own pan. */
+.floating-bar {
+  touch-action: none;
+}
+
 /* Drag handle for floating rail and toolbars */
 .floating-drag-handle {
   display: inline-flex;
