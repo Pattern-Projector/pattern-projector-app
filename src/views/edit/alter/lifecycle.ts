@@ -3,7 +3,7 @@ import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, trueDart } from "./bust";
 import { cloneBustTemplate } from "./bust/variants";
-import { applySpread, performSlash } from "./slash-spread";
+import { applySpread, defaultSlashLine, performSlash } from "./slash-spread";
 import { BustTemplate } from "./types";
 
 type XY = { x: number; y: number };
@@ -74,8 +74,14 @@ export function startAlteration(mode: AlterMode) {
   Engine.settings.activeLayerName = alteredLayer.name;
 
   if (mode === "slash_spread") {
-    alterState.slashSpreadStep = "slash";
+    // No steps: a cut is placed straight away, opened a little, with its ends to drag.
     Engine.settings.activeTool = "alter";
+    alterState.spreadAmount = alterState.spreadUnit === "cm" ? 1 : 0.5;
+    alterState.spreadDirection = "add";
+    alterState.spreadType = "pivot";
+    alterState.slashMethod = "move_nodes";
+    const line = defaultSlashLine(alteredLayer);
+    if (line) performSlash(line.start, line.end);
   } else if (mode === "bust_adjustment") {
     alterState.bustPatternType = "dartless";
     alterState.bustStep = "adjust";
@@ -133,7 +139,6 @@ export function cancelAlteration() {
   }
 
   alterState.mode = "none";
-  alterState.slashSpreadStep = "slash";
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -199,7 +204,6 @@ export function commitAlteration() {
   Engine.saveSettings();
 
   alterState.mode = "none";
-  alterState.slashSpreadStep = "slash";
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -626,7 +630,6 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
       initBustTemplate();
     }
   } else if (mode === "slash_spread") {
-    alterState.slashSpreadStep = "spread";
     alterState.spreadAmount = record?.spreadAmount ?? 0;
     alterState.spreadUnit = record?.spreadUnit ?? "in";
     alterState.spreadDirection = record?.spreadDirection ?? "add";

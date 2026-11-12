@@ -520,7 +520,45 @@ function renderLayoutControls(): string {
   return fab.width > 0 && fab.length > 0 ? `${t("Edit.hintLayout")} ${t("Edit.hintLayoutTap")}` : t("Edit.hintLayoutNoFabric");
 }
 
-// ---- An alteration being set up (its options are in the drawer): Cancel or Apply ----
+// ---- An alteration being set up: its options, then Cancel or Apply ----
+
+/** How much to spread (or overlap), in its unit. */
+function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
+  const alter = AlterEngine.alterState;
+  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
+  const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
+    alter.spreadAmount = val;
+    onChange();
+  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
+    unit,
+    onToggleUnit: () => {
+      alter.spreadUnit = unit === "in" ? "cm" : "in";
+      alter.spreadAmount = unit === "in" ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
+      onChange();
+      redraw();
+    },
+  });
+  stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.amount"));
+  return el("div", { class: "control-group" }, [el("label", {}, [t("Edit.amount")]), stepper]);
+}
+
+/** Add or take out: spread or overlap, or a full or small bust. */
+function alterDirection(add: { text: string; label: string }, remove: { text: string; label: string }, onChange: () => void) {
+  const alter = AlterEngine.alterState;
+  return renderSegmentedControl<"add" | "remove">({
+    options: [
+      { value: "add", ...add },
+      { value: "remove", ...remove },
+    ],
+    value: alter.spreadDirection === "remove" ? "remove" : "add",
+    onChange: (d) => {
+      alter.spreadDirection = d;
+      onChange();
+    },
+    ariaLabel: t("Edit.direction"),
+    className: "edit-alter-direction",
+  });
+}
 
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): string {
   const alter = AlterEngine.alterState;
@@ -530,11 +568,21 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     actions.refresh();
     actions.refreshCanvas();
   };
+  const applySlash = () => {
+    AlterEngine.applySpread();
+    actions.refreshCanvas();
+  };
+  const applyBust = () => {
+    AlterEngine.applyBustAdjust();
+    actions.refreshCanvas();
+  };
+
+  content.push(el("span", { class: "edit-alter-name" }, [
+    icon(isSlash ? "call_split" : "tune"),
+    isSlash ? t("Edit.slashSpread") : t("Edit.bustAdjustment"),
+  ]));
+  // Cancel and Apply come first, so they stay in view however many options follow.
   content.push(
-    el("span", { class: "edit-alter-name" }, [
-      icon(isSlash ? "call_split" : "tune"),
-      isSlash ? t("Edit.slashSpread") : t("Edit.bustAdjustment"),
-    ]),
     textButton({
       text: t("Edit.cancel"),
       className: "edit-alter-cancel",
@@ -555,6 +603,111 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       },
     }),
   );
-  if (isSlash) return ready ? t("Edit.hintSlashSet") : t("Edit.hintSlash");
-  return t("Edit.hintBustCanvas");
+
+  let hint: string;
+  if (isSlash) {
+    content.push(
+      alterAmount(applySlash, redraw),
+      alterDirection(
+        { text: t("Edit.spread"), label: t("Edit.spread") },
+        { text: t("Edit.overlap"), label: t("Edit.overlap") },
+        () => {
+          applySlash();
+          actions.refresh();
+        },
+      ),
+      renderSegmentedControl<"pivot" | "parallel">({
+        options: [
+          { value: "pivot", text: t("Edit.pivotShort"), label: t("Edit.pivot") },
+          { value: "parallel", text: t("Edit.parallelShort"), label: t("Edit.parallel") },
+        ],
+        value: alter.spreadType === "parallel" ? "parallel" : "pivot",
+        onChange: (v) => {
+          alter.spreadType = v;
+          applySlash();
+          actions.refresh();
+        },
+        ariaLabel: t("Edit.spreadType"),
+        className: "edit-alter-spread-type",
+      }),
+    );
+    hint = t("Edit.hintSlashSet");
+  } else {
+    const variant = AlterEngine.getBustVariant(alter.bustPatternType);
+    const style = renderDropdown(
+      Object.values(AlterEngine.BUST_VARIANTS).map((v) => ({ label: t(`Bust.variants.${v.id}`), value: v.id })),
+      variant.id,
+      (id: string) => {
+        AlterEngine.setBustPatternType(id as typeof alter.bustPatternType);
+        redraw();
+      },
+    );
+    style.classList.add("edit-bust-style");
+    style.setAttribute("title", t("Edit.bustStyle"));
+
+    const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
+    const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
+      AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
+      actions.refreshCanvas();
+    }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
+      unit: saUnit,
+      prefix: "SA",
+      onToggleUnit: () => {
+        const v = AlterEngine.getBustSeamAllowanceValue();
+        AlterEngine.setBustSeamAllowanceUnit(saUnit === "in" ? "cm" : "in");
+        AlterEngine.setBustSeamAllowance(saUnit === "in" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`);
+        redraw();
+      },
+    });
+    sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
+    sa.title = t("Edit.bustSeamAllowance");
+
+    content.push(
+      style,
+      alterAmount(applyBust, redraw),
+      alterDirection(
+        { text: t("Edit.fbaShort"), label: t("Edit.fba") },
+        { text: t("Edit.sbaShort"), label: t("Edit.sba") },
+        () => {
+          applyBust();
+          actions.refresh();
+        },
+      ),
+      iconButton({
+        icon: "flip",
+        title: t("Edit.flipTemplateH"),
+        label: t("Core.flipH"),
+        className: "edit-bust-flip",
+        onclick: () => {
+          AlterEngine.flipBustTemplate();
+          actions.refreshCanvas();
+        },
+      }),
+      iconButton({
+        icon: "rotate_right",
+        title: t("Edit.rotateTemplate"),
+        label: t("Edit.rotateLabel"),
+        className: "edit-bust-rotate",
+        onclick: () => {
+          AlterEngine.rotateBustTemplate(90);
+          actions.refreshCanvas();
+        },
+      }),
+      iconButton({
+        icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
+        title: t("Edit.showOriginal"),
+        label: t("Edit.showOriginalShort"),
+        active: !!alter.showOriginalPiece,
+        className: "edit-show-original",
+        onclick: () => {
+          AlterEngine.toggleShowOriginalPiece();
+          redraw();
+        },
+      }),
+      sa,
+    );
+    hint = variant.reminder ? `${t("Edit.hintBustCanvas")} ${t(`Bust.reminders.${variant.id}`)}` : t("Edit.hintBustCanvas");
+  }
+
+  return hint;
 }

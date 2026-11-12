@@ -3,7 +3,6 @@ import { AlterState } from "./types";
 
 export const alterState: AlterState = {
   mode: "none",
-  slashSpreadStep: "slash",
   spreadType: "pivot",
   spreadAmount: 0,
   spreadUnit: "in",

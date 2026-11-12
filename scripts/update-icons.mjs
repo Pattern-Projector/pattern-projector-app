@@ -86,6 +86,7 @@ const ICONS = {
   // The "mirror this side" buttons beside a guideline: an arc over toward the line.
   mirror_side_left: "arrow-arc-left:bold",
   mirror_side_right: "arrow-arc-right:bold",
+  more_vert: "dots-three-vertical:bold",
   near_me: "navigation-arrow",
   open_with: "arrows-out-cardinal:regular",
   pan_tool_alt: "hand-pointing",
@@ -98,7 +99,6 @@ const ICONS = {
   print: "printer",
   privacy: "shield-checkered",
   progress_activity: "circle-notch",
-  radio_button_checked: "radio-button",
   radio_button_unchecked: "circle",
   redo: "arrow-u-up-right:regular",
   remove: "minus:regular",

@@ -1,6 +1,5 @@
 
 export type AlterMode = "none" | "slash_spread" | "bust_adjustment";
-export type SlashSpreadStep = "select" | "slash" | "spread";
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
@@ -45,7 +44,6 @@ export interface InternalItemBackup {
 
 export interface AlterState {
   mode: AlterMode;
-  slashSpreadStep: SlashSpreadStep;
   spreadType: SpreadType;
   spreadAmount: number;
   spreadUnit: SpreadUnit;

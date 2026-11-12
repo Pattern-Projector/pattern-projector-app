@@ -7,8 +7,8 @@ async function openInEditView(page: Page) {
   await openPattern(page, "tests/fixtures/layered-pattern.svg", "edit");
 }
 
-/** Expands a section of the drawer (Alterations, Fabric and the rest start collapsed). */
-async function openSection(page: Page, id: "pieces" | "alterations" | "fabric" | "history" | "download") {
+/** Expands a section of the drawer (Fabric and the rest start collapsed). */
+async function openSection(page: Page, id: "pieces" | "fabric" | "history" | "download") {
   const section = page.locator(`.edit-drawer-section-${id}`);
   if (await section.evaluate((e) => e.classList.contains("is-collapsed"))) await section.locator(".edit-drawer-section-toggle").click();
   await expect(section).not.toHaveClass(/is-collapsed/);
@@ -186,34 +186,36 @@ test.describe("Edit view", () => {
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
 
-  test("alterations: slash and spread from the drawer, applied as one step, then taken back", async ({ page }) => {
+  test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {
     await openInEditView(page);
     const steps = page.locator(".edit-drawer .edit-history-item");
     await openDrawer(page);
     await expect(steps).toHaveCount(1);
 
-    await openSection(page, "alterations");
-    await page.locator(".edit-start-slash").click();
-    await expect(page.locator(".edit-toolbar")).toContainText("Slash and spread");
-    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
+    // The piece's ⋮ button shows on hover and opens its menu.
+    const piece = page.locator(".edit-drawer .edit-piece").first();
+    await piece.hover();
+    await piece.locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-start-slash").click();
 
-    // The cut, dragged across the piece; then how much.
-    await page.mouse.move(150, 350);
-    await page.mouse.down();
-    await page.mouse.move(800, 380, { steps: 10 });
-    await page.mouse.up();
-    await page.locator('input[aria-label="How much"]').fill("1");
-    await page.locator('input[aria-label="How much"]').press("Enter");
+    // No steps: the cut is already on the piece, and its options are in the toolbar.
+    await expect(page.locator(".edit-toolbar")).toContainText("Slash and spread");
+    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
+    await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
+    await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");
     await expect(steps).toHaveCount(1); // still being set up: not a step yet
 
     await page.locator(".edit-alter-apply").click();
     await expect(steps).toHaveCount(2);
     await expect(steps.first()).toContainText("Slash and spread");
 
-    // Applied: it can be changed again, or taken back.
-    await expect(page.locator(".edit-alteration-card")).toBeVisible();
-    await page.locator(".edit-alteration-revert").click();
+    // Applied: the piece's menu can take it back.
+    const altered = page.locator(".edit-drawer .edit-piece.active");
+    await altered.hover();
+    await altered.locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-alteration-revert").click();
     await expect(steps).toHaveCount(3);
-    await expect(page.locator(".edit-alteration-card")).toHaveCount(0);
+    await page.locator(".edit-drawer .edit-piece.active .edit-piece-more").click();
+    await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
   });
 });

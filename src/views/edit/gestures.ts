@@ -198,10 +198,6 @@ export function setupEditGestures(
   let isDraggingCanvas = false;
   let isDraggingActiveGroup = false;
   let didPushDragGroupHistory = false;
-  let alterSlashStart: paper.Point | null = null;
-  let alterSlashPreview: paper.Path.Line | null = null;
-  let alterSlashAngleLabel: paper.PointText | null = null;
-  let isDraggingSlash = false;
   let activeSlashHandle: "start" | "end" | null = null;
   let activeBustHandle: string | null = null;
   let initialZoom = 1;
@@ -716,7 +712,6 @@ export function setupEditGestures(
       isDrawingRectangle = false;
       rectangleStart = null;
       Engine.clearLiveRectanglePreview();
-      isDraggingSlash = false;
       activeSlashHandle = null;
       activeBustHandle = null;
       isDrawingSelection = false;
@@ -800,37 +795,31 @@ export function setupEditGestures(
           return;
         }
         if (AlterEngine.alterState.mode === "slash_spread") {
-          if (AlterEngine.alterState.slashSpreadStep === "slash") {
-            alterSlashStart = pt;
-            isDraggingSlash = true;
-            return;
-          } else if (AlterEngine.alterState.slashSpreadStep === "spread") {
-            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-              segments: true,
-              fill: true,
-              stroke: true,
-              tolerance: 15 / s.zoom,
-              match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
-            });
+          const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+            segments: true,
+            fill: true,
+            stroke: true,
+            tolerance: 15 / s.zoom,
+            match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
+          });
 
-            if (hitHandle?.item?.data?.isSlashHandle) {
-              activeSlashHandle = hitHandle.item.data.isSlashHandle;
-              return;
-            }
-
-            // Also check proximity to p1 or p2 directly
-            if (AlterEngine.alterState.slashStart && pt.getDistance(AlterEngine.alterState.slashStart) < 20 / s.zoom) {
-              activeSlashHandle = "start";
-              return;
-            }
-            if (AlterEngine.alterState.slashEnd && pt.getDistance(AlterEngine.alterState.slashEnd) < 20 / s.zoom) {
-              activeSlashHandle = "end";
-              return;
-            }
-
-            isDraggingCanvas = true;
+          if (hitHandle?.item?.data?.isSlashHandle) {
+            activeSlashHandle = hitHandle.item.data.isSlashHandle;
             return;
           }
+
+          // Also check proximity to p1 or p2 directly
+          if (AlterEngine.alterState.slashStart && pt.getDistance(AlterEngine.alterState.slashStart) < 20 / s.zoom) {
+            activeSlashHandle = "start";
+            return;
+          }
+          if (AlterEngine.alterState.slashEnd && pt.getDistance(AlterEngine.alterState.slashEnd) < 20 / s.zoom) {
+            activeSlashHandle = "end";
+            return;
+          }
+
+          isDraggingCanvas = true;
+          return;
         } else if (AlterEngine.alterState.mode === "bust_adjustment") {
           const isAdjusted = Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4;
           if (isAdjusted) {
@@ -2006,44 +1995,6 @@ export function setupEditGestures(
         return;
       }
 
-      // Slash preview
-      if (s.activeTool === "alter" && isDraggingSlash && alterSlashStart) {
-        if (!alterSlashPreview) {
-          alterSlashPreview = new Engine.paperScope.Path.Line(alterSlashStart, pt);
-          alterSlashPreview.strokeColor = new Engine.paperScope.Color("#ef4444");
-          alterSlashPreview.dashArray = [3, 3];
-          alterSlashPreview.strokeWidth = 1;
-          alterSlashPreview.strokeScaling = false;
-        } else {
-          alterSlashPreview.firstSegment.point = alterSlashStart;
-          alterSlashPreview.lastSegment.point = pt;
-        }
-
-        const delta = pt.subtract(alterSlashStart);
-        let deg = delta.angle;
-        if (deg < 0) deg += 360;
-        const roundedDeg = Math.round(deg * 10) / 10;
-        const mid = alterSlashStart.add(pt).divide(2);
-
-        if (!alterSlashAngleLabel) {
-          alterSlashAngleLabel = new Engine.paperScope.PointText({
-            point: mid.add(new Engine.paperScope.Point(6 / s.zoom, -6 / s.zoom)),
-            content: `${roundedDeg}°`,
-            fillColor: new Engine.paperScope.Color("#ef4444"),
-            fontSize: 11 / s.zoom,
-            fontFamily: "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif",
-            fontWeight: "bold",
-          });
-        } else {
-          alterSlashAngleLabel.point = mid.add(new Engine.paperScope.Point(6 / s.zoom, -6 / s.zoom));
-          alterSlashAngleLabel.content = `${roundedDeg}°`;
-          alterSlashAngleLabel.fontSize = 11 / s.zoom;
-        }
-
-        deps.renderDrawings();
-        return;
-      }
-
       // Bust template landmark handle dragging
       if (s.activeTool === "alter" && activeBustHandle) {
         AlterEngine.updateBustHandle(activeBustHandle, pt);
@@ -2221,26 +2172,6 @@ export function setupEditGestures(
       }
     }
 
-    // Slash drag completion
-    if (s.activeTool === "alter" && isDraggingSlash && alterSlashStart) {
-      if (alterSlashPreview) {
-        alterSlashPreview.remove();
-        alterSlashPreview = null;
-      }
-      if (alterSlashAngleLabel) {
-        alterSlashAngleLabel.remove();
-        alterSlashAngleLabel = null;
-      }
-      if (pt.getDistance(alterSlashStart) > 10 / s.zoom) {
-        AlterEngine.performSlash(alterSlashStart, pt);
-      }
-      alterSlashStart = null;
-      isDraggingSlash = false;
-      activeSlashHandle = null;
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
-
     if (activeSlashHandle) {
       activeSlashHandle = null;
       deps.renderDrawings();
@@ -2397,21 +2328,6 @@ export function setupEditGestures(
       deps.renderDrawings();
     }
 
-    if (isDraggingSlash) {
-      isDraggingSlash = false;
-      if (alterSlashPreview) {
-        alterSlashPreview.remove();
-        alterSlashPreview = null;
-      }
-      if (alterSlashAngleLabel) {
-        alterSlashAngleLabel.remove();
-        alterSlashAngleLabel = null;
-      }
-      alterSlashStart = null;
-      activeSlashHandle = null;
-      deps.renderDrawings();
-    }
-
     if (activeSlashHandle) {
       activeSlashHandle = null;
       deps.renderDrawings();
@@ -2517,10 +2433,6 @@ export function setupEditGestures(
         return;
       }
       if (Engine.settings.activeTool === "alter") {
-        if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
-        if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
-        alterSlashStart = null;
-        isDraggingSlash = false;
         activeBustHandle = null;
         AlterEngine.cancelAlteration();
         deps.renderDrawings();
@@ -2537,10 +2449,6 @@ export function setupEditGestures(
     if (id === "undo") {
       e.preventDefault();
       if (AlterEngine.alterState.mode !== "none") {
-        if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
-        if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
-        alterSlashStart = null;
-        isDraggingSlash = false;
         activeBustHandle = null;
         AlterEngine.cancelAlteration();
         deps.renderDrawings();

@@ -55,7 +55,7 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point) {
   hGroup.bringToFront();
 }
 
-export function getSlashAngle(): number {
+function getSlashAngle(): number {
   if (!alterState.slashStart || !alterState.slashEnd) return 0;
   const delta = alterState.slashEnd.subtract(alterState.slashStart);
   let deg = delta.angle;
@@ -63,21 +63,19 @@ export function getSlashAngle(): number {
   return Math.round(deg * 10) / 10;
 }
 
-export function setSlashAngle(newDeg: number) {
-  if (!alterState.slashStart || !alterState.slashEnd) return;
-  const p1 = alterState.slashStart;
-  const length = alterState.slashEnd.subtract(p1).length;
-  const rad = (newDeg * Math.PI) / 180;
-  const newP2 = new paper.Point(p1.x + length * Math.cos(rad), p1.y + length * Math.sin(rad));
-
-  performSlash(p1, newP2);
-}
-
-export function setSlashMethod(method: SlashMethod) {
-  alterState.slashMethod = method;
-  if (alterState.slashStart && alterState.slashEnd) {
-    performSlash(alterState.slashStart, alterState.slashEnd);
-  }
+/**
+ * Where a new cut goes: down the middle of the piece, top to bottom, so it opens at the hem from
+ * a pivot at the top. Its ends can be dragged from there.
+ */
+export function defaultSlashLine(layer: paper.Layer): { start: paper.Point; end: paper.Point } | null {
+  const items = layer.children.filter((i) => !i.data?.isHelper && i.name !== "fabricBoundary");
+  if (items.length === 0) return null;
+  const bounds = items.slice(1).reduce((b, i) => b.unite(i.bounds), items[0].bounds);
+  if (bounds.width < 1 || bounds.height < 1) return null;
+  return {
+    start: new paper.Point(bounds.center.x, bounds.top),
+    end: new paper.Point(bounds.center.x, bounds.bottom),
+  };
 }
 
 export function performSlash(p1: paper.Point, p2: paper.Point) {
@@ -202,7 +200,6 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   alterState.splitSideB = sideB;
   alterState.movedNodes = movedNodes;
 
-  alterState.slashSpreadStep = "spread";
   drawSlashHelpers(p1, p2);
   applySpread();
 }

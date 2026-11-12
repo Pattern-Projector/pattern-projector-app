@@ -277,11 +277,11 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Grouped card panels for each section */
+/* Grouped card panels for each section, tinted with the key colour to set them off the drawer. */
 .view-edit .edit-drawer-section {
   display: flex;
   flex-direction: column;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--primary) 6%, var(--bg-header));
   border: 1px solid var(--border-main);
   border-radius: 10px;
   overflow: hidden;
@@ -420,6 +420,42 @@
 
 .view-edit .edit-piece {
   cursor: pointer;
+  gap: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+/* A piece's show/hide and ⋮ buttons show on hover, on the picked piece and while its menu is
+   open. A hidden piece keeps its show button. On a touch screen they always show. */
+@media (hover: hover) {
+  .view-edit .edit-piece .edit-row-btn {
+    visibility: hidden;
+  }
+
+  .view-edit .edit-piece:hover .edit-row-btn,
+  .view-edit .edit-piece:focus-within .edit-row-btn,
+  .view-edit .edit-piece.active .edit-row-btn,
+  .view-edit .edit-piece.is-hidden .edit-piece-visibility,
+  .view-edit .edit-piece .edit-row-btn.is-open {
+    visibility: visible;
+  }
+}
+
+/* Hovered, a button lifts up and to the left. This keeps the spot it left under the pointer, so
+   hovering near its bottom or right edge doesn't make it jump back and forth. It sits behind the
+   button's content, so the buttons on a row still get their clicks. */
+@media (hover: hover) {
+  .view-edit .edit-drawer :is(.menu-item, .btn-ghost, .btn-primary),
+  .edit-piece-menu .dropdown-item {
+    position: relative;
+  }
+
+  .view-edit .edit-drawer :is(.menu-item, .btn-ghost, .btn-primary):hover::after,
+  .edit-piece-menu .dropdown-item:hover::after {
+    content: "";
+    position: absolute;
+    inset: -1px -6px -6px -1px;
+    z-index: -1;
+  }
 }
 
 .view-edit .edit-piece-name {
@@ -533,35 +569,24 @@
   white-space: nowrap;
 }
 
-/* Alterations, in the drawer. */
-.view-edit .edit-alteration-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  margin: 0.25rem 0;
-  padding: 0.6rem;
-  background: var(--bg-hover);
-  border: 1px solid var(--border-main);
-  border-radius: 8px;
+/* A piece's menu: its alterations, renaming and deleting it. */
+.edit-piece-menu {
+  min-width: 220px;
+  gap: 2px;
 }
 
-.view-edit .edit-alteration-card-title {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text-main);
+.edit-piece-menu .dropdown-item {
+  gap: 0.6rem;
 }
 
-.view-edit .edit-alteration-card-detail {
-  margin-left: auto;
-  font-size: 0.85rem;
-  color: var(--text-muted);
+.edit-piece-menu .dropdown-item.danger {
+  color: var(--color-danger);
 }
 
-.view-edit .edit-alteration-card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
+.edit-piece-menu .dropdown-divider {
+  height: 1px;
+  margin: 0.25rem 0.25rem;
+  background: var(--border-main);
 }
 
 .view-edit .edit-drawer-note {
@@ -569,11 +594,6 @@
   font-size: 0.85rem;
   line-height: 1.35;
   color: var(--text-muted);
-}
-
-.view-edit .edit-drawer-row {
-  display: flex;
-  gap: 0.25rem;
 }
 
 .view-edit .edit-alter-name {

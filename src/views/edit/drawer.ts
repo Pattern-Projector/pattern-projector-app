@@ -18,6 +18,7 @@ import {
   renderFindPiecesWizard,
 } from "@/views/edit/find-pieces";
 import { renderStepper } from "@/components/stepper";
+import { anchoredPopover } from "@/components/anchored-popover";
 import { warningIcon } from "@/components/icons";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -25,11 +26,10 @@ import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 
-type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
+type DrawerSectionId = "pieces" | "fabric" | "history" | "download";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
-  alterations: true,
   fabric: true,
   history: true,
   download: true,
@@ -190,6 +190,7 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
       actions.refresh();
       actions.refreshCanvas();
     },
+    "edit-piece-visibility",
   );
   if (!canShowOnly) return btn;
 
@@ -225,6 +226,144 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
   btn.addEventListener("pointerleave", finish);
   // A long touch would otherwise open the browser's menu.
   btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  return btn;
+}
+
+/** The menu a piece's ⋮ button opens: its alterations, renaming it and deleting it. */
+const pieceMenu = anchoredPopover();
+
+function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, actions: DrawerActions): HTMLElement {
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  // Alterations are made on the picked piece.
+  const pick = () => {
+    if (layer === Engine.getActiveLayer()) return;
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+  };
+  const record = layer.data?.alterationRecord;
+  const altered = !!(layer.data?.isAlteredLayer || record);
+  const locked = Engine.isLayerLocked(layer);
+
+  type Item = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
+  const items: (Item | "divider")[] = [
+    {
+      icon: "call_split",
+      label: t("Edit.slashSpread"),
+      title: t("Edit.slashSpreadTitle").replace("{piece}", name),
+      className: "edit-start-slash",
+      disabled: locked,
+      run: () => {
+        pick();
+        AlterEngine.startAlteration("slash_spread");
+        // One step in the history, named for it, when it's applied.
+        Engine.setPendingHistoryLabel(t("Edit.slashSpread"));
+        redraw();
+      },
+    },
+    {
+      icon: "tune",
+      label: t("Edit.bustAdjustment"),
+      title: t("Edit.bustAdjustmentTitle").replace("{piece}", name),
+      className: "edit-start-bust",
+      disabled: locked,
+      run: () => {
+        pick();
+        AlterEngine.startBustAdjustment();
+        Engine.setPendingHistoryLabel(t("Edit.bustAdjustment"));
+        redraw();
+      },
+    },
+    ...(altered
+      ? [
+          {
+            icon: "edit",
+            label: t("Edit.reopenTitle"),
+            className: "edit-alteration-reopen",
+            run: () => {
+              pick();
+              AlterEngine.reopenAlteration(layer);
+              Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
+              redraw();
+            },
+          } satisfies Item,
+          {
+            icon: "undo",
+            label: t("Edit.revertAlteration"),
+            title: t("Edit.revertTitle"),
+            className: "edit-alteration-revert",
+            run: () => {
+              Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
+              AlterEngine.revertAlteration(layer);
+              redraw();
+            },
+          } satisfies Item,
+        ]
+      : []),
+    "divider",
+    { icon: "edit", label: t("Edit.renamePiece"), className: "edit-piece-rename-item", run: rename },
+    {
+      icon: "delete",
+      label: t("Edit.deletePiece"),
+      className: "edit-piece-delete",
+      danger: true,
+      run: async () => {
+        if (!(await confirm(t("Edit.confirmDeletePiece").replace("{name}", name)))) return;
+        Engine.pushHistory(t("Edit.historyDeletePiece"));
+        layer.remove();
+        if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
+        // Its copies on the layout go too.
+        if (Engine.settings.activeTool === "layout") Engine.syncLayoutCopies();
+        Engine.saveSettings();
+        redraw();
+      },
+    },
+  ];
+
+  const btn = smallButton("more_vert", t("Edit.pieceMenu"), () => {
+    if (pieceMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
+      pieceMenu.close();
+      return;
+    }
+    pieceMenu.close();
+    const rows = items.map((item) => {
+      if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
+      const choose = () => {
+        if (item.disabled) return;
+        pieceMenu.close();
+        void item.run();
+      };
+      return el("div", {
+        class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
+        role: "menuitem",
+        tabindex: "0",
+        ...(item.disabled ? { "aria-disabled": "true" } : {}),
+        title: item.title ?? "",
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          choose();
+        },
+        onkeydown: (e: KeyboardEvent) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            choose();
+          }
+        },
+      }, [icon(item.icon), item.label]);
+    });
+    const menu = el("div", { class: "dropdown-menu edit-piece-menu", role: "menu", "aria-label": name }, rows);
+    btn.setAttribute("aria-expanded", "true");
+    btn.classList.add("is-open");
+    pieceMenu.show(menu, btn, () => {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("is-open");
+    });
+    rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
+  }, "edit-piece-more");
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
   return btn;
 }
 
@@ -344,20 +483,16 @@ function renderPieces(
           rename();
         }
       },
+      // A right-click on the row opens its menu, as the ⋮ button does.
+      oncontextmenu: (e: MouseEvent) => {
+        if ((e.target as HTMLElement).closest("input")) return;
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
+      },
     }, [
       nameEl,
       visibilityButton(layer, visible, actions),
-      smallButton("delete", t("Edit.deletePiece"), async () => {
-        if (!(await confirm(t("Edit.confirmDeletePiece").replace("{name}", name)))) return;
-        Engine.pushHistory(t("Edit.historyDeletePiece"));
-        layer.remove();
-        if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
-        // Its copies on the layout go too.
-        if (Engine.settings.activeTool === "layout") Engine.syncLayoutCopies();
-        Engine.saveSettings();
-        actions.refresh();
-        actions.refreshCanvas();
-      }, "danger"),
+      pieceMenuButton(layer, name, rename, actions),
     ]);
   });
 
@@ -606,262 +741,6 @@ function renderFabric(
   );
 }
 
-/**
- * Alterations, on the picked piece: slash and spread, or a bust adjustment. Each is set up here,
- * with its handles on the pattern, then applied (or cancelled). An applied one can be changed
- * again or taken back.
- */
-function renderAlterations(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
-  const alter = AlterEngine.alterState;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-
-  if (alter.mode === "slash_spread") {
-    return renderCollapsibleSection("alterations", t("Edit.alterations"), renderSlashSpread(redraw, actions), isCollapsed, onToggle);
-  }
-  if (alter.mode === "bust_adjustment") {
-    return renderCollapsibleSection("alterations", t("Edit.alterations"), renderBustAdjustment(redraw, actions), isCollapsed, onToggle);
-  }
-
-  const layer = Engine.getActiveLayer();
-  const piece = layer?.name || t("Edit.piece");
-  const start = (mode: "slash_spread" | "bust_adjustment") => {
-    if (mode === "slash_spread") AlterEngine.startAlteration("slash_spread");
-    else AlterEngine.startBustAdjustment();
-    // One step in the history, named for it, when it's applied.
-    Engine.setPendingHistoryLabel(mode === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment"));
-    redraw();
-  };
-  const rows: HTMLElement[] = [];
-  const record = layer?.data?.alterationRecord;
-  if (layer && (layer.data?.isAlteredLayer || record)) {
-    const kind = record?.type === "slash_spread" ? t("Edit.slashSpread") : t("Edit.bustAdjustment");
-    const detail = record
-      ? `${record.spreadDirection === "remove" ? t("Edit.overlap") : t("Edit.spread")} ${record.spreadAmount} ${record.spreadUnit}`
-      : "";
-    rows.push(el("div", { class: "edit-alteration-card" }, [
-      el("div", { class: "edit-alteration-card-title" }, [
-        icon(record?.type === "slash_spread" ? "call_split" : "tune"),
-        el("strong", {}, [kind]),
-        ...(detail ? [el("span", { class: "edit-alteration-card-detail" }, [detail])] : []),
-      ]),
-      el("div", { class: "edit-alteration-card-actions" }, [
-        el("button", {
-          type: "button",
-          class: "btn-ghost edit-alteration-revert",
-          title: t("Edit.revertTitle"),
-          onclick: () => {
-            Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
-            AlterEngine.revertAlteration(layer);
-            redraw();
-          },
-        }, [icon("undo"), t("Edit.revert")]),
-        el("button", {
-          type: "button",
-          class: "btn-primary edit-alteration-reopen",
-          title: t("Edit.reopenTitle"),
-          onclick: () => {
-            AlterEngine.reopenAlteration(layer);
-            Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
-            redraw();
-          },
-        }, [icon("edit"), t("Edit.change")]),
-      ]),
-    ]));
-  }
-  rows.push(
-    el("button", { type: "button", class: "menu-item edit-start-slash", title: t("Edit.slashSpreadTitle").replace("{piece}", piece), onclick: () => start("slash_spread") }, [
-      t("Edit.slashSpread"),
-    ]),
-    el("button", { type: "button", class: "menu-item edit-start-bust", title: t("Edit.bustAdjustmentTitle").replace("{piece}", piece), onclick: () => start("bust_adjustment") }, [
-      t("Edit.bustAdjustment"),
-    ]),
-  );
-  return renderCollapsibleSection("alterations", t("Edit.alterations"), rows, isCollapsed, onToggle);
-}
-
-/** A field in the drawer: a label over its control. */
-function field(label: string, control: HTMLElement) {
-  return el("div", { class: "edit-drawer-field" }, [el("label", {}, [label]), control]);
-}
-
-/** How much to spread (or overlap), in its unit. */
-function amountStepper(onChange: () => void, redraw: () => void, ariaLabel: string) {
-  const alter = AlterEngine.alterState;
-  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
-  const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
-    alter.spreadAmount = val;
-    onChange();
-  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
-    unit,
-    onToggleUnit: () => {
-      alter.spreadUnit = unit === "in" ? "cm" : "in";
-      alter.spreadAmount = unit === "in" ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
-      onChange();
-      redraw();
-    },
-  });
-  stepper.querySelector("input")?.setAttribute("aria-label", ariaLabel);
-  return stepper;
-}
-
-function renderSlashSpread(redraw: () => void, _actions: DrawerActions): HTMLElement[] {
-  const alter = AlterEngine.alterState;
-  const hasLine = alter.slashStart !== null && alter.slashEnd !== null;
-  const out: HTMLElement[] = [el("p", { class: "edit-drawer-note" }, [hasLine ? t("Edit.hintSlashSet") : t("Edit.hintSlash")])];
-  if (!hasLine) return out;
-  const apply = () => {
-    AlterEngine.applySpread();
-    _actions.refreshCanvas();
-  };
-  const angle = renderStepper(Math.round(AlterEngine.getSlashAngle() * 10) / 10, null, null, (val) => {
-    AlterEngine.setSlashAngle(val);
-    _actions.refreshCanvas();
-  }, 1, false, (v) => `${v}°`);
-  angle.querySelector("input")?.setAttribute("aria-label", t("Edit.slashAngle"));
-  out.push(
-    field(t("Edit.slashMethod"), renderSegmentedControl<"cut" | "move_nodes">({
-      options: [
-        { value: "cut", label: t("Edit.slashCut") },
-        { value: "move_nodes", label: t("Edit.slashStretch") },
-      ],
-      value: alter.slashMethod === "move_nodes" ? "move_nodes" : "cut",
-      onChange: (m) => {
-        AlterEngine.setSlashMethod(m);
-        redraw();
-      },
-      ariaLabel: t("Edit.slashMethod"),
-      fill: true,
-    })),
-    field(t("Edit.amount"), amountStepper(apply, redraw, t("Edit.amount"))),
-    field(t("Edit.direction"), renderSegmentedControl<"add" | "remove">({
-      options: [
-        { value: "add", label: t("Edit.spread") },
-        { value: "remove", label: t("Edit.overlap") },
-      ],
-      value: alter.spreadDirection === "remove" ? "remove" : "add",
-      onChange: (d) => {
-        alter.spreadDirection = d;
-        apply();
-        redraw();
-      },
-      ariaLabel: t("Edit.direction"),
-      fill: true,
-    })),
-    field(t("Edit.spreadType"), renderSegmentedControl<"pivot" | "parallel">({
-      options: [
-        { value: "pivot", label: t("Edit.pivot") },
-        { value: "parallel", label: t("Edit.parallel") },
-      ],
-      value: alter.spreadType === "parallel" ? "parallel" : "pivot",
-      onChange: (v) => {
-        alter.spreadType = v;
-        apply();
-        redraw();
-      },
-      ariaLabel: t("Edit.spreadType"),
-      fill: true,
-    })),
-    field(t("Edit.angle"), angle),
-  );
-  return out;
-}
-
-function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLElement[] {
-  const alter = AlterEngine.alterState;
-  const variant = AlterEngine.getBustVariant(alter.bustPatternType);
-  const apply = () => {
-    AlterEngine.applyBustAdjust();
-    actions.refreshCanvas();
-  };
-  const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
-  const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
-    AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
-    actions.refreshCanvas();
-  }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
-    unit: saUnit,
-    onToggleUnit: () => {
-      const v = AlterEngine.getBustSeamAllowanceValue();
-      if (saUnit === "in") {
-        AlterEngine.setBustSeamAllowanceUnit("cm");
-        AlterEngine.setBustSeamAllowance(`${Number((v * 2.54).toFixed(1))} cm`);
-      } else {
-        AlterEngine.setBustSeamAllowanceUnit("in");
-        AlterEngine.setBustSeamAllowance(`${Number((v / 2.54).toFixed(3))} in`);
-      }
-      redraw();
-    },
-  });
-  sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
-
-  const templateButton = (iconName: IconName, title: string, onclick: () => void, iconStyle?: string) =>
-    el("button", {
-      type: "button",
-      class: "btn-ghost icon-only edit-row-btn",
-      title,
-      onclick: () => {
-        onclick();
-        actions.refreshCanvas();
-      },
-    }, [icon(iconName, { ...(iconStyle ? { style: iconStyle } : {}) })]);
-
-  return [
-    el("p", { class: "edit-drawer-note" }, [t("Edit.hintBust")]),
-    el("div", { class: "edit-drawer-field" }, [el("label", {}, [t("Edit.bustStyle")])]),
-    el("div", { class: "edit-bust-variants", role: "radiogroup", "aria-label": t("Edit.bustStyle") }, Object.values(AlterEngine.BUST_VARIANTS).map((v) =>
-      el("button", {
-        type: "button",
-        class: `menu-item ${v.id === variant.id ? "active" : ""}`.trim(),
-        role: "radio",
-        "aria-checked": String(v.id === variant.id),
-        onclick: () => {
-          AlterEngine.setBustPatternType(v.id as typeof alter.bustPatternType);
-          redraw();
-        },
-      }, [icon(v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"), t(`Bust.variants.${v.id}`)]),
-    )),
-    ...(variant.reminder ? [el("p", { class: "edit-drawer-note" }, [t(`Bust.reminders.${variant.id}`)])] : []),
-    el("div", { class: "edit-drawer-field" }, [
-      el("label", {}, [t("Edit.bustTemplate")]),
-      el("div", { class: "edit-drawer-row" }, [
-        templateButton("flip", t("Edit.flipTemplateH"), () => AlterEngine.flipBustTemplate()),
-        templateButton("rotate_right", t("Edit.rotateTemplate"), () => AlterEngine.rotateBustTemplate(90)),
-      ]),
-    ]),
-    field(t("Edit.bustSeamAllowance"), sa),
-    field(t("Edit.amount"), amountStepper(apply, redraw, t("Edit.amount"))),
-    field(t("Edit.direction"), renderSegmentedControl<"add" | "remove">({
-      options: [
-        { value: "add", label: t("Edit.fba") },
-        { value: "remove", label: t("Edit.sba") },
-      ],
-      value: alter.spreadDirection === "remove" ? "remove" : "add",
-      onChange: (d) => {
-        alter.spreadDirection = d;
-        apply();
-        redraw();
-      },
-      ariaLabel: t("Edit.direction"),
-      fill: true,
-    })),
-    el("button", {
-      type: "button",
-      class: `menu-item edit-show-original ${alter.showOriginalPiece ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!alter.showOriginalPiece),
-      onclick: () => {
-        AlterEngine.toggleShowOriginalPiece();
-        redraw();
-      },
-    }, [icon("visibility"), t("Edit.showOriginal")]),
-  ];
-}
-
 /** Download: the edited pattern as an SVG, or a PDF to print, or a scrambled copy for bug reports. */
 function renderDownload(
   isCollapsed: boolean,
@@ -931,16 +810,12 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     toggleBtn.title = nowCollapsed ? t("Edit.expandSection") : t("Edit.collapseSection");
   };
 
-  const isAlterActive = AlterEngine.alterState.mode !== "none";
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
-  const alterationsSection = renderAlterations(actions, isAlterActive ? false : !!collapsed.alterations, onToggle);
   const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
   const historySection = renderHistory(actions, !!collapsed.history, onToggle);
   const downloadSection = renderDownload(!!collapsed.download, onToggle);
 
-  const sections = isAlterActive
-    ? [alterationsSection, piecesSection, fabricSection, historySection, downloadSection]
-    : [piecesSection, alterationsSection, fabricSection, historySection, downloadSection];
+  const sections = [piecesSection, fabricSection, historySection, downloadSection];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");

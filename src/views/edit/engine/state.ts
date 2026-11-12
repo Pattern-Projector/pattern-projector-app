@@ -188,7 +188,6 @@ export const defaultSettings: EditSettings = {
   },
   drawerCollapsedSections: {
     pieces: false,
-    alterations: true,
     fabric: true,
     history: true,
     download: true,

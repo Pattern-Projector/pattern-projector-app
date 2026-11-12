@@ -1741,6 +1741,84 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(drawer.textContent).toContain("PDF");
   });
 
+  it("a piece's menu: hidden buttons until hover, then its alterations, renaming and deleting it", async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer({ name: "Back" });
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: piece });
+
+    const { renderEditDrawer } = await import('./drawer');
+    const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+    try {
+      const row = drawer.querySelector<HTMLElement>(".edit-piece")!;
+      expect(row.querySelector(".edit-piece-visibility")).not.toBeNull();
+      const more = row.querySelector<HTMLElement>(".edit-piece-more")!;
+      expect(more.querySelector('[data-icon="more_vert"]')).not.toBeNull();
+      // No delete button on the row itself: it's in the menu.
+      expect(row.querySelector('[data-icon="delete"]')).toBeNull();
+
+      more.click();
+      const menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
+      expect(menu).not.toBeNull();
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+      expect(menu.querySelector(".edit-start-slash")).not.toBeNull();
+      expect(menu.querySelector(".edit-start-bust")).not.toBeNull();
+      expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
+      expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
+      // Not altered yet: nothing to change or take back.
+      expect(menu.querySelector(".edit-alteration-revert")).toBeNull();
+
+      // Slash and spread starts straight away, on this piece.
+      menu.querySelector<HTMLElement>(".edit-start-slash")!.click();
+      expect(document.querySelector(".edit-piece-menu")).toBeNull();
+      expect(AlterEngine.alterState.mode).toBe("slash_spread");
+      expect(Engine.settings.activeTool).toBe("alter");
+      AlterEngine.cancelAlteration();
+    } finally {
+      // Nothing left for a later frame to draw (the test canvas can't draw curves).
+      scope.project.clear();
+    }
+  });
+
+  it('slash and spread has no steps: a cut down the middle, opened a little, ready to apply', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer({ name: "Skirt" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Skirt";
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: piece });
+
+    AlterEngine.startAlteration("slash_spread");
+    const alter = AlterEngine.alterState;
+    try {
+      expect(alter.mode).toBe("slash_spread");
+      expect(alter.slashStart?.x).toBeCloseTo(200);
+      expect(alter.slashStart?.y).toBeCloseTo(100);
+      expect(alter.slashEnd?.x).toBeCloseTo(200);
+      expect(alter.slashEnd?.y).toBeCloseTo(400);
+      expect(alter.spreadAmount).toBe(0.5);
+      expect(alter.spreadType).toBe("pivot");
+
+      // Pivoting from the top, the piece is wider at the hem than the original.
+      const altered = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
+      const outline = altered.children.find((c) => c.className === "Path" && !c.data?.isHelper)!;
+      expect(outline.bounds.width).toBeGreaterThan(200);
+
+      AlterEngine.commitAlteration();
+      expect(alter.mode).toBe("none");
+      expect(altered.data.alterationRecord.type).toBe("slash_spread");
+      expect(altered.data.alterationRecord.spreadAmount).toBe(0.5);
+    } finally {
+      AlterEngine.cancelAlteration();
+      // Nothing left for a later frame to draw (the test canvas can't draw curves).
+      scope.project.clear();
+    }
+  });
+
   it('renders drawer sections as collapsible, default collapsed except pieces, and saves state to local storage', async () => {
     const { state } = await import('@/state');
     const origFileName = state.currentFileName;
@@ -1752,17 +1830,15 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect(sections.length).toBe(5);
+      expect(sections.length).toBe(4);
 
       const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
-      const alterationsSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-alterations')!;
       const fabricSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-fabric')!;
       const historySection = drawer.querySelector<HTMLElement>('.edit-drawer-section-history')!;
       const downloadSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-download')!;
 
       // Initial state: pieces is expanded, all others collapsed
       expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
-      expect(alterationsSection.classList.contains('is-collapsed')).toBe(true);
       expect(fabricSection.classList.contains('is-collapsed')).toBe(true);
       expect(historySection.classList.contains('is-collapsed')).toBe(true);
       expect(downloadSection.classList.contains('is-collapsed')).toBe(true);
