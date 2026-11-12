@@ -23,8 +23,6 @@
     "loading": "Betöltés…",
     "dropToOpen": "Engedd el a szabásminta megnyitásához",
     "fileTypes": "PDF, SVG, JPEG vagy PNG",
-    "newPattern": "Új szabásminta",
-    "dropOrBrowse": "Engedd el itt, vagy tallózd a fájlokat",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "A legrégebbit cseréli: „{name}”",
     "moreOptions": "További lehetőségek",

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Finds UI strings and CSS classes that nothing uses, and UI strings the code uses that
+// Finds UI strings, CSS classes and icons that nothing uses, and UI strings the code uses that
 // messages/en.json doesn't have. Exits 1 if it finds any.
 // knip covers files, exports and packages; tsc's noUnusedLocals covers everything inside a file.
 import fs from "node:fs";
@@ -84,6 +84,15 @@ for (const file of walk(srcDir, [".css"])) {
   }
 }
 
+// Icons (made into src/lib/icon-data.ts by scripts/update-icons.mjs): used if the code names
+// one in quotes, as icon("name") does. Names are typed as IconName, so code can't build one.
+const iconDataFile = path.join("src", "lib", "icon-data.ts");
+const iconData = fs.readFileSync(path.join(root, iconDataFile), "utf8");
+const iconCode = appCode.filter(([file]) => file !== iconDataFile).map(([, text]) => text).join("\n");
+const unusedIcons = [...iconData.matchAll(/^ {2}(\w+): \[/gm)]
+  .map((m) => m[1])
+  .filter((name) => !new RegExp(`["'\`]${name}["'\`]`).test(iconCode));
+
 // The list of machine translations still to check (messages/review): only strings English has.
 const reviewPath = path.join(root, "messages/review/machine-translated.json");
 const staleReview = fs.existsSync(reviewPath)
@@ -98,6 +107,7 @@ const sections = [
   ["Translations of strings English no longer has", orphanTranslations],
   ["Strings in messages/review/machine-translated.json that English no longer has", staleReview],
   ["CSS classes that nothing uses", [...unusedClasses].map(([c, f]) => `.${c}  (${f})`)],
+  ["Icons in scripts/update-icons.mjs that nothing uses (remove them and run npm run update-icons)", unusedIcons],
 ];
 let found = 0;
 for (const [title, items] of sections) {
@@ -106,7 +116,7 @@ for (const [title, items] of sections) {
   console.log(`${title} (${items.length}):\n  ${items.join("\n  ")}\n`);
 }
 if (found) {
-  console.log("Fix these. If a string or class is used in a way this script can't see, use it by its full name.");
+  console.log("Fix these. If a string, class or icon is used in a way this script can't see, use it by its full name.");
   process.exit(1);
 }
-console.log("UI strings and CSS classes all match up.");
+console.log("UI strings, CSS classes and icons all match up.");

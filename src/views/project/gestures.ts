@@ -8,7 +8,7 @@ import { state } from "@/state";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
-import { getLensPosition, getMagnifierPosition, type MagnifierKind } from "@/lib/magnifier";
+import { getLensPosition, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingSegmentState } from "@/components/drafting/overlay";
 
@@ -23,6 +23,13 @@ export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGu
  */
 export function projectMagnifierKind(isMagnifying: boolean, isTouch: boolean): MagnifierKind {
   return isMagnifying && !isTouch ? "lens" : "loupe";
+}
+
+/** Where the loupe goes: trailing the pointer, or beside it without a callout to keep track. */
+function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number, pointerType?: string) {
+  return callout
+    ? callout.place(x, y, LOUPE_SIZE, { pointerType })
+    : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: LOUPE_SIZE, magHeight: LOUPE_SIZE });
 }
 
 function updateProjectMagnifier(
@@ -40,9 +47,8 @@ function updateProjectMagnifier(
   const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
   if (shouldShowMagnifier) {
     const isTouch = (pointerType === "touch" || pointerType === "pen") || (pointerType !== "mouse" && Engine.isTouchScreenDevice());
-    const isGuideline = showGuidelineMagnifier && !s.isMagnifying;
     const kind = projectMagnifierKind(s.isMagnifying, isTouch);
-    const magSize = (isGuideline || isTouch) ? 200 : 400;
+    const magSize = kind === "lens" ? 400 : LOUPE_SIZE;
     const magHalf = magSize / 2;
 
     magnifier.style.display = "block";
@@ -74,7 +80,7 @@ function updateProjectMagnifier(
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
     const magPos = kind === "lens"
       ? getLensPosition(clientX, clientY, magSize)
-      : getMagnifierPosition({ cursorX: clientX, cursorY: clientY, magWidth: magSize, magHeight: magSize });
+      : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse");
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
     magnifier.classList.toggle("magnifier-lens", kind === "lens");
@@ -309,16 +315,16 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     magnifier.style.display = "block";
     magnifier.classList.remove("magnifier-lens");
     elements.crosshair.style.display = "";
-    magnifier.style.width = "200px";
-    magnifier.style.height = "200px";
-    const magPos = getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: 200, magHeight: 200 });
+    magnifier.style.width = `${LOUPE_SIZE}px`;
+    magnifier.style.height = `${LOUPE_SIZE}px`;
+    const magPos = placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType);
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
     magContent.style.width = `${totalW * Engine.PDF_TO_CSS_UNITS}px`;
     magContent.style.height = `${totalH * Engine.PDF_TO_CSS_UNITS}px`;
     const rect = workspace.getBoundingClientRect();
-    setMagnifierView(magContent, s, totalW, totalH, { x: e.clientX - rect.left, y: e.clientY - rect.top }, 100);
-    elements.callout?.update(e.clientX, e.clientY, magPos.left, magPos.top, 200, 4);
+    setMagnifierView(magContent, s, totalW, totalH, { x: e.clientX - rect.left, y: e.clientY - rect.top }, LOUPE_SIZE / 2);
+    elements.callout?.update(e.clientX, e.clientY, magPos.left, magPos.top, LOUPE_SIZE, 4);
   };
 
   const renderGuidelinesNow = () => {

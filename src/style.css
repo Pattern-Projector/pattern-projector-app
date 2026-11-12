@@ -969,8 +969,8 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 /* Shared Magnifier Styles */
 .magnifier {
   position: fixed;
-  width: 180px;
-  height: 180px;
+  width: 100px;
+  height: 100px;
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;

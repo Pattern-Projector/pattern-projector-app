@@ -23,8 +23,6 @@
     "loading": "Indlæser…",
     "dropToOpen": "Slip for at åbne mønsteret",
     "fileTypes": "PDF, SVG, JPEG eller PNG",
-    "newPattern": "Nyt mønster",
-    "dropOrBrowse": "Slip her, eller gennemse filer",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Erstatter det ældste: “{name}”",
     "moreOptions": "Flere muligheder",

@@ -1,5 +1,5 @@
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
-import { getMagnifierPosition, type MagnifierCallout } from "@/lib/magnifier";
+import { getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
@@ -214,17 +214,14 @@ export function setupEditGestures(
   const updateMagnifier = (e: PointerEvent) => {
     if (!deps.magnifier || !deps.magCanvas || !deps.canvas) return;
     const { magnifier, magCanvas, canvas } = deps;
-    const magSize = 180;
+    const magSize = LOUPE_SIZE;
     magnifier.style.display = "block";
     magnifier.style.width = `${magSize}px`;
     magnifier.style.height = `${magSize}px`;
 
-    const magPos = getMagnifierPosition({
-      cursorX: e.clientX,
-      cursorY: e.clientY,
-      magWidth: magSize,
-      magHeight: magSize,
-    });
+    const magPos = deps.callout
+      ? deps.callout.place(e.clientX, e.clientY, magSize, { pointerType: e.pointerType })
+      : getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: magSize, magHeight: magSize });
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
 

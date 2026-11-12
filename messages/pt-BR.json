@@ -23,8 +23,6 @@
     "loading": "Carregando…",
     "dropToOpen": "Solte para abrir o molde",
     "fileTypes": "PDF, SVG, JPEG ou PNG",
-    "newPattern": "Novo molde",
-    "dropOrBrowse": "Solte aqui ou procure nos arquivos",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Substitui o mais antigo: “{name}”",
     "moreOptions": "Mais opções",

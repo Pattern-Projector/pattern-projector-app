@@ -178,6 +178,22 @@
   position: relative;
 }
 
+/* A quiet line above the cards saying what they are. */
+.recent-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.85rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.recent-heading .icon {
+  font-size: 1.1rem;
+  color: var(--primary);
+}
+
 .recent-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -283,8 +299,52 @@
   box-sizing: border-box;
 }
 
-/* Subtle bottom fade behind active card action buttons so they stay readable over dense pattern lines. */
-.recent-card.active-card .thumbnail::after {
+/* Edit and Project show on the picked card. With a mouse they also show on hover, and with a
+   keyboard when the card has focus. */
+.recent-card:not(.active-card) .card-actions {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease,
+    visibility 0.15s;
+}
+
+.recent-card:not(.active-card):focus-visible .card-actions,
+.recent-card:not(.active-card) .card-actions:focus-within {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .recent-card:not(.active-card):hover .card-actions {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
+
+/* Subtle bottom fade behind the card's buttons so they stay readable over dense pattern lines. */
+.recent-card .thumbnail::after {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.recent-card.active-card .thumbnail::after,
+.recent-card:focus-visible .thumbnail::after,
+.recent-card:focus-within .thumbnail::after {
+  opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .recent-card:hover .thumbnail::after {
+    opacity: 1;
+  }
+}
+
+.recent-card .thumbnail::after {
   content: "";
   position: absolute;
   left: 0;
@@ -469,31 +529,48 @@
   width: 100%;
 }
 
+/* The icon sits on a tile with a dashed edge, like a cutting line, and tilts when pointed at. */
 .add-pattern-card .open-card-icon-badge {
   position: relative;
-  width: clamp(68px, 10dvh, 96px);
-  height: clamp(68px, 10dvh, 96px);
+  width: clamp(72px, 11dvh, 104px);
+  height: clamp(72px, 11dvh, 104px);
+  border-radius: 28%;
+  border: 2px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  transform: rotate(-4deg);
+  --icon-tone: 0.3;
 }
 
-.add-pattern-card .add-pattern-apparel {
-  font-size: clamp(2.5rem, 4.5dvh, 3.5rem) !important;
+.add-pattern-card .open-card-icon-badge .icon {
+  font-size: clamp(2.5rem, 5dvh, 3.5rem) !important;
 }
 
-/* The + sits on the garment's shoulder, like a badge. */
-.add-pattern-card .add-pattern-plus {
+/* A round + stuck on the tile's corner, like a sticker. */
+.add-pattern-card .open-card-icon-badge .add-pattern-plus {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: clamp(24px, 3.2dvh, 30px);
-  height: clamp(24px, 3.2dvh, 30px);
+  top: -10px;
+  right: -10px;
+  width: clamp(26px, 3.4dvh, 32px);
+  height: clamp(26px, 3.4dvh, 32px);
+  padding: 5px;
+  box-sizing: border-box;
   border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: clamp(18px, 2.4dvh, 22px) !important;
-  background: var(--primary-contrast);
+  font-size: inherit !important;
+  background: var(--primary);
   color: var(--btn-text) !important;
   box-shadow: 0 0 0 3px var(--card-bg);
+}
+
+@media (hover: hover) {
+  .recent-card.add-pattern-card:hover .open-card-icon-badge {
+    transform: rotate(3deg) scale(1.08);
+  }
+}
+
+/* Touch-only screens have nothing to drop. */
+@media (any-hover: none) {
+  .open-card-drop-hint {
+    display: none;
+  }
 }
 
 .add-pattern-card .open-card-footer {
@@ -518,16 +595,16 @@
   height: 140px;
 }
 
-.add-pattern-card.is-hero .add-pattern-apparel {
-  font-size: 5.5rem !important;
+.add-pattern-card.is-hero .open-card-icon-badge .icon {
+  font-size: 5rem !important;
 }
 
-.add-pattern-card.is-hero .add-pattern-plus {
+.add-pattern-card.is-hero .open-card-icon-badge .add-pattern-plus {
   width: 42px;
   height: 42px;
-  font-size: 30px !important;
-  right: 10px;
-  bottom: 10px;
+  padding: 7px;
+  top: -14px;
+  right: -14px;
 }
 
 .add-pattern-card.is-hero .open-card-footer {
@@ -613,6 +690,24 @@
     box-shadow: 4px 4px 0 var(--color-danger);
     color: var(--color-danger);
   }
+}
+
+/* A soft purple behind each card's name. The green projector theme stays black. */
+.recent-card {
+  --tint-amount: 12%;
+}
+
+html[data-theme="dark"] .recent-card {
+  --tint-amount: 22%;
+}
+
+html[data-theme="green"] .recent-card {
+  --tint-amount: 0%;
+}
+
+.recent-card:not(.open-card) .name-area {
+  background: color-mix(in srgb, var(--primary) var(--tint-amount), var(--card-bg));
+  border-top-color: color-mix(in srgb, var(--primary) calc(var(--tint-amount) * 2), var(--border-main));
 }
 
 .recent-card .name-area {

@@ -23,8 +23,6 @@
     "loading": "正在加载…",
     "dropToOpen": "松开以打开纸样",
     "fileTypes": "PDF、SVG、JPEG 或 PNG",
-    "newPattern": "新纸样",
-    "dropOrBrowse": "拖放到这里或浏览文件",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "将替换最旧的：“{name}”",
     "moreOptions": "更多选项",

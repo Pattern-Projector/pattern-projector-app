@@ -23,8 +23,6 @@
     "loading": "Ladataan…",
     "dropToOpen": "Pudota avataksesi kaavan",
     "fileTypes": "PDF, SVG, JPEG tai PNG",
-    "newPattern": "Uusi kaava",
-    "dropOrBrowse": "Pudota tähän tai selaa tiedostoja",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Korvaa vanhimman: ”{name}”",
     "moreOptions": "Lisää vaihtoehtoja",

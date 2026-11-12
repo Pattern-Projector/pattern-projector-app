@@ -23,8 +23,6 @@
     "loading": "Läser in…",
     "dropToOpen": "Släpp för att öppna mönstret",
     "fileTypes": "PDF, SVG, JPEG eller PNG",
-    "newPattern": "Nytt mönster",
-    "dropOrBrowse": "Släpp här eller bläddra bland filer",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Ersätter det äldsta: ”{name}”",
     "moreOptions": "Fler alternativ",

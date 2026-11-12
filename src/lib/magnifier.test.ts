@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getMagnifierPosition, getLensPosition, computeCalloutTangents } from "./magnifier";
+import { getMagnifierPosition, getLensPosition, computeCalloutTangents, createLoupeTrail } from "./magnifier";
 
 describe("getMagnifierPosition", () => {
   it("places magnifier above cursor when there is enough room", () => {
@@ -153,5 +153,97 @@ describe("getMagnifierPosition", () => {
 describe("getLensPosition", () => {
   it("puts the lens's middle on the pointer", () => {
     expect(getLensPosition(500, 300, 400)).toEqual({ left: 300, top: 100 });
+  });
+});
+
+describe("the loupe trailing the pointer", () => {
+  const view = { viewportWidth: 1000, viewportHeight: 800, pointerType: "mouse" };
+  const centre = (p: { left: number; top: number }) => ({ x: p.left + 50, y: p.top + 50 });
+  /** Moves the pointer in steps from (x, y) by (dx, dy) each time, returning the last place. */
+  const move = (trail: ReturnType<typeof createLoupeTrail>, x: number, y: number, dx: number, dy: number, steps = 40) => {
+    let p = trail.place(x, y, 100, view);
+    for (let i = 1; i <= steps; i++) p = trail.place(x + dx * i, y + dy * i, 100, view);
+    return { pos: p, x: x + dx * steps, y: y + dy * steps };
+  };
+
+  it("starts above the pointer", () => {
+    const c = centre(createLoupeTrail().place(500, 400, 100, view));
+    expect(c.x).toBeCloseTo(500);
+    expect(c.y).toBeLessThan(400);
+  });
+
+  it("ends up behind the pointer: moving right, it's on the left", () => {
+    const { pos, x, y } = move(createLoupeTrail(), 300, 400, 5, 0);
+    const c = centre(pos);
+    expect(c.x).toBeLessThan(x - 50);
+    expect(Math.abs(c.y - y)).toBeLessThan(10);
+  });
+
+  it("never covers the cursor, turning round or at the edges of the screen", () => {
+    // The cursor: its hot spot, and an arrow reaching down and right from it.
+    const clearOfCursor = (p: { left: number; top: number }, x: number, y: number) => {
+      const c = centre(p);
+      const dx = Math.max(x - 12 - c.x, 0, c.x - (x + 18));
+      const dy = Math.max(y - 12 - c.y, 0, c.y - (y + 26));
+      return Math.hypot(dx, dy) > 50;
+    };
+    const trail = createLoupeTrail();
+    // Back and forth, fast and slow, into each edge and corner.
+    const path: [number, number][] = [];
+    for (let i = 0; i <= 60; i++) path.push([500 + i * 8, 400]);
+    for (let i = 0; i <= 60; i++) path.push([980 - i * 25, 400]);
+    for (let i = 0; i <= 40; i++) path.push([10 + i * 3, 400 - i * 10]);
+    for (let i = 0; i <= 80; i++) path.push([130 + i * 10, 5 + i * 9.8]);
+    for (let i = 0; i <= 50; i++) path.push([930 - i * 2, 790 - i * 15]);
+    for (const [x, y] of path) {
+      const p = trail.place(x, y, 100, view);
+      expect(clearOfCursor(p, x, y)).toBe(true);
+      expect(p.left).toBeGreaterThanOrEqual(0);
+      expect(p.top).toBeGreaterThanOrEqual(0);
+      expect(p.left + 100).toBeLessThanOrEqual(1000);
+      expect(p.top + 100).toBeLessThanOrEqual(800);
+    }
+  });
+
+  it("keeps clear of the pointer too, when it's off the spot being magnified", () => {
+    const trail = createLoupeTrail();
+    // Moving left, the loupe trails on the right, where the pointer is, 20px off the corner.
+    let p = trail.place(600, 400, 180, view);
+    for (let i = 1; i <= 30; i++) p = trail.place(600 - i * 5, 400, 180, { ...view, pointer: { x: 620 - i * 5, y: 400 } });
+    const c = { x: p.left + 90, y: p.top + 90 };
+    expect(c.x - 90).toBeGreaterThan(470 + 18);
+  });
+
+  it("doesn't turn for a small wobble", () => {
+    const trail = createLoupeTrail();
+    const first = trail.place(500, 400, 100, view);
+    expect(trail.place(502, 401, 100, view)).toEqual({ left: first.left + 2, top: first.top + 1 });
+  });
+
+  it("stays above the point for touch and pen, where the hand covers what's below", () => {
+    for (const pointerType of ["touch", "pen"]) {
+      const trail = createLoupeTrail();
+      let p = trail.place(300, 400, 100, { ...view, pointerType });
+      for (let i = 1; i <= 40; i++) p = trail.place(300, 400 - i * 5, 100, { ...view, pointerType });
+      expect(p.top + 100).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it("moves out of the way when the edge of the screen pushes it over the pointer", () => {
+    // Moving left, it trails on the right; near the right edge there's no room there.
+    const trail = createLoupeTrail();
+    move(trail, 990, 400, -5, 0, 20);
+    const p = trail.place(890, 400, 100, view);
+    expect(Math.hypot(centre(p).x - 890, centre(p).y - 400)).toBeGreaterThan(50);
+    expect(p.left + 100).toBeLessThanOrEqual(1000);
+  });
+
+  it("starts above again after a reset", () => {
+    const trail = createLoupeTrail();
+    move(trail, 300, 400, 5, 0);
+    trail.reset();
+    const c = centre(trail.place(500, 400, 100, view));
+    expect(c.x).toBeCloseTo(500);
+    expect(c.y).toBeLessThan(400);
   });
 });

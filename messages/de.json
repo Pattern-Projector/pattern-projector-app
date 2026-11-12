@@ -23,8 +23,6 @@
     "loading": "Wird geladen…",
     "dropToOpen": "Zum Öffnen hier ablegen",
     "fileTypes": "PDF, SVG, JPEG oder PNG",
-    "newPattern": "Neues Schnittmuster",
-    "dropOrBrowse": "Hier ablegen oder Dateien durchsuchen",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Ersetzt das älteste: „{name}“",
     "moreOptions": "Weitere Optionen",

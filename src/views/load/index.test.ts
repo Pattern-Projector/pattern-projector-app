@@ -38,10 +38,12 @@ describe("Load View", () => {
       expect(card).not.toBeNull();
       expect(card?.classList.contains("is-hero")).toBe(true);
       expect(view.element.querySelectorAll(".recent-card")).toHaveLength(1);
-      expect(card?.textContent).toContain("New Pattern");
-      expect(card?.textContent).toContain("Drop here or browse files");
+      expect(card?.textContent).toContain("Open a pattern");
+      expect(card?.querySelector(".open-card-drop-hint")?.textContent).toBe("Or drop a file anywhere here");
       expect(card?.textContent).toContain("PDF, SVG, JPEG, PNG");
       expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toEqual(["apparel", "add"]);
+      // No recent patterns, so no heading for them.
+      expect(view.element.querySelector(".recent-heading")).toBeNull();
 
       unsub();
       view.destroy();
@@ -72,6 +74,7 @@ describe("Load View", () => {
       expect(cards[0].querySelector(".open-card-filetypes")?.textContent).toBe(
         "Replaces oldest: “summer dress pattern 11”",
       );
+      expect(view.element.querySelector(".recent-heading")?.textContent).toContain("Your 11 most recent patterns");
 
       const fileCard = cards[1];
       const children = Array.from(fileCard.children).filter((c) => !c.classList.contains("loading-overlay"));
@@ -134,8 +137,8 @@ describe("Load View", () => {
       expect(activeActions?.querySelector(".card-btn-edit")).not.toBeNull();
       expect(activeActions?.querySelector(".card-btn-project")).not.toBeNull();
 
-      const inactiveActions = inactiveCard.querySelector(".card-actions");
-      expect(inactiveActions).toBeNull();
+      // Other cards have the buttons too, for hover; CSS hides them until then.
+      expect(inactiveCard.querySelector(".card-actions .card-btn-project")).not.toBeNull();
 
       unsub();
       view.destroy();

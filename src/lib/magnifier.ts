@@ -7,6 +7,9 @@
  */
 export type MagnifierKind = "lens" | "loupe";
 
+/** How big the loupe is on screen. Small, so it stays out of the way. */
+export const LOUPE_SIZE = 100;
+
 /** Where a lens of this size goes so its middle is on the pointer. */
 export function getLensPosition(cursorX: number, cursorY: number, size: number): { left: number; top: number } {
   return { left: cursorX - size / 2, top: cursorY - size / 2 };
@@ -79,6 +82,133 @@ export function getMagnifierPosition(options: MagnifierPositionOptions): { left:
   return { left, top };
 }
 
+interface LoupeTrailOptions {
+  /** The pointer's type, from the pointer event. Left out, a coarse pointer counts as touch. */
+  pointerType?: string;
+  /** Where the pointer is, when that isn't the spot being magnified (a corner grabbed off-centre). */
+  pointer?: { x: number; y: number };
+  viewportWidth?: number;
+  viewportHeight?: number;
+  margin?: number;
+  /** Space between the cursor and the loupe's edge. */
+  gap?: number;
+}
+
+// The loupe starts above the pointer.
+const TRAIL_START_ANGLE = -Math.PI / 2;
+// How far the pointer moves before the loupe turns to follow, so a shaky hand doesn't spin it.
+const TRAIL_STEP = 4;
+// How much of the way round it turns at each step: smooth, without lagging far behind. Faster
+// when it's ahead of the pointer (you've turned round), to get out of the way.
+const TRAIL_EASE = 0.25;
+const TRAIL_EASE_AHEAD = 0.5;
+// Room for the cursor round its hot spot: an arrow reaches down and right, a crosshair or hand
+// spreads round it. The loupe keeps clear of all of it.
+const CURSOR_BOX = { left: 12, top: 12, right: 18, bottom: 26 };
+// The screen draws the cursor a frame or two before the page catches up, so when the pointer
+// heads towards the loupe, the loupe stands this many steps' worth further off.
+const LEAD_STEPS = 2;
+const MAX_LEAD = 60;
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+const cursorBox = (x: number, y: number): Box => ({
+  left: x - CURSOR_BOX.left,
+  top: y - CURSOR_BOX.top,
+  right: x + CURSOR_BOX.right,
+  bottom: y + CURSOR_BOX.bottom,
+});
+
+const distanceToBox = (x: number, y: number, b: Box) =>
+  Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
+
+/**
+ * Keeps the loupe trailing behind the pointer, on the side it's coming from, so it's never where
+ * you're heading. It swings round the pointer when you change direction, and round the edge of
+ * the screen when there's no room behind. It never covers the cursor. With touch or a pen it
+ * stays above the point instead, because the hand covers what's below and behind.
+ */
+export function createLoupeTrail() {
+  let angle = TRAIL_START_ANGLE;
+  let anchor: { x: number; y: number } | null = null;
+  let last: { x: number; y: number } | null = null;
+
+  return {
+    place(cursorX: number, cursorY: number, size: number, options: LoupeTrailOptions = {}): { left: number; top: number } {
+      const {
+        pointerType,
+        pointer,
+        viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920,
+        viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080,
+        margin = 12,
+        gap = 16,
+      } = options;
+      const handInTheWay = pointerType
+        ? pointerType === "touch" || pointerType === "pen"
+        : typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+      if (handInTheWay) {
+        return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap });
+      }
+
+      if (!anchor) anchor = { x: cursorX, y: cursorY };
+      const dx = cursorX - anchor.x;
+      const dy = cursorY - anchor.y;
+      if (Math.hypot(dx, dy) >= TRAIL_STEP) {
+        // Behind the pointer: the opposite way to where it's going, turning the short way round.
+        const target = Math.atan2(-dy, -dx);
+        const turn = Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
+        angle += turn * (Math.abs(turn) > Math.PI / 2 ? TRAIL_EASE_AHEAD : TRAIL_EASE);
+        anchor = { x: cursorX, y: cursorY };
+      }
+      const step = last ? { x: cursorX - last.x, y: cursorY - last.y } : { x: 0, y: 0 };
+      last = { x: cursorX, y: cursorY };
+
+      // Keep clear of the cursor, and of the spot being magnified if the pointer is elsewhere.
+      const here = cursorBox(cursorX, cursorY);
+      const clear = pointer
+        ? (({ left, top, right, bottom }) => ({
+            left: Math.min(here.left, left),
+            top: Math.min(here.top, top),
+            right: Math.max(here.right, right),
+            bottom: Math.max(here.bottom, bottom),
+          }))(cursorBox(pointer.x, pointer.y))
+        : here;
+      const half = size / 2;
+
+      // The loupe's middle in direction `a`: out from the spot until it's clear of the cursor.
+      const spot = (a: number) => {
+        const ux = Math.cos(a);
+        const uy = Math.sin(a);
+        const lead = Math.min(MAX_LEAD, Math.max(0, step.x * ux + step.y * uy) * LEAD_STEPS);
+        let reach = half;
+        while (distanceToBox(cursorX + reach * ux, cursorY + reach * uy, clear) < half + gap + lead) reach += 2;
+        return { x: cursorX + reach * ux, y: cursorY + reach * uy };
+      };
+      const fits = (c: { x: number; y: number }) =>
+        c.x - half >= margin && c.x + half <= viewportWidth - margin && c.y - half >= margin && c.y + half <= viewportHeight - margin;
+
+      // Behind if there's room; otherwise the nearest way round that's on the screen.
+      for (let k = 0; k <= 36; k++) {
+        for (const a of k === 0 ? [angle] : [angle + (k * Math.PI) / 36, angle - (k * Math.PI) / 36]) {
+          const c = spot(a);
+          if (fits(c)) {
+            angle = a;
+            return { left: c.x - half, top: c.y - half };
+          }
+        }
+      }
+      // A screen too small to fit it anywhere clear.
+      return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap });
+    },
+    /** Starts again above the pointer, for the next time the loupe shows. */
+    reset() {
+      angle = TRAIL_START_ANGLE;
+      anchor = null;
+      last = null;
+    },
+  };
+}
+
 interface CalloutConeGeometry {
   r1: number;
   r2: number;
@@ -121,6 +251,8 @@ export function computeCalloutTangents(
 
 export interface MagnifierCallout {
   element: SVGSVGElement;
+  /** Where the loupe goes: trailing behind the pointer (see createLoupeTrail). */
+  place: (cursorX: number, cursorY: number, size: number, options?: LoupeTrailOptions) => { left: number; top: number };
   update: (cursorX: number, cursorY: number, magLeft: number, magTop: number, magSize: number, zoom: number) => void;
   show: () => void;
   hide: () => void;
@@ -153,8 +285,11 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
   svg.append(cone, line1, line2, reticle);
   container.appendChild(svg);
 
+  const trail = createLoupeTrail();
+
   return {
     element: svg,
+    place: trail.place,
     update: (cursorX, cursorY, magLeft, magTop, magSize, zoom) => {
       const magRadius = magSize / 2;
       const magCenterX = magLeft + magRadius;
@@ -205,6 +340,7 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
       document.body.classList.add("magnifier-active");
     },
     hide: () => {
+      trail.reset();
       svg.style.display = "none";
       document.body.classList.remove("magnifier-active");
     },

@@ -483,9 +483,9 @@ describe("setupKeyboard", () => {
     ctx.elements.workspace.dispatchEvent(pointerMoveEvent);
 
     expect(ctx.state.isPanning).toBe(false);
-    expect(ctx.elements.magnifier.style.width).toBe("200px");
-    expect(ctx.elements.magnifier.style.left).toBe("150px");
-    expect(ctx.elements.magnifier.style.top).toBe("80px");
+    expect(ctx.elements.magnifier.style.width).toBe("100px");
+    expect(ctx.elements.magnifier.style.left).toBe("200px");
+    expect(ctx.elements.magnifier.style.top).toBe("180px");
     expect(ctx.elements.crosshair.style.display).toBe("");
 
     const pointerUpEvent = new PointerEvent("pointerup", {
@@ -552,7 +552,7 @@ describe("setupKeyboard", () => {
       bubbles: true
     }));
 
-    expect(ctx.elements.magnifier.style.left).toBe("100px");
+    expect(ctx.elements.magnifier.style.left).toBe("150px");
 
     ctx.elements.workspace.dispatchEvent(new PointerEvent("pointerup", {
       clientX: 200,

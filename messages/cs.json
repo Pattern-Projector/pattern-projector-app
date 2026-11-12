@@ -23,8 +23,6 @@
     "loading": "Načítání…",
     "dropToOpen": "Pusťte pro otevření střihu",
     "fileTypes": "PDF, SVG, JPEG nebo PNG",
-    "newPattern": "Nový střih",
-    "dropOrBrowse": "Pusťte sem nebo procházejte soubory",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Nahradí nejstarší: „{name}“",
     "moreOptions": "Další možnosti",

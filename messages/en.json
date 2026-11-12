@@ -23,8 +23,12 @@
     "loading": "Loading...",
     "dropToOpen": "Drop to Open Pattern",
     "fileTypes": "PDF, SVG, JPEG, or PNG",
-    "newPattern": "New Pattern",
-    "dropOrBrowse": "Drop here or browse files",
+    "addPattern": "Open a pattern",
+    "dropHint": "Or drop a file anywhere here",
+    "recentNote": {
+      "one": "Your most recent pattern is saved here on this device. A new one takes its place.",
+      "other": "Your {n} most recent patterns are saved here on this device. New ones take the place of the oldest."
+    },
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Replaces oldest: “{name}”",
     "moreOptions": "More options",

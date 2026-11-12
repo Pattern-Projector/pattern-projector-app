@@ -17,7 +17,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import { saveFileToIDB } from "@/lib/storage";
-import { createMagnifierCallout, getMagnifierPosition } from "@/lib/magnifier";
+import { createMagnifierCallout } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
@@ -237,7 +237,8 @@ export function renderImageImportView(): ViewResult {
     let box: { x: number; y: number; w: number; h: number } | null = null;
     let grid: HTMLElement | null = null;
 
-    // Loupe magnifier for inspecting and nudging corners precisely.
+    // Loupe magnifier for inspecting and nudging corners precisely. Bigger than the other loupes,
+    // to fit its nudge buttons (see .loupe-container).
     const magSize = 180;
     const magCanvas = el("canvas", {
       style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;",
@@ -331,6 +332,13 @@ export function renderImageImportView(): ViewResult {
     ]);
     element.appendChild(loupeContainer);
     const callout = createMagnifierCallout(element);
+    // Where the mouse is: a corner can be grabbed off-centre, and the loupe mustn't cover the cursor.
+    let mouse: { x: number; y: number } | undefined;
+    const trackMouse = (e: PointerEvent) => {
+      mouse = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
+    };
+    element.addEventListener("pointermove", trackMouse, { capture: true });
+    element.addEventListener("pointerdown", trackMouse, { capture: true });
     cleanups.push(() => {
       stopNudge();
       loupeContainer.remove();
@@ -354,14 +362,7 @@ export function renderImageImportView(): ViewResult {
         callout.hide();
         return;
       }
-      const magPos = getMagnifierPosition({
-        cursorX: screenX,
-        cursorY: screenY,
-        magWidth: magSize,
-        magHeight: magSize,
-        margin: 24,
-        gap: 24,
-      });
+      const magPos = callout.place(screenX, screenY, magSize, { margin: 24, pointer: mouse, pointerType: mouse && "mouse" });
       loupeContainer.style.left = `${magPos.left}px`;
       loupeContainer.style.top = `${magPos.top}px`;
       loupeContainer.style.display = "block";

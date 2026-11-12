@@ -23,8 +23,6 @@
     "loading": "Chargement…",
     "dropToOpen": "Déposez pour ouvrir le patron",
     "fileTypes": "PDF, SVG, JPEG ou PNG",
-    "newPattern": "Nouveau patron",
-    "dropOrBrowse": "Déposez ici ou parcourez vos fichiers",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Remplace le plus ancien : « {name} »",
     "moreOptions": "Plus d’options",

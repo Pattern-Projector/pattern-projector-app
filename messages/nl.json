@@ -23,8 +23,6 @@
     "loading": "Laden…",
     "dropToOpen": "Loslaten om het patroon te openen",
     "fileTypes": "PDF, SVG, JPEG of PNG",
-    "newPattern": "Nieuw patroon",
-    "dropOrBrowse": "Laat hier los of blader door bestanden",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Vervangt het oudste: ‘{name}’",
     "moreOptions": "Meer opties",

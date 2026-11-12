@@ -8,7 +8,7 @@ import {
   type RecentFile,
 } from "@/lib/storage";
 import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/file-utils";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { confirm } from "@/components/modal";
 import { moreVertIcon } from "@/components/icons";
@@ -88,6 +88,7 @@ async function handleOpenFile() {
 /**
  * The first card in the grid: add a pattern, by tapping it (the file picker) or by dropping a
  * file anywhere on the page. With no patterns yet it's the only card, larger and centred.
+ * The drop hint is hidden on touch-only screens, where there's nothing to drop.
  */
 function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
   const hintText = oldestPatternName
@@ -97,19 +98,19 @@ function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
   return el("button", {
     type: "button",
     class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
-    "aria-label": t("Core.newPattern"),
+    "aria-label": t("Core.addPattern"),
     onclick: () => handleOpenFile(),
   }, [
     el("div", { class: "thumbnail open-card-thumb" }, [
       el("div", { class: "open-card-icon-badge" }, [
-        icon("apparel", { class: "add-pattern-apparel" }),
+        icon("apparel"),
         icon("add", { class: "add-pattern-plus" }),
       ]),
     ]),
     el("div", { class: "name-area open-card-footer" }, [
       el("div", { class: "open-card-text" }, [
-        el("span", { class: "open-card-title" }, [t("Core.newPattern")]),
-        el("span", { class: "open-card-subtitle" }, [t("Core.dropOrBrowse")]),
+        el("span", { class: "open-card-title" }, [t("Core.addPattern")]),
+        el("span", { class: "open-card-subtitle open-card-drop-hint" }, [t("Core.dropHint")]),
         el(
           "span",
           {
@@ -439,9 +440,8 @@ function renderCard(file: Omit<RecentFile, "data">) {
     ],
   );
 
-  const cardActions = isSelected
-    ? el("div", { class: "card-actions" }, [editBtn, projectBtn])
-    : "";
+  // Always there, so a mouse can reach them on hover; touch screens see them once the card is picked.
+  const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
   return el(
     "div",
@@ -463,7 +463,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
     },
     [
       loadingOverlay,
-      el("div", { class: "thumbnail" }, [cardThumb, cardActions].filter(Boolean) as Node[]),
+      el("div", { class: "thumbnail" }, [cardThumb, cardActions]),
       el("div", { class: "name-area" }, [
         el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
         moreBtn,
@@ -626,6 +626,10 @@ export function renderLoadView(): ViewResult {
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
   };
 
+  // A quiet line saying what the cards are: recent patterns, kept on this device for a while.
+  const renderRecentHeading = () =>
+    el("p", { class: "recent-heading" }, [icon("history"), tCount("Core.recentNote", MAX_RECENT_FILES)]);
+
   if (cachedRecentFiles) {
     const isNewFileLoading = state.isLoading && !state.currentFileName;
     const isEmpty = cachedRecentFiles.length === 0 && !isNewFileLoading;
@@ -634,7 +638,7 @@ export function renderLoadView(): ViewResult {
       recentGridContainer.appendChild(renderAddPatternCard(true));
     } else {
       recentGridContainer.classList.remove("empty-recent");
-      recentGridContainer.appendChild(buildGrid(cachedRecentFiles));
+      recentGridContainer.append(renderRecentHeading(), buildGrid(cachedRecentFiles));
     }
     if (isRecentCacheStale && !isFetchingRecents) loadRecentsLazy();
   } else {

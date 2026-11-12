@@ -23,8 +23,6 @@
     "loading": "Yükleniyor…",
     "dropToOpen": "Patronu açmak için bırak",
     "fileTypes": "PDF, SVG, JPEG veya PNG",
-    "newPattern": "Yeni patron",
-    "dropOrBrowse": "Buraya bırak veya dosyalara göz at",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "En eskisinin yerini alır: “{name}”",
     "moreOptions": "Diğer seçenekler",

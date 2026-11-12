@@ -23,8 +23,6 @@
     "loading": "Nalaganje …",
     "dropToOpen": "Spusti za odpiranje kroja",
     "fileTypes": "PDF, SVG, JPEG ali PNG",
-    "newPattern": "Nov kroj",
-    "dropOrBrowse": "Spusti sem ali prebrskaj datoteke",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Zamenja najstarejšega: »{name}«",
     "moreOptions": "Več možnosti",

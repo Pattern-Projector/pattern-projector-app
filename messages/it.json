@@ -23,8 +23,6 @@
     "loading": "Caricamento…",
     "dropToOpen": "Rilascia per aprire il cartamodello",
     "fileTypes": "PDF, SVG, JPEG o PNG",
-    "newPattern": "Nuovo cartamodello",
-    "dropOrBrowse": "Rilascia qui o sfoglia i file",
     "fileTypesList": "PDF, SVG, JPEG, PNG",
     "replacesOldest": "Sostituisce il più vecchio: «{name}»",
     "moreOptions": "Altre opzioni",
