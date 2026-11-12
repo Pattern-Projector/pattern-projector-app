@@ -103,7 +103,10 @@
   /* Above the toolbar, which can run under it when it's long. */
   z-index: 21;
   display: flex;
-  padding: 0.4rem;
+  /* Grab handles above and below the button, to move it out of the toolbar's way. */
+  flex-direction: column;
+  align-items: center;
+  padding: 0.2rem 0.4rem;
   background: var(--bg-header);
   border: 2px solid var(--border-main);
   border-radius: 12px;
@@ -332,6 +335,18 @@
 .view-edit .edit-drawer-section-actions {
   display: flex;
   gap: 0.25rem;
+  margin-left: auto;
+}
+
+/* When a section's buttons don't fit beside its title (a tablet's bigger buttons), they go on a
+   row of their own under it rather than over the title. */
+.view-edit .edit-drawer-section-title {
+  flex-wrap: wrap;
+  row-gap: 0.15rem;
+}
+
+.view-edit .edit-drawer-section-title > .edit-drawer-section-toggle {
+  flex: 1 0 auto;
 }
 
 /* Rows inside card bodies */

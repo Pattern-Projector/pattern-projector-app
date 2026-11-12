@@ -50,6 +50,27 @@ describe("edit view gestures", () => {
     expect(path?.firstSegment.point.y).toBeCloseTo(150);
   });
 
+  it("notch: placed where the pointer's let go, so it can be moved along the line first", () => {
+    new scope.Layer({ name: "Piece 1" });
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    Engine.settings.activeTool = "notch";
+    Engine.settings.notchType = 1;
+    const placed = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isNotch && i.className === "Group" && !i.data?.isHelper });
+    const shown = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isNotch && i.className === "Group" && !!i.data?.isHelper });
+
+    wrapper.dispatchEvent(pointer("pointerdown", 150, 100, "touch"));
+    wrapper.dispatchEvent(pointer("pointermove", 200, 101, "touch"));
+    wrapper.dispatchEvent(pointer("pointermove", 250, 101, "touch"));
+    expect(placed()).toHaveLength(0);
+    expect(shown()).toHaveLength(1);
+
+    wrapper.dispatchEvent(pointer("pointerup", 250, 101, "touch"));
+    expect(shown()).toHaveLength(0);
+    const notches = placed();
+    expect(notches).toHaveLength(1);
+    expect(notches[0].bounds.center.x).toBeCloseTo(250, 0);
+  });
+
   it("pen: the loupe's arrows move the point just dropped", () => {
     new scope.Layer({ name: "Piece 1" });
     Engine.settings.activeTool = "trace";

@@ -95,6 +95,16 @@ function getPanelAxisSize(panel: HTMLElement, orientation: "vertical" | "horizon
   return rect.height || panel.offsetHeight || panel.scrollHeight || 0;
 }
 
+/** The left edge of the edit view's drawer, when it's open: bars are kept clear of it. It's read
+ * from the drawer's slot, which doesn't slide in, so it's right while the drawer's still moving. */
+function getEditDrawerLeft(panel: HTMLElement): number | null {
+  const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
+  if (!slot || slot.contains(panel)) return null;
+  const rect = slot.getBoundingClientRect();
+  const vw = window.innerWidth || 1024;
+  return rect.width > 0 && rect.left < vw ? rect.left : null;
+}
+
 function getVisibleBounds(
   panel: HTMLElement,
   orientation: "vertical" | "horizontal",
@@ -123,13 +133,8 @@ function getVisibleBounds(
     }
   }
 
-  const editDrawer = document.querySelector(".view-edit.drawer-open .edit-drawer") as HTMLElement | null;
-  if (editDrawer && editDrawer !== panel) {
-    const drawerRect = editDrawer.getBoundingClientRect();
-    if (drawerRect.width > 0 && drawerRect.left < vw) {
-      end = Math.min(end, Math.round(drawerRect.left - margin));
-    }
-  }
+  const drawerLeft = getEditDrawerLeft(panel);
+  if (drawerLeft !== null) end = Math.min(end, Math.round(drawerLeft - margin));
 
   return { start, end };
 }
@@ -280,29 +285,29 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   host.append(endHandle);
 
   const saved = savedPositions.get(options.id);
-  if (saved) {
-    applyFloatingPosition(panel, saved.left, saved.top);
-    // If the bar's content shrank on re-render while it was scrolled far off to one side,
-    // pull it back enough that at least MIN_KEEP_VISIBLE stays visible on screen.
-    requestAnimationFrame(() => {
-      if (!panel.isConnected) return;
-      const size = getPanelAxisSize(panel, options.orientation);
-      if (size <= 0) return;
-      const { left, top } = readPanelPosition(panel);
-      const currentPos = options.orientation === "horizontal" ? left : top;
-      const { start: visibleStart, end: visibleEnd } = getVisibleBounds(panel, options.orientation);
-      const keep = Math.min(MIN_KEEP_VISIBLE, Math.max(32, size));
-      const minAllowed = visibleStart + keep - size;
-      const maxAllowed = visibleEnd - keep;
-      const clampedPos = Math.min(Math.max(currentPos, minAllowed), maxAllowed);
-      if (Math.round(clampedPos) !== Math.round(currentPos)) {
-        const nextLeft = options.orientation === "horizontal" ? clampedPos : left;
-        const nextTop = options.orientation === "vertical" ? clampedPos : top;
-        applyFloatingPosition(panel, nextLeft, nextTop);
-        savedPositions.set(options.id, { left: Math.round(nextLeft), top: Math.round(nextTop) });
-      }
-    });
-  }
+  if (saved) applyFloatingPosition(panel, saved.left, saved.top);
+  // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
+  // drawer opened over it, pull it back enough that at least MIN_KEEP_VISIBLE stays on screen
+  // (with its handle, so it can still be grabbed).
+  requestAnimationFrame(() => {
+    if (!panel.isConnected) return;
+    if (!savedPositions.has(options.id) && getEditDrawerLeft(panel) === null) return;
+    const size = getPanelAxisSize(panel, options.orientation);
+    if (size <= 0) return;
+    const { left, top } = readPanelPosition(panel);
+    const currentPos = options.orientation === "horizontal" ? left : top;
+    const { start: visibleStart, end: visibleEnd } = getVisibleBounds(panel, options.orientation);
+    const keep = Math.min(MIN_KEEP_VISIBLE, Math.max(32, size));
+    const minAllowed = visibleStart + keep - size;
+    const maxAllowed = visibleEnd - keep;
+    const clampedPos = Math.min(Math.max(currentPos, minAllowed), maxAllowed);
+    if (Math.round(clampedPos) !== Math.round(currentPos)) {
+      const nextLeft = options.orientation === "horizontal" ? clampedPos : left;
+      const nextTop = options.orientation === "vertical" ? clampedPos : top;
+      applyFloatingPosition(panel, nextLeft, nextTop);
+      savedPositions.set(options.id, { left: Math.round(nextLeft), top: Math.round(nextTop) });
+    }
+  });
 
   // 1. Free 2D dragging via the drag handle
   let isHandleDragging = false;
@@ -345,7 +350,10 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       const height = rect.height || panel.offsetHeight || 0;
       const minLeft = Math.min(4, vw - MIN_KEEP_VISIBLE - width);
       const minTop = Math.min(4, vh - MIN_KEEP_VISIBLE - height);
-      const nextLeft = Math.max(minLeft, Math.min(vw - MIN_KEEP_VISIBLE, startLeft + dx));
+      // Not right under the edit view's drawer: enough is kept beside it to grab again.
+      const drawerLeft = getEditDrawerLeft(panel);
+      const maxLeft = Math.min(vw, drawerLeft ?? vw) - MIN_KEEP_VISIBLE;
+      const nextLeft = Math.max(minLeft, Math.min(maxLeft, startLeft + dx));
       const nextTop = Math.max(minTop, Math.min(vh - MIN_KEEP_VISIBLE, startTop + dy));
 
       applyFloatingPosition(panel, nextLeft, nextTop);

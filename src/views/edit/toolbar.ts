@@ -16,6 +16,7 @@ import { withShortcut } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
+import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
@@ -86,6 +87,9 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     toolButton("trace", "pen", withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
+  ]);
+  // Marks for sewing (notches, stamps, seam allowance) and measuring, set apart from the drawing tools.
+  const markTools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
     toolButton("notch", "notch", withShortcut(t("Edit.notch"), "editNotch"), t("Edit.notch"), "btn-edit-notch"),
     toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
     toolButton("seam_allowance", "select_all", withShortcut(t("Edit.seamAllowance"), "editSeamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
@@ -119,7 +123,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     }),
   ]);
 
-  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, deleteAction, saveActions]);
+  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, markTools, deleteAction, saveActions]);
   state.headerActions = [];
 }
 
@@ -350,9 +354,10 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   ]);
 }
 
-/** The floating button in the top right that opens the drawer (pieces, history, downloads). */
+/** The floating button in the top right that opens the drawer (pieces, history, downloads). It has
+ * grab handles above and below, to move it out of the way of the toolbar. */
 export function renderDrawerToggle(actions: EditActions): HTMLElement {
-  return el("div", { class: "edit-drawer-toggle" }, [
+  const toggle = el("div", { class: "edit-drawer-toggle" }, [
     iconButton({
       icon: "view_sidebar",
       title: t("Edit.showPieces"),
@@ -361,6 +366,8 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
       onclick: actions.toggleDrawer,
     }),
   ]);
+  makeFloatingDraggable(toggle, { id: "edit-drawer-toggle", orientation: "vertical" });
+  return toggle;
 }
 
 // ---- Draw: rectangle, pen and text, as in the project view's drafting toolbar ----

@@ -297,6 +297,155 @@ export function setupEditGestures(
   let pendingBend: (Bend & { pt: paper.Point }) | null = null;
   /** Pen: pressed, not on a line: a point's dropped where the pointer's let go. */
   let pendingTraceDrop = false;
+  /** Notch: pressed, not on a notch: it's placed on the nearest line where the pointer's let go. */
+  let pendingNotch = false;
+  /** Notch: where it would go, shown while the pointer's down. */
+  let notchPreview: paper.Group | null = null;
+
+  /** Notch: the nearest line to the pointer, and the place on it, if one's close enough. */
+  const findNotchSpot = (pt: paper.Point): { path: paper.Path; loc: paper.CurveLocation } | null => {
+    if (!Engine.paperScope) return null;
+    const s = Engine.settings;
+    let closestPath: paper.Path | null = null;
+    let closestLoc: paper.CurveLocation | null = null;
+    let minDist = Infinity;
+
+    // 1. Direct stroke hit with generous tolerance
+    const strokeHit = Engine.paperScope.project.hitTest(pt, {
+      stroke: true,
+      tolerance: 40 / s.zoom,
+      match: (hit: paper.HitResult) => {
+        const item = hit.item;
+        return item &&
+          item.name !== 'fabricBoundary' &&
+          !item.data?.isNotch &&
+          !item.data?.isHelper &&
+          !Engine.isLayerLocked(item.layer);
+      }
+    });
+
+    if (strokeHit && strokeHit.item) {
+      let item = strokeHit.item;
+      if (item.data?.isSeamAllowance && item.className === 'Path') {
+        item = Engine.resolveSeamSourcePath(item as paper.Path);
+      }
+      if (item.className === 'Path' && !item.data?.isSeamAllowance) {
+        closestPath = item as paper.Path;
+        const localPt = closestPath.parent ? closestPath.parent.globalToLocal(pt) : pt;
+        closestLoc = closestPath.getNearestLocation(localPt);
+        minDist = 0;
+      }
+    }
+
+    // 2. Nearest path search with expanded 60px tolerance
+    if (!closestPath || !closestLoc) {
+      const paths = Engine.paperScope.project.getItems({
+        match: (item: paper.Item) =>
+          item.className === 'Path' &&
+          item.name !== 'fabricBoundary' &&
+          !item.data?.isNotch &&
+          !item.data?.isHelper &&
+          !item.data?.isGrainline &&
+          !item.data?.isSeamAllowance &&
+          !item.data?.isCenterLine &&
+          !item.data?.isMirrorLine &&
+          !Engine.isLayerLocked(item.layer)
+      }) as paper.Path[];
+
+      for (const p of paths) {
+        const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
+        const loc = p.getNearestLocation(localCheckPt);
+        if (loc) {
+          const worldPt = p.localToGlobal(loc.point);
+          const dist = worldPt.getDistance(pt);
+          if (dist < minDist) {
+            minDist = dist;
+            closestPath = p;
+            closestLoc = loc;
+          }
+        }
+      }
+    }
+
+    if (closestPath && closestLoc && minDist < 60 / s.zoom) return { path: closestPath, loc: closestLoc };
+    return null;
+  };
+
+  /** Notch: one or more notches at a place on a line. */
+  const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
+    const scope = Engine.paperScope!;
+    const s = Engine.settings;
+    // A notch is a long, narrow triangle: its base on the outline, its point going in.
+    // More than one sit side by side.
+    const length = 14;
+    const width = 6;
+    const notchGroup = new scope.Group();
+    notchGroup.data = { isNotch: true, notchType: s.notchType };
+    
+    let normal = loc.normal.multiply(-1); // Inward direction
+    if (path.closed) {
+      const testPt = loc.point.add(normal.multiply(4));
+      if (!path.contains(testPt)) {
+        normal = normal.multiply(-1);
+      }
+    }
+    const tangent = loc.tangent;
+    const p0 = loc.point;
+    const color = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+    
+    const drawNotch = (offset: number) => {
+      const base = p0.add(tangent.multiply(offset));
+      const notch = new scope.Path([
+        base.add(tangent.multiply(-width / 2)),
+        base.add(normal.multiply(length)),
+        base.add(tangent.multiply(width / 2)),
+      ]);
+      notch.closed = true;
+      notch.data = { isNotch: true };
+      notch.fillColor = color;
+      notch.strokeColor = color;
+      notch.strokeWidth = 1;
+      notch.strokeScaling = false;
+      notchGroup.addChild(notch);
+    };
+    
+    const nType = Math.max(1, Math.min(5, Math.round(s.notchType || 1)));
+    for (let i = 0; i < nType; i++) {
+      drawNotch((i - (nType - 1) / 2) * width);
+    }
+    return notchGroup;
+  };
+
+  /** Notch: shows where it would go, under the pointer. */
+  const updateNotchPreview = (pt: paper.Point) => {
+    notchPreview?.remove();
+    notchPreview = null;
+    const spot = findNotchSpot(pt);
+    if (!spot) return;
+    const { path } = spot;
+    notchPreview = makeNotch(path, spot.loc);
+    notchPreview.data = { ...notchPreview.data, isHelper: true };
+    notchPreview.opacity = 0.6;
+    const target = path.parent?.className === "CompoundPath" ? path.parent : path;
+    notchPreview.insertAbove(target);
+  };
+
+  const clearNotchPreview = () => {
+    notchPreview?.remove();
+    notchPreview = null;
+  };
+
+  /** Notch: places it where the pointer's let go. */
+  const dropNotch = (pt: paper.Point) => {
+    clearNotchPreview();
+    const spot = findNotchSpot(pt);
+    if (!spot) return;
+    Engine.pushHistory();
+    const notchGroup = makeNotch(spot.path, spot.loc);
+    Engine.getOrCreateGroupForPath(spot.path).addChild(notchGroup);
+    Engine.saveSettings();
+  };
+
   /** A text pressed to write in: opened on the pattern when it's let go, unless it was dragged. */
   let pendingTextEdit: paper.PointText | null = null;
   /** Pen: the ring round the first point when a select there would close the shape. */
@@ -582,6 +731,8 @@ export function setupEditGestures(
       dragCurve = null;
       pendingBend = null;
       pendingTraceDrop = false;
+      pendingNotch = false;
+      clearNotchPreview();
       pendingTextEdit = null;
       isDrawingGuideline = false;
       isDrawingRectangle = false;
@@ -825,115 +976,14 @@ export function setupEditGestures(
           return;
         }
 
-        let closestPath: paper.Path | null = null;
-        let closestLoc: paper.CurveLocation | null = null;
-        let minDist = Infinity;
-
-        // 1. Direct stroke hit with generous tolerance
-        const strokeHit = Engine.paperScope.project.hitTest(pt, {
-          stroke: true,
-          tolerance: 40 / s.zoom,
-          match: (hit: paper.HitResult) => {
-            const item = hit.item;
-            return item &&
-              item.name !== 'fabricBoundary' &&
-              !item.data?.isNotch &&
-              !item.data?.isHelper &&
-              !Engine.isLayerLocked(item.layer);
-          }
-        });
-
-        if (strokeHit && strokeHit.item) {
-          let item = strokeHit.item;
-          if (item.data?.isSeamAllowance && item.className === 'Path') {
-            item = Engine.resolveSeamSourcePath(item as paper.Path);
-          }
-          if (item.className === 'Path' && !item.data?.isSeamAllowance) {
-            closestPath = item as paper.Path;
-            const localPt = closestPath.parent ? closestPath.parent.globalToLocal(pt) : pt;
-            closestLoc = closestPath.getNearestLocation(localPt);
-            minDist = 0;
-          }
-        }
-
-        // 2. Nearest path search with expanded 60px tolerance
-        if (!closestPath || !closestLoc) {
-          const paths = Engine.paperScope.project.getItems({
-            match: (item: paper.Item) =>
-              item.className === 'Path' &&
-              item.name !== 'fabricBoundary' &&
-              !item.data?.isNotch &&
-              !item.data?.isHelper &&
-              !item.data?.isGrainline &&
-              !item.data?.isSeamAllowance &&
-              !item.data?.isCenterLine &&
-              !item.data?.isMirrorLine &&
-              !Engine.isLayerLocked(item.layer)
-          }) as paper.Path[];
-
-          for (const p of paths) {
-            const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
-            const loc = p.getNearestLocation(localCheckPt);
-            if (loc) {
-              const worldPt = p.localToGlobal(loc.point);
-              const dist = worldPt.getDistance(pt);
-              if (dist < minDist) {
-                minDist = dist;
-                closestPath = p;
-                closestLoc = loc;
-              }
-            }
-          }
-        }
-
-        const maxTolerance = 60 / s.zoom;
-        if (closestPath && closestLoc && minDist < maxTolerance) {
-          Engine.pushHistory();
-          // A notch is a long, narrow triangle: its base on the outline, its point going in.
-          // More than one sit side by side.
-          const length = 14;
-          const width = 6;
-          const notchGroup = new Engine.paperScope.Group();
-          notchGroup.data = { isNotch: true, notchType: s.notchType };
-          
-          let normal = closestLoc.normal.multiply(-1); // Inward direction
-          if (closestPath.closed) {
-            const testPt = closestLoc.point.add(normal.multiply(4));
-            if (!closestPath.contains(testPt)) {
-              normal = normal.multiply(-1);
-            }
-          }
-          const tangent = closestLoc.tangent;
-          const p0 = closestLoc.point;
-          const color = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-          
-          const drawNotch = (offset: number) => {
-            const base = p0.add(tangent.multiply(offset));
-            const notch = new Engine.paperScope!.Path([
-              base.add(tangent.multiply(-width / 2)),
-              base.add(normal.multiply(length)),
-              base.add(tangent.multiply(width / 2)),
-            ]);
-            notch.closed = true;
-            notch.data = { isNotch: true };
-            notch.fillColor = color;
-            notch.strokeColor = color;
-            notch.strokeWidth = 1;
-            notch.strokeScaling = false;
-            notchGroup.addChild(notch);
-          };
-          
-          const nType = Math.max(1, Math.min(5, Math.round(s.notchType || 1)));
-          for (let i = 0; i < nType; i++) {
-            drawNotch((i - (nType - 1) / 2) * width);
-          }
-          
-          const pathGroup = Engine.getOrCreateGroupForPath(closestPath);
-          pathGroup.addChild(notchGroup);
-          Engine.saveSettings();
-          deps.renderDrawings();
-        }
-        if (deps.refreshUI) deps.refreshUI();
+        // Placed when it's let go, so the pointer can be moved along the line to find the spot.
+        pendingNotch = true;
+        try {
+          wrapper.setPointerCapture(e.pointerId);
+        } catch {}
+        updateNotchPreview(pt);
+        deps.renderDrawings();
+        updateMagnifier(e);
         return;
       }
 
@@ -1424,9 +1474,6 @@ export function setupEditGestures(
               origPoint: s.point.clone()
             }));
           }
-          if (e.pointerType === "touch") {
-            updateMagnifier(e);
-          }
           return;
         }
 
@@ -1740,6 +1787,12 @@ export function setupEditGestures(
 
     if (pointers.size === 1) {
       const s = Engine.settings;
+      if (pendingNotch) {
+        updateNotchPreview(viewToProject(e.clientX, e.clientY));
+        deps.renderDrawings();
+        updateMagnifier(e);
+        return;
+      }
       const startPos = pointerStartPos.get(e.pointerId) || lastPointerPos;
       const distFromStart = Math.hypot(e.clientX - startPos.clientX, e.clientY - startPos.clientY);
       const threshold = e.pointerType === "touch" ? 8 : 4;
@@ -2049,6 +2102,14 @@ export function setupEditGestures(
       }
     }
 
+    if (pendingNotch) {
+      pendingNotch = false;
+      dropNotch(pt);
+      hideMagnifier();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
     if (pendingTextEdit) {
       const text = pendingTextEdit;
       pendingTextEdit = null;
@@ -2275,6 +2336,11 @@ export function setupEditGestures(
 
   const stopDragging = () => {
     hideMagnifier();
+    if (pendingNotch) {
+      pendingNotch = false;
+      clearNotchPreview();
+      deps.renderDrawings();
+    }
     pendingBend = null;
     pendingTraceDrop = false;
     pendingTextEdit = null;
