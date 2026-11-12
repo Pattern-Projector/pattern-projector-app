@@ -20,23 +20,18 @@ import { icon, type IconName } from "@/lib/icons";
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
 /** The drawing tools, as the project view's drafting names them. */
-export type DrawTool = "rectangle" | "trace" | "text";
+type DrawTool = "rectangle" | "trace" | "text";
 const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
-export const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
+const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
 /** The pattern tools: notches, seam allowance and stamps. */
-export type PatternTool = "notch" | "seam_allowance" | "stamp";
-export function currentPatternTool(): PatternTool | null {
+type PatternTool = "notch" | "seam_allowance" | "stamp";
+function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
   return tool === "notch" || tool === "seam_allowance" || tool === "stamp" ? tool : null;
 }
 
 export interface EditActions {
   setTool: (tool: Tool) => void;
-  /** Draw on the rail: the last drawing tool used, or off again. */
-  toggleDraw: () => void;
-  /** Pattern on the rail: the last pattern tool used, or off again. */
-  togglePattern: () => void;
-  setPatternTool: (tool: PatternTool) => void;
   undo: () => void;
   redo: () => void;
   flipH: () => void;
@@ -81,9 +76,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
       className: `btn-edit-tool ${className}`,
       // Pressing the tool that's on goes back to Move.
       onclick: () => {
-        if (active === value && value !== "select") actions.setTool("select");
-        else if (value === "notch" || value === "seam_allowance" || value === "stamp") actions.setPatternTool(value);
-        else actions.setTool(value);
+        actions.setTool(active === value && value !== "select" ? "select" : value);
       },
     });
 
@@ -93,10 +86,10 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     toolButton("trace", "pen", withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
-    toolButton("notch", "notch", t("Edit.notch"), t("Edit.notch"), "btn-edit-notch"),
-    toolButton("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
-    toolButton("seam_allowance", "select_all", t("Edit.seamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
-    toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "guideline"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
+    toolButton("notch", "notch", withShortcut(t("Edit.notch"), "editNotch"), t("Edit.notch"), "btn-edit-notch"),
+    toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
+    toolButton("seam_allowance", "select_all", withShortcut(t("Edit.seamAllowance"), "editSeamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
+    toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
   ]);
 
   // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
@@ -189,7 +182,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     content.push(
       iconButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), className: "btn-edit-rotate", onclick: actions.rotate }),
       iconButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
-      iconButton({ icon: "flip", title: t("Edit.flipV"), label: t("Core.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
+      iconButton({ icon: "flip", title: withShortcut(t("Edit.flipV"), "editFlipV"), label: t("Core.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
     // Move what's selected to another piece (or a new one).
     const activeLayer = Engine.getActiveLayer();

@@ -371,7 +371,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     // Add an inner closed loop inside Front Bodice (100..400, 100..500), e.g. a pocket box or large inner shape
     const innerBox = new scope.Path.Rectangle({
       from: [160, 280],
-      to: [280, 400],
+      to: [320, 440],
       strokeColor: new scope.Color("#111111"),
       strokeWidth: 2,
     });

@@ -1319,7 +1319,7 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.settings.notchType = 2;
     const noop = () => {};
     const toolbar = renderEditToolbar({
-      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+      setTool: noop, undo: noop, redo: noop,
       flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     });
@@ -1409,9 +1409,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const { renderEditToolbar } = await import('./toolbar');
     const actions = {
       setTool: vi.fn(),
-      toggleDraw: vi.fn(),
-      togglePattern: vi.fn(),
-      setPatternTool: vi.fn(),
       toggleDrawer: vi.fn(),
       save: vi.fn(),
       project: vi.fn(),
@@ -1589,7 +1586,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const { renderEditToolbar } = await import('./toolbar');
     const noop = () => {};
     const toolbar = renderEditToolbar({
-      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+      setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
       toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
     expect(toolbar.textContent).toContain("W:");
@@ -1872,7 +1869,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const { renderEditToolbar, renderDrawerToggle } = await import('./toolbar');
       const noop = () => {};
       const actions = {
-        setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+        setTool: noop, undo: noop, redo: noop,
         flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
@@ -1922,7 +1919,7 @@ describe('Edit Engine (Paper.js version)', () => {
       Engine.settings.notchType = 3;
       const noop = () => {};
       const actions = {
-        setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+        setTool: noop, undo: noop, redo: noop,
         flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
         refresh: noop, refreshCanvas: noop,
       };
@@ -1945,7 +1942,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const { state } = await import('@/state');
     const noop = () => {};
     const actions = {
-      setTool: noop, toggleDraw: noop, togglePattern: noop, setPatternTool: noop, undo: noop, redo: noop,
+      setTool: noop, undo: noop, redo: noop,
       flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
       refresh: noop, refreshCanvas: noop,
     };
@@ -2059,6 +2056,38 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.setAllLayersVisible(true);
     expect(layer1.visible).toBe(true);
     expect(layer2.visible).toBe(true);
+  });
+
+  it('hides and shows many pieces as one step in the history', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const layers = Array.from({ length: 10 }, (_, i) => {
+      const layer = new scope.Layer({ name: `Piece ${i + 1}` });
+      new scope.Path.Line(new scope.Point(i * 10, 0), new scope.Point(i * 10, 50));
+      return layer;
+    });
+    Engine.settings.hiddenLayerNames = [];
+    Engine.resetHistory("Opened");
+
+    // As saving does in the app (it needs a pattern open from the library).
+    const settle = () => {
+      Engine.snapshotProject();
+      Engine.commitHistory();
+    };
+
+    Engine.setLayersVisible(layers, false);
+    settle();
+    expect(layers.every((l) => !l.visible)).toBe(true);
+    expect(Engine.settings.hiddenLayerNames).toHaveLength(10);
+    const steps = Engine.getHistoryList().length;
+
+    Engine.setLayersVisible(layers, true);
+    settle();
+    expect(layers.every((l) => l.visible)).toBe(true);
+    expect(Engine.settings.hiddenLayerNames).toEqual([]);
+    expect(Engine.getHistoryList()).toHaveLength(steps + 1);
   });
 
 

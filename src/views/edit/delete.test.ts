@@ -7,7 +7,7 @@ import { state } from "@/state";
 describe("Edit view: one Delete on the rail", () => {
   let scope: paper.PaperScope;
   const actions = {
-    setTool: vi.fn(), toggleDraw: vi.fn(), togglePattern: vi.fn(), setPatternTool: vi.fn(), undo: vi.fn(), redo: vi.fn(),
+    setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(),
     flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
   };
   const railDelete = () => {

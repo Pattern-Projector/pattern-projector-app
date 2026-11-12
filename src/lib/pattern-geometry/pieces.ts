@@ -15,16 +15,19 @@ export interface PieceOptions {
   loop: LoopOptions;
   /** Outlines smaller than this (in square units) aren't pieces: notch boxes, small marks. */
   minPieceArea: number;
+  /** ...or whose longer side is shorter than this: grid squares, small test squares, notch boxes. */
+  minPieceSize: number;
   /** Two outlines are the same piece in different sizes if the smaller is at least this much of the larger. */
   sizeAreaRatio: number;
   /** ...or their boxes overlap at least this much (intersection over union). */
   sizeOverlapRatio: number;
 }
 
-/** In points (1/72 in): the smallest piece is about 1 in². */
+/** In points (1/72 in): the smallest piece is about 1 in², and 1.5 in along its longer side. */
 export const DEFAULT_PIECE_OPTIONS: PieceOptions = {
   loop: DEFAULT_LOOP_OPTIONS,
   minPieceArea: 72 * 72,
+  minPieceSize: 1.5 * 72,
   sizeAreaRatio: 0.6,
   sizeOverlapRatio: 0.75,
 };
@@ -33,6 +36,7 @@ export function scalePieceOptions(o: PieceOptions, k: number): PieceOptions {
   return {
     loop: scaleLoopOptions(o.loop, k),
     minPieceArea: o.minPieceArea * k * k,
+    minPieceSize: o.minPieceSize * k,
     sizeAreaRatio: o.sizeAreaRatio,
     sizeOverlapRatio: o.sizeOverlapRatio,
   };
@@ -73,10 +77,16 @@ function isSamePieceOtherSize(a: Loop, b: Loop, options: PieceOptions = DEFAULT_
   return small.area / big.area >= options.sizeAreaRatio && bboxContainsPoint(big.bbox, c) && pointInPolygon(c, big.points);
 }
 
+/** Whether an outline is big enough to be a piece. */
+function isPieceSized(l: Loop, options: PieceOptions): boolean {
+  const longer = Math.max(l.bbox.maxX - l.bbox.minX, l.bbox.maxY - l.bbox.minY);
+  return l.area >= options.minPieceArea && longer >= options.minPieceSize;
+}
+
 /** The outlines in the strokes of one style, closing up what's nearly closed. */
 function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions) {
   const { loops, openChains } = buildLoops(strokes, options.loop);
-  return { loops: loops.filter((l) => l.area >= options.minPieceArea), openChains, allLoops: loops };
+  return { loops: loops.filter((l) => isPieceSized(l, options)), openChains, allLoops: loops };
 }
 
 /**
@@ -116,7 +126,7 @@ export function detectPieces(
       options.loop,
     );
     for (const l of pooled.loops) {
-      if (l.area < options.minPieceArea) continue;
+      if (!isPieceSized(l, options)) continue;
       const src = l.strokeIds.map((id) => leftover[Number(id.slice(5))]);
       loops.push({
         ...l,
@@ -133,7 +143,7 @@ export function detectPieces(
       const host = loops
         .filter((l) => !chain.styleKeys.some((k) => l.styleKeys.includes(k)))
         .map((l) => closeAlongLoop(chain, l, options.loop))
-        .filter((l): l is Loop => !!l && l.area >= options.minPieceArea)
+        .filter((l): l is Loop => !!l && isPieceSized(l, options))
         .sort((x, y) => x.area - y.area)[0];
       if (!host) return true;
       loops.push(host);

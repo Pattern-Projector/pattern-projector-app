@@ -169,6 +169,65 @@ function pieceLayers(): paper.Layer[] {
   return Engine.getLayoutPieces();
 }
 
+/** How long a press on a piece's show/hide button is held to show only that piece. */
+const SHOW_ONLY_HOLD_MS = 500;
+
+/**
+ * A piece's show/hide button. Holding it while the piece and others are showing hides the others,
+ * so only this piece shows.
+ */
+function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerActions): HTMLElement {
+  const othersShowing = pieceLayers().some((l) => l !== layer && Engine.isLayerVisible(l));
+  const canShowOnly = visible && othersShowing;
+  // Set once the hold has shown only this piece, so the click that ends it doesn't hide it.
+  let held = false;
+  const btn = smallButton(
+    visible ? "visibility" : "visibility_off",
+    canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Edit.hidePiece") : t("Edit.showPiece"),
+    () => {
+      if (held) return;
+      Engine.setLayerVisible(layer, !visible);
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  );
+  if (!canShowOnly) return btn;
+
+  let timer: number | null = null;
+  let start = { x: 0, y: 0 };
+  const cancel = () => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+  };
+  // The drawer is redrawn once the press is over, so the click still lands on this button.
+  const finish = () => {
+    cancel();
+    if (held) window.setTimeout(() => actions.refresh(), 0);
+  };
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    held = false;
+    start = { x: e.clientX, y: e.clientY };
+    cancel();
+    timer = window.setTimeout(() => {
+      timer = null;
+      held = true;
+      Engine.setLayersVisible(pieceLayers().filter((l) => l !== layer && Engine.isLayerVisible(l)), false);
+      actions.refreshCanvas();
+      navigator.vibrate?.(10);
+    }, SHOW_ONLY_HOLD_MS);
+  });
+  btn.addEventListener("pointermove", (e) => {
+    if (timer !== null && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+  });
+  btn.addEventListener("pointerup", finish);
+  btn.addEventListener("pointercancel", finish);
+  btn.addEventListener("pointerleave", finish);
+  // A long touch would otherwise open the browser's menu.
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+  return btn;
+}
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(
   actions: DrawerActions,
@@ -287,11 +346,7 @@ function renderPieces(
       },
     }, [
       nameEl,
-      smallButton(visible ? "visibility" : "visibility_off", visible ? t("Edit.hidePiece") : t("Edit.showPiece"), () => {
-        Engine.setLayerVisible(layer, !visible);
-        actions.refresh();
-        actions.refreshCanvas();
-      }),
+      visibilityButton(layer, visible, actions),
       smallButton("delete", t("Edit.deletePiece"), async () => {
         if (!(await confirm(t("Edit.confirmDeletePiece").replace("{name}", name)))) return;
         Engine.pushHistory(t("Edit.historyDeletePiece"));
@@ -310,9 +365,7 @@ function renderPieces(
   const allVisible = allLayers.length > 0 && allLayers.every((l) => Engine.isLayerVisible(l));
   const toggleAllPieces = () => {
     const targetVisible = !allVisible;
-    for (const l of allLayers) {
-      Engine.setLayerVisible(l, targetVisible);
-    }
+    Engine.setLayersVisible(allLayers, targetVisible);
     actions.refresh();
     actions.refreshCanvas();
   };

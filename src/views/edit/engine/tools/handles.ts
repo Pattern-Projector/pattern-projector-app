@@ -1,5 +1,6 @@
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, activeTracePath } from "../state";
 import { t } from "@/lib/i18n";
+import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -190,6 +191,16 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   return true;
 }
 
+/**
+ * Whether a point is inside a lasso: its box first, then its outline as straight lines. Much
+ * quicker than paper's contains for a lasso with hundreds of points.
+ */
+export function lassoContains(lasso: paper.Path): (p: paper.Point) => boolean {
+  const poly = lasso.segments.map((s) => s.point);
+  const box = lasso.bounds;
+  return (p) => poly.length >= 3 && box.contains(p) && pointInPolygon(p, poly);
+}
+
 export function selectNodesInPath(selectionPath: paper.Path, append = false): paper.Segment[] {
   if (!paperScope || !paperScope.project) return [];
 
@@ -216,13 +227,16 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
   let matchedPath: paper.Path | null = selectedPathForHandles;
   const isBox = !!selectionPath.data?.isBox;
   const boxBounds = selectionPath.bounds;
+  const inLasso = lassoContains(selectionPath);
+  // Points just outside the lasso's line count too.
+  const nearBounds = boxBounds.expand(12);
 
   for (const path of candidatePaths) {
     for (const seg of path.segments) {
       const globalPt = path.localToGlobal(seg.point);
       const isInside = isBox
         ? boxBounds.contains(globalPt)
-        : (selectionPath.contains(globalPt) || !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
+        : inLasso(globalPt) || (nearBounds.contains(globalPt) && !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
       if (isInside) {
         matchedSegments.push(seg);
         if (!matchedPath) {

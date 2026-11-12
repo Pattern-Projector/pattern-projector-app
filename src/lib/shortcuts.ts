@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
  * tooltip can't drift from what the key does.
  *
  * The letters follow Inkscape and Affinity Designer, which is what most sewists draft in:
- * T text, P path/line, R rectangle (Inkscape), Z zoom tool, H / V flip and ⌘[ / ⌘] rotate
+ * T text, P path/line, R rectangle, M measure (Inkscape), Z zoom tool, H / V flip and ⌘[ / ⌘] rotate
  * (Inkscape), 5 or ⌘0 fit, 1 or ⌘1 actual size, = / − or ⌘= / ⌘− zoom. Where the two apps
  * differ, both are accepted. ⌘ and Ctrl are the same key on every platform.
  */
@@ -46,6 +46,7 @@ const BOTH: ShortcutScope[] = ["project", "import"];
 const ALL: ShortcutScope[] = ["project", "import", "edit"];
 const PROJECT: ShortcutScope[] = ["project"];
 const PROJECT_EDIT: ShortcutScope[] = ["project", "edit"];
+const IMPORT_EDIT: ShortcutScope[] = ["import", "edit"];
 const EDIT: ShortcutScope[] = ["edit"];
 const IMPORT: ShortcutScope[] = ["import"];
 const CALIBRATE: ShortcutScope[] = ["calibrate"];
@@ -54,33 +55,42 @@ const k = (key: string, mods: Omit<KeyCombo, "key"> = {}): KeyCombo => ({ key, .
 
 export const SHORTCUTS = [
   // General
-  { id: "undo", group: "general", scopes: ALL, keys: [k("z", { mod: true })] },
+  { id: "undo", group: "general", scopes: ALL, keys: [k("z", { mod: true }), k("u", { mod: true })] },
   { id: "redo", group: "general", scopes: ALL, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
   { id: "save", group: "general", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
   { id: "delete", group: "general", scopes: ALL, keys: [k("Delete"), k("Backspace")] },
   // Inkscape's Ctrl+D, and Affinity's ⌘J.
   { id: "duplicate", group: "general", scopes: PROJECT_EDIT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
+  { id: "copy", group: "general", scopes: EDIT, keys: [k("c", { mod: true })] },
+  { id: "paste", group: "general", scopes: EDIT, keys: [k("v", { mod: true })] },
   { id: "cancel", group: "general", scopes: ALL, keys: [k("Escape")] },
   // Handled once for the whole app (see installShortcutSheetKey), so it works in every view.
   { id: "help", group: "general", scopes: ["project", "import", "calibrate", "edit"], keys: [k("?"), k("/")] },
 
   // View
-  { id: "zoomIn", group: "view", scopes: IMPORT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
-  { id: "zoomOut", group: "view", scopes: IMPORT, keys: [k("-"), k("-", { mod: true })] },
-  { id: "fit", group: "view", scopes: BOTH, keys: [k("5"), k("0", { mod: true })] },
+  { id: "zoomIn", group: "view", scopes: IMPORT_EDIT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
+  { id: "zoomOut", group: "view", scopes: IMPORT_EDIT, keys: [k("-"), k("-", { mod: true })] },
+  { id: "fit", group: "view", scopes: ALL, keys: [k("5"), k("0", { mod: true })] },
   { id: "actualSize", group: "view", scopes: BOTH, keys: [k("1"), k("1", { mod: true })] },
   { id: "magnify", group: "view", scopes: PROJECT, keys: [k("z")] },
+  // Held while dragging; the edit view's canvas handles it itself.
+  { id: "pan", group: "view", scopes: EDIT, keys: [k(" ")] },
 
   // Tools
-  { id: "guideline", group: "tools", scopes: PROJECT_EDIT, keys: [k("g")] },
-  { id: "drafting", group: "tools", scopes: PROJECT_EDIT, keys: [k("d")] },
+  { id: "guideline", group: "tools", scopes: PROJECT, keys: [k("g")] },
+  { id: "drafting", group: "tools", scopes: PROJECT, keys: [k("d")] },
   { id: "rectangle", group: "tools", scopes: PROJECT_EDIT, keys: [k("r")] },
   { id: "line", group: "tools", scopes: PROJECT_EDIT, keys: [k("p")] },
   { id: "penDone", group: "tools", scopes: PROJECT_EDIT, context: "penDrawing", keys: [k("Enter")] },
   { id: "text", group: "tools", scopes: PROJECT_EDIT, keys: [k("t")] },
-  // The edit view's own tools (V and A as in Inkscape and Illustrator).
+  // The edit view's own tools, in the rail's order (V and A as in Illustrator and Affinity).
   { id: "editMove", group: "tools", scopes: EDIT, keys: [k("v")] },
   { id: "editPoints", group: "tools", scopes: EDIT, keys: [k("a")] },
+  { id: "editNotch", group: "tools", scopes: EDIT, keys: [k("n")] },
+  { id: "editStamps", group: "tools", scopes: EDIT, keys: [k("i")] },
+  { id: "editSeamAllowance", group: "tools", scopes: EDIT, keys: [k("s")] },
+  // G, as the guideline is in the project view; M, as in Inkscape.
+  { id: "editMeasure", group: "tools", scopes: EDIT, keys: [k("g"), k("m")] },
   { id: "movement", group: "tools", scopes: PROJECT, keys: [k("n")] },
 
   // Show & hide
@@ -96,6 +106,8 @@ export const SHORTCUTS = [
   { id: "rotatePhoto", group: "pattern", scopes: IMPORT, keys: [k("]", { mod: true })] },
   { id: "flipH", group: "pattern", scopes: PROJECT_EDIT, keys: [k("h")] },
   { id: "flipV", group: "pattern", scopes: PROJECT, keys: [k("v")] },
+  // V is Move in the edit view.
+  { id: "editFlipV", group: "pattern", scopes: EDIT, keys: [k("v", { shift: true })] },
   { id: "recenter", group: "pattern", scopes: PROJECT, keys: [k("c")] },
   {
     id: "nudge", group: "pattern", scopes: PROJECT, display: "arrows",
@@ -179,6 +191,7 @@ function isApplePlatform(): boolean {
 
 const KEY_NAMES: Record<string, string> = {
   Escape: "Esc",
+  " ": "Space",
   Delete: "Del",
   Backspace: "⌫",
   ArrowUp: "↑",

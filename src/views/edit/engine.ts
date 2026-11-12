@@ -60,6 +60,7 @@ import {
   setTraceHooks,
   getSelectedStampItem,
   getSelectedTextItem,
+  lassoContains,
 } from "./engine/tools";
 
 
@@ -104,25 +105,36 @@ export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
 }
 
 export function setLayerVisible(layer: paper.Layer, visible: boolean) {
+  setLayersVisible([layer], visible);
+}
+
+/**
+ * Shows or hides pieces, as one step in the history. One snapshot and one save for them all:
+ * a snapshot each made hiding or showing every piece of a big pattern slow, and ran out of memory.
+ */
+export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
+  if (layers.length === 0) return;
   pushHistory();
-  if (!layer.name) {
-    layer.name = `Layer ${layer.id ?? "1"}`;
-  }
-  layer.visible = visible;
   if (!settings.hiddenLayerNames) {
     settings.hiddenLayerNames = [];
   }
-  if (!visible) {
-    if (!settings.hiddenLayerNames.includes(layer.name)) {
-      settings.hiddenLayerNames.push(layer.name);
+  for (const layer of layers) {
+    if (!layer.name) {
+      layer.name = `Layer ${layer.id ?? "1"}`;
     }
-    for (const item of layer.children) {
-      item.selected = false;
+    layer.visible = visible;
+    if (!visible) {
+      if (!settings.hiddenLayerNames.includes(layer.name)) {
+        settings.hiddenLayerNames.push(layer.name);
+      }
+      for (const item of layer.children) {
+        item.selected = false;
+      }
+    } else {
+      settings.hiddenLayerNames = settings.hiddenLayerNames.filter(n => n !== layer.name);
     }
-    clearPathHandles();
-  } else {
-    settings.hiddenLayerNames = settings.hiddenLayerNames.filter(n => n !== layer.name);
   }
+  if (!visible) clearPathHandles();
   // A hidden piece isn't laid out: nor are its copies.
   if (settings.activeTool === "layout") syncLayoutCopies();
   saveSettings();
@@ -141,32 +153,7 @@ export function getPatternLayers(): paper.Layer[] {
 
 export function setAllLayersVisible(visible: boolean) {
   if (!paperScope || !paperScope.project) return;
-  pushHistory();
-  const layers = getPatternLayers();
-  if (!settings.hiddenLayerNames) {
-    settings.hiddenLayerNames = [];
-  }
-  if (!visible) {
-    layers.forEach((layer, idx) => {
-      if (!layer.name) {
-        layer.name = `Layer ${layer.id ?? idx + 1}`;
-      }
-      layer.visible = false;
-      if (!settings.hiddenLayerNames!.includes(layer.name)) {
-        settings.hiddenLayerNames!.push(layer.name);
-      }
-      for (const item of layer.children) {
-        item.selected = false;
-      }
-    });
-    clearPathHandles();
-  } else {
-    layers.forEach(layer => {
-      layer.visible = true;
-    });
-    settings.hiddenLayerNames = [];
-  }
-  saveSettings();
+  setLayersVisible(getPatternLayers(), visible);
 }
 
 
@@ -415,6 +402,8 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
 
   const targetLayers = getSelectedLayers();
   const activeLayer = getActiveLayer();
+  const inLasso = lassoContains(selectionPath);
+  const lassoBounds = selectionPath.bounds;
 
   const isItemEligible = (item: paper.Item): boolean => {
     if (item === selectionPath) return false;
@@ -447,14 +436,17 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
       return false;
     }
 
+    // Nowhere near the lasso: skips the slow checks below for most of the pattern.
+    if (!item.bounds.intersects(lassoBounds, 1)) return false;
+
     if (item.className === 'Path' || item.className === 'CompoundPath') {
       const pathItem = item as paper.PathItem;
-      if (selectionPath.intersects(pathItem) || selectionPath.contains(pathItem.bounds.center)) {
+      if (selectionPath.intersects(pathItem) || inLasso(pathItem.bounds.center)) {
         return true;
       }
       if (item.className === 'Path') {
         const p = item as paper.Path;
-        if (p.segments && p.segments.some((s) => selectionPath.contains(s.point))) {
+        if (p.segments && p.segments.some((s) => inLasso(s.point))) {
           return true;
         }
         if (p.closed && selectionPath.firstSegment && p.contains(selectionPath.firstSegment.point)) {
@@ -462,7 +454,7 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
         }
       } else if (item.className === 'CompoundPath') {
         const cp = item as paper.CompoundPath;
-        if (cp.children && cp.children.some((c) => (c as paper.Path).segments?.some((s) => selectionPath.contains(s.point)))) {
+        if (cp.children && cp.children.some((c) => (c as paper.Path).segments?.some((s) => inLasso(s.point)))) {
           return true;
         }
         if (selectionPath.firstSegment && cp.contains(selectionPath.firstSegment.point)) {
@@ -481,17 +473,17 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
       if (!b || (b.width === 0 && b.height === 0)) {
         if (item.className === 'PointText') {
           const pt = (item as paper.PointText).point;
-          return pt ? selectionPath.contains(pt) : false;
+          return pt ? inLasso(pt) : false;
         }
         return false;
       }
 
       if (
-        selectionPath.contains(b.center) ||
-        selectionPath.contains(b.topLeft) ||
-        selectionPath.contains(b.topRight) ||
-        selectionPath.contains(b.bottomLeft) ||
-        selectionPath.contains(b.bottomRight) ||
+        inLasso(b.center) ||
+        inLasso(b.topLeft) ||
+        inLasso(b.topRight) ||
+        inLasso(b.bottomLeft) ||
+        inLasso(b.bottomRight) ||
         (selectionPath.firstSegment && b.contains(selectionPath.firstSegment.point))
       ) {
         return true;
@@ -499,7 +491,7 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
 
       if (item.className === 'PointText') {
         const pt = (item as paper.PointText).point;
-        if (pt && selectionPath.contains(pt)) return true;
+        if (pt && inLasso(pt)) return true;
       }
 
       const tempRect = new paperScope!.Path.Rectangle(b);

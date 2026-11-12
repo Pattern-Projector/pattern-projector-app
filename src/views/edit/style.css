@@ -270,9 +270,12 @@
 .view-edit .edit-drawer-section-heading {
   font-size: 0.9rem;
   font-weight: 700;
+  line-height: 1.25;
   color: var(--text-main);
   letter-spacing: 0.01em;
   user-select: none;
+  /* Not the menu title's padding, which sits it low next to the chevron. */
+  padding: 0;
 }
 
 .view-edit .edit-drawer-section-chevron {

@@ -21,7 +21,7 @@ const rect = (id: string, styleKey: string, x: number, y: number, w: number, h: 
 
 describe("detectPieces", () => {
   it("finds each piece and puts them in reading order", () => {
-    const strokes = [...rect("b", "cut", 400, 0, 200, 300), ...rect("a", "cut", 0, 0, 300, 300), ...rect("c", "cut", 0, 500, 100, 100)];
+    const strokes = [...rect("b", "cut", 400, 0, 200, 300), ...rect("a", "cut", 0, 0, 300, 300), ...rect("c", "cut", 0, 500, 120, 120)];
     const { pieces } = detectPieces(strokes, ["cut"]);
     expect(pieces).toHaveLength(3);
     expect(pieces.map((p) => p.boundary.bbox.minX + "," + p.boundary.bbox.minY)).toEqual(["0,0", "400,0", "0,500"]);
@@ -48,6 +48,19 @@ describe("detectPieces", () => {
   it("drops outlines too small to be pieces", () => {
     const { pieces } = detectPieces([...rect("notch", "cut", 0, 0, 20, 20)], ["cut"]);
     expect(pieces).toHaveLength(0);
+  });
+
+  it("drops grid squares and 1 in test squares, but keeps long thin strips", () => {
+    const strokes = [
+      // A 1 in grid square and a 1 in test square (in points).
+      ...rect("grid", "cut", 0, 0, 72, 72),
+      ...rect("test", "cut", 200, 0, 72, 72),
+      // A 1¼ in wide tie.
+      ...rect("tie", "cut", 0, 200, 90, 1000),
+    ];
+    const { pieces } = detectPieces(strokes, ["cut"]);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].boundary.bbox.maxY - pieces[0].boundary.bbox.minY).toBeCloseTo(1000);
   });
 
   it("closes sizes that share a stretch of line", () => {

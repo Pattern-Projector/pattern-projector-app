@@ -44,23 +44,6 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   line.data = { isHelper: true };
   liveGuidelineGroup.addChild(line);
 
-  // End handles on live preview
-  const h0 = new paperScope.Path.Circle(startPt, 5 / zoom);
-  h0.fillColor = new paperScope.Color('#ffffff');
-  h0.strokeColor = new paperScope.Color('#2563eb');
-  h0.strokeWidth = 1.5;
-  h0.strokeScaling = false;
-  h0.data = { isHelper: true };
-  liveGuidelineGroup.addChild(h0);
-
-  const h1 = new paperScope.Path.Circle(endPt, 5 / zoom);
-  h1.fillColor = new paperScope.Color('#ffffff');
-  h1.strokeColor = new paperScope.Color('#2563eb');
-  h1.strokeWidth = 1.5;
-  h1.strokeScaling = false;
-  h1.data = { isHelper: true };
-  liveGuidelineGroup.addChild(h1);
-
   const unit = settings.fabricDimensions.unit || "in";
   const ppi = unit === "in" ? 96 : 96 / 2.54;
   const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
@@ -124,23 +107,6 @@ export function updateGuidelinesOverlay() {
     mainLine.strokeScaling = false;
     mainLine.data = { isHelper: true };
     guidelinesGroup!.addChild(mainLine);
-
-    // Its ends
-    const h0 = new paperScope!.Path.Circle(p0, 5 / zoom);
-    h0.fillColor = new paperScope!.Color('#ffffff');
-    h0.strokeColor = new paperScope!.Color(strokeCol);
-    h0.strokeWidth = 1.5;
-    h0.strokeScaling = false;
-    h0.data = { isHelper: true };
-    guidelinesGroup!.addChild(h0);
-
-    const h1 = new paperScope!.Path.Circle(p1, 5 / zoom);
-    h1.fillColor = new paperScope!.Color('#ffffff');
-    h1.strokeColor = new paperScope!.Color(strokeCol);
-    h1.strokeWidth = 1.5;
-    h1.strokeScaling = false;
-    h1.data = { isHelper: true };
-    guidelinesGroup!.addChild(h1);
 
     const dir = p1.subtract(p0).normalize();
     const arrowLen = 14 / zoom;

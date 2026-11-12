@@ -12,6 +12,9 @@ import paper from "paper";
 import { t } from "@/lib/i18n";
 import { getRotateCursor } from "./rotate-cursor";
 
+/** Screen pixels between the lasso's points. */
+const LASSO_STEP_PX = 3;
+
 /** The size a text shows at: its font size times how much it's been resized. */
 function textSizeOf(text: paper.PointText): number {
   const base = Number(text.fontSize) || 72;
@@ -308,6 +311,25 @@ export function setupEditGestures(
 
   let selectionPath: paper.Path | null = null;
   let isDrawingSelection = false;
+
+  /**
+   * Starts drawing round things to choose them. Choosing isn't a change, so there's nothing for
+   * the history. The pointer is captured so letting go over a toolbar still finishes the lasso.
+   */
+  const startLasso = (pt: paper.Point, e: PointerEvent) => {
+    if (!Engine.paperScope) return;
+    selectionPath = new Engine.paperScope.Path();
+    selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
+    selectionPath.strokeWidth = 1;
+    selectionPath.dashArray = [4, 4];
+    selectionPath.strokeScaling = false;
+    selectionPath.data = { isHelper: true };
+    selectionPath.add(pt);
+    isDrawingSelection = true;
+    try {
+      wrapper.setPointerCapture(e.pointerId);
+    } catch {}
+  };
   let isDraggingItems = false;
   let tracePreviewLine: paper.Path.Line | null = null;
   let isDrawingGuideline = false;
@@ -1384,14 +1406,7 @@ export function setupEditGestures(
 
         // 4. Lasso selection in Node tool
         if (s.nodeSelectTool === "lasso") {
-          Engine.pushHistory();
-          selectionPath = new Engine.paperScope.Path();
-          selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
-          selectionPath.strokeWidth = 1;
-          selectionPath.dashArray = [4, 4];
-          selectionPath.strokeScaling = false;
-          selectionPath.add(pt);
-          isDrawingSelection = true;
+          startLasso(pt, e);
           return;
         }
 
@@ -1455,14 +1470,7 @@ export function setupEditGestures(
       // --- 9. MOVE TOOL (V) ---
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso") {
-          Engine.pushHistory();
-          selectionPath = new Engine.paperScope.Path();
-          selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
-          selectionPath.strokeWidth = 1;
-          selectionPath.dashArray = [4, 4];
-          selectionPath.strokeScaling = false;
-          selectionPath.add(pt);
-          isDrawingSelection = true;
+          startLasso(pt, e);
         } else {
           const unlockedLayers = Engine.paperScope.project.layers.filter(
             l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
@@ -1969,7 +1977,10 @@ export function setupEditGestures(
       if ((s.activeTool === "select" || s.activeTool === "node") && isDrawingSelection && selectionPath) {
         const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
         if (toolMode === "lasso") {
-          selectionPath.add(pt);
+          // A point every few pixels is enough to follow the finger, and keeps choosing what's
+          // inside quick on slower devices.
+          const last = selectionPath.lastSegment?.point;
+          if (!last || last.getDistance(pt) * s.zoom >= LASSO_STEP_PX) selectionPath.add(pt);
         }
       }
     }
@@ -2331,7 +2342,9 @@ export function setupEditGestures(
       return;
     }
 
-    if (e.key === "Backspace" || e.key === "Delete") {
+    const id = findShortcut(e, "edit");
+
+    if (id === "delete") {
       if (deleteForTool()) {
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
@@ -2339,23 +2352,16 @@ export function setupEditGestures(
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && (e.key === "c" || e.key === "C")) {
+    if (id === "copy") {
       e.preventDefault();
       Engine.copySelection();
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && (e.key === "v" || e.key === "V")) {
+    if (id === "paste" || id === "duplicate") {
       e.preventDefault();
-      Engine.pasteClipboard();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && (e.key === "d" || e.key === "D")) {
-      e.preventDefault();
-      Engine.duplicateSelection();
+      if (id === "paste") Engine.pasteClipboard();
+      else Engine.duplicateSelection();
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
       return;
@@ -2412,39 +2418,31 @@ export function setupEditGestures(
       }
     }
 
-    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+    if (id === "save") {
       e.preventDefault();
       deps.onSave?.();
       return;
     }
 
-    const isUndo = (e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z" || e.key === "u" || e.key === "U" || e.code === "KeyZ" || e.code === "KeyU");
-    if (isUndo) {
+    if (id === "undo") {
       e.preventDefault();
-      if (e.shiftKey) {
-        if (Engine.redo()) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        }
-      } else {
-        if (AlterEngine.alterState.mode !== "none") {
-          if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
-          if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
-          alterSlashStart = null;
-          isDraggingSlash = false;
-          activeBustHandle = null;
-          AlterEngine.cancelAlteration();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        } else if (Engine.undo()) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        }
+      if (AlterEngine.alterState.mode !== "none") {
+        if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
+        if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
+        alterSlashStart = null;
+        isDraggingSlash = false;
+        activeBustHandle = null;
+        AlterEngine.cancelAlteration();
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      } else if (Engine.undo()) {
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
       }
       return;
     }
 
-    if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) {
+    if (id === "redo") {
       e.preventDefault();
       if (Engine.redo()) {
         deps.renderDrawings();
@@ -2453,8 +2451,7 @@ export function setupEditGestures(
       return;
     }
 
-    // The tools, turn and flip: from the shortcut registry, handled by the view.
-    const id = findShortcut(e, "edit");
+    // The tools, turn, flip and zoom: handled by the view.
     if (id && deps.onShortcut?.(id)) {
       e.preventDefault();
     }

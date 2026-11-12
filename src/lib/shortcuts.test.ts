@@ -45,8 +45,21 @@ describe("shortcuts", () => {
     expect(findShortcut(press("p", { ctrlKey: true, shiftKey: true }), "import")).toBe("paths");
     expect(findShortcut(press("5"), "import")).toBe("fit");
     expect(findShortcut(press("0", { metaKey: true }), "import")).toBe("fit");
-    expect(findShortcut(press("5"), "edit")).toBeNull();
-    expect(findShortcut(press("0", { metaKey: true }), "edit")).toBeNull();
+    expect(findShortcut(press("5"), "edit")).toBe("fit");
+    expect(findShortcut(press("0", { metaKey: true }), "edit")).toBe("fit");
+  });
+
+  it("has a key for every tool on the edit view's rail", () => {
+    const keys: Record<string, string> = {
+      v: "editMove", a: "editPoints", p: "line", r: "rectangle", t: "text",
+      n: "editNotch", i: "editStamps", s: "editSeamAllowance", g: "editMeasure", m: "editMeasure",
+    };
+    for (const [key, id] of Object.entries(keys)) expect(findShortcut(press(key), "edit")).toBe(id);
+    expect(findShortcut(press("V", { shiftKey: true }), "edit")).toBe("editFlipV");
+    expect(findShortcut(press("j", { metaKey: true }), "edit")).toBe("duplicate");
+    expect(findShortcut(press("v", { ctrlKey: true }), "edit")).toBe("paste");
+    // The project view's own tools aren't the edit view's.
+    expect(findShortcut(press("d"), "edit")).toBeNull();
   });
 
   it("treats ⌘ and Ctrl alike, and needs the exact modifiers", () => {

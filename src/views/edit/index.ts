@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { renderEditRail, renderEditToolbar, renderDrawerToggle, isDrawTool, currentPatternTool, type DrawTool, type PatternTool, type EditActions } from "@/views/edit/toolbar";
+import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
@@ -19,27 +19,6 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
 import { icon } from "@/lib/icons";
-
-const DRAW_TOOL_KEY = "edit-draw-tool";
-const PATTERN_TOOL_KEY = "edit-pattern-tool";
-
-/** The pattern tool Pattern on the rail goes back to. */
-function loadPatternTool(): PatternTool {
-  try {
-    const v = localStorage.getItem(PATTERN_TOOL_KEY);
-    if (v === "notch" || v === "seam_allowance" || v === "stamp") return v;
-  } catch {}
-  return "notch";
-}
-
-/** The drawing tool Draw on the rail goes back to. */
-function loadDrawTool(): DrawTool {
-  try {
-    const v = localStorage.getItem(DRAW_TOOL_KEY);
-    if (v === "rectangle" || v === "trace" || v === "text") return v;
-  } catch {}
-  return "trace";
-}
 
 /** The pattern the history is for; it starts again for another pattern. */
 let historyFile: string | null = null;
@@ -131,18 +110,42 @@ export async function renderEditView(): Promise<ViewResult> {
     onShortcut: (id) => handleShortcut(id),
   });
 
-  /** Keys from the shortcut registry the canvas passes on: the tools, turn and flip. */
+  /** As on the rail: a tool's key turns it on, or goes back to Move if it's already on. */
+  const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
+    setTool(Engine.settings.activeTool === tool && tool !== "select" ? "select" : tool);
+  };
+
+  /** Zooms in or out about the middle of the canvas, as far as the scroll wheel goes. */
+  const zoomBy = (factor: number) => {
+    const s = Engine.settings;
+    const zoom = Math.max(0.1, Math.min(s.zoom * factor, 10));
+    const ratio = zoom / s.zoom;
+    s.panX *= ratio;
+    s.panY *= ratio;
+    s.zoom = zoom;
+    Engine.saveSettings();
+    canvas.updateTransform();
+    canvas.renderDrawings();
+  };
+
+  /** Keys from the shortcut registry the canvas passes on: the tools, turn, flip and zoom. */
   const handleShortcut = (id: ShortcutId): boolean => {
     switch (id) {
-      case "editMove": setTool("select"); return true;
-      case "editPoints": setTool("node"); return true;
-      case "drafting": actions.toggleDraw(); return true;
-      case "rectangle": setTool("rectangle"); return true;
-      case "line": setTool("trace"); return true;
-      case "text": setTool("text"); return true;
-      case "guideline": setTool(Engine.settings.activeTool === "guideline" ? "select" : "guideline"); return true;
+      case "editMove": pickTool("select"); return true;
+      case "editPoints": pickTool("node"); return true;
+      case "line": pickTool("trace"); return true;
+      case "rectangle": pickTool("rectangle"); return true;
+      case "text": pickTool("text"); return true;
+      case "editNotch": pickTool("notch"); return true;
+      case "editStamps": pickTool("stamp"); return true;
+      case "editSeamAllowance": pickTool("seam_allowance"); return true;
+      case "editMeasure": pickTool("guideline"); return true;
       case "rotateCW": actions.rotate(); return true;
       case "flipH": actions.flipH(); return true;
+      case "editFlipV": actions.flipV(); return true;
+      case "zoomIn": zoomBy(1.25); return true;
+      case "zoomOut": zoomBy(1 / 1.25); return true;
+      case "fit": fitToScreen(); return true;
       default: return false;
     }
   };
@@ -372,11 +375,6 @@ export async function renderEditView(): Promise<ViewResult> {
     const s = Engine.settings;
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
-    if (tool === "rectangle" || tool === "trace" || tool === "text") {
-      try {
-        localStorage.setItem(DRAW_TOOL_KEY, tool);
-      } catch {}
-    }
     // Another tool: an alteration being set up is cancelled.
     if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
     if (tool !== "trace") Engine.setActiveGrainlineItem(null);
@@ -391,12 +389,6 @@ export async function renderEditView(): Promise<ViewResult> {
     afterChange();
   };
 
-  const setPatternTool = (tool: PatternTool) => {
-    try {
-      localStorage.setItem(PATTERN_TOOL_KEY, tool);
-    } catch {}
-    setTool(tool);
-  };
 
   /** The edited pattern back into the library (it replaces the pattern's copy there). */
   const save = async (options?: { silent?: boolean }): Promise<boolean> => {
@@ -456,9 +448,6 @@ export async function renderEditView(): Promise<ViewResult> {
 
   actions = {
     setTool,
-    toggleDraw: () => setTool(isDrawTool(Engine.settings.activeTool) ? "select" : loadDrawTool()),
-    togglePattern: () => (currentPatternTool() ? setTool("select") : setPatternTool(loadPatternTool())),
-    setPatternTool: (tool) => setPatternTool(tool),
     undo: () => {
       if (AlterEngine.alterState.mode !== "none") {
         AlterEngine.cancelAlteration();
