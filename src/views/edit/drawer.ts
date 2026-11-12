@@ -23,6 +23,7 @@ import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
+import { icon, type IconName } from "@/lib/icons";
 
 type DrawerSectionId = "pieces" | "alterations" | "fabric" | "history" | "download";
 
@@ -118,7 +119,7 @@ function renderCollapsibleSection(
   onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
   extraActions: HTMLElement[] = [],
 ): HTMLElement {
-  const chevron = el("span", { class: "material-symbols-rounded edit-drawer-section-chevron" }, ["expand_more"]);
+  const chevron = icon("expand_more", { class: "edit-drawer-section-chevron" });
   const toggleBtn = el(
     "button",
     {
@@ -151,7 +152,7 @@ function renderCollapsibleSection(
 }
 
 
-function smallButton(icon: string, title: string, onclick: (e: Event) => void, extraClass = "", disabled = false) {
+function smallButton(iconName: IconName, title: string, onclick: (e: Event) => void, extraClass = "", disabled = false) {
   return el("button", {
     type: "button",
     class: `btn-ghost icon-only edit-row-btn ${extraClass} ${disabled ? "disabled" : ""}`.trim(),
@@ -161,7 +162,7 @@ function smallButton(icon: string, title: string, onclick: (e: Event) => void, e
       e.stopPropagation();
       if (!disabled) onclick(e);
     },
-  }, [el("span", { class: "material-symbols-rounded" }, [icon])]);
+  }, [icon(iconName)]);
 }
 
 function pieceLayers(): paper.Layer[] {
@@ -388,7 +389,7 @@ function renderHistory(
               actions.refreshCanvas();
             }
           },
-        }, [el("span", { class: "material-symbols-rounded" }, [entry.isCurrent ? "check" : "history"]), entry.label]),
+        }, [icon(entry.isCurrent ? "check" : "history"), entry.label]),
       )),
     ],
     isCollapsed,
@@ -408,7 +409,7 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
   if (Engine.settings.activeTool !== "layout") {
     return [
       el("button", { type: "button", class: "menu-item edit-lay-out", onclick: () => actions.layOut?.() }, [
-        el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]),
+        icon("auto_awesome_mosaic"),
         t("Edit.layOut"),
       ]),
     ];
@@ -430,7 +431,7 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
   return [
     el("div", { class: "edit-lay-out-actions" }, [
       el("button", { type: "button", class: "btn-primary edit-autofit", title: t("Edit.autofitTitle"), onclick: fit }, [
-        el("span", { class: "material-symbols-rounded" }, ["auto_awesome_mosaic"]),
+        icon("auto_awesome_mosaic"),
         t("Edit.autofit"),
       ]),
       el("button", { type: "button", class: "btn-ghost edit-lay-out", onclick: () => actions.layOut?.() }, [t("Edit.done")]),
@@ -530,7 +531,7 @@ function renderFabric(
               onclick: () => change(() => {
                 fab.directional = !fab.directional;
               }),
-            }, [el("span", { class: "material-symbols-rounded" }, ["south"]), t("Edit.nap")]),
+            }, [icon("south"), t("Edit.nap")]),
             el("button", {
               type: "button",
               class: `menu-item edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
@@ -541,7 +542,7 @@ function renderFabric(
                 // Folded, a pair needs one placement and a piece on the fold isn't unfolded.
                 Engine.syncLayoutCopies();
               }),
-            }, [el("span", { class: "material-symbols-rounded" }, ["flip"]), t("Edit.folded")]),
+            }, [icon("flip"), t("Edit.folded")]),
             size("gap"),
             ...renderLayOut(actions),
           ]
@@ -593,7 +594,7 @@ function renderAlterations(
       : "";
     rows.push(el("div", { class: "edit-alteration-card" }, [
       el("div", { class: "edit-alteration-card-title" }, [
-        el("span", { class: "material-symbols-rounded" }, [record?.type === "slash_spread" ? "call_split" : "tune"]),
+        icon(record?.type === "slash_spread" ? "call_split" : "tune"),
         el("strong", {}, [kind]),
         ...(detail ? [el("span", { class: "edit-alteration-card-detail" }, [detail])] : []),
       ]),
@@ -607,7 +608,7 @@ function renderAlterations(
             AlterEngine.revertAlteration(layer);
             redraw();
           },
-        }, [el("span", { class: "material-symbols-rounded" }, ["undo"]), t("Edit.revert")]),
+        }, [icon("undo"), t("Edit.revert")]),
         el("button", {
           type: "button",
           class: "btn-primary edit-alteration-reopen",
@@ -617,7 +618,7 @@ function renderAlterations(
             Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
             redraw();
           },
-        }, [el("span", { class: "material-symbols-rounded" }, ["edit"]), t("Edit.change")]),
+        }, [icon("edit"), t("Edit.change")]),
       ]),
     ]));
   }
@@ -746,7 +747,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
   });
   sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
 
-  const templateButton = (icon: string, title: string, onclick: () => void, iconStyle?: string) =>
+  const templateButton = (iconName: IconName, title: string, onclick: () => void, iconStyle?: string) =>
     el("button", {
       type: "button",
       class: "btn-ghost icon-only edit-row-btn",
@@ -755,7 +756,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
         onclick();
         actions.refreshCanvas();
       },
-    }, [el("span", { class: "material-symbols-rounded", ...(iconStyle ? { style: iconStyle } : {}) }, [icon])]);
+    }, [icon(iconName, { ...(iconStyle ? { style: iconStyle } : {}) })]);
 
   return [
     el("p", { class: "edit-drawer-note" }, [t("Edit.hintBust")]),
@@ -770,7 +771,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
           AlterEngine.setBustPatternType(v.id as typeof alter.bustPatternType);
           redraw();
         },
-      }, [el("span", { class: "material-symbols-rounded" }, [v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"]), t(`Bust.variants.${v.id}`)]),
+      }, [icon(v.id === variant.id ? "radio_button_checked" : "radio_button_unchecked"), t(`Bust.variants.${v.id}`)]),
     )),
     ...(variant.reminder ? [el("p", { class: "edit-drawer-note" }, [t(`Bust.reminders.${variant.id}`)])] : []),
     el("div", { class: "edit-drawer-field" }, [
@@ -804,7 +805,7 @@ function renderBustAdjustment(redraw: () => void, actions: DrawerActions): HTMLE
         AlterEngine.toggleShowOriginalPiece();
         redraw();
       },
-    }, [el("span", { class: "material-symbols-rounded" }, ["visibility"]), t("Edit.showOriginal")]),
+    }, [icon("visibility"), t("Edit.showOriginal")]),
   ];
 }
 
@@ -849,15 +850,15 @@ function renderDownload(
     "download",
     t("Edit.download"),
     [
-      el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [el("span", { class: "material-symbols-rounded" }, ["description"]), t("Edit.downloadSvg")]),
-      el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]), t("Edit.downloadPdf")]),
+      el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [icon("description"), t("Edit.downloadSvg")]),
+      el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [icon("picture_as_pdf"), t("Edit.downloadPdf")]),
       el("button", {
         type: "button",
         class: "menu-item edit-download-scrambled",
         title: t("Edit.downloadScrambledTitle"),
         onclick: downloadScrambled,
       }, [
-        el("span", { class: "material-symbols-rounded" }, ["bug_report"]),
+        icon("bug_report"),
         t("Edit.downloadScrambled"),
       ]),
     ],
@@ -903,7 +904,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       "aria-label": t("Edit.hidePieces"),
       onclick: actions.close,
     },
-    [el("span", { class: "material-symbols-rounded" }, ["view_sidebar"])],
+    [icon("view_sidebar")],
   );
 
   return el("aside", {

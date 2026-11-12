@@ -40,6 +40,7 @@ import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
 import "@/views/project/style.css";
+import { icon } from "@/lib/icons";
 
 let lastView = "";
 let lastFileName = "";
@@ -127,7 +128,7 @@ export function renderProjectView(): ViewResult {
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const projectLoader = el("div", { class: "full-page-loader", style: "display: none;" }, [
-    el("span", { class: "material-symbols-rounded spinning spinner", style: "font-size: 3rem;" }, ["progress_activity"]),
+    icon("progress_activity", { class: "spinning spinner", style: "font-size: 3rem;" }),
     el("div", { class: "loading-text" }, [t("Core.loading")]),
   ]);
   let isTransitioningToProject = false;
@@ -158,7 +159,7 @@ export function renderProjectView(): ViewResult {
     onclick: () => interactions.turnOffMirror(),
   }, [
     el("span", { class: "mirror-chip-label" }, [t("Project.mirrored")]),
-    el("span", { class: "mirror-chip-close material-symbols-rounded", "aria-hidden": "true" }, ["close"]),
+    icon("close", { class: "mirror-chip-close" }),
   ]);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad, mirrorChip, projectLoader]);
   document.body.appendChild(magnifier);

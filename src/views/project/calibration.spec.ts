@@ -73,7 +73,7 @@ test.describe("Project Calibration", () => {
     await page.waitForSelector(".calibrate-grid-svg");
 
     // Toggle move pad
-    const moveBtn = page.locator('button:has(.material-symbols-rounded:has-text("open_with"))').first();
+    const moveBtn = page.locator('button:has(.icon[data-icon="open_with"])').first();
     await expect(moveBtn).toBeVisible();
     await moveBtn.click();
 

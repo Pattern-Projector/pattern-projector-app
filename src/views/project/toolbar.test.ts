@@ -57,7 +57,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
 
     const saveAndProjectBtn = buttons[0];
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
-    expect(saveAndProjectBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("videocam");
+    expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
     expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save & Project");
 
     (saveAndProjectBtn as HTMLButtonElement).click();
@@ -70,7 +70,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
 
     buttons.forEach((btn) => {
-      const icon = btn.querySelector(".material-symbols-rounded");
+      const icon = btn.querySelector(".icon");
       const label = btn.querySelector(".rail-btn-label");
       expect(icon).not.toBeNull();
       expect(label).not.toBeNull();
@@ -84,7 +84,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
 
     const nudgeBtn = buttons[1] as HTMLButtonElement;
-    expect(nudgeBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("open_with");
+    expect(nudgeBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("open_with");
     expect(nudgeBtn.querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
 
     nudgeBtn.click();
@@ -98,7 +98,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
 
     const resetBtn = buttons[buttons.length - 1] as HTMLButtonElement;
-    expect(resetBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("restart_alt");
+    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
     expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
     expect(resetBtn.classList.contains("btn-reset-calibrate")).toBe(true);
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);

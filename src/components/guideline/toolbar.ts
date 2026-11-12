@@ -6,6 +6,7 @@ import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { t } from "@/lib/i18n";
 import "@/components/guideline/toolbar.css";
 import { renderMirrorNote } from "@/components/mirror-note";
+import { icon } from "@/lib/icons";
 
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
@@ -32,7 +33,7 @@ export function renderGuidelineToolbar(
     title: withShortcut(t("Guideline.delete"), "delete"),
     "data-label": t("Core.delete"),
     onclick: () => actions.onDeleteLine()
-  }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
+  }, [icon("delete")]);
 
   const alignBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,

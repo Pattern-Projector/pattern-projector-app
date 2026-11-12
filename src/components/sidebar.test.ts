@@ -79,7 +79,7 @@ describe("Sidebar Component", () => {
     const labels = Array.from(document.querySelectorAll(".sidebar-overlay .menu-item"))
       .map((el) => el.textContent?.trim() || "")
       .filter((text) => /Patterns|Calibration|Projection/.test(text));
-    expect(labels).toEqual(["apparelPatterns", "square_footCalibration", "videocamProjection"]);
+    expect(labels).toEqual(["Patterns", "Calibration", "Projection"]);
   });
 
   it("opens an additional sidebar to the right on wide screens and collapses it when choosing another main option", () => {
@@ -90,7 +90,7 @@ describe("Sidebar Component", () => {
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
 
     const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => el.textContent?.includes("language")
+      (el) => !!el.querySelector('[data-icon="language"]')
     ) as HTMLButtonElement;
     langBtn.click();
 
@@ -112,7 +112,7 @@ describe("Sidebar Component", () => {
     toggleSidebar();
 
     const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("language")
+      (el) => !!el.querySelector('[data-icon="language"]')
     ) as HTMLButtonElement;
     langBtn.click();
 
@@ -121,13 +121,13 @@ describe("Sidebar Component", () => {
     expect(document.querySelector(".sidebar-secondary")).toBeNull();
 
     const backBtn = Array.from(document.querySelectorAll(".sidebar-header button")).find(
-      (el) => el.textContent?.includes("arrow_back")
+      (el) => !!el.querySelector('[data-icon="arrow_back"]')
     ) as HTMLButtonElement;
     expect(backBtn).toBeDefined();
     backBtn.click();
 
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
-    expect(document.querySelector(".sidebar-header button .material-symbols-rounded")?.textContent).not.toBe("arrow_back");
+    expect(document.querySelector(".sidebar-header button .icon")?.getAttribute("data-icon")).not.toBe("arrow_back");
   });
 
   it("shows autofullscreen toggle inside settings section when supported", () => {
@@ -139,7 +139,7 @@ describe("Sidebar Component", () => {
 
     toggleSidebar();
     const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("settings")
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
     expect(settingsBtn).toBeDefined();
     settingsBtn.click();
@@ -164,7 +164,7 @@ describe("Sidebar Component", () => {
       toggleSidebar();
       expect(document.querySelector(".btn-fullscreen-toggle")).toBeNull();
       const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-        (el) => el.textContent?.includes("settings")
+        (el) => !!el.querySelector('[data-icon="settings"]')
       ) as HTMLButtonElement;
       settingsBtn.click();
       const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
@@ -185,7 +185,7 @@ describe("Sidebar Component", () => {
 
     toggleSidebar();
     const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("settings")
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
     settingsBtn.click();
 
@@ -198,7 +198,7 @@ describe("Sidebar Component", () => {
   it("shows Delete all data in settings and opens a red delete confirmation when clicked", async () => {
     toggleSidebar();
     const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("settings")
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
     settingsBtn.click();
 
@@ -216,7 +216,7 @@ describe("Sidebar Component", () => {
   it("renders a description, then the website, YouTube, social and source links in the About section", () => {
     toggleSidebar();
     const aboutBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("info")
+      (el) => !!el.querySelector('[data-icon="info"]')
     ) as HTMLButtonElement;
     expect(aboutBtn).toBeDefined();
     aboutBtn.click();
@@ -248,7 +248,7 @@ describe("Sidebar Component", () => {
     (window as any).Capacitor = { isNativePlatform: () => true };
     try {
       toggleSidebar();
-      (Array.from(document.querySelectorAll(".menu-item")).find((el) => el.textContent?.includes("info")) as HTMLButtonElement).click();
+      (Array.from(document.querySelectorAll(".menu-item")).find((el) => !!el.querySelector('[data-icon="info"]')) as HTMLButtonElement).click();
       const labels = Array.from(document.querySelectorAll("a.footer-link")).map((l) => l.textContent?.trim());
       expect(labels).toContain("Website");
       expect(labels).toContain("Privacy Policy");
@@ -324,7 +324,7 @@ describe("Sidebar Component", () => {
     // First child is close button with chevron_left
     const closeBtn = headerChildren[0] as HTMLButtonElement;
     expect(closeBtn.tagName).toBe("BUTTON");
-    expect(closeBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+    expect(closeBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("chevron_left");
 
     // Second child is the title
     const titleEl = headerChildren[1] as HTMLElement;
@@ -334,7 +334,7 @@ describe("Sidebar Component", () => {
 
     // Open secondary section and verify secondary header layout: [closeBtn, h2]
     const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => el.textContent?.includes("language")
+      (el) => !!el.querySelector('[data-icon="language"]')
     ) as HTMLButtonElement;
     langBtn.click();
 
@@ -343,7 +343,7 @@ describe("Sidebar Component", () => {
     const secChildren = Array.from(secondaryHeader!.children);
     expect(secChildren.length).toBe(2);
     expect(secChildren[0].tagName).toBe("BUTTON");
-    expect(secChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+    expect(secChildren[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("chevron_left");
     expect(secChildren[1].tagName).toBe("H2");
 
     // Clicking close button removes the overlay
@@ -363,21 +363,21 @@ describe("Sidebar Component", () => {
     expect(headerChildren.length).toBe(2);
     // button (close), h2 (Pattern Projector)
     expect(headerChildren[0].tagName).toBe("BUTTON");
-    expect(headerChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("chevron_left");
+    expect(headerChildren[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("chevron_left");
     expect(headerChildren[1].tagName).toBe("H2");
     expect(headerChildren[1].textContent).toContain("Pattern Projector");
     expect(header?.querySelector(".logo")).toBeNull();
 
     // Navigate to sub-section
     const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("language")
+      (el) => !!el.querySelector('[data-icon="language"]')
     ) as HTMLButtonElement;
     langBtn.click();
 
     const subHeaderChildren = Array.from(document.querySelector(".sidebar-header")!.children);
     // button (back), h2 (Language)
     expect(subHeaderChildren[0].tagName).toBe("BUTTON");
-    expect(subHeaderChildren[0].querySelector(".material-symbols-rounded")?.textContent).toBe("arrow_back");
+    expect(subHeaderChildren[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("arrow_back");
     expect(subHeaderChildren[1].tagName).toBe("H2");
   });
 });

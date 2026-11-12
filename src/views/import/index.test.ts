@@ -287,7 +287,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const menu = document.querySelector(".page-context-menu")!;
       expect(menu).toBeTruthy();
 
-      const itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      const itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
       expect(itemTexts).toContain("deleteDelete Page");
       expect(itemTexts).toContain("first_pageStart Pattern Here");
       expect(itemTexts).toContain("last_pageStart New Row Here");
@@ -322,7 +322,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       // Top alignment -> Move Down, Start New Column Here
       showPageMenu(deps, 0, event);
       let menu = document.querySelector(".page-context-menu")!;
-      let itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      let itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
       expect(itemTexts).toContain("last_pageStart New Column Here");
       expect(itemTexts).toContain("arrow_downwardMove Down");
       menu.remove();
@@ -331,7 +331,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       Engine.settings.currentVerticalAlignment = "bottom";
       showPageMenu(deps, 0, event);
       menu = document.querySelector(".page-context-menu")!;
-      itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => b.textContent?.trim());
+      itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
       expect(itemTexts).toContain("last_pageStart New Column Here");
       expect(itemTexts).toContain("arrow_upwardMove Up");
       menu.remove();
@@ -451,7 +451,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
       expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save");
-      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.textContent).toBe("save");
+      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.getAttribute("data-icon")).toBe("save");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;

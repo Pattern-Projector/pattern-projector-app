@@ -592,8 +592,8 @@
   border: 1px solid var(--border-main);
 }
 
-.view-edit .edit-find-pieces-style-bar .btn-ghost .material-symbols-rounded,
-.view-edit .edit-find-pieces-undo-split .btn-ghost .material-symbols-rounded {
+.view-edit .edit-find-pieces-style-bar .btn-ghost .icon,
+.view-edit .edit-find-pieces-undo-split .btn-ghost .icon {
   font-size: 18px;
 }
 
@@ -608,7 +608,7 @@
   cursor: pointer;
 }
 
-.view-edit .edit-remove-nested-check.menu-item .material-symbols-rounded {
+.view-edit .edit-remove-nested-check.menu-item .icon {
   font-size: 20px;
   flex-shrink: 0;
 }

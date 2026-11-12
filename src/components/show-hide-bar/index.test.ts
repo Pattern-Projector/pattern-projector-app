@@ -27,9 +27,9 @@ describe("ShowHideBar", () => {
     const callbacks = createCallbacks();
     const bar = createShowHideBar(callbacks);
 
-    const prefix = bar.container.querySelector(".line-weight-group .stepper-prefix .material-symbols-rounded");
+    const prefix = bar.container.querySelector(".line-weight-group .stepper-prefix .icon");
     expect(prefix).not.toBeNull();
-    expect(prefix?.textContent).toBe("line_weight");
+    expect(prefix?.getAttribute("data-icon")).toBe("line_weight");
   });
 
   it("renders mode switcher with Path and Style options and triggers onModeChange", () => {
@@ -42,8 +42,8 @@ describe("ShowHideBar", () => {
     expect(pathOpt).not.toBeNull();
     expect(styleOpt).not.toBeNull();
 
-    expect(pathOpt.querySelector(".material-symbols-rounded")?.textContent).toBe("horizontal_rule");
-    expect(styleOpt.querySelector(".material-symbols-rounded")?.textContent).toBe("format_align_justify");
+    expect(pathOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("horizontal_rule");
+    expect(styleOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("format_align_justify");
 
     styleOpt.click();
     expect(callbacks.onModeChange).toHaveBeenCalledWith("style");

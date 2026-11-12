@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
 import { t } from "@/lib/i18n";
+import { icon } from "@/lib/icons";
 
 const UNICODE_FRACTIONS: Record<string, string> = {
   "½": "1/2",
@@ -315,7 +316,7 @@ export function renderStepper(
           onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
           oncontextmenu: (e: Event) => e.preventDefault(),
         },
-        [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
+        [icon("remove", { style: decreaseIconStyle })],
       ),
       ...(prefixEl ? [prefixEl] : []),
       input,
@@ -328,7 +329,7 @@ export function renderStepper(
           onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
           oncontextmenu: (e: Event) => e.preventDefault(),
         },
-        [el("span", { class: "material-symbols-rounded" }, ["add"])],
+        [icon("add")],
       ),
       ...(unitEl && isClickable ? [unitEl] : []),
     ]

@@ -121,8 +121,8 @@
   cursor: pointer;
 }
 
-.rotate-popover-reset .material-symbols-rounded,
-.scale-popover-reset .material-symbols-rounded {
+.rotate-popover-reset .icon,
+.scale-popover-reset .icon {
   font-size: 18px;
 }
 

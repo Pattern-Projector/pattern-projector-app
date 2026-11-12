@@ -24,7 +24,7 @@
   justify-content: center;
 }
 
-.show-hide-bar .line-weight-group .stepper-prefix .material-symbols-rounded {
+.show-hide-bar .line-weight-group .stepper-prefix .icon {
   font-size: 18px;
 }
 
@@ -118,7 +118,7 @@
   transition: all 0.15s ease;
 }
 
-.show-hide-btn .material-symbols-rounded {
+.show-hide-btn .icon {
   font-size: 18px;
 }
 

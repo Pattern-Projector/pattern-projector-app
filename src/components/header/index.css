@@ -155,7 +155,7 @@
   display: block;
 }
 
-.dropdown-trigger .material-symbols-rounded {
+.dropdown-trigger .icon {
   font-size: 1.25rem;
 }
 
@@ -277,7 +277,7 @@
   font-weight: 700;
 }
 
-.menu-item .material-symbols-rounded {
+.menu-item .icon {
   font-size: 1.5rem;
   color: inherit;
 }

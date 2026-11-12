@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { el, canUseFullscreen } from "./dom";
+import { icon } from "@/lib/icons";
 
 describe("DOM Helper (el)", () => {
   it("should create a basic element with attributes", () => {
@@ -44,7 +45,7 @@ describe("DOM Helper (el)", () => {
 
   it("should mirror title to data-tooltip and detect icon-only buttons", () => {
     const iconBtn = el("button", { class: "btn-ghost", title: "Rotate 90 (R)" }, [
-      el("span", { class: "material-symbols-rounded" }, ["rotate_right"])
+      icon("rotate_right")
     ]);
     expect(iconBtn.getAttribute("title")).toBe("Rotate 90 (R)");
     expect(iconBtn.getAttribute("data-tooltip")).toBe("Rotate 90 (R)");
@@ -61,12 +62,12 @@ describe("DOM Helper (el)", () => {
     it("treats a button as icon-only only when it has no visible text", async () => {
       const { el } = await import("./dom");
       const iconOnly = el("button", { title: "Rotate 90 (R)" }, [
-        el("span", { class: "material-symbols-rounded" }, ["rotate_right"]),
+        icon("rotate_right"),
       ]);
       expect(iconOnly.getAttribute("data-icon-only")).toBe("true");
 
       const withSpanLabel = el("button", { title: "Exit to your patterns" }, [
-        el("span", { class: "material-symbols-rounded" }, ["logout"]),
+        icon("arrow_back"),
         el("span", {}, ["Exit"]),
       ]);
       expect(withSpanLabel.hasAttribute("data-icon-only")).toBe(false);
@@ -80,9 +81,9 @@ describe("DOM Helper (el)", () => {
       expect(shortLabel("Rotate 90 (R)")).toBe("Rotate 90");
       expect(shortLabel("Undo (⌘Z / Ctrl+Z)")).toBe("Undo");
       expect(shortLabel("Show all")).toBe("Show all");
-      const icon = () => el("span", { class: "material-symbols-rounded" }, ["flip"]);
-      expect(el("button", { title: "Flip Horizontal (H)" }, [icon()]).getAttribute("data-label")).toBe("Flip Horizontal");
-      expect(el("button", { title: "Flip Pattern Along Line (F)", "data-label": "Flip" }, [icon()]).getAttribute("data-label")).toBe("Flip");
+      const flipIcon = () => icon("flip");
+      expect(el("button", { title: "Flip Horizontal (H)" }, [flipIcon()]).getAttribute("data-label")).toBe("Flip Horizontal");
+      expect(el("button", { title: "Flip Pattern Along Line (F)", "data-label": "Flip" }, [flipIcon()]).getAttribute("data-label")).toBe("Flip");
     });
   });
 });

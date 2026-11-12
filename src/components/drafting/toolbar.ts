@@ -6,6 +6,7 @@ import { withShortcut } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
 import { getActiveMirror } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { icon, type IconName } from "@/lib/icons";
 
 export interface DraftingToolbarActions {
   onSetMode?: (mode: "none" | "rectangle" | "line" | "text") => void;
@@ -45,9 +46,9 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   // pattern, after all of them.
   let hint: string | null = null;
 
-  const iconBtn = (icon: string, title: string, onclick: () => void, label?: string) =>
+  const iconBtn = (iconName: IconName, title: string, onclick: () => void, label?: string) =>
     el("button", { class: "btn-ghost", title, ...(label ? { "data-label": label } : {}), onclick }, [
-      el("span", { class: "material-symbols-rounded" }, [icon]),
+      icon(iconName),
     ]);
   const delBtn = () => iconBtn("delete", withShortcut(t("Core.delete"), "delete"), () => actions.onDeleteSelected());
 

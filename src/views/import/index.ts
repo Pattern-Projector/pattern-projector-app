@@ -29,6 +29,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { hideLayerGroups } from "@/worker/svg-processor";
 import { embedImportEdits } from "@/views/project/edits";
+import { icon } from "@/lib/icons";
 
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
@@ -139,7 +140,7 @@ export function renderImportView(): ViewResult {
   const { settings } = Engine;
 
   const refreshView = () => state.triggerNotify();
-  const spinner = el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]);
+  const spinner = icon("progress_activity", { class: "spinning spinner" });
   const loadingText = el("div", { class: "loading-text" }, [t("Core.loading")]);
   const status = el("div", { class: "full-page-loader" }, [spinner, loadingText]);
   

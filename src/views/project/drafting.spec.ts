@@ -59,13 +59,13 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator('.menu-item:has-text("Settings")').click();
 
     // Toggle grid overlay
-    const gridBtn = page.locator('.menu-item:has(.material-symbols-rounded:text-is("grid_on"))');
+    const gridBtn = page.locator('.menu-item:has(.icon[data-icon="grid_on"])');
     await expect(gridBtn).toBeVisible();
     await gridBtn.click();
     await expect(gridBtn).toHaveClass(/active/);
 
     // Toggle border overlay
-    const borderBtn = page.locator('.menu-item:has(.material-symbols-rounded:text-is("crop_square"))');
+    const borderBtn = page.locator('.menu-item:has(.icon[data-icon="crop_square"])');
     await expect(borderBtn).toBeVisible();
     await borderBtn.click();
     await expect(borderBtn).toHaveClass(/active/);

@@ -9,7 +9,8 @@ Fast and accurate pattern projection: stitch, edit, and project sewing patterns.
 ## Credits and Licenses
 
 - **Atkinson Hyperlegible Next**: Created by the Braille Institute of America, Inc. and Applied Design Works, licensed under the [SIL Open Font License 1.1](http://scripts.sil.org/OFL).
-- **Material Symbols Rounded**: Created by Google LLC, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
+- **Phosphor Icons**: Created by Phosphor Icons (Tobias Fried and Helena Zhang), licensed under the [MIT License](https://github.com/phosphor-icons/core/blob/main/LICENSE). The app's icons.
+- **Material Symbols Rounded**: Created by Google LLC, licensed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The pattern symbols in the edit view, and a few icons Phosphor doesn't have.
 - **PDF.js**: Created by Mozilla and contributors, licensed under the [Apache License 2.0](https://github.com/mozilla/pdf.js/blob/master/LICENSE). Bundled with its standard fonts, CMaps and wasm decoders (OpenJPEG, JBIG2, QCMS), whose licenses ship in `pdfjs/wasm/`.
 - **Paper.js**: Created by Jürg Lehni & Jonathan Puckey, licensed under the [MIT License](https://github.com/paperjs/paper.js/blob/develop/LICENSE.md).
 - **jsPDF**: Created by James Hall & contributors, licensed under the [MIT License](https://github.com/parallax/jsPDF/blob/master/LICENSE).

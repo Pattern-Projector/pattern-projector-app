@@ -15,6 +15,7 @@ import { channelName, PROJECTOR_HEARTBEAT_MS, type ToController, type ToProjecto
 import type { ProjectContext, ProjectViewState, ProjectDOM } from "@/views/project/types";
 import "@/views/project/style.css";
 import "./style.css";
+import { icon } from "@/lib/icons";
 
 /** After the controller says it's going (closing or reloading), how long to wait for it to come back. */
 const CLOSE_GRACE_MS = 3000;
@@ -261,7 +262,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
 
   function screenButton(label: string, detail: string, onClick: () => void) {
     return el("button", { type: "button", class: "projector-screen-btn", onclick: onClick }, [
-      el("span", { class: "material-symbols-rounded", "aria-hidden": "true" }, ["desktop_windows"]),
+      icon("desktop_windows"),
       el("span", { class: "projector-screen-text" }, [
         el("span", { class: "projector-screen-name" }, [label]),
         detail ? el("span", { class: "projector-screen-detail" }, [detail]) : null,

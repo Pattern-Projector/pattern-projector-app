@@ -1,6 +1,7 @@
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut } from "@/lib/shortcuts";
 import { t } from "@/lib/i18n";
+import type { IconName } from "@/lib/icons";
 
 export type AppearanceTab = "layers" | "styles" | "paths";
 
@@ -35,8 +36,8 @@ export function renderAppearanceTabs(
   options: AppearanceTabsOptions = {}
 ): HTMLElement {
   const hasLayers = options.hasLayers !== false;
-  const tabs: { id: AppearanceTab; icon: string; label: string }[] = [
-    ...(hasLayers ? [{ id: "layers" as const, icon: "layers", label: t("Core.layers") }] : []),
+  const tabs: { id: AppearanceTab; icon: IconName; label: string }[] = [
+    ...(hasLayers ? [{ id: "layers" as const, icon: "layers" as const, label: t("Core.layers") }] : []),
     { id: "styles", icon: "format_align_justify", label: t("Core.styles") },
     { id: "paths", icon: "horizontal_rule", label: t("Core.paths") },
   ];

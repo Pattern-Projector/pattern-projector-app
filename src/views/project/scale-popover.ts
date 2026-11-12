@@ -5,6 +5,7 @@ import * as Engine from "@/views/project/engine";
 import { ProjectActions } from "@/views/project/toolbar";
 import { anchoredPopover } from "@/components/anchored-popover";
 import "./rotation-popover.css";
+import { icon } from "@/lib/icons";
 
 const popoverScale = anchoredPopover();
 
@@ -46,7 +47,7 @@ export function openScalePopover(
       e.stopPropagation();
       closeScalePopover();
     },
-  }, [el("span", { class: "material-symbols-rounded" }, ["close"])]);
+  }, [icon("close")]);
 
   const header = el("div", { class: "scale-popover-header" }, [title, closeBtn]);
 
@@ -124,7 +125,7 @@ export function openScalePopover(
       closeScalePopover();
     },
   }, [
-    el("span", { class: "material-symbols-rounded" }, ["restart_alt"]),
+    icon("restart_alt"),
     el("span", {}, [t("Core.resetScale")]),
   ]);
 

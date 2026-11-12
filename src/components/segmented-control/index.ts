@@ -1,12 +1,13 @@
 import { el } from "@/lib/dom";
 import "./index.css";
+import { icon, type IconName } from "@/lib/icons";
 
 interface SegmentOption<V extends string> {
   value: V;
   /** The name: shown as text, or (with an icon) in the tooltip and to screen readers. */
   label: string;
-  /** A Material Symbols icon name, or an SVG/HTML element, or a factory returning one. */
-  icon?: string | SVGElement | HTMLElement | (() => SVGElement | HTMLElement);
+  /** An icon name (see lib/icons), or an SVG/HTML element, or a factory returning one. */
+  icon?: IconName | SVGElement | HTMLElement | (() => SVGElement | HTMLElement);
   /** Tooltip, when it should say more than the label (a shortcut, say). */
   title?: string;
   /** Text shown in place of the label (e.g. "in" for "Inches"). */
@@ -58,7 +59,7 @@ export function renderSegmentedControl<V extends string>(opts: SegmentedControlO
     const children: (HTMLElement | SVGElement | string)[] = [];
     if (o.icon) {
       if (typeof o.icon === "string") {
-        children.push(el("span", { class: "material-symbols-rounded segmented-icon", "aria-hidden": "true" }, [o.icon]));
+        children.push(icon(o.icon, { class: "segmented-icon" }));
       } else {
         const iconVal = o.icon;
         const node = typeof iconVal === "function" ? iconVal() : (iconVal.cloneNode(true) as HTMLElement | SVGElement);

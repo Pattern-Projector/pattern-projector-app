@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import { createModal, alert as showAlert } from "@/components/modal";
 import { scrambleSvg } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
+import { icon, setIcon } from "@/lib/icons";
 
 export function handleGlobalError(error: any) {
   if (!error) return;
@@ -36,7 +37,7 @@ export function handleGlobalError(error: any) {
   const errorMessage = error?.message || (error instanceof Error ? error.message : String(error));
   const messageStr = `${errorMessage}\n\n${stackTrace}\n\nBrowser: ${navigator.userAgent}`;
 
-  const copyIconSpan = el("span", { class: "material-symbols-rounded" }, ["content_copy"]);
+  const copyIconSpan = icon("content_copy");
 
   const copyBtn = el("button", {
     class: "btn-ghost icon-only",
@@ -46,8 +47,8 @@ export function handleGlobalError(error: any) {
     onclick: async () => {
       try {
         await navigator.clipboard.writeText(messageStr);
-        copyIconSpan.textContent = "check";
-        setTimeout(() => { copyIconSpan.textContent = "content_copy"; }, 2000);
+        setIcon(copyIconSpan, "check");
+        setTimeout(() => setIcon(copyIconSpan, "content_copy"), 2000);
       } catch (err) {
         console.error("Failed to copy", err);
       }

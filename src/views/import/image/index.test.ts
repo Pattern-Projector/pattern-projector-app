@@ -99,8 +99,8 @@ describe("Image Import View", () => {
     // Stepper has line_weight icon prefix
     const stepper = view.element.querySelector(".stepper");
     expect(stepper).toBeTruthy();
-    const prefixIcon = stepper?.querySelector(".stepper-prefix .material-symbols-rounded");
-    expect(prefixIcon?.textContent).toBe("line_weight");
+    const prefixIcon = stepper?.querySelector(".stepper-prefix .icon");
+    expect(prefixIcon?.getAttribute("data-icon")).toBe("line_weight");
   });
 
   it("supports zooming the pattern via zoom wrapper and gestures, without zoom in/out toolbar buttons", async () => {

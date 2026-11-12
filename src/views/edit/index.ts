@@ -18,6 +18,7 @@ import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
+import { icon } from "@/lib/icons";
 
 const DRAW_TOOL_KEY = "edit-draw-tool";
 const PATTERN_TOOL_KEY = "edit-pattern-tool";
@@ -51,7 +52,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
-    el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]),
+    icon("progress_activity", { class: "spinning spinner" }),
     el("div", { class: "loading-text" }, [t("Core.loading")]),
   ]);
   const container = el("div", { class: "view-edit" });

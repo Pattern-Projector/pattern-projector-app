@@ -9,6 +9,7 @@ import { getPointInQuad, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
+import { icon } from "@/lib/icons";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -40,7 +41,7 @@ export function renderCalibrateControls(
           onSaveAndProject();
         },
       }, [
-        el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+        icon("videocam"),
         el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
       ]),
     );
@@ -58,7 +59,7 @@ export function renderCalibrateControls(
         onSave?.();
       },
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["open_with"]),
+      icon("open_with"),
       el("span", { class: "rail-btn-label" }, [t("Core.nudge")]),
     ]),
   );
@@ -71,7 +72,7 @@ export function renderCalibrateControls(
       "data-label": t("Header.reset"),
       onclick: () => { onReset(); onUpdate(); },
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["restart_alt"]),
+      icon("restart_alt"),
       el("span", { class: "rail-btn-label" }, [t("Header.reset")]),
     ]),
   );

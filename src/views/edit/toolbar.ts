@@ -16,6 +16,7 @@ import { penNibIcon } from "@/components/icons";
 import { withShortcut } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
+import { icon, type IconName } from "@/lib/icons";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
@@ -53,7 +54,7 @@ export interface EditActions {
   isDirty?: boolean;
 }
 
-function railButton(opts: { icon: string | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
+function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
   return el("button", {
     class: `btn-ghost ${opts.className ?? ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
@@ -62,7 +63,7 @@ function railButton(opts: { icon: string | (() => SVGElement | HTMLElement); tit
     disabled: !!opts.disabled,
     onclick: opts.onclick,
   }, [typeof opts.icon === "string"
-    ? el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])
+    ? icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) })
     : opts.icon()]);
 }
 
@@ -72,7 +73,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
   const dirty = isDirty ?? actions.isDirty ?? false;
   const active = Engine.settings.activeTool;
 
-  const toolButton = (value: Tool, icon: string | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
+  const toolButton = (value: Tool, icon: IconName | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
     railButton({
       icon,
       title,
@@ -142,7 +143,7 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
   });
 }
 
-function iconButton(opts: { iconStyle?: string; icon: string; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
+function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
   return el("button", {
     class: `btn-ghost icon-only ${opts.className ?? ""} ${opts.danger ? "danger" : ""} ${opts.active ? "active" : ""}`.trim(),
     title: opts.title,
@@ -152,7 +153,7 @@ function iconButton(opts: { iconStyle?: string; icon: string; title: string; lab
     onclick: () => {
       if (!opts.disabled) opts.onclick();
     },
-  }, [el("span", { class: "material-symbols-rounded", ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }, [opts.icon])]);
+  }, [icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) })]);
 }
 
 function selectedItems(): paper.Item[] {
@@ -372,7 +373,7 @@ export function renderEditToolbar(actions: EditActions, drawerOpen: boolean = fa
 const PX_PER: Record<"in" | "cm", number> = { in: 96, cm: 96 / 2.54 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function textButton(opts: { icon?: string; text: string; title?: string; primary?: boolean; active?: boolean; disabled?: boolean; className?: string; onclick: () => void }) {
+function textButton(opts: { icon?: IconName; text: string; title?: string; primary?: boolean; active?: boolean; disabled?: boolean; className?: string; onclick: () => void }) {
   return el("button", {
     class: `${opts.primary ? "btn-primary" : "btn-ghost"} ${opts.active ? "active" : ""} ${opts.className ?? ""}`.trim(),
     title: opts.title ?? opts.text,
@@ -381,7 +382,7 @@ function textButton(opts: { icon?: string; text: string; title?: string; primary
     onclick: () => {
       if (!opts.disabled) opts.onclick();
     },
-  }, [...(opts.icon ? [el("span", { class: "material-symbols-rounded" }, [opts.icon])] : []), opts.text]);
+  }, [...(opts.icon ? [icon(opts.icon)] : []), opts.text]);
 }
 
 /** Rectangle | Pen | Text, then the tool's options; returns the hint. */
@@ -528,7 +529,7 @@ function renderGuidelineControls(): string {
 // ---- Pattern: notches, seam allowance, symbols ----
 
 /** The symbols to place: a buttonhole (drawn), then icons. */
-const SYMBOLS: { value: string; icon?: string; labelKey: string }[] = [
+const SYMBOLS: { value: string; icon?: IconName; labelKey: string }[] = [
   { value: "svg-buttonhole", labelKey: "Edit.symbolButtonhole" },
   { value: "close", icon: "close", labelKey: "Edit.symbolCross" },
   { value: "radio_button_unchecked", icon: "radio_button_unchecked", labelKey: "Edit.symbolCircle" },
@@ -652,7 +653,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
   };
   content.push(
     el("span", { class: "edit-alter-name" }, [
-      el("span", { class: "material-symbols-rounded" }, [isSlash ? "call_split" : "tune"]),
+      icon(isSlash ? "call_split" : "tune"),
       isSlash ? t("Edit.slashSpread") : t("Edit.bustAdjustment"),
     ]),
     textButton({

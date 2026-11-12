@@ -70,6 +70,9 @@
   unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
 }
 
+/* Only the pattern symbols in the edit view (cross, circle, star) use this font now: they're
+   drawn on the pattern as text, and saved patterns keep them that way. Browsers fetch it
+   only when a symbol needs it. */
 @font-face {
   font-family: 'Material Symbols Rounded';
   font-style: normal;
@@ -77,21 +80,25 @@
   src: url('/fonts/material-symbols-rounded.woff2?v=45c4b5e0') format('woff2');
 }
 
-.material-symbols-rounded {
-  font-family: 'Material Symbols Rounded';
-  font-weight: normal;
-  font-style: normal;
+/* Icons from lib/icons: 1em square in the text colour, so font-size and color set them. */
+.icon {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
   font-size: 24px;
   line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: 'liga';
-  font-feature-settings: 'liga';
-  -webkit-font-smoothing: antialiased;
+}
+
+.icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Phosphor duotone's second layer: a tonal fill behind the outline. */
+.icon path[opacity] {
+  opacity: var(--icon-tone, 0.2);
 }
 
 :root, [data-theme="light"] {
@@ -706,7 +713,7 @@ html[data-show-labels="true"] .movement-pad [data-icon-only="true"][data-tooltip
 
 /* Except "Next Corner", whose icon doesn't say what it does: with labels on, its text replaces
    the icon inside the button. */
-html[data-show-labels="true"] .movement-pad .move-cycle .material-symbols-rounded {
+html[data-show-labels="true"] .movement-pad .move-cycle .icon {
   display: none;
 }
 
@@ -878,7 +885,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   color: var(--primary-contrast);
 }
 
-.install-step-icon .material-symbols-rounded {
+.install-step-icon .icon {
   font-size: 20px;
 }
 

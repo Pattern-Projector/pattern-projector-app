@@ -41,7 +41,7 @@ describe("Load View", () => {
       expect(card?.textContent).toContain("New Pattern");
       expect(card?.textContent).toContain("Drop here or browse files");
       expect(card?.textContent).toContain("PDF, SVG, JPEG, PNG");
-      expect(Array.from(card!.querySelectorAll(".material-symbols-rounded")).map((i) => i.textContent)).toEqual(["apparel", "add"]);
+      expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toEqual(["apparel", "add"]);
 
       unsub();
       view.destroy();

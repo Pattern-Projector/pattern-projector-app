@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { icon } from "@/lib/icons";
 
 interface SharedListItem {
   id: string | number;
@@ -53,7 +54,7 @@ export function createSharedList<T extends SharedListItem>(
         }
         render(); callbacks.onItemChange();
       } 
-    }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
+    }, [icon(anyVisible ? "visibility_off" : "visibility")]);
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
       toggleAllBtn

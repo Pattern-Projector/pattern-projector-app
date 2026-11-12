@@ -1,6 +1,7 @@
 import * as Engine from "@/views/import/engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
 import { showPageMenu, type PrepInteractionDeps } from "./actions";
+import { setIcon } from "@/lib/icons";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
   const { preview, vs, actions, updateLineStyleList } = deps;
@@ -205,10 +206,8 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
         const dragBtn = document.querySelector(".stitch-drag-btn") || document.querySelector(".control-group button[title*='Drag']");
         if (dragBtn) {
           dragBtn.classList.remove("active");
-          const icon = dragBtn.querySelector(".material-symbols-rounded");
-          if (icon) {
-            icon.textContent = "open_with";
-          }
+          const icon = dragBtn.querySelector(".icon");
+          if (icon) setIcon(icon, "open_with");
         }
         actions.updateGridLayout(true);
       }

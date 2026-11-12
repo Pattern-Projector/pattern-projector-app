@@ -127,7 +127,8 @@
   justify-content: center;
 }
 
-.thumbnail svg,
+/* Pattern previews. Icons in the card (.icon > svg) keep their own size and colour. */
+.thumbnail svg:not(.icon > svg),
 .thumbnail img,
 .thumbnail-preview svg,
 .thumbnail-preview img {
@@ -139,7 +140,7 @@
 }
 
 /* PDF Inversion Filters for Thumbnails */
-[data-theme="dark"] .thumbnail svg,
+[data-theme="dark"] .thumbnail svg:not(.icon > svg),
 [data-theme="dark"] .thumbnail img,
 [data-theme="dark"] .thumbnail-preview svg,
 [data-theme="dark"] .thumbnail-preview img {
@@ -147,7 +148,7 @@
   mix-blend-mode: screen;
 }
 
-[data-theme="green"] .thumbnail svg,
+[data-theme="green"] .thumbnail svg:not(.icon > svg),
 [data-theme="green"] .thumbnail img,
 [data-theme="green"] .thumbnail-preview svg,
 [data-theme="green"] .thumbnail-preview img {
@@ -295,7 +296,7 @@
   z-index: 5;
 }
 
-.recent-card .thumbnail .material-symbols-rounded {
+.recent-card .thumbnail .icon {
   margin: auto;
 }
 
@@ -325,7 +326,7 @@
   cursor: pointer;
 }
 
-.recent-card .card-actions .card-action-btn .material-symbols-rounded {
+.recent-card .card-actions .card-action-btn .icon {
   font-size: 1.25rem;
   margin: 0;
 }
@@ -407,7 +408,7 @@
   }
 }
 
-.open-card-icon-badge .material-symbols-rounded {
+.open-card-icon-badge .icon {
   font-size: 3rem !important;
   color: var(--primary);
 }
@@ -592,7 +593,7 @@
   font-family: inherit;
 }
 
-.card-more-menu .card-menu-item .material-symbols-rounded {
+.card-more-menu .card-menu-item .icon {
   font-size: 1.25rem;
 }
 

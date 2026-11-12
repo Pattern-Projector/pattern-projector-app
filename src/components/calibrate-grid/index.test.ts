@@ -302,10 +302,10 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     // Under Save & Project: the nudge tool, then Reset (outlined).
     expect(controls.length).toBe(2);
     expect(controls[0].querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
-    expect(controls[0].querySelector(".material-symbols-rounded")?.textContent).toBe("open_with");
+    expect(controls[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("open_with");
     const resetBtn = controls[1] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
-    expect(resetBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("restart_alt");
+    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
     expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
 
     resetBtn.click();
@@ -325,7 +325,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     expect(controls.length).toBe(3);
     const saveAndProjectBtn = controls[0] as HTMLButtonElement;
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
-    expect(saveAndProjectBtn.querySelector(".material-symbols-rounded")?.textContent).toBe("videocam");
+    expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
     expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save & Project");
 
     saveAndProjectBtn.click();

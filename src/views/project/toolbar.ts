@@ -10,6 +10,7 @@ import { penNibIcon } from "@/components/icons";
 import * as Extend from "@/lib/extend/controller";
 import { openRotatePopover } from "./rotation-popover";
 import { openScalePopover } from "./scale-popover";
+import { icon } from "@/lib/icons";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -59,7 +60,7 @@ function renderExtendButton(isCalibrating = false): HTMLElement | null {
         else void Extend.startExtend();
       },
     }, [
-      el("span", { class: "material-symbols-rounded" }, [on ? "cast_connected" : "cast"]),
+      icon(on ? "cast_connected" : "cast"),
       el("span", { class: "rail-btn-label" }, [t("Extend.label")]),
     ]);
   }
@@ -71,7 +72,7 @@ function renderExtendButton(isCalibrating = false): HTMLElement | null {
       if (Extend.isExtended()) Extend.stopExtend();
       else void Extend.startExtend();
     },
-  }, [el("span", { class: "material-symbols-rounded" }, [on ? "cast_connected" : "cast"])]);
+  }, [icon(on ? "cast_connected" : "cast")]);
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
@@ -141,11 +142,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         actions.rotate();
       }
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["rotate_right"]),
-      el("span", { 
-        class: "material-symbols-rounded rotate-btn-chevron",
-        title: t("Project.rotationOptionsTitle"),
-      }, ["arrow_drop_down"]),
+      icon("rotate_right"),
+      icon("arrow_drop_down", { class: "rotate-btn-chevron", title: t("Project.rotationOptionsTitle") }),
       ...(isCustomAngle ? [
         el("span", {
           class: "rotate-btn-badge",
@@ -161,18 +159,18 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Header.flipHorizontal"), "flipH"),
         "data-label": t("Core.flipH"),
         onclick: () => actions.flipH()
-      }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
+      }, [icon("flip")]),
       el("button", { 
         class: "btn-ghost", 
         title: withShortcut(t("Header.flipVertical"), "flipV"),
         "data-label": t("Core.flipV"),
         onclick: () => actions.flipV()
-      }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
+      }, [icon("flip", { style: "transform: rotate(90deg)" })]),
       el("button", { 
         class: `btn-ghost btn-magnify ${s.isMagnifying ? "active" : ""}`, 
         title: withShortcut(t("Header.magnify"), "magnify"),
         onclick: () => actions.toggleMagnify()
-      }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
+      }, [icon("zoom_in")]),
       (() => {
         let zoomLongPressTimer: ReturnType<typeof setTimeout> | null = null;
         let zoomDidLongPress = false;
@@ -225,11 +223,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
             actions.toggleZoomOut();
           }
         }, [
-          el("span", { class: "material-symbols-rounded" }, ["zoom_out"]),
-          el("span", { 
-            class: "material-symbols-rounded zoom-btn-chevron",
-            title: t("Project.scaleOptionsTitle"),
-          }, ["arrow_drop_down"]),
+          icon("zoom_out"),
+          icon("arrow_drop_down", { class: "zoom-btn-chevron", title: t("Project.scaleOptionsTitle") }),
           ...(isCustomScale ? [
             el("span", {
               class: "zoom-btn-badge",
@@ -249,7 +244,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           actions.refreshView();
           Engine.saveSettings();
         }
-      }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
+      }, [icon("open_with")]),
       // Reset & Recenter lives in the rotate popover (C still works everywhere).
     ]);
 
@@ -268,7 +263,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: withShortcut(t("Core.guideline"), "guideline"),
         onclick: () => actions.toggleGuideline() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
+      }, [icon("square_foot")]),
       el("button", { 
         class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: withShortcut(t("Edit.pen"), "line"),
@@ -285,7 +280,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           if (actions.save) actions.save();
           else actions.export("svg", "-drafted", true);
         }
-      }, [el("span", { class: "material-symbols-rounded" }, ["save"])])
+      }, [icon("save")])
     ]);
 
     content = [quickActions, toolModes, saveActions];

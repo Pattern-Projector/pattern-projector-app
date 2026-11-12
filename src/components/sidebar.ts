@@ -16,6 +16,7 @@ import { clearAllRecentFiles } from "@/lib/storage";
 import { invalidateLoadViewCache } from "@/views/load";
 
 import docsSections from "@/docs.md";
+import { icon, type IconName } from "@/lib/icons";
 
 type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
 let currentSidebarSection: SidebarSection = "main";
@@ -103,7 +104,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             class: `menu-item ${state.view === "load" ? "active" : ""}`,
             onclick: () => { toggleSidebar(); state.view = "load"; }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["apparel"]),
+            icon("apparel"),
             t("Core.navPatterns")
           ])
         );
@@ -115,7 +116,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               class: `menu-item ${state.view === "edit" ? "active" : ""}`,
               onclick: () => { toggleSidebar(); state.view = "edit"; }
             }, [
-              el("span", { class: "material-symbols-rounded" }, ["edit"]),
+              icon("edit"),
               t("Core.navEdit")
             ])
           );
@@ -133,7 +134,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                 }
               }
             }, [
-              el("span", { class: "material-symbols-rounded" }, ["square_foot"]),
+              icon("square_foot"),
               t("Core.navCalibration")
             ])
           );
@@ -156,7 +157,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                 }
               }
             }, [
-              el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+              icon("videocam"),
               t("Core.navProjection")
             ])
           );
@@ -169,7 +170,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           (document.documentElement.dataset.theme as (typeof themes)[number]) ||
           "light";
 
-        const themeIcons: Record<(typeof themes)[number], string> = {
+        const themeIcons: Record<(typeof themes)[number], IconName> = {
           light: "light_mode",
           dark: "dark_mode",
           green: "invert_colors",
@@ -218,7 +219,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                 updateSidebar();
               }
             }, [
-              el("span", { class: "material-symbols-rounded" }, [fullscreenActive ? "fullscreen_exit" : "fullscreen"]),
+              icon(fullscreenActive ? "fullscreen_exit" : "fullscreen"),
               fullscreenLabel,
             ])
           : null;
@@ -253,14 +254,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             [
               getLanguageName(lang),
               isSelected
-                ? el(
-                    "span",
-                    {
-                      class: "material-symbols-rounded",
-                      style: "margin-left: auto; font-size: 1.2rem;",
-                    },
-                    ["check"],
-                  )
+                ? icon("check", { style: "margin-left: auto; font-size: 1.2rem;" })
                 : "",
             ].filter(Boolean) as (Node | string)[],
           );
@@ -278,12 +272,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               updateSidebar();
             }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["label"]),
+            icon("label"),
             t("Header.showButtonLabels"),
-            el("span", { 
-              class: "material-symbols-rounded", 
-              style: "margin-left: auto;" 
-            }, [isShowLabels ? "toggle_on" : "toggle_off"]),
+            icon(isShowLabels ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
           ])
         ];
 
@@ -301,12 +292,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                 updateSidebar();
               }
             }, [
-              el("span", { class: "material-symbols-rounded" }, [isAutoFullScreen ? "fullscreen" : "fullscreen_exit"]),
+              icon(isAutoFullScreen ? "fullscreen" : "fullscreen_exit"),
               t("Header.autoFullScreen"),
-              el("span", { 
-                class: "material-symbols-rounded", 
-                style: "margin-left: auto;" 
-              }, [isAutoFullScreen ? "toggle_on" : "toggle_off"]),
+              icon(isAutoFullScreen ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
             ])
           );
         }
@@ -348,7 +336,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               }
             }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["delete_forever"]),
+            icon("delete_forever"),
             t("Core.deleteAll"),
           ])
         );
@@ -492,7 +480,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
   /** Overlay toggles (grid, border, paper, fold lines, wrong side), shown under Settings. */
   const renderOverlayItems = (): HTMLElement[] => {
-    const overlayToggle = (key: keyof Engine.ProjectSettings, icon: string, label: string) => {
+    const overlayToggle = (key: keyof Engine.ProjectSettings, iconName: IconName, label: string) => {
       const isActive = !!Engine.settings[key];
       return el("button", { 
         class: `menu-item ${isActive ? "active" : ""}`,
@@ -503,12 +491,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           updateSidebar();
         }
       }, [
-        el("span", { class: "material-symbols-rounded" }, [icon]),
+        icon(iconName),
         t(`Header.${label}`),
-        el("span", { 
-          class: "material-symbols-rounded", 
-          style: "margin-left: auto;" 
-        }, [isActive ? "toggle_on" : "toggle_off"]),
+        icon(isActive ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
       ]);
     };
 
@@ -524,7 +509,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   /** A small heading for a group of items inside a sidebar section. */
   const sectionTitle = (label: string) => el("div", { class: "menu-section-title" }, [label]);
 
-  const menuItem = (icon: string, section: SidebarSection) => {
+  const menuItem = (iconName: IconName, section: SidebarSection) => {
     const isActive = isMultiSidebarMode() && currentSidebarSection === section;
     return el(
       "button",
@@ -539,16 +524,11 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         },
       },
       [
-        el("span", { class: "material-symbols-rounded" }, [icon]),
+        icon(iconName),
         t(`Core.${section}`),
-        el(
-          "span",
-          {
-            class: "material-symbols-rounded",
-            style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
-          },
-          [isActive ? "chevron_left" : "chevron_right"],
-        ),
+        icon(isActive ? "chevron_left" : "chevron_right", {
+          style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
+        }),
       ],
     );
   };
@@ -656,7 +636,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 }
 
 /** The back or close button at the top of a sidebar drawer. */
-function sidebarHeaderButton(label: string, icon: string, onClick: () => void): HTMLElement {
+function sidebarHeaderButton(label: string, iconName: IconName, onClick: () => void): HTMLElement {
   return el(
     "button",
     {
@@ -669,6 +649,6 @@ function sidebarHeaderButton(label: string, icon: string, onClick: () => void): 
         onClick();
       },
     },
-    [el("span", { class: "material-symbols-rounded" }, [icon])],
+    [icon(iconName)],
   );
 }

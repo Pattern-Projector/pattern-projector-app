@@ -3,9 +3,10 @@ import { el } from "@/lib/dom";
 import { createModal } from "@/components/modal";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { state } from "@/state";
+import { icon, type IconName } from "@/lib/icons";
 
-// Material Symbols Rounded (Apache-2.0), from @material-symbols/svg-400: the app's icon font
-// doesn't carry these, and they're only needed here.
+// Material Symbols Rounded (Apache-2.0), from @material-symbols/svg-400: the app's icons
+// don't include these, and they're only needed here.
 const SVG_PATHS = {
   share:
     "M220-80q-24 0-42-18t-18-42v-469q0-24 18-42t42-18h139q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H220v469h520v-469H599q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h141q24 0 42 18t18 42v469q0 24-18 42t-42 18H220Zm237.5-275.63Q449-364.25 449-377v-427l-67 67q-9 9-21 9t-21.39-9q-8.61-9-8.61-21.5t9-21.5l118-119q5-5 10.13-7 5.14-2 11-2 5.87 0 10.87 2 5 2 10 7l119 119q9 9 9 21.16t-8.61 21Q610-729 597.53-729q-12.46 0-21.53-9l-67-66v427q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63Z",
@@ -24,9 +25,9 @@ function svgIcon(name: keyof typeof SVG_PATHS): HTMLElement {
   });
 }
 
-function fontIcon(name: string): HTMLElement {
+function appIcon(name: IconName): HTMLElement {
   return el("span", { class: "install-step-icon", "aria-hidden": "true" }, [
-    el("span", { class: "material-symbols-rounded" }, [name]),
+    icon(name),
   ]);
 }
 
@@ -34,8 +35,8 @@ const ICONS = {
   share: () => svgIcon("share"),
   more: () => svgIcon("moreHoriz"),
   menu: () => svgIcon("moreVert"),
-  add: () => fontIcon("add_box"),
-  install: () => fontIcon("install_desktop"),
+  add: () => appIcon("add_box"),
+  install: () => appIcon("install_desktop"),
   b: (text: string) => el("strong", {}, [text]),
 };
 

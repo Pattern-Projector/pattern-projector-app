@@ -1465,14 +1465,14 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(startBtn).not.toBeNull();
     expect(endBtn).not.toBeNull();
     expect(glToggle).not.toBeNull();
-    expect(startBtn.textContent).toContain('horizontal_rule');
-    expect(endBtn.textContent).toContain('horizontal_rule');
+    expect(startBtn.querySelector('.icon')?.getAttribute('data-icon')).toBe('horizontal_rule');
+    expect(endBtn.querySelector('.icon')?.getAttribute('data-icon')).toBe('horizontal_rule');
     expect(glToggle.classList.contains('active')).toBe(false);
 
     // 3. Toggling start arrow
     startBtn.click();
     toolbar = renderEditToolbar(actions);
-    expect(toolbar.querySelector('.btn-node-arrow-start')?.textContent).toContain('arrow_back');
+    expect(toolbar.querySelector('.btn-node-arrow-start .icon')?.getAttribute('data-icon')).toBe('arrow_back');
 
     // 4. Setting as grainline adds the grainline group
     glToggle.click();
@@ -1501,7 +1501,7 @@ describe('Edit Engine (Paper.js version)', () => {
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
     expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
-    expect(toolbar.querySelector('.segmented [data-value="lasso"]')?.textContent).toContain('lasso_select');
+    expect(toolbar.querySelector('.segmented [data-value="lasso"] .icon')?.getAttribute('data-icon')).toBe('lasso_select');
     expect(toolbar.querySelector('.segmented [data-value="box"]')).toBeNull();
     expect(toolbar.querySelector('.edit-duplicate')).not.toBeNull();
     expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail
@@ -1762,7 +1762,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const scrambledBtn = downloadSection.querySelector<HTMLButtonElement>('.edit-download-scrambled');
       expect(scrambledBtn).not.toBeNull();
       expect(scrambledBtn?.textContent).toContain('Scrambled copy');
-      expect(scrambledBtn?.querySelector('.material-symbols-rounded')?.textContent).toBe('bug_report');
+      expect(scrambledBtn?.querySelector('.icon')?.getAttribute("data-icon")).toBe('bug_report');
 
       // Toggle history to expanded
       const historyToggle = historySection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
@@ -1862,7 +1862,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const title = header.querySelector('.edit-drawer-title');
       expect(title?.textContent).toBe('scroll pattern');
       const toggle = header.querySelector('.btn-edit-drawer');
-      expect(toggle?.textContent).toContain('view_sidebar');
+      expect(toggle?.querySelector('.icon')?.getAttribute('data-icon')).toBe('view_sidebar');
 
       // Section headings use proper typography class
       const heading = drawerStatic.querySelector('.edit-drawer-section-heading');

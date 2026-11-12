@@ -1,321 +1,145 @@
 #!/usr/bin/env node
+// Writes src/lib/icon-data.ts: the icons the app shows, by the name the code uses.
+// Icons are Phosphor (MIT), from @phosphor-icons/core. Most are the duotone weight, whose
+// second layer is a tonal fill; simple marks such as arrows and plus use the regular weight,
+// because their duotone versions have a filled shape behind them.
+// To add an icon: add a line to ICONS below, then run `npm run update-icons`.
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
+import { createRequire } from "node:module";
+import { icons as phosphorIcons } from "@phosphor-icons/core";
 
-const FONT_PATH = path.resolve("public/fonts/material-symbols-rounded.woff2");
+const require = createRequire(import.meta.url);
+const PHOSPHOR_NAMES = new Set(phosphorIcons.map((i) => i.name));
+const OUT = path.resolve("src/lib/icon-data.ts");
 
-// Known Material Symbols Rounded icon names used via variables or unicode escapes
-const BASE_ICONS = [
-  "add",
-  "add_circle",
-  "apparel",
-  "arrow_back",
-  "arrow_downward",
-  "arrow_forward",
-  "arrow_upward",
-  "aspect_ratio",
-  "auto_fix_high",
-  "bookmark",
-  "bug_report",
-  "call_split",
-  "center_focus_strong",
-  "check",
-  "chevron_left",
-  "chevron_right",
-  "close",
-  "colorize",
-  "content_copy",
-  "content_cut",
-  "crop",
-  "crop_square",
-  "dark_mode",
-  "delete",
-  "delete_forever",
-  "delete_sweep",
-  "description",
-  "dock_to_left",
-  "download",
-  "drag_indicator",
-  "draw",
-  "edit",
-  "expand_more",
-  "favorite",
-  "first_page",
-  "flip",
-  "folder_open",
-  "format_align_justify",
-  "frame_inspect",
-  "fullscreen",
-  "fullscreen_exit",
-  "gesture",
-  "grid_on",
-  "grid_view",
-  "home",
-  "horizontal_rule",
-  "image",
-  "ink_pen",
-  "info",
-  "install_desktop",
-  "invert_colors",
-  "keyboard_arrow_down",
-  "keyboard_arrow_left",
-  "keyboard_arrow_right",
-  "keyboard_arrow_up",
-  "keyboard_tab",
-  "keyboard_tab_rtl",
-  "label",
-  "language",
-  "last_page",
-  "launch",
-  "layers",
-  "light_mode",
-  "line_style",
-  "line_weight",
-  "link",
-  "link_off",
-  "logout",
-  "menu",
-  "merge",
-  "notifications_off",
-  "open_with",
-  "pan_tool_alt",
-  "polyline",
-  "print",
-  "progress_activity",
-  "redo",
-  "remove",
-  "restart_alt",
-  "rotate_right",
-  "save",
-  "segment",
-  "settings",
-  "square_foot",
-  "sync",
-  "texture",
-  "title",
-  "toggle_off",
-  "toggle_on",
-  "tune",
-  "undo",
-  "upload_file",
-  "videocam",
-  "view_sidebar",
-  "visibility",
-  "visibility_off",
-  "zoom_in",
-  "zoom_out",
-];
+// App name: Phosphor name, duotone unless ":regular" follows it.
+const ICONS = {
+  add: "plus:regular",
+  add_box: "plus-square",
+  add_circle: "plus-circle",
+  all_out: "arrows-out:regular",
+  apparel: "t-shirt",
+  approval: "stamp",
+  arrow_back: "arrow-left:regular",
+  arrow_downward: "arrow-down:regular",
+  arrow_drop_down: "caret-down:regular",
+  arrow_forward: "arrow-right:regular",
+  arrow_selector_tool: "cursor",
+  arrow_upward: "arrow-up:regular",
+  auto_awesome_mosaic: "squares-four",
+  auto_fix_high: "magic-wand",
+  bug_report: "bug",
+  call_split: "arrows-split:regular",
+  cast: "screencast",
+  cast_connected: "screencast",
+  check: "check:regular",
+  chevron_left: "caret-left:regular",
+  chevron_right: "caret-right:regular",
+  close: "x:regular",
+  content_copy: "copy",
+  content_cut: "scissors",
+  crop: "crop",
+  crop_square: "square",
+  dark_mode: "moon",
+  delete: "trash",
+  delete_forever: "trash",
+  description: "file-text",
+  desktop_windows: "desktop",
+  download: "download-simple",
+  draw: "pencil-line",
+  edit: "pencil-simple",
+  expand_more: "caret-down:regular",
+  first_page: "caret-line-left:regular",
+  flip: "flip-horizontal",
+  folder_open: "folder-open",
+  format_align_justify: "text-align-justify:regular",
+  fullscreen: "corners-out:regular",
+  fullscreen_exit: "corners-in:regular",
+  grid_on: "grid-four",
+  grid_view: "squares-four",
+  history: "clock-counter-clockwise",
+  horizontal_rule: "minus:regular",
+  image: "image",
+  info: "info",
+  input: "sign-in",
+  install_desktop: "download",
+  invert_colors: "drop-half",
+  keyboard_arrow_down: "caret-down:regular",
+  keyboard_arrow_left: "caret-left:regular",
+  keyboard_arrow_right: "caret-right:regular",
+  keyboard_arrow_up: "caret-up:regular",
+  label: "tag",
+  language: "globe",
+  lasso_select: "lasso",
+  last_page: "caret-line-right:regular",
+  launch: "arrow-square-out",
+  layers: "stack",
+  light_mode: "sun",
+  link: "link-simple:regular",
+  link_off: "link-simple-break:regular",
+  menu: "list:regular",
+  near_me: "navigation-arrow",
+  open_with: "arrows-out-cardinal:regular",
+  pan_tool_alt: "hand-pointing",
+  picture_as_pdf: "file-pdf",
+  polyline: "line-segments:regular",
+  print: "printer",
+  progress_activity: "circle-notch",
+  radio_button_checked: "radio-button",
+  radio_button_unchecked: "circle",
+  redo: "arrow-u-up-right:regular",
+  remove: "minus:regular",
+  restart_alt: "arrow-counter-clockwise:regular",
+  rotate_right: "arrow-clockwise:regular",
+  save: "floppy-disk",
+  segment: "text-align-left:regular",
+  select_all: "selection-all",
+  settings: "gear-six",
+  south: "arrow-down:regular",
+  square_foot: "ruler",
+  star: "star",
+  straighten: "ruler",
+  sync: "arrows-clockwise:regular",
+  texture: "dots-nine:regular",
+  title: "text-t",
+  toggle_off: "toggle-left",
+  toggle_on: "toggle-right",
+  transform: "bounding-box",
+  tune: "sliders-horizontal",
+  undo: "arrow-u-up-left:regular",
+  upload_file: "file-arrow-up",
+  videocam: "video-camera",
+  view_sidebar: "sidebar",
+  visibility: "eye",
+  visibility_off: "eye-slash",
+  zoom_in: "magnifying-glass-plus",
+  zoom_out: "magnifying-glass-minus",
+};
 
-function extractExistingFontIcons(fontPath) {
-  if (!fs.existsSync(fontPath)) return [];
-  try {
-    const buf = fs.readFileSync(fontPath);
-    if (buf.subarray(0, 4).toString("ascii") !== "wOF2") return [];
-    const numTables = buf.readUInt16BE(12);
-    let offset = 48;
-    const readUIntBase128 = () => {
-      let accum = 0;
-      for (let i = 0; i < 5; i++) {
-        const b = buf[offset++];
-        accum = (accum << 7) | (b & 0x7f);
-        if ((b & 0x80) === 0) return accum;
-      }
-      return accum;
-    };
-    const tags = [
-      "cmap","head","hhea","hmtx","maxp","name","os/2","post","cvt ","fpgm",
-      "glyf","loca","prep","cff ","vorg","ebdt","eblc","gasp","hdmx","kern",
-      "ltsh","pclt","vdmx","vhea","vmtx","base","gdef","gpos","gsub","ebsc",
-      "jstf","math","cbdt","cblc","colr","cpal","svg ","sbix","acnt","avar",
-      "bdat","bloc","bsln","cvar","fdsc","feat","fmtx","fvar","gvar","hsty",
-      "just","lcar","mort","morx","opbd","prop","trak","zapf","silf","glat",
-      "gloc","feat","sill",
-    ];
-    const tables = {};
-    let cur = 0;
-    for (let i = 0; i < numTables; i++) {
-      const flags = buf[offset++];
-      const tagIdx = flags & 0x3f;
-      const tag =
-        tagIdx === 63
-          ? buf.subarray(offset, offset + 4).toString("ascii")
-          : tags[tagIdx];
-      if (tagIdx === 63) offset += 4;
-      const origLen = readUIntBase128();
-      const xformVer = (flags >> 6) & 3;
-      let xformLen = origLen;
-      if (tag === "glyf" || tag === "loca" ? xformVer === 0 : xformVer !== 0) {
-        xformLen = readUIntBase128();
-      }
-      tables[tag] = { offset: cur, len: xformLen };
-      cur += xformLen;
-    }
-    const decomp = zlib.brotliDecompressSync(buf.subarray(offset));
-    const cmap = decomp.subarray(
-      tables.cmap.offset,
-      tables.cmap.offset + tables.cmap.len,
-    );
-    const subOff = cmap.readUInt32BE(8);
-    const segCount = cmap.readUInt16BE(subOff + 6) / 2;
-    const glyphToChar = {};
-    for (let i = 0; i < segCount; i++) {
-      const endCode = cmap.readUInt16BE(subOff + 14 + i * 2);
-      const startCode = cmap.readUInt16BE(subOff + 16 + segCount * 2 + i * 2);
-      const idDelta = cmap.readInt16BE(subOff + 16 + segCount * 4 + i * 2);
-      const idRangeOffsetPos = subOff + 16 + segCount * 6 + i * 2;
-      const idRangeOffset = cmap.readUInt16BE(idRangeOffsetPos);
-      if (startCode === 0xffff) break;
-      for (let c = startCode; c <= endCode; c++) {
-        let gid;
-        if (idRangeOffset === 0) {
-          gid = (c + idDelta) & 0xffff;
-        } else {
-          const roff = idRangeOffsetPos + idRangeOffset + (c - startCode) * 2;
-          gid = cmap.readUInt16BE(roff);
-          if (gid !== 0) gid = (gid + idDelta) & 0xffff;
-        }
-        if (c < 128) glyphToChar[gid] = String.fromCodePoint(c);
-      }
-    }
-    const gsub = decomp.subarray(
-      tables.gsub.offset,
-      tables.gsub.offset + tables.gsub.len,
-    );
-    const lookupListOff = gsub.readUInt16BE(8);
-    const readCoverage = (off) => {
-      const fmt = gsub.readUInt16BE(off);
-      const glyphs = [];
-      if (fmt === 1) {
-        const cnt = gsub.readUInt16BE(off + 2);
-        for (let i = 0; i < cnt; i++)
-          glyphs.push(gsub.readUInt16BE(off + 4 + i * 2));
-      } else if (fmt === 2) {
-        const rangeCnt = gsub.readUInt16BE(off + 2);
-        for (let i = 0; i < rangeCnt; i++) {
-          const start = gsub.readUInt16BE(off + 4 + i * 6);
-          const end = gsub.readUInt16BE(off + 6 + i * 6);
-          for (let g = start; g <= end; g++) glyphs.push(g);
-        }
-      }
-      return glyphs;
-    };
-    const lOff = lookupListOff + gsub.readUInt16BE(lookupListOff + 2);
-    const subCnt = gsub.readUInt16BE(lOff + 4);
-    const byGlyph = {};
-    for (let j = 0; j < subCnt; j++) {
-      let sOff = lOff + gsub.readUInt16BE(lOff + 6 + j * 2);
-      sOff = sOff + gsub.readUInt32BE(sOff + 4);
-      const covOff = sOff + gsub.readUInt16BE(sOff + 2);
-      const covGlyphs = readCoverage(covOff);
-      const setCnt = gsub.readUInt16BE(sOff + 4);
-      for (let k = 0; k < setCnt; k++) {
-        const firstGlyph = covGlyphs[k];
-        const setOff = sOff + gsub.readUInt16BE(sOff + 6 + k * 2);
-        const ligCnt = gsub.readUInt16BE(setOff);
-        for (let m = 0; m < ligCnt; m++) {
-          const ligOff = setOff + gsub.readUInt16BE(setOff + 2 + m * 2);
-          const ligGlyph = gsub.readUInt16BE(ligOff);
-          const compCnt = gsub.readUInt16BE(ligOff + 2);
-          const chars = [glyphToChar[firstGlyph] || ""];
-          for (let n = 0; n < compCnt - 1; n++) {
-            const compGid = gsub.readUInt16BE(ligOff + 4 + n * 2);
-            chars.push(glyphToChar[compGid] || "");
-          }
-          if (!byGlyph[ligGlyph]) byGlyph[ligGlyph] = [];
-          byGlyph[ligGlyph].push(chars.join(""));
-        }
-      }
-    }
-    return Object.values(byGlyph).map((names) => names[names.length - 1]);
-  } catch {
-    return [];
-  }
+// Icons Phosphor has no match for, drawn from Material Symbols Rounded (Apache-2.0).
+const CUSTOM = {
+  line_weight: { viewBox: "0 -960 960 960", body: '<path d="M135-160q-6 0-10.5-4.5T120-175q0-6 4.5-10.5T135-190h690q6 0 10.5 4.5T840-175q0 6-4.5 10.5T825-160H135Zm15-90q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-120q-12.75 0-21.37-8.65-8.63-8.66-8.63-21.45v-30.11q0-12.79 8.63-21.29 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.65 8.62 8.66 8.62 21.45v30.11q0 12.79-8.62 21.29-8.63 8.5-21.38 8.5H150Zm0-150q-12.75 0-21.37-8.63Q120-537.25 120-550v-220q0-12.75 8.63-21.38Q137.25-800 150-800h660q12.75 0 21.38 8.62Q840-782.75 840-770v220q0 12.75-8.62 21.37Q822.75-520 810-520H150Z"/>' },
+};
+
+function phosphor(spec) {
+  const [name, weight = "duotone"] = spec.split(":");
+  if (!PHOSPHOR_NAMES.has(name)) throw new Error(`Phosphor has no "${name}" icon.`);
+  const file = require.resolve(`@phosphor-icons/core/assets/${weight}/${weight === "regular" ? name : `${name}-${weight}`}.svg`);
+  const svg = fs.readFileSync(file, "utf8").trim();
+  return { viewBox: "0 0 256 256", body: svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "") };
 }
 
-function scanCodebaseIcons(dir) {
-  const icons = new Set();
-  const walk = (d) => {
-    for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
-      const full = path.join(d, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else if (
-        /\.(ts|js|html)$/.test(entry.name) &&
-        !entry.name.endsWith(".test.ts") &&
-        !entry.name.endsWith(".spec.ts")
-      ) {
-        const txt = fs.readFileSync(full, "utf8");
-        // The class may carry extra names (e.g. "material-symbols-rounded import-rail-icon").
-        const re1 = /material-symbols-rounded[^"'`]*["'][^>\]]*\]\s*,\s*\[\s*["']([a-z0-9_]+)["']/g;
-        let m;
-        while ((m = re1.exec(txt))) icons.add(m[1]);
-        const re2 = /material-symbols-rounded[^>]*>\s*([a-z0-9_]+)\s*</g;
-        while ((m = re2.exec(txt))) icons.add(m[1]);
-        // el("span", { class: "material-symbols-rounded extra-class", style: "…" }, ["icon"])
-        const re3 = /material-symbols-rounded[^"'`]*["'][^{}]*\}\s*,\s*\[\s*["']([a-z0-9_]+)["']\s*\]/g;
-        while ((m = re3.exec(txt))) icons.add(m[1]);
-        // icon: "name" (e.g. in segmented control, toolbar, or menu configs)
-        const re4 = /\bicon:\s*["']([a-z0-9_]+)["']/g;
-        while ((m = re4.exec(txt))) icons.add(m[1]);
-      }
-    }
-  };
-  walk(dir);
-  return Array.from(icons);
-}
-
-async function main() {
-  const cliIcons = process.argv.slice(2);
-  const existing = extractExistingFontIcons(FONT_PATH);
-  const scanned = scanCodebaseIcons(path.resolve("src"));
-  const allIcons = Array.from(
-    new Set(
-      [...BASE_ICONS, ...existing, ...scanned, ...cliIcons]
-        .map((s) => s.trim().toLowerCase())
-        .filter((s) => /^[a-z0-9_]+$/.test(s)),
-    ),
-  ).sort();
-
-  console.log(`Updating Material Symbols Rounded with ${allIcons.length} icons...`);
-  const cssUrl = `https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&icon_names=${allIcons.join(",")}`;
-
-  const cssRes = await fetch(cssUrl, {
-    headers: {
-      "User-Agent":
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    },
-  });
-  if (!cssRes.ok) {
-    throw new Error(`Failed to fetch Google Fonts CSS: ${cssRes.status} ${cssRes.statusText}`);
-  }
-  const cssText = await cssRes.text();
-  const urlMatch = cssText.match(/src:\s*url\((https:\/\/[^)]+)\)\s*format\(['"]woff2['"]\)/);
-  if (!urlMatch) {
-    throw new Error(`Could not find woff2 URL in CSS:\n${cssText}`);
-  }
-  const fontUrl = urlMatch[1];
-  const fontRes = await fetch(fontUrl);
-  if (!fontRes.ok) {
-    throw new Error(`Failed to fetch woff2 font: ${fontRes.status} ${fontRes.statusText}`);
-  }
-  const fontBuffer = Buffer.from(await fontRes.arrayBuffer());
-  fs.writeFileSync(FONT_PATH, fontBuffer);
-  const hash = zlib.crc32(fontBuffer).toString(16).padStart(8, "0");
-  const stylePath = path.resolve("src/style.css");
-  if (fs.existsSync(stylePath)) {
-    const styleCss = fs.readFileSync(stylePath, "utf8");
-    const updatedCss = styleCss.replace(
-      /url\(['"]\/fonts\/material-symbols-rounded\.woff2(?:\?v=[^'")]*)?['"]\)/,
-      `url('/fonts/material-symbols-rounded.woff2?v=${hash}')`,
-    );
-    if (updatedCss !== styleCss) {
-      fs.writeFileSync(stylePath, updatedCss);
-    }
-  }
-  console.log(`Saved ${FONT_PATH} (${fontBuffer.length} bytes, v=${hash}).`);
-}
-
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const entries = {
+  ...Object.fromEntries(Object.entries(ICONS).map(([key, spec]) => [key, phosphor(spec)])),
+  ...CUSTOM,
+};
+const lines = Object.keys(entries)
+  .sort()
+  .map((key) => `  ${key}: [${JSON.stringify(entries[key].viewBox)}, ${JSON.stringify(entries[key].body)}],`);
+fs.writeFileSync(
+  OUT,
+  `// Made by scripts/update-icons.mjs from Phosphor (MIT). Edit the list there, not this file.\n` +
+    `export const ICONS = {\n${lines.join("\n")}\n} as const;\n`,
+);
+console.log(`Wrote ${lines.length} icons to ${path.relative(process.cwd(), OUT)}.`);

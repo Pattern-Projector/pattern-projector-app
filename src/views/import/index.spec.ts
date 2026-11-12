@@ -37,7 +37,7 @@ test.describe("Import View", () => {
 
     // Toggle advanced controls and rotate
     await page.click("button.toggle-advanced");
-    const rotateBtn = page.locator('button:has(.material-symbols-rounded:has-text("rotate_right"))');
+    const rotateBtn = page.locator('button:has(.icon[data-icon="rotate_right"])');
     await expect(rotateBtn).toBeVisible();
     await rotateBtn.click();
 

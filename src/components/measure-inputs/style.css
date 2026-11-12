@@ -111,7 +111,7 @@
   transform: rotate(90deg);
 }
 
-.measure-group.is-vertical .stepper-btn:first-child .material-symbols-rounded {
+.measure-group.is-vertical .stepper-btn:first-child .icon {
   transform: rotate(90deg);
   display: inline-block;
 }

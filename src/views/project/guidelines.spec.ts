@@ -29,7 +29,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool
-    const guidelineBtn = page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))');
+    const guidelineBtn = page.locator('button:has(.icon[data-icon="square_foot"])');
     await expect(guidelineBtn).toBeVisible();
     await guidelineBtn.click();
     await expect(guidelineBtn).toHaveClass(/active/);
@@ -50,7 +50,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await expect(page.locator(".guidelines-overlay line.line-main").first()).toBeAttached();
 
     // Delete guideline
-    const delBtn = page.locator('.guideline-toolbar button:has(.material-symbols-rounded:has-text("delete"))');
+    const delBtn = page.locator('.guideline-toolbar button:has(.icon[data-icon="delete"])');
     await expect(delBtn).toBeVisible();
     await delBtn.click();
     await expect(page.locator(".guidelines-overlay line.line-main")).toHaveCount(0);
@@ -63,7 +63,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool and draw a guideline
-    const guidelineBtn = page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))');
+    const guidelineBtn = page.locator('button:has(.icon[data-icon="square_foot"])');
     await guidelineBtn.click();
     const workspace = page.locator(".project-workspace");
     const box = await workspace.boundingBox();

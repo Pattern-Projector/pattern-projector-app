@@ -14,6 +14,7 @@ import {
 } from "@/lib/pattern-geometry/annotations";
 import * as Engine from "./engine";
 import type { DrawerActions } from "./drawer";
+import { icon } from "@/lib/icons";
 
 /** Colours for pieces on the canvas, shared with Lay out's "Choose pieces". */
 export const PIECE_PALETTE = [
@@ -520,7 +521,7 @@ export function renderFindPiecesDiscoveryBanner(
     if (!hasRaster) return null;
 
     return el("div", { class: "edit-find-pieces-card edit-find-pieces-raster-hint" }, [
-      el("span", { class: "material-symbols-rounded edit-find-pieces-card-icon" }, ["draw"]),
+      icon("draw", { class: "edit-find-pieces-card-icon" }),
       el("span", { class: "edit-find-pieces-card-text" }, [t("Edit.rasterOnlyHint")]),
       ...(onSelectPenTool
         ? [
@@ -554,7 +555,7 @@ export function renderFindPiecesDiscoveryBanner(
 
   return el("div", { class: "edit-find-pieces-card" }, [
     el("div", { class: "edit-find-pieces-card-body" }, [
-      el("span", { class: "material-symbols-rounded edit-find-pieces-card-icon" }, ["content_cut"]),
+      icon("content_cut", { class: "edit-find-pieces-card-icon" }),
       el("span", { class: "edit-find-pieces-card-text" }, [promptText]),
     ]),
     el("div", { class: "edit-find-pieces-card-actions" }, [
@@ -622,7 +623,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           actions.refreshCanvas();
         },
       },
-      [el("span", { class: "material-symbols-rounded" }, ["auto_fix_high"]), t("Edit.autoStyles")],
+      [icon("auto_fix_high"), t("Edit.autoStyles")],
     ),
     el(
       "button",
@@ -653,7 +654,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         title: t("Edit.chooseGrainlines"),
         onclick: () => toggleGrainlinePicking(actions),
       },
-      [el("span", { class: "material-symbols-rounded" }, ["straighten"]), t("Edit.grainlines")],
+      [icon("straighten"), t("Edit.grainlines")],
     ),
   ]);
 
@@ -678,9 +679,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       },
     },
     [
-      el("span", { class: "material-symbols-rounded" }, [
-        plan.ignoreNestedPieces ? "check" : "crop_square",
-      ]),
+      icon(plan.ignoreNestedPieces ? "check" : "crop_square"),
       t("Edit.removeNestedPieces"),
     ],
   );
@@ -717,7 +716,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
               actions.refreshCanvas();
             },
           },
-          [el("span", { class: "material-symbols-rounded" }, ["undo"]), t("Edit.undoSplit")],
+          [icon("undo"), t("Edit.undoSplit")],
         ),
       ])
     : null;
@@ -747,7 +746,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           "aria-label": t("Edit.cancel"),
           onclick: () => closeFindPiecesWizard(actions),
         },
-        [el("span", { class: "material-symbols-rounded" }, ["close"])],
+        [icon("close")],
       ),
     ]),
   ]);

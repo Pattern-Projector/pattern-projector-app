@@ -5,6 +5,7 @@ import { ToolbarActions } from "@/views/import/toolbar";
 import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
 import type { ImportViewState } from "@/views/import";
 import { renderStepper } from "@/components/stepper";
+import { icon } from "@/lib/icons";
 
 export interface PrepInteractionDeps {
   vs: ImportViewState;
@@ -131,22 +132,22 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
     style: `left: ${e.clientX}px; top: ${e.clientY}px;`
   }, [
     el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
-      el("span", { class: "material-symbols-rounded" }, ["delete"]), t("StitchMenu.deletePage")
+      icon("delete"), t("StitchMenu.deletePage")
     ]),
     el("button", {
       class: `menu-item ${isCurrentFirst ? "disabled" : ""}`,
       disabled: isCurrentFirst,
       onclick: () => handlePageAction(deps, index, "setFirstPage"),
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["first_page"]), t("StitchMenu.setAsFirstPage")
+      icon("first_page"), t("StitchMenu.setAsFirstPage")
     ]),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
-      el("span", { class: "material-symbols-rounded" }, ["last_page"]),
+      icon("last_page"),
       isColFlow ? t("StitchMenu.fillLine.row") : t("StitchMenu.fillLine.column")
     ]),
     el("div", { class: "page-divider" }),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
-      el("span", { class: "material-symbols-rounded" }, [moveIcon]), moveText
+      icon(moveIcon), moveText
     ]),
     el("div", { class: "page-divider" }),
     el("div", { 

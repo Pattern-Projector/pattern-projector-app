@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { icon } from "@/lib/icons";
 
 interface DropdownOption {
   value: string;
@@ -30,7 +31,7 @@ export function renderDropdown(
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
       el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
-      el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
+      icon("expand_more"),
     ]
   );
 

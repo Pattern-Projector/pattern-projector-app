@@ -4,6 +4,7 @@ import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
 import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
+import { icon } from "@/lib/icons";
 
 export type ShowHideMode = "path" | "style";
 
@@ -39,7 +40,7 @@ export function renderShowButton(options: { active: boolean; onClick: () => void
     "data-label": t("Core.show"),
     "aria-pressed": String(options.active),
     onclick: options.onClick,
-  }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
+  }, [icon("visibility")]);
 }
 
 export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
@@ -56,7 +57,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
     // 1. Line weight stepper (if supported)
     if (callbacks.getLineWeight && callbacks.onLineWeightChange) {
       const lineWeightVal = callbacks.getLineWeight();
-      const lineWeightPrefix = el("span", { class: "material-symbols-rounded" }, ["line_weight"]);
+      const lineWeightPrefix = icon("line_weight");
       const lineWeightStepper = renderStepper(
         lineWeightVal,
         1,
@@ -80,7 +81,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         title: t("ShowHide.switchToLayers"),
         onclick: () => callbacks.onSelectLayers?.(),
       }, [
-        el("span", { class: "material-symbols-rounded" }, ["layers"]),
+        icon("layers"),
         el("span", { class: "btn-text-label" }, [t("Core.layers")]),
       ]);
       container.appendChild(layersBtn);
@@ -127,7 +128,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
           el("span", { class: "chip-text" }, [tCount("ShowHide.selectedChip", selectedCount)]),
           el("span", { class: "chip-count" }, [`${selectedCount}`]),
         ]),
-        el("span", { class: "material-symbols-rounded chip-dismiss-icon" }, ["close"]),
+        icon("close", { class: "chip-dismiss-icon" }),
       ]);
       container.appendChild(chip);
 
@@ -138,7 +139,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         title: t("ShowHide.hideSelected"),
         onclick: () => callbacks.onHide(),
       }, [
-        el("span", { class: "material-symbols-rounded" }, ["visibility_off"]),
+        icon("visibility_off"),
         el("span", { class: "btn-text-label" }, [t("LayerMenu.hide")]),
       ]);
 
@@ -148,7 +149,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         title: t("ShowHide.showOnlyTitle"),
         onclick: () => callbacks.onShowOnly(),
       }, [
-        el("span", { class: "material-symbols-rounded" }, ["visibility"]),
+        icon("visibility"),
         el("span", { class: "btn-text-label" }, [t("LayerMenu.keep")]),
       ]);
 
@@ -177,7 +178,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         disabled: !canUndo,
         title: t("ShowHide.undo"),
         onclick: () => callbacks.onUndo?.(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
+      }, [icon("undo")]);
       globalGroup.appendChild(undoBtn);
     }
 
@@ -189,7 +190,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         disabled: !canRedo,
         title: t("ShowHide.redo"),
         onclick: () => callbacks.onRedo?.(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["redo"])]);
+      }, [icon("redo")]);
       globalGroup.appendChild(redoBtn);
     }
 
@@ -201,7 +202,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       title: hasHidden ? t("ShowHide.showAllHidden").replace("{n}", String(hiddenCount)) : t("ShowHide.showAllNone"),
       onclick: () => callbacks.onShowAll(),
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["visibility"]),
+      icon("visibility"),
       el("span", { class: "btn-text-label" }, [t("LayerMenu.showAll")]),
       ...(hasHidden ? [el("span", { class: "show-hide-badge" }, [`${hiddenCount}`])] : []),
     ]);

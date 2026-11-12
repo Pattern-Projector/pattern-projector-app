@@ -3,6 +3,7 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
+import { icon, type IconName } from "@/lib/icons";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
 const HOLD_DELAY_MS = 400;
@@ -168,7 +169,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }
 
-  const createMoveBtn = (direction: "up" | "down" | "left" | "right", icon: string, title: string, gridClass: string) => {
+  const createMoveBtn = (direction: "up" | "down" | "left" | "right", iconName: IconName, title: string, gridClass: string) => {
     return el("button", {
       class: `btn-ghost move-btn ${gridClass}`,
       title,
@@ -195,7 +196,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       oncontextmenu: (e: MouseEvent) => {
         e.preventDefault();
       }
-    }, [el("span", { class: "material-symbols-rounded" }, [icon])]);
+    }, [icon(iconName)]);
   };
 
   const cycleBtn = el("button", {
@@ -208,7 +209,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       e.stopPropagation();
       cycleCorner();
     }
-  }, [el("span", { class: "material-symbols-rounded" }, ["sync"])]);
+  }, [icon("sync")]);
 
   const amountInput = el("input", {
     class: "move-amount-input move-cycle",
@@ -261,7 +262,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
           e.stopPropagation();
           options.onClose?.();
         },
-      }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
+      }, [icon("close")])
     : null;
 
   // Moved by dragging its background (anywhere that isn't a control).

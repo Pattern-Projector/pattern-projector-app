@@ -38,6 +38,7 @@ import {
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import "./style.css";
+import { icon, type IconName } from "@/lib/icons";
 
 type Step = "calibrate" | "enhance";
 
@@ -189,7 +190,7 @@ export function renderImageImportView(): ViewResult {
   // The app's loader, over the workspace (it's slow to straighten a large photo).
   const statusText = el("div", { class: "loading-text" }, [""]);
   const status = el("div", { class: "full-page-loader image-import-status", style: "display: none;" }, [
-    el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]),
+    icon("progress_activity", { class: "spinning spinner" }),
     statusText,
   ]);
   const setStatus = (text: string | null) => {
@@ -295,7 +296,7 @@ export function renderImageImportView(): ViewResult {
       }, 400);
     };
 
-    const createLoupeButton = (direction: "up" | "right" | "down" | "left", icon: string, title: string) => {
+    const createLoupeButton = (direction: "up" | "right" | "down" | "left", iconName: IconName, title: string) => {
       const btn = el("button", {
         type: "button",
         class: `btn-ghost icon-only loupe-nudge-btn loupe-nudge-${direction}`,
@@ -313,7 +314,7 @@ export function renderImageImportView(): ViewResult {
           e.stopPropagation();
         },
       }, [
-        el("span", { class: "material-symbols-rounded" }, [icon]),
+        icon(iconName),
       ]);
       return btn;
     };
@@ -686,7 +687,7 @@ export function renderImageImportView(): ViewResult {
   };
 
   // ---- Rail: the two steps, then Save and Exit. ----
-  const railTab = (step: Step, icon: string, label: string, title: string) =>
+  const railTab = (step: Step, iconName: IconName, label: string, title: string) =>
     el("button", {
       class: `import-step-dot import-rail-tab ${s.step === step ? "active" : ""}`,
       title,
@@ -694,12 +695,12 @@ export function renderImageImportView(): ViewResult {
       "aria-pressed": String(s.step === step),
       onclick: () => goTo(step),
     }, [
-      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [icon]),
+      icon(iconName, { class: "import-rail-icon", style: "font-size: 20px;" }),
       el("span", {}, [label]),
     ]);
-  const railButton = (cls: string, icon: string, label: string, title: string, onclick: () => void) =>
+  const railButton = (cls: string, iconName: IconName, label: string, title: string, onclick: () => void) =>
     el("button", { class: `import-step-dot ${cls}`, title, "aria-label": label, onclick }, [
-      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [icon]),
+      icon(iconName, { class: "import-rail-icon", style: "font-size: 20px;" }),
       el("span", {}, [label]),
     ]);
   state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
@@ -723,7 +724,7 @@ export function renderImageImportView(): ViewResult {
         title: withShortcut(t("ImageImport.rotate"), "rotatePhoto"),
         "data-label": t("ImageImport.rotateLabel"),
         onclick: rotate,
-      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+      }, [icon("rotate_right")]),
     );
     if (!s.withoutSize) {
       content.push(
@@ -756,19 +757,19 @@ export function renderImageImportView(): ViewResult {
       saveStored(s);
       refresh();
     };
-    const toggle = (on: boolean, icon: string, label: string, title: string, onclick: () => void) =>
+    const toggle = (on: boolean, iconName: IconName, label: string, title: string, onclick: () => void) =>
       el("button", { class: `btn-ghost ${on ? "active" : ""}`, title, "aria-pressed": String(on), onclick }, [
-        el("span", { class: "material-symbols-rounded" }, [icon]),
+        icon(iconName),
         el("span", {}, [label]),
       ]);
-    const lineWeightPrefix = el("span", { class: "material-symbols-rounded" }, ["line_weight"]);
+    const lineWeightPrefix = icon("line_weight");
     content.push(
       el("button", {
         class: "btn-ghost icon-only",
         title: withShortcut(t("ImageImport.rotate"), "rotatePhoto"),
         "data-label": t("ImageImport.rotateLabel"),
         onclick: rotate,
-      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+      }, [icon("rotate_right")]),
       toggle(e.cropToGrid, "crop", t("ImageImport.crop"), t("ImageImport.cropTitle"), () => setEnhance({ cropToGrid: !e.cropToGrid })),
       toggle(e.cleanBackground, "auto_fix_high", t("ImageImport.clean"), t("ImageImport.cleanTitle"), () => setEnhance({ cleanBackground: !e.cleanBackground })),
       renderStepper(

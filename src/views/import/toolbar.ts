@@ -14,6 +14,7 @@ import {
   resolveAppearanceTab,
   type AppearanceTab,
 } from "@/components/appearance-tabs";
+import { icon, setIcon, type IconName } from "@/lib/icons";
 
 export interface ToolbarActions {
   triggerRender: () => void;
@@ -75,7 +76,7 @@ export function createPathList(callbacks: PathListCallbacks) {
       title: t("Import.linkPagesTitle"),
       onclick: () => callbacks.onToggleMergeConnected?.(),
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [mergeConnected ? "link" : "link_off"]),
+      icon(mergeConnected ? "link" : "link_off", { style: "font-size: 16px;" }),
       mergeConnected ? t("Import.linkPagesOn") : t("Import.linkPagesOff"),
     ]);
 
@@ -105,14 +106,14 @@ export function createPathList(callbacks: PathListCallbacks) {
       disabled: !canUndo,
       title: t("Edit.undo"),
       onclick: () => callbacks.onUndo(),
-    }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
+    }, [icon("undo")]);
 
     const restoreBtn = el("button", {
       class: `btn-ghost icon-only ${deletedCount === 0 ? "disabled" : ""}`,
       disabled: deletedCount === 0,
       title: t("Import.restoreAll"),
       onclick: () => callbacks.onRestoreAll(),
-    }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
+    }, [icon("restart_alt")]);
 
     const stickyChildren: HTMLElement[] = [selectedGroup, mergeBtn, undoBtn, restoreBtn];
 
@@ -204,7 +205,7 @@ export function renderSelectionDetails(
 
 import { getWizardSteps } from "./wizard-steps";
 
-const TAB_META: Record<string, { icon: string; labelKey: string }> = {
+const TAB_META: Record<string, { icon: IconName; labelKey: string }> = {
   Layout: { icon: "grid_view", labelKey: "Import.stitch" },
 };
 
@@ -259,7 +260,7 @@ function renderImportTabs(
       "aria-pressed": String(i === stepIndex),
       onclick: () => onNavigate(i),
     }, [
-      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, [meta.icon]),
+      icon(meta.icon, { class: "import-rail-icon", style: "font-size: 20px;" }),
       el("span", {}, [meta.label]),
     ]));
   });
@@ -295,7 +296,7 @@ export function renderImportToolbar(
         "aria-label": t("Import.print"),
         onclick: onPrint,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["print"]),
+        icon("print", { class: "import-rail-icon", style: "font-size: 20px;" }),
         el("span", {}, [t("Import.print")]),
       ])
     );
@@ -308,7 +309,7 @@ export function renderImportToolbar(
       "aria-label": t("ImageImport.save"),
       onclick: onImport,
     }, [
-      el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["save"]),
+      icon("save", { class: "import-rail-icon", style: "font-size: 20px;" }),
       el("span", {}, [t("ImageImport.save")]),
     ])
   );
@@ -321,7 +322,7 @@ export function renderImportToolbar(
         "aria-label": t("ImageImport.exit"),
         onclick: onExit,
       }, [
-        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 20px;" }, ["arrow_back"]),
+        icon("arrow_back", { class: "import-rail-icon", style: "font-size: 20px;" }),
         el("span", {}, [t("ImageImport.exit")]),
       ])
     );
@@ -440,16 +441,12 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             s.isDraggingOverlap = !s.isDraggingOverlap;
             const btn = e.currentTarget as HTMLElement;
             btn.classList.toggle("active", s.isDraggingOverlap);
-            const icon = btn.querySelector(".material-symbols-rounded");
-            if (icon) {
-              icon.textContent = s.isDraggingOverlap ? "pan_tool_alt" : "open_with";
-            }
+            const dragIcon = btn.querySelector(".icon");
+            if (dragIcon) setIcon(dragIcon, s.isDraggingOverlap ? "pan_tool_alt" : "open_with");
             actions.updateGridLayout(false);
           },
         }, [
-          el("span", { class: "material-symbols-rounded" }, 
-            [s.isDraggingOverlap ? "pan_tool_alt" : "open_with"]
-          )
+          icon(s.isDraggingOverlap ? "pan_tool_alt" : "open_with")
         ]),
       ]),
     ]),
@@ -477,7 +474,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             }
           },
         },
-        [el("span", { class: "material-symbols-rounded" }, ["tune"])],
+        [icon("tune")],
       ),
     ]),
     s.showAdvancedStitch
@@ -546,7 +543,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
                 actions.triggerRender();
               }
             }, [
-              el("span", { class: "material-symbols-rounded" }, ["rotate_right"])
+              icon("rotate_right")
             ])
           ]),
         ])

@@ -503,7 +503,7 @@ html.dragging-handle-active *,
 }
 
 .mirror-chip .mirror-chip-label,
-.mirror-chip .material-symbols-rounded {
+.mirror-chip .icon {
   -webkit-text-stroke: 3px var(--bg-header);
   paint-order: stroke fill;
   text-shadow: 0 0 2px var(--bg-header);

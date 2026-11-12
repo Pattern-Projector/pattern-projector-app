@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
+import { icon } from "@/lib/icons";
 
 interface ProjectPathListCallbacks {
   getSelectedCount: () => number;
@@ -31,7 +32,7 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
       disabled: hiddenCount === 0,
       title: t("LayerMenu.showAll"),
       onclick: () => callbacks.onShowAll(),
-    }, [el("span", { class: "material-symbols-rounded" }, ["visibility"])]);
+    }, [icon("visibility")]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
       el("label", {}, [selectedCount > 0 ? t("Select.selectedCount").replace("{n}", String(selectedCount)) : t("LayerMenu.selected")]),
@@ -57,7 +58,7 @@ export function createProjectPathList(callbacks: ProjectPathListCallbacks) {
       disabled: !canUndo,
       title: t("Select.undoHide"),
       onclick: () => callbacks.onUndo(),
-    }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
+    }, [icon("undo")]);
 
     const hint = callbacks.selectionBar
       ? (selectedCount > 0 ? tCount("Select.pathsSelected", selectedCount) : selectionHint("paths"))

@@ -15,6 +15,7 @@ import { moreVertIcon } from "@/components/icons";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
+import { icon } from "@/lib/icons";
 
 let cachedRecentFiles: Omit<RecentFile, "data">[] | null = null;
 let isRecentCacheStale = true;
@@ -101,8 +102,8 @@ function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
   }, [
     el("div", { class: "thumbnail open-card-thumb" }, [
       el("div", { class: "open-card-icon-badge" }, [
-        el("span", { class: "material-symbols-rounded add-pattern-apparel" }, ["apparel"]),
-        el("span", { class: "material-symbols-rounded add-pattern-plus" }, ["add"]),
+        icon("apparel", { class: "add-pattern-apparel" }),
+        icon("add", { class: "add-pattern-plus" }),
       ]),
     ]),
     el("div", { class: "name-area open-card-footer" }, [
@@ -304,7 +305,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
               },
             },
             [
-              el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+              icon("videocam"),
               el("span", {}, [t("Header.project")]),
             ],
           ),
@@ -324,7 +325,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
               },
             },
             [
-              el("span", { class: "material-symbols-rounded" }, ["edit"]),
+              icon("edit"),
               el("span", {}, [t("Core.navEdit")]),
             ],
           ),
@@ -341,7 +342,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
               },
             },
             [
-              el("span", { class: "material-symbols-rounded" }, ["delete"]),
+              icon("delete"),
               el("span", {}, [t("Core.delete")]),
             ],
           ),
@@ -405,7 +406,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
     ? el("div", { 
         style: "position: absolute; inset: 0; display: grid; place-content: center; background: var(--bg-header); opacity: 0.7; z-index: 100; border-radius: inherit; animation: pulse 1.5s infinite ease-in-out;"
       }, [
-        el("span", { class: "material-symbols-rounded spinning", style: "font-size: 4rem; color: var(--primary-contrast);" }, ["progress_activity"])
+        icon("progress_activity", { class: "spinning", style: "font-size: 4rem; color: var(--primary-contrast);" })
       ])
     : "";
 
@@ -419,7 +420,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       onclick: handleEdit,
     },
     [
-      el("span", { class: "material-symbols-rounded" }, ["edit"]),
+      icon("edit"),
       el("span", { class: "card-action-label" }, [t("Core.navEdit")]),
     ],
   );
@@ -433,7 +434,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       onclick: handleProject,
     },
     [
-      el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+      icon("videocam"),
       el("span", { class: "card-action-label" }, [t("Header.project")]),
     ],
   );
@@ -564,14 +565,7 @@ export function renderLoadView(): ViewResult {
 
   // Declare dropOverlay at the top to avoid ReferenceErrors
   const dropOverlay = el("div", { class: "drop-overlay" }, [
-    el(
-      "span",
-      {
-        class: "material-symbols-rounded",
-        style: "font-size: 4rem; margin-bottom: 1rem;",
-      },
-      ["folder_open"],
-    ),
+    icon("folder_open", { style: "font-size: 4rem; margin-bottom: 1rem;" }),
     el("h2", { style: "margin: 0;" }, [t("Core.dropToOpen")]),
     el("p", {}, [t("Core.fileTypes")]),
   ]);
@@ -613,9 +607,7 @@ export function renderLoadView(): ViewResult {
     const isNewFileLoading = state.isLoading && !state.currentFileName;
     if (isNewFileLoading) {
       nodes.push(el("div", { class: "recent-card skeleton", style: "display: grid; place-items: center;" }, [
-        el("span", { class: "material-symbols-rounded spinning", style: "font-size: 4rem; color: var(--primary-contrast);" }, [
-          "progress_activity"
-        ])
+        icon("progress_activity", { class: "spinning", style: "font-size: 4rem; color: var(--primary-contrast);" })
       ]));
     }
 

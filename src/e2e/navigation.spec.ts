@@ -50,10 +50,10 @@ test.describe("Navigation & Sidebar", () => {
     // Click Language to navigate in single drawer
     await page.locator('.menu-item:has-text("Language")').click();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Language");
-    await expect(page.locator('.sidebar-header button:has-text("arrow_back")')).toBeVisible();
+    await expect(page.locator('.sidebar-header button:has(.icon[data-icon="arrow_back"])')).toBeVisible();
 
     // Click Back button
-    await page.locator('.sidebar-header button:has-text("arrow_back")').click();
+    await page.locator('.sidebar-header button:has(.icon[data-icon="arrow_back"])').click();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
     await expect(page.locator('.menu-item:has-text("Language")')).toBeVisible();
   });

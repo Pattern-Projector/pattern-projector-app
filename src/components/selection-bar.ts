@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { withShortcut } from "@/lib/shortcuts";
 import { t, tCount } from "@/lib/i18n";
+import { icon, type IconName } from "@/lib/icons";
 
 /**
  * Shared controls for the Styles and Paths modes of the show/hide tool, used by both the import
@@ -91,13 +92,13 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
 
 /** Undo / redo buttons that persist across re-renders; call update() after each change. */
 export function createHistoryButtons(callbacks: HistoryCallbacks) {
-  const button = (title: string, icon: string, onclick: () => void) =>
+  const button = (title: string, iconName: IconName, onclick: () => void) =>
     el("button", {
       class: "btn-ghost icon-only history-btn disabled",
       title,
       disabled: true,
       onclick,
-    }, [el("span", { class: "material-symbols-rounded" }, [icon])]) as HTMLButtonElement;
+    }, [icon(iconName)]) as HTMLButtonElement;
 
   const undoBtn = button(withShortcut(t("Edit.undo"), "undo"), "undo", () => callbacks.onUndo());
   const redoBtn = button(withShortcut(t("Edit.redo"), "redo"), "redo", () => callbacks.onRedo());

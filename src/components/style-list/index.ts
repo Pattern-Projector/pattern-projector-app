@@ -3,6 +3,7 @@ import { renderStepper } from "@/components/stepper";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
+import { icon } from "@/lib/icons";
 
 export interface LineStyle {
   id: string;
@@ -70,7 +71,7 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
+    }, [icon(anyVisible ? "visibility_off" : "visibility")]);
 
     const isIsolateActive = styles.length > 0 && styles.every((s) => (s.visible !== false) === (!!s.bookmarked || (Boolean(selectedId) && s.id.split(":::")[0].replace("#", "") === selectedId)));
 
@@ -173,7 +174,7 @@ export function renderResetSize(title: string, onReset: () => void): HTMLElement
     title,
     "data-label": t("Header.reset"),
     onclick: onReset,
-  }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
+  }, [icon("restart_alt")]);
   return el("div", { class: "control-group" }, [
     el("label", { class: "label-spacer" }, ["\u00A0"]),
     resetBtn

@@ -69,14 +69,14 @@ export function el(
     }
   });
 
-  // A button is icon-only when nothing in it reads as text: icon-font glyphs (whose ligature
-  // names are text nodes) and SVGs don't count, but a label in a child <span> does. Only
+  // A button is icon-only when nothing in it reads as text: icons and SVGs don't count, but a
+  // label in a child <span> does. Only
   // icon-only buttons get an extra label from "Show Button Labels".
   const hasVisibleLabel =
     hasTextNode ||
     Array.from(element.children).some(
       (c) =>
-        !c.classList.contains("material-symbols-rounded") &&
+        !c.classList.contains("icon") &&
         c.tagName.toLowerCase() !== "svg" &&
         (c.textContent || "").trim().length > 0
     );
