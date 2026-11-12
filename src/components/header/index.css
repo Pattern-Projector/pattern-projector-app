@@ -15,6 +15,9 @@
   position: fixed;
   left: var(--floating-left);
   top: var(--floating-top);
+  /* Centred down the side to start. Moved, it stays where it's put. */
+  bottom: var(--floating-top);
+  margin-block: auto;
   z-index: 1500;
   overflow: visible;
   transition: opacity 0.2s ease, background 0.2s ease;
@@ -363,6 +366,10 @@
   --floating-top: auto;
   top: auto;
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  /* Centred along the bottom to start. */
+  right: var(--floating-left);
+  margin-block: 0;
+  margin-inline: auto;
   width: max-content;
   max-width: none;
   padding: 0 0.35rem;

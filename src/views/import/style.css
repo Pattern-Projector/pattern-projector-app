@@ -499,7 +499,10 @@ button.import-step-dot:disabled {
   position: absolute;
   top: var(--floating-top);
   left: var(--floating-left);
-  right: auto;
+  /* Centred across the screen to start, with as much room each side as the rail takes (too wide
+     to fit, it starts by the rail). Moved, it stays where it's put. */
+  right: var(--floating-left);
+  margin-inline: auto;
   width: max-content;
   max-width: none;
   z-index: 20;

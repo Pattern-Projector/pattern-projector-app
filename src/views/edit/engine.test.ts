@@ -1313,19 +1313,30 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(sideDartLegs.length).toBe(2);
   });
 
-  it('renders the notch count in the notch tool toolbar', async () => {
-    const { renderEditToolbar } = await import('./toolbar');
-    Engine.settings.activeTool = "notch";
-    Engine.settings.notchType = 2;
-    const noop = () => {};
-    const toolbar = renderEditToolbar({
-      setTool: noop, undo: noop, redo: noop,
-      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
-      refresh: noop, refreshCanvas: noop,
-    });
-    const input = toolbar.querySelector("input[aria-label='Notches at each mark']") as HTMLInputElement;
-    expect(input).not.toBeNull();
-    expect(input.value).toBe("2");
+  it('changes how many notches there are in place', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    new scope.Layer({ name: "Layer 1" });
+
+    const notch = new scope.Group();
+    const at = new scope.Point(100, 100);
+    Engine.drawNotchMarks(notch, at, new scope.Point(1, 0), new scope.Point(0, 1), 1);
+    expect(Engine.notchCount(notch)).toBe(1);
+    const centre = notch.bounds.center;
+
+    Engine.setNotchCount(notch, 3);
+    expect(Engine.notchCount(notch)).toBe(3);
+    expect(notch.data.notchType).toBe(3);
+    // Still centred where it was, still pointing in.
+    expect(notch.bounds.center.x).toBeCloseTo(centre.x);
+    expect(notch.bounds.center.y).toBeCloseTo(centre.y);
+
+    Engine.setNotchCount(notch, 99);
+    expect(Engine.notchCount(notch)).toBe(Engine.MAX_NOTCH_COUNT);
+    Engine.setNotchCount(notch, 1);
+    expect(Engine.notchCount(notch)).toBe(1);
   });
 
   it('attaches arrowheads to trace path when arrow mode is enabled', () => {
@@ -1911,27 +1922,22 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('renders stepper in toolbar for notches without label or prefix', async () => {
+  it('has no toolbar for the pen, text, notch and measure tools', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const origTool = Engine.settings.activeTool;
+    const noop = () => {};
+    const actions = {
+      setTool: noop, undo: noop, redo: noop,
+      flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
+      refresh: noop, refreshCanvas: noop,
+    };
     try {
-      Engine.settings.activeTool = "notch";
-      Engine.settings.notchType = 3;
-      const noop = () => {};
-      const actions = {
-        setTool: noop, undo: noop, redo: noop,
-        flipH: noop, flipV: noop, rotate: noop, toggleDrawer: noop, save: noop, project: noop,
-        refresh: noop, refreshCanvas: noop,
-      };
-
-      const toolbar = renderEditToolbar(actions);
-      const stepper = toolbar.querySelector('.stepper');
-      expect(stepper).not.toBeNull();
-      const input = stepper?.querySelector('input');
-      expect(input?.getAttribute('aria-label')).toBe('Notches at each mark');
-      // No external label or prefix inside the stepper
-      expect(toolbar.querySelector('.control-group')).toBeNull();
-      expect(stepper?.querySelector('.stepper-prefix')).toBeNull();
+      for (const tool of ["trace", "text", "notch", "guideline"] as const) {
+        Engine.settings.activeTool = tool;
+        expect(renderEditToolbar(actions).dataset.empty).toBe("true");
+      }
+      Engine.settings.activeTool = "rectangle";
+      expect(renderEditToolbar(actions).dataset.empty).toBe("false");
     } finally {
       Engine.settings.activeTool = origTool;
     }

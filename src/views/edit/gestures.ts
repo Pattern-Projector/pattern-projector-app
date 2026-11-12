@@ -9,7 +9,6 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
-import { t } from "@/lib/i18n";
 import { getRotateCursor } from "./rotate-cursor";
 import type { PenNudge } from "./pen-nudge";
 import { editTextOnPattern, finishTextEditing } from "./text-editor";
@@ -371,48 +370,14 @@ export function setupEditGestures(
     return null;
   };
 
-  /** Notch: one or more notches at a place on a line. */
+  /** Notch: one or more notches at a place on a line, pointing in. */
   const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
-    const scope = Engine.paperScope!;
-    const s = Engine.settings;
-    // A notch is a long, narrow triangle: its base on the outline, its point going in.
-    // More than one sit side by side.
-    const length = 14;
-    const width = 6;
-    const notchGroup = new scope.Group();
-    notchGroup.data = { isNotch: true, notchType: s.notchType };
-    
-    let normal = loc.normal.multiply(-1); // Inward direction
-    if (path.closed) {
-      const testPt = loc.point.add(normal.multiply(4));
-      if (!path.contains(testPt)) {
-        normal = normal.multiply(-1);
-      }
+    const notchGroup = new Engine.paperScope!.Group();
+    let inward = loc.normal.multiply(-1);
+    if (path.closed && !path.contains(loc.point.add(inward.multiply(4)))) {
+      inward = inward.multiply(-1);
     }
-    const tangent = loc.tangent;
-    const p0 = loc.point;
-    const color = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
-    
-    const drawNotch = (offset: number) => {
-      const base = p0.add(tangent.multiply(offset));
-      const notch = new scope.Path([
-        base.add(tangent.multiply(-width / 2)),
-        base.add(normal.multiply(length)),
-        base.add(tangent.multiply(width / 2)),
-      ]);
-      notch.closed = true;
-      notch.data = { isNotch: true };
-      notch.fillColor = color;
-      notch.strokeColor = color;
-      notch.strokeWidth = 1;
-      notch.strokeScaling = false;
-      notchGroup.addChild(notch);
-    };
-    
-    const nType = Math.max(1, Math.min(5, Math.round(s.notchType || 1)));
-    for (let i = 0; i < nType; i++) {
-      drawNotch((i - (nType - 1) / 2) * width);
-    }
+    Engine.drawNotchMarks(notchGroup, loc.point, loc.tangent, inward, Engine.settings.notchType);
     return notchGroup;
   };
 
@@ -435,7 +400,7 @@ export function setupEditGestures(
     notchPreview = null;
   };
 
-  /** Notch: places it where the pointer's let go. */
+  /** Notch: places it where the pointer's let go, and picks it. */
   const dropNotch = (pt: paper.Point) => {
     clearNotchPreview();
     const spot = findNotchSpot(pt);
@@ -443,6 +408,9 @@ export function setupEditGestures(
     Engine.pushHistory();
     const notchGroup = makeNotch(spot.path, spot.loc);
     Engine.getOrCreateGroupForPath(spot.path).addChild(notchGroup);
+    // Picked, so it can be deleted or given more marks straight away.
+    Engine.paperScope?.project.deselectAll();
+    Engine.setActiveNotch(notchGroup);
     Engine.saveSettings();
   };
 
@@ -619,7 +587,8 @@ export function setupEditGestures(
     setBendCursor("grabbing");
   };
 
-  /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select would close the shape. */
+  /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select
+   * would close the shape; on the last point (with a ring, and no line) when it would finish it. */
   const updateTracePreview = (pt: paper.Point): boolean => {
     const path = Engine.activeTracePath;
     const hadRing = !!closeRing;
@@ -634,7 +603,8 @@ export function setupEditGestures(
     const scope = Engine.paperScope;
     const first = path.firstSegment.point;
     const closes = canCloseTrace(pt);
-    const end = closes ? first : pt;
+    const finishes = !closes && canFinishTrace(pt);
+    const end = closes ? first : finishes ? path.lastSegment.point : pt;
     if (!tracePreviewLine || !tracePreviewLine.parent) {
       tracePreviewLine = new scope.Path.Line(path.lastSegment.point, end);
       tracePreviewLine.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
@@ -646,8 +616,8 @@ export function setupEditGestures(
       tracePreviewLine.firstSegment.point = path.lastSegment.point;
       tracePreviewLine.lastSegment.point = end;
     }
-    if (closes) {
-      closeRing = new scope.Path.Circle(first, 7 / Engine.settings.zoom);
+    if (closes || finishes) {
+      closeRing = new scope.Path.Circle(closes ? first : path.lastSegment.point, 7 / Engine.settings.zoom);
       closeRing.strokeColor = new scope.Color(UI_BLUE);
       closeRing.fillColor = new scope.Color(UI_BLUE);
       closeRing.fillColor.alpha = 0.2;
@@ -655,7 +625,7 @@ export function setupEditGestures(
       closeRing.strokeScaling = false;
       closeRing.data = { isHelper: true, isTracePreview: true };
     }
-    if (closes) {
+    if (closes || finishes) {
       wrapper.style.cursor = "pointer";
       if (deps.canvas) deps.canvas.style.cursor = "pointer";
     } else if (hadRing) {
@@ -670,8 +640,15 @@ export function setupEditGestures(
     return !!path && path.segments.length > 2 && pt.getDistance(path.firstSegment.point) < 20 / Engine.settings.zoom;
   };
 
+  /** Pen: whether a select at pt would finish the line there (on the last point, with at least two). */
+  const canFinishTrace = (pt: paper.Point): boolean => {
+    const path = Engine.activeTracePath;
+    return !!path && path.segments.length > 1 && pt.getDistance(path.lastSegment.point) < 20 / Engine.settings.zoom;
+  };
 
-  /** Pen: drops a point, starting a line or closing the shape on its first point. */
+
+  /** Pen: drops a point, starting a line, closing the shape on its first point, or finishing the
+   * line on its last. */
   const dropTracePoint = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     if (!Engine.paperScope) return;
@@ -686,9 +663,10 @@ export function setupEditGestures(
       s.currentTracePoints = [{ x: pt.x, y: pt.y }];
       Engine.updateTraceNodeMarkers();
     } else {
-      // Check if clicking near the starting segment to close loop
-      if (canCloseTrace(pt)) {
-        Engine.activeTracePath.closed = true;
+      // On the first point, the shape's closed; on the last, the line's finished there.
+      const closes = canCloseTrace(pt);
+      if (closes || canFinishTrace(pt)) {
+        if (closes) Engine.activeTracePath.closed = true;
         const finished = Engine.finishActiveTrace();
         Engine.clearTraceNodeMarkers();
         updateTracePreview(pt);
@@ -1109,9 +1087,10 @@ export function setupEditGestures(
           }
         }
 
+        // An empty text, written in where it's dropped (emptied, it goes when it's finished).
         const textItem = new Engine.paperScope.PointText({
           point: pt,
-          content: s.currentText || t("Edit.defaultText"),
+          content: "",
           fillColor: new Engine.paperScope.Color(Engine.EDIT_TEXT_COLOR),
           fontSize: s.textSize || 72,
           fontFamily: 'sans-serif',
@@ -1122,9 +1101,8 @@ export function setupEditGestures(
         }
         Engine.paperScope.project.deselectAll();
         textItem.selected = true;
-        isDraggingItems = true;
         pendingTextEdit = textItem;
-        Engine.saveSettings();
+        // Not saved yet: it's a step in the history once something's written in it.
         Engine.updateLayoutSelectionBoxes();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
@@ -2113,11 +2091,12 @@ export function setupEditGestures(
     if (pendingTextEdit) {
       const text = pendingTextEdit;
       pendingTextEdit = null;
-      if (!isDragThresholdExceeded && text.parent) {
+      // A new (empty) text is always written in; one that's there, unless it was dragged.
+      if ((!isDragThresholdExceeded || !text.content) && text.parent) {
         editTextOnPattern(text, wrapper, {
           renderDrawings: deps.renderDrawings,
           onDone: () => deps.refreshUI?.(),
-        });
+        }, { isNew: !text.content });
       }
     }
 

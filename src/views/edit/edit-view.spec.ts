@@ -84,25 +84,41 @@ test.describe("Edit view", () => {
     await page.mouse.click(350, 450);
     await expect(steps).toHaveCount(2);
 
+    // Pen: no toolbar; a click on the last point finishes the line there.
     await page.locator(".btn-edit-pen").click();
-    for (const [x, y] of [[250, 600], [350, 560], [450, 620]]) {
+    await expect(page.locator(".edit-panel-strip")).toBeHidden();
+    for (const [x, y] of [[250, 600], [350, 560], [450, 620], [450, 620]]) {
       await page.mouse.click(x, y);
       await page.waitForTimeout(450); // not a double-click
     }
-    await page.locator(".edit-pen-done").click();
     await expect(steps).toHaveCount(3);
+    await expect(page.locator(".btn-edit-node")).toHaveClass(/active/);
 
+    // Notch: no toolbar; the one dropped is picked, with − and + by it for fewer or more.
+    await page.locator(".btn-edit-notch").click();
+    await expect(page.locator(".edit-panel-strip")).toBeHidden();
+    await page.mouse.click(300, 580);
+    await expect(steps).toHaveCount(4);
+    const notchCount = page.locator(".edit-notch-count");
+    await expect(notchCount).toBeVisible();
+    await expect(notchCount).toContainText("1");
+    await expect(page.locator(".edit-notch-count-fewer")).toBeDisabled();
+    await page.locator(".edit-notch-count-more").click();
+    await expect(notchCount).toContainText("2");
+    await expect(steps).toHaveCount(5);
+
+    // Text: no toolbar; a click drops a box to write in, right there.
     await page.locator(".btn-edit-text").click();
-    await page.locator(".edit-text-input").fill("FRONT");
+    await expect(page.locator(".edit-panel-strip")).toBeHidden();
     // Off the pattern: on a text already there, a select picks that one to write in.
     await page.mouse.click(150, 620);
-    await expect(steps).toHaveCount(4);
-    // Placed, its words are ready to change on the pattern; Esc puts them down.
     await expect(page.locator(".edit-text-on-pattern")).toBeFocused();
-    await expect(page.locator(".edit-text-on-pattern")).toHaveValue("FRONT");
+    await expect(page.locator(".edit-text-on-pattern")).toHaveValue("");
+    await page.keyboard.type("FRONT");
+    // Esc puts the words down: adding the text and writing in it are one step.
     await page.keyboard.press("Escape");
     await expect(page.locator(".edit-text-on-pattern")).toHaveCount(0);
-    await expect(steps).toHaveCount(4);
+    await expect(steps).toHaveCount(6);
 
     // G: Measure; drag to measure (its length shows on the line). The rail's Delete takes it away.
     await page.mouse.move(600, 500);
@@ -114,10 +130,10 @@ test.describe("Edit view", () => {
     await page.mouse.down();
     await page.mouse.move(550, 660, { steps: 8 });
     await page.mouse.up();
-    await expect(steps).toHaveCount(5);
+    await expect(steps).toHaveCount(7);
     await expect(railDelete).toBeEnabled();
     await railDelete.click();
-    await expect(steps).toHaveCount(6);
+    await expect(steps).toHaveCount(8);
     await expect(railDelete).toBeDisabled();
 
     // V: back to Move.
@@ -141,7 +157,8 @@ test.describe("Edit view", () => {
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
-    await page.locator(".edit-pen-done").click();
+    await page.waitForTimeout(450); // not a double-click
+    await page.mouse.click(300, 500);
     await expect(steps).toHaveCount(3);
     await expect(page.locator(".btn-edit-node")).toHaveClass(/active/);
     await page.locator(".btn-grainline-toggle").click();

@@ -1,7 +1,8 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
- * points picked (Points), the measurement (Measure), the piece (Lay out), the picked grainline,
- * rectangle, notch, seam allowance or stamp, and otherwise what's selected. Each is one step to undo.
+ * points picked (Points), the last point of the line being drawn (Pen), the measurement (Measure),
+ * the piece (Lay out), the picked grainline, rectangle, notch, seam allowance or stamp, and
+ * otherwise what's selected. Each is one step to undo (a point of the line being drawn isn't).
  */
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
@@ -52,6 +53,8 @@ function deletion(): (() => void) | null {
       if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();
       break;
     case "trace": {
+      // While drawing a line: its last point.
+      if (Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
       const grainline = Engine.getActiveOrSelectedGrainline();
       if (!grainline) break;
       return () => {

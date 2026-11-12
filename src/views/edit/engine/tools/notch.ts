@@ -1,4 +1,4 @@
-import { paperScope, settings } from "../state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
 
 /** The notch picked with the notch tool, so Delete can take it away. */
 let activeNotch: paper.Item | null = null;
@@ -41,4 +41,65 @@ export function updateNotchRing() {
   notchRing.strokeWidth = 2;
   notchRing.strokeScaling = false;
   notchRing.data = { isHelper: true };
+}
+
+/** How many marks a notch can have. */
+export const MAX_NOTCH_COUNT = 5;
+/** A notch mark is a long, narrow triangle: its base on the outline, its point going in. */
+const NOTCH_LENGTH = 14;
+const NOTCH_WIDTH = 6;
+
+/** Clamps a notch count to 1 to MAX_NOTCH_COUNT. */
+export function clampNotchCount(n: number): number {
+  return Math.max(1, Math.min(MAX_NOTCH_COUNT, Math.round(n || 1)));
+}
+
+/**
+ * Draws a notch's marks into its group: `count` of them side by side, centred on `at`, along
+ * `tangent`, pointing in along `inward`.
+ */
+export function drawNotchMarks(group: paper.Group, at: paper.Point, tangent: paper.Point, inward: paper.Point, count: number) {
+  if (!paperScope) return;
+  const scope = paperScope;
+  const color = new scope.Color(EDIT_ANNOTATION_COLOR);
+  const n = clampNotchCount(count);
+  group.removeChildren();
+  for (let i = 0; i < n; i++) {
+    const base = at.add(tangent.multiply((i - (n - 1) / 2) * NOTCH_WIDTH));
+    const mark = new scope.Path([
+      base.add(tangent.multiply(-NOTCH_WIDTH / 2)),
+      base.add(inward.multiply(NOTCH_LENGTH)),
+      base.add(tangent.multiply(NOTCH_WIDTH / 2)),
+    ]);
+    mark.closed = true;
+    mark.data = { isNotch: true };
+    mark.fillColor = color;
+    mark.strokeColor = color;
+    mark.strokeWidth = 1;
+    mark.strokeScaling = false;
+    group.addChild(mark);
+  }
+  group.data = { ...group.data, isNotch: true, notchType: n };
+}
+
+/** How many marks a notch has. */
+export function notchCount(notch: paper.Item): number {
+  return notch.children?.filter((c) => c.className === "Path").length || 1;
+}
+
+/** Changes how many marks a notch has, keeping where it is and which way it points. */
+export function setNotchCount(notch: paper.Item, count: number) {
+  if (!paperScope || notch.className !== "Group") return;
+  const marks = (notch.children ?? []).filter((c): c is paper.Path => c.className === "Path" && (c as paper.Path).segments.length === 3);
+  if (marks.length === 0) return;
+  const first = marks[0];
+  const [left, tip, right] = first.segments.map((seg) => seg.point);
+  const tangent = right.subtract(left).normalize();
+  const inward = tip.subtract(left.add(right).divide(2)).normalize();
+  // The middle of the bases, so the marks stay centred where they were.
+  const at = marks
+    .reduce((sum, m) => sum.add(m.segments[0].point.add(m.segments[2].point).divide(2)), new paperScope.Point(0, 0))
+    .divide(marks.length);
+  drawNotchMarks(notch as paper.Group, at, tangent, inward, count);
+  updateNotchRing();
 }

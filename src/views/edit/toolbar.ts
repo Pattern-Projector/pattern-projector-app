@@ -20,15 +20,12 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
-/** The drawing tools, as the project view's drafting names them. */
-type DrawTool = "rectangle" | "trace" | "text";
-const DRAW_TOOLS: DrawTool[] = ["rectangle", "trace", "text"];
-const isDrawTool = (tool: Tool): tool is DrawTool => (DRAW_TOOLS as Tool[]).includes(tool);
-/** The pattern tools: notches, seam allowance and stamps. */
-type PatternTool = "notch" | "seam_allowance" | "stamp";
+/** The pattern tools with options along the top: seam allowance and stamps. (The pen, text,
+ * notch and measure tools have none: they're used right on the pattern.) */
+type PatternTool = "seam_allowance" | "stamp";
 function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
-  return tool === "notch" || tool === "seam_allowance" || tool === "stamp" ? tool : null;
+  return tool === "seam_allowance" || tool === "stamp" ? tool : null;
 }
 
 export interface EditActions {
@@ -333,10 +330,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       content.push(position("x"), position("y"));
     }
     hint = !hasPath ? t("Edit.hintNode") : s.isAddingPoint ? t("Edit.hintAddPoint") : t("Edit.hintNodeSelected");
-  } else if (isDrawTool(s.activeTool)) {
-    hint = renderDrawControls(actions, content);
-  } else if (s.activeTool === "guideline") {
-    hint = renderGuidelineControls();
+  } else if (s.activeTool === "rectangle") {
+    hint = renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {
     hint = renderPatternControls(actions, content);
   } else if (s.activeTool === "layout") {
@@ -349,7 +344,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  return el("div", { class: "app-toolbar edit-toolbar" }, [
+  // Nothing to show (the pen, text, notch and measure tools): the strip is hidden.
+  return el("div", { class: "app-toolbar edit-toolbar", "data-empty": String(content.length === 0) }, [
     el("div", { class: "toolbar-section edit-toolbar-tools" }, [scroll]),
   ]);
 }
@@ -370,7 +366,7 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
   return toggle;
 }
 
-// ---- Draw: rectangle, pen and text, as in the project view's drafting toolbar ----
+// ---- Draw: the rectangle ----
 
 const PX_PER: Record<"in" | "cm", number> = { in: 96, cm: 96 / 2.54 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -387,148 +383,39 @@ function textButton(opts: { icon?: IconName; text: string; title?: string; prima
   }, [...(opts.icon ? [icon(opts.icon)] : []), opts.text]);
 }
 
-/** Rectangle | Pen | Text, then the tool's options; returns the hint. */
-function renderDrawControls(actions: EditActions, content: HTMLElement[]): string {
+/** The rectangle's size; returns the hint. */
+function renderRectangleControls(actions: EditActions, content: HTMLElement[]): string {
   const s = Engine.settings;
-  const tool = s.activeTool as DrawTool;
-  const redraw = () => {
+  const rect = Engine.getSelectedRectangleItem();
+  const unit: "in" | "cm" = s.rectangleUnit === "cm" ? "cm" : "in";
+  const w = rect ? round2(rect.bounds.width / PX_PER[unit]) : parseFloat(s.rectangleWidth) || (unit === "cm" ? 10 : 4);
+  const h = rect ? round2(rect.bounds.height / PX_PER[unit]) : parseFloat(s.rectangleHeight) || (unit === "cm" ? 10 : 4);
+  const step = unit === "cm" ? 0.5 : 0.25;
+  const toggleUnit = () => {
+    Engine.toggleRectangleUnit();
     actions.refresh();
-    actions.refreshCanvas();
   };
-
-  if (tool === "rectangle") {
-    const rect = Engine.getSelectedRectangleItem();
-    const unit: "in" | "cm" = s.rectangleUnit === "cm" ? "cm" : "in";
-    const w = rect ? round2(rect.bounds.width / PX_PER[unit]) : parseFloat(s.rectangleWidth) || (unit === "cm" ? 10 : 4);
-    const h = rect ? round2(rect.bounds.height / PX_PER[unit]) : parseFloat(s.rectangleHeight) || (unit === "cm" ? 10 : 4);
-    const step = unit === "cm" ? 0.5 : 0.25;
-    const toggleUnit = () => {
-      Engine.toggleRectangleUnit();
-      actions.refresh();
-    };
-    const side = (which: "w" | "h") => {
-      const stepper = renderStepper(which === "w" ? w : h, 0.1, null, (val) => {
-        if (rect) {
-          Engine.pushHistory(t("Edit.historyRect"));
-          Engine.updateSelectedRectangleDimensions(which === "w" ? val : undefined, which === "h" ? val : undefined);
-          actions.refreshCanvas();
-        } else if (which === "w") {
-          s.rectangleWidth = val.toFixed(2);
-        } else {
-          s.rectangleHeight = val.toFixed(2);
-        }
-        Engine.saveSettings();
-      }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
-      stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
-      return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
-    };
-    content.push(side("w"), side("h"));
-    return rect ? t("Edit.hintRectSelected") : t("Edit.hintRect");
-  }
-
-  if (tool === "trace") {
-    const path = Engine.activeTracePath;
-    const count = path?.segments.length ?? 0;
-
-    if (count > 0) {
-      content.push(
-        iconButton({
-          icon: "undo",
-          title: t("Edit.undoPoint"),
-          label: t("Edit.undoPoint"),
-          onclick: () => {
-            Engine.deleteLastTracePoint();
-            redraw();
-          },
-        }),
-        iconButton({
-          icon: "crop_square",
-          title: count < 3 ? t("Edit.closeShapeNeeds") : t("Edit.closeShape"),
-          label: t("Edit.closeLabel"),
-          disabled: count < 3,
-          onclick: () => {
-            if (!Engine.activeTracePath) return;
-            Engine.activeTracePath.closed = true;
-            const finished = Engine.finishActiveTrace();
-            actions.setTool("node");
-            if (finished) {
-              Engine.updatePathHandles(finished);
-            }
-            redraw();
-          },
-        }),
-        iconButton({
-          icon: "close",
-          title: t("Edit.cancelLine"),
-          label: t("Edit.cancel"),
-          onclick: () => {
-            Engine.cancelActiveTrace();
-            redraw();
-          },
-        }),
-        textButton({
-          text: t("Edit.done"),
-          title: withShortcut(t("Edit.done"), "penDone"),
-          primary: true,
-          className: "edit-pen-done",
-          disabled: count < 2,
-          onclick: () => {
-            const finished = Engine.finishActiveTrace();
-            actions.setTool("node");
-            if (finished) {
-              Engine.updatePathHandles(finished);
-            }
-            redraw();
-          },
-        }),
-      );
-    }
-
-    if (count === 0) return t("Edit.hintPen");
-    return count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
-  }
-
-  // Text: what to write (and, picked, what it says). Its size and turn are the handles on the canvas.
-  const selected = Engine.getSelectedTextItem();
-  const input = el("input", {
-    type: "text",
-    class: "toolbar-text-input technical-input drafting-text-input edit-text-input",
-    value: selected ? selected.content : s.currentText ?? "",
-    placeholder: t("Edit.textPlaceholder"),
-    "aria-label": t("Edit.textToAdd"),
-    autocomplete: "off",
-  }) as HTMLInputElement;
-  let typing = false;
-  input.addEventListener("input", () => {
-    s.currentText = input.value;
-    const item = Engine.getSelectedTextItem();
-    if (item) {
-      if (!typing) Engine.pushHistory(t("Edit.historyText"));
-      typing = true;
-      item.content = input.value;
-      actions.refreshCanvas();
-    }
-    Engine.saveSettings();
-  });
-  input.addEventListener("change", () => {
-    typing = false;
-    actions.refresh();
-  });
-  input.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter" || e.key === "Escape") input.blur();
-  });
-  content.push(input);
-  return selected ? t("Edit.hintTextSelected") : t("Edit.hintText");
+  const side = (which: "w" | "h") => {
+    const stepper = renderStepper(which === "w" ? w : h, 0.1, null, (val) => {
+      if (rect) {
+        Engine.pushHistory(t("Edit.historyRect"));
+        Engine.updateSelectedRectangleDimensions(which === "w" ? val : undefined, which === "h" ? val : undefined);
+        actions.refreshCanvas();
+      } else if (which === "w") {
+        s.rectangleWidth = val.toFixed(2);
+      } else {
+        s.rectangleHeight = val.toFixed(2);
+      }
+      Engine.saveSettings();
+    }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
+    stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
+    return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
+  };
+  content.push(side("w"), side("h"));
+  return rect ? t("Edit.hintRectSelected") : t("Edit.hintRect");
 }
 
-// ---- Measure: drag to measure (a new measurement replaces the last) ----
-
-function renderGuidelineControls(): string {
-  return t("Edit.hintMeasure");
-}
-
-// ---- Pattern: notches, seam allowance, stamps ----
+// ---- Pattern: seam allowance, stamps ----
 
 /** The symbols to place: a buttonhole (drawn), then icons. */
 const SYMBOLS: { value: string; icon?: IconName; labelKey: string }[] = [
@@ -554,16 +441,6 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     actions.refresh();
     actions.refreshCanvas();
   };
-
-  if (tool === "notch") {
-    const count = renderStepper(s.notchType || 1, 1, 5, (val) => {
-      s.notchType = Math.max(1, Math.min(5, Math.round(val)));
-      Engine.saveSettings();
-    }, 1, false, (v) => String(Math.round(v)));
-    count.querySelector("input")?.setAttribute("aria-label", t("Edit.notchCount"));
-    content.push(count);
-    return Engine.getActiveNotch() ? t("Edit.hintNotchSelected") : t("Edit.hintNotch");
-  }
 
   if (tool === "seam_allowance") {
     const path = Engine.activeSeamAllowancePath;

@@ -303,6 +303,14 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
+    // Bars start centred (in CSS, with auto margins). One longer than the screen would then
+    // start off the top (or left) edge, out of reach: it starts at that edge instead.
+    if (!savedPositions.has(options.id)) {
+      const rect = panel.getBoundingClientRect();
+      if (options.orientation === "vertical" ? rect.top < 0 : rect.left < 0) {
+        panel.style.setProperty(options.orientation === "vertical" ? "margin-block" : "margin-inline", "0");
+      }
+    }
     if (!savedPositions.has(options.id) && getEditDrawerLeft(panel) === null) return;
     const size = getPanelAxisSize(panel, options.orientation);
     if (size <= 0) return;

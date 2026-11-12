@@ -504,6 +504,14 @@ export async function renderEditView(): Promise<ViewResult> {
   });
 
   // ---- Drawing the rail, toolbar and drawer ----
+  /** The tool's options along the top; hidden for a tool with none. */
+  function showEditToolbar() {
+    const toolbar = renderEditToolbar(actions);
+    strip.replaceChildren(toolbar);
+    strip.classList.toggle("is-empty", toolbar.dataset.empty === "true");
+    makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
+  }
+
   function refreshUI() {
     if (destroyed) return;
     // A change made since the last redraw goes in the history (not an alteration being set
@@ -517,8 +525,7 @@ export async function renderEditView(): Promise<ViewResult> {
     renderEditRail(actions, drawerOpen, isDirty);
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
-    strip.replaceChildren(renderEditToolbar(actions));
-    makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
+    showEditToolbar();
     container.classList.toggle("drawer-open", drawerOpen);
     drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
     drawerSlot.replaceChildren(
@@ -560,9 +567,8 @@ export async function renderEditView(): Promise<ViewResult> {
 
   container.append(canvas.workspace, strip, drawerToggleSlot, drawerSlot, status);
   renderEditRail(actions, drawerOpen, isDirty);
-  strip.replaceChildren(renderEditToolbar(actions));
+  showEditToolbar();
   drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
-  makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
   container.classList.toggle("drawer-open", drawerOpen);
 
   requestAnimationFrame(() => {

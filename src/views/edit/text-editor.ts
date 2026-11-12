@@ -14,12 +14,13 @@ export function finishTextEditing() {
  * Writing a text where it is on the pattern. A see-through box goes over it, the same size and
  * turn: you see the text itself change as you type, with the box's cursor and highlight on it.
  * Enter, Escape, or selecting somewhere else finishes it. All the typing is one step in the
- * history. Emptied, the text goes.
+ * history (for a new text, adding it and the typing are one step). Emptied, the text goes.
  */
 export function editTextOnPattern(
   text: paper.PointText,
   workspace: HTMLElement,
   deps: { renderDrawings: () => void; onDone: () => void },
+  opts: { isNew?: boolean } = {},
 ) {
   finishTextEditing();
   if (!Engine.paperScope) return;
@@ -62,7 +63,11 @@ export function editTextOnPattern(
 
   let changed = false;
   input.addEventListener("input", () => {
-    if (!changed) Engine.pushHistory(t("Edit.historyText"));
+    if (!changed) {
+      // A new text isn't in the history yet: it goes in with what's written, when it's finished.
+      if (opts.isNew) Engine.setPendingHistoryLabel(t("Edit.historyAddText"));
+      else Engine.pushHistory(t("Edit.historyText"));
+    }
     changed = true;
     text.content = input.value;
     Engine.settings.currentText = input.value;
@@ -99,7 +104,7 @@ export function editTextOnPattern(
     cancelAnimationFrame(frame);
     input.remove();
     if (!text.content.trim() && text.parent) {
-      if (!changed) Engine.pushHistory(t("Edit.historyText"));
+      if (!changed && !opts.isNew) Engine.pushHistory(t("Edit.historyText"));
       text.remove();
     }
     Engine.saveSettings();
