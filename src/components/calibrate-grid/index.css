@@ -65,7 +65,8 @@
 
 /* One floating panel: an outline round a see-through background (50%, like the floating rail,
    and no blur, so the lines behind stay sharp), with solid buttons. Drag the background to move
-   it (src/components/movement-pad). */
+   it, or its drag handle (top left), which stays on screen when the pad is dragged off the right
+   or bottom edge (src/components/movement-pad). */
 .movement-pad {
   position: fixed;
   top: 50%;
@@ -90,6 +91,24 @@
 
 .movement-pad.is-dragging {
   cursor: grabbing;
+}
+
+/* Sliding back on screen after a tap on the drag handle. */
+.movement-pad.is-returning {
+  transition: left 0.2s ease, top 0.2s ease;
+}
+
+.movement-pad .move-handle {
+  grid-column: 1;
+  grid-row: 1;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+}
+
+.movement-pad .move-handle .floating-drag-pill {
+  width: 22px;
+  height: 6px;
 }
 
 .movement-pad :is(button, input, .segmented) {
@@ -185,8 +204,8 @@
 }
 
 .movement-pad .move-close {
-  grid-column: 3;
-  grid-row: 1;
+  grid-column: 1;
+  grid-row: 3;
 }
 
 .movement-pad .move-unit {

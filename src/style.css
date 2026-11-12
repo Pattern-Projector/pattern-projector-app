@@ -701,7 +701,7 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before,
 }
 
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
-   themselves; a label above each icon would overflow them, so they keep tooltips only. */
+   themselves; a label above each icon would overflow them. */
 html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,
 html[data-show-labels="true"] .movement-pad .icon-only::before {
   content: none;

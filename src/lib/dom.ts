@@ -108,6 +108,10 @@ export function makeDraggable(
     draggingClass?: string;
     threshold?: number;
     ignore?: (target: Element) => boolean;
+    /** How much of the element, from its top left, must stay on screen (default: all of it). */
+    keepVisible?: () => { width: number; height: number };
+    /** A press and release that didn't move it. */
+    onTap?: () => void;
   }
 ): () => void {
   let pressed = false;
@@ -154,10 +158,12 @@ export function makeDraggable(
     let newLeft = dragStartOffset.left + dx;
     let newTop = dragStartOffset.top + dy;
 
-    const elW = element.offsetWidth || 150;
-    const elH = element.offsetHeight || 150;
-    newLeft = Math.max(0, Math.min(window.innerWidth - elW, newLeft));
-    newTop = Math.max(0, Math.min(window.innerHeight - elH, newTop));
+    const keep = options?.keepVisible?.() ?? {
+      width: element.offsetWidth || 150,
+      height: element.offsetHeight || 150,
+    };
+    newLeft = Math.max(0, Math.min(window.innerWidth - keep.width, newLeft));
+    newTop = Math.max(0, Math.min(window.innerHeight - keep.height, newTop));
 
     element.style.left = `${newLeft}px`;
     element.style.top = `${newTop}px`;
@@ -175,6 +181,8 @@ export function makeDraggable(
       isDragging = false;
       element.classList.remove(draggingClass);
       options?.onDragEnd?.();
+    } else if (e.type === "pointerup") {
+      options?.onTap?.();
     }
   };
 

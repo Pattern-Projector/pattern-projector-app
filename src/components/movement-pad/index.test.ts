@@ -274,4 +274,47 @@ describe("movement-pad", () => {
     // In jsdom without touch properties
     expect(typeof isTouchScreenDevice()).toBe("boolean");
   });
+  it("has a drag handle at the top left, and no tooltips on the arrows", () => {
+    const pad = createPad();
+    expect(pad.firstElementChild?.classList.contains("move-handle")).toBe(true);
+    expect(pad.hasAttribute("title")).toBe(false);
+    for (const dir of ["up", "down", "left", "right"]) {
+      const btn = pad.querySelector(`.move-${dir}`)!;
+      expect(btn.hasAttribute("title")).toBe(false);
+      expect(btn.getAttribute("aria-label")).toBeTruthy();
+    }
+  });
+
+  it("can be dragged off the right and bottom down to its handle, and a tap brings it back", () => {
+    vi.useRealTimers();
+    const pad = createPad();
+    document.body.append(pad);
+    const handle = pad.querySelector(".move-handle") as HTMLElement;
+    const size = (node: HTMLElement, props: Record<string, number>) => {
+      for (const [k, v] of Object.entries(props)) Object.defineProperty(node, k, { configurable: true, value: v });
+    };
+    size(pad, { offsetWidth: 164, offsetHeight: 164 });
+    size(handle, { offsetLeft: 8, offsetTop: 8, offsetWidth: 44, offsetHeight: 44 });
+    pad.getBoundingClientRect = () => {
+      const left = parseFloat(pad.style.left) || 0;
+      const top = parseFloat(pad.style.top) || 0;
+      return { left, top, width: 164, height: 164, right: left + 164, bottom: top + 164, x: left, y: top, toJSON() {} } as DOMRect;
+    };
+    pad.style.left = "100px";
+    pad.style.top = "100px";
+
+    // Swipe far past the bottom right corner: only the handle stays on screen.
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 110, clientY: 110 }));
+    handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 5000, clientY: 5000 }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 5000, clientY: 5000 }));
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 60);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 60);
+
+    // A tap on the handle brings the whole pad back.
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2, clientX: 10, clientY: 10 }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 10, clientY: 10 }));
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 164);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 164);
+    pad.remove();
+  });
 });

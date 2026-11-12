@@ -19,7 +19,7 @@ interface MovementPadOptions {
   onUpdate: () => void;
   onSave?: () => void;
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void;
-  /** Hides the pad (its close button, top right). No button without it. */
+  /** Hides the pad (its close button, bottom left). No button without it. */
   onClose?: () => void;
   /** The close button's tooltip. */
   closeTitle?: string;
@@ -169,10 +169,11 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }
 
-  const createMoveBtn = (direction: "up" | "down" | "left" | "right", iconName: IconName, title: string, gridClass: string) => {
+  const createMoveBtn = (direction: "up" | "down" | "left" | "right", iconName: IconName, label: string, gridClass: string) => {
+    // No tooltip: the arrows say what they do, and a tooltip would cover the pattern while nudging.
     return el("button", {
       class: `btn-ghost move-btn ${gridClass}`,
-      title,
+      "aria-label": label,
       type: "button",
       onpointerdown: (e: PointerEvent) => {
         e.preventDefault();
@@ -251,7 +252,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }, [state.unit || "in"]);
 
-  // Top right, the usual place for a close button (that corner of the grid is free).
+  // Bottom left, away from the drag handle, so closing it isn't hit by mistake.
   const closeBtn = options.onClose
     ? el("button", {
         type: "button",
@@ -265,8 +266,25 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       }, [icon("close")])
     : null;
 
-  // Moved by dragging its background (anywhere that isn't a control).
-  const pad = el("div", { class: "movement-pad", title: t("General.dragToMove") }, [
+  // Top left. Drag the pad off the right or bottom edge to put it away: this stays on screen,
+  // and a tap brings the whole pad back.
+  const dragHandle = el("div", {
+    class: "floating-drag-handle move-handle",
+    role: "button",
+    tabindex: "0",
+    "aria-label": t("General.dragToMove"),
+    title: t("General.dragToMove"),
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        bringBackOnScreen();
+      }
+    },
+  }, [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })]);
+
+  // Moved by its drag handle or its background (anywhere that isn't a control).
+  const pad = el("div", { class: "movement-pad" }, [
+    dragHandle,
     closeBtn,
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up"), "move-up"),
     createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left"), "move-left"),
@@ -301,10 +319,31 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   // Drag anywhere on the background to move it. Not from its controls, and only once the
   // pointer has moved a little, so a press that just misses a button doesn't move the pad.
+  // It can go off the right and bottom edges as far as the drag handle.
   makeDraggable(pad, pad, {
     threshold: 5,
     ignore: (target) => !!target.closest("button, input, .segmented"),
+    keepVisible: () => ({
+      width: dragHandle.offsetLeft + dragHandle.offsetWidth + 8,
+      height: dragHandle.offsetTop + dragHandle.offsetHeight + 8,
+    }),
+    onTap: bringBackOnScreen,
   });
+
+  // Slides a pad that's partly off screen back into full view.
+  function bringBackOnScreen() {
+    const rect = pad.getBoundingClientRect();
+    const left = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
+    const top = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
+    if (Math.round(left) === Math.round(rect.left) && Math.round(top) === Math.round(rect.top)) return;
+    pad.classList.add("is-returning");
+    pad.style.right = "auto";
+    pad.style.bottom = "auto";
+    pad.style.transform = "none";
+    pad.style.left = `${left}px`;
+    pad.style.top = `${top}px`;
+    setTimeout(() => pad.classList.remove("is-returning"), 250);
+  }
 
   (pad as any).handleStop = handleStop;
   (pad as any).cycleCorner = cycleCorner;
