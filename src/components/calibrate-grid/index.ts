@@ -249,7 +249,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";
     } else if (hoverIndices.length === 4) {
-      container.style.cursor = "grab";
+      // The whole grid moves only once it's selected: until then, a press selects it.
+      container.style.cursor = focusIndices.length === 4 ? "grab" : "pointer";
     } else if (hoverIndices.length === 2) {
       const isTB = (hoverIndices.includes(0) && hoverIndices.includes(1)) || (hoverIndices.includes(2) && hoverIndices.includes(3));
       container.style.cursor = isTB ? "ns-resize" : "ew-resize";
@@ -470,6 +471,17 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     const selected = selectIndicesAt(x, y, s.points);
+    // Inside the grid, the first tap selects the whole grid and the next press moves it, so a
+    // stray touch doesn't move it.
+    if (selected.length === 4 && focusIndices.length !== 4) {
+      e.stopPropagation();
+      focusIndices = [...selected];
+      dragIndices = [];
+      hoverIndices = [];
+      updateUI();
+      options.onDragHandle?.(0, 0, false);
+      return;
+    }
     dragIndices = [...selected];
     focusIndices = [...selected];
     hoverIndices = [];

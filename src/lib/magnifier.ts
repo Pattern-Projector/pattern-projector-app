@@ -332,8 +332,9 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
         line2.style.display = "none";
       }
 
-      svg.style.display = "block";
-      document.body.classList.add("magnifier-active");
+      if (svg.style.display !== "block") svg.style.display = "block";
+      // Only when it changes: it's called every frame while dragging.
+      if (!document.body.classList.contains("magnifier-active")) document.body.classList.add("magnifier-active");
     },
     show: () => {
       svg.style.display = "block";

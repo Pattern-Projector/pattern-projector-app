@@ -166,6 +166,31 @@ describe("Image Import View", () => {
     expect(view.element.querySelector(".image-import-photo")).toBeTruthy();
   });
 
+  it("turns the photo on screen without making a turned copy", () => {
+    const original = state.fileData;
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    const photo = view.element.querySelector(".image-import-photo") as HTMLImageElement;
+    Object.defineProperty(photo, "naturalWidth", { value: 1200, configurable: true });
+    Object.defineProperty(photo, "naturalHeight", { value: 900, configurable: true });
+    photo.dispatchEvent(new Event("load"));
+
+    (view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement).click();
+    expect(state.fileData).toBe(original);
+    view.destroy();
+
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    const turned = view.element.querySelector(".image-import-photo") as HTMLImageElement;
+    Object.defineProperty(turned, "naturalWidth", { value: 1200, configurable: true });
+    Object.defineProperty(turned, "naturalHeight", { value: 900, configurable: true });
+    turned.dispatchEvent(new Event("load"));
+    expect(turned.style.transform).toBe("rotate(90deg)");
+    // The rectangle's width and height swap with the photo.
+    const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
+    expect(inputs.map((i) => i.value)).toEqual(["9.375", "12.5"]);
+  });
+
   it("nudges the corner using buttons around the loupe", async () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);

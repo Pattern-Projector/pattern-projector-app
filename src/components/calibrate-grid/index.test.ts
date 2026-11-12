@@ -132,8 +132,7 @@ describe("renderCalibrateGrid interaction", () => {
     });
     container.setPointerCapture = vi.fn();
 
-    // Pointer down in center of quad (300, 250)
-    container.onpointerdown!({
+    const press = () => container.onpointerdown!({
       clientX: 300,
       clientY: 250,
       pointerId: 1,
@@ -142,7 +141,15 @@ describe("renderCalibrateGrid interaction", () => {
       stopPropagation: vi.fn(),
     } as any);
 
+    // A tap inside the quad selects the whole grid without moving it.
+    press();
     expect((container as any).getFocusIndices()).toEqual([0, 1, 2, 3]);
+    container.onpointermove!({ clientX: 350, clientY: 280 } as any);
+    expect(settings.points[0]).toEqual({ x: 100, y: 100 });
+    container.onpointerup!({} as any);
+
+    // Once it's selected, pressing inside again moves it.
+    press();
 
     // Move pointer by dx = 50, dy = 30
     container.onpointermove!({
@@ -518,7 +525,8 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
       });
       container.setPointerCapture = vi.fn();
 
-      // Pointerdown inside the quad at (300, 250)
+      // Select the grid first, then press inside the quad at (300, 250)
+      (container as any).setFocusIndices([0, 1, 2, 3]);
       container.onpointerdown!({
         clientX: 300,
         clientY: 250,

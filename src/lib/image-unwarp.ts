@@ -176,17 +176,30 @@ export async function loadImage(blob: Blob): Promise<HTMLImageElement> {
   }
 }
 
-/** Straightens the photo so the calibrated rectangle is its true size. */
-export async function unwarpImage(file: Blob, calibration: ImageCalibration): Promise<UnwarpedImageData> {
+/**
+ * Straightens the photo so the calibrated rectangle is its true size. `turns` is quarter turns
+ * clockwise: the corners are on the photo as turned.
+ */
+export async function unwarpImage(file: Blob, calibration: ImageCalibration, turns = 0): Promise<UnwarpedImageData> {
   const img = await loadImage(file);
-  const srcW = img.naturalWidth;
-  const srcH = img.naturalHeight;
+  const natW = img.naturalWidth;
+  const natH = img.naturalHeight;
+  const quarter = turns % 2 === 1;
+  const srcW = quarter ? natH : natW;
+  const srcH = quarter ? natW : natH;
 
   const canvas = document.createElement("canvas");
   canvas.width = srcW;
   canvas.height = srcH;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  ctx.drawImage(img, 0, 0);
+  if (turns % 4) {
+    ctx.translate(srcW / 2, srcH / 2);
+    ctx.rotate((turns * Math.PI) / 2);
+    ctx.drawImage(img, -natW / 2, -natH / 2);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  } else {
+    ctx.drawImage(img, 0, 0);
+  }
   const srcData = new Uint32Array(ctx.getImageData(0, 0, srcW, srcH).data.buffer);
 
   const srcPts = calibration.points.slice(0, 4).map((p) => ({ x: p.x * srcW, y: p.y * srcH }));
@@ -274,25 +287,6 @@ export async function unwarpImage(file: Blob, calibration: ImageCalibration): Pr
   const dataUrl = outCanvas.toDataURL("image/jpeg", 0.92);
 
   return { dataUrl, minX, minY, outW, outH, physW, physH, ppi, scaleDown, outCanvas };
-}
-
-/** The photo turned a quarter turn clockwise (or by `angle`, a multiple of 90). */
-export async function rotateImageBlob(blob: Blob, angle: number): Promise<Blob> {
-  const img = await loadImage(blob);
-  const w = img.naturalWidth || img.width;
-  const h = img.naturalHeight || img.height;
-  const canvas = document.createElement("canvas");
-  const quarter = Math.abs(angle) % 180 === 90;
-  canvas.width = quarter ? h : w;
-  canvas.height = quarter ? w : h;
-  const ctx = canvas.getContext("2d")!;
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.rotate((angle * Math.PI) / 180);
-  ctx.drawImage(img, -w / 2, -h / 2);
-  const type = blob.type && blob.type.startsWith("image/") ? blob.type : "image/jpeg";
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas toBlob failed"))), type, 0.95);
-  });
 }
 
 /**

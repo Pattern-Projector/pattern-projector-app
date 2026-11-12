@@ -21,6 +21,11 @@
   -webkit-user-select: none;
 }
 
+/* Its own layer, so moving the corners and the loupe over it doesn't redraw the photo. */
+.view-image-import .image-import-photo {
+  will-change: transform;
+}
+
 /* The straightened result: on white, like paper, with a border to show its edges. */
 .view-image-import .image-import-result {
   background: var(--color-white, #ffffff);
