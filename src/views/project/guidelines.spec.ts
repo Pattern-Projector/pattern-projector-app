@@ -29,7 +29,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool
-    const guidelineBtn = page.locator('button:has(.icon[data-icon="square_foot"])');
+    const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
     await expect(guidelineBtn).toBeVisible();
     await guidelineBtn.click();
     await expect(guidelineBtn).toHaveClass(/active/);
@@ -63,7 +63,7 @@ test.describe("Project Guidelines & Navigation", () => {
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
     // Turn on guideline tool and draw a guideline
-    const guidelineBtn = page.locator('button:has(.icon[data-icon="square_foot"])');
+    const guidelineBtn = page.locator('button:has(.icon[data-icon="guideline"])');
     await guidelineBtn.click();
     const workspace = page.locator(".project-workspace");
     const box = await workspace.boundingBox();

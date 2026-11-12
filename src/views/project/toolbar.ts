@@ -6,7 +6,6 @@ import * as Engine from "@/views/project/engine";
 import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
-import { penNibIcon } from "@/components/icons";
 import * as Extend from "@/lib/extend/controller";
 import { openRotatePopover } from "./rotation-popover";
 import { openScalePopover } from "./scale-popover";
@@ -263,13 +262,13 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: withShortcut(t("Core.guideline"), "guideline"),
         onclick: () => actions.toggleGuideline() 
-      }, [icon("square_foot")]),
+      }, [icon("guideline")]),
       el("button", { 
         class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: withShortcut(t("Edit.pen"), "line"),
         "data-label": t("Edit.pen"),
         onclick: () => actions.toggleDraftingToolbar() 
-      }, [penNibIcon()]),
+      }, [icon("pen")]),
     ]);
 
     const saveActions = el("div", { class: "toolbar-group" }, [

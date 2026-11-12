@@ -12,7 +12,6 @@ import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
-import { penNibIcon } from "@/components/icons";
 import { withShortcut } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
@@ -91,12 +90,12 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
   const tools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
     toolButton("select", "near_me", withShortcut(t("Edit.move"), "editMove"), t("Edit.move"), "btn-edit-select"),
     toolButton("node", "polyline", withShortcut(t("Edit.node"), "editPoints"), t("Edit.node"), "btn-edit-node"),
+    toolButton("trace", "pen", withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
-    toolButton("trace", penNibIcon, withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
     toolButton("notch", "content_cut", t("Edit.notch"), t("Edit.notch"), "btn-edit-notch"),
-    toolButton("seam_allowance", "select_all", t("Edit.seamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
     toolButton("stamp", "approval", t("Edit.symbols"), t("Edit.symbolsShort"), "btn-edit-stamp"),
+    toolButton("seam_allowance", "select_all", t("Edit.seamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "guideline"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
   ]);
 

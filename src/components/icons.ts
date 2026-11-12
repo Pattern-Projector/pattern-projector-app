@@ -1,29 +1,6 @@
 import { el } from "@/lib/dom";
 
 /**
- * Standard vector editor fountain pen nib icon (as in Figma, Illustrator, Inkscape).
- */
-export function penNibIcon(className: string = ""): SVGElement {
-  return el("svg", {
-    viewBox: "0 0 24 24",
-    width: "24",
-    height: "24",
-    class: `segmented-icon pen-nib-icon ${className}`.trim(),
-    fill: "none",
-    stroke: "currentColor",
-    "stroke-width": "2",
-    "stroke-linecap": "round",
-    "stroke-linejoin": "round",
-    "aria-hidden": "true",
-  }, [
-    el("path", { d: "m12 19 7-7 3 3-7 7-3-3z" }),
-    el("path", { d: "m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18" }),
-    el("path", { d: "m2.3 2.3 7.286 7.286" }),
-    el("circle", { cx: "11", cy: "11", r: "2" }),
-  ]);
-}
-
-/**
  * Vertical three-dots ("More") icon in currentColor.
  */
 export function moreVertIcon(className: string = ""): SVGElement {

@@ -521,7 +521,6 @@ export function renderFindPiecesDiscoveryBanner(
     if (!hasRaster) return null;
 
     return el("div", { class: "edit-find-pieces-card edit-find-pieces-raster-hint" }, [
-      icon("draw", { class: "edit-find-pieces-card-icon" }),
       el("span", { class: "edit-find-pieces-card-text" }, [t("Edit.rasterOnlyHint")]),
       ...(onSelectPenTool
         ? [
@@ -532,7 +531,7 @@ export function renderFindPiecesDiscoveryBanner(
                 class: "btn-ghost edit-find-pieces-card-btn",
                 onclick: () => onSelectPenTool(),
               },
-              [t("Edit.pen")],
+              [icon("pen")],
             ),
           ]
         : []),

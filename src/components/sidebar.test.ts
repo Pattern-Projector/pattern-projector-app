@@ -213,7 +213,7 @@ describe("Sidebar Component", () => {
     expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Delete all data");
   });
 
-  it("renders a description, then the website, YouTube, social and source links in the About section", () => {
+  it("renders a description, then the About links under headings", () => {
     toggleSidebar();
     const aboutBtn = Array.from(document.querySelectorAll(".menu-item")).find(
       (el) => !!el.querySelector('[data-icon="info"]')
@@ -223,20 +223,27 @@ describe("Sidebar Component", () => {
 
     const links = Array.from(document.querySelectorAll("a.footer-link")) as HTMLAnchorElement[];
     expect(links.map((l) => l.textContent?.trim())).toEqual([
-      "Website",
       "YouTube",
       "Facebook",
       "Instagram",
-      "GitHub",
+      "Email",
       "Buy me a coffee",
       "Donate with PayPal",
-      "Email",
+      "GitHub",
+      "Previous Version",
       "Privacy Policy",
     ]);
-    // Learn | community | give back | contact.
-    expect(document.querySelectorAll(".about-divider")).toHaveLength(3);
-    expect(links[0].href).toBe("https://www.patternprojector.com/");
-    expect(links[1].href).toBe("https://www.youtube.com/@PatternProjector");
+    expect(Array.from(document.querySelectorAll(".menu-section-title")).map((h) => h.textContent)).toEqual([
+      "Tutorials",
+      "Get in Touch",
+      "Support the Project",
+      "Open Source and Privacy",
+    ]);
+    expect(links.map((l) => l.querySelector(".icon")?.getAttribute("data-icon"))).toEqual([
+      "youtube", "facebook", "instagram", "mail", "donate", "paypal", "github", "language", "privacy",
+    ]);
+    expect(links[0].href).toBe("https://www.youtube.com/@PatternProjector");
+    expect(links[7].href).toBe("https://www.patternprojector.com/");
     // A short description comes first.
     const about = document.querySelector(".about-text")!;
     expect(about.querySelectorAll("p")).toHaveLength(4);
@@ -250,11 +257,12 @@ describe("Sidebar Component", () => {
       toggleSidebar();
       (Array.from(document.querySelectorAll(".menu-item")).find((el) => !!el.querySelector('[data-icon="info"]')) as HTMLButtonElement).click();
       const labels = Array.from(document.querySelectorAll("a.footer-link")).map((l) => l.textContent?.trim());
-      expect(labels).toContain("Website");
+      expect(labels).toContain("YouTube");
       expect(labels).toContain("Privacy Policy");
       expect(labels).not.toContain("Buy me a coffee");
       expect(labels).not.toContain("Donate with PayPal");
       expect(document.querySelector('a[href*="buymeacoffee"], a[href*="paypal"]')).toBeNull();
+      expect(Array.from(document.querySelectorAll(".menu-section-title")).map((h) => h.textContent)).not.toContain("Support the Project");
     } finally {
       delete (window as any).Capacitor;
     }

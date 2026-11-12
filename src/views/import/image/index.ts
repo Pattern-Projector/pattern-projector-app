@@ -705,7 +705,7 @@ export function renderImageImportView(): ViewResult {
     ]);
   state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
     el("div", { class: "import-rail-actions" }, [
-      railTab("calibrate", "grid_on", t("ImageImport.calibrate"), t("ImageImport.calibrateTitle")),
+      railTab("calibrate", "perspective", t("ImageImport.calibrate"), t("ImageImport.calibrateTitle")),
       railTab("enhance", "auto_fix_high", t("ImageImport.enhance"), t("ImageImport.enhanceTitle")),
     ]),
     el("div", { class: "import-rail-actions import-rail-bottom" }, [
