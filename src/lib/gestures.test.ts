@@ -42,4 +42,21 @@ describe("setupGestures drag ending", () => {
     el.dispatchEvent(pe("pointermove", { pointerId: 1, pointerType: "mouse", buttons: 1, clientX: 30, clientY: 30 }));
     expect(onPan).not.toHaveBeenCalled();
   });
+
+  it("keeps a one-finger drag going when the finger passes under a toolbar", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    el.setPointerCapture = vi.fn();
+    const toolbar = document.createElement("div");
+    document.body.appendChild(toolbar);
+    const fromPoint = document.elementFromPoint;
+    document.elementFromPoint = () => toolbar;
+    el.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 100, width: 100, height: 100 }) as DOMRect;
+    const onPan = vi.fn();
+    setupGestures({ element: el, onPan });
+    el.dispatchEvent(pe("pointerdown", { pointerId: 1, pointerType: "touch", clientX: 10, clientY: 10 }));
+    el.dispatchEvent(pe("pointermove", { pointerId: 1, pointerType: "touch", clientX: 20, clientY: 10 }));
+    document.elementFromPoint = fromPoint;
+    expect(onPan).toHaveBeenCalledWith(10, 0);
+  });
 });

@@ -113,7 +113,9 @@ export function setupGestures(options: GestureOptions) {
       endPointer(e);
       return;
     }
-    if (activePointers.size === 1 && hasLeftElement(e)) {
+    // A finger can't hover and its pointerup always comes back to us, so passing under a
+    // toolbar mid-drag shouldn't end it.
+    if (activePointers.size === 1 && e.pointerType !== "touch" && hasLeftElement(e)) {
       endPointer(e);
       return;
     }

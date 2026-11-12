@@ -519,6 +519,13 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return true;
       }
 
+      // A primary pointer means nothing else is down. Clear any finger whose lift we never saw,
+      // or every later one-finger drag would count as a second finger and do nothing.
+      if (e.isPrimary && activePointerIds.size > 0) {
+        activePointerIds.clear();
+        hadTwoPointers = false;
+        isTwoFingerPanning = false;
+      }
       activePointerIds.add(e.pointerId);
 
       if (activePointerIds.size > 1 || !e.isPrimary) {
