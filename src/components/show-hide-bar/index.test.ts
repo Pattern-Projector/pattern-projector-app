@@ -42,8 +42,8 @@ describe("ShowHideBar", () => {
     expect(pathOpt).not.toBeNull();
     expect(styleOpt).not.toBeNull();
 
-    expect(pathOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("horizontal_rule");
-    expect(styleOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("format_align_justify");
+    expect(pathOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("select_paths");
+    expect(styleOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("select_styles");
 
     styleOpt.click();
     expect(callbacks.onModeChange).toHaveBeenCalledWith("style");

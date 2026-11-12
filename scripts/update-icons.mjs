@@ -56,7 +56,6 @@ const ICONS = {
   first_page: "caret-line-left:regular",
   flip: "flip-horizontal",
   folder_open: "folder-open",
-  format_align_justify: "text-align-justify:regular",
   fullscreen: "corners-out:regular",
   fullscreen_exit: "corners-in:regular",
   github: "github-logo",
@@ -128,8 +127,13 @@ const ICONS = {
   youtube: "youtube-logo",
 };
 
-// Icons Phosphor has no match for, drawn from Material Symbols Rounded (Apache-2.0).
+// Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
+// select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
+  // Three lines, one picked (the tone band) under a pointer.
+  select_paths: { viewBox: "0 0 256 256", body: '<path d="M48 100H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 64H216M40 128H216M40 192H116M144 144l84 28-36 20-20 36ZM192 192l36 36"/>' },
+  // Two dashed lines picked together around a solid one: every line that looks alike.
+  select_styles: { viewBox: "0 0 256 256", body: '<path d="M48 36H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56ZM48 164H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="32 40" d="M40 64H216M40 192H216"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 128H216"/>' },
   line_weight: { viewBox: "0 -960 960 960", body: '<path d="M135-160q-6 0-10.5-4.5T120-175q0-6 4.5-10.5T135-190h690q6 0 10.5 4.5T840-175q0 6-4.5 10.5T825-160H135Zm15-90q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-120q-12.75 0-21.37-8.65-8.63-8.66-8.63-21.45v-30.11q0-12.79 8.63-21.29 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.65 8.62 8.66 8.62 21.45v30.11q0 12.79-8.62 21.29-8.63 8.5-21.38 8.5H150Zm0-150q-12.75 0-21.37-8.63Q120-537.25 120-550v-220q0-12.75 8.63-21.38Q137.25-800 150-800h660q12.75 0 21.38 8.62Q840-782.75 840-770v220q0 12.75-8.62 21.37Q822.75-520 810-520H150Z"/>' },
 };
 

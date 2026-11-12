@@ -93,13 +93,13 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       options: [
         {
           value: "path",
-          icon: "horizontal_rule",
+          icon: "select_paths",
           label: t("ShowHide.path"),
           title: withShortcut(t("ShowHide.path"), "paths"),
         },
         {
           value: "style",
-          icon: "format_align_justify",
+          icon: "select_styles",
           label: t("ShowHide.style"),
           title: withShortcut(t("ShowHide.style"), "styles"),
         },

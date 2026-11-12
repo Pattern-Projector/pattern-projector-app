@@ -38,8 +38,8 @@ export function renderAppearanceTabs(
   const hasLayers = options.hasLayers !== false;
   const tabs: { id: AppearanceTab; icon: IconName; label: string }[] = [
     ...(hasLayers ? [{ id: "layers" as const, icon: "layers" as const, label: t("Core.layers") }] : []),
-    { id: "styles", icon: "format_align_justify", label: t("Core.styles") },
-    { id: "paths", icon: "horizontal_rule", label: t("Core.paths") },
+    { id: "styles", icon: "select_styles", label: t("Core.styles") },
+    { id: "paths", icon: "select_paths", label: t("Core.paths") },
   ];
   return renderSegmentedControl<AppearanceTab>({
     options: tabs.map((tab) => ({ value: tab.id, icon: tab.icon, label: tab.label, title: withShortcut(tab.label, tab.id) })),
