@@ -11,26 +11,26 @@
   height: 100%;
 }
 
-.view-image-import .image-import-photo,
+/* The photo's decoded from this; it's drawn in the canvas. */
+.view-image-import .image-import-photo {
+  display: none;
+}
+
+/* The photo, the grid's lines and the result (WebGL), under the corners and the size boxes. */
+.view-image-import .image-import-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+/* A border round the result (drawn in the canvas under it), to show its edges. */
 .view-image-import .image-import-result {
   position: absolute;
-  display: block;
-  object-fit: fill;
+  outline: 1px solid var(--primary-contrast);
   pointer-events: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-/* Its own layer, so moving the corners and the loupe over it doesn't redraw the photo. */
-.view-image-import .image-import-photo {
-  will-change: transform;
-}
-
-/* The straightened result: on white, like paper, with a border to show its edges. */
-.view-image-import .image-import-result {
-  background: var(--color-white, #ffffff);
-  border: 1px solid var(--primary-contrast);
-  box-sizing: content-box;
 }
 
 .view-image-import .image-import-status {

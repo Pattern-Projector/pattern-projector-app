@@ -1,5 +1,5 @@
 import type { CalibrateSettings } from "@/views/project/engine";
-import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex } from "@/lib/canvas-utils";
+import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
 
 function clipLineAgainstHorizon(p1: { x: number, y: number }, p2: { x: number, y: number }, m: number[], minW = 0.1): [{ x: number, y: number }, { x: number, y: number }] | null {
   const w1 = m[6] * p1.x + m[7] * p1.y + m[8];
@@ -56,18 +56,21 @@ function renderPerspectiveLine(
   color: string,
   width: number,
   opacity: number
-): string {
+): ScreenLine | null {
   const clippedGrid = clipLineAgainstHorizon(p1Grid, p2Grid, calMatrix3x3, wMinSafe);
-  if (!clippedGrid) return "";
+  if (!clippedGrid) return null;
   const [gp1, gp2] = clippedGrid;
   const sp1 = transformPoint(gp1, calMatrix3x3);
   const sp2 = transformPoint(gp2, calMatrix3x3);
-  if (!isFinite(sp1.x) || !isFinite(sp1.y) || !isFinite(sp2.x) || !isFinite(sp2.y)) return "";
+  if (!isFinite(sp1.x) || !isFinite(sp1.y) || !isFinite(sp2.x) || !isFinite(sp2.y)) return null;
   const screenClipped = clipLineToRect(sp1.x, sp1.y, sp2.x, sp2.y, vp.minX, vp.minY, vp.maxX, vp.maxY);
-  if (!screenClipped) return "";
-  if (Math.hypot(screenClipped.x2 - screenClipped.x1, screenClipped.y2 - screenClipped.y1) < 1) return "";
-  return `<line x1="${screenClipped.x1}" y1="${screenClipped.y1}" x2="${screenClipped.x2}" y2="${screenClipped.y2}" stroke="${color}" stroke-width="${width}" opacity="${opacity}" />`;
+  if (!screenClipped) return null;
+  if (Math.hypot(screenClipped.x2 - screenClipped.x1, screenClipped.y2 - screenClipped.y1) < 1) return null;
+  return { ...screenClipped, color, width, opacity };
 }
+
+const lineSvg = (l: ScreenLine) =>
+  `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}" stroke="${l.color}" stroke-width="${l.width}" opacity="${l.opacity}" />`;
 
 function renderChevron(pQuad: { u: number, v: number }, angleDeg: number, pts: { x: number, y: number }[], color: string): string {
   const ctr = getPointInQuad(pts, pQuad.u, pQuad.v);
@@ -81,10 +84,13 @@ export function updateSvgGrid(
   isOverlay: boolean,
   focusIdx: number | number[] = -1,
   dragIdx: number | number[] = -1,
-  hoverIdx: number | number[] = -1
+  hoverIdx: number | number[] = -1,
+  onGridLines?: (lines: ScreenLine[]) => void
 ) {
   const pts = s.points;
-  if (pts.length < 4) { svgOverlay.innerHTML = ""; return; }
+  // The grid's lines: in the SVG, or drawn by whoever asked for them (the photo import's canvas).
+  const gridLines: ScreenLine[] = [];
+  if (pts.length < 4) { svgOverlay.innerHTML = ""; onGridLines?.(gridLines); return; }
 
   const focusList = Array.isArray(focusIdx) ? focusIdx : (focusIdx >= 0 ? [focusIdx] : []);
   const dragList = Array.isArray(dragIdx) ? dragIdx : (dragIdx >= 0 ? [dragIdx] : []);
@@ -232,7 +238,7 @@ export function updateSvgGrid(
             }
             lastScreenX = centerPt.x;
           }
-          paths += renderPerspectiveLine(
+          const line = renderPerspectiveLine(
             { x: i, y: s.height - minV },
             { x: i, y: s.height - maxV },
             calMatrix3x3,
@@ -242,11 +248,12 @@ export function updateSvgGrid(
             2,
             0.3
           );
+          if (line) gridLines.push(line);
         }
 
         if (isInside) {
           const [p1, p2] = transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
-          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 2 : 1, opacity: globalAlpha });
         }
       }
 
@@ -264,7 +271,7 @@ export function updateSvgGrid(
             }
             lastScreenY = centerPt.y;
           }
-          paths += renderPerspectiveLine(
+          const line = renderPerspectiveLine(
             { x: minU, y: gridY },
             { x: maxU, y: gridY },
             calMatrix3x3,
@@ -274,15 +281,19 @@ export function updateSvgGrid(
             2,
             0.3
           );
+          if (line) gridLines.push(line);
         }
 
         if (isInside) {
           const [p1, p2] = transformSimpleLine([{ x: 0, y: gridY }, { x: s.width, y: gridY }], calMatrix3x3);
-          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 2 : 1, opacity: globalAlpha });
         }
       }
     }
   }
+
+  if (onGridLines) onGridLines(gridLines);
+  else paths += gridLines.map(lineSvg).join("");
 
   const isCal = sEng.isCalibrating ?? true;
   if (isCal && !isOverlay && pts.length > 0) {

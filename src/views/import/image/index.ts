@@ -5,6 +5,9 @@
  * true size. Until the corners are moved, the grid is the whole photo at 96 pixels to the inch, so
  * saving straight away keeps the photo as it is.
  *
+ * The photo, the grid's lines and the result are drawn with WebGL in one canvas (src/lib/photo-gl.ts),
+ * which also straightens and cleans the photo. The corners and the size boxes are on top of it.
+ *
  * The same rail and top toolbar as the PDF import (src/views/import).
  */
 import { state, type ViewResult } from "@/state";
@@ -29,13 +32,16 @@ import type { Point } from "@/lib/canvas-utils";
 import {
   DEFAULT_ENHANCE,
   buildUnwarpedSvg,
+  cropRect,
   loadImage,
+  planUnwarp,
   rotatePointsClockwise,
-  unwarpImage,
   type ImageCalibration,
   type ImageEnhanceSettings,
-  type UnwarpedImageData,
+  type UnwarpPlan,
 } from "@/lib/image-unwarp";
+import { PhotoGL, type Rect } from "@/lib/photo-gl";
+import type { ScreenLine } from "@/lib/canvas-utils";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import "./style.css";
@@ -75,9 +81,10 @@ interface Session {
   panY: number;
   imageUrl: string;
   natural: { width: number; height: number } | null;
-  unwarped: UnwarpedImageData | null;
-  unwarpKey: string;
-  previewUrl: string | null;
+  /** The canvas and what's on the GPU (the photo, the result), kept while the view is redrawn. */
+  gl: PhotoGL | null;
+  plan: UnwarpPlan | null;
+  planKey: string;
 }
 
 let session: Session | null = null;
@@ -148,7 +155,7 @@ function getSession(): Session {
   const fileName = state.currentFileName;
   if (session && session.fileName === fileName) return session;
   if (session?.imageUrl) URL.revokeObjectURL(session.imageUrl);
-  if (session?.previewUrl) URL.revokeObjectURL(session.previewUrl);
+  session?.gl?.dispose();
   const stored = loadStored(fileName);
   const storedCalibration = stored?.calibration?.points?.length === 4 ? stored.calibration : null;
   const size = state.fileData?.size ?? 0;
@@ -168,15 +175,24 @@ function getSession(): Session {
     sourceSize: size,
     imageUrl: state.fileData ? URL.createObjectURL(state.fileData) : "",
     natural: null,
-    unwarped: null,
-    unwarpKey: "",
-    previewUrl: null,
+    gl: null,
+    plan: null,
+    planKey: "",
   };
   return session;
 }
 
-function calibrationKey(s: Session): string {
-  return JSON.stringify({ calibration: s.calibration, turns: s.turns });
+/** The session's canvas, made the first time it's needed. Null where there's no WebGL. */
+function ensureGl(s: Session): PhotoGL | null {
+  if (!s.gl) {
+    s.gl = PhotoGL.create();
+    if (s.gl) {
+      s.gl.canvas.classList.add("image-import-canvas");
+      // The GPU lost everything (another app needed it): draw again.
+      s.gl.onRestored = () => state.triggerNotify();
+    }
+  }
+  return s.gl;
 }
 
 function promptSaveSvgModal(options: {
@@ -235,6 +251,14 @@ export function renderImageImportView(): ViewResult {
   document.querySelectorAll(".loupe-container, .magnifier-callout").forEach((el) => el.remove());
 
   const element = el("div", { class: `view-import view-prep view-image-import step-${s.step}` });
+  const gl = ensureGl(s);
+  // The GPU's copy of the photo is kept while this photo's import is open, and let go after.
+  cleanups.push(() => {
+    if (session === s && (state.view !== "import" || state.currentFileName !== s.fileName)) {
+      s.gl?.dispose();
+      s.gl = null;
+    }
+  });
 
   let zoomAtCenter: ((factor: number) => void) | null = null;
   let fitEnhance: (() => void) | null = null;
@@ -286,16 +310,20 @@ export function renderImageImportView(): ViewResult {
       handleUnitsY: 0,
       isCalibrating: true,
     };
-    // Hidden until it's placed, so it doesn't show at its own size first.
+    // The photo, decoded for the GPU and the loupe; it's drawn in the canvas.
     const photo = el("img", {
       class: "image-import-photo",
       alt: "",
       draggable: "false",
       decoding: "async",
-      style: "visibility: hidden;",
       src: s.imageUrl,
     }) as HTMLImageElement;
-    let box: { x: number; y: number; w: number; h: number } | null = null;
+    let box: Rect | null = null;
+    // The grid's lines, from the grid, drawn over the photo.
+    let gridLines: ScreenLine[] = [];
+    const draw = () => {
+      if (gl && box) gl.drawPhoto(box, s.turns, gridLines);
+    };
     // Where the workspace is on screen, kept from the last layout so the loupe needn't measure.
     let origin = { left: 0, top: 0 };
     // The photo, decoded once, for the loupe to draw from: drawing from the <img> can decode it
@@ -482,25 +510,14 @@ export function renderImageImportView(): ViewResult {
       const r = body.getBoundingClientRect();
       origin = { left: r.left, top: r.top };
       box = getFitBox(s.natural);
-      // The <img> is the photo as imported, turned about its middle to fill the box.
-      const quarter = s.turns % 2 === 1;
-      const w = quarter ? box.h : box.w;
-      const h = quarter ? box.w : box.h;
-      Object.assign(photo.style, {
-        left: `${box.x + (box.w - w) / 2}px`,
-        top: `${box.y + (box.h - h) / 2}px`,
-        width: `${w}px`,
-        height: `${h}px`,
-        transform: s.turns ? `rotate(${s.turns * 90}deg)` : "",
-        // Not before the workspace has its size (the photo would be tiny for a moment).
-        visibility: r.width > 0 && r.height > 0 ? "visible" : "hidden",
-      });
+      gl?.resize(r.width, r.height);
       Object.assign(gridSettings, {
         points: toScreen(s.calibration.points),
         width: s.calibration.width,
         height: s.calibration.height,
         unit: s.calibration.unit,
       });
+      // Draws the photo and the grid's lines too (see onGridLines).
       (grid as any)?.updateUI?.();
     };
 
@@ -515,13 +532,18 @@ export function renderImageImportView(): ViewResult {
         gridSettings.points = toScreen(s.calibration.points);
       },
       isLoaded: () => !!box,
-      content: [photo],
+      onGridLines: (lines) => {
+        gridLines = lines;
+        draw();
+      },
+      content: gl ? [gl.canvas] : [],
     });
     grid.classList.add("image-import-grid");
-    body.appendChild(grid);
+    body.append(grid, photo);
 
     const onLoad = () => {
       s.natural = turnedSize(s.turns, photo.naturalWidth, photo.naturalHeight);
+      if (gl && !gl.photoSize) gl.setPhoto(photo);
       layout();
       if (typeof createImageBitmap === "function" && !loupeBitmap) {
         createImageBitmap(photo).then((bitmap) => {
@@ -541,14 +563,21 @@ export function renderImageImportView(): ViewResult {
     ro.observe(body);
     cleanups.push(() => ro.disconnect());
   } else {
-    // Enhance: the straightened photo as it will be saved, with the clean-up applied.
-    const preview = el("img", { class: "image-import-result", alt: "", draggable: "false" }) as HTMLImageElement;
+    // Enhance: the straightened photo as it will be saved, with the clean-up applied, drawn in
+    // the canvas. The frame round it moves with the zoom.
+    const frame = el("div", { class: "image-import-result" });
     const zoomWrapper = el("div", {
       class: "image-import-zoom-wrapper",
-    }, [preview]);
+    }, [frame]);
+    if (gl) {
+      body.appendChild(gl.canvas);
+      // Blank until the result's ready (not the photo from Calibrate).
+      gl.drawResult({ x: 0, y: 0, w: 0, h: 0 }, null);
+    }
     body.appendChild(zoomWrapper);
 
-    let resultSize: { width: number; height: number } | null = null;
+    // What's shown: the result's place before zooming, and the part of it (when cropped).
+    let shown: { box: Rect; crop: Rect | null } | null = null;
     const wsState = {
       zoomScale: s.zoomScale,
       panX: s.panX,
@@ -561,6 +590,11 @@ export function renderImageImportView(): ViewResult {
       s.panX = wsState.panX;
       s.panY = wsState.panY;
       s.zoomScale = wsState.zoomScale;
+      if (gl && shown) {
+        const { box, crop } = shown;
+        const z = wsState.zoomScale;
+        gl.drawResult({ x: wsState.panX + box.x * z, y: wsState.panY + box.y * z, w: box.w * z, h: box.h * z }, crop);
+      }
     };
 
     zoomAtCenter = (factor: number) => {
@@ -575,10 +609,14 @@ export function renderImageImportView(): ViewResult {
       updateTransform();
     };
 
+    let resultSize: { width: number; height: number } | null = null;
     const layout = () => {
-      if (!resultSize) return;
-      const box = getFitBox(resultSize);
-      Object.assign(preview.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+      if (!resultSize || !shown) return;
+      const r = body.getBoundingClientRect();
+      gl?.resize(r.width, r.height);
+      shown.box = getFitBox(resultSize);
+      const { x, y, w, h } = shown.box;
+      Object.assign(frame.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
       updateTransform();
     };
 
@@ -591,26 +629,24 @@ export function renderImageImportView(): ViewResult {
 
     (async () => {
       try {
-        // Straightened for these corners already (the toolbar then has its size)?
-        const hadSize = !!s.unwarped && s.unwarpKey === calibrationKey(s);
-        const unwarped = await ensureUnwarped(s, setStatus);
-        // The toolbar shows the size once it's known.
+        // The toolbar shows the size once the corners are known (a photo opened straight to Enhance).
+        const hadSize = !s.needsDefault;
+        const plan = await ensureResult(s, setStatus);
+        setStatus(null);
         if (!hadSize) {
-          setStatus(null);
           state.triggerNotify();
           return;
         }
-        const { svgString, widthIn, heightIn } = buildUnwarpedSvg(unwarped, s.enhance);
-        if (s.previewUrl) URL.revokeObjectURL(s.previewUrl);
-        s.previewUrl = URL.createObjectURL(new Blob([svgString], { type: "image/svg+xml" }));
-        resultSize = { width: widthIn, height: heightIn };
-        preview.src = s.previewUrl;
+        const crop = s.enhance.cropToGrid ? cropRect(plan) : null;
+        resultSize = crop ? { width: crop.w, height: crop.h } : { width: plan.pixelW, height: plan.pixelH };
+        shown = { box: { x: 0, y: 0, w: 0, h: 0 }, crop };
         layout();
-        setStatus(null);
       } catch (err) {
         console.error("Couldn't straighten the photo", err);
         setStatus(null);
-        preview.replaceWith(el("p", { class: "image-import-error" }, [t("ImageImport.failed")]));
+        frame.remove();
+        gl?.canvas.remove();
+        body.appendChild(el("p", { class: "image-import-error" }, [t("ImageImport.failed")]));
       }
     })();
     const ro = new ResizeObserver(() => layout());
@@ -635,8 +671,6 @@ export function renderImageImportView(): ViewResult {
     }
     s.turns = (s.turns + 1) % 4;
     if (s.natural) s.natural = { width: s.natural.height, height: s.natural.width };
-    s.unwarped = null;
-    s.unwarpKey = "";
     s.zoomScale = 1;
     s.panX = 0;
     s.panY = 0;
@@ -661,8 +695,12 @@ export function renderImageImportView(): ViewResult {
   const save = async (): Promise<boolean> => {
     try {
       setStatus(t("Common.saving"));
-      const unwarped = await ensureUnwarped(s, setStatus);
-      const svgString = buildUnwarpedSvg(unwarped, s.enhance).svgString;
+      const plan = await ensureResult(s, setStatus);
+      setStatus(t("Common.saving"));
+      // The pixels as cleaned up, so the edit view and everything else show them the same.
+      const crop = s.enhance.cropToGrid;
+      const imageHref = s.gl!.toDataUrl(crop ? cropRect(plan) : null);
+      const svgString = buildUnwarpedSvg(plan, imageHref, crop).svgString;
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
       if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
         state.fileHandle = null;
@@ -801,12 +839,11 @@ export function renderImageImportView(): ViewResult {
         { prefix: lineWeightPrefix, title: t("ImageImport.thicken") }
       ),
     );
-    if (s.unwarped) {
-      const { physW, physH, ppi } = s.unwarped;
-      const f = s.calibration.unit === "cm" ? 2.54 : 1;
-      const fmt = (px: number) => (Math.round((px / ppi) * f * 10) / 10).toString();
+    if (!s.needsDefault) {
+      const { width, height, unit } = s.calibration;
+      const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
       content.push(el("span", { class: "drafting-hint" }, [
-        `${t("ImageImport.size")} ${fmt(physW)} × ${fmt(physH)} ${s.calibration.unit}`,
+        `${t("ImageImport.size")} ${fmt(width)} × ${fmt(height)} ${unit}`,
       ]));
     }
   }
@@ -859,16 +896,28 @@ export function renderImageImportView(): ViewResult {
   };
 }
 
-/** The straightened photo for the current corners, worked out once per calibration. */
-async function ensureUnwarped(s: Session, setStatus: (text: string | null) => void): Promise<UnwarpedImageData> {
+/**
+ * The photo on the GPU, straightened for the current corners and cleaned up for the current
+ * settings (each worked out again only when it changes).
+ */
+async function ensureResult(s: Session, setStatus: (text: string | null) => void): Promise<UnwarpPlan> {
   if (!state.fileData) throw new Error("No photo");
+  const gl = ensureGl(s);
+  if (!gl) throw new Error("No WebGL");
+  if (!gl.photoSize || !s.natural) {
+    setStatus(t("ImageImport.straightening"));
+    const img = await loadImage(state.fileData as Blob);
+    s.natural ??= turnedSize(s.turns, img.naturalWidth, img.naturalHeight);
+    if (!gl.photoSize) gl.setPhoto(img);
+  }
   await ensureCalibration(s);
-  const key = calibrationKey(s);
-  if (s.unwarped && s.unwarpKey === key) return s.unwarped;
-  setStatus(t("ImageImport.straightening"));
-  // Let the status show before the (synchronous, heavy) work starts.
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  s.unwarped = await unwarpImage(state.fileData as Blob, s.calibration, s.turns);
-  s.unwarpKey = key;
-  return s.unwarped;
+  const size = turnedSize(s.turns, gl.photoSize!.width, gl.photoSize!.height);
+  const key = JSON.stringify({ calibration: s.calibration, size, maxSide: gl.maxSide });
+  if (!s.plan || s.planKey !== key) {
+    s.plan = planUnwarp(s.calibration, size.width, size.height, gl.maxSide);
+    s.planKey = key;
+  }
+  gl.straighten(s.plan, s.turns);
+  gl.clean(s.enhance, s.plan);
+  return s.plan;
 }

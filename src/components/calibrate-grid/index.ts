@@ -5,7 +5,7 @@ import { state } from "@/state";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
-import { getPointInQuad, isQuadConvexProjective } from "@/lib/canvas-utils";
+import { getPointInQuad, isQuadConvexProjective, type ScreenLine } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
@@ -160,7 +160,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   hideGrid?: boolean,
   hideWarning?: boolean,
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void,
-  onSaveAndProject?: () => void
+  onSaveAndProject?: () => void,
+  /** Draws the grid's lines somewhere else (a canvas) instead of in the SVG. */
+  onGridLines?: (lines: ScreenLine[]) => void
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
@@ -253,7 +255,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
     svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
-    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices);
+    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, options.onGridLines);
 
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";

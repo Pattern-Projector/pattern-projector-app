@@ -3,6 +3,17 @@ export interface Point {
   y: number;
 }
 
+/** A straight line on screen, drawn with a colour ("#rrggbb"), a width and an opacity. */
+export interface ScreenLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  color: string;
+  width: number;
+  opacity: number;
+}
+
 /** 3x3 Row-major matrix [c00, c01, c02, c10, c11, c12, c20, c21, c22] */
 export type Matrix3x3 = number[];
 

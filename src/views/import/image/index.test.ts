@@ -2,7 +2,31 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderImageImportView } from "./index";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
-import * as unwarpModule from "@/lib/image-unwarp";
+import { PhotoGL } from "@/lib/photo-gl";
+
+let createSpy: { mockRestore: () => void } | null = null;
+
+/** Stands in for WebGL, which jsdom hasn't got. */
+function fakeGl() {
+  const gl = {
+    canvas: document.createElement("canvas"),
+    maxSide: 8192,
+    photoSize: null as { width: number; height: number } | null,
+    onRestored: null,
+    setPhoto: vi.fn(() => {
+      gl.photoSize = { width: 1200, height: 900 };
+    }),
+    straighten: vi.fn(),
+    clean: vi.fn(),
+    resize: vi.fn(),
+    drawPhoto: vi.fn(),
+    drawResult: vi.fn(),
+    toDataUrl: vi.fn(() => "data:image/jpeg;base64,cleaned"),
+    dispose: vi.fn(),
+  };
+  createSpy = vi.spyOn(PhotoGL, "create").mockReturnValue(gl as unknown as PhotoGL);
+  return gl;
+}
 
 describe("Image Import View", () => {
   let view: { element: HTMLElement; destroy: () => void } | null = null;
@@ -19,6 +43,8 @@ describe("Image Import View", () => {
 
   afterEach(() => {
     view?.destroy();
+    createSpy?.mockRestore();
+    createSpy = null;
     view = null;
     document.body.innerHTML = "";
     localStorage.clear();
@@ -185,7 +211,6 @@ describe("Image Import View", () => {
     Object.defineProperty(turned, "naturalWidth", { value: 1200, configurable: true });
     Object.defineProperty(turned, "naturalHeight", { value: 900, configurable: true });
     turned.dispatchEvent(new Event("load"));
-    expect(turned.style.transform).toBe("rotate(90deg)");
     // The rectangle's width and height swap with the photo.
     const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
     expect(inputs.map((i) => i.value)).toEqual(["9.375", "12.5"]);
@@ -317,18 +342,7 @@ describe("Image Import View", () => {
   });
 
   it("prompts save modal and allows saving SVG on exit", async () => {
-    vi.spyOn(unwarpModule, "unwarpImage").mockResolvedValue({
-      dataUrl: "data:image/png;base64,fake",
-      minX: 0,
-      minY: 0,
-      outW: 1000,
-      outH: 800,
-      physW: 1000,
-      physH: 800,
-      ppi: 96,
-      scaleDown: 1,
-      outCanvas: document.createElement("canvas"),
-    });
+    const gl = fakeGl();
 
     state.view = "import";
     view = renderImageImportView();
@@ -353,6 +367,47 @@ describe("Image Import View", () => {
 
     // After saving, view proceeds to load and file is an SVG
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
+    // The cleaned pixels themselves, not an SVG filter.
+    expect(state.currentSvg).toContain("data:image/jpeg;base64,cleaned");
+    expect(state.currentSvg).not.toContain("filter");
+    // Leaving the import lets go of the GPU.
+    view.destroy();
+    view = null;
+    expect(gl.dispose).toHaveBeenCalled();
+  });
+
+  it("draws the photo and the grid's lines in the canvas, with the corners in the SVG", () => {
+    const gl = fakeGl();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    expect(view.element.querySelector(".image-import-grid canvas")).toBe(gl.canvas);
+    loadPhoto(view.element, 1200, 900);
+
+    expect(gl.setPhoto).toHaveBeenCalledWith(view.element.querySelector(".image-import-photo"));
+    const [, turns, lines] = gl.drawPhoto.mock.calls.at(-1)!;
+    expect(turns).toBe(0);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(view.element.querySelectorAll(".calibrate-grid-svg circle")).toHaveLength(4);
+  });
+
+  it("shows the result in the canvas once it's straightened and cleaned", async () => {
+    const gl = fakeGl();
+    state.view = "import";
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+
+    (state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement).click();
+    view.destroy();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    await vi.waitFor(() => expect(gl.clean).toHaveBeenCalled());
+    expect(gl.straighten).toHaveBeenCalled();
+    // The GPU's copy of the photo is kept between the steps.
+    expect(gl.setPhoto).toHaveBeenCalledTimes(1);
+    expect(view.element.querySelector(".image-import-body > canvas")).toBe(gl.canvas);
+    expect(view.element.textContent).toContain("Size: 12.5 × 9.4 in");
   });
 
   const loadPhoto = (element: HTMLElement, width: number, height: number) => {
