@@ -1,7 +1,8 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR, activeTracePath } from "../state";
+import { paperScope, settings, activeTracePath } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { holdWaypoints } from "./waypoints";
+import { inkKey, inkPoint, inkSurface, styleGuideLine } from "../ink";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -32,19 +33,12 @@ export function updateTraceNodeMarkers() {
   traceNodeGroup.data = { isHelper: true };
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
+  // As the project view's pen draws them: each point a dot in the key colour, the first a chip
+  // (tapping it closes the shape).
   activeTracePath.segments.forEach((seg, index) => {
-    const isFirst = index === 0;
-    const r = (isFirst ? 2 : 1.5) / zoom;
-    const circle = new paperScope!.Path.Circle({
-      center: seg.point,
-      radius: r,
-      fillColor: isFirst ? new paperScope!.Color(EDIT_ANNOTATION_COLOR) : new paperScope!.Color('#ffffff'),
-      strokeColor: new paperScope!.Color(EDIT_ANNOTATION_COLOR),
-      strokeWidth: 1,
-      strokeScaling: false,
-    });
-    circle.data = { isHelper: true };
-    traceNodeGroup!.addChild(circle);
+    const dot = inkPoint(seg.point, index === 0 ? 6 : 5, zoom, { filled: index !== 0 });
+    dot.data = { isHelper: true };
+    traceNodeGroup!.addChild(dot);
   });
 
   const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
@@ -295,9 +289,6 @@ export function getPickedPath(): paper.Path | null {
   return pickedPath;
 }
 
-/** The edit view's key colour, for the selection box and its handles. */
-const SELECTION_BLUE = '#2563eb';
-
 /** Something drawn for the selection, in screen pixels however far in or out the view is. */
 function selectionHelper<T extends paper.Item>(item: T): T {
   item.data = { ...(item.data || {}), isHelper: true };
@@ -319,12 +310,8 @@ function drawSelectionBox(
   if (!paperScope) return;
   const scope = paperScope;
   const px = (n: number) => n / zoom;
-  const blue = () => new scope.Color(SELECTION_BLUE);
-  const soft = (alpha: number) => {
-    const c = blue();
-    c.alpha = alpha;
-    return c;
-  };
+  const blue = () => inkKey();
+  const soft = (alpha: number) => inkKey(alpha);
 
   // A wide, faint glow under a thin line, with rounded corners.
   const radius = Math.min(px(8), bounds.width / 2, bounds.height / 2);
@@ -346,7 +333,7 @@ function drawSelectionBox(
     center,
     radius: r,
     fillColor: blue(),
-    strokeColor: new scope.Color('#ffffff'),
+    strokeColor: inkSurface(),
     strokeWidth: 2,
     strokeScaling: false,
     shadowColor: new scope.Color(0, 0, 0, 0.25),
@@ -360,7 +347,7 @@ function drawSelectionBox(
   const through = center.add(new scope.Point({ length: arcR, angle: 60 }));
   const to = center.add(new scope.Point({ length: arcR, angle: -30 }));
   const arc = selectionHelper(new scope.Path.Arc(from, through, to));
-  arc.strokeColor = new scope.Color('#ffffff');
+  arc.strokeColor = inkSurface();
   arc.strokeWidth = 1.75;
   arc.strokeCap = 'round';
   arc.strokeScaling = false;
@@ -370,10 +357,10 @@ function drawSelectionBox(
   const side = to.subtract(center).normalize(px(3));
   const head = selectionHelper(new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]));
   head.closed = true;
-  head.fillColor = new scope.Color('#ffffff');
+  head.fillColor = inkSurface();
   group.addChild(head);
 
-  // Resize: a white dot with a blue ring at each corner.
+  // Resize: a chip ringed in the key colour at each corner.
   if (!cornerData) return;
   const corners: Array<["tl" | "tr" | "bl" | "br", paper.Point, paper.Point]> = [
     ["tl", bounds.topLeft, bounds.bottomRight],
@@ -382,17 +369,7 @@ function drawSelectionBox(
     ["br", bounds.bottomRight, bounds.topLeft],
   ];
   for (const [corner, pt, origin] of corners) {
-    const dot = new scope.Path.Circle({
-      center: pt,
-      radius: px(5),
-      fillColor: new scope.Color('#ffffff'),
-      strokeColor: blue(),
-      strokeWidth: 2,
-      strokeScaling: false,
-      shadowColor: new scope.Color(0, 0, 0, 0.2),
-      shadowBlur: 3,
-      shadowOffset: new scope.Point(0, 1),
-    });
+    const dot = inkPoint(pt, 5, zoom);
     dot.data = { ...cornerData(corner, pt, origin), isHelper: true };
     group.addChild(dot);
   }
@@ -523,68 +500,29 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
 
-  // 1. Control handles and dashed lines for curved segments
+  // 1. A curve's handles: a fine stitched line out to a small chip.
+  const addControl = (from: paper.Point, to: paper.Point, data: Record<string, unknown>) => {
+    const arm = styleGuideLine(new paperScope!.Path.Line(from, to), { width: 1 });
+    pathHandlesGroup!.addChild(arm);
+    const knob = inkPoint(to, 5, zoom);
+    knob.data = data;
+    pathHandlesGroup!.addChild(knob);
+  };
   path.curves.forEach((curve) => {
     const seg1 = curve.segment1;
     const seg2 = curve.segment2;
-
     if (!seg1.handleOut.isZero()) {
-      const c1 = seg1.point.add(seg1.handleOut);
-      const line1 = new paperScope!.Path.Line(seg1.point, c1);
-      line1.strokeColor = new paperScope!.Color('#2563eb');
-      line1.strokeWidth = 1;
-      line1.dashArray = [3, 3];
-      line1.strokeScaling = false;
-      line1.data = { isHelper: true };
-      pathHandlesGroup!.addChild(line1);
-
-      const h1Circle = new paperScope!.Path.Circle({
-        center: c1,
-        radius: 6 / zoom,
-        fillColor: new paperScope!.Color('#ffffff'),
-        strokeColor: new paperScope!.Color('#2563eb'),
-        strokeWidth: 1.5,
-        strokeScaling: false,
-      });
-      h1Circle.data = { isHandle: true, handleType: "control1", segment: seg1, curve, path };
-      pathHandlesGroup!.addChild(h1Circle);
+      addControl(seg1.point, seg1.point.add(seg1.handleOut), { isHandle: true, handleType: "control1", segment: seg1, curve, path });
     }
-
     if (!seg2.handleIn.isZero()) {
-      const c2 = seg2.point.add(seg2.handleIn);
-      const line2 = new paperScope!.Path.Line(seg2.point, c2);
-      line2.strokeColor = new paperScope!.Color('#2563eb');
-      line2.strokeWidth = 1;
-      line2.dashArray = [3, 3];
-      line2.strokeScaling = false;
-      line2.data = { isHelper: true };
-      pathHandlesGroup!.addChild(line2);
-
-      const h2Circle = new paperScope!.Path.Circle({
-        center: c2,
-        radius: 6 / zoom,
-        fillColor: new paperScope!.Color('#ffffff'),
-        strokeColor: new paperScope!.Color('#2563eb'),
-        strokeWidth: 1.5,
-        strokeScaling: false,
-      });
-      h2Circle.data = { isHandle: true, handleType: "control2", segment: seg2, curve, path };
-      pathHandlesGroup!.addChild(h2Circle);
+      addControl(seg2.point, seg2.point.add(seg2.handleIn), { isHandle: true, handleType: "control2", segment: seg2, curve, path });
     }
   });
 
-  // 2. Vertex markers (segments)
+  // 2. The points: square chips, filled with the key colour when picked.
   path.segments.forEach((seg, index) => {
     const isSelected = selectedSegmentsForHandles.includes(seg);
-    const size = (isSelected ? 10 : 8) / zoom;
-    const vertex = new paperScope!.Path.Rectangle({
-      center: seg.point,
-      size: new paperScope!.Size(size, size),
-      fillColor: isSelected ? new paperScope!.Color('#2563eb') : new paperScope!.Color('#ffffff'),
-      strokeColor: isSelected ? new paperScope!.Color('#ffffff') : new paperScope!.Color('#2563eb'),
-      strokeWidth: 1.5,
-      strokeScaling: false,
-    });
+    const vertex = inkPoint(seg.point, isSelected ? 7 : 6, zoom, { square: true, filled: isSelected });
     vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };
     pathHandlesGroup!.addChild(vertex);
   });

@@ -136,19 +136,70 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
   hGroup.bringToFront();
 }
 
+/** What floats over the canvas: the cut is kept out from under it. */
+const OVERLAYS = ".app-rail, .edit-panel-strip, .edit-drawer-slot, .edit-drawer-toggle";
+
 /**
- * Where a new cut goes: straight across the screen, most of its width, so it's easy to see and
- * drag into place. Its start, on the left, is the pivot.
+ * A clear stretch across the canvas, on screen, clear of the rail, the toolbar and the drawer:
+ * level with the middle of the piece (or of the canvas) if there's room there, or else the
+ * nearest height that has room, or the widest there is.
  */
-export function defaultSlashLine(): { start: paper.Point; end: paper.Point } | null {
+function clearScreenSpan(canvas: DOMRect, aimY: number): { y: number; left: number; right: number } {
+  const overlays = [...document.querySelectorAll<HTMLElement>(OVERLAYS)]
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width > 0 && r.height > 0);
+  // A handle's reach above and below the line, with room for the drawer to grow a row (starting
+  // the alteration adds the altered piece to its list).
+  const reach = 56;
+  const spanAt = (y: number) => {
+    let left = canvas.left;
+    let right = canvas.right;
+    for (const r of overlays) {
+      if (r.bottom < y - reach || r.top > y + reach) continue;
+      // Whatever's on the left pushes the start right; on the right, the end left.
+      if (r.left + r.width / 2 < canvas.left + canvas.width / 2) left = Math.max(left, r.right);
+      else right = Math.min(right, r.left);
+    }
+    return { y, left, right };
+  };
+  const enough = Math.min(canvas.width * 0.5, 360);
+  const top = canvas.top + reach * 2;
+  const bottom = canvas.bottom - reach;
+  const aim = Math.max(top, Math.min(bottom, aimY));
+  let widest = spanAt(aim);
+  for (let step = 0; step <= 24; step++) {
+    for (const y of step === 0 ? [aim] : [aim - step * 20, aim + step * 20]) {
+      if (y < top || y > bottom) continue;
+      const span = spanAt(y);
+      if (span.right - span.left >= enough) return span;
+      if (span.right - span.left > widest.right - widest.left) widest = span;
+    }
+  }
+  return widest;
+}
+
+/**
+ * Where a new cut goes: straight across the screen through the piece (`piece`, its bounds), most
+ * of the width that's clear, so it's easy to see and drag into place, and its ends aren't under
+ * the drawer. Its start, on the left, is the pivot.
+ */
+export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper.Point; end: paper.Point } | null {
   const view = Engine.paperScope?.view;
   if (!view || view.bounds.width < 1 || view.bounds.height < 1) return null;
-  const b = view.bounds;
-  const inset = b.width * 0.1;
-  return {
-    start: new paper.Point(b.left + inset, b.center.y),
-    end: new paper.Point(b.right - inset, b.center.y),
-  };
+  const canvas = (view.element as HTMLElement | undefined)?.getBoundingClientRect();
+  if (!canvas || canvas.width < 1 || canvas.height < 1) {
+    const b = view.bounds;
+    const inset = b.width * 0.1;
+    return {
+      start: new paper.Point(b.left + inset, b.center.y),
+      end: new paper.Point(b.right - inset, b.center.y),
+    };
+  }
+  const pieceMiddle = piece && piece.height > 0 ? view.projectToView(piece.center).y + canvas.top : null;
+  const { y, left, right } = clearScreenSpan(canvas, pieceMiddle ?? canvas.top + canvas.height / 2);
+  const inset = Math.min(60, (right - left) * 0.15);
+  const toPattern = (x: number) => view.viewToProject(new paper.Point(x - canvas.left, y - canvas.top));
+  return { start: toPattern(left + inset), end: toPattern(right - inset) };
 }
 
 export function performSlash(p1: paper.Point, p2: paper.Point) {

@@ -1,7 +1,7 @@
 /**
  * The edit view: changing the pattern itself (paper.js). The tools on the rail and their options
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
- * drawer from the right. Save puts the edited pattern back in the library.
+ * drawer floating in the bottom right. Save puts the edited pattern back in the library.
  */
 import "./style.css";
 import { state, type ViewResult } from "@/state";
@@ -13,6 +13,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
@@ -30,6 +31,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
+  const unplaceDrawer = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),
@@ -595,6 +597,7 @@ export async function renderEditView(): Promise<ViewResult> {
     destroy: () => {
       destroyed = true;
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      unplaceDrawer();
       unsubViewChange();
       Engine.setHistoryHooks({ onChange: undefined });
       if (autosaveTimer) {

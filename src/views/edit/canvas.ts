@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
+import { styleSelectionOutline } from "./engine/ink";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -43,6 +44,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const scope = new paper.PaperScope();
   scope.setup(canvas);
   Engine.setPaperScope(scope);
+  styleSelectionOutline(paper.Path);
 
   // Background layer for fabric boundary
   const bgLayer = new scope.Layer({ name: "Background", locked: true });

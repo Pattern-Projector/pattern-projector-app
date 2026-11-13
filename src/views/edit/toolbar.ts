@@ -153,10 +153,60 @@ function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
 }
 
+/** The name being typed for a new piece made from what's picked, or null when not naming one. */
+let newPieceName: string | null = null;
+/** The name field takes the keyboard when it first shows, not on every redraw. */
+let focusNewPieceName = false;
+
+/** Naming the new piece: the name, then make it or don't. */
+function newPieceField(actions: EditActions): HTMLElement {
+  const make = () => {
+    const name = newPieceName ?? "";
+    newPieceName = null;
+    Engine.moveSelectionToGroup("new", name);
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const cancel = () => {
+    newPieceName = null;
+    actions.refresh();
+  };
+  const input = el("input", {
+    type: "text",
+    class: "edit-new-piece-name",
+    value: newPieceName ?? "",
+    "aria-label": t("Edit.newPieceName"),
+    placeholder: t("Edit.newPieceName"),
+    enterkeyhint: "done",
+    oninput: (e: Event) => {
+      newPieceName = (e.target as HTMLInputElement).value;
+    },
+    onkeydown: (e: KeyboardEvent) => {
+      // Typing a name doesn't pick tools.
+      e.stopPropagation();
+      if (e.key === "Enter") make();
+      else if (e.key === "Escape") cancel();
+    },
+  }) as HTMLInputElement;
+  if (focusNewPieceName) {
+    focusNewPieceName = false;
+    requestAnimationFrame(() => {
+      input.focus();
+      input.select();
+    });
+  }
+  return el("div", { class: "edit-new-piece-field" }, [
+    input,
+    iconButton({ icon: "check", title: t("Edit.makePiece"), label: t("Edit.makePiece"), className: "edit-new-piece-make", onclick: make }),
+    iconButton({ icon: "close", title: t("Common.cancel"), label: t("Common.cancel"), className: "edit-new-piece-cancel", onclick: cancel }),
+  ]);
+}
+
 /** The top toolbar: the active tool's options. */
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
+  if (s.activeTool !== "select") newPieceName = null;
 
   if (s.activeTool === "select") {
     const hasSelection = selectedItems().length > 0;
@@ -184,21 +234,40 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
       iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
-    // Move what's selected to another piece (or a new one).
-    const activeLayer = Engine.getActiveLayer();
-    const others = Engine.paperScope?.project?.layers.filter((l) => l.name !== "Background" && l !== activeLayer) || [];
-    const moveTo = renderDropdown(
-      [{ label: t("Edit.newPiece"), value: "new" }, ...others.map((l) => ({ label: l.name, value: l.name }))],
-      t("Edit.moveTo"),
-      (val: string) => {
-        if (!val || val === t("Edit.moveTo")) return;
-        Engine.moveSelectionToGroup(val);
-        actions.refresh();
-        actions.refreshCanvas();
-      },
-    );
-    if (!hasSelection) moveTo.classList.add("is-disabled");
-    content.push(moveTo);
+    // What's picked can become a piece of its own (named here), or go into another piece.
+    if (newPieceName !== null && hasSelection) {
+      content.push(newPieceField(actions));
+    } else {
+      newPieceName = null;
+      content.push(iconButton({
+        icon: "add_box",
+        title: t("Edit.newPieceFromPicked"),
+        label: t("Edit.newPiece"),
+        className: "edit-new-piece",
+        disabled: !hasSelection,
+        onclick: () => {
+          newPieceName = Engine.nextPieceName();
+          focusNewPieceName = true;
+          actions.refresh();
+        },
+      }));
+      const activeLayer = Engine.getActiveLayer();
+      const others = Engine.getPatternLayers().filter((l) => l !== activeLayer);
+      if (others.length > 0) {
+        const moveTo = renderDropdown(
+          others.map((l) => ({ label: l.name, value: l.name })),
+          t("Edit.moveToPiece"),
+          (val: string) => {
+            Engine.moveSelectionToGroup(val);
+            actions.refresh();
+            actions.refreshCanvas();
+          },
+        );
+        moveTo.classList.add("edit-move-to");
+        if (!hasSelection) moveTo.classList.add("is-disabled");
+        content.push(moveTo);
+      }
+    }
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
@@ -355,8 +424,8 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [
     iconButton({
       icon: "view_sidebar",
-      title: t("Edit.pieces"),
-      label: t("Edit.pieces"),
+      title: t("Edit.pattern"),
+      label: t("Edit.pattern"),
       className: "btn-edit-drawer",
       onclick: actions.toggleDrawer,
     }),

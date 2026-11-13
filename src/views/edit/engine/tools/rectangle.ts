@@ -1,5 +1,6 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
+import { paperScope, settings } from "../state";
 import { pushHistory } from "../history";
+import { styleGuideLine } from "../ink";
 
 interface RectangleHooks {
   getActiveLayer?: () => paper.Layer | null;
@@ -47,11 +48,7 @@ export function renderLiveRectanglePreview(start: paper.Point, current: paper.Po
   const from = new paperScope.Point(Math.min(start.x, current.x), Math.min(start.y, current.y));
   const to = new paperScope.Point(Math.max(start.x, current.x), Math.max(start.y, current.y));
   liveRectanglePreview = new paperScope.Path.Rectangle(from, to);
-  liveRectanglePreview.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
-  liveRectanglePreview.strokeWidth = 1;
-  liveRectanglePreview.dashArray = [4, 4];
-  liveRectanglePreview.strokeScaling = false;
-  liveRectanglePreview.data = { isHelper: true };
+  styleGuideLine(liveRectanglePreview);
 }
 
 export function clearLiveRectanglePreview() {

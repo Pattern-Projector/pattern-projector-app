@@ -44,6 +44,7 @@ HTMLCanvasElement.prototype.getContext = vi.fn(() => ({
   beginPath: vi.fn(),
   moveTo: vi.fn(),
   lineTo: vi.fn(),
+  bezierCurveTo: vi.fn(),
   closePath: vi.fn(),
   stroke: vi.fn(),
   translate: vi.fn(),

@@ -226,8 +226,28 @@ describe('Edit Engine (Paper.js version)', () => {
     const newLayer = Engine.moveSelectionToGroup("new");
     expect(newLayer).not.toBeNull();
     expect(item1.layer).toBe(newLayer);
-    expect(newLayer!.name).toBe("Group 2");
-    expect(Engine.settings.activeLayerName).toBe("Group 2");
+    expect(newLayer!.name).toBe("Piece 1");
+    expect(Engine.settings.activeLayerName).toBe("Piece 1");
+  });
+
+  it('names a new piece made from what is picked, keeping names different', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Sleeve" });
+    const item1 = new scope.Path.Circle(new scope.Point(100, 100), 10);
+    item1.selected = true;
+    layer1.activate();
+
+    const named = Engine.moveSelectionToGroup("new", "Cuff");
+    expect(named!.name).toBe("Cuff");
+    expect(item1.layer).toBe(named);
+
+    item1.selected = true;
+    const again = Engine.moveSelectionToGroup("new", "Sleeve");
+    expect(again!.name).toBe("Sleeve 2");
   });
 
   it('moves only selected items inside a pattern group to a new group without moving unselected items', () => {
@@ -1500,7 +1520,7 @@ describe('Edit Engine (Paper.js version)', () => {
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
     expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
 
-    // 6. In Move (select) tool: pointer or lasso, Duplicate and Move to, not the grainline toolbar,
+    // 6. In Move (select) tool: pointer or lasso, Duplicate and New piece, not the grainline toolbar,
     // plus Rotate, Flip and Delete
     Engine.settings.activeTool = "select";
     toolbar = renderEditToolbar(actions);
@@ -1509,6 +1529,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.segmented [data-value="lasso"] .icon')?.getAttribute('data-icon')).toBe('lasso_select');
     expect(toolbar.querySelector('.segmented [data-value="box"]')).toBeNull();
     expect(toolbar.querySelector('.edit-duplicate')).not.toBeNull();
+    expect(toolbar.querySelector('.edit-new-piece')).not.toBeNull();
     expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail
     expect(toolbar.querySelector('.btn-edit-rotate')).not.toBeNull();
     expect(toolbar.querySelector('.btn-edit-flip-h')).not.toBeNull();
@@ -1767,8 +1788,19 @@ describe('Edit Engine (Paper.js version)', () => {
       // Not altered yet: nothing to change or take back.
       expect(menu.querySelector(".edit-alteration-revert")).toBeNull();
 
+      // On a touch screen, holding the row (which also sends a right-click) renames it and
+      // doesn't open the menu; a right-click with a mouse opens it.
+      more.click();
+      expect(document.querySelector(".edit-piece-menu")).toBeNull();
+      row.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", bubbles: true }));
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      expect(document.querySelector(".edit-piece-menu")).toBeNull();
+      row.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", bubbles: true }));
+      row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      expect(document.querySelector(".edit-piece-menu")).not.toBeNull();
+
       // Slash and spread starts straight away, on this piece.
-      menu.querySelector<HTMLElement>(".edit-start-slash")!.click();
+      document.querySelector<HTMLElement>(".edit-piece-menu .edit-start-slash")!.click();
       expect(document.querySelector(".edit-piece-menu")).toBeNull();
       expect(AlterEngine.alterState.mode).toBe("slash_spread");
       expect(Engine.settings.activeTool).toBe("alter");
@@ -1815,6 +1847,81 @@ describe('Edit Engine (Paper.js version)', () => {
       // Nothing left for a later frame to draw (the test canvas can't draw curves).
       scope.project.clear();
     }
+  });
+
+  it("slash and spread's cut is kept out from under the drawer", () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer({ name: "Skirt" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Skirt";
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: piece });
+
+    const rect = (left: number, top: number, width: number, height: number) =>
+      ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+    const canvas = scope.view.element as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () => rect(0, 0, 800, 600);
+    // A drawer over the right of the screen, from just above the middle down.
+    const drawerSlot = document.createElement("div");
+    drawerSlot.className = "edit-drawer-slot";
+    drawerSlot.getBoundingClientRect = () => rect(500, 250, 292, 342);
+    document.body.appendChild(drawerSlot);
+
+    AlterEngine.startAlteration("slash_spread");
+    const alter = AlterEngine.alterState;
+    try {
+      // Level, and its end (the spread's handle) clear of the drawer's left edge.
+      expect(alter.slashStart!.y).toBeCloseTo(alter.slashEnd!.y);
+      const clearOfDrawer = alter.slashEnd!.x < 500 || alter.slashEnd!.y < 250 - 56;
+      expect(clearOfDrawer).toBe(true);
+      expect(alter.slashEnd!.x - alter.slashStart!.x).toBeGreaterThan(300);
+    } finally {
+      drawerSlot.remove();
+      AlterEngine.cancelAlteration();
+      scope.project.clear();
+    }
+  });
+
+  it('makes a new piece of what is picked, named in the toolbar', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const piece = new scope.Layer({ name: "Bodice" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Bodice";
+    const dart = new scope.Path.Line({ from: [10, 10], to: [50, 50], strokeColor: "black", parent: piece });
+    dart.selected = true;
+    Engine.settings.activeTool = "select";
+
+    const { renderEditToolbar } = await import('./toolbar');
+    let toolbar: HTMLElement;
+    const actions = {
+      refresh: () => { toolbar = renderEditToolbar(actions as any); },
+      refreshCanvas: () => {},
+    };
+    toolbar = renderEditToolbar(actions as any);
+    // Only one piece: nothing to move to.
+    expect(toolbar.querySelector(".edit-move-to")).toBeNull();
+
+    toolbar.querySelector<HTMLElement>(".edit-new-piece")!.click();
+    const input = toolbar!.querySelector<HTMLInputElement>(".edit-new-piece-name")!;
+    expect(input.value).toBe("Piece 1");
+    input.value = "Dart";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+
+    expect(dart.layer.name).toBe("Dart");
+    expect(toolbar!.querySelector(".edit-new-piece-name")).toBeNull();
+    // Now there's another piece to move things to.
+    dart.selected = true;
+    piece.activate();
+    Engine.settings.activeLayerName = "Bodice";
+    toolbar = renderEditToolbar(actions as any);
+    expect(toolbar.querySelector(".edit-move-to")).not.toBeNull();
+    scope.project.clear();
   });
 
   it('renders drawer sections as collapsible, default collapsed except pieces, and saves state to local storage', async () => {

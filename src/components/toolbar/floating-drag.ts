@@ -107,14 +107,19 @@ function getPanelAxisSize(panel: HTMLElement, orientation: "vertical" | "horizon
   return rect.height || panel.offsetHeight || panel.scrollHeight || 0;
 }
 
-/** The left edge of the edit view's drawer, when it's open: bars are kept clear of it. It's read
- * from the drawer's slot, which doesn't slide in, so it's right while the drawer's still moving. */
+/** The left edge of the edit view's drawer, when it's open and level with the bar: bars are kept
+ * clear of it. It's read from the drawer's slot, which doesn't move as the drawer opens, so it's
+ * right while the drawer's still coming in. */
 function getEditDrawerLeft(panel: HTMLElement): number | null {
   const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
   if (!slot || slot.contains(panel)) return null;
   const rect = slot.getBoundingClientRect();
   const vw = window.innerWidth || 1024;
-  return rect.width > 0 && rect.left < vw ? rect.left : null;
+  if (rect.width <= 0 || rect.left >= vw) return null;
+  // The drawer floats in a corner: a bar above or below it can run past its edge.
+  const bar = panel.getBoundingClientRect();
+  if (bar.height > 0 && (bar.bottom <= rect.top || bar.top >= rect.bottom)) return null;
+  return rect.left;
 }
 
 function getVisibleBounds(

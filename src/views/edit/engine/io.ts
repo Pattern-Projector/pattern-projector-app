@@ -341,6 +341,14 @@ export function paperSafeName(name: string): string {
   return name.replace(/^layer\s*(\d+)$/i, (_m, num) => t("Edit.pieceName").replace("{n}", num));
 }
 
+/** A name for a new piece: "Piece 1", "Piece 2"…, the first no piece has yet. */
+export function nextPieceName(): string {
+  const taken = new Set(paperScope?.project?.layers.map((l) => l.name) ?? []);
+  let n = 1;
+  while (taken.has(t("Edit.pieceName").replace("{n}", String(n)))) n++;
+  return t("Edit.pieceName").replace("{n}", String(n));
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],

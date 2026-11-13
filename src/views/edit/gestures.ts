@@ -11,6 +11,7 @@ import {
 } from "@/views/edit/find-pieces";
 import paper from "paper";
 import { getRotateCursor } from "./rotate-cursor";
+import { inkKey, styleGuideLine } from "./engine/ink";
 import type { PenNudge } from "./pen-nudge";
 import { editTextOnPattern, finishTextEditing } from "./text-editor";
 
@@ -259,12 +260,8 @@ export function setupEditGestures(
    */
   const startLasso = (pt: paper.Point, e: PointerEvent) => {
     if (!Engine.paperScope) return;
-    selectionPath = new Engine.paperScope.Path();
-    selectionPath.strokeColor = new Engine.paperScope.Color('#2563eb');
-    selectionPath.strokeWidth = 1;
-    selectionPath.dashArray = [4, 4];
-    selectionPath.strokeScaling = false;
-    selectionPath.data = { isHelper: true };
+    selectionPath = styleGuideLine(new Engine.paperScope.Path());
+    selectionPath.fillColor = inkKey(0.06);
     selectionPath.add(pt);
     isDrawingSelection = true;
     try {
@@ -285,8 +282,6 @@ export function setupEditGestures(
   // ---- Bending a line (Points): grab a line between its points and drag it into a curve. The pen
   // highlights the line the same way, and adds a waypoint to it. ----
   type Bend = { curve: paper.Curve; path: paper.Path };
-  /** The edit view's key colour, for feedback drawn on the canvas (not part of the pattern). */
-  const UI_BLUE = "#2563eb";
   /** The line under the pointer, shown thicker so it's clear it can be grabbed. */
   let bendHighlight: paper.Path | null = null;
   let hoverBend: Bend | null = null;
@@ -536,8 +531,7 @@ export function setupEditGestures(
       new scope.Segment(c.point2, c.handle2, undefined),
     ]);
     line.transform(bend.path.globalMatrix);
-    line.strokeColor = new scope.Color(UI_BLUE);
-    line.strokeColor.alpha = 0.35;
+    line.strokeColor = inkKey(0.3);
     line.strokeWidth = 7;
     line.strokeCap = "round";
     line.strokeScaling = false;
@@ -611,21 +605,17 @@ export function setupEditGestures(
     const finishes = !closes && canFinishTrace(pt);
     const end = closes ? first : finishes ? path.lastSegment.point : pt;
     if (!tracePreviewLine || !tracePreviewLine.parent) {
-      tracePreviewLine = new scope.Path.Line(path.lastSegment.point, end);
-      tracePreviewLine.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
-      tracePreviewLine.dashArray = [4, 4];
+      tracePreviewLine = styleGuideLine(new scope.Path.Line(path.lastSegment.point, end));
       tracePreviewLine.data = { isHelper: true, isTracePreview: true };
-      tracePreviewLine.strokeWidth = 1;
-      tracePreviewLine.strokeScaling = false;
     } else {
       tracePreviewLine.firstSegment.point = path.lastSegment.point;
       tracePreviewLine.lastSegment.point = end;
     }
     if (closes || finishes) {
-      closeRing = new scope.Path.Circle(closes ? first : path.lastSegment.point, 7 / Engine.settings.zoom);
-      closeRing.strokeColor = new scope.Color(UI_BLUE);
-      closeRing.fillColor = new scope.Color(UI_BLUE);
-      closeRing.fillColor.alpha = 0.2;
+      // A ring round the point that closes or finishes it, as the project view's pen shows.
+      closeRing = new scope.Path.Circle(closes ? first : path.lastSegment.point, 9 / Engine.settings.zoom);
+      closeRing.strokeColor = inkKey();
+      closeRing.fillColor = inkKey(0.15);
       closeRing.strokeWidth = 2;
       closeRing.strokeScaling = false;
       closeRing.data = { isHelper: true, isTracePreview: true };

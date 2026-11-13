@@ -1,5 +1,6 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
+import { paperScope, settings } from "../state";
 import { pushHistory } from "../history";
+import { inkLabel, styleGuideLine } from "../ink";
 
 interface GuidelineHooks {
   saveSettings?: () => void;
@@ -29,41 +30,35 @@ export function clearLiveGuidelinePreview() {
   }
 }
 
+/**
+ * A measurement: a stitched line in the key colour with a short tick across each end, like the
+ * marks on a tape, and its length and angle beside it.
+ */
+function drawMeasurement(group: paper.Group, p0: paper.Point, p1: paper.Point, unit: "in" | "cm", zoom: number): string {
+  const scope = paperScope!;
+  const ppi = unit === "in" ? 96 : 96 / 2.54;
+  const dist = (p0.getDistance(p1) / ppi).toFixed(2);
+  if (p0.getDistance(p1) === 0) return dist;
+  group.addChild(styleGuideLine(new scope.Path.Line(p0, p1), { width: 2 }));
+  const across = p1.subtract(p0).normalize(10 / zoom).rotate(90, new scope.Point(0, 0));
+  for (const end of [p0, p1]) {
+    group.addChild(styleGuideLine(new scope.Path.Line(end.subtract(across), end.add(across)), { width: 2, dashed: false }));
+  }
+  let a = (Math.atan2(-(p1.y - p0.y), p1.x - p0.x) * 180) / Math.PI;
+  if (a < 0) a += 360;
+  const angle = Math.round(a) % 360;
+  const mid = p0.add(p1).divide(2);
+  group.addChild(inkLabel(mid.add(new scope.Point(0, -16 / zoom)), `${dist}${unit} ${angle}°`, zoom));
+  return dist;
+}
+
 export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Point) {
   clearLiveGuidelinePreview();
   if (!paperScope || !paperScope.project) return;
   liveGuidelineGroup = new paperScope.Group();
   liveGuidelineGroup.data = { isHelper: true };
-
   const zoom = paperScope.view.zoom || settings.zoom || 1;
-  const line = new paperScope.Path.Line(startPt, endPt);
-  line.strokeColor = new paperScope.Color('#2563eb');
-  line.strokeWidth = 1.5;
-  line.dashArray = [5, 4];
-  line.strokeScaling = false;
-  line.data = { isHelper: true };
-  liveGuidelineGroup.addChild(line);
-
-  const unit = settings.fabricDimensions.unit || "in";
-  const ppi = unit === "in" ? 96 : 96 / 2.54;
-  const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
-  const dir = endPt.subtract(startPt);
-  let a = (Math.atan2(-dir.y, dir.x) * 180) / Math.PI;
-  if (a < 0) a += 360;
-  if (a === 360) a = 0;
-  const angle = Math.round(a);
-
-  const mid = startPt.add(endPt).divide(2);
-  const text = new paperScope.PointText({
-    point: mid.add(new paperScope.Point(0, -12 / zoom)),
-    content: `${dist}${unit} ${angle}°`,
-    fillColor: new paperScope.Color('#2563eb'),
-    fontSize: 12 / zoom,
-    fontFamily: 'sans-serif',
-    justification: 'center'
-  });
-  text.data = { isHelper: true };
-  liveGuidelineGroup.addChild(text);
+  drawMeasurement(liveGuidelineGroup, startPt, endPt, settings.fabricDimensions.unit || "in", zoom);
 
   const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
   if (topLayer) topLayer.addChild(liveGuidelineGroup);
@@ -86,55 +81,7 @@ export function updateGuidelinesOverlay() {
     const p0 = new paperScope!.Point(gl.points[0].x, gl.points[0].y);
     const p1 = new paperScope!.Point(gl.points[1].x, gl.points[1].y);
     if (p0.getDistance(p1) === 0) return;
-
-    const strokeCol = EDIT_ANNOTATION_COLOR;
-    const ppi = gl.unit === "in" ? 96 : 96 / 2.54;
-    const dist = (p0.getDistance(p1) / ppi).toFixed(2);
-    gl.distance = dist;
-
-    const dx = p1.x - p0.x;
-    const dy = p1.y - p0.y;
-    let a = (Math.atan2(-dy, dx) * 180) / Math.PI;
-    if (a < 0) a += 360;
-    if (a === 360) a = 0;
-    const angle = Math.round(a);
-
-    // Visible guideline
-    const mainLine = new paperScope!.Path.Line(p0, p1);
-    mainLine.strokeColor = new paperScope!.Color(strokeCol);
-    mainLine.strokeWidth = 1.5;
-    mainLine.dashArray = [6, 4];
-    mainLine.strokeScaling = false;
-    mainLine.data = { isHelper: true };
-    guidelinesGroup!.addChild(mainLine);
-
-    const dir = p1.subtract(p0).normalize();
-    const arrowLen = 14 / zoom;
-    const arrowAngle = 25;
-    const arrowPt = gl.arrowEndIndex === 1 ? p1 : p0;
-    const arrowDir = gl.arrowEndIndex === 1 ? dir : dir.multiply(-1);
-
-    const left = arrowDir.rotate(180 - arrowAngle).multiply(arrowLen);
-    const right = arrowDir.rotate(180 + arrowAngle).multiply(arrowLen);
-    const head = new paperScope!.Path([arrowPt.add(left), arrowPt, arrowPt.add(right)]);
-    head.strokeColor = new paperScope!.Color(strokeCol);
-    head.strokeWidth = 1.5;
-    head.strokeScaling = false;
-    head.data = { isHelper: true };
-    guidelinesGroup!.addChild(head);
-
-    // Label with unit & angle
-    const mid = p0.add(p1).divide(2);
-    const label = new paperScope!.PointText({
-      point: mid.add(new paperScope!.Point(0, -10 / zoom)),
-      content: `${dist}${gl.unit} ${angle}°`,
-      fillColor: new paperScope!.Color(strokeCol),
-      fontSize: 12 / zoom,
-      fontFamily: 'sans-serif',
-      justification: 'center'
-    });
-    label.data = { isHelper: true };
-    guidelinesGroup!.addChild(label);
+    gl.distance = drawMeasurement(guidelinesGroup!, p0, p1, gl.unit, zoom);
   });
 
   const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];

@@ -6,9 +6,10 @@
  * later. Each is stored relative to its line's two ends, so moving or turning the piece keeps
  * them, and with the curve's shape, so a line whose handles are changed by hand drops them.
  */
-import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
+import { paperScope, settings } from "../state";
 import { cubicPoint, fitCubic, fitError, inkAlongCurve, nearestT, type Cubic, type WeightedPt } from "@/lib/curve-fit";
 import type { Pt } from "@/lib/line-snap";
+import { inkPoint } from "../ink";
 
 /** One line's waypoints, as kept in path.data.waypoints. */
 interface StoredLine {
@@ -253,7 +254,7 @@ function clearWaypointMarkers() {
   markerRefs.clear();
 }
 
-/** Diamonds on the waypoints, with the pen. The one picked is filled. */
+/** Diamonds on the waypoints, with the pen, like the points tool's points. The one picked is filled. */
 export function updateWaypointMarkers() {
   clearWaypointMarkers();
   if (!paperScope || settings.activeTool !== "trace") return;
@@ -263,23 +264,13 @@ export function updateWaypointMarkers() {
   if (!paths.length) return;
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   const selected = getSelectedWaypoint();
-  const color = new paperScope.Color(EDIT_ANNOTATION_COLOR);
-  const white = new paperScope.Color("#ffffff");
   markers = new paperScope.Group();
   markers.data = { isHelper: true };
   for (const path of paths) {
     for (const [curve, points] of waypointLines(path)) {
       points.forEach((p, index) => {
         const isSelected = selected?.path === path && selected.curve === curve && selected.index === index;
-        const size = (isSelected ? 11 : 9) / zoom;
-        const diamond = new paperScope!.Path.Rectangle({
-          center: path.localToGlobal(p),
-          size: new paperScope!.Size(size, size),
-          fillColor: isSelected ? color : white,
-          strokeColor: isSelected ? white : color,
-          strokeWidth: 1.5,
-          strokeScaling: false,
-        });
+        const diamond = inkPoint(path.localToGlobal(p), isSelected ? 5 : 4, zoom, { square: true, filled: isSelected });
         diamond.rotate(45);
         diamond.data = { isHelper: true, isWaypoint: true };
         markerRefs.set(diamond, { path, curve, index });

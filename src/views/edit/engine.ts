@@ -43,6 +43,8 @@ import {
   setTransformHooks,
 } from "./engine/transforms";
 import {
+  nextPieceName,
+  paperSafeName,
   setIOHooks,
 } from "./engine/io";
 import { showPatternLayers } from "./engine/layers";
@@ -161,7 +163,11 @@ export function setAllLayersVisible(visible: boolean) {
 }
 
 
-export function moveSelectionToGroup(targetGroupName: string): paper.Layer | null {
+/**
+ * Moves what's picked to another piece: one there is, by its name, or "new" for a new piece,
+ * called `newName` (or the next "Piece n").
+ */
+export function moveSelectionToGroup(targetGroupName: string, newName?: string): paper.Layer | null {
   if (!paperScope || !paperScope.project) return null;
 
   const selectedItems = paperScope.project.selectedItems.filter(
@@ -173,9 +179,13 @@ export function moveSelectionToGroup(targetGroupName: string): paper.Layer | nul
 
   let targetLayer: paper.Layer | undefined;
   if (targetGroupName === "new") {
-    const existingGroups = paperScope.project.layers.filter(l => l.name !== "Background");
+    // A name another piece has gets a number after it.
+    const base = paperSafeName(newName?.trim() || "") || nextPieceName();
+    const taken = new Set(paperScope.project.layers.map((l) => l.name));
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
     targetLayer = new paperScope.Layer();
-    targetLayer.name = `Group ${existingGroups.length + 1}`;
+    targetLayer.name = name;
   } else {
     targetLayer = paperScope.project.layers.find(l => l.name === targetGroupName && l.name !== "Background");
     if (!targetLayer) {

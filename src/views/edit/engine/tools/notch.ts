@@ -1,4 +1,5 @@
 import { paperScope, settings, EDIT_ANNOTATION_COLOR } from "../state";
+import { inkKey } from "../ink";
 
 /** The notch picked with the notch tool, so Delete can take it away. */
 let activeNotch: paper.Item | null = null;
@@ -37,7 +38,7 @@ export function updateNotchRing() {
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   const radius = Math.max(notch.bounds.width, notch.bounds.height) / 2 + 6 / zoom;
   notchRing = new paperScope.Path.Circle(notch.bounds.center, radius);
-  notchRing.strokeColor = new paperScope.Color("#2563eb");
+  notchRing.strokeColor = inkKey();
   notchRing.strokeWidth = 2;
   notchRing.strokeScaling = false;
   notchRing.data = { isHelper: true };

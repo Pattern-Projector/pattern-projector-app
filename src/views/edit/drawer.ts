@@ -202,7 +202,7 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
       actions.refresh();
       actions.refreshCanvas();
     },
-    { label: visible ? t("Common.hide") : t("Common.show"), className: "edit-piece-visibility" },
+    { className: "edit-piece-visibility" },
   );
   if (!canShowOnly) return btn;
 
@@ -379,6 +379,22 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   return btn;
 }
 
+/**
+ * Keeps a field being typed in on screen: once the on-screen keyboard is up (the drawer moves up
+ * above it), the field is scrolled into the part of the drawer you can see.
+ */
+function keepInView(field: HTMLElement) {
+  const vv = window.visualViewport;
+  const show = () => {
+    if (field.isConnected) field.scrollIntoView({ block: "nearest" });
+  };
+  show();
+  if (!vv) return;
+  const onResize = () => window.setTimeout(show, 50);
+  vv.addEventListener("resize", onResize);
+  field.addEventListener("blur", () => vv.removeEventListener("resize", onResize), { once: true });
+}
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(
   actions: DrawerActions,
@@ -402,13 +418,9 @@ function renderPieces(
   const addPiece = () => {
     if (!Engine.paperScope?.project) return;
     Engine.pushHistory(t("Edit.historyAddPiece"));
-    const existing = pieceLayers().map((l) => l.name || "");
+    const name = Engine.nextPieceName();
     const layer = new Engine.paperScope.Layer();
-    let nextNum = 1;
-    while (existing.includes(`${t("Edit.piece")} ${nextNum}`)) {
-      nextNum++;
-    }
-    layer.name = `${t("Edit.piece")} ${nextNum}`;
+    layer.name = name;
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
     Engine.saveSettings();
@@ -455,9 +467,11 @@ function renderPieces(
         else if (e.key === "Escape") commit(false);
       };
       input.onclick = (e) => e.stopPropagation();
+      pieceMenu.close();
       nameEl.replaceWith(input);
       input.focus();
       input.select();
+      keepInView(input);
     };
     // Double-click, or press and hold on a touch screen, to rename.
     nameEl.ondblclick = (e) => {
@@ -468,6 +482,9 @@ function renderPieces(
     nameEl.onpointerdown = (e) => {
       if (e.pointerType !== "mouse") holdTimer = window.setTimeout(rename, 500);
     };
+    // How the row was last pressed: a long touch also sends a right-click, which mustn't open the
+    // menu over the name being typed.
+    let pressedWith = "mouse";
     nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = () => {
       if (holdTimer !== null) clearTimeout(holdTimer);
       holdTimer = null;
@@ -495,10 +512,15 @@ function renderPieces(
           rename();
         }
       },
-      // A right-click on the row opens its menu, as the ⋮ button does.
+      onpointerdown: (e: PointerEvent) => {
+        pressedWith = e.pointerType;
+      },
+      // A right-click on the row opens its menu, as the ⋮ button does. On a touch screen the menu
+      // opens only from ⋮: holding the name renames it.
       oncontextmenu: (e: MouseEvent) => {
         if ((e.target as HTMLElement).closest("input")) return;
         e.preventDefault();
+        if (pressedWith !== "mouse") return;
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
@@ -883,9 +905,13 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
 
   return el("aside", {
     class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
-    "aria-label": t("Edit.pieces"),
+    "aria-label": t("Edit.pattern"),
   }, [
-    el("div", { class: "edit-drawer-header" }, [
+    // The header is where it's dragged from, like the other floating panels.
+    el("div", { class: "edit-drawer-header", title: t("Common.dragToMove") }, [
+      el("span", { class: "floating-drag-handle floating-drag-handle-horizontal edit-drawer-grip", "aria-hidden": "true" }, [
+        el("span", { class: "floating-drag-pill" }),
+      ]),
       el("span", { class: "edit-drawer-title", title: patternName || t("Edit.pattern") }, [
         formatPatternName(patternName) || t("Edit.pattern"),
       ]),

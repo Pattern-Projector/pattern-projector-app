@@ -81,7 +81,7 @@ export function startAlteration(mode: AlterMode) {
     alterState.spreadType = "pivot";
     alterState.slashMethod = "move_nodes";
     alterState.showOriginalPiece = true;
-    const line = defaultSlashLine();
+    const line = defaultSlashLine(Engine.getLayerContentBounds(alteredLayer));
     if (line) performSlash(line.start, line.end);
   } else if (mode === "bust_adjustment") {
     alterState.bustPatternType = "dartless";

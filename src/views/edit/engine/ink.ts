@@ -1,0 +1,145 @@
+/**
+ * The look of what the edit view draws to work with, over the pattern but not part of it: the
+ * selection, points and their handles, the pen's guide, the measure tool and the lasso. They take
+ * the app's colours from its theme, as the project view's drafting tools do: lines in the key
+ * colour, dashed like a stitch, and points as small chips the colour of the cards.
+ */
+import { paperScope } from "./state";
+
+/** Used when the theme can't be read (as in tests). */
+const FALLBACK_KEY = "#2f5d8a";
+const FALLBACK_SURFACE = "#fffdf8";
+
+/** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
+const STITCH_DASH = [5, 4];
+
+/** The app's own font, for labels drawn on the canvas. */
+const INK_FONT = "'Atkinson Hyperlegible Next', system-ui, sans-serif";
+
+function cssColor(name: string, fallback: string): string {
+  if (typeof document === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+/** The key colour, optionally see-through. */
+export function inkKey(alpha = 1): paper.Color {
+  const c = new paperScope!.Color(cssColor("--primary", FALLBACK_KEY));
+  c.alpha = alpha;
+  return c;
+}
+
+/** The colour of the app's cards, for the inside of points and the halo round labels. */
+export function inkSurface(): paper.Color {
+  return new paperScope!.Color(cssColor("--bg-header", FALLBACK_SURFACE));
+}
+
+/** A guide line: the key colour, a stitch's dashes, the same width however far in the view is. */
+export function styleGuideLine(path: paper.Path, opts: { dashed?: boolean; width?: number } = {}): paper.Path {
+  path.strokeColor = inkKey();
+  path.strokeWidth = opts.width ?? 1.5;
+  path.strokeCap = "round";
+  path.strokeJoin = "round";
+  path.dashArray = opts.dashed === false ? [] : STITCH_DASH;
+  path.strokeScaling = false;
+  path.data = { ...(path.data || {}), isHelper: true };
+  return path;
+}
+
+/**
+ * A point to grab: a chip the colour of the cards, ringed in the key colour, or filled with it
+ * when it's picked. `radius` is in screen pixels.
+ */
+export function inkPoint(
+  center: paper.Point,
+  radius: number,
+  zoom: number,
+  opts: { filled?: boolean; square?: boolean } = {},
+): paper.Path {
+  const scope = paperScope!;
+  const r = radius / zoom;
+  const shape = opts.square
+    ? new scope.Path.Rectangle(
+        new scope.Rectangle(center.subtract(new scope.Point(r, r)), new scope.Size(r * 2, r * 2)),
+        new scope.Size(r * 0.35, r * 0.35),
+      )
+    : new scope.Path.Circle(center, r);
+  shape.fillColor = opts.filled ? inkKey() : inkSurface();
+  shape.strokeColor = opts.filled ? inkSurface() : inkKey();
+  shape.strokeWidth = 2;
+  shape.strokeScaling = false;
+  shape.shadowColor = new scope.Color(0, 0, 0, 0.2);
+  shape.shadowBlur = 3;
+  shape.shadowOffset = new scope.Point(0, 1);
+  return shape;
+}
+
+/** A label on the canvas: the app's font in the key colour, with a halo so it reads over lines. */
+export function inkLabel(point: paper.Point, content: string, zoom: number): paper.Group {
+  const scope = paperScope!;
+  const text = (color: paper.Color) =>
+    new scope.PointText({
+      point,
+      content,
+      fillColor: color,
+      fontSize: 16 / zoom,
+      fontFamily: INK_FONT,
+      fontWeight: "600",
+      justification: "center",
+    });
+  const halo = text(inkSurface());
+  halo.strokeColor = inkSurface();
+  halo.strokeWidth = 5 / zoom;
+  halo.strokeJoin = "round";
+  const group = new scope.Group([halo, text(inkKey())]);
+  group.data = { isHelper: true };
+  return group;
+}
+
+let selectionStyled = false;
+
+/**
+ * What's picked with the move tool is outlined by paper.js itself, in its own thin blue with a
+ * square on every point. This draws it the app's way instead: a soft band of the key colour
+ * under a fine line, and no squares (the points tool has its own).
+ */
+export function styleSelectionOutline(Path: typeof paper.Path): void {
+  if (selectionStyled) return;
+  selectionStyled = true;
+  const proto = Path.prototype as unknown as {
+    _drawSelected: (ctx: CanvasRenderingContext2D, matrix: paper.Matrix) => void;
+    _closed: boolean;
+    _segments: paper.Segment[];
+  };
+  proto._drawSelected = function (this: typeof proto, ctx, matrix) {
+    const segments = this._segments;
+    if (!segments.length) return;
+    const key = cssColor("--primary", FALLBACK_KEY);
+    ctx.save();
+    ctx.beginPath();
+    let prev: { x: number; y: number; out: { x: number; y: number } } | null = null;
+    const step = (seg: paper.Segment, first: boolean) => {
+      const pt = matrix.transform(seg.point);
+      const inPt = matrix.transform(seg.point.add(seg.handleIn));
+      if (first || !prev) {
+        ctx.moveTo(pt.x, pt.y);
+      } else {
+        ctx.bezierCurveTo(prev.out.x, prev.out.y, inPt.x, inPt.y, pt.x, pt.y);
+      }
+      const outPt = matrix.transform(seg.point.add(seg.handleOut));
+      prev = { x: pt.x, y: pt.y, out: { x: outPt.x, y: outPt.y } };
+    };
+    segments.forEach((seg, i) => step(seg, i === 0));
+    if (this._closed) step(segments[0], false);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = key;
+    ctx.globalAlpha = 0.18;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  };
+}

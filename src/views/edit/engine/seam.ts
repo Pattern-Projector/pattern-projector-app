@@ -2,6 +2,7 @@ import { paperScope, settings, EDIT_ANNOTATION_COLOR, type EditLine } from "./st
 import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
 import { keepLayer } from "./layers";
+import { inkKey } from "./ink";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -35,7 +36,7 @@ function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
 
   seamSegmentHighlightPath = new paperScope.Path();
   seamSegmentHighlightPath.name = "seamSegmentHighlight";
-  seamSegmentHighlightPath.strokeColor = new paperScope.Color("#007aff");
+  seamSegmentHighlightPath.strokeColor = inkKey(0.6);
   seamSegmentHighlightPath.strokeWidth = 5;
   seamSegmentHighlightPath.strokeScaling = false;
   seamSegmentHighlightPath.strokeCap = "round";
