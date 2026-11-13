@@ -1,5 +1,6 @@
 import paper from "paper";
 import { el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import { createMagnifierCallout, drawMagnified } from "@/lib/magnifier";
 import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
 import * as Engine from "@/views/edit/engine";
@@ -9,9 +10,9 @@ const SIZE = 180;
 const ZOOM = 4;
 
 /**
- * Pen, on a touch screen: after a point's dropped, a loupe on it with arrows round it to move it a
- * pixel at a time, as photo import has for the corners. It goes when the next point's started,
- * the line's finished, or the tool changes.
+ * Pen, on a touch screen: after a point or waypoint's dropped (or a waypoint picked), a loupe on it
+ * with arrows round it to move it a pixel at a time, as photo import has for the corners. It goes
+ * when the next point's started, the line's finished, the waypoint's let go of, or the tool changes.
  */
 export function createPenNudge(deps: {
   workspace: HTMLElement;
@@ -24,13 +25,30 @@ export function createPenNudge(deps: {
     el("div", { class: "magnifier-crosshair" }),
   ]);
 
-  /** Moves the last point a screen pixel (or more) at a time. Part of the line, not its own step. */
+  /** A waypoint's moves while an arrow's held are one step. */
+  let movingWaypoint = false;
+
+  /**
+   * Moves the last point (or the waypoint picked) a screen pixel (or more) at a time. The last
+   * point's part of the line, not its own step.
+   */
   const nudge = (direction: NudgeDirection, px: number) => {
-    const path = Engine.activeTracePath;
-    const last = path?.lastSegment;
-    if (!path || !last) return;
     const d = px / (Engine.settings.zoom || 1);
     const [dx, dy] = { up: [0, -d], down: [0, d], left: [-d, 0], right: [d, 0] }[direction];
+    const path = Engine.activeTracePath;
+    const last = path?.lastSegment;
+    if (!path || !last) {
+      const waypoint = Engine.getSelectedWaypoint();
+      const at = waypoint && Engine.waypointPoint(waypoint);
+      if (!waypoint || !at) return;
+      if (!movingWaypoint) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+      movingWaypoint = true;
+      const owner = waypoint.path;
+      Engine.moveWaypoint(waypoint, owner.globalToLocal(owner.localToGlobal(at).add(new paper.Point(dx, dy))));
+      Engine.updateWaypointMarkers();
+      deps.renderDrawings();
+      return;
+    }
     last.point = last.point.add(new paper.Point(dx, dy));
     const points = Engine.settings.currentTracePoints;
     if (points.length) points[points.length - 1] = { x: last.point.x, y: last.point.y };
@@ -39,7 +57,10 @@ export function createPenNudge(deps: {
     Engine.updateTraceNodeMarkers();
     deps.renderDrawings();
   };
-  const { buttons, stop } = createLoupeNudgeButtons(nudge, () => Engine.saveSettings());
+  const { buttons, stop } = createLoupeNudgeButtons(nudge, () => {
+    movingWaypoint = false;
+    Engine.saveSettings();
+  });
 
   const container = el("div", { class: "loupe-container edit-pen-nudge", style: "display: none;" }, [magnifier, ...buttons]);
   document.body.appendChild(container);
@@ -49,11 +70,14 @@ export function createPenNudge(deps: {
   let shown = false;
   let pos: { left: number; top: number } | null = null;
 
-  /** Where the last point is on screen, or null when there's no line being drawn. */
-  const lastPointOnScreen = () => {
-    const last = Engine.activeTracePath?.lastSegment;
-    if (Engine.settings.activeTool !== "trace" || !last || !Engine.paperScope) return null;
-    const v = Engine.paperScope.view.projectToView(last.point);
+  /** Where the last point (or the waypoint picked) is on screen, or null when there's neither. */
+  const targetOnScreen = () => {
+    if (Engine.settings.activeTool !== "trace" || !Engine.paperScope) return null;
+    const waypoint = Engine.activeTracePath ? null : Engine.getSelectedWaypoint();
+    const local = waypoint && Engine.waypointPoint(waypoint);
+    const at = Engine.activeTracePath?.lastSegment?.point ?? (local ? waypoint!.path.localToGlobal(local) : null);
+    if (!at) return null;
+    const v = Engine.paperScope.view.projectToView(at);
     const rect = deps.workspace.getBoundingClientRect();
     return { x: rect.left + v.x, y: rect.top + v.y };
   };
@@ -70,7 +94,7 @@ export function createPenNudge(deps: {
   /** Draws the loupe again, where it is, unless the point's gone under it or far from it. */
   const sync = () => {
     if (!shown) return;
-    const at = lastPointOnScreen();
+    const at = targetOnScreen();
     if (!at) {
       hide();
       return;
@@ -87,7 +111,7 @@ export function createPenNudge(deps: {
   };
 
   return {
-    /** Shows the loupe on the point just dropped. */
+    /** Shows the loupe on the point just dropped, or the waypoint picked. */
     show: () => {
       shown = true;
       pos = null;

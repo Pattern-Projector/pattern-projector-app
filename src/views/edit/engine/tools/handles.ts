@@ -1,6 +1,7 @@
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, activeTracePath } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
+import { holdWaypoints } from "./waypoints";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -180,10 +181,13 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   selectedPathForHandles = path;
   selectedSegmentsForHandles = segmentsToMove;
 
+  // Waypoints stay where they are, and the lines bend through them from the points' new places.
+  const held = holdWaypoints(path);
   const delta = new paperScope.Point(deltaX, deltaY);
   for (const seg of selectedSegmentsForHandles) {
     seg.point = seg.point.add(delta);
   }
+  held.refit();
   updatePathHandles(selectedPathForHandles);
   if (handlesHooks.saveSettings) {
     handlesHooks.saveSettings();

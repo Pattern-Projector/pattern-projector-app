@@ -4,6 +4,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
 import { deleteForTool } from "@/views/edit/delete";
+import { t } from "@/lib/i18n";
 import {
   handleFindPiecesCanvasPick,
   isFindPiecesWizardActive,
@@ -281,15 +282,23 @@ export function setupEditGestures(
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
   let dragStartPt: paper.Point | null = null;
 
-  // ---- Bending a line (Points and Pen): grab a line between its points and drag it into a curve ----
+  // ---- Bending a line (Points): grab a line between its points and drag it into a curve. The pen
+  // highlights the line the same way, and adds a waypoint to it. ----
   type Bend = { curve: paper.Curve; path: paper.Path };
   /** The edit view's key colour, for feedback drawn on the canvas (not part of the pattern). */
   const UI_BLUE = "#2563eb";
   /** The line under the pointer, shown thicker so it's clear it can be grabbed. */
   let bendHighlight: paper.Path | null = null;
   let hoverBend: Bend | null = null;
-  /** Pen: a press on a line, which bends it if the pointer moves and drops a point if it doesn't. */
-  let pendingBend: (Bend & { pt: paper.Point }) | null = null;
+  /**
+   * Pen, on a line that's drawn: a press that adds a waypoint there (where it's let go, so a finger
+   * can slide it along the line watching the loupe), or one on a waypoint, which moves it.
+   */
+  let pendingWaypoint: { path: paper.Path; curve: number; ref: Engine.WaypointRef | null } | null = null;
+  /** The waypoint being dragged has its step in the history already. */
+  let didPushWaypointHistory = false;
+  /** Points: the waypoints of the path whose points are being dragged, kept where they are. */
+  let heldWaypoints: { refit: () => void } | null = null;
   /** Pen: pressed, not on a line: a point's dropped where the pointer's let go. */
   let pendingTraceDrop = false;
   /** Notch: pressed, not on a notch: it's placed on the nearest line where the pointer's let go. */
@@ -703,7 +712,7 @@ export function setupEditGestures(
       isDraggingItems = false;
       dragHandle = null;
       dragCurve = null;
-      pendingBend = null;
+      pendingWaypoint = null;
       pendingTraceDrop = false;
       pendingNotch = false;
       clearNotchPreview();
@@ -908,11 +917,30 @@ export function setupEditGestures(
           isDraggingCanvas = true;
           return;
         }
-        // On a line, between lines: a drag bends it, a select (on pointer up) starts a line there.
-        const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
-        if (bend) {
-          pendingBend = { ...bend, pt };
-          return;
+        if (!Engine.activeTracePath) {
+          // A waypoint: picked, and moved if dragged.
+          const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
+          // A line, away from its ends (where a new line starts): a waypoint's added there.
+          const bend = waypoint ? null : bendableCurveAt(pt, lineTolerance(e));
+          const nearEnd = bend && [bend.curve.point1, bend.curve.point2].some((p) => bend.path.localToGlobal(p).getDistance(pt) < lineTolerance(e));
+          if (waypoint || (bend && !nearEnd)) {
+            deps.penNudge?.hide();
+            Engine.setSelectedWaypoint(waypoint);
+            pendingWaypoint = waypoint
+              ? { path: waypoint.path, curve: waypoint.curve, ref: waypoint }
+              : { path: bend!.path, curve: bend!.path.curves.indexOf(bend!.curve), ref: null };
+            try {
+              wrapper.setPointerCapture(e.pointerId);
+            } catch {}
+            Engine.updateWaypointMarkers();
+            updateMagnifier(e);
+            deps.renderDrawings();
+            return;
+          }
+          if (Engine.getSelectedWaypoint()) {
+            Engine.setSelectedWaypoint(null);
+            Engine.updateWaypointMarkers();
+          }
         }
         // The point goes where the pointer's let go, so a finger can slide to the right spot
         // watching the loupe.
@@ -1435,6 +1463,7 @@ export function setupEditGestures(
             path: hitHandle.item.data.path,
           };
           if (hitHandle.item.data.handleType === "vertex") {
+            heldWaypoints = Engine.holdWaypoints(hitHandle.item.data.path);
             dragStartPt = pt.clone();
             dragNodeStartPoints = Engine.getSelectedSegmentsForHandles().map(s => ({
               seg: s,
@@ -1779,10 +1808,22 @@ export function setupEditGestures(
       const dyScreen = e.clientY - lastPointerPos.clientY;
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
 
-      // Pen: a press on a line that moves bends it.
-      if (pendingBend) {
-        startBend(pendingBend);
-        pendingBend = null;
+      // Pen: the waypoint follows the pointer, and the line bends through it.
+      if (pendingWaypoint) {
+        const local = pendingWaypoint.path.globalToLocal(viewToProject(e.clientX, e.clientY));
+        if (pendingWaypoint.ref) {
+          if (!didPushWaypointHistory) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+          Engine.moveWaypoint(pendingWaypoint.ref, local);
+        } else {
+          Engine.pushHistory(t("Edit.historyAddedWaypoint"));
+          pendingWaypoint.ref = Engine.addWaypoint(pendingWaypoint.path, pendingWaypoint.curve, local);
+          Engine.setSelectedWaypoint(pendingWaypoint.ref);
+        }
+        didPushWaypointHistory = true;
+        Engine.updateWaypointMarkers();
+        updateMagnifier(e);
+        deps.renderDrawings();
+        return;
       }
 
       if (isRotatingSelection && rotateCenter) {
@@ -1920,6 +1961,7 @@ export function setupEditGestures(
           } else {
             dragHandle.segment.point = pt;
           }
+          heldWaypoints?.refit();
         }
         Engine.updatePathHandles(dragHandle.path);
         deps.renderDrawings();
@@ -2018,12 +2060,31 @@ export function setupEditGestures(
     const pt = viewToProject(e.clientX, e.clientY);
     const s = Engine.settings;
 
-    // Pen: a press on a line that didn't move drops a point there; elsewhere, where it's let go.
-    if (pendingBend || pendingTraceDrop) {
-      const at = pendingBend ? pendingBend.pt : pt;
-      pendingBend = null;
+    // Pen: a waypoint added where it's let go (a tap on a line), or moved; then the arrows round
+    // a loupe on it, on a touch screen.
+    if (pendingWaypoint) {
+      const { path, curve } = pendingWaypoint;
+      let ref = pendingWaypoint.ref;
+      pendingWaypoint = null;
+      didPushWaypointHistory = false;
+      if (!ref) {
+        Engine.pushHistory(t("Edit.historyAddedWaypoint"));
+        ref = Engine.addWaypoint(path, curve, path.globalToLocal(pt));
+      }
+      Engine.setSelectedWaypoint(ref);
+      hideMagnifier();
+      clearBendHover();
+      Engine.updateWaypointMarkers();
+      Engine.saveSettings();
+      if (e.pointerType !== "mouse") deps.penNudge?.show();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    // Pen: a point, where it's let go.
+    if (pendingTraceDrop) {
       pendingTraceDrop = false;
-      dropTracePoint(at, e);
+      dropTracePoint(pt, e);
       // On a touch screen, arrows round a loupe to move it a pixel at a time.
       if (e.pointerType !== "mouse" && Engine.activeTracePath) {
         hideMagnifier();
@@ -2056,6 +2117,7 @@ export function setupEditGestures(
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
+      heldWaypoints = null;
       dragStartPt = null;
       hideMagnifier();
       Engine.saveSettings();
@@ -2251,7 +2313,11 @@ export function setupEditGestures(
       clearNotchPreview();
       deps.renderDrawings();
     }
-    pendingBend = null;
+    if (pendingWaypoint) {
+      pendingWaypoint = null;
+      didPushWaypointHistory = false;
+      Engine.saveSettings();
+    }
     pendingTraceDrop = false;
     pendingTextEdit = null;
 
@@ -2260,6 +2326,7 @@ export function setupEditGestures(
       dragHandle = null;
       dragCurve = null;
       dragNodeStartPoints = [];
+      heldWaypoints = null;
       dragStartPt = null;
       Engine.saveSettings();
       deps.renderDrawings();

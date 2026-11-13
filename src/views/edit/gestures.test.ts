@@ -4,6 +4,7 @@ import { setupEditGestures } from "./gestures";
 import { createPenNudge } from "./pen-nudge";
 import { finishTextEditing } from "./text-editor";
 import * as Engine from "./engine";
+import { deleteForTool } from "./delete";
 
 const pointer = (type: string, x: number, y: number, pointerType = "mouse") =>
   new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType, bubbles: true });
@@ -91,6 +92,76 @@ describe("edit view gestures", () => {
     expect(Engine.settings.currentTracePoints[1]).toEqual({ x: 50.5, y: 60 });
     expect(line.firstSegment.point.x).toBeCloseTo(10);
     nudge.destroy();
+  });
+
+  describe("pen: waypoints on a line that's drawn", () => {
+    const square = () => new scope.Path({ segments: [[100, 100], [300, 100], [300, 300], [100, 300]], closed: true, strokeColor: "black" });
+    const onCurve = (path: paper.Path, x: number, y: number) => path.curves[0].getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y));
+
+    beforeEach(() => {
+      new scope.Layer({ name: "Piece 1" });
+      Engine.settings.activeTool = "trace";
+    });
+
+    it("a drag from the line adds one where it's let go, bending the line through it, as one step", () => {
+      const path = square();
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 100, "touch"));
+      wrapper.dispatchEvent(pointer("pointermove", 200, 85, "touch"));
+      wrapper.dispatchEvent(pointer("pointermove", 210, 70, "touch"));
+      wrapper.dispatchEvent(pointer("pointerup", 210, 70, "touch"));
+      Engine.commitHistory();
+
+      expect(Engine.activeTracePath).toBeNull();
+      expect(path.segments).toHaveLength(4);
+      expect(onCurve(path, 210, 70)).toBeLessThan(0.5);
+      expect(Engine.getSelectedWaypoint()).toMatchObject({ path, curve: 0, index: 0 });
+      expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Added a waypoint"]);
+    });
+
+    it("a tap on the line adds one there; a tap by a corner starts a new line", () => {
+      const path = square();
+      wrapper.dispatchEvent(pointer("pointerdown", 300, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 300, 200));
+      expect(Engine.waypointLines(path).get(1)).toHaveLength(1);
+      expect(Engine.activeTracePath).toBeNull();
+
+      wrapper.dispatchEvent(pointer("pointerdown", 102, 300));
+      wrapper.dispatchEvent(pointer("pointerup", 102, 300));
+      expect(Engine.activeTracePath).not.toBeNull();
+      expect(Engine.waypointLines(path).size).toBe(1);
+    });
+
+    it("one's moved by dragging it, and Delete takes the one picked away", () => {
+      const path = square();
+      const ref = Engine.addWaypoint(path, 0, { x: 200, y: 80 });
+      Engine.updateWaypointMarkers();
+
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 80));
+      wrapper.dispatchEvent(pointer("pointermove", 200, 70));
+      wrapper.dispatchEvent(pointer("pointermove", 200, 60));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 60));
+      expect(Engine.waypointPoint(ref)?.y).toBeCloseTo(60);
+      expect(Engine.waypointLines(path).get(0)).toHaveLength(1);
+      expect(onCurve(path, 200, 60)).toBeLessThan(0.5);
+
+      expect(deleteForTool()).toBe(true);
+      expect(Engine.waypointLines(path).size).toBe(0);
+      expect(path.curves[0].hasHandles()).toBe(false);
+    });
+
+    it("the loupe's arrows move the one just added", () => {
+      const path = square();
+      const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
+      const ref = Engine.addWaypoint(path, 0, { x: 200, y: 80 });
+      Engine.setSelectedWaypoint(ref);
+      nudge.show();
+      const up = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-up")!;
+      up.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
+      up.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
+      expect(Engine.waypointPoint(ref)?.y).toBeCloseTo(79);
+      expect(onCurve(path, 200, 79)).toBeLessThan(0.5);
+      nudge.destroy();
+    });
   });
 
   it("select: a double-click picks a line on its own, in whichever piece it's in; another, its points", () => {

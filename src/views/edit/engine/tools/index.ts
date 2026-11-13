@@ -6,3 +6,4 @@ export * from "./stamp";
 export * from "./text";
 export * from "./trace";
 export * from "./notch";
+export * from "./waypoints";

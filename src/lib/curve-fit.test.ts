@@ -1,0 +1,89 @@
+import { describe, it, expect } from "vitest";
+import { cubicPoint, fitCubic, fitError, inkAlongCurve, nearestT, type Cubic } from "./curve-fit";
+import type { Pt, Raster } from "./line-snap";
+
+const p0 = { x: 0, y: 0 };
+const p3 = { x: 100, y: 0 };
+const near = (a: Pt, b: Pt, tol = 0.5) => Math.hypot(a.x - b.x, a.y - b.y) <= tol;
+const passesThrough = (c: Cubic, p: Pt, tol = 0.5) => near(cubicPoint(c, nearestT(c, p)), p, tol);
+
+describe("fitting a curve through waypoints", () => {
+  it("is a straight line with none", () => {
+    const c = fitCubic(p0, p3, []);
+    expect(c.c1.y).toBe(0);
+    expect(c.c2.y).toBe(0);
+  });
+
+  it("goes through one waypoint, keeping its ends", () => {
+    const w = { x: 30, y: 25, w: 1 };
+    const c = fitCubic(p0, p3, [w]);
+    expect(c.p0).toEqual(p0);
+    expect(c.p3).toEqual(p3);
+    expect(passesThrough(c, w)).toBe(true);
+  });
+
+  it("bends evenly through one waypoint in the middle, as a drag does", () => {
+    const c = fitCubic(p0, p3, [{ x: 50, y: 30, w: 1 }]);
+    expect(c.c1.y).toBeCloseTo(c.c2.y, 3);
+    expect(c.c1.x + c.c2.x).toBeCloseTo(100, 3);
+  });
+
+  it("goes through two waypoints", () => {
+    const pts = [{ x: 20, y: 30, w: 1 }, { x: 70, y: 10, w: 1 }];
+    const c = fitCubic(p0, p3, pts);
+    for (const p of pts) expect(passesThrough(c, p)).toBe(true);
+  });
+
+  it("finds a curve again from points on it", () => {
+    const real: Cubic = { p0, c1: { x: 10, y: 60 }, c2: { x: 80, y: 40 }, p3 };
+    const pts = [0.15, 0.3, 0.5, 0.7, 0.9].map((t) => ({ ...cubicPoint(real, t), w: 1 }));
+    const c = fitCubic(p0, p3, pts);
+    expect(fitError(c, pts)).toBeLessThan(0.5);
+  });
+
+  it("stays nearer a heavier point", () => {
+    const pts = [{ x: 25, y: 20, w: 1 }, { x: 50, y: 40, w: 20 }, { x: 75, y: 0, w: 1 }];
+    const c = fitCubic(p0, p3, pts);
+    expect(passesThrough(c, pts[1], 2)).toBe(true);
+  });
+});
+
+/** A white image with a dark arc (a printed curve) on it, 3 pixels thick. */
+function arcImage(w: number, h: number, curve: Cubic): Raster {
+  const data = new Uint8ClampedArray(w * h * 4).fill(255);
+  for (let k = 0; k <= 2000; k++) {
+    const p = cubicPoint(curve, k / 2000);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = Math.round(p.x + dx), y = Math.round(p.y + dy);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      const j = (y * w + x) * 4;
+      data[j] = data[j + 1] = data[j + 2] = 20;
+    }
+  }
+  return { width: w, height: h, data };
+}
+
+describe("following the ink", () => {
+  const printed: Cubic = { p0: { x: 10, y: 80 }, c1: { x: 40, y: 20 }, c2: { x: 120, y: 20 }, p3: { x: 150, y: 80 } };
+  const image = arcImage(160, 100, printed);
+
+  it("finds the printed line near a curve that's a little off it", () => {
+    const guess = fitCubic(printed.p0, printed.p3, [{ x: 80, y: 40, w: 1 }]);
+    const ink = inkAlongCurve(image, guess, { radius: 8, samples: 20 });
+    expect(ink.length).toBeGreaterThan(12);
+    for (const p of ink) expect(fitError(printed, [p])).toBeLessThan(1);
+  });
+
+  it("brings the curve onto the line when fitted to the ink", () => {
+    let c = fitCubic(printed.p0, printed.p3, [{ x: 80, y: 40, w: 1 }]);
+    for (let k = 0; k < 3; k++) c = fitCubic(printed.p0, printed.p3, inkAlongCurve(image, c, { radius: 8, samples: 20 }).map((p) => ({ ...p, w: 1 })));
+    for (let k = 1; k < 10; k++) expect(fitError(printed, [cubicPoint(c, k / 10)])).toBeLessThan(1);
+  });
+
+  it("finds nothing on a blank page or far from the line", () => {
+    const blank: Raster = { width: 50, height: 50, data: new Uint8ClampedArray(50 * 50 * 4).fill(255) };
+    expect(inkAlongCurve(blank, { p0: { x: 5, y: 5 }, c1: { x: 15, y: 5 }, c2: { x: 30, y: 5 }, p3: { x: 45, y: 5 } }, { radius: 5, samples: 10 })).toEqual([]);
+    const far = { p0: { x: 10, y: 95 }, c1: { x: 60, y: 95 }, c2: { x: 100, y: 95 }, p3: { x: 150, y: 95 } };
+    expect(inkAlongCurve(image, far, { radius: 4, samples: 10 })).toEqual([]);
+  });
+});

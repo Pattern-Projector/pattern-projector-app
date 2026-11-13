@@ -260,7 +260,8 @@ interface RasterLine extends Seg {
   reachesEdge: boolean;
 }
 
-function luminance(r: Raster): Float32Array {
+/** How light each pixel is (0 dark to 255 light). */
+export function luminance(r: Raster): Float32Array {
   const out = new Float32Array(r.width * r.height);
   for (let k = 0, j = 0; k < out.length; k++, j += 4) {
     const a = r.data[j + 3] / 255;
@@ -270,8 +271,8 @@ function luminance(r: Raster): Float32Array {
   return out;
 }
 
-/** Otsu's threshold of the values in a box: what splits ink from paper there. */
-function otsu(lum: Float32Array, w: number, x0: number, y0: number, x1: number, y1: number): { t: number; contrast: number } {
+/** Otsu's threshold of the values in a box: what splits ink from paper there (contrast is paper minus ink). */
+export function otsu(lum: Float32Array, w: number, x0: number, y0: number, x1: number, y1: number): { t: number; contrast: number } {
   const hist = new Array(256).fill(0);
   let n = 0;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {

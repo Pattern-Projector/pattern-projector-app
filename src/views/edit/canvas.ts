@@ -84,6 +84,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     if (Engine.activeTracePath) {
       Engine.updateTraceNodeMarkers();
     }
+    // With the pen (and drawn again at the new zoom): gone with other tools.
+    Engine.updateWaypointMarkers();
     if (Engine.selectedPathForHandles && Engine.settings.activeTool === "node") {
       Engine.updatePathHandles(Engine.selectedPathForHandles);
     } else if (Engine.settings.activeTool !== "node") {
