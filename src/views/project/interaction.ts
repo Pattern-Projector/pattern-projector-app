@@ -15,7 +15,7 @@ const IDLE_TIMEOUT = 8000;
  * screens, so counting it would mean the menus never hide there.)
  */
 function isToolbarOpen(s: Engine.ProjectSettings = Engine.settings): boolean {
-  return Boolean(s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu);
+  return Boolean(s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu || s.showRotateMenu || s.showLineWeightMenu);
 }
 
 export function setupIdleTimer(ctx: ProjectInteractionContext) {
@@ -94,10 +94,16 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
     }
   });
 
+  // Menus hidden when extended mode starts (the apps can start it with no tap here) come back.
+  const unsubExtend = Extend.onExtendChange(() => {
+    if (Extend.isExtended()) setIdleState(false);
+  });
+
   return {
     resetIdle,
     cleanup: () => {
       unsubViewChange();
+      unsubExtend();
       if (timeoutId !== null) {
         clearTimeout(timeoutId);
         timeoutId = null;
@@ -210,6 +216,9 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       if (i >= 0) ctx.callbacks.editDraftingText?.(i);
     },
     toggleLayers: () => Actions.toggleLayers(ctx),
+    toggleRotateMenu: () => Actions.toggleValueToolbar(ctx, "rotate"),
+    toggleScaleMenu: () => Actions.toggleValueToolbar(ctx, "scale"),
+    toggleLineWeightMenu: () => Actions.toggleValueToolbar(ctx, "lineWeight"),
     cancelOrDeselect: () => Actions.cancelOrDeselect(ctx),
     toggleMagnify: () => Actions.toggleMagnify(ctx),
     toggleZoomOut: () => Actions.toggleZoomOut(ctx),

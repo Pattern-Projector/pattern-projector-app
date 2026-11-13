@@ -126,7 +126,7 @@ export const SHORTCUTS = [
 
   // Guideline (with a guideline selected)
   { id: "alignCenter", labelKey: "Guideline.align", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("a", { shift: true })] },
-  { id: "moveByLine", labelKey: "Guideline.step", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("t", { shift: true })] },
+  { id: "moveByLine", labelKey: "Guideline.shift", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("t", { shift: true })] },
 
   // Calibration (the grid's own keys, in src/components/calibrate-grid)
   { id: "calibrateCorner", labelKey: "MovementPad.next", group: "calibration", scopes: CALIBRATE, keys: [k("Tab")] },

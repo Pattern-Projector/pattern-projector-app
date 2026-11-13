@@ -1,0 +1,63 @@
+/* Button indicator on the rail */
+.btn-rotate {
+  position: relative;
+}
+
+.rotate-btn-chevron {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  font-size: 16px !important;
+  line-height: 1;
+  opacity: 0.6;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.btn-rotate:hover .rotate-btn-chevron {
+  opacity: 1;
+}
+
+.rotate-btn-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+  line-height: 1.1;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* The scale and line width buttons show their value when it isn't the usual one. */
+.btn-scale,
+.btn-line-weight {
+  position: relative;
+}
+
+.rail-value-badge {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  padding: 1px 3px;
+  border-radius: 4px;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+/* A long press on the rotate button opens its toolbar: no text selection or callout menu. */
+.btn-rotate,
+.btn-scale,
+.btn-line-weight {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

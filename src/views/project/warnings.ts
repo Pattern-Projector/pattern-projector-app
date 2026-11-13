@@ -31,7 +31,7 @@ export interface WarningActions {
   recalibrate: () => void;
   resetScale: () => void;
   editScale: () => void;
-  resetZoom: () => void;
+  goBackFromZoom: () => void;
 }
 
 export type ProjectWarning =
@@ -80,7 +80,7 @@ export function getWarningParts(warning: ProjectWarning, actions: WarningActions
     // on the projector too (mirroring it) would be cutting at the wrong size.
     return [
       `${t("Warning.zoomedHere")}: `,
-      { text: t("Warning.resetZoom"), onClick: actions.resetZoom },
+      { text: t("Warning.goBackFromZoom"), onClick: actions.goBackFromZoom },
     ];
   }
   if (warning.kind === "image") {

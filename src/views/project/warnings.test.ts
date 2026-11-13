@@ -9,7 +9,7 @@ const ctx = (w: number, h: number, fullScreen: boolean): CalibrationContext => (
 });
 
 const actions = (): WarningActions => ({
-  enterFullScreen: vi.fn(), exitFullScreen: vi.fn(), recalibrate: vi.fn(), resetScale: vi.fn(), editScale: vi.fn(), resetZoom: vi.fn(),
+  enterFullScreen: vi.fn(), exitFullScreen: vi.fn(), recalibrate: vi.fn(), resetScale: vi.fn(), editScale: vi.fn(), goBackFromZoom: vi.fn(),
 });
 
 describe("calibration warnings", () => {
@@ -41,9 +41,9 @@ describe("calibration warnings", () => {
     renderWarningBanner(getWarningParts({ kind: "scale", percent: 90 }, a)).querySelector<HTMLButtonElement>(".warning-link")!.click();
     expect(a.resetScale).toHaveBeenCalled();
 
-    expect(warningText(getWarningParts({ kind: "zoomed" }, a))).toBe("This screen is zoomed and not true to size: Reset zoom");
+    expect(warningText(getWarningParts({ kind: "zoomed" }, a))).toBe("This screen is zoomed and not true to size: Go back to where you were");
     renderWarningBanner(getWarningParts({ kind: "zoomed" }, a)).querySelector<HTMLButtonElement>(".warning-link")!.click();
-    expect(a.resetZoom).toHaveBeenCalled();
+    expect(a.goBackFromZoom).toHaveBeenCalled();
 
     expect(warningText(getWarningParts({ kind: "image" }, a))).toBe("Images don't store their real-world size: Adjust scale");
     expect(warningText(getWarningParts({ kind: "calibration", mismatch: { kind: "orientation", calibratedIn: "portrait" } }, a)))

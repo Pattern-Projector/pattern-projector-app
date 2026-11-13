@@ -21,6 +21,8 @@ describe("renderProjectToolbar when isCalibrating", () => {
       toggleMagnify: vi.fn(),
       toggleZoomOut: vi.fn(),
       toggleScaleMenu: vi.fn(),
+      toggleRotateMenu: vi.fn(),
+      toggleLineWeightMenu: vi.fn(),
       toggleLayers: vi.fn(),
       startProjecting: vi.fn(),
       deleteLine: vi.fn(),

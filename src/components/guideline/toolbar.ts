@@ -49,8 +49,8 @@ export function renderGuidelineToolbar(
   const moveBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut(t("Guideline.step"), "moveByLine"),
-    "data-label": t("Guideline.stepLabel"),
+    title: withShortcut(t("Guideline.shift"), "moveByLine"),
+    "data-label": t("Guideline.shiftLabel"),
     onclick: () => actions.onTranslatePatternByLine()
   }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
     el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })

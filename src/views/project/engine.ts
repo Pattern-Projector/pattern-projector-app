@@ -507,6 +507,10 @@ export interface ProjectSettings extends CalibrateSettings {
   patternScale: number;
   savedCalibrationContext: CalibrationContext | null;
   showScaleMenu: boolean;
+  /** The rotation toolbar is open. */
+  showRotateMenu: boolean;
+  /** The line width toolbar is open. */
+  showLineWeightMenu: boolean;
 
   // Drafting properties
   showDraftingToolbar: boolean;
@@ -590,6 +594,8 @@ export const settings: ProjectSettings = {
   patternScale: 100,
   savedCalibrationContext: null,
   showScaleMenu: false,
+  showRotateMenu: false,
+  showLineWeightMenu: false,
 
   showDraftingToolbar: false,
   draftingMode: "none",
@@ -720,6 +726,8 @@ export async function saveSettings() {
   delete toSave.showGuideline;
   delete toSave.isMagnifying;
   delete toSave.showScaleMenu;
+  delete toSave.showRotateMenu;
+  delete toSave.showLineWeightMenu;
   stripPatternSpecificFields(toSave);
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));

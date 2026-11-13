@@ -264,18 +264,18 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       }, [icon("close")])
     : null;
 
-  // Top left. Drag the pad off the right or bottom edge to put it away: this stays on screen,
-  // and a tap brings the whole pad back.
+  // Top left. Tap it (or drag the pad off the right or bottom edge) to put the pad away in the
+  // bottom right corner: this stays on screen, and a tap brings the whole pad back.
   const dragHandle = el("div", {
     class: "floating-drag-handle move-handle",
     role: "button",
     tabindex: "0",
-    "aria-label": t("Common.dragToMove"),
-    title: t("Common.dragToMove"),
+    "aria-label": t("Common.dragToMoveOrPutAway"),
+    title: t("Common.dragToMoveOrPutAway"),
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        bringBackOnScreen();
+        if (!bringBackOnScreen()) putAway();
       }
     },
   }, [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })]);
@@ -315,6 +315,13 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   updatePadState();
 
+  // Whether the press that's about to be a tap began on the drag handle (the pad captures the
+  // pointer, so the tap itself doesn't say).
+  let pressedHandle = false;
+  pad.addEventListener("pointerdown", (e: PointerEvent) => {
+    pressedHandle = !!(e.target as Element | null)?.closest?.(".move-handle");
+  }, true);
+
   // Drag anywhere on the background to move it. Not from its controls, and only once the
   // pointer has moved a little, so a press that just misses a button doesn't move the pad.
   // It can go off the right and bottom edges as far as the drag handle.
@@ -325,15 +332,14 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       width: dragHandle.offsetLeft + dragHandle.offsetWidth + 8,
       height: dragHandle.offsetTop + dragHandle.offsetHeight + 8,
     }),
-    onTap: bringBackOnScreen,
+    // A tap brings a pad that's put away back; a tap on the handle of one in view puts it away.
+    onTap: () => {
+      if (!bringBackOnScreen() && pressedHandle) putAway();
+    },
   });
 
-  // Slides a pad that's partly off screen back into full view.
-  function bringBackOnScreen() {
-    const rect = pad.getBoundingClientRect();
-    const left = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
-    const top = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
-    if (Math.round(left) === Math.round(rect.left) && Math.round(top) === Math.round(rect.top)) return;
+  /** Slides the pad to (left, top), in window pixels. */
+  function slideTo(left: number, top: number) {
     pad.classList.add("is-returning");
     pad.style.right = "auto";
     pad.style.bottom = "auto";
@@ -341,6 +347,24 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     pad.style.left = `${left}px`;
     pad.style.top = `${top}px`;
     setTimeout(() => pad.classList.remove("is-returning"), 250);
+  }
+
+  /** Slides a pad that's partly off screen back into full view. Returns false if it was already. */
+  function bringBackOnScreen(): boolean {
+    const rect = pad.getBoundingClientRect();
+    const left = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
+    const top = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
+    if (Math.round(left) === Math.round(rect.left) && Math.round(top) === Math.round(rect.top)) return false;
+    slideTo(left, top);
+    return true;
+  }
+
+  /** Slides the pad off the bottom right, all but its drag handle, as far as a drag can. */
+  function putAway() {
+    slideTo(
+      window.innerWidth - (dragHandle.offsetLeft + dragHandle.offsetWidth + 8),
+      window.innerHeight - (dragHandle.offsetTop + dragHandle.offsetHeight + 8),
+    );
   }
 
   (pad as any).handleStop = handleStop;

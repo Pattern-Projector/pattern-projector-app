@@ -7,9 +7,7 @@ import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
-import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
-import { closeRotatePopover } from "./rotation-popover";
-import { closeLineWeightPopover } from "./line-weight-popover";
+import { createValueToolbars } from "./value-toolbars";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
@@ -76,6 +74,8 @@ export function renderProjectView(): ViewResult {
     Engine.settings.showGuideline = false;
     Engine.settings.showDraftingToolbar = false;
     Engine.settings.showScaleMenu = false;
+    Engine.settings.showRotateMenu = false;
+    Engine.settings.showLineWeightMenu = false;
     Engine.settings.isZoomedOut = false;
     Engine.settings.isMagnifying = false;
   }
@@ -168,6 +168,8 @@ export function renderProjectView(): ViewResult {
   let toolbar: HTMLElement = el("div");
   let layersToolbarElement: HTMLElement = el("div");
   let guidelineToolbarElement: HTMLElement = el("div");
+  // Made once (below), so a redraw doesn't cut off typing in their steppers.
+  let valueToolbars: ReturnType<typeof createValueToolbars> | null = null;
   let draftingToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
@@ -197,11 +199,17 @@ export function renderProjectView(): ViewResult {
       updateTransform(ctx);
       state.triggerNotify();
     },
-    // Opens the scale popover on the rail's scale button.
+    // Opens the scale toolbar.
     editScale: () => {
-      if (!isScalePopoverOpen()) toolbarCallbacks.toggleScaleMenu();
+      if (!Engine.settings.showScaleMenu) toolbarCallbacks.toggleScaleMenu();
     },
-    resetZoom: () => Extend.resetView(),
+    // Back to where the pattern was before zooming, at this screen's normal zoom.
+    goBackFromZoom: () => {
+      if (Extend.resetView(true)) {
+        Engine.saveSettings();
+        updateTransform(ctx);
+      }
+    },
   };
 
   // While typing on a touch screen, the on-screen keyboard shrinks the window, which isn't the
@@ -281,9 +289,6 @@ export function renderProjectView(): ViewResult {
     }
 
     if (calibratingChanged) {
-      closeScalePopover();
-      closeRotatePopover();
-      closeLineWeightPopover();
       state.headerActions = null;
       document.querySelector(".app-rail .rail-actions")?.replaceChildren();
     }
@@ -291,6 +296,15 @@ export function renderProjectView(): ViewResult {
     layersToolbarElement.replaceWith(newLayersToolbar);
     layersToolbarElement = newLayersToolbar;
     dom.layersToolbarElement = newLayersToolbar;
+
+    // The rotation, scale and line width toolbars give way to the other tools' toolbars (opening
+    // one of them closes those), and aren't there while calibrating.
+    if (s.showGuideline || s.showDraftingToolbar || s.showLayers || s.isCalibrating) {
+      s.showRotateMenu = false;
+      s.showScaleMenu = false;
+      s.showLineWeightMenu = false;
+    }
+    valueToolbars?.sync();
 
     const newGuidelineToolbar = renderGuidelineToolbar(s, guidelineToolbarCallbacks);
     guidelineToolbarElement.replaceWith(newGuidelineToolbar);
@@ -812,16 +826,9 @@ export function renderProjectView(): ViewResult {
     flipV: interactions.flipV, 
     toggleMagnify: interactions.toggleMagnify, 
     toggleZoomOut: interactions.toggleZoomOut,
-    toggleScaleMenu: () => {
-      if (isScalePopoverOpen()) {
-        closeScalePopover();
-      } else {
-        const scaleBtn = document.querySelector(".btn-scale") as HTMLElement;
-        if (scaleBtn) {
-          openScalePopover(scaleBtn, Engine.settings, toolbarCallbacks);
-        }
-      }
-    },
+    toggleScaleMenu: interactions.toggleScaleMenu,
+    toggleRotateMenu: interactions.toggleRotateMenu,
+    toggleLineWeightMenu: interactions.toggleLineWeightMenu,
     hasLayers: hasShowList,
     toggleLayers: () => {
       Engine.settings.showLayers = !Engine.settings.showLayers;
@@ -852,6 +859,8 @@ export function renderProjectView(): ViewResult {
     save: handleProjectSave
   };
 
+
+  valueToolbars = createValueToolbars(Engine.settings, toolbarCallbacks);
 
   const guidelineToolbarCallbacks = {
     onTurnOffMirror: () => interactions.turnOffMirror(),
@@ -954,6 +963,7 @@ export function renderProjectView(): ViewResult {
   container.append(toolbar);
   container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
+  container.append(valueToolbars.rotate, valueToolbars.scale, valueToolbars.lineWeight);
   container.append(draftingToolbarElement);
   container.append(mainArea);
   
@@ -1074,9 +1084,6 @@ export function renderProjectView(): ViewResult {
         clearTimeout(vs.resizeDebounceTimer);
         vs.resizeDebounceTimer = null;
       }
-      closeScalePopover();
-      closeRotatePopover();
-      closeLineWeightPopover();
       state.headerActions = null;
       state.headerToolbar = null;
       document.querySelector(".app-rail")?.classList.remove("is-calibrating");

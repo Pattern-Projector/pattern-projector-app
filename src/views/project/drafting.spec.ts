@@ -77,14 +77,15 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // The rail's scale tool opens the scale popover.
+    // The rail's scale tool opens the scale toolbar, and closes it again.
     await page.locator(".btn-scale").click();
-    const scaleInput = page.locator(".scale-popover input.stepper-input");
+    const scaleInput = page.locator(".scale-toolbar input.stepper-input");
     await expect(scaleInput).toBeVisible();
     await scaleInput.fill("200");
     await scaleInput.press("Enter");
-    await page.locator(".scale-popover-close").click();
-    await expect(page.locator(".scale-popover")).toHaveCount(0);
+    await expect(page.locator(".btn-scale .rail-value-badge")).toHaveText("200%");
+    await page.locator(".btn-scale").click();
+    await expect(page.locator(".scale-toolbar")).toBeHidden();
 
     // A warning says the scale isn't 100%, with a link that puts it back.
     const banner = page.locator(".warning-banner-container");

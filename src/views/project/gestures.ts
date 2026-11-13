@@ -1,5 +1,6 @@
 import * as Engine from "@/views/project/engine";
 import { setupGestures } from "@/lib/gestures";
+import { syncValueToolbars } from "./value-toolbars";
 import * as Extend from "@/lib/extend/controller";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
@@ -499,19 +500,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
       updateTransform();
 
-      const scaleInput = document.querySelector(".scale-popover input.stepper-input, .scale-menu input.stepper-input") as HTMLInputElement | null;
-      if (scaleInput && document.activeElement !== scaleInput) {
-        scaleInput.value = s.patternScale.toString();
-      }
-      const resetBtn = document.querySelector(".scale-popover-reset, .scale-menu .scale-reset-btn") as HTMLElement | null;
-      if (resetBtn) {
-        resetBtn.style.display = s.patternScale === 100 ? "none" : (resetBtn.classList.contains("scale-popover-reset") ? "flex" : "block");
-      }
-      const presetBtns = document.querySelectorAll(".scale-preset-btn");
-      presetBtns.forEach((btn) => {
-        const pScale = parseFloat(btn.getAttribute("data-scale") || "0");
-        btn.classList.toggle("active", Math.abs(s.patternScale - pScale) < 0.1);
-      });
+      syncValueToolbars();
 
       Engine.saveSettings();
       return true;

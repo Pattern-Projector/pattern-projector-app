@@ -6,10 +6,7 @@ import * as Engine from "@/views/project/engine";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Extend from "@/lib/extend/controller";
-import { openRotatePopover, closeRotatePopover, isRotatePopoverOpen } from "./rotation-popover";
-import { openScalePopover, closeScalePopover, isScalePopoverOpen } from "./scale-popover";
-import { openLineWeightPopover, closeLineWeightPopover, isLineWeightPopoverOpen } from "./line-weight-popover";
-import { bindPopoverButton } from "./rail-popover";
+import { bindHoldButton } from "./rail-button";
 import { icon } from "@/lib/icons";
 
 export interface ProjectActions {
@@ -26,7 +23,9 @@ export interface ProjectActions {
   toggleDraftingToolbar: () => void;
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
-  toggleScaleMenu?: () => void;
+  toggleScaleMenu: () => void;
+  toggleRotateMenu: () => void;
+  toggleLineWeightMenu: () => void;
   toggleLayers: () => void;
   /** Whether the pattern has layers or pieces to show or hide (the Show button is hidden otherwise). */
   hasLayers?: () => boolean;
@@ -91,7 +90,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   } else {
     const isCustomAngle = s.rotation % 90 !== 0;
     const rotateBtn: HTMLButtonElement = el("button", {
-      class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`,
+      class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""} ${s.showRotateMenu ? "active" : ""}`,
       title: withShortcut(t("Common.rotateRight"), "rotateCW"),
       "data-label": t("Common.rotate"),
     }, [
@@ -104,11 +103,11 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         }, [`${Math.round(s.rotation)}°`])
       ] : []),
     ]) as HTMLButtonElement;
-    // A tap turns a quarter; a long press, right-click or the chevron opens the angle options.
-    bindPopoverButton(rotateBtn, {
-      isOpen: isRotatePopoverOpen,
-      open: () => openRotatePopover(rotateBtn, s, actions),
-      close: closeRotatePopover,
+    // A tap turns a quarter; a long press, right-click or the chevron opens the rotation toolbar.
+    bindHoldButton(rotateBtn, {
+      isOpen: () => !!s.showRotateMenu,
+      open: () => actions.toggleRotateMenu(),
+      close: () => actions.toggleRotateMenu(),
       onTap: () => actions.rotate(),
       opensOn: ".rotate-btn-chevron, .rotate-btn-badge",
     });
@@ -118,29 +117,21 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       class: `btn-ghost btn-scale ${s.showScaleMenu ? "active" : ""}`,
       title: isCustomScale ? t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))) : t("Core.scale"),
       "data-label": t("Core.scale"),
+      onclick: () => actions.toggleScaleMenu(),
     }, [
       icon("resize"),
       ...(isCustomScale ? [el("span", { class: "rail-value-badge" }, [`${Math.round(s.patternScale)}%`])] : []),
     ]) as HTMLButtonElement;
-    bindPopoverButton(scaleBtn, {
-      isOpen: isScalePopoverOpen,
-      open: () => openScalePopover(scaleBtn, s, actions),
-      close: closeScalePopover,
-    });
 
     const lineWeightBtn: HTMLButtonElement = el("button", {
-      class: "btn-ghost btn-line-weight",
+      class: `btn-ghost btn-line-weight ${s.showLineWeightMenu ? "active" : ""}`,
       title: t("Header.lineWeight"),
       "data-label": t("Common.width"),
+      onclick: () => actions.toggleLineWeightMenu(),
     }, [
       icon("line_weight"),
       ...(s.lineWeight !== 1 ? [el("span", { class: "rail-value-badge" }, [String(s.lineWeight)])] : []),
     ]) as HTMLButtonElement;
-    bindPopoverButton(lineWeightBtn, {
-      isOpen: isLineWeightPopoverOpen,
-      open: () => openLineWeightPopover(lineWeightBtn, s, actions),
-      close: closeLineWeightPopover,
-    });
 
     const quickActions = el("div", { class: "toolbar-group" }, [
       rotateBtn,
@@ -177,7 +168,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
           Engine.saveSettings();
         }
       }, [icon("open_with")]),
-      // Reset & Recenter lives in the rotate popover (C still works everywhere).
+      // Reset & Recenter lives in the rotation toolbar (C still works everywhere).
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [

@@ -75,6 +75,8 @@ export const LOCAL_KEYS = new Set([
   "moveUnit",
   "textModalState",
   "showScaleMenu",
+  "showRotateMenu",
+  "showLineWeightMenu",
   "activePointIndex",
 ]);
 

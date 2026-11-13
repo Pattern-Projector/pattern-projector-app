@@ -336,9 +336,38 @@ export function toggleLayers(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
+/**
+ * Opens or closes the rotation, scale or line width toolbar. They take the place of the other
+ * tools' toolbars, so opening one closes those.
+ */
+export function toggleValueToolbar(ctx: ProjectInteractionContext, which: "rotate" | "scale" | "lineWeight") {
+  const s = Engine.settings;
+  const open = !(which === "rotate" ? s.showRotateMenu : which === "scale" ? s.showScaleMenu : s.showLineWeightMenu);
+  if (open) {
+    if (s.showGuideline || s.isWaitingToDrawNewLine) {
+      s.showGuideline = false;
+      s.isWaitingToDrawNewLine = false;
+      s.selectedLineIndex = -1;
+    }
+    if (s.showDraftingToolbar) toggleDraftingToolbar(ctx);
+    s.showLayers = false;
+  }
+  s.showRotateMenu = open && which === "rotate";
+  s.showScaleMenu = open && which === "scale";
+  s.showLineWeightMenu = open && which === "lineWeight";
+  ctx.callbacks.refreshView();
+}
+
 export function cancelOrDeselect(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   let changed = false;
+
+  if (s.showRotateMenu || s.showScaleMenu || s.showLineWeightMenu) {
+    s.showRotateMenu = false;
+    s.showScaleMenu = false;
+    s.showLineWeightMenu = false;
+    changed = true;
+  }
 
   // Esc while drawing with the pen just finishes the line (keeping it), like Done.
   if (getPenLine(s)) {

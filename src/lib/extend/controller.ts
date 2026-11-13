@@ -49,6 +49,8 @@ let controllerZoom = 1;
 let leavingFullScreen = false;
 /** How far this window's view is moved, in its pixels, so a pinch zooms where the fingers are. */
 let controllerOffset: Point = { x: 0, y: 0 };
+/** Where the pattern was before this window was zoomed, so "Go back" can put it there again. */
+let placeBeforeZoom: { panX: number; panY: number } | null = null;
 const MIN_CONTROLLER_ZOOM = 0.5;
 const MAX_CONTROLLER_ZOOM = 10;
 
@@ -122,6 +124,7 @@ export function zoomView(zoomDelta: number, x: number, y: number): boolean {
   const before = getFlatView(ws);
   if (!before) return false;
   const wasZoomed = isViewZoomed();
+  if (!wasZoomed) placeBeforeZoom = { panX: Engine.settings.panX, panY: Engine.settings.panY };
   const nextZoom = Math.max(MIN_CONTROLLER_ZOOM, Math.min(MAX_CONTROLLER_ZOOM, controllerZoom * zoomDelta));
   const k = nextZoom / controllerZoom;
   // The offset is what's left after the fitted view at the new zoom.
@@ -138,16 +141,27 @@ export function zoomView(zoomDelta: number, x: number, y: number): boolean {
   return true;
 }
 
-/** Back to the view that fits the projected area. */
-export function resetView() {
+/**
+ * Back to the view that fits the projected area. With `goBack`, the pattern also goes back to
+ * where it was before zooming (it may have been moved while zoomed in). Returns whether it moved.
+ */
+export function resetView(goBack = false): boolean {
   const wasZoomed = isViewZoomed();
+  const place = placeBeforeZoom;
   resetViewState();
+  const moved = goBack && !!place && (place.panX !== Engine.settings.panX || place.panY !== Engine.settings.panY);
+  if (moved) {
+    Engine.settings.panX = place!.panX;
+    Engine.settings.panY = place!.panY;
+  }
   if (wasZoomed) notify();
+  return moved;
 }
 
 function resetViewState() {
   controllerZoom = 1;
   controllerOffset = { x: 0, y: 0 };
+  placeBeforeZoom = null;
 }
 
 /** Brings the projector window to the front (so its full screen button is a click away). */

@@ -14,6 +14,7 @@
     "download": "Download",
     "dragToMove": "Drag to move",
     "dragToMoveOrTurn": "Drag to move. Double-tap to turn.",
+    "dragToMoveOrPutAway": "Drag to move. Tap to put away.",
     "duplicate": "Duplicate",
     "exit": "Exit",
     "flipH": "Flip H",
@@ -52,8 +53,8 @@
     "brand": "Pattern Projector",
     "navPatterns": "Patterns",
     "navEdit": "Edit",
-    "navCalibration": "Calibration",
-    "navProjection": "Projection",
+    "navCalibration": "Calibrate",
+    "navProjection": "Project",
     "open": "Open",
     "layers": "Layers",
     "overlays": "Overlays",
@@ -201,7 +202,7 @@
     "adjustScale": "Adjust scale",
     "scaleIs": "Scale is",
     "zoomedHere": "This screen is zoomed and not true to size",
-    "resetZoom": "Reset zoom"
+    "goBackFromZoom": "Go back to where you were"
   },
   "Install": {
     "iosSafari26More": "Select <more/> beside the address bar.",
@@ -429,8 +430,8 @@
     "noLine": "No straight line there. Select on a line, or drag to draw one.",
     "align": "Align to centre",
     "alignLabel": "Align",
-    "step": "Move the pattern by the line's length",
-    "stepLabel": "Shift",
+    "shift": "Shift the pattern by the line's length",
+    "shiftLabel": "Shift",
     "offMirrored": "New guidelines are off while mirrored",
     "mirrorSide": "Mirror this side over the line"
   },
@@ -447,8 +448,6 @@
     "onePageBody": "To stitch your pattern into one page, use the import view.",
     "goToImport": "Go to import",
     "rotationOptions": "Rotation options",
-    "scaleOptions": "Scale options",
-    "pinchHint": "Pinch to scale",
     "rotated": "Rotated {n}°",
     "patternScale": "Scale: {n}%"
   },

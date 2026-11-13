@@ -315,6 +315,19 @@ describe("movement-pad", () => {
     handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 10, clientY: 10 }));
     expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 164);
     expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 164);
+
+    // Another tap on the handle puts it away in the bottom right, as far as a drag would.
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 }));
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 60);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 60);
+
+    // A tap on its background (not the handle) of a pad in view leaves it where it is.
+    pad.style.left = "100px";
+    pad.style.top = "100px";
+    pad.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 4, clientX: 150, clientY: 150 }));
+    pad.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 4, clientX: 150, clientY: 150 }));
+    expect(parseFloat(pad.style.left)).toBe(100);
     pad.remove();
   });
 });
