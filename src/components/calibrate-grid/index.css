@@ -79,7 +79,7 @@
   gap: 8px;
   padding: 8px;
   background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  border: 1px solid var(--primary-contrast, #7e22ce);
+  border: 1px solid var(--primary-contrast, #7341a8);
   border-radius: 12px;
   box-shadow: none;
   cursor: grab;

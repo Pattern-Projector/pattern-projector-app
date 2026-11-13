@@ -18,7 +18,7 @@ import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getFileById, saveFileToIDB } from "@/lib/storage";
-import { icon } from "@/lib/icons";
+import { spinner } from "@/lib/icons";
 
 /** The pattern the history is for; it starts again for another pattern. */
 let historyFile: string | null = null;
@@ -32,7 +32,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
-    icon("progress_activity", { class: "spinning spinner" }),
+    spinner({ class: "spinner" }),
     el("div", { class: "loading-text" }, [t("Core.loading")]),
   ]);
   const container = el("div", { class: "view-edit" });

@@ -4,7 +4,7 @@ import { alterState } from "./state";
 import { formatFractionOrDecimal } from "./utils";
 
 /** The alteration guides' colours: lines and handles, and the text on them. */
-export const GUIDE_PURPLE = "#7e22ce";
+export const GUIDE_PURPLE = "#7341a8";
 const LABEL_INK = "#4c1d95";
 const FONT = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
 

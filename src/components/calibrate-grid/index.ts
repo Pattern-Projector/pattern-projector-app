@@ -9,7 +9,7 @@ import { getPointInQuad, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
-import { icon, setIcon } from "@/lib/icons";
+import { icon, setSpinner } from "@/lib/icons";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -45,8 +45,7 @@ export function renderCalibrateControls(
           btn.setAttribute("aria-busy", "true");
           const glyph = btn.querySelector(".icon");
           if (glyph) {
-            setIcon(glyph, "progress_activity");
-            glyph.classList.add("spinning");
+            setSpinner(glyph);
           }
           onSaveAndProject();
         },

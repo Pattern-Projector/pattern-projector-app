@@ -30,3 +30,27 @@ export function setIcon(span: Element, name: IconName): void {
   span.setAttribute("data-icon", name);
   span.replaceChildren(svg.cloneNode(true));
 }
+
+// Twelve stitches round a circle, fading behind the newest one at the top.
+const STITCHES = Array.from({ length: 12 }, (_, i) =>
+  `<rect x="20.5" y="5" width="7" height="3.2" rx="1.6" opacity="${(1 - i * 0.075).toFixed(3)}" transform="rotate(${-i * 30} 24 24)"/>`,
+).join("");
+const STITCH_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="currentColor">${STITCHES}</svg>`;
+
+/** The loading spinner: a circle of stitches turning a stitch at a time. Sizes like an icon. */
+export function spinner(attrs: Record<string, any> = {}): HTMLSpanElement {
+  const span = el("span", {
+    "aria-hidden": "true",
+    ...attrs,
+    class: attrs.class ? `icon stitch-spinner ${attrs.class}` : "icon stitch-spinner",
+  });
+  setSpinner(span);
+  return span;
+}
+
+/** Turns an icon() span into the spinner, such as a button's icon while it's busy. */
+export function setSpinner(span: Element): void {
+  span.removeAttribute("data-icon");
+  span.classList.add("stitch-spinner");
+  span.innerHTML = STITCH_SVG;
+}

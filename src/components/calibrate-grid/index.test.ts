@@ -283,7 +283,7 @@ describe("updateSvgGrid SVG styles", () => {
     // 2. When focusing the top edge ([0, 1])
     updateSvgGrid(svg, settings, "light", false, [0, 1], -1, -1);
     // Should render active edge line
-    expect(svg.innerHTML).toContain('stroke="#7e22ce" stroke-width="6"');
+    expect(svg.innerHTML).toContain('stroke="#7341a8" stroke-width="6"');
     // Should render top chevron (angle 90)
     expect(svg.innerHTML).toContain('rotate(90)');
 

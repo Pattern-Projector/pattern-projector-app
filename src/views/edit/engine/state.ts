@@ -10,7 +10,7 @@ export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
 }
 
-export const EDIT_ANNOTATION_COLOR = '#7e22ce';
+export const EDIT_ANNOTATION_COLOR = '#7341a8';
 /** Text added in the edit view: black, like the pattern's own. */
 export const EDIT_TEXT_COLOR = '#000000';
 

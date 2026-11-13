@@ -414,3 +414,20 @@
   padding-right: 0;
   margin-right: 0;
 }
+
+/* The broom sweeps side to side while the cards straighten. */
+.btn-tidy.sweeping .icon {
+  animation: broom-sweep 0.25s ease-in-out 2;
+  transform-origin: 70% 20%;
+}
+
+@keyframes broom-sweep {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-18deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-tidy.sweeping .icon {
+    animation: none;
+  }
+}

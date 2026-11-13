@@ -30,7 +30,7 @@ import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
 import "@/views/project/style.css";
-import { icon } from "@/lib/icons";
+import { icon, spinner } from "@/lib/icons";
 
 let lastView = "";
 let lastFileName = "";
@@ -119,7 +119,7 @@ export function renderProjectView(): ViewResult {
   const loaderText = el("div", { class: "loading-text" });
   const loaderHint = el("div", { class: "loading-hint" });
   const projectLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite", style: "display: none;" }, [
-    icon("progress_activity", { class: "spinning spinner", style: "font-size: 3rem;" }),
+    spinner({ class: "spinner", style: "font-size: 3rem;" }),
     loaderText,
     // Moves on its own (no script), so it keeps going while a big pattern is being drawn.
     el("div", { class: "loading-bar" }, [el("div", { class: "loading-bar-fill" })]),

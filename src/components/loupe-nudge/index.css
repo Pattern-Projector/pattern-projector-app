@@ -11,8 +11,8 @@
   -webkit-user-select: none;
   --bg-header: #ffffff;
   --card-bg: #ffffff;
-  --primary: #7e22ce;
-  --primary-contrast: #7e22ce;
+  --primary: #7341a8;
+  --primary-contrast: #7341a8;
   --btn-text: #ffffff;
   --text-main: #0f172a;
   --border-main: #c4b5d9;
@@ -58,8 +58,8 @@ html .loupe-nudge-btn,
   padding: 0 !important;
   border-radius: 8px !important;
   background: #ffffff !important;
-  border: 1px solid #7e22ce !important;
-  color: #7e22ce !important;
+  border: 1px solid #7341a8 !important;
+  color: #7341a8 !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -87,10 +87,10 @@ html .loupe-nudge-btn,
   html .loupe-nudge-btn:hover,
   .loupe-nudge-btn:hover {
     background: #ffffff !important;
-    color: #7e22ce !important;
-    border-color: #7e22ce !important;
+    color: #7341a8 !important;
+    border-color: #7341a8 !important;
     transform: translate(-2px, -2px) !important;
-    box-shadow: 2px 2px 0 #7e22ce !important;
+    box-shadow: 2px 2px 0 #7341a8 !important;
   }
 }
 
@@ -99,9 +99,9 @@ html[data-theme="green"] .loupe-nudge-btn:active,
 html[data-theme] .loupe-nudge-btn:active,
 html .loupe-nudge-btn:active,
 .loupe-nudge-btn:active {
-  background: #7e22ce !important;
+  background: #7341a8 !important;
   color: #ffffff !important;
-  border-color: #7e22ce !important;
+  border-color: #7341a8 !important;
   transform: none !important;
   box-shadow: none !important;
 }

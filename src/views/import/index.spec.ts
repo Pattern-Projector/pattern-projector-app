@@ -64,7 +64,7 @@ test.describe("Import View", () => {
     await expect(page.locator(".show-hide-mode-control .segmented-option[data-value='path']")).toHaveClass(/active/);
   });
 
-  test("should save pattern and exit to patterns view", async ({ page }) => {
+  test("should save pattern, then exit to patterns view", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.pdf");
 
@@ -72,13 +72,16 @@ test.describe("Import View", () => {
     await page.waitForSelector(".page-item");
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
 
-    // Save & Exit saves the pattern and goes back to the library.
+    // Save saves the pattern and stays here; Exit goes back to the library, where it's waiting.
     const saveBtn = page.locator(".import-rail-import");
     await expect(saveBtn).toBeVisible();
     await expect(page.locator(".import-rail-exit")).toBeVisible();
     await saveBtn.click();
+    await expect(page.locator(".view-import .full-page-loader")).toBeHidden({ timeout: 15000 });
+    await expect(page.locator(".view-import")).toBeVisible();
 
+    await page.locator(".import-rail-exit").click();
     await page.waitForSelector(".view-load", { timeout: 15000 });
-    await expect(page.locator(".view-load")).toBeVisible();
+    await expect(page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)")).toHaveCount(1, { timeout: 15000 });
   });
 });

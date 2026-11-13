@@ -304,13 +304,13 @@ export function renderImportToolbar(
 
   bottomItems.push(
     el("button", {
-      class: "import-step-dot import-rail-import is-primary",
-      title: t("Import.saveExitTitle"),
-      "aria-label": t("Import.saveExit"),
+      class: "import-step-dot import-rail-import",
+      title: t("Import.saveTitle"),
+      "aria-label": t("Import.save"),
       onclick: onImport,
     }, [
       icon("save", { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [t("Import.saveExit")]),
+      el("span", {}, [t("Import.save")]),
     ])
   );
 

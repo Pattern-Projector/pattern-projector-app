@@ -450,7 +450,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern and go back to your patterns");
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern to your patterns");
       expect(rail().querySelector(".import-rail-import .import-rail-icon")?.getAttribute("data-icon")).toBe("save");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
@@ -458,7 +458,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       printBtn.click();
       const updatedView = renderImportView();
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern and go back to your patterns");
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern to your patterns");
       expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();

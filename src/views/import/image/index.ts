@@ -39,7 +39,7 @@ import {
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import "./style.css";
-import { icon, type IconName } from "@/lib/icons";
+import { icon, spinner, type IconName } from "@/lib/icons";
 
 type Step = "calibrate" | "enhance";
 
@@ -243,7 +243,7 @@ export function renderImageImportView(): ViewResult {
   // The app's loader, over the workspace (it's slow to straighten a large photo).
   const statusText = el("div", { class: "loading-text" }, [""]);
   const status = el("div", { class: "full-page-loader image-import-status", style: "display: none;" }, [
-    icon("progress_activity", { class: "spinning spinner" }),
+    spinner({ class: "spinner" }),
     statusText,
   ]);
   const setStatus = (text: string | null) => {

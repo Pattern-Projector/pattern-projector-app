@@ -2,7 +2,8 @@ import { state } from "@/state";
 import { deferredInstallPrompt } from "@/main";
 import { handleFileSelection } from "@/lib/file-utils";
 import { el, isStandalonePWA } from "@/lib/dom";
-import { invalidateLoadViewCache } from "@/views/load";
+import { invalidateLoadViewCache, sweepCards } from "@/views/load";
+import { isMessy } from "@/lib/card-drift";
 import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
@@ -85,6 +86,23 @@ export function renderHeader() {
   }
 
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
+
+  // The broom comes out once the library's cards have drifted enough to want tidying.
+  if (state.view === "load" && isMessy()) {
+    actions.push(
+      el(
+        "button",
+        {
+          type: "button",
+          class: "rail-btn-labeled btn-tidy",
+          title: t("Core.tidyUpHint"),
+          "aria-label": t("Core.tidyUpHint"),
+          onclick: sweepCards,
+        },
+        [icon("broom"), el("span", { class: "rail-btn-label" }, [t("Core.tidyUp")])],
+      ),
+    );
+  }
 
   if (
     state.view === "load" &&

@@ -15,8 +15,9 @@ import { moreVertIcon } from "@/components/icons";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
-import { icon } from "@/lib/icons";
+import { icon, spinner } from "@/lib/icons";
 import { askToExtend } from "@/views/load/extend-prompt";
+import { getDrift, nudgeDrift, keepDrift, tidyDrift } from "@/lib/card-drift";
 
 let cachedRecentFiles: Omit<RecentFile, "data">[] | null = null;
 let isRecentCacheStale = true;
@@ -27,6 +28,21 @@ let activeMoreMenuCleanup: (() => void) | null = null;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
+}
+
+/**
+ * The broom: straightens every card. The cards straighten where they are first, so they settle
+ * with a spring, and the page is drawn again once they have.
+ */
+export function sweepCards() {
+  tidyDrift();
+  document.querySelectorAll<HTMLElement>(".recent-card").forEach((card) => {
+    card.style.setProperty("--drift-tilt", "0deg");
+    card.style.setProperty("--drift-x", "0px");
+    card.style.setProperty("--drift-y", "0px");
+  });
+  document.querySelector(".btn-tidy")?.classList.add("sweeping");
+  setTimeout(() => state.triggerNotify(), 500);
 }
 
 export function formatPatternName(fileName: string): string {
@@ -211,6 +227,8 @@ function renderCard(file: Omit<RecentFile, "data">) {
       },
       false
     );
+    // Opening a pattern moves its card a little, like papers on a cutting table.
+    nudgeDrift(file.id);
     loadingRecentId = null;
     state.triggerNotify();
     return true;
@@ -409,7 +427,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
     ? el("div", { 
         style: "position: absolute; inset: 0; display: grid; place-content: center; background: var(--bg-header); opacity: 0.7; z-index: 100; border-radius: inherit; animation: pulse 1.5s infinite ease-in-out;"
       }, [
-        icon("progress_activity", { class: "spinning", style: "font-size: 4rem; color: var(--primary-contrast);" })
+        spinner({ style: "font-size: 4rem;" })
       ])
     : "";
 
@@ -443,11 +461,13 @@ function renderCard(file: Omit<RecentFile, "data">) {
   // Always there, so a mouse can reach them on hover; touch screens see them once the card is picked.
   const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
+  const drift = getDrift(file.id);
   return el(
     "div",
     {
       class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
+      style: `--drift-tilt: ${drift.tilt}deg; --drift-x: ${drift.x}px; --drift-y: ${drift.y}px;`,
       tabindex: "0",
       role: "button",
       "aria-pressed": isSelected ? "true" : "false",
@@ -484,6 +504,7 @@ async function loadRecentsLazy() {
     const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg") || isRasterImageName(f.name));
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, MAX_RECENT_FILES);
+    keepDrift(cachedRecentFiles.map((f) => f.id));
     state.triggerNotify();
   } finally {
     isFetchingRecents = false;
@@ -540,7 +561,7 @@ export function renderLoadView(): ViewResult {
   const viewLoad = el(
     "div",
     {
-      class: "view-load",
+      class: "view-load woven",
       ondragover: (e: DragEvent) => {
         e.preventDefault();
         if (e.dataTransfer) {
@@ -610,7 +631,7 @@ export function renderLoadView(): ViewResult {
     const isNewFileLoading = state.isLoading && !state.currentFileName;
     if (isNewFileLoading) {
       nodes.push(el("div", { class: "recent-card skeleton", style: "display: grid; place-items: center;" }, [
-        icon("progress_activity", { class: "spinning", style: "font-size: 4rem; color: var(--primary-contrast);" })
+        spinner({ style: "font-size: 4rem;" })
       ]));
     }
 
@@ -634,9 +655,9 @@ export function renderLoadView(): ViewResult {
   let recentNoteHidden = false;
   try { recentNoteHidden = !!localStorage.getItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED); } catch (e) {}
   const renderRecentHeading = () => {
-    if (recentNoteHidden) return "";
-    const heading = el("div", { class: "recent-heading" }, [
-      icon("history"),
+    const title = el("h2", { class: "recent-title" }, [t("Core.recentTitle")]);
+    if (recentNoteHidden) return el("div", { class: "recent-heading" }, [title]);
+    const note = el("div", { class: "recent-note" }, [
       el("p", { class: "recent-heading-text" }, [tCount("Core.recentNote", MAX_RECENT_FILES)]),
       el(
         "button",
@@ -648,13 +669,13 @@ export function renderLoadView(): ViewResult {
           onclick: () => {
             try { localStorage.setItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED, "true"); } catch (e) {}
             recentNoteHidden = true;
-            heading.remove();
+            note.remove();
           },
         },
         [icon("close")],
       ),
     ]);
-    return heading;
+    return el("div", { class: "recent-heading" }, [title, note]);
   };
 
   if (cachedRecentFiles) {

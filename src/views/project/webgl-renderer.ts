@@ -1048,11 +1048,11 @@ export class WebGLPatternRenderer {
 
     gl.uniform2f(this.uResolution, params.workspaceWidth, params.workspaceHeight);
 
-    // Selection colour: the app's purple (#7e22ce), or its dark-theme purple (#c084fc).
+    // Selection colour: the app's purple (#7341a8), or its dark-theme purple (#c3a2e6).
     if (params.theme === "green" || params.theme === "dark") {
-      gl.uniform3f(this.uHighlightRgb, 0.753, 0.518, 0.988);
+      gl.uniform3f(this.uHighlightRgb, 0.765, 0.635, 0.902);
     } else {
-      gl.uniform3f(this.uHighlightRgb, 0.494, 0.133, 0.808);
+      gl.uniform3f(this.uHighlightRgb, 0.451, 0.255, 0.659);
     }
     if (params.theme === "green") {
       gl.uniform1f(this.uHasRecolor, 1.0);

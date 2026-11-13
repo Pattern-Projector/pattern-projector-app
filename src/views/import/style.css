@@ -230,7 +230,7 @@
   --btn-offset-y: 0px;
   /* Same look in every theme: white chip with the light-theme purple. */
   --page-btn-bg: #ffffff;
-  --page-btn-fg: #7e22ce;
+  --page-btn-fg: #7341a8;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -382,14 +382,14 @@
 
   /* Selected SVG lines (one single color for all selected lines) */
   .bookmarked-line:not([data-seam-role="mask"]) {
-    stroke: #7e22ce !important;
+    stroke: #7341a8 !important;
   }
 
   text.bookmarked-line,
   text.bookmarked-line tspan,
   path.bookmarked-line:not([stroke]):not([data-seam-role="mask"]),
   path.bookmarked-line[stroke="none"]:not([data-seam-role="mask"]) {
-    fill: #7e22ce !important;
+    fill: #7341a8 !important;
   }
 
   image.bookmarked-line,
@@ -427,12 +427,12 @@
   }
 
   .image-highlight-rect.bookmarked-image-rect {
-    stroke: #7e22ce !important;
+    stroke: #7341a8 !important;
     stroke-width: max(
       3px,
       calc(3px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
     ) !important;
-    fill: rgba(126, 34, 206, 0.25) !important;
+    fill: rgba(115, 65, 168, 0.25) !important;
   }
 
   .image-highlight-rect.hovered-image-rect {
@@ -442,7 +442,7 @@
       calc(2px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
     ) !important;
     stroke-dasharray: 6 4 !important;
-    fill: rgba(126, 34, 206, 0.1) !important;
+    fill: rgba(115, 65, 168, 0.1) !important;
   }
 
   /* Hover and selection emphasis without expensive per-path GPU drop-shadow rasterization */
@@ -533,15 +533,10 @@ button.import-step-dot:disabled {
   gap: 0.75rem;
 }
 
-/* Save & Exit: the rail's main button, filled like Save & Project when calibrating. */
-.import-step-dot.is-primary {
-  background: var(--primary-contrast);
-  border-color: var(--primary-contrast);
-  color: var(--btn-text);
+/* Print, Save and Exit: in the key colour, like the other rail buttons you can press. */
+.import-step-dot.import-rail-print,
+.import-step-dot.import-rail-import,
+.import-step-dot.import-rail-exit {
+  color: var(--primary-contrast);
 }
 
-@media (hover: hover) {
-  .import-step-dot.is-primary:hover {
-    color: var(--btn-text);
-  }
-}

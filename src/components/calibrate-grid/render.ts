@@ -130,7 +130,7 @@ export function updateSvgGrid(
       for (let i = 0; i < 4; i++) {
         const j = (i + 1) % 4;
         if (focusList.includes(i) && focusList.includes(j)) {
-          paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#7e22ce" stroke-width="6" stroke-linecap="round" />`;
+          paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#7341a8" stroke-width="6" stroke-linecap="round" />`;
         }
       }
 
@@ -138,7 +138,7 @@ export function updateSvgGrid(
       const hasRight = focusList.includes(1) && focusList.includes(2);
       const hasBottom = focusList.includes(2) && focusList.includes(3);
       const hasLeft = focusList.includes(0) && focusList.includes(3);
-      const chevronColor = theme === "green" ? "#00ff00" : "#7e22ce";
+      const chevronColor = theme === "green" ? "#00ff00" : "#7341a8";
 
       if (hasTop) paths += renderChevron({ u: 0.5, v: 0 }, 90, pts, chevronColor);
       if (hasBottom) paths += renderChevron({ u: 0.5, v: 1 }, 270, pts, chevronColor);
@@ -291,7 +291,7 @@ export function updateSvgGrid(
     pts.slice(0, 4).forEach((p, i) => {
       const isFocused = (focusList.includes(i) || dragList.includes(i)) && focusList.length === 1;
       const radius = isFocused ? 24 : 10;
-      const stroke = isFocused ? "#7e22ce" : outlineColor;
+      const stroke = isFocused ? "#7341a8" : outlineColor;
       const strokeWidth = isFocused ? 8 : 3;
       const isHovered = hoverList.length === 1 && hoverList.includes(i);
       const dash = isHovered ? ' stroke-dasharray="4,4"' : "";

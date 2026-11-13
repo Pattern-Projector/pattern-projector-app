@@ -29,7 +29,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { tagLayersInSvg } from "@/lib/pattern-layers";
 import { embedImportEdits } from "@/views/project/edits";
-import { icon } from "@/lib/icons";
+import { spinner } from "@/lib/icons";
 
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
@@ -140,9 +140,9 @@ export function renderImportView(): ViewResult {
   const { settings } = Engine;
 
   const refreshView = () => state.triggerNotify();
-  const spinner = icon("progress_activity", { class: "spinning spinner" });
+  const loader = spinner({ class: "spinner" });
   const loadingText = el("div", { class: "loading-text" }, [t("Core.loading")]);
-  const status = el("div", { class: "full-page-loader" }, [spinner, loadingText]);
+  const status = el("div", { class: "full-page-loader" }, [loader, loadingText]);
   
   const layerListComponent = createLayerList(
     () => Engine.cachedPrepData?.layers || [],
@@ -1468,8 +1468,8 @@ export function renderImportView(): ViewResult {
     elementsComponent.container,
     hasLayers,
     navigateTo,
-    // Save & Exit: saves the pattern to the library, then goes back to it.
-    () => doImport(true),
+    // Save: saves the pattern to the library and stays here.
+    () => doImport(false),
     printPdf,
     // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
     () => { state.view = "load"; },

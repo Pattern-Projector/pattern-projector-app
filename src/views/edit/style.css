@@ -786,15 +786,15 @@
 }
 
 .edit-pen-nudge-callout .magnifier-reticle {
-  stroke: #7e22ce;
+  stroke: #7341a8;
 }
 
 .edit-pen-nudge-callout .magnifier-beam-line {
-  stroke: color-mix(in srgb, #7e22ce 45%, transparent);
+  stroke: color-mix(in srgb, #7341a8 45%, transparent);
 }
 
 .edit-pen-nudge-callout .magnifier-cone {
-  fill: color-mix(in srgb, #7e22ce 12%, transparent);
+  fill: color-mix(in srgb, #7341a8 12%, transparent);
 }
 
 /* With button labels on, a piece row's buttons put their name beside the icon, so the row keeps

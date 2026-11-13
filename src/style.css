@@ -102,14 +102,19 @@
 }
 
 :root, [data-theme="light"] {
-  --color-purple: #7e22ce;
-  --color-purple-rgb: 126, 34, 206;
+  --color-purple: #7341a8;
+  --color-purple-rgb: 115, 65, 168;
   --color-lime: #00ff00;
   --color-lime-rgb: 0, 255, 0;
   --color-amber: #fbbf24;
   --color-amber-rgb: 251, 191, 36;
   --color-blue: #2563eb;
   --color-blue-rgb: 37, 99, 235;
+  /* The edit view's key colour: a soft denim, to sit with the warm workshop colours. */
+  --color-denim: #2f5d8a;
+  --color-denim-rgb: 47, 93, 138;
+  /* Tape-measure yellow: a small accent, always a fill with dark marks on it, never text. */
+  --color-yellow: #f2b632;
   --color-danger: #dc2626;
   --color-white: #ffffff;
   --color-black: #000000;
@@ -120,26 +125,31 @@
   --highlight-rgb: var(--color-lime-rgb);
   --contrast: var(--color-blue);
   --contrast-rgb: var(--color-blue-rgb);
+  --accent: var(--color-yellow);
+  --accent-ink: #1f1a24;
   --hover-opacity: 8%;
   --active-opacity: 12%;
 
   /* Specific solid/dark colours for replacing canvas lines in Alter */
-  --primary-ink: #7e22ce;
+  --primary-ink: #7341a8;
   --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
-  --bg-app: #f3eef8; /* Soft, airy lilac-tinted canvas so white cards pop cleanly */
-  --bg-header: #ffffff;
-  --text-main: #0f172a;
-  --btn-text: #f8fafc;
-  --text-muted: #475569;
-  --border-main: #c4b5d9; /* Violet-tinted border that harmonizes with --primary */
-  --card-bg: #ffffff; 
-  --card-border: #c4b5d9;
-  --border-color: #c4b5d9;
+  /* Workshop colours: an oatmeal page with unbleached-calico cards, and warm ink. */
+  --bg-app: #f4efe6;
+  --bg-header: #fffdf8;
+  --text-main: #1f1a24;
+  --btn-text: #fffdf8;
+  --text-muted: #6b6157;
+  --border-main: #dccfb9;
+  --card-bg: #fffdf8;
+  --card-border: #dccfb9;
+  --border-color: #dccfb9;
+  /* The faint twill woven into the page behind the library. */
+  --weave-ink: rgba(110, 80, 40, 0.045);
   
   --primary-contrast: var(--primary);
-  --overlay-bg: rgba(23, 15, 30, 0.5);
+  --overlay-bg: rgba(31, 26, 36, 0.5);
   --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity), transparent);
   --shadow-color: rgba(0, 0, 0, 0.15);
   --bg-panel: var(--bg-header);
@@ -158,26 +168,30 @@
 /* Theme overrides using higher specificity to ensure Axe-core detects them */
 html[data-theme="dark"],
 html[data-theme="green"] {
-  --color-purple: #c084fc;
-  --color-purple-rgb: 192, 132, 252;
+  --color-purple: #c3a2e6;
+  --color-purple-rgb: 195, 162, 230;
   --color-lime: #00ff00;
   --color-lime-rgb: 0, 255, 0;
   --color-amber: #fbbf24;
   --color-amber-rgb: 251, 191, 36;
   --color-blue: #60a5fa;
   --color-blue-rgb: 96, 165, 250;
+  --color-denim: #8db4dc;
+  --color-denim-rgb: 141, 180, 220;
   --color-danger: #f87171;
+  /* No weave in the dark themes unless one asks for it: the green one stays plain black. */
+  --weave-ink: transparent;
   --hover-opacity: 10%;
   --active-opacity: 20%;
 
   --bg-app: #0d0a12; /* Deep ink violet (green theme; dark overrides below) */
   --bg-header: #000000;
-  --text-main: #f8fafc;
+  --text-main: #f4efe6;
   --btn-text: #000000;
-  --text-muted: #cbd5e1;
-  --border-main: rgba(192, 132, 252, 0.28);
+  --text-muted: #c4b9a8;
+  --border-main: rgba(195, 162, 230, 0.28);
   --card-bg: #000000; 
-  --card-border: rgba(192, 132, 252, 0.28);
+  --card-border: rgba(195, 162, 230, 0.28);
   
   /* In dark mode, ink must be light to show up on the black background */
   --primary-ink: var(--color-purple);
@@ -190,7 +204,7 @@ html[data-theme="green"] {
   --overlay-bg: rgba(23, 15, 30, 0.6);
   --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity), transparent);
   --shadow-color: rgba(0, 0, 0, 0.5);
-  --border-color: rgba(192, 132, 252, 0.28);
+  --border-color: rgba(195, 162, 230, 0.28);
   --bg-panel: var(--bg-header);
   --border: var(--border-main);
   --text: var(--text-main);
@@ -207,6 +221,8 @@ html[data-theme="green"] {
   --primary-contrast: var(--primary);
   --bg-hover: color-mix(in srgb, var(--primary) var(--hover-opacity, 8%), transparent);
   --bg-active: color-mix(in srgb, var(--primary) var(--active-opacity, 12%), transparent);
+  /* The dashed stitch on what's picked or being typed in. */
+  --stitch: color-mix(in srgb, var(--primary-contrast) 45%, transparent);
 }
 
 /* The edit view's colours: blue where the rest of the app is purple, for the key colour and
@@ -214,48 +230,31 @@ html[data-theme="green"] {
    from the edit view match. main.ts marks #app as the edit view only once it has loaded, so
    nothing turns blue while it's still loading. */
 html:has(#app[data-view="edit"]) {
-  --primary: var(--color-blue);
-  --primary-rgb: var(--color-blue-rgb);
-  --bg-app: #eef3f9;
-  --border-main: #b5c4d9;
-  --card-border: #b5c4d9;
-  --border-color: #b5c4d9;
-  --border: #b5c4d9;
+  --primary: var(--color-denim);
+  --primary-rgb: var(--color-denim-rgb);
 }
 
 html[data-theme="green"]:has(#app[data-view="edit"]) {
   --bg-app: #0a0d12;
-  --border-main: rgba(96, 165, 250, 0.28);
-  --card-border: rgba(96, 165, 250, 0.28);
-  --border-color: rgba(96, 165, 250, 0.28);
-  --border: rgba(96, 165, 250, 0.28);
+  --border-main: rgba(141, 180, 220, 0.28);
+  --card-border: rgba(141, 180, 220, 0.28);
+  --border-color: rgba(141, 180, 220, 0.28);
+  --border: rgba(141, 180, 220, 0.28);
 }
 
-/* Dark theme: deep ink-violet canvas with elevated dark-plum surfaces and violet-tinted borders.
+/* Dark theme: an espresso page with warm brown cards, like a workshop at night.
    The green projector theme keeps pure black surfaces for zero ambient light spill. */
 html[data-theme="dark"] {
-  --bg-app: #0e0b14;
-  --bg-header: #171221;
-  --card-bg: #171221;
-  --bg-panel: #171221;
-  --bg-surface: #171221;
-  --border-main: #3b2f4d;
-  --card-border: #3b2f4d;
-  --border-color: #3b2f4d;
-  --border: #3b2f4d;
-}
-
-/* The edit view in the dark theme: the same surfaces, tinted blue. */
-html[data-theme="dark"]:has(#app[data-view="edit"]) {
-  --bg-app: #0b0e14;
-  --bg-header: #121721;
-  --card-bg: #121721;
-  --bg-panel: #121721;
-  --bg-surface: #121721;
-  --border-main: #2f3b4d;
-  --card-border: #2f3b4d;
-  --border-color: #2f3b4d;
-  --border: #2f3b4d;
+  --bg-app: #1a1714;
+  --bg-header: #24201c;
+  --card-bg: #24201c;
+  --bg-panel: #24201c;
+  --bg-surface: #24201c;
+  --border-main: #3d362e;
+  --card-border: #3d362e;
+  --border-color: #3d362e;
+  --border: #3d362e;
+  --weave-ink: rgba(255, 235, 200, 0.04);
 }
 
 @media (hover: hover) {
@@ -295,6 +294,7 @@ body {
   overscroll-behavior: none;
   touch-action: pan-x pan-y;
   margin: 0;
+  font-weight: 500;
   font-family:
     "Atkinson Hyperlegible Next Variable",
     "Atkinson Hyperlegible Next",
@@ -543,19 +543,25 @@ textarea,
   }
 }
 
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
+/* The loading spinner (icons.ts spinner()): a circle of stitches, turning a stitch at a time. */
+.stitch-spinner {
+  color: var(--primary-contrast);
+}
+
+.stitch-spinner > svg {
+  animation: stitch-turn 1.1s steps(12) infinite;
+}
+
+@keyframes stitch-turn {
   to {
     transform: rotate(360deg);
   }
 }
 
-.spinning {
-  display: inline-block;
-  animation: spin 1s linear infinite;
-  color: var(--primary-contrast);
+@media (prefers-reduced-motion: reduce) {
+  .stitch-spinner > svg {
+    animation-duration: 3s;
+  }
 }
 
 /* --- Shared UI Components --- */
@@ -992,9 +998,20 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 }
 
 .technical-input:focus {
-  outline: none;
   transform: translate(-2px, -2px);
   box-shadow: 2px 2px 0 var(--primary-contrast);
+}
+
+/* A stitch just inside the edge of the field being typed in. */
+.technical-input:focus,
+.stepper:focus-within {
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -5px;
+}
+
+/* A faint twill, woven into the page behind the library. None in the green theme. */
+.woven {
+  background-image: repeating-linear-gradient(45deg, var(--weave-ink) 0 2px, transparent 2px 6px);
 }
 
 .full-page-loader {

@@ -180,7 +180,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     templateOverlay.lineTo(cfNeck);
     templateOverlay.closed = true;
 
-    templateOverlay.fillColor = new scope.Color("rgba(126, 34, 206, 0.38)");
+    templateOverlay.fillColor = new scope.Color("rgba(115, 65, 168, 0.38)");
     templateOverlay.strokeColor = new scope.Color(purple);
     templateOverlay.strokeWidth = 1.2;
     templateOverlay.dashArray = [4, 4];
@@ -200,8 +200,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       upperLine.add(armscyePt);
       if (alterState.customSideSeamControlUpper) {
         upperLine.quadraticCurveTo(upperCtrl, uLeg);
-        addLine(armscyePt, upperCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
-        addLine(uLeg, upperCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(armscyePt, upperCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(uLeg, upperCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
       } else {
         upperLine.lineTo(uLeg);
       }
@@ -216,8 +216,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       lowerLine.add(lLeg);
       if (alterState.customSideSeamControlLower) {
         lowerLine.quadraticCurveTo(lowerCtrl, wSide);
-        addLine(lLeg, lowerCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
-        addLine(wSide, lowerCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(lLeg, lowerCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(wSide, lowerCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
       } else {
         lowerLine.lineTo(wSide);
       }
@@ -232,8 +232,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       sideSeamLine.add(armscyePt);
       if (alterState.customSideSeamControl) {
         sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
-        addLine(armscyePt, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
-        addLine(wSide, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(armscyePt, sideSeamCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(wSide, sideSeamCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
       } else {
         sideSeamLine.lineTo(wSide);
       }
