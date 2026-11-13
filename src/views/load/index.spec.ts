@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { openPattern } from "../../e2e/helpers";
+
+const SVG_FIXTURE = "tests/fixtures/layered-pattern.svg";
 
 test.describe("Load View Integration", () => {
   test("should toggle the drag overlay when a file is dragged over", async ({
@@ -66,5 +69,36 @@ test.describe("Load View Integration", () => {
     }
   });
 
+  test("the x takes a pattern off the active projects, without asking", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector(".add-pattern-card");
+    await openPattern(page, SVG_FIXTURE);
+
+    await page.goto("/");
+    await expect(page.locator(".recent-title")).toHaveText("Your active projects");
+    const card = page.locator(".recent-card:not(.add-pattern-card)");
+    await expect(card).toHaveCount(1);
+    await expect(card.locator(".btn-more-card")).toHaveCount(0);
+
+    await card.locator(".btn-remove-card").click();
+    await expect(page.locator(".modal-overlay")).toHaveCount(0);
+    await expect(card).toHaveCount(0);
+  });
+
+  test("the rail has the same space above and below the logo", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector(".add-pattern-card");
+    const { above, below } = await page.evaluate(() => {
+      const rail = document.querySelector(".app-rail")!;
+      const logo = rail.querySelector(".rail-top")!.getBoundingClientRect();
+      const inner = rail.getBoundingClientRect().top + rail.clientTop;
+      const next = [...rail.querySelectorAll(".rail-actions > *, .rail-tools > *")]
+        .map((e) => e.getBoundingClientRect())
+        .find((r) => r.height > 0);
+      const end = next ? next.top : rail.getBoundingClientRect().bottom - rail.clientTop;
+      return { above: logo.top - inner, below: end - logo.bottom };
+    });
+    expect(Math.abs(above - below)).toBeLessThan(1);
+  });
 });
 

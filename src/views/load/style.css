@@ -377,36 +377,6 @@
   }
 }
 
-/* Subtle bottom fade behind the card's buttons so they stay readable over dense pattern lines. */
-.recent-card .thumbnail::after {
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.recent-card.active-card .thumbnail::after,
-.recent-card:focus-visible .thumbnail::after,
-.recent-card:focus-within .thumbnail::after {
-  opacity: 1;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .recent-card:hover .thumbnail::after {
-    opacity: 1;
-  }
-}
-
-.recent-card .thumbnail::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 72px;
-  background: linear-gradient(to top, var(--card-bg) 35%, transparent);
-  pointer-events: none;
-  z-index: 5;
-}
-
 .recent-card .thumbnail .icon {
   margin: auto;
 }
@@ -674,73 +644,21 @@
   font-size: 0.85rem;
 }
 
-.btn-more-card {
-  position: relative;
+/* The x on each card: takes it off the active projects. */
+.recent-card .name-area .btn-remove-card {
   flex-shrink: 0;
   margin-left: auto;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--text-muted);
-  cursor: pointer;
   width: 32px;
   height: 32px;
+  min-width: 0;
+  min-height: 0;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    color 0.15s ease,
-    background-color 0.15s ease,
-    border-color 0.15s ease;
+  color: var(--text-muted);
 }
 
-@media (hover: hover) {
-  .btn-more-card:hover {
-    color: var(--primary-contrast);
-    background: var(--bg-hover);
-    border-color: var(--border-main);
-  }
-}
-
-.btn-more-card.active {
-  color: var(--primary-contrast);
-  background: var(--bg-active);
-  border-color: var(--primary-contrast);
-}
-
-.card-more-menu {
-  min-width: 168px;
-  gap: 2px;
-}
-
-.card-more-menu .card-menu-item {
-  width: 100%;
-  text-align: left;
-  gap: 0.65rem;
-  font-family: inherit;
-}
-
-.card-more-menu .card-menu-item .icon {
+.recent-card .name-area .btn-remove-card .icon {
   font-size: 1.25rem;
-}
-
-.card-more-menu .card-menu-divider {
-  height: 1px;
-  background: var(--border-main);
-  margin: 0.25rem 0.25rem;
-}
-
-.card-more-menu .card-menu-delete {
-  color: var(--color-danger);
-}
-
-@media (hover: hover) {
-  .card-more-menu .card-menu-delete:hover:not(.disabled) {
-    border-color: var(--color-danger);
-    box-shadow: 4px 4px 0 var(--color-danger);
-    color: var(--color-danger);
-  }
+  color: inherit;
 }
 
 /* Each card's name sits on a strip of the page colour; in the dark theme, with a hint of

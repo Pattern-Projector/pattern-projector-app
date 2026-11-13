@@ -245,14 +245,21 @@ export async function updateFileMetadata(fileName: string, metadata: RecentFile[
   });
 }
 
-export async function deleteFileFromIDB(id: string): Promise<void> {
+/**
+ * Takes a pattern off the active projects. Its saved settings stay, so they come back if it's
+ * opened again. The file on disk isn't touched.
+ */
+export async function removeFileFromIDB(id: string): Promise<void> {
   const db = await getDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
     const store = transaction.objectStore(STORE_NAME);
-    const request = store.delete(id);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    const request = store.get(id);
+    request.onsuccess = () => {
+      if (request.result) evictRecordInStore(store, request.result);
+    };
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error);
   });
 }
 

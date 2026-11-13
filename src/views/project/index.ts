@@ -285,11 +285,7 @@ export function renderProjectView(): ViewResult {
       closeRotatePopover();
       closeLineWeightPopover();
       state.headerActions = null;
-      const railActions = document.querySelector(".app-rail .rail-actions");
-      if (railActions) {
-        const fileInput = railActions.querySelector("#header-file-input");
-        railActions.replaceChildren(...(fileInput ? [fileInput] : []));
-      }
+      document.querySelector(".app-rail .rail-actions")?.replaceChildren();
     }
     const newLayersToolbar = renderLayersToolbar(s, layersToolbarCallbacks);
     layersToolbarElement.replaceWith(newLayersToolbar);

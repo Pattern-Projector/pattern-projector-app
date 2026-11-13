@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
 import {
   saveFileToIDB,
   getAllRecentFiles,
-  deleteFileFromIDB,
+  removeFileFromIDB,
   clearAllRecentFiles,
   getFileById,
   getFileMetadata,
@@ -169,17 +169,28 @@ describe("Storage Logic", () => {
     expect(fileNames).toContain("file-new.pdf");
   });
 
-  it("should remove a file by ID using deleteFileFromIDB", async () => {
+  it("takes a file off the recents with removeFileFromIDB", async () => {
     const file = new File(["content"], "test.pdf", { type: "application/pdf" });
     const saved = await saveFileToIDB(file);
     
     let recents = await getAllRecentFiles();
     expect(recents.length).toBe(1);
 
-    await deleteFileFromIDB(saved.id);
+    await removeFileFromIDB(saved.id);
 
     recents = await getAllRecentFiles();
     expect(recents.length).toBe(0);
+  });
+
+  it("keeps a removed file's metadata", async () => {
+    const file = new File(["content"], "kept.svg", { type: "image/svg+xml" });
+    const saved = await saveFileToIDB(file);
+    await updateFileMetadata("kept.svg", { projectSettings: { zoom: 2 } });
+
+    await removeFileFromIDB(saved.id);
+
+    expect(await getAllRecentFiles()).toHaveLength(0);
+    expect(await getFileMetadata("kept.svg")).toEqual({ projectSettings: { zoom: 2 } });
   });
 
   it("should return files sorted by lastOpened descending from getAllRecentFiles", async () => {

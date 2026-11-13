@@ -31,10 +31,6 @@
   background: var(--bg-header);
 }
 
-.app-rail[data-view="load"] .rail-actions {
-  margin-top: 0.25rem;
-}
-
 .rail-content {
   width: 100%;
   height: max-content;

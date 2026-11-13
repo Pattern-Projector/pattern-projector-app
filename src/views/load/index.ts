@@ -2,7 +2,7 @@ import { state, type ViewResult } from "@/state";
 import {
   getAllRecentFiles,
   getFileById,
-  deleteFileFromIDB,
+  removeFileFromIDB,
   isIndexedDBDisabled,
   MAX_RECENT_FILES,
   type RecentFile,
@@ -10,8 +10,6 @@ import {
 import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/file-utils";
 import { t, tCount } from "@/lib/i18n";
 import { el } from "@/lib/dom";
-import { confirm } from "@/components/modal";
-import { moreVertIcon } from "@/components/icons";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
@@ -24,7 +22,6 @@ let isRecentCacheStale = true;
 let isFetchingRecents = false;
 let loadingRecentId: string | null = null;
 let lastScrollTop = 0;
-let activeMoreMenuCleanup: (() => void) | null = null;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
@@ -264,162 +261,29 @@ function renderCard(file: Omit<RecentFile, "data">) {
     state.view = isPhoto ? "import" : "project";
   };
 
-  const handleDelete = async (e: Event) => {
+  // Takes the pattern off the active projects. Its settings stay, and the file on disk isn't touched.
+  const handleRemove = async (e: Event) => {
     e.stopPropagation();
-    if (await confirm(t("Common.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
-      confirmLabel: t("Common.delete"),
-      danger: true,
-    })) {
-      await deleteFileFromIDB(file.id);
-      if (state.currentFileName === file.name) {
-        state.currentFileName = "";
-        state.fileData = null as any;
-        state.thumbnail = "";
-      }
-      invalidateLoadViewCache();
-      state.triggerNotify();
+    await removeFileFromIDB(file.id);
+    if (state.currentFileName === file.name) {
+      state.currentFileName = "";
+      state.fileData = null as any;
+      state.thumbnail = "";
     }
+    invalidateLoadViewCache();
+    state.triggerNotify();
   };
 
-  let isMoreOpen = false;
-  const moreBtn = el(
+  const removeBtn = el(
     "button",
     {
       type: "button",
-      class: "btn-more-card",
-      "aria-label": t("Common.more"),
-      "aria-haspopup": "menu",
-      "aria-expanded": "false",
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        if (isMoreOpen) {
-          activeMoreMenuCleanup?.();
-          return;
-        }
-        activeMoreMenuCleanup?.();
-
-        const closeMenu = () => {
-          if (!isMoreOpen) return;
-          isMoreOpen = false;
-          moreBtn.classList.remove("active");
-          moreBtn.setAttribute("aria-expanded", "false");
-          menuNode.remove();
-          document.removeEventListener("click", onOutsideClick);
-          document.removeEventListener("keydown", onKeyDown);
-          window.removeEventListener("resize", updatePosition);
-          window.removeEventListener("scroll", updatePosition, true);
-          if (activeMoreMenuCleanup === closeMenu) {
-            activeMoreMenuCleanup = null;
-          }
-        };
-
-        const menuNode = el("div", { class: "dropdown-menu card-more-menu", role: "menu" }, [
-          el(
-            "button",
-            {
-              type: "button",
-              class: "dropdown-item card-menu-item card-menu-project",
-              role: "menuitem",
-              onclick: (ev: Event) => {
-                closeMenu();
-                handleProject(ev);
-              },
-            },
-            [
-              icon("videocam"),
-              el("span", {}, [t("Header.project")]),
-            ],
-          ),
-          el(
-            "button",
-            {
-              type: "button",
-              class: `dropdown-item card-menu-item card-menu-edit ${!canEdit ? "disabled" : ""}`,
-              disabled: !canEdit,
-              role: "menuitem",
-                      onclick: (ev: Event) => {
-                ev.stopPropagation();
-                if (!canEdit) return;
-                closeMenu();
-                handleEdit(ev);
-              },
-            },
-            [
-              icon("edit"),
-              el("span", {}, [t("Core.navEdit")]),
-            ],
-          ),
-          el("div", { class: "card-menu-divider", role: "separator" }),
-          el(
-            "button",
-            {
-              type: "button",
-              class: "dropdown-item card-menu-item card-menu-delete btn-delete-card",
-              role: "menuitem",
-              onclick: (ev: Event) => {
-                closeMenu();
-                handleDelete(ev);
-              },
-            },
-            [
-              icon("delete"),
-              el("span", {}, [t("Common.delete")]),
-            ],
-          ),
-        ]);
-
-        const wasConnected = moreBtn.isConnected;
-        const updatePosition = () => {
-          if (wasConnected && !moreBtn.isConnected) {
-            closeMenu();
-            return;
-          }
-          const rect = moreBtn.getBoundingClientRect();
-          const menuWidth = menuNode.offsetWidth || 168;
-          const menuHeight = menuNode.offsetHeight || 160;
-          const spaceBelow = window.innerHeight - rect.bottom;
-          const spaceAbove = rect.top;
-
-          if (spaceBelow < menuHeight + 12 && spaceAbove > spaceBelow) {
-            menuNode.style.top = "auto";
-            menuNode.style.bottom = `${window.innerHeight - rect.top + 6}px`;
-          } else {
-            menuNode.style.bottom = "auto";
-            menuNode.style.top = `${rect.bottom + 6}px`;
-          }
-
-          const preferredLeft = rect.right - menuWidth;
-          const clampedLeft = Math.max(8, Math.min(preferredLeft, window.innerWidth - menuWidth - 8));
-          menuNode.style.left = `${clampedLeft}px`;
-          menuNode.style.right = "auto";
-        };
-
-        const onOutsideClick = (ev: MouseEvent) => {
-          if (!moreBtn.contains(ev.target as Node) && !menuNode.contains(ev.target as Node)) {
-            closeMenu();
-          }
-        };
-
-        const onKeyDown = (ev: KeyboardEvent) => {
-          if (ev.key === "Escape") {
-            closeMenu();
-            moreBtn.focus();
-          }
-        };
-
-        isMoreOpen = true;
-        moreBtn.classList.add("active");
-        moreBtn.setAttribute("aria-expanded", "true");
-        activeMoreMenuCleanup = closeMenu;
-        document.body.appendChild(menuNode);
-        updatePosition();
-        document.addEventListener("click", onOutsideClick);
-        document.addEventListener("keydown", onKeyDown);
-        window.addEventListener("resize", updatePosition);
-        window.addEventListener("scroll", updatePosition, true);
-      },
+      class: "btn-ghost icon-only btn-remove-card",
+      title: t("Common.remove"),
+      "aria-label": t("Common.remove"),
+      onclick: handleRemove,
     },
-    [moreVertIcon()],
+    [icon("close")],
   );
 
   const loadingOverlay = isFetching 
@@ -485,7 +349,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       el("div", { class: "thumbnail" }, [cardThumb, cardActions]),
       el("div", { class: "name-area" }, [
         el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
-        moreBtn,
+        removeBtn,
       ]),
     ].filter(Boolean) as (Node | string)[],
   );
@@ -712,7 +576,6 @@ export function renderLoadView(): ViewResult {
     element: viewLoad,
     destroy: () => {
       isDestroyed = true;
-      activeMoreMenuCleanup?.();
       viewLoad.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(scrollRaf);
     },

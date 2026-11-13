@@ -79,7 +79,7 @@ export function renderHeader() {
   const isChromeAndroid =
     /Chrome/.test(navigator.userAgent) && isAndroid;
 
-  const actions: HTMLElement[] = [fileInput];
+  const actions: HTMLElement[] = [];
 
   if (state.headerActions) {
     actions.push(...state.headerActions);
@@ -193,6 +193,8 @@ export function renderHeader() {
     "data-view": state.view,
   }, [
     railContent,
+    // Outside the actions, so an empty actions box hides and adds no space under the logo.
+    fileInput,
   ]);
   makeFloatingDraggable(header, {
     id: "app-rail",

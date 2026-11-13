@@ -1,24 +1,6 @@
 import { el } from "@/lib/dom";
 
 /**
- * Vertical three-dots ("More") icon in currentColor.
- */
-export function moreVertIcon(className: string = ""): SVGElement {
-  return el("svg", {
-    viewBox: "0 0 24 24",
-    width: "20",
-    height: "20",
-    class: `more-vert-icon ${className}`.trim(),
-    fill: "currentColor",
-    "aria-hidden": "true",
-  }, [
-    el("circle", { cx: "12", cy: "5", r: "2" }),
-    el("circle", { cx: "12", cy: "12", r: "2" }),
-    el("circle", { cx: "12", cy: "19", r: "2" }),
-  ]);
-}
-
-/**
  * The logo: a wireframe cube with "PP" (Atkinson Hyperlegible Next, weight 800, outlined) on its
  * front-right face, drawn in the plane of that face and clear of the cube's lines. Drawn in
  * currentColor. Every app icon, splash screen and favicon is made from this

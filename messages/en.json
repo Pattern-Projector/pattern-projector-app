@@ -31,6 +31,7 @@
     "overlap": "Overlap",
     "print": "Print",
     "redo": "Redo",
+    "remove": "Remove",
     "rename": "Rename",
     "reset": "Reset",
     "resetScale": "Reset to 100%",
@@ -70,7 +71,7 @@
       "one": "Your last pattern is saved on this device. A new one replaces it.",
       "other": "Your last {n} patterns are saved on this device. New ones replace the oldest."
     },
-    "recentTitle": "Your recent patterns",
+    "recentTitle": "Your active projects",
     "tidyUp": "Tidy up",
     "tidyUpHint": "Straighten the cards",
     "replacesOldest": "Replaces oldest: “{name}”",

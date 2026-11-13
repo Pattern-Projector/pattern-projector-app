@@ -378,7 +378,7 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("opens the More menu with Project, Edit, and Delete options on a card", async () => {
+    it("takes a pattern off the active projects with its x, without asking", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -388,46 +388,34 @@ describe("Load View", () => {
           lastOpened: Date.now(),
         },
       ];
-      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
-      vi.spyOn(storage, "getFileById").mockResolvedValue({
-        id: "1",
-        name: "dress.svg",
-        mimeType: "image/svg+xml",
-        thumbnail: "<svg></svg>",
-        lastOpened: Date.now(),
-        data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
-      } as any);
+      vi.spyOn(storage, "getAllRecentFiles")
+        .mockResolvedValueOnce(mockFiles as any)
+        .mockResolvedValue([]);
+      const remove = vi.spyOn(storage, "removeFileFromIDB").mockResolvedValue();
 
-      state.currentFileName = "";
+      state.currentFileName = "dress.svg";
       state.view = "load";
 
       let view = renderLoadView();
       const unsub = state.onViewChange(() => {
+        view.destroy();
         view = renderLoadView();
       });
 
       await new Promise((r) => setTimeout(r, 50));
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      const moreBtn = fileCard.querySelector(".btn-more-card") as HTMLButtonElement;
-      expect(moreBtn).not.toBeNull();
-      expect(document.querySelector(".card-more-menu")).toBeNull();
+      expect(fileCard.querySelector(".btn-more-card")).toBeNull();
+      const removeBtn = fileCard.querySelector(".btn-remove-card") as HTMLButtonElement;
+      expect(removeBtn.querySelector('[data-icon="close"]')).not.toBeNull();
 
-      moreBtn.click();
-
-      const menu = document.querySelector(".card-more-menu");
-      expect(menu).not.toBeNull();
-      expect(menu?.querySelector(".card-menu-project")).not.toBeNull();
-      expect(menu?.querySelector(".card-menu-edit")).not.toBeNull();
-      expect(menu?.querySelector(".card-menu-delete")).not.toBeNull();
-
-      // Clicking Edit in the More menu on an inactive card loads the file and navigates to edit
-      (menu?.querySelector(".card-menu-edit") as HTMLButtonElement).click();
+      removeBtn.click();
       await new Promise((r) => setTimeout(r, 50));
 
-      expect(state.currentFileName).toBe("dress.svg");
-      expect(state.view).toBe("edit");
-      expect(document.querySelector(".card-more-menu")).toBeNull();
+      expect(remove).toHaveBeenCalledWith("1");
+      expect(document.querySelector(".modal-overlay")).toBeNull();
+      expect(state.currentFileName).toBe("");
+      expect(state.view).toBe("load");
 
       unsub();
       view.destroy();
