@@ -55,8 +55,8 @@ const k = (key: string, mods: Omit<KeyCombo, "key"> = {}): KeyCombo => ({ key, .
 
 export const SHORTCUTS = [
   // General
-  { id: "undo", group: "general", scopes: ALL, keys: [k("z", { mod: true }), k("u", { mod: true })] },
-  { id: "redo", group: "general", scopes: ALL, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
+  { id: "undo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true }), k("u", { mod: true })] },
+  { id: "redo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
   { id: "save", group: "general", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
   { id: "delete", group: "general", scopes: ALL, keys: [k("Delete"), k("Backspace")] },
   // Inkscape's Ctrl+D, and Affinity's ⌘J.
@@ -96,8 +96,8 @@ export const SHORTCUTS = [
   // Show & hide
   { id: "show", group: "showHide", scopes: BOTH, keys: [k("s")] },
   { id: "layers", group: "showHide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
-  { id: "styles", group: "showHide", scopes: BOTH, keys: [k("s", { mod: true, shift: true })] },
-  { id: "paths", group: "showHide", scopes: BOTH, keys: [k("p", { mod: true, shift: true })] },
+  { id: "styles", group: "showHide", scopes: IMPORT, keys: [k("s", { mod: true, shift: true })] },
+  { id: "paths", group: "showHide", scopes: IMPORT, keys: [k("p", { mod: true, shift: true })] },
 
   // Pattern
   { id: "rotateCW", group: "pattern", scopes: PROJECT_EDIT, keys: [k("]", { mod: true })] },

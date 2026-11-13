@@ -53,7 +53,7 @@ export interface AlterState {
   // Active items and transforms
   originalLayerName: string | null;
   alteredLayerName: string | null;
-  hiddenLayerNames: string[];
+  hiddenPieceNames: string[];
   slashStart: paper.Point | null;
   slashEnd: paper.Point | null;
   splitSideA: paper.Item[];

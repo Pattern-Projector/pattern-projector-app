@@ -213,7 +213,8 @@ export async function renderEditView(): Promise<ViewResult> {
     // A pattern saved with its layout: the fabric it was laid out on.
     const saved = Engine.readLayoutMetadata(svg);
     if (saved) Object.assign(Engine.settings.fabricDimensions, saved.fabric);
-    const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
+    const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces } = Engine.prepareSvgForPaperImport(svg);
+    Engine.settings.patternLayers = layers;
     const detectedBg = Engine.detectSvgBackground(svg);
     Engine.settings.svgBackgroundColor = detectedBg || "#ffffff";
     const { inlineStyles } = await import("@/worker/svg-processor");
@@ -268,8 +269,10 @@ export async function renderEditView(): Promise<ViewResult> {
               Engine.settings.svgBounds.y += shiftY;
             }
           }
-          Engine.settings.hiddenLayerNames = [];
+          Engine.settings.hiddenPieceNames = hiddenPieces;
           Engine.unpackImportedSvgLayers(item, name);
+          Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));
+          Engine.showPatternLayers();
           unclipPieces();
 
           rasters.forEach((r) => {
@@ -354,6 +357,9 @@ export async function renderEditView(): Promise<ViewResult> {
       status.style.display = "none";
       freshlyImported = true;
     }
+  } else if (state.currentSvg) {
+    // Layers and pieces shown or hidden in the project view since.
+    Engine.showAsInSvg(state.currentSvg);
   }
 
   if (historyFile !== fileName) {

@@ -7,6 +7,7 @@ export * from "./engine/seam";
 export * from "./engine/layout";
 export * from "./engine/transforms";
 export * from "./engine/io";
+export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/layout-copies";
 export * from "./engine/tools";
@@ -44,6 +45,7 @@ import {
 import {
   setIOHooks,
 } from "./engine/io";
+import { showPatternLayers } from "./engine/layers";
 import {
   clearTraceNodeMarkers,
   updateTraceNodeMarkers,
@@ -102,7 +104,7 @@ export function isLayerLocked(layer: paper.Layer | null | undefined): boolean {
 export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
   if (!layer) return false;
   if (layer.visible === false) return false;
-  if (settings.hiddenLayerNames?.includes(layer.name)) return false;
+  if (settings.hiddenPieceNames?.includes(layer.name)) return false;
   return true;
 }
 
@@ -117,8 +119,8 @@ export function setLayerVisible(layer: paper.Layer, visible: boolean) {
 export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
   if (layers.length === 0) return;
   pushHistory();
-  if (!settings.hiddenLayerNames) {
-    settings.hiddenLayerNames = [];
+  if (!settings.hiddenPieceNames) {
+    settings.hiddenPieceNames = [];
   }
   for (const layer of layers) {
     if (!layer.name) {
@@ -126,14 +128,14 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
     }
     layer.visible = visible;
     if (!visible) {
-      if (!settings.hiddenLayerNames.includes(layer.name)) {
-        settings.hiddenLayerNames.push(layer.name);
+      if (!settings.hiddenPieceNames.includes(layer.name)) {
+        settings.hiddenPieceNames.push(layer.name);
       }
       for (const item of layer.children) {
         item.selected = false;
       }
     } else {
-      settings.hiddenLayerNames = settings.hiddenLayerNames.filter(n => n !== layer.name);
+      settings.hiddenPieceNames = settings.hiddenPieceNames.filter(n => n !== layer.name);
     }
   }
   if (!visible) clearPathHandles();
@@ -217,6 +219,8 @@ setHistoryHooks({
   onRestored: () => {
     // Going back or forward replaces the pattern: the line that was picked isn't in it now.
     clearPathHandles();
+    // Layers shown or hidden since then stay as they are now.
+    showPatternLayers();
     syncLayoutCopies();
   },
   saveSettings: () => {

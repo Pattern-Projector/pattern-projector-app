@@ -480,7 +480,6 @@ export interface ProjectSettings extends CalibrateSettings {
   lineWeight: number;
   isCalibrating: boolean;
   isMagnifying: boolean;
-  showLineSettings: boolean;
   showLayers: boolean;
   activePointIndex: number | null;
   showGrid: boolean;
@@ -565,7 +564,6 @@ export const settings: ProjectSettings = {
   lineWeight: 1,
   isCalibrating: true,
   isMagnifying: false,
-  showLineSettings: false,
   showLayers: false,
   activePointIndex: null,
   showGrid: false,
@@ -719,7 +717,6 @@ export async function saveSettings() {
   const toSave = JSON.parse(JSON.stringify(settings));
   if (persistPointsOverride) toSave.points = JSON.parse(JSON.stringify(persistPointsOverride()));
   // Remove ephemeral and pattern-specific states we don't want to persist globally
-  delete toSave.showLineSettings;
   delete toSave.showGuideline;
   delete toSave.isMagnifying;
   delete toSave.showScaleMenu;

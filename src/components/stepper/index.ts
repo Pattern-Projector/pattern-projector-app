@@ -158,6 +158,8 @@ export function renderStepper(
   unitOptions?: StepperUnitOptions
 ) {
   let lastValidValue = value;
+  // Typed in since the last commit: Enter and the blur after it commit only once.
+  let typed = false;
 
   const input = el("input", {
     type: "text",
@@ -169,28 +171,28 @@ export function renderStepper(
   if (max !== null) input.max = max.toString();
   attachFractionAccessory(input);
 
+  const show = (val: number) => {
+    input.value = formatValue ? formatValue(val) : val.toString();
+  };
+
   const update = (val: number, fromInput = false) => {
     if (min !== null && val < min) val = min;
     if (max !== null && val > max) val = max;
     // Fix floating point math precision issues
     val = Math.round(val * 100000) / 100000;
     lastValidValue = val;
-    if (!fromInput) {
-      input.value = formatValue ? formatValue(val) : val.toString();
-    }
+    if (!fromInput) show(val);
     oninput(val, fromInput);
   };
 
   const evaluateInput = () => {
-    const evaluated = evaluateMath(input.value, true);
-    if (evaluated !== null) {
-      update(evaluated, false);
-    } else {
-      update(lastValidValue, false);
-    }
+    if (!typed) return;
+    typed = false;
+    update(evaluateMath(input.value, true) ?? lastValidValue, false);
   };
 
   input.oninput = () => {
+    typed = true;
     const evaluated = evaluateMath(input.value, false);
     if (evaluated !== null) {
       update(evaluated, true);
@@ -347,7 +349,7 @@ export function renderStepper(
 
   (container as any).setValue = (newVal: number) => {
     lastValidValue = newVal;
-    input.value = formatValue ? formatValue(newVal) : newVal.toString();
+    show(newVal);
   };
 
   return container;

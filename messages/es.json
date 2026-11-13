@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Seleccionado ({n})",
-    "undoHide": "Mostrar los últimos trazados ocultados",
     "pathsSelected": {
       "one": "{n} trazado seleccionado",
       "other": "{n} trazados seleccionados"
     },
-    "hintPathsHidden": "Haz clic o toca trazados o texto para seleccionarlos ({n} ocultos)",
     "hintPaths": "Haz clic o toca trazados o texto del patrón para seleccionarlos",
     "styles": {
       "one": "{n} estilo",

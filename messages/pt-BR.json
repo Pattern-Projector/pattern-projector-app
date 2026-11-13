@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Selecionados ({n})",
-    "undoHide": "Mostrar os últimos traçados ocultados",
     "pathsSelected": {
       "one": "{n} traçado selecionado",
       "other": "{n} traçados selecionados"
     },
-    "hintPathsHidden": "Clique ou toque em traçados ou texto para selecionar ({n} ocultos)",
     "hintPaths": "Clique ou toque em traçados ou texto do molde para selecioná-los",
     "styles": {
       "one": "{n} estilo",

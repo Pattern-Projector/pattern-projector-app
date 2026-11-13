@@ -51,7 +51,6 @@ describe("setupIdleTimer", () => {
 
     Engine.settings.isCalibrating = false;
     Engine.settings.isZoomedOut = false;
-    Engine.settings.showLineSettings = false;
     Engine.settings.showLayers = false;
     Engine.settings.showGuideline = false;
     Engine.settings.showDraftingToolbar = false;
@@ -96,7 +95,7 @@ describe("setupIdleTimer", () => {
   });
 
   it("keeps the menus (and cursor) while a toolbar is open, and hides them again once it's closed", () => {
-    const toolbars = ["showLineSettings", "showLayers", "showGuideline", "showDraftingToolbar", "showScaleMenu"] as const;
+    const toolbars = ["showLayers", "showGuideline", "showDraftingToolbar", "showScaleMenu"] as const;
     for (const key of toolbars) {
       Engine.settings[key] = true;
       const timer = setupIdleTimer(ctx);

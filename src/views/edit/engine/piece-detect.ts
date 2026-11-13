@@ -27,11 +27,12 @@ import {
   type PatternTextItem,
 } from "@/lib/pattern-geometry/annotations";
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
-import { bboxOf, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
+import { bboxOf, pointInPolygon, polygonArea, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { paperSafeName } from "./io";
+import { keepLayer } from "./layers";
 
 export interface StrokeStyleSummary {
   key: string;
@@ -96,7 +97,7 @@ function getVisiblePatternLayers(): paper.Layer[] {
       !l.data?.isHelper &&
       !isLayoutCopy(l) &&
       l.visible !== false &&
-      !settings.hiddenLayerNames?.includes(l.name),
+      !settings.hiddenPieceNames?.includes(l.name),
   );
 }
 
@@ -636,6 +637,36 @@ export function mergePiecesInPlan(
   return rebuildPlan(plan, scene, nextDetected);
 }
 
+/** The items on hidden pattern layers (each one whole, not what's inside it). */
+function hiddenLayerItems(layers: paper.Layer[]): paper.Item[] {
+  const out: paper.Item[] = [];
+  const visit = (item: paper.Item) => {
+    if (item.data?.isHelper || item.name === "fabricBoundary") return;
+    if (item.visible === false) {
+      if (typeof item.data?.layer === "string") out.push(item);
+      return;
+    }
+    if (item.className === "Group" || item.className === "Layer") (item.children || []).forEach(visit);
+  };
+  layers.forEach(visit);
+  return out;
+}
+
+/** The innermost piece a point is in (pieces can be inside pieces), or -1. */
+function smallestPieceAt(p: Point2D, pieces: DetectedPiecePlan[]): number {
+  let best = -1;
+  let bestArea = Infinity;
+  pieces.forEach((piece, i) => {
+    if (!pointInPolygon(p, piece.boundary.points)) return;
+    const area = Math.abs(polygonArea(piece.boundary.points));
+    if (area < bestArea) {
+      best = i;
+      bestArea = area;
+    }
+  });
+  return best;
+}
+
 function detachItemToLayer(item: paper.Item, targetLayer: paper.Layer) {
   const ancestorMatrix = getAncestorMatrixToLayer(item);
   if (!ancestorMatrix.isIdentity()) {
@@ -780,6 +811,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
         }
         bridge.strokeScaling = false;
         bridge.data = { splitBridge: true };
+        if (firstStrokeItem) keepLayer(firstStrokeItem, bridge);
         layer.addChild(bridge);
       }
     }
@@ -794,6 +826,16 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
     if (!movedIds.has(id) && item.parent) {
       remainingItems.push(item);
     }
+  }
+
+  // What's on a hidden layer wasn't looked at: it goes to the piece it's in, so showing the
+  // layer again shows it with its piece.
+  const pieceLayers = createdLayers.slice(0, enabledPieces.length);
+  for (const item of hiddenLayerItems(sourceLayers)) {
+    const c = getAncestorMatrixToLayer(item).transform(item.bounds.center);
+    const piece = smallestPieceAt({ x: c.x, y: c.y }, enabledPieces);
+    if (piece >= 0) detachItemToLayer(item, pieceLayers[piece]);
+    else remainingItems.push(item);
   }
 
   if (remainingItems.length > 0) {
@@ -1010,7 +1052,7 @@ export function unsplitPieces(): paper.Layer | null {
   }
 
   const removedNames = new Set(splitLayers.map((l) => l.name));
-  settings.hiddenLayerNames = (settings.hiddenLayerNames || []).filter((n) => !removedNames.has(n));
+  settings.hiddenPieceNames = (settings.hiddenPieceNames || []).filter((n) => !removedNames.has(n));
   target.visible = true;
   target.activate();
   settings.activeLayerName = target.name;

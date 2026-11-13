@@ -2,7 +2,6 @@ import * as Engine from "@/views/project/engine";
 import { state } from "@/state";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Actions from "./actions";
-import { undoEdit, redoEdit } from "./edits";
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 
 /** The project view's keys. Which key does what lives in `@/lib/shortcuts`. */
@@ -19,13 +18,6 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     switch (id) {
       case "save":
         ctx.callbacks.save?.();
-        return true;
-      case "undo":
-      case "redo":
-        // Edits in the show/hide panel are the ones that can be undone.
-        if (!s.showLineSettings && !s.showLayers) return false;
-        if (id === "redo") redoEdit();
-        else undoEdit();
         return true;
       case "cancel":
         Actions.cancelOrDeselect(ctx);
@@ -71,13 +63,8 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
         return true;
 
       case "show":
-        Actions.toggleAppearance(ctx);
-        return true;
-
       case "layers":
-      case "styles":
-      case "paths":
-        Actions.toggleAppearanceTab(ctx, id);
+        Actions.toggleAppearance(ctx);
         return true;
 
       case "rotateCW":

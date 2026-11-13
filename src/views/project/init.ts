@@ -4,6 +4,7 @@ import * as Engine from "@/views/project/engine";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
+import { readLayers, readPieces, applyLayerVisibility, applyPieceVisibility, type PatternLayer } from "@/lib/pattern-layers";
 import { tagSvgForEditing, loadStylesFromSvg, applyStyleEdits } from "./edits";
 
 const hasRealContent = () => 
@@ -81,6 +82,10 @@ export const initPattern = async (
         if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
         adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
         applyStyleEdits(dom.patternLayer, [dom.magContent]);
+        if (!PrepEngine.currentPdfBuffer) {
+          applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
+          applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
+        }
         updateTransform();
       }
     }
@@ -112,7 +117,7 @@ export const initPattern = async (
       PrepEngine.resetSession(state.currentFileName);
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-      let extractedLayers: { id: string | number; name: string; visible: boolean }[] = [];
+      let extractedLayers: PatternLayer[] = [];
       if (svgEl && PrepEngine.cachedPrepData) {
         const annotationsGroup = svgEl.querySelector(".drafting-annotations");
         if (annotationsGroup) {
@@ -143,44 +148,11 @@ export const initPattern = async (
         h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h);
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
 
-        const inkscapeLayers = Array.from(svgEl.querySelectorAll("g[inkscape\\:groupmode='layer'], g[*|groupmode='layer']"));
-        if (inkscapeLayers.length > 0) {
-          const layerMap = new Map<string, { id: string; name: string; visible: boolean }>();
-          inkscapeLayers.forEach((g, idx) => {
-            const rawName = g.getAttribute("inkscape:label") || g.getAttribute("label") || g.id || `Layer ${idx + 1}`;
-            const name = rawName.trim();
-            if (!layerMap.has(name)) {
-              const id = g.id || `layer-${layerMap.size}`;
-              const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
-              layerMap.set(name, { id, name, visible: isVisible });
-            }
-            const layerId = layerMap.get(name)!.id;
-            g.setAttribute("data-layer-id", layerId.toString());
-          });
-          extractedLayers = Array.from(layerMap.values());
-        } else {
-          const topGroups = Array.from(svgEl.children).filter(
-            (c) => c.tagName.toLowerCase() === "g" && c.id && !c.id.toLowerCase().startsWith("defs") && !c.id.toLowerCase().startsWith("grid")
-          );
-          if (topGroups.length > 1) {
-            const layerMap = new Map<string, { id: string; name: string; visible: boolean }>();
-            topGroups.forEach((g, idx) => {
-              const rawName = g.getAttribute("label") || g.id.replace(/[_-]/g, " ") || `Layer ${idx + 1}`;
-              const name = rawName.trim();
-              if (!layerMap.has(name)) {
-                const id = g.id || `layer-${layerMap.size}`;
-                const isVisible = (g as SVGElement).style.display !== "none" && g.getAttribute("display") !== "none";
-                layerMap.set(name, { id, name, visible: isVisible });
-              }
-              const layerId = layerMap.get(name)!.id;
-              g.setAttribute("data-layer-id", layerId.toString());
-            });
-            extractedLayers = Array.from(layerMap.values());
-          }
-        }
+        extractedLayers = readLayers(svgEl);
         if (extractedLayers.length > 0) {
           PrepEngine.cachedPrepData.layers = extractedLayers;
         }
+        PrepEngine.cachedPrepData.pieces = readPieces(svgEl);
       }
       const isMutated = (extractedLayers.length > 0) || text.includes("drafting-annotations");
       const serialized = isMutated && svgEl ? new XMLSerializer().serializeToString(svgEl) : text;

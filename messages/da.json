@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Valgt ({n})",
-    "undoHide": "Vis de sidst skjulte stier",
     "pathsSelected": {
       "one": "{n} sti valgt",
       "other": "{n} stier valgt"
     },
-    "hintPathsHidden": "Klik eller tryk på stier eller tekst for at vælge dem ({n} skjult)",
     "hintPaths": "Klik eller tryk på stier eller tekst i mønsteret for at vælge dem",
     "styles": {
       "one": "{n} stilart",

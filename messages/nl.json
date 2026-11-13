@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Geselecteerd ({n})",
-    "undoHide": "De laatst verborgen paden tonen",
     "pathsSelected": {
       "one": "{n} pad geselecteerd",
       "other": "{n} paden geselecteerd"
     },
-    "hintPathsHidden": "Klik of tik op paden of tekst om ze te selecteren ({n} verborgen)",
     "hintPaths": "Klik of tik op paden of tekst in het patroon om ze te selecteren",
     "styles": {
       "one": "{n} stijl",

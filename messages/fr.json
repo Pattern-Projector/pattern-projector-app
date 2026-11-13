@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Sélectionnés ({n})",
-    "undoHide": "Réafficher les derniers tracés masqués",
     "pathsSelected": {
       "one": "{n} tracé sélectionné",
       "other": "{n} tracés sélectionnés"
     },
-    "hintPathsHidden": "Cliquez ou touchez des tracés ou du texte pour les sélectionner ({n} masqués)",
     "hintPaths": "Cliquez ou touchez des tracés ou du texte sur le patron pour les sélectionner",
     "styles": {
       "one": "{n} style",

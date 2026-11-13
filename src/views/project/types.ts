@@ -44,7 +44,6 @@ export interface ProjectDOM {
   movementPad: HTMLElement;
   calibrateGridNode: HTMLElement;
   toolbar: HTMLElement;
-  lineSettingsElement: HTMLElement;
   layersToolbarElement?: HTMLElement;
   guidelineToolbarElement: HTMLElement;
   draftingToolbarElement: HTMLElement;

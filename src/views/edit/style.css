@@ -532,6 +532,17 @@
 }
 
 /* Fabric: its size, in the drawer. */
+/* Layers: chips that wrap in the drawer (a toolbar scrolls them sideways instead). */
+.view-edit .edit-drawer-layers .shared-tab-container {
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.view-edit .edit-drawer-layers .shared-list-scrollable {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  gap: 0.35rem;
+}
+
 .view-edit .edit-drawer-fields {
   display: flex;
   flex-wrap: wrap;

@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Valgt ({n})",
-    "undoHide": "Vis de sist skjulte banene",
     "pathsSelected": {
       "one": "{n} bane valgt",
       "other": "{n} baner valgt"
     },
-    "hintPathsHidden": "Klikk eller trykk på baner eller tekst for å velge dem ({n} skjult)",
     "hintPaths": "Klikk eller trykk på baner eller tekst i mønsteret for å velge dem",
     "styles": {
       "one": "{n} stil",

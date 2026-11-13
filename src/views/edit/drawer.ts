@@ -18,6 +18,7 @@ import {
   renderFindPiecesWizard,
 } from "@/views/edit/find-pieces";
 import { renderStepper } from "@/components/stepper";
+import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { warningIcon } from "@/components/icons";
 import { renderSegmentedControl } from "@/components/segmented-control";
@@ -26,10 +27,11 @@ import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 
-type DrawerSectionId = "pieces" | "fabric" | "history" | "download";
+type DrawerSectionId = "pieces" | "layers" | "fabric" | "history" | "download";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
+  layers: false,
   fabric: true,
   history: true,
   download: true,
@@ -429,8 +431,8 @@ function renderPieces(
           const old = layer.name;
           layer.name = next;
           if (layer === Engine.getActiveLayer()) Engine.settings.activeLayerName = next;
-          if (Engine.settings.hiddenLayerNames) {
-            Engine.settings.hiddenLayerNames = Engine.settings.hiddenLayerNames.map((n) => (n === old ? next : n));
+          if (Engine.settings.hiddenPieceNames) {
+            Engine.settings.hiddenPieceNames = Engine.settings.hiddenPieceNames.map((n) => (n === old ? next : n));
           }
           Engine.saveSettings();
         }
@@ -741,6 +743,38 @@ function renderFabric(
   );
 }
 
+/**
+ * The pattern's layers (sizes, views): shown or hidden across every piece. Only for a pattern
+ * that has them.
+ */
+function renderLayers(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement | null {
+  const layers = Engine.settings.patternLayers || [];
+  if (layers.length === 0) return null;
+  const changed = () => {
+    Engine.showPatternLayers();
+    Engine.saveSettings();
+    // Not a step, but saved with the pattern (the project view shows it).
+    Engine.markChanged();
+    actions.refreshCanvas();
+  };
+  const list = createLayerList(
+    () => Engine.settings.patternLayers || [],
+    changed,
+    (visible) => Engine.setPatternLayersVisible(layers.map((l) => l.id), visible),
+  );
+  return renderCollapsibleSection(
+    "layers",
+    t("Core.layers"),
+    [el("div", { class: "edit-drawer-layers" }, [list.container])],
+    isCollapsed,
+    onToggle,
+  );
+}
+
 /** Download: the edited pattern as an SVG, or a PDF to print, or a scrambled copy for bug reports. */
 function renderDownload(
   isCollapsed: boolean,
@@ -811,11 +845,12 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   };
 
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
+  const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
   const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
   const historySection = renderHistory(actions, !!collapsed.history, onToggle);
   const downloadSection = renderDownload(!!collapsed.download, onToggle);
 
-  const sections = [piecesSection, fabricSection, historySection, downloadSection];
+  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection, historySection, downloadSection];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");
@@ -854,7 +889,8 @@ async function importSvgAsPiece(file: File): Promise<void> {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   const svgText = await file.text();
-  const { svg: prepared, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svgText);
+  const { svg: prepared, wPx, hPx, viewBoxStr, layers } = Engine.prepareSvgForPaperImport(svgText, Engine.settings.patternLayers);
+  Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");
   const finalSvg = inlineStyles(prepared);
   Engine.pushHistory(t("Edit.historyImport"));
@@ -886,6 +922,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
         const fab = Engine.settings.fabricDimensions;
         if (fab.width > 0 && fab.length > 0) item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
         Engine.unpackImportedSvgLayers(item, file.name);
+        Engine.showPatternLayers();
         Engine.saveSettings();
         scope.view.update();
         resolve();

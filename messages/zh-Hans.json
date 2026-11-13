@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "已选 {n} 项",
-    "undoHide": "显示最近隐藏的路径",
     "pathsSelected": {
       "one": "已选 {n} 条路径",
       "other": "已选 {n} 条路径"
     },
-    "hintPathsHidden": "点击或轻点路径或文字以选择（已隐藏 {n} 个）",
     "hintPaths": "点击或轻点纸样上的路径或文字以选择",
     "styles": {
       "one": "{n} 种样式",

@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Seçili ({n})",
-    "undoHide": "Son gizlenen yolları göster",
     "pathsSelected": {
       "one": "{n} yol seçildi",
       "other": "{n} yol seçildi"
     },
-    "hintPathsHidden": "Seçmek için yollara veya metne tıkla ya da dokun ({n} gizli)",
     "hintPaths": "Seçmek için patrondaki yollara veya metne tıkla ya da dokun",
     "styles": {
       "one": "{n} stil",

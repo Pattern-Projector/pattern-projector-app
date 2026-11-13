@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Markerade ({n})",
-    "undoHide": "Visa de senast dolda banorna",
     "pathsSelected": {
       "one": "{n} bana markerad",
       "other": "{n} banor markerade"
     },
-    "hintPathsHidden": "Klicka eller tryck på banor eller text för att markera dem ({n} dolda)",
     "hintPaths": "Klicka eller tryck på banor eller text i mönstret för att markera dem",
     "styles": {
       "one": "{n} stil",

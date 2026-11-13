@@ -3,7 +3,6 @@ import { t } from "@/lib/i18n";
 import { renderToolbar } from "@/components/toolbar";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
-import { resolveAppearanceTab } from "@/components/appearance-tabs";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
 import * as Extend from "@/lib/extend/controller";
@@ -28,9 +27,8 @@ export interface ProjectActions {
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
   toggleScaleMenu?: () => void;
-  toggleLineSettings: () => void;
   toggleLayers: () => void;
-  /** Whether the pattern has layers (the Layers tab is hidden otherwise). */
+  /** Whether the pattern has layers or pieces to show or hide (the Show button is hidden otherwise). */
   hasLayers?: () => boolean;
   startProjecting: () => void;
   deleteLine: () => void;
@@ -183,16 +181,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
-      renderShowButton({
-        active: s.showLayers || s.showLineSettings,
-        onClick: () => {
-          // Close whichever sub-tool is open, otherwise reopen the last used one.
-          const hasLayers = actions.hasLayers ? actions.hasLayers() : true;
-          const useStyles = s.showLayers ? false : s.showLineSettings ? true : resolveAppearanceTab(hasLayers) !== "layers";
-          if (useStyles) actions.toggleLineSettings();
-          else actions.toggleLayers();
-        },
-      }),
+      // The layers panel: only for a pattern that has layers.
+      ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
       lineWeightBtn,
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 

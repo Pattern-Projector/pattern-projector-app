@@ -41,7 +41,9 @@ describe("shortcuts", () => {
     expect(findShortcut(press("z"), "project")).toBe("magnify");
     expect(findShortcut(press("]", { metaKey: true }), "project")).toBe("rotateCW");
     expect(findShortcut(press("[", { ctrlKey: true }), "project")).toBe("rotateCCW");
-    expect(findShortcut(press("S", { metaKey: true, shiftKey: true }), "project")).toBe("styles");
+    expect(findShortcut(press("S", { metaKey: true, shiftKey: true }), "import")).toBe("styles");
+    // Styles and paths are hidden at import, not while projecting.
+    expect(findShortcut(press("S", { metaKey: true, shiftKey: true }), "project")).toBeNull();
     expect(findShortcut(press("p", { ctrlKey: true, shiftKey: true }), "import")).toBe("paths");
     expect(findShortcut(press("5"), "import")).toBe("fit");
     expect(findShortcut(press("0", { metaKey: true }), "import")).toBe("fit");

@@ -38,7 +38,7 @@ export function startAlteration(mode: AlterMode) {
 
   alterState.mode = mode;
   alterState.originalLayerName = activeLayer.name;
-  alterState.hiddenLayerNames = [];
+  alterState.hiddenPieceNames = [];
 
   // Deselect any selected items so alteration starts with clean unselected pieces
   Engine.paperScope.project.deselectAll();
@@ -52,7 +52,7 @@ export function startAlteration(mode: AlterMode) {
   for (const layer of Engine.paperScope.project.layers) {
     if (layer.name !== "Background" && layer !== activeLayer && layer.visible) {
       layer.visible = false;
-      alterState.hiddenLayerNames.push(layer.name);
+      alterState.hiddenPieceNames.push(layer.name);
     }
   }
 
@@ -132,7 +132,7 @@ export function cancelAlteration() {
       }
     }
 
-    for (const name of alterState.hiddenLayerNames) {
+    for (const name of alterState.hiddenPieceNames) {
       const layer = Engine.paperScope.project.layers.find((l) => l.name === name);
       if (layer) layer.visible = true;
     }
@@ -143,7 +143,7 @@ export function cancelAlteration() {
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
-  alterState.hiddenLayerNames = [];
+  alterState.hiddenPieceNames = [];
   alterState.splitSideA = [];
   alterState.splitSideB = [];
   alterState.movedNodes = [];
@@ -169,7 +169,7 @@ export function commitAlteration() {
   clearHelpers();
 
   if (Engine.paperScope && Engine.paperScope.project) {
-    for (const name of alterState.hiddenLayerNames) {
+    for (const name of alterState.hiddenPieceNames) {
       const layer = Engine.paperScope.project.layers.find((l) => l.name === name);
       if (layer) layer.visible = true;
     }
@@ -208,7 +208,7 @@ export function commitAlteration() {
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
-  alterState.hiddenLayerNames = [];
+  alterState.hiddenPieceNames = [];
   alterState.splitSideA = [];
   alterState.splitSideB = [];
   alterState.movedNodes = [];
@@ -404,7 +404,7 @@ export function commitBustAlteration() {
       }
     }
 
-    for (const name of alterState.hiddenLayerNames) {
+    for (const name of alterState.hiddenPieceNames) {
       const layer = scope.project.layers.find((l) => l.name === name);
       if (layer) layer.visible = true;
     }
@@ -488,7 +488,7 @@ export function commitBustAlteration() {
   alterState.lowerSectionItems = [];
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
-  alterState.hiddenLayerNames = [];
+  alterState.hiddenPieceNames = [];
   alterState.movedNodes = [];
   alterState.internalItemBackups = [];
   alterState.lowerItemBackups = [];
@@ -540,11 +540,11 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   layer.remove();
 
-  alterState.hiddenLayerNames = [];
+  alterState.hiddenPieceNames = [];
   for (const l of scope.project.layers) {
     if (l.name !== "Background" && l !== origLayer && l.visible) {
       l.visible = false;
-      alterState.hiddenLayerNames.push(l.name);
+      alterState.hiddenPieceNames.push(l.name);
     }
   }
 

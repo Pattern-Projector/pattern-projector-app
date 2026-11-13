@@ -569,12 +569,10 @@
   },
   "Select": {
     "selectedCount": "Selected ({n})",
-    "undoHide": "Show the last hidden paths",
     "pathsSelected": {
       "one": "{n} path selected",
       "other": "{n} paths selected"
     },
-    "hintPathsHidden": "Click or tap paths or text to select ({n} hidden)",
     "hintPaths": "Click or tap paths or text on the pattern to select them",
     "styles": {
       "one": "{n} style",

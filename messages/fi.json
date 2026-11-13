@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Valittu ({n})",
-    "undoHide": "Näytä viimeksi piilotetut polut",
     "pathsSelected": {
       "one": "{n} polku valittu",
       "other": "{n} polkua valittu"
     },
-    "hintPathsHidden": "Valitse polkuja tai tekstiä napsauttamalla tai napauttamalla ({n} piilotettu)",
     "hintPaths": "Valitse kaavan polkuja tai tekstiä napsauttamalla tai napauttamalla niitä",
     "styles": {
       "one": "{n} tyyli",

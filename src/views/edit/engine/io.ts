@@ -1,4 +1,6 @@
-import { paperScope, settings } from "./state";
+import { isLayoutCopy, paperScope, settings } from "./state";
+import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
+import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving, withLayoutMetadata } from "./layout-copies";
 import { t } from "@/lib/i18n";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
@@ -56,26 +58,32 @@ function exportPatternSvg(): string {
     }
   });
 
-  // Calculate tight content bounds of all real pattern items
-  let bounds = new paperScope.Rectangle(0, 0, 0, 0);
-  let hasVisibleContent = false;
-  paperScope.project.layers.forEach((layer) => {
-    if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
-      if (!hasVisibleContent) {
-        bounds = layer.bounds.clone();
-        hasVisibleContent = true;
-      } else {
-        bounds = bounds.unite(layer.bounds);
+  // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
+  // (putLayersOutside).
+  const exported = withEverythingShown(() => {
+    // Calculate tight content bounds of all real pattern items
+    let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
+    let hasVisibleContent = false;
+    paperScope!.project.layers.forEach((layer) => {
+      if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
+        if (!hasVisibleContent) {
+          bounds = layer.bounds.clone();
+          hasVisibleContent = true;
+        } else {
+          bounds = bounds.unite(layer.bounds);
+        }
       }
+    });
+
+    if (!hasVisibleContent || bounds.width <= 0 || bounds.height <= 0) {
+      bounds = new paperScope!.Rectangle(0, 0, 800, 600);
     }
+
+    // Export using Paper.js SVG exporter
+    return { bounds, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
   });
-
-  if (!hasVisibleContent || bounds.width <= 0 || bounds.height <= 0) {
-    bounds = new paperScope.Rectangle(0, 0, 800, 600);
-  }
-
-  // Export using Paper.js SVG exporter
-  let svg = paperScope.project.exportSVG({ asString: true, bounds: 'content' }) as string;
+  const bounds = exported.bounds;
+  let svg = exported.svg;
 
   // Restore excluded items
   excludedItems.forEach(record => {
@@ -112,7 +120,8 @@ function exportPatternSvg(): string {
     svg = svg.replace(/<svg/, `<svg height="${hPt}pt"`);
   }
 
-  // Preserve exact layer/group names on top-level groups and mark as SVG layers
+  // Name each piece's group. Pieces aren't written as layers, so the project view doesn't list
+  // them as layers; Inkscape still shows their names.
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svg, "image/svg+xml");
@@ -132,11 +141,14 @@ function exportPatternSvg(): string {
           if (layerName) {
             g.setAttribute("id", layerName);
             g.setAttribute("data-group-name", layerName);
-            g.setAttribute("inkscape:groupmode", "layer");
+            g.setAttribute("data-piece", layerName);
             g.setAttribute("inkscape:label", layerName);
           }
         }
       });
+      putLayersOutside(doc.documentElement, settings.patternLayers || []);
+      const hiddenPieces = new Set(settings.hiddenPieceNames || []);
+      applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
       svg = new XMLSerializer().serializeToString(doc);
     }
   } catch (e) {
@@ -263,6 +275,23 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   return createdLayers;
 }
 
+/**
+ * What's hidden in the pattern's SVG, for a pattern the edit view already has: the project view
+ * may have shown or hidden layers and pieces since.
+ */
+export function showAsInSvg(svgText: string) {
+  const project = paperScope?.project;
+  if (!project) return;
+  const hidden = readHiddenInSvgText(svgText);
+  const hiddenLayers = new Set(hidden.layers);
+  (settings.patternLayers || []).forEach((l) => (l.visible = !hiddenLayers.has(l.id)));
+  settings.hiddenPieceNames = hidden.pieces.map(paperSafeName);
+  project.layers.forEach((l) => {
+    if (l.name !== "Background" && !isLayoutCopy(l)) l.visible = !settings.hiddenPieceNames!.includes(l.name);
+  });
+  showPatternLayers();
+}
+
 export function detectSvgBackground(svgText: string): string | null {
   try {
     const parser = new DOMParser();
@@ -312,11 +341,14 @@ export function paperSafeName(name: string): string {
   return name.replace(/^layer\s*(\d+)$/i, (_m, num) => t("Edit.pieceName").replace("{n}", num));
 }
 
-export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null } {
+export function prepareSvgForPaperImport(
+  svgText: string,
+  existingLayers: PatternLayer[] = [],
+): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null; layers: PatternLayer[]; hiddenPieces: string[] } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, "image/svg+xml");
   const svgEl = doc.documentElement;
-  if (!svgEl) return { svg: svgText, wPx: null, hPx: null, viewBoxStr: null };
+  if (!svgEl) return { svg: svgText, wPx: null, hPx: null, viewBoxStr: null, layers: existingLayers, hiddenPieces: [] };
 
   const viewBoxStr = svgEl.getAttribute("viewBox");
   const widthStr = svgEl.getAttribute("width") || "";
@@ -338,11 +370,13 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     svgEl.removeAttribute("height");
   }
 
-  // 0. Mark explicit SVG layers with isLayer data
+  // 0. The pattern's layers become tags on what's in them; pieces are the groups.
+  const layers = liftLayers(svgEl, existingLayers);
+  // Hidden pieces are kept, hidden (by name, as the pieces are named below).
+  const hiddenPieces = readPieces(svgEl).filter((p) => !p.visible).map((p) => paperSafeName(p.name));
+  svgEl.querySelector("style#pp-piece-visibility")?.remove();
   Array.from(doc.querySelectorAll("g")).forEach(g => {
-    const isLayer = g.getAttribute("inkscape:groupmode") === "layer" ||
-                    g.getAttribute("data-groupmode") === "layer" ||
-                    g.getAttribute("data-layer") === "true";
+    const isLayer = g.hasAttribute("data-piece") || g.getAttribute("data-groupmode") === "layer";
     if (isLayer) {
       let saved: unknown = null;
       try {
@@ -351,7 +385,7 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
         // not ours: nothing to keep
       }
       g.setAttribute("data-paper-data", JSON.stringify({ ...keptLayerData(saved), isLayer: true }));
-      const label = g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
+      const label = g.getAttribute("data-piece") || g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
       if (label) {
         const layerName = paperSafeName(label);
         g.setAttribute("id", layerName);
@@ -590,7 +624,7 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   const wPx = widthStr && !widthStr.includes("%") ? parseSvgLengthToPixels(widthStr, null as any) : null;
   const hPx = heightStr && !heightStr.includes("%") ? parseSvgLengthToPixels(heightStr, null as any) : null;
 
-  return { svg: processed, wPx, hPx, viewBoxStr };
+  return { svg: processed, wPx, hPx, viewBoxStr, layers, hiddenPieces };
 }
 
 /** Waits (up to 1.5s) for images inside an imported SVG to load. Returns them. */

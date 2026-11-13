@@ -1,0 +1,215 @@
+/**
+ * The pattern's layers in the edit view. A layer is a tag on each path (data.layer), not a
+ * group, so a piece can hold every size and a size can run through every piece. Pieces are the
+ * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
+ */
+import { readLayers, applyLayerVisibility, type PatternLayer } from "@/lib/pattern-layers";
+import { paperScope, settings } from "./state";
+
+const LAYER_GROUP_KEEPS = new Set(["id", "style", "transform", "display"]);
+
+function setPaperData(el: Element, data: Record<string, unknown>) {
+  let saved: Record<string, unknown> = {};
+  try {
+    saved = JSON.parse(el.getAttribute("data-paper-data") || "{}") || {};
+  } catch {
+    // not ours: start afresh
+  }
+  el.setAttribute("data-paper-data", JSON.stringify({ ...saved, ...data }));
+}
+
+/** Whether a layer group only says it's a layer (no fill, clip or other look of its own). */
+function isPlainLayerGroup(g: Element): boolean {
+  return Array.from(g.attributes).every((a) => {
+    if (a.name.startsWith("data-") || a.name.startsWith("inkscape:") || a.name.startsWith("sodipodi:")) return true;
+    if (!LAYER_GROUP_KEEPS.has(a.name)) return false;
+    return a.name !== "style" || /^\s*(display\s*:\s*[a-z]+\s*;?\s*)?$/i.test(a.value);
+  });
+}
+
+/**
+ * Takes the layers out of a pattern SVG before it's opened for editing: every element in a
+ * layer is tagged with it (data-paper-data), the layer groups are taken away so pieces can be
+ * the groups, and a piece split across layers (as saved, see exportPatternSvg) is one piece
+ * again. Returns the layers, with the ids already used in this pattern kept for the same names.
+ */
+export function liftLayers(svg: Element, existing: PatternLayer[] = []): PatternLayer[] {
+  const found = readLayers(svg);
+  svg.querySelector("style#pp-layer-visibility")?.remove();
+  const usedIds = new Set(existing.map((l) => l.id));
+  const byName = new Map(existing.map((l) => [l.name, l]));
+  const remap = new Map<string, string>();
+  const added: PatternLayer[] = [];
+  let next = 0;
+  for (const layer of found) {
+    const same = byName.get(layer.name);
+    if (same) {
+      remap.set(layer.id, same.id);
+      continue;
+    }
+    let id = layer.id;
+    while (usedIds.has(id)) id = `layer-${next++}`;
+    usedIds.add(id);
+    remap.set(layer.id, id);
+    added.push({ ...layer, id });
+  }
+
+  const groups = Array.from(svg.querySelectorAll("g[data-layer]"));
+  // Outer layers first, so an element in a nested layer ends up with the inner one.
+  for (const g of groups) {
+    const id = remap.get(g.getAttribute("data-layer")!) ?? g.getAttribute("data-layer")!;
+    g.querySelectorAll("*").forEach((el) => {
+      // A piece is a piece in every layer: only what's in it is tagged.
+      if (!el.matches("g[data-piece]")) setPaperData(el, { layer: id });
+    });
+  }
+  // Inner layers first, so each group's children are moved out before its parent's.
+  for (const g of groups.reverse()) {
+    const transform = g.getAttribute("transform");
+    if (!isPlainLayerGroup(g)) {
+      // Keeps its look: stays a plain group, tagged with its layer.
+      setPaperData(g, { layer: remap.get(g.getAttribute("data-layer")!) });
+      ["inkscape:groupmode", "inkscape:label", "data-layer"].forEach((a) => g.removeAttribute(a));
+      continue;
+    }
+    for (const child of Array.from(g.childNodes)) {
+      if (transform && child instanceof Element) {
+        child.setAttribute("transform", `${transform} ${child.getAttribute("transform") || ""}`.trim());
+      }
+      g.parentNode!.insertBefore(child, g);
+    }
+    g.remove();
+  }
+
+  mergeSplitPieces(svg);
+  return [...existing, ...added];
+}
+
+/** A piece saved as one group per layer: its groups made one again. */
+function mergeSplitPieces(svg: Element) {
+  const first = new Map<string, Element>();
+  for (const g of Array.from(svg.querySelectorAll("g[data-piece]"))) {
+    if (g.parentElement !== svg || g.hasAttribute("transform")) continue;
+    const name = g.getAttribute("data-piece")!;
+    const into = first.get(name);
+    if (!into) {
+      first.set(name, g);
+      continue;
+    }
+    into.append(...Array.from(g.childNodes));
+    g.remove();
+  }
+}
+
+/** Shows and hides the paths of each layer, as settings.patternLayers says. */
+export function showPatternLayers() {
+  const project = paperScope?.project;
+  if (!project) return;
+  const hidden = new Set((settings.patternLayers || []).filter((l) => !l.visible).map((l) => l.id));
+  project.getItems({ match: (i: paper.Item) => typeof i.data?.layer === "string" }).forEach((item) => {
+    const visible = !hidden.has(item.data.layer);
+    if (!visible) item.selected = false;
+    item.visible = visible;
+  });
+}
+
+/** Shows or hides layers (not a step in the history: it's how the pattern is shown). */
+export function setPatternLayersVisible(ids: string[], visible: boolean) {
+  const wanted = new Set(ids);
+  (settings.patternLayers || []).forEach((l) => {
+    if (wanted.has(l.id)) l.visible = visible;
+  });
+  showPatternLayers();
+}
+
+/** A path made from another (seam allowance, a bridged gap) is on the same layer. */
+export function keepLayer(from: paper.Item, to: paper.Item) {
+  const layer = from.data?.layer;
+  if (typeof layer === "string") to.data = { ...to.data, layer };
+}
+
+/**
+ * Runs fn with every layer and piece shown: paper.js writes a hidden item as
+ * visibility="hidden", and an SVG opened for editing loses what's hidden like that. Saved files
+ * hide them with the layer and piece styles instead.
+ */
+export function withEverythingShown<T>(fn: () => T): T {
+  const project = paperScope?.project;
+  if (!project) return fn();
+  const hiddenPieces = new Set(settings.hiddenPieceNames || []);
+  const hidden: paper.Item[] = [
+    ...project.layers.filter((l) => l.visible === false && hiddenPieces.has(l.name)),
+    ...project.getItems({
+      match: (i: paper.Item) => typeof i.data?.layer === "string" && i.visible === false,
+    }),
+  ];
+  hidden.forEach((i) => (i.visible = true));
+  try {
+    return fn();
+  } finally {
+    hidden.forEach((i) => (i.visible = false));
+  }
+}
+
+/** The layer an exported element is on: its own, or the one everything in it shares. */
+function exportedLayerOf(el: Element): string | null {
+  const own = paperDataLayer(el);
+  if (own) return own;
+  const inside = new Set<string>();
+  el.querySelectorAll("[data-paper-data]").forEach((d) => {
+    const id = paperDataLayer(d);
+    if (id) inside.add(id);
+  });
+  return inside.size === 1 ? [...inside][0] : null;
+}
+
+function paperDataLayer(el: Element): string | null {
+  try {
+    const layer = JSON.parse(el.getAttribute("data-paper-data") || "{}")?.layer;
+    return typeof layer === "string" ? layer : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Writes the layers the way vector editors show them: one Inkscape layer for each, holding a
+ * group for each piece's part on that layer (data-piece, so opening the file again makes each
+ * piece whole). What's on no layer stays in the piece's own group. Hidden layers are hidden
+ * with the layer style, so they can be shown again.
+ */
+export function putLayersOutside(svg: Element, layers: PatternLayer[]) {
+  if (layers.length === 0) return;
+  const doc = svg.ownerDocument;
+  const ns = svg.namespaceURI || "http://www.w3.org/2000/svg";
+  const layerGroups = new Map<string, Element>();
+  for (const layer of layers) {
+    const g = doc.createElementNS(ns, "g");
+    g.setAttribute("inkscape:groupmode", "layer");
+    g.setAttribute("inkscape:label", layer.name);
+    g.setAttribute("data-layer", layer.id);
+    layerGroups.set(layer.id, g);
+  }
+
+  for (const piece of Array.from(svg.children).filter((c) => c.matches("g[data-piece]"))) {
+    const parts = new Map<string, Element>();
+    for (const child of Array.from(piece.children)) {
+      const id = exportedLayerOf(child);
+      if (!id || !layerGroups.has(id)) continue;
+      let part = parts.get(id);
+      if (!part) {
+        part = piece.cloneNode(false) as Element;
+        part.removeAttribute("id");
+        parts.set(id, part);
+        layerGroups.get(id)!.append(part);
+      }
+      part.append(child);
+    }
+    if (piece.children.length === 0) piece.remove();
+  }
+
+  for (const g of layerGroups.values()) {
+    if (g.children.length > 0) svg.append(g);
+  }
+  applyLayerVisibility(svg, layers);
+}

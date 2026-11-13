@@ -133,30 +133,17 @@ describe("setupKeyboard", () => {
     expect(find.defaultPrevented).toBe(false);
   });
 
-  it("opens the show/hide panel on a tab with ⌘⇧S / ⌘⇧P, and closes it on a second press", async () => {
-    const { getLastAppearanceTab } = await import("@/components/appearance-tabs");
+  it("opens the layers panel with ⌘⇧L, only when the pattern has layers", () => {
     Engine.settings.showGuideline = true;
-
-    sendMod("s", true);
-    expect(Engine.settings.showLineSettings).toBe(true);
-    expect(Engine.settings.showGuideline).toBe(false);
-    expect(getLastAppearanceTab()).toBe("styles");
-
-    sendMod("p", true);
-    expect(Engine.settings.showLineSettings).toBe(true);
-    expect(getLastAppearanceTab()).toBe("paths");
-
-    sendMod("p", true);
-    expect(Engine.settings.showLineSettings).toBe(false);
-
-    // Layers: only when the pattern has layers.
     ctx.callbacks.hasLayers = () => false;
     sendMod("l", true);
     expect(Engine.settings.showLayers).toBe(false);
     ctx.callbacks.hasLayers = () => true;
     sendMod("l", true);
     expect(Engine.settings.showLayers).toBe(true);
-    expect(Engine.settings.showLineSettings).toBe(false);
+    expect(Engine.settings.showGuideline).toBe(false);
+    sendMod("l", true);
+    expect(Engine.settings.showLayers).toBe(false);
   });
 
   it("saves with ⌘S and doesn't treat ⌘⇧S as save", () => {
@@ -168,11 +155,8 @@ describe("setupKeyboard", () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it("toggles the Show panel with S", async () => {
-    const { setLastAppearanceTab } = await import("@/components/appearance-tabs");
-    setLastAppearanceTab("layers");
+  it("toggles the Show panel with S", () => {
     Engine.settings.showLayers = false;
-    Engine.settings.showLineSettings = false;
     ctx.callbacks.hasLayers = () => true;
 
     sendKey("s");
@@ -180,7 +164,6 @@ describe("setupKeyboard", () => {
 
     sendKey("s");
     expect(Engine.settings.showLayers).toBe(false);
-    expect(Engine.settings.showLineSettings).toBe(false);
   });
 
   it("handles panning with arrow keys and fast panning with shift", () => {

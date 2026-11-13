@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Vybráno ({n})",
-    "undoHide": "Zobrazit naposledy skryté cesty",
     "pathsSelected": {
       "one": "Vybrána {n} cesta",
       "other": "Vybráno cest: {n}"
     },
-    "hintPathsHidden": "Klikněte nebo klepněte na cesty či text a vyberte je (skryto: {n})",
     "hintPaths": "Klikněte nebo klepněte na cesty či text ve střihu a vyberte je",
     "styles": {
       "one": "{n} styl",

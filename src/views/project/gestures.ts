@@ -295,7 +295,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     s.isDrawing = true;
     s.showDraftingToolbar = true;
     s.showGuideline = false;
-    s.showLineSettings = false;
     vs.isDrawingNewLine = true; // "something is being dragged"
     workspace.classList.add("dragging-handle");
     document.documentElement.classList.add("dragging-handle-active");
@@ -559,7 +558,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = true;
         s.showGuideline = true;
         s.showDraftingToolbar = false;
-        s.showLineSettings = false;
         s.isWaitingToDrawNewLine = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
@@ -589,7 +587,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedLineIndex = lineIndex;
             s.showGuideline = true;
             s.showDraftingToolbar = false;
-            s.showLineSettings = false;
             s.isWaitingToDrawNewLine = false;
             refreshView();
           }, !isSelected);
@@ -604,7 +601,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = true;
         s.showDraftingToolbar = true;
         s.showGuideline = false;
-        s.showLineSettings = false;
         s.isWaitingToDrawNewRectangle = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
@@ -669,7 +665,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
               s.showLayers = false;
               s.isWaitingToDrawNewLine = false;
               s.showGuideline = false;
-              s.showLineSettings = false;
               refreshView();
             });
             return true;
@@ -739,7 +734,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
               s.showLayers = false;
               s.isWaitingToDrawNewLine = false;
               s.showGuideline = false;
-              s.showLineSettings = false;
               refreshView();
             });
             return true;
@@ -820,7 +814,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
               s.showLayers = false;
               s.isWaitingToDrawNewLine = false;
               s.showGuideline = false;
-              s.showLineSettings = false;
               refreshView();
             });
             return true;
@@ -1344,9 +1337,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         vs.panRequestRef = null;
       }
       updateTransform();
-      if (s.showLineSettings && !s.isCalibrating && e.isPrimary && clickDistance < 6) {
-        callbacks.onPatternTap?.(e.clientX, e.clientY, e);
-      }
     }
   });
 

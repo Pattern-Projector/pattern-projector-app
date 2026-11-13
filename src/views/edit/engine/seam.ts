@@ -1,6 +1,7 @@
 import { paperScope, settings, EDIT_ANNOTATION_COLOR, type EditLine } from "./state";
 import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
+import { keepLayer } from "./layers";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -245,6 +246,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   saPath.strokeWidth = 1;
   saPath.strokeScaling = false;
   saPath.data = { isSeamAllowance: true, sourcePathId: actualPath.id, seamLinkId };
+  keepLayer(actualPath, saPath);
 
   const pathGroup = getOrCreateGroupForPath(actualPath);
   pathGroup.addChild(saPath);

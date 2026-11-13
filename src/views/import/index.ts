@@ -27,7 +27,7 @@ import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
-import { hideLayerGroups } from "@/worker/svg-processor";
+import { tagLayersInSvg } from "@/lib/pattern-layers";
 import { embedImportEdits } from "@/views/project/edits";
 import { icon } from "@/lib/icons";
 
@@ -1061,7 +1061,7 @@ export function renderImportView(): ViewResult {
       const hiddenLayerNames = (Engine.cachedPrepData?.layers || [])
         .filter((l: any) => l.visible === false)
         .map((l: any) => String(l.name || ""));
-      decodedSvgString = hideLayerGroups(decodedSvgString, hiddenLayerNames);
+      decodedSvgString = tagLayersInSvg(decodedSvgString, hiddenLayerNames);
       // Styles and paths hidden here stay in the file, hidden, so the project view can show them.
       decodedSvgString = embedImportEdits(
         decodedSvgString,

@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Izbrano ({n})",
-    "undoHide": "Prikaži nazadnje skrite poti",
     "pathsSelected": {
       "one": "Izbrana {n} pot",
       "other": "Izbranih poti: {n}"
     },
-    "hintPathsHidden": "Klikni ali tapni poti ali besedilo, da jih izbereš (skritih: {n})",
     "hintPaths": "Klikni ali tapni poti ali besedilo na kroju, da jih izbereš",
     "styles": {
       "one": "{n} slog",

@@ -18,6 +18,7 @@ export type GrainlineArrowMode = "none" | "start" | "end" | "both";
 
 export type { EditLine } from "@/lib/math/geometry";
 import type { EditLine } from "@/lib/math/geometry";
+import type { PatternLayer } from "@/lib/pattern-layers";
 
 interface EditText {
   x: number;
@@ -75,7 +76,9 @@ export interface EditSettings {
 
   paperJSON?: string;
   activeLayerName?: string;
-  hiddenLayerNames?: string[];
+  hiddenPieceNames?: string[];
+  /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
+  patternLayers?: PatternLayer[];
 
   activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
   selectTool?: "pointer" | "lasso";
@@ -144,7 +147,8 @@ export const defaultSettings: EditSettings = {
   hasFittedInitialPattern: false,
   svgBackgroundColor: "#ffffff",
   svgBounds: null,
-  hiddenLayerNames: [],
+  hiddenPieceNames: [],
+  patternLayers: [],
   
   activeTool: "select",
   selectTool: "pointer",

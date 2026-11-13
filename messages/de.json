@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Ausgewählt ({n})",
-    "undoHide": "Die zuletzt ausgeblendeten Pfade zeigen",
     "pathsSelected": {
       "one": "{n} Pfad ausgewählt",
       "other": "{n} Pfade ausgewählt"
     },
-    "hintPathsHidden": "Klicke oder tippe auf Pfade oder Text, um sie auszuwählen ({n} ausgeblendet)",
     "hintPaths": "Klicke oder tippe im Schnittmuster auf Pfade oder Text, um sie auszuwählen",
     "styles": {
       "one": "{n} Stil",

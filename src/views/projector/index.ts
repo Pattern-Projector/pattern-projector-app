@@ -74,7 +74,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   const dom: ProjectDOM = {
     container, workspace, calWrapper, patternLayer, mirroredLayer, webglRenderer,
     magContent: el("div"), crosshair: unused, magnifier: unused, viewportRect, guidelinesSvg, draftingSvg, gridOverlay,
-    movementPad: undefined as unknown as HTMLElement, calibrateGridNode: unused, toolbar: unused, lineSettingsElement: unused,
+    movementPad: undefined as unknown as HTMLElement, calibrateGridNode: unused, toolbar: unused,
     guidelineToolbarElement: unused, draftingToolbarElement: unused,
     recolorMatrixEl: filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement,
     erodeMorphologyEl: filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement,

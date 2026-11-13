@@ -1,7 +1,5 @@
 import { el } from "@/lib/dom";
-import { withShortcut } from "@/lib/shortcuts";
 import { t, tCount } from "@/lib/i18n";
-import { icon, type IconName } from "@/lib/icons";
 
 /**
  * Shared controls for the Styles and Paths modes of the show/hide tool, used by both the import
@@ -26,13 +24,6 @@ export interface SelectionBarCallbacks {
   onClear: () => void;
   /** Shows every hidden style and path. */
   onShowAll: () => void;
-}
-
-interface HistoryCallbacks {
-  canUndo: () => boolean;
-  canRedo: () => boolean;
-  onUndo: () => void;
-  onRedo: () => void;
 }
 
 type SelectionMode = "styles" | "paths";
@@ -88,32 +79,6 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
   ]);
 
   return [showAllBtn, selectedGroup];
-}
-
-/** Undo / redo buttons that persist across re-renders; call update() after each change. */
-export function createHistoryButtons(callbacks: HistoryCallbacks) {
-  const button = (title: string, iconName: IconName, onclick: () => void) =>
-    el("button", {
-      class: "btn-ghost icon-only history-btn disabled",
-      title,
-      disabled: true,
-      onclick,
-    }, [icon(iconName)]) as HTMLButtonElement;
-
-  const undoBtn = button(withShortcut(t("Edit.undo"), "undo"), "undo", () => callbacks.onUndo());
-  const redoBtn = button(withShortcut(t("Edit.redo"), "redo"), "redo", () => callbacks.onRedo());
-  const group = el("div", { class: "history-btn-group" }, [undoBtn, redoBtn]);
-
-  const update = () => {
-    const canUndo = callbacks.canUndo();
-    const canRedo = callbacks.canRedo();
-    undoBtn.disabled = !canUndo;
-    undoBtn.classList.toggle("disabled", !canUndo);
-    redoBtn.disabled = !canRedo;
-    redoBtn.classList.toggle("disabled", !canRedo);
-  };
-  update();
-  return { group, undoBtn, redoBtn, update };
 }
 
 /**

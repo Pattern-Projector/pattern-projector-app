@@ -11,7 +11,7 @@ export const alterState: AlterState = {
 
   originalLayerName: null,
   alteredLayerName: null,
-  hiddenLayerNames: [],
+  hiddenPieceNames: [],
   slashStart: null,
   slashEnd: null,
   splitSideA: [],

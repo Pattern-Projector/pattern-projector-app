@@ -260,3 +260,21 @@ describe("renderStepper: typing", () => {
     expect(calls.at(-1)).toEqual([45, false]);
   });
 });
+
+describe("renderStepper commits", () => {
+  it("commits a typed value once when Enter is followed by the blur", () => {
+    const onChange = vi.fn();
+    const stepper = renderStepper(0, 0, null, onChange);
+    document.body.append(stepper);
+    const input = stepper.querySelector("input")!;
+    input.focus();
+    input.value = "45";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    input.dispatchEvent(new Event("change"));
+    input.dispatchEvent(new Event("blur"));
+    const commits = onChange.mock.calls.filter(([, typing]) => !typing);
+    expect(commits).toEqual([[45, false]]);
+    stepper.remove();
+  });
+});

@@ -16,18 +16,6 @@ import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKe
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { withShortcut } from "@/lib/shortcuts";
-import { renderLineSettings } from "@/components/line-settings";
-import { createShowHideBar } from "@/components/show-hide-bar";
-import { createStyleList } from "@/components/style-list";
-import {
-  applyStyleEdits, applyStyleHighlight, stripTransientMarkup, hitTestPattern,
-  toggleStyleSelection, getSelectedStyleGroupIds, clearStyleSelection,
-  hideElements, undoHide, showAllElements, getHiddenElementCount, canUndoHide, baseStyleId,
-  recordEdit, undoEdit, redoEdit, canUndoEdit, canRedoEdit, setEditHistoryListener,
-} from "./edits";
-import { createProjectPathList } from "@/components/project-path-list";
-import { createHistoryButtons, planKeep } from "@/components/selection-bar";
-import { getLastAppearanceTab, setLastAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
 import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
@@ -38,6 +26,7 @@ import { showAutoFullScreenModal, showOnePageModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
+import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
 import "@/views/project/style.css";
@@ -85,7 +74,6 @@ export function renderProjectView(): ViewResult {
   }
   if (lastFileName !== state.currentFileName) {
     Engine.resetPatternState();
-    Engine.settings.showLineSettings = false;
     Engine.settings.showGuideline = false;
     Engine.settings.showDraftingToolbar = false;
     Engine.settings.showScaleMenu = false;
@@ -180,19 +168,14 @@ export function renderProjectView(): ViewResult {
   document.body.appendChild(magnifier);
 
   let toolbar: HTMLElement = el("div");
-  let lineSettingsElement: HTMLElement = el("div");
   let layersToolbarElement: HTMLElement = el("div");
   let guidelineToolbarElement: HTMLElement = el("div");
   let draftingToolbarElement: HTMLElement = el("div");
-  // Style selected in the project Styles panel (tap a line on the pattern to select it).
-  let selectedStyleGroupId: string | null = null;
-  // Paths selected in the project Paths panel.
-  let selectedElementIds = new Set<string>();
 
   const dom: ProjectDOM = {
     container, workspace, calWrapper, patternLayer, mirroredLayer, webglRenderer, magContent, crosshair, magnifier,
     viewportRect, guidelinesSvg, draftingSvg, gridOverlay, movementPad, 
-    calibrateGridNode: el("div"), toolbar, lineSettingsElement, layersToolbarElement, guidelineToolbarElement, 
+    calibrateGridNode: el("div"), toolbar, layersToolbarElement, guidelineToolbarElement, 
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
   };
 
@@ -310,12 +293,6 @@ export function renderProjectView(): ViewResult {
         railActions.replaceChildren(...(fileInput ? [fileInput] : []));
       }
     }
-    syncStyleHighlight();
-    const newLineSettings = renderLineSettings(s, lineSettingsCallbacks);
-    lineSettingsElement.replaceWith(newLineSettings);
-    lineSettingsElement = newLineSettings;
-    dom.lineSettingsElement = newLineSettings;
-
     const newLayersToolbar = renderLayersToolbar(s, layersToolbarCallbacks);
     layersToolbarElement.replaceWith(newLayersToolbar);
     layersToolbarElement = newLayersToolbar;
@@ -409,7 +386,6 @@ export function renderProjectView(): ViewResult {
 
     const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
     svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
-    stripTransientMarkup(svgEl);
 
     const { totalW, totalH } = getStitchedDimensions();
     let vbMinX = 0;
@@ -723,6 +699,10 @@ export function renderProjectView(): ViewResult {
     }
   };
 
+  /** Whether there's anything for the Show toolbar: layers, or pieces from the edit view. */
+  const hasShowList = () =>
+    (PrepEngine.cachedPrepData?.layers?.length || 0) > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0;
+
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg, callout },
     state: vs,
@@ -731,7 +711,6 @@ export function renderProjectView(): ViewResult {
       refreshView: ctx.refreshView,
       getStitchedDimensions,
       save: handleProjectSave,
-      onPatternTap: (x, y, e) => handlePatternTap(x, y, e),
       findPatternLineAt: (clientX, clientY) => {
         const r = workspace.getBoundingClientRect();
         const { totalW, totalH } = getStitchedDimensions();
@@ -749,7 +728,7 @@ export function renderProjectView(): ViewResult {
       },
       snapToLines: () => getSnapToLines(),
       editDraftingText: (index) => textEditor.start(index),
-      hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
+      hasLayers: hasShowList,
     }
   });
 
@@ -849,22 +828,12 @@ export function renderProjectView(): ViewResult {
         }
       }
     },
-    toggleLineSettings: () => { 
-      Engine.settings.showLineSettings = !Engine.settings.showLineSettings;
-      if (Engine.settings.showLineSettings) {
-        Engine.settings.showGuideline = false;
-        Engine.settings.showDraftingToolbar = false;
-        Engine.settings.showLayers = false;
-      }
-      ctx.refreshView(); 
-    },
-    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
+    hasLayers: hasShowList,
     toggleLayers: () => {
       Engine.settings.showLayers = !Engine.settings.showLayers;
       if (Engine.settings.showLayers) {
         Engine.settings.showGuideline = false;
         Engine.settings.showDraftingToolbar = false;
-        Engine.settings.showLineSettings = false;
       }
       ctx.refreshView();
     },
@@ -890,257 +859,6 @@ export function renderProjectView(): ViewResult {
   };
 
 
-  const selectAppearanceTab = (tab: AppearanceTab) => {
-    setLastAppearanceTab(tab);
-    Engine.settings.showLayers = tab === "layers";
-    Engine.settings.showLineSettings = tab !== "layers";
-    ctx.refreshView();
-  };
-
-  const activeEditTab = (): "styles" | "paths" | null =>
-    Engine.settings.showLineSettings && !Engine.settings.isCalibrating
-      ? (getLastAppearanceTab() === "paths" ? "paths" : "styles")
-      : null;
-
-  /**
-   * Shows the current selection on the pattern. Styles and Paths share one selection, so it
-   * survives switching tabs and is only cleared when the show/hide panel closes.
-   */
-  function syncStyleHighlight() {
-    const panelOpen = (Engine.settings.showLineSettings || Engine.settings.showLayers) && !Engine.settings.isCalibrating;
-    if (!panelOpen) {
-      selectedStyleGroupId = null;
-      clearStyleSelection();
-      selectedElementIds.clear();
-    }
-    const groupIds = panelOpen ? getSelectedStyleGroupIds(selectedStyleGroupId) : [];
-    const elementIds = panelOpen ? Array.from(selectedElementIds) : [];
-    // With WebGL the highlight is a recolour in the shader (an ID texture plus a lookup of
-    // what's selected), so selecting doesn't touch the SVG or rasterize the pattern again.
-    // Without it, the SVG itself is restyled.
-    const viaWebGL = webglRenderer.isSupported();
-    if (applyStyleHighlight(patternLayer, viaWebGL ? [] : groupIds, viaWebGL ? [] : elementIds)) {
-      magContent.innerHTML = "";
-      magMirror.innerHTML = "";
-      mirroredLayer.innerHTML = "";
-      webglRenderer.invalidateTexture();
-    }
-    if (viaWebGL) {
-      webglRenderer.setIdsWanted(panelOpen && Engine.settings.showLineSettings);
-      webglRenderer.setSelection(groupIds, elementIds);
-    }
-  }
-
-  /**
-   * The style group or path under a tap: read from the renderer's ID textures when they're
-   * ready (no work for the browser), else by hit-testing the pattern SVG.
-   */
-  const pickOnPattern = (clientX: number, clientY: number, attr: "data-style-group-id" | "data-element-id"): string | null => {
-    const picked = webglRenderer.pickAt(clientX, clientY);
-    if (picked !== undefined) {
-      const id = picked && (attr === "data-element-id" ? picked.elementId : picked.groupId);
-      return id || null;
-    }
-    return hitTestPattern(workspace, patternLayer, clientX, clientY, attr);
-  };
-
-  const applyEdits = () => {
-    applyStyleEdits(patternLayer, [magContent, magMirror, mirroredLayer], () => webglRenderer.invalidateTexture());
-    syncStyleHighlight();
-    PrepEngine.debouncedPersist();
-  };
-
-  const handlePatternTap = (clientX: number, clientY: number, e?: MouseEvent | PointerEvent) => {
-    const tab = activeEditTab();
-    const isStyleMode = tab === "styles" || Boolean(e?.altKey);
-    if (isStyleMode) {
-      const gid = pickOnPattern(clientX, clientY, "data-style-group-id");
-      if (!gid) return;
-      selectedStyleGroupId = toggleStyleSelection(gid, selectedStyleGroupId);
-      styleListComponent.update();
-    } else if (tab === "paths") {
-      const id = pickOnPattern(clientX, clientY, "data-element-id");
-      if (!id) return;
-      if (selectedElementIds.has(id)) selectedElementIds.delete(id);
-      else selectedElementIds.add(id);
-      pathListComponent.update();
-    } else {
-      return;
-    }
-    syncStyleHighlight();
-    showHideBarComponent.update();
-    updateTransform(ctx);
-  };
-
-  const afterPathChange = () => {
-    applyEdits();
-    showHideBarComponent.update();
-    pathListComponent.update();
-    updateTransform(ctx);
-  };
-
-  // Shared Styles + Paths selection: Hide, Clear and Show all act on both tabs at once.
-  const projectHistory = createHistoryButtons({
-    canUndo: canUndoEdit,
-    canRedo: canRedoEdit,
-    onUndo: () => undoEdit(),
-    onRedo: () => redoEdit(),
-  });
-  const afterSelectionChange = () => {
-    applyEdits();
-    showHideBarComponent.update();
-    pathListComponent.update();
-    styleListComponent.update();
-    projectHistory.update();
-    updateTransform(ctx);
-  };
-  setEditHistoryListener(afterSelectionChange);
-  const getHistoryButtons = () => {
-    projectHistory.update();
-    return projectHistory.group;
-  };
-  const projectStyles = () => PrepEngine.cachedPrepData?.lineStyles || [];
-  const selectionBar = {
-    getStyleCount: () => getSelectedStyleGroupIds(selectedStyleGroupId).length,
-    getPathCount: () => selectedElementIds.size,
-    getHiddenCount: () =>
-      new Set(projectStyles().filter((s: any) => s.visible === false).map((s: any) => baseStyleId(s.id))).size +
-      getHiddenElementCount(),
-    onHide: () => {
-      const styleIds = new Set(getSelectedStyleGroupIds(selectedStyleGroupId));
-      recordEdit(() => {
-        projectStyles().forEach((s: any) => {
-          if (styleIds.has(baseStyleId(s.id))) s.visible = false;
-        });
-        if (selectedElementIds.size > 0) hideElements(selectedElementIds);
-      });
-      clearStyleSelection();
-      selectedStyleGroupId = null;
-      selectedElementIds.clear();
-      afterSelectionChange();
-    },
-    // Keep: hide everything that is not selected, styles and paths alike.
-    onKeep: () => {
-      const styleIds = new Set(getSelectedStyleGroupIds(selectedStyleGroupId));
-      const pathIds = new Set(selectedElementIds);
-      if (styleIds.size === 0 && pathIds.size === 0) return;
-      const { visibleStyleIds, hidePathIds } = planKeep(
-        patternLayer.querySelectorAll("[data-element-id]"),
-        styleIds,
-        pathIds
-      );
-      recordEdit(() => {
-        projectStyles().forEach((s: any) => {
-          if (s.visible !== false) s.visible = visibleStyleIds.has(baseStyleId(s.id));
-        });
-        if (hidePathIds.length > 0) hideElements(hidePathIds);
-      });
-      clearStyleSelection();
-      selectedStyleGroupId = null;
-      selectedElementIds.clear();
-      afterSelectionChange();
-    },
-    onClear: () => {
-      clearStyleSelection();
-      selectedStyleGroupId = null;
-      selectedElementIds.clear();
-      afterSelectionChange();
-    },
-    onShowAll: () => {
-      recordEdit(() => {
-        projectStyles().forEach((s: any) => (s.visible = true));
-        showAllElements();
-      });
-      afterSelectionChange();
-    },
-  };
-  const pathListComponent = createProjectPathList({
-    getSelectedCount: () => selectedElementIds.size,
-    getHiddenCount: getHiddenElementCount,
-    canUndo: canUndoHide,
-    onHideSelected: () => {
-      hideElements(selectedElementIds);
-      selectedElementIds.clear();
-      afterPathChange();
-    },
-    onClearSelection: () => {
-      selectedElementIds.clear();
-      syncStyleHighlight();
-      pathListComponent.update();
-      updateTransform(ctx);
-    },
-    onUndo: () => {
-      undoHide();
-      afterPathChange();
-    },
-    onShowAll: () => {
-      showAllElements();
-      afterPathChange();
-    },
-    selectionBar,
-    getHistoryButtons,
-  });
-
-  const styleListComponent = createStyleList(
-    () => PrepEngine.cachedPrepData?.lineStyles || [],
-    {
-      onStyleChange: applyEdits,
-      onHighlightStyle: () => {},
-      getSelectedStyleGroupId: () => selectedStyleGroupId,
-      onClearSelection: () => {
-        selectedStyleGroupId = null;
-      },
-      // The list sets the font size override on the style before calling this; just re-render.
-      onLiveUpdateStyle: () => applyEdits(),
-      selectionBar,
-      getHistoryButtons,
-    }
-  );
-
-  const showHideBarComponent = createShowHideBar({
-    getMode: () => (activeEditTab() === "paths" ? "path" : "style"),
-    onModeChange: (newMode) => {
-      setLastAppearanceTab(newMode === "path" ? "paths" : "styles");
-      showHideBarComponent.update();
-      ctx.refreshView();
-    },
-    getSelectedCount: () =>
-      getSelectedStyleGroupIds(selectedStyleGroupId).length + selectedElementIds.size,
-    getHiddenCount: () => selectionBar.getHiddenCount(),
-    onShowOnly: () => selectionBar.onKeep(),
-    onHide: () => selectionBar.onHide(),
-    onClear: () => selectionBar.onClear(),
-    onShowAll: () => selectionBar.onShowAll(),
-    canUndo: canUndoEdit,
-    onUndo: () => {
-      undoEdit();
-      afterSelectionChange();
-    },
-    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
-    onSelectLayers: () => selectAppearanceTab("layers"),
-  });
-
-  const lineSettingsCallbacks = {
-    getShowHideBar: () => {
-      showHideBarComponent.update();
-      return showHideBarComponent.container;
-    },
-    getPathList: () => {
-      pathListComponent.update();
-      return pathListComponent.container;
-    },
-    getStyleList: () => {
-      styleListComponent.update();
-      return styleListComponent.container;
-    },
-    onUpdateTransform: () => {
-      if (vs.currentUpdateTransform) vs.currentUpdateTransform();
-    },
-    onSaveSettings: Engine.saveSettings,
-    onSelectTab: selectAppearanceTab,
-    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
-  };
-    
   const guidelineToolbarCallbacks = {
     onTurnOffMirror: () => interactions.turnOffMirror(),
     onDeleteLine: interactions.deleteLine,
@@ -1163,55 +881,71 @@ export function renderProjectView(): ViewResult {
     onUpdateDraftingLineUnit: (unit: "in" | "cm") => interactions.updateDraftingLineUnit(unit),
   };
 
-  const layersToolbarCallbacks = {
-    onSelectTab: selectAppearanceTab,
-    hasLayers: () => (PrepEngine.cachedPrepData?.layers?.length || 0) > 0,
-    getLayers: () => {
-      const raw = PrepEngine.cachedPrepData?.layers || [];
-      const seen = new Set<string>();
-      return raw.filter((l) => {
-        const key = (l.name || l.id || "").toString().trim().toLowerCase();
-        if (!key || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-    },
-    onLayerChange: () => {
-      const layers = PrepEngine.cachedPrepData?.layers || [];
-      if (PrepEngine.currentPdfBuffer) {
-        const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-        const range = isMultiPage ? "1" : "1-";
-        const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-        PrepEngine.postToWorker({
-          type: "RENDER",
-          pageRange: range,
-          renderIndividual: true,
-          pdfBuffer: PrepEngine.currentPdfBuffer,
-          mimeType: mime,
-          ...PrepEngine.getRenderFilters(),
-        });
-      } else {
-        layers.forEach((l) => {
-          const els = patternLayer.querySelectorAll(`[data-layer-id="${l.id}"]`);
-          els.forEach((el) => {
-            (el as HTMLElement).style.display = l.visible === false ? "none" : "";
-          });
-          if (dom.magnifier) {
-            const magEls = dom.magnifier.querySelectorAll(`[data-layer-id="${l.id}"]`);
-            magEls.forEach((el) => {
-              (el as HTMLElement).style.display = l.visible === false ? "none" : "";
-            });
-          }
-        });
-      }
-      PrepEngine.debouncedPersist();
-    },
-    onToggleAll: (targetVisible: boolean) => {
-      const layers = PrepEngine.cachedPrepData?.layers || [];
-      layers.forEach((l) => (l.visible = targetVisible));
-      layersToolbarCallbacks.onLayerChange();
+  // The Show toolbar's lists: the pattern's layers, and (once pieced out in the edit view) its pieces.
+  const patternPieces = () => PrepEngine.cachedPrepData?.pieces || [];
+  /** Shown or hidden layers and pieces: on the pattern, its copies, and in its text (so the edit view sees them). */
+  const afterShowChange = () => {
+    // The magnifier and mirrored copies are rebuilt from the pattern layer.
+    [magContent, magMirror, mirroredLayer].forEach((c) => (c.innerHTML = ""));
+    webglRenderer.invalidateTexture();
+    if (state.currentSvg) {
+      state.currentSvg = setHiddenInSvgText(state.currentSvg, "layer", PrepEngine.cachedPrepData?.layers || []);
+      state.currentSvg = setHiddenInSvgText(state.currentSvg, "piece", patternPieces());
     }
   };
+  const onLayerChange = () => {
+    const layers = PrepEngine.cachedPrepData?.layers || [];
+    if (PrepEngine.currentPdfBuffer) {
+      const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+      const range = isMultiPage ? "1" : "1-";
+      const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
+      PrepEngine.postToWorker({
+        type: "RENDER",
+        pageRange: range,
+        renderIndividual: true,
+        pdfBuffer: PrepEngine.currentPdfBuffer,
+        mimeType: mime,
+        ...PrepEngine.getRenderFilters(),
+      });
+    } else {
+      applyLayerVisibility(patternLayer, layers);
+      afterShowChange();
+    }
+    PrepEngine.debouncedPersist();
+  };
+  const onPieceChange = () => {
+    applyPieceVisibility(patternLayer, patternPieces());
+    afterShowChange();
+  };
+  const layersToolbarCallbacks = {
+    layers: {
+      getItems: () => {
+        const raw = PrepEngine.cachedPrepData?.layers || [];
+        const seen = new Set<string>();
+        return raw.filter((l) => {
+          const key = (l.name || l.id || "").toString().trim().toLowerCase();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+      },
+      onChange: onLayerChange,
+      onToggleAll: (targetVisible: boolean) => {
+        (PrepEngine.cachedPrepData?.layers || []).forEach((l) => (l.visible = targetVisible));
+        onLayerChange();
+      },
+    },
+    pieces: {
+      getItems: patternPieces,
+      onChange: onPieceChange,
+      onToggleAll: (targetVisible: boolean) => {
+        patternPieces().forEach((p) => (p.visible = targetVisible));
+        onPieceChange();
+      },
+    },
+    refresh: () => ctx.refreshView(),
+  };
+
 
   initPattern(ctx, updateCachedPages, toolbarCallbacks);
 
@@ -1224,7 +958,6 @@ export function renderProjectView(): ViewResult {
 
   
   container.append(toolbar);
-  container.append(lineSettingsElement);
   container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
   container.append(draftingToolbarElement);

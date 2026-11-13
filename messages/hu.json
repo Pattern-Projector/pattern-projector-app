@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Kijelölve ({n})",
-    "undoHide": "A legutóbb elrejtett útvonalak megjelenítése",
     "pathsSelected": {
       "one": "{n} útvonal kijelölve",
       "other": "{n} útvonal kijelölve"
     },
-    "hintPathsHidden": "Kattints vagy koppints útvonalakra vagy szövegre a kijelöléshez ({n} rejtve)",
     "hintPaths": "Kattints vagy koppints a szabásmintán útvonalakra vagy szövegre a kijelölésükhöz",
     "styles": {
       "one": "{n} stílus",

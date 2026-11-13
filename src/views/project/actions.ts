@@ -2,7 +2,6 @@ import { evaluateMath } from "@/components/stepper";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import type { ProjectInteractionContext } from "./interaction";
-import { getLastAppearanceTab, setLastAppearanceTab, resolveAppearanceTab, type AppearanceTab } from "@/components/appearance-tabs";
 
 export function rotate(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
@@ -111,7 +110,6 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.isWaitingToDrawNewLine = !s.isMirroring;
     s.showDraftingToolbar = false;
     s.draftingMode = "none";
-    s.showLineSettings = false;
     s.showLayers = false;
     if (s.isMirroring && s.mirroredLineIndex !== undefined && s.mirroredLineIndex >= 0 && s.mirroredLineIndex < s.lines.length) {
       s.selectedLineIndex = s.mirroredLineIndex;
@@ -328,24 +326,12 @@ export function toggleLineUnit(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
-export function toggleLineSettings(ctx: ProjectInteractionContext) {
-  const s = Engine.settings;
-  s.showLineSettings = !s.showLineSettings;
-  if (s.showLineSettings) {
-    s.showGuideline = false;
-    s.showDraftingToolbar = false;
-    s.showLayers = false;
-  }
-  ctx.callbacks.refreshView();
-}
-
 export function toggleLayers(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   s.showLayers = !s.showLayers;
   if (s.showLayers) {
     s.showGuideline = false;
     s.showDraftingToolbar = false;
-    s.showLineSettings = false;
   }
   ctx.callbacks.refreshView();
 }
@@ -385,11 +371,6 @@ export function cancelOrDeselect(ctx: ProjectInteractionContext) {
     changed = true;
   }
 
-  if (s.showLineSettings) {
-    s.showLineSettings = false;
-    changed = true;
-  }
-
   if (s.isMagnifying) {
     s.isMagnifying = false;
     changed = true;
@@ -413,7 +394,6 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
     s.isWaitingToDrawNewLine = false;
     s.isZoomedOut = false;
     s.isMagnifying = false;
-    s.showLineSettings = false;
     s.showLayers = false;
     s.draftingMode = "line";
   } else {
@@ -443,47 +423,11 @@ export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "
 }
 
 
-/**
- * Toggles the Show panel (layers / styles / paths): closes whichever is open,
- * or opens the last used appearance tab (defaults to layers, or styles if no layers).
- */
+/** The Show button and its key: the layers panel, when the pattern has layers. */
 export function toggleAppearance(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
-  if (s.showLayers || s.showLineSettings) {
-    s.showLayers = false;
-    s.showLineSettings = false;
-    ctx.callbacks.refreshView();
-    return;
-  }
-  const hasLayers = ctx.callbacks.hasLayers ? ctx.callbacks.hasLayers() : true;
-  const tab = resolveAppearanceTab(hasLayers);
-  if (tab === "layers") toggleLayers(ctx);
-  else toggleLineSettings(ctx);
-}
-
-/**
- * A show/hide tab's shortcut: opens the panel on that tab, or closes the panel when it's
- * already showing that tab.
- */
-export function toggleAppearanceTab(ctx: ProjectInteractionContext, tab: AppearanceTab) {
-  const s = Engine.settings;
-  const showing = tab === "layers" ? s.showLayers : s.showLineSettings && getLastAppearanceTab() === tab;
-  if (showing) {
-    s.showLayers = false;
-    s.showLineSettings = false;
-    ctx.callbacks.refreshView();
-    return;
-  }
-  if (tab === "layers" && ctx.callbacks.hasLayers && !ctx.callbacks.hasLayers()) return;
-  setLastAppearanceTab(tab);
-  if (tab === "layers") {
-    if (!s.showLayers) toggleLayers(ctx);
-    else ctx.callbacks.refreshView();
-  } else if (!s.showLineSettings) {
-    toggleLineSettings(ctx);
-  } else {
-    ctx.callbacks.refreshView();
-  }
+  if (!s.showLayers && ctx.callbacks.hasLayers && !ctx.callbacks.hasLayers()) return;
+  toggleLayers(ctx);
 }
 
 /** Back to the pattern at its true size: leaves the zoomed-out overview and the magnifier. */
@@ -826,7 +770,6 @@ export function toggleMagnify(ctx: ProjectInteractionContext) {
     s.isWaitingToDrawNewLine = false;
     s.showDraftingToolbar = false;
     s.draftingMode = "none";
-    s.showLineSettings = false;
   } else {
     ctx.elements.magnifier.style.display = "none";
     ctx.elements.magnifier.classList.remove("magnifier-lens");

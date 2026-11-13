@@ -1,4 +1,5 @@
 import { getPageNumbers } from "@/lib/pagination";
+import type { PatternLayer } from "@/lib/pattern-layers";
 export { stitchSVGs } from "@/lib/svg-stitching";
 import { state } from "@/state";
 import PdfWorker from "@/worker/pdf-worker.ts?worker";
@@ -80,6 +81,8 @@ interface ImportCache {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
+  /** The pieces of a pattern saved by the edit view (by name), shown or hidden when projecting. */
+  pieces?: PatternLayer[] | null;
   pageCount: number;
   lineStyles: any[] | null;
   selectedElementIds?: string[];

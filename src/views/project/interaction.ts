@@ -14,7 +14,7 @@ const IDLE_TIMEOUT = 8000;
  * screens, so counting it would mean the menus never hide there.)
  */
 function isToolbarOpen(s: Engine.ProjectSettings = Engine.settings): boolean {
-  return Boolean(s.showLineSettings || s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu);
+  return Boolean(s.showLayers || s.showGuideline || s.showDraftingToolbar || s.showScaleMenu);
 }
 
 export function setupIdleTimer(ctx: ProjectInteractionContext) {
@@ -155,8 +155,6 @@ export interface ProjectInteractionContext {
     refreshView: () => void;
     getStitchedDimensions: () => { totalW: number; totalH: number; isSVG: boolean };
     save?: () => void;
-    /** A tap (not a pan) on the pattern while the Styles panel is open. */
-    onPatternTap?: (clientX: number, clientY: number, event?: MouseEvent | PointerEvent) => void;
     /** The straight line in the pattern at a tap (pattern units), for a guideline along it. */
     findPatternLineAt?: (clientX: number, clientY: number) => Promise<{ a: { x: number; y: number }; b: { x: number; y: number } } | null>;
     /** Whether a tap with the guideline tool snaps to a line in the pattern. */
@@ -209,7 +207,6 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       const i = Engine.settings.selectedDraftingTextIndex;
       if (i >= 0) ctx.callbacks.editDraftingText?.(i);
     },
-    toggleLineSettings: () => Actions.toggleLineSettings(ctx),
     toggleLayers: () => Actions.toggleLayers(ctx),
     cancelOrDeselect: () => Actions.cancelOrDeselect(ctx),
     toggleMagnify: () => Actions.toggleMagnify(ctx),

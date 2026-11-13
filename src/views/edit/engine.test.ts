@@ -2150,7 +2150,7 @@ describe('Edit Engine (Paper.js version)', () => {
       new scope.Path.Line(new scope.Point(i * 10, 0), new scope.Point(i * 10, 50));
       return layer;
     });
-    Engine.settings.hiddenLayerNames = [];
+    Engine.settings.hiddenPieceNames = [];
     Engine.resetHistory("Opened");
 
     // As saving does in the app (it needs a pattern open from the library).
@@ -2162,13 +2162,13 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.setLayersVisible(layers, false);
     settle();
     expect(layers.every((l) => !l.visible)).toBe(true);
-    expect(Engine.settings.hiddenLayerNames).toHaveLength(10);
+    expect(Engine.settings.hiddenPieceNames).toHaveLength(10);
     const steps = Engine.getHistoryList().length;
 
     Engine.setLayersVisible(layers, true);
     settle();
     expect(layers.every((l) => l.visible)).toBe(true);
-    expect(Engine.settings.hiddenLayerNames).toEqual([]);
+    expect(Engine.settings.hiddenPieceNames).toEqual([]);
     expect(Engine.getHistoryList()).toHaveLength(steps + 1);
   });
 
@@ -2206,12 +2206,35 @@ describe('Edit Engine (Paper.js version)', () => {
         </g>
       </svg>
     `;
-    const { svg: prepLayered } = Engine.prepareSvgForPaperImport(layeredSvg);
+    // The pattern's layers are tags on what's in them, not pieces: one piece holds both sizes.
+    const { svg: prepLayered, layers: patternLayers } = Engine.prepareSvgForPaperImport(layeredSvg);
+    expect(patternLayers.map((l) => l.name)).toEqual(["Size 10", "Size 12"]);
     const itemLayered = scope.project.importSVG(prepLayered) as paper.Item;
     const layersLayered = Engine.unpackImportedSvgLayers(itemLayered, "pattern.svg");
-    expect(layersLayered.length).toBe(2);
-    expect(layersLayered[0].name).toBe("Size 10");
-    expect(layersLayered[1].name).toBe("Size 12");
+    expect(layersLayered.length).toBe(1);
+    expect(layersLayered[0].name).toBe("pattern.svg");
+    const tagged = layersLayered[0].getItems({ match: (i: paper.Item) => typeof i.data?.layer === "string" && i.className === "Path" });
+    expect(tagged.map((i) => i.data.layer).sort()).toEqual(patternLayers.map((l) => l.id).sort());
+
+    // 3. Pieces this app saved (data-piece groups) are pieces.
+    const savedSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="500" height="500">
+        <g data-piece="Front"><path d="M0 0 L100 0 L100 100 Z" stroke="black"/></g>
+        <g data-piece="Back"><path d="M150 0 L250 0 L250 100 Z" stroke="black"/></g>
+      </svg>
+    `;
+    const { svg: prepSaved } = Engine.prepareSvgForPaperImport(savedSvg);
+    const itemSaved = scope.project.importSVG(prepSaved) as paper.Item;
+    expect(Engine.unpackImportedSvgLayers(itemSaved, "saved.svg").map((l) => l.name)).toEqual(["Front", "Back"]);
+
+    // A piece hidden when it was saved is kept, and named as hidden.
+    const hiddenBack = savedSvg.replace(
+      /<svg([^>]*)>/,
+      `<svg$1><style id="pp-piece-visibility" data-hidden-pieces="${encodeURIComponent(JSON.stringify(["Back"]))}">[data-piece="Back"] { display: none !important; }</style>`,
+    );
+    const { svg: prepHidden, hiddenPieces } = Engine.prepareSvgForPaperImport(hiddenBack);
+    expect(hiddenPieces).toEqual(["Back"]);
+    expect(prepHidden).toContain("M150 0");
   });
 
   it('removes width and height if viewBox exists and strips clip-path attributes to fix Paper.js import bugs', () => {
@@ -2448,7 +2471,7 @@ describe('Edit Engine (Paper.js version)', () => {
       onLoad: (item: any) => {
         const layers = Engine.unpackImportedSvgLayers(item, "TestPattern");
         expect(layers.length).toBe(1);
-        expect(layers[0].name).toBe("PatternLayer");
+        expect(layers[0].name).toBe("TestPattern");
         const path = layers[0].children[0] as paper.Path;
         // The path should retain the group's translation (150, 250)
         expect(path.bounds.x).toBe(150);
@@ -2473,9 +2496,11 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
   it('prepares the SVG without an id paper.js would refuse, and it imports', () => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 100" width="100" height="100">
       <g inkscape:groupmode="layer" inkscape:label="1" id="g1"><path id="7" d="M0 0 L50 50" stroke="black"/></g>
+      <g data-piece="2"><path d="M0 0 L20 20" stroke="black"/></g>
     </svg>`;
-    const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
-    expect(prepared).toContain('id="Piece 1"');
+    const { svg: prepared, layers } = Engine.prepareSvgForPaperImport(svg);
+    expect(layers.map((l) => l.name)).toEqual(["1"]);
+    expect(prepared).toContain('id="Piece 2"');
     expect(prepared).not.toMatch(/id="\d+"/);
     const paper = require('paper');
     const scope = new paper.PaperScope();

@@ -501,12 +501,10 @@
   },
   "Select": {
     "selectedCount": "Selezionati ({n})",
-    "undoHide": "Mostra gli ultimi tracciati nascosti",
     "pathsSelected": {
       "one": "{n} tracciato selezionato",
       "other": "{n} tracciati selezionati"
     },
-    "hintPathsHidden": "Fai clic o tocca tracciati o testo per selezionarli ({n} nascosti)",
     "hintPaths": "Fai clic o tocca tracciati o testo sul cartamodello per selezionarli",
     "styles": {
       "one": "{n} stile",

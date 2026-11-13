@@ -54,7 +54,7 @@ function getDefaultActionLabel(tool: string): string {
 
 /** What the history is about: the pattern, not the tools' settings or the view. A change to
  * anything else alone isn't a step, and going back keeps where the view is. */
-const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenLayerNames", "fabricDimensions", "groups"];
+const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenPieceNames", "fabricDimensions", "groups"];
 const KEPT_ON_RESTORE = ["zoom", "panX", "panY"];
 
 /** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays) or what's
@@ -106,6 +106,11 @@ function append(stateStr: string, label: string): boolean {
   historyIndex = historyStack.length - 1;
   hooks.onChange?.();
   return true;
+}
+
+/** A change that isn't a step (a layer shown or hidden): the pattern still needs saving. */
+export function markChanged() {
+  hooks.onChange?.();
 }
 
 /**

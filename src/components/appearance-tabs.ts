@@ -7,11 +7,6 @@ export type AppearanceTab = "layers" | "styles" | "paths";
 
 let lastTab: AppearanceTab = "layers";
 
-/** The sub-tool most recently shown by the grouped show/hide button. */
-export function getLastAppearanceTab(): AppearanceTab {
-  return lastTab;
-}
-
 export function setLastAppearanceTab(tab: AppearanceTab) {
   lastTab = tab;
 }
