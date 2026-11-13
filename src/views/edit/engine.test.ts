@@ -1782,7 +1782,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('slash and spread has no steps: a cut down the middle, opened a little, ready to apply', () => {
+  it('slash and spread has no steps: a cut across the screen, opened a little, ready to apply', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1796,17 +1796,18 @@ describe('Edit Engine (Paper.js version)', () => {
     const alter = AlterEngine.alterState;
     try {
       expect(alter.mode).toBe("slash_spread");
-      expect(alter.slashStart?.x).toBeCloseTo(200);
-      expect(alter.slashStart?.y).toBeCloseTo(100);
-      expect(alter.slashEnd?.x).toBeCloseTo(200);
-      expect(alter.slashEnd?.y).toBeCloseTo(400);
+      // Across the middle of the screen (800 wide), most of the way from side to side.
+      expect(alter.slashStart?.x).toBeCloseTo(80);
+      expect(alter.slashStart?.y).toBeCloseTo(300);
+      expect(alter.slashEnd?.x).toBeCloseTo(720);
+      expect(alter.slashEnd?.y).toBeCloseTo(300);
       expect(alter.spreadAmount).toBe(0.5);
       expect(alter.spreadType).toBe("pivot");
 
-      // Pivoting from the top, the piece is wider at the hem than the original.
+      // Pivoting from the left, the piece opens on the right and gets taller than the original.
       const altered = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
       const outline = altered.children.find((c) => c.className === "Path" && !c.data?.isHelper)!;
-      expect(outline.bounds.width).toBeGreaterThan(200);
+      expect(outline.bounds.height).toBeGreaterThan(300);
 
       AlterEngine.commitAlteration();
       expect(alter.mode).toBe("none");

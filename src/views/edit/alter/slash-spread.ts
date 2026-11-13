@@ -6,9 +6,12 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "./draw";
 
+/** The ends' names: darker than the other labels on the cut. */
+const LABEL_DARK = "#1e1b4b";
+
 /**
- * The cut: a dashed line with a handle at each end to drag. With `labelled`, the handles are named
- * and the line shows its length and angle, as the bust adjustment's guides do.
+ * The cut: a dashed line with a handle at each end to drag. With `labelled`, a pivot's ends are
+ * named (the pivot, and the end that spreads or overlaps) and the line shows its length and angle.
  */
 export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = false) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
@@ -27,20 +30,23 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   line.data = { isHelper: true };
   hGroup.addChild(line);
 
-  const handles: Array<["start" | "end", paper.Point, string]> = [
-    ["start", p1, t("Edit.cutStart")],
-    ["end", p2, t("Edit.cutEnd")],
+  const handleRadius = 6.5;
+  const handles: Array<["start" | "end", paper.Point, paper.Point]> = [
+    ["start", p1, p2],
+    ["end", p2, p1],
   ];
-  for (const [name, at, label] of handles) {
-    const handle = new scope.Path.Circle(at, 6.5 / zoom);
+  // A parallel spread moves the whole side, so neither end is special.
+  const pivot = alterState.spreadType !== "parallel";
+  const openLabel = alterState.spreadDirection === "remove" ? t("Common.overlap") : t("Edit.spread");
+  for (const [name, at, other] of handles) {
+    const handle = new scope.Path.Circle(at, handleRadius / zoom);
     handle.fillColor = new scope.Color("#ffffff");
     handle.strokeColor = new scope.Color(GUIDE_PURPLE);
     handle.strokeWidth = 2;
     handle.strokeScaling = false;
     handle.data = { isHelper: true, isSlashHandle: name };
     hGroup.addChild(handle);
-    // The label goes beyond the end, away from the line.
-    if (labelled) addHaloText(hGroup, at.add(at.subtract(name === "start" ? p2 : p1).normalize(16 / zoom)).add(new scope.Point(0, 3 / zoom)), label, 10, "#1e1b4b");
+    if (labelled && pivot) labelBeyond(hGroup, at, other, name === "start" ? t("Edit.pivotShort") : openLabel, handleRadius);
   }
 
   if (labelled) {
@@ -52,6 +58,22 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   }
 
   hGroup.bringToFront();
+}
+
+/** A handle's name, just past the end of the line, clear of the handle. */
+function labelBeyond(group: paper.Group, at: paper.Point, other: paper.Point, label: string, handleRadius: number) {
+  const zoom = Engine.settings?.zoom || 1;
+  const size = 10;
+  const out = at.subtract(other);
+  const dir = out.length > 1e-4 ? out.normalize() : new paper.Point(1, 0);
+  const anchor = at.add(dir.multiply((handleRadius + 6) / zoom));
+  if (Math.abs(dir.x) >= 0.5) {
+    // Beside the handle, reading away from it, centred on it.
+    addHaloText(group, anchor.add(new paper.Point(0, (size * 0.35) / zoom)), label, size, LABEL_DARK, dir.x > 0 ? "left" : "right");
+  } else {
+    // Above or below it.
+    addHaloText(group, anchor.add(new paper.Point(0, dir.y > 0 ? (size * 0.8) / zoom : 0)), label, size, LABEL_DARK);
+  }
 }
 
 function getSlashAngle(): number {
@@ -115,17 +137,17 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
 }
 
 /**
- * Where a new cut goes: down the middle of the piece, top to bottom, so it opens at the hem from
- * a pivot at the top. Its ends can be dragged from there.
+ * Where a new cut goes: straight across the screen, most of its width, so it's easy to see and
+ * drag into place. Its start, on the left, is the pivot.
  */
-export function defaultSlashLine(layer: paper.Layer): { start: paper.Point; end: paper.Point } | null {
-  const items = layer.children.filter((i) => !i.data?.isHelper && i.name !== "fabricBoundary");
-  if (items.length === 0) return null;
-  const bounds = items.slice(1).reduce((b, i) => b.unite(i.bounds), items[0].bounds);
-  if (bounds.width < 1 || bounds.height < 1) return null;
+export function defaultSlashLine(): { start: paper.Point; end: paper.Point } | null {
+  const view = Engine.paperScope?.view;
+  if (!view || view.bounds.width < 1 || view.bounds.height < 1) return null;
+  const b = view.bounds;
+  const inset = b.width * 0.1;
   return {
-    start: new paper.Point(bounds.center.x, bounds.top),
-    end: new paper.Point(bounds.center.x, bounds.bottom),
+    start: new paper.Point(b.left + inset, b.center.y),
+    end: new paper.Point(b.right - inset, b.center.y),
   };
 }
 

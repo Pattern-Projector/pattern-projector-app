@@ -15,7 +15,7 @@ export function addHaloText(
   content: string,
   size: number,
   color = LABEL_INK,
-  justification: "center" | "left" = "center",
+  justification: "center" | "left" | "right" = "center",
 ): paper.PointText {
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;

@@ -608,13 +608,10 @@
   color: var(--text-muted);
 }
 
-.view-edit .edit-alter-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: nowrap;
+/* An alteration being set up: the toolbar's border takes the purple of the guides on the pattern. */
+.view-edit .edit-panel-strip:has(.edit-toolbar[data-alter]) {
+  border-color: var(--color-purple);
+  box-shadow: 0 0 0 3px rgba(var(--color-purple-rgb), 0.18);
 }
 
 /* Find pieces discovery card and wizard */

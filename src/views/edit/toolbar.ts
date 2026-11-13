@@ -345,7 +345,13 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
   // Nothing to show (the pen, text, notch and measure tools): the strip is hidden.
-  return el("div", { class: "app-toolbar edit-toolbar", "data-empty": String(content.length === 0) }, [
+  // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
+  const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
+  return el("div", {
+    class: "app-toolbar edit-toolbar",
+    "data-empty": String(content.length === 0),
+    ...(altering ? { "data-alter": AlterEngine.alterState.mode } : {}),
+  }, [
     el("div", { class: "toolbar-section edit-toolbar-tools" }, [scroll]),
   ]);
 }
@@ -539,7 +545,7 @@ function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
     },
   });
   stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.amount"));
-  return el("div", { class: "control-group" }, [el("label", {}, [t("Edit.amount")]), stepper]);
+  return stepper;
 }
 
 /** Add or take out: spread or overlap, or a full or small bust. */
@@ -577,31 +583,29 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     actions.refreshCanvas();
   };
 
-  content.push(el("span", { class: "edit-alter-name" }, [
-    icon(isSlash ? "call_split" : "tune"),
-    isSlash ? t("Edit.slashSpread") : t("Edit.bustAdjustment"),
-  ]));
   // Cancel and Apply come first, so they stay in view however many options follow.
   content.push(
-    textButton({
-      text: t("Common.cancel"),
+    iconButton({
+      icon: "close",
+      title: withShortcut(t("Common.cancel"), "cancel"),
+      label: t("Common.cancel"),
       className: "edit-alter-cancel",
       onclick: () => {
         AlterEngine.cancelAlteration();
         redraw();
       },
     }),
-    textButton({
-      text: t("Common.apply"),
-      primary: true,
+    el("button", {
+      class: "btn-primary icon-only edit-alter-apply",
+      title: t("Common.apply"),
+      "data-label": t("Common.apply"),
       disabled: !ready,
-      className: "edit-alter-apply",
       onclick: () => {
         if (isSlash) AlterEngine.commitAlteration();
         else AlterEngine.commitBustAlteration();
         redraw();
       },
-    }),
+    }, [icon("check")]),
   );
 
   // Both alterations hinge inside the seam allowance, and can show the piece as it was.
@@ -621,7 +625,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
   });
   sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
   sa.title = t("Edit.bustSeamAllowance");
-  const showOriginal = iconButton({
+  const showOriginal = () => iconButton({
     icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
     title: t("Edit.showOriginal"),
     label: t("Edit.showOriginalShort"),
@@ -659,10 +663,11 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
         ariaLabel: t("Edit.spreadType"),
         className: "edit-alter-spread-type",
       }),
-      showOriginal,
-      sa,
     );
-    hint = t("Edit.hintSlashSet");
+    // Only a pivot turns about the seam line; a parallel spread moves the whole side.
+    if (alter.spreadType !== "parallel") content.push(sa);
+    // The piece as it was always shows, and the canvas shows what to drag: no hint.
+    hint = "";
   } else {
     const variant = AlterEngine.getBustVariant(alter.bustPatternType);
     const style = renderDropdown(
@@ -708,7 +713,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
           actions.refreshCanvas();
         },
       }),
-      showOriginal,
+      showOriginal(),
       sa,
     );
     hint = variant.reminder ? `${t("Edit.hintBustCanvas")} ${t(`Bust.reminders.${variant.id}`)}` : t("Edit.hintBustCanvas");

@@ -199,7 +199,7 @@ test.describe("Edit view", () => {
     await page.locator(".edit-piece-menu .edit-start-slash").click();
 
     // No steps: the cut is already on the piece, and its options are in the toolbar.
-    await expect(page.locator(".edit-toolbar")).toContainText("Slash and spread");
+    await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
     await expect(page.locator(".edit-alter-apply")).toBeEnabled();
     await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
     await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");

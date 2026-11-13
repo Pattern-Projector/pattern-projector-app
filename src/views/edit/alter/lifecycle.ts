@@ -81,7 +81,7 @@ export function startAlteration(mode: AlterMode) {
     alterState.spreadType = "pivot";
     alterState.slashMethod = "move_nodes";
     alterState.showOriginalPiece = true;
-    const line = defaultSlashLine(alteredLayer);
+    const line = defaultSlashLine();
     if (line) performSlash(line.start, line.end);
   } else if (mode === "bust_adjustment") {
     alterState.bustPatternType = "dartless";
@@ -638,6 +638,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
     alterState.spreadDirection = record?.spreadDirection ?? "add";
     alterState.spreadType = record?.spreadType ?? "pivot";
     alterState.slashMethod = record?.slashMethod ?? "move_nodes";
+    alterState.showOriginalPiece = true;
     if (record?.seamAllowanceStr) {
       setBustSeamAllowanceUnit(record.seamAllowanceUnit === "cm" ? "cm" : "in");
       setBustSeamAllowance(record.seamAllowanceStr);
