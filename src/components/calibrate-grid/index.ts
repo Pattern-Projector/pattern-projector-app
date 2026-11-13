@@ -5,6 +5,7 @@ import { state } from "@/state";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
+import { createGridLinesCanvas } from "./lines-canvas";
 import { getPointInQuad, isQuadConvexProjective, type ScreenLine } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
@@ -209,6 +210,27 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex"), false);
 
+  // The grid's lines go to a WebGL canvas (unless whoever made the grid draws them itself, or
+  // there's no WebGL: then they're in the SVG). The corners and edges stay in the SVG.
+  const linesCanvas = options.onGridLines ? null : createGridLinesCanvas();
+  /** Colours the SVG gets from CSS (currentColor, var(--…)), as the canvas needs them. */
+  const resolveColors = (lines: ScreenLine[]) => {
+    const resolved = new Map<string, string>();
+    const style = () => getComputedStyle(svgOverlay);
+    const resolve = (c: string) => {
+      if (c === "currentColor") return style().color;
+      const v = c.match(/^var\((--[\w-]+)\)$/);
+      return v ? style().getPropertyValue(v[1]).trim() || style().color : c;
+    };
+    return lines.map((l) => {
+      if (!resolved.has(l.color)) resolved.set(l.color, resolve(l.color));
+      return { ...l, color: resolved.get(l.color)! };
+    });
+  };
+  const onGridLines = options.onGridLines ?? (linesCanvas
+    ? (lines: ScreenLine[]) => linesCanvas.draw(resolveColors(lines), container.clientWidth, container.clientHeight)
+    : undefined);
+
   /**
    * Opening calibration starts with the top-left corner selected, so the nudge pad and arrow keys
    * work straight away: the corner nearest the top left of the screen (with the projector turned
@@ -255,7 +277,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
     svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
-    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, options.onGridLines);
+    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines);
 
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";
@@ -348,6 +370,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   }, [
     ...(options.content || []),
+    ...(linesCanvas ? [linesCanvas.canvas] : []),
     svgOverlay,
     wOverlay,
     hOverlay,
@@ -447,6 +470,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       document.removeEventListener("keydown", onDocKeyDown);
       unsub();
       ro.disconnect();
+      linesCanvas?.destroy();
       return;
     }
     updateUI();

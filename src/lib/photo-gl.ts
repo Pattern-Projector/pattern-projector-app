@@ -7,6 +7,7 @@
  * so they read back the right way up.
  */
 import { mmul, type Matrix3x3, type ScreenLine } from "./canvas-utils";
+import { GLLines, linkProgram } from "./gl-lines";
 import { canvasScale, enhanceInPixels, type ImageEnhanceSettings, type UnwarpPlan } from "./image-unwarp";
 
 /** A rectangle in CSS pixels (on screen) or in pixels (of a picture). */
@@ -139,23 +140,6 @@ void main() {
 }
 `;
 
-// Lines on screen, as triangles in device pixels.
-const LINE_VS = `
-attribute vec2 a_pos;
-attribute vec4 a_color;
-uniform vec2 u_size;
-varying vec4 v_color;
-void main() {
-  v_color = a_color;
-  gl_Position = vec4(a_pos.x / u_size.x * 2.0 - 1.0, 1.0 - a_pos.y / u_size.y * 2.0, 0.0, 1.0);
-}
-`;
-const LINE_FS = `
-precision mediump float;
-varying vec4 v_color;
-void main() { gl_FragColor = v_color; }
-`;
-
 /** All of a picture, for u_part. */
 const WHOLE = [0, 0, 1, 1];
 
@@ -168,14 +152,6 @@ function unturn(turns: number): Matrix3x3 {
 
 /** From a rectangle to 0–1 across it. */
 const intoRect = (r: Rect): Matrix3x3 => [1 / r.w, 0, -r.x / r.w, 0, 1 / r.h, -r.y / r.h, 0, 0, 1];
-
-/** "#rgb" or "#rrggbb" as 0–1 channels; black otherwise. */
-function parseHex(color: string): [number, number, number] {
-  let hex = color.trim().replace(/^#/, "");
-  if (hex.length === 3) hex = hex.replace(/./g, (c) => c + c);
-  const n = /^[0-9a-f]{6}$/i.test(hex) ? parseInt(hex, 16) : 0;
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
 
 export class PhotoGL {
   readonly canvas: HTMLCanvasElement;
@@ -190,7 +166,7 @@ export class PhotoGL {
   private readonly gl2: boolean;
   private programs = new Map<string, WebGLProgram>();
   private cover: WebGLBuffer | null = null;
-  private lineBuffer: WebGLBuffer | null = null;
+  private lines: GLLines | null = null;
   private photo: WebGLTexture | null = null;
   private photoSource: TexImageSource | null = null;
   private targets: Record<TargetName, Target | null> = {
@@ -252,32 +228,13 @@ export class PhotoGL {
       blur: [COVER_VS, BLUR_FS],
       erode: [COVER_VS, ERODE_FS],
       clean: [COVER_VS, CLEAN_FS],
-      line: [LINE_VS, LINE_FS],
     };
-    for (const [name, [vs, fs]] of Object.entries(sources)) this.programs.set(name, this.link(vs, fs));
+    for (const [name, [vs, fs]] of Object.entries(sources)) this.programs.set(name, linkProgram(gl, vs, fs));
     this.cover = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.cover);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-    this.lineBuffer = gl.createBuffer();
+    this.lines = new GLLines(gl);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  }
-
-  private link(vsSource: string, fsSource: string): WebGLProgram {
-    const gl = this.gl;
-    const compile = (type: number, source: string) => {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
-      return shader;
-    };
-    const program = gl.createProgram()!;
-    gl.attachShader(program, compile(gl.VERTEX_SHADER, vsSource));
-    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fsSource));
-    gl.bindAttribLocation(program, 0, "a_pos");
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "program");
-    return program;
   }
 
   private get lost() {
@@ -477,7 +434,7 @@ export class PhotoGL {
       const map = mmul(unturn(turns), mmul(intoRect(box), this.fromDevice()));
       this.run("warp", null, { u_tex: this.photo, u_map: map, u_back: [0, 0, 0, 0], u_part: WHOLE });
     }
-    this.drawLines(lines);
+    this.lines?.draw(lines, window.devicePixelRatio || 1);
   }
 
   /** Enhance: the result (or the part `crop` of it, in its pixels) filling `screen`. */
@@ -491,39 +448,6 @@ export class PhotoGL {
     const toTexture: Matrix3x3 = [right - left, 0, left, 0, bottom - top, top, 0, 0, 1];
     const map = mmul(toTexture, mmul(intoRect(screen), this.fromDevice()));
     this.run("warp", null, { u_tex: r.tex, u_map: map, u_back: [0, 0, 0, 0], u_part: [left, top, right, bottom] });
-  }
-
-  private drawLines(lines: ScreenLine[]) {
-    if (!lines.length) return;
-    const gl = this.gl;
-    const dpr = window.devicePixelRatio || 1;
-    const data = new Float32Array(lines.length * 6 * 6);
-    let o = 0;
-    for (const l of lines) {
-      const x1 = l.x1 * dpr, y1 = l.y1 * dpr, x2 = l.x2 * dpr, y2 = l.y2 * dpr;
-      const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-      const half = (l.width * dpr) / 2;
-      const nx = (-(y2 - y1) / len) * half;
-      const ny = ((x2 - x1) / len) * half;
-      const [r, g, b] = parseHex(l.color);
-      const a = l.opacity;
-      for (const [x, y] of [[x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x2 + nx, y2 + ny], [x2 + nx, y2 + ny], [x1 - nx, y1 - ny], [x2 - nx, y2 - ny]]) {
-        data.set([x, y, r * a, g * a, b * a, a], o);
-        o += 6;
-      }
-    }
-    const program = this.programs.get("line")!;
-    gl.useProgram(program);
-    gl.uniform2f(gl.getUniformLocation(program, "u_size"), this.canvas.width, this.canvas.height);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.lineBuffer);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-    const colorLoc = gl.getAttribLocation(program, "a_color");
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(colorLoc);
-    gl.vertexAttribPointer(colorLoc, 4, gl.FLOAT, false, 24, 8);
-    gl.drawArrays(gl.TRIANGLES, 0, lines.length * 6);
-    gl.disableVertexAttribArray(colorLoc);
   }
 
   /** The result's pixels (or the part `crop` of them) as a JPEG data URL, for saving. */
