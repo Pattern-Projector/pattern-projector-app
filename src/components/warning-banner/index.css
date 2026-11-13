@@ -1,8 +1,7 @@
 .warning-banner-container {
   position: absolute;
+  /* Round the edge of the screen. The rail and toolbars float over it. */
   inset: 0;
-  /* Starts below an open toolbar (set by the project view) rather than underneath it. */
-  top: var(--toolbar-offset, 0px);
   pointer-events: none;
   z-index: 100;
   overflow: hidden;
@@ -24,7 +23,7 @@
 
 .warning-banner-container .warning-top {
   top: 0;
-  left: calc(32px + var(--rail-offset, 0px));
+  left: 32px;
   right: 32px;
   height: 32px;
   padding: 0 8px;
@@ -32,14 +31,13 @@
 
 .warning-banner-container .warning-bottom {
   bottom: 0;
-  left: calc(32px + var(--rail-offset, 0px));
+  left: 32px;
   right: 32px;
   height: 32px;
   padding: 0 8px;
 }
 
 .warning-banner-container .warning-left {
-  margin-left: var(--rail-offset, 0px);
   top: 0;
   bottom: 0;
   left: 0;

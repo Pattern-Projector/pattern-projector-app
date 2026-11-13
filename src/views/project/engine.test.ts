@@ -98,10 +98,10 @@ describe("project-engine matrix math", () => {
 });
 
 describe("drafted lines (the pen)", () => {
-  const line = (pts: number[][], closed = false) => ({
-    nodes: pts.map(([x, y]) => ({ x, y })) as import("./engine").PenNode[],
+  const line = (pts: number[][], closed = false): import("./engine").DraftingLine => ({
+    nodes: pts.map(([x, y]) => ({ x, y })),
     ...(closed ? { closed } : {}),
-    unit: "in" as const,
+    unit: "in",
   });
 
   it("measures straight segments, curves, and the way round a closed shape", async () => {
@@ -116,19 +116,13 @@ describe("drafted lines (the pen)", () => {
     expect(draftingLineLength(along)).toBeCloseTo(90, 4);
   });
 
-  it("pulls out smooth handles, keeps them in line when one is dragged, and moves them with the node", async () => {
-    const { pullDraftingHandles, setDraftingHandle, moveDraftingNode } = await import("./engine");
+  it("moves a node's handles with it", async () => {
+    const { pullDraftingHandles, moveDraftingNode } = await import("./engine");
     const l = line([[0, 0], [100, 0], [200, 0]]);
     pullDraftingHandles(l, 1, { x: 130, y: 40 });
     expect(l.nodes[1]).toMatchObject({ out: { x: 130, y: 40 }, in: { x: 70, y: -40 }, smooth: true });
-
-    // Turn the out handle straight up; the in handle turns to point straight down, same length.
-    setDraftingHandle(l, 1, "out", { x: 100, y: 10 });
-    expect(l.nodes[1].in!.x).toBeCloseTo(100, 9);
-    expect(l.nodes[1].in!.y).toBeCloseTo(-50, 9);
-
     moveDraftingNode(l, 1, { x: 110, y: 5 });
-    expect(l.nodes[1].out).toEqual({ x: 110, y: 15 });
+    expect(l.nodes[1].out).toEqual({ x: 140, y: 45 });
   });
 
   it("switches a node between a corner and a smooth curve", async () => {
@@ -143,25 +137,36 @@ describe("drafted lines (the pen)", () => {
     expect(l.nodes[1]).toEqual({ x: 90, y: 90 });
   });
 
-  it("curves a segment by pulling on it: the grabbed point follows, and it can be straightened", async () => {
-    const { nearestOnDraftingLine, pullDraftingSegment, draftingSegmentControls, draftingSegment, straightenDraftingSegment } = await import("./engine");
+  it("bends a segment through waymarks, keeps them with its ends, and takes them away", async () => {
+    const { addDraftingWaymark, moveDraftingWaymark, removeDraftingWaymark, draftingWaymarks, nearestOnDraftingLine, moveDraftingNode, draftingSegment, straightenDraftingSegment, normalizeDraftingLines } = await import("./engine");
     const l = line([[0, 0], [90, 0], [90, 90]]);
-    const near = nearestOnDraftingLine(l, { x: 30, y: 2 })!;
-    expect(near.segment).toBe(0);
-    expect(near.t).toBeCloseTo(1 / 3, 1);
+    expect(addDraftingWaymark(l, 0, { x: 45, y: 30 })).toBe(0);
+    // The segment goes through it; the other segment's straight and has none.
+    expect(nearestOnDraftingLine(l, { x: 45, y: 30 })!.distance).toBeLessThan(0.5);
+    expect(draftingSegment(l, 1).straight).toBe(true);
+    expect(draftingWaymarks(l, 1)).toEqual([]);
 
-    pullDraftingSegment(l, 0, draftingSegmentControls(l, 0), near.t, { x: 0, y: 40 });
-    // The point that was grabbed is now 40 lower.
-    const { a, c1, c2, b } = draftingSegment(l, 0);
-    const t = near.t, u = 1 - t;
-    const y = u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y;
-    expect(y).toBeCloseTo(40, 6);
-    // The nodes stay put; the second segment isn't touched.
-    expect([l.nodes[0].x, l.nodes[0].y, l.nodes[1].x, l.nodes[1].y]).toEqual([0, 0, 90, 0]);
-    expect(l.nodes[1].out).toBeUndefined();
+    // A second one, grabbed nearer the start, goes first.
+    expect(addDraftingWaymark(l, 0, { x: 20, y: 20 }, { x: 20, y: 15 })).toBe(0);
+    expect(draftingWaymarks(l, 0).map((p) => Math.round(p.x))).toEqual([20, 45]);
 
+    moveDraftingWaymark(l, 0, 1, { x: 60, y: 25 });
+    expect(nearestOnDraftingLine(l, { x: 60, y: 25 })!.distance).toBeLessThan(1);
+
+    // Moving the end node takes the waymarks with it, and the segment still goes through them.
+    moveDraftingNode(l, 1, { x: 180, y: 0 });
+    const [w0, w1] = draftingWaymarks(l, 0);
+    expect(w1.x).toBeCloseTo(120, 6);
+    expect(nearestOnDraftingLine(l, w0)!.distance).toBeLessThan(1);
+
+    // Kept when saved and loaded.
+    expect(normalizeDraftingLines(JSON.parse(JSON.stringify([l])))[0].waymarks).toEqual(l.waymarks);
+
+    removeDraftingWaymark(l, 0, 0);
+    expect(draftingWaymarks(l, 0)).toHaveLength(1);
     straightenDraftingSegment(l, 0);
     expect(draftingSegment(l, 0).straight).toBe(true);
+    expect(l.waymarks).toBeUndefined();
   });
 
   it("sets the length by scaling about the first node, keeping the shape", async () => {

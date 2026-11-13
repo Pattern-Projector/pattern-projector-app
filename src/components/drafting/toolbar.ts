@@ -1,5 +1,4 @@
 import { el } from "@/lib/dom";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { t } from "@/lib/i18n";
 import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut } from "@/lib/shortcuts";
@@ -24,6 +23,8 @@ export interface DraftingToolbarActions {
   /** Pen: finish the line, or take back its last point. */
   onPenDone?: (close?: boolean) => void;
   onPenUndo?: () => void;
+  /** Saves the pattern with what's drawn on it. */
+  onSave?: () => void;
 }
 
 
@@ -38,7 +39,6 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   // offer the way out, rather than greying the tool out or switching the mirror off unasked.
   if (getActiveMirror(s)) {
     container.append(renderMirrorNote(t("Project.draftingOffMirrored"), () => actions.onTurnOffMirror?.()));
-    makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
     return container;
   }
 
@@ -62,19 +62,22 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   } else if (s.selectedDraftingTextIndex >= 0) {
     container.append(delBtn());
   } else if (s.draftingMode === "line") {
-    // Pen: tap to add points; the toolbar finishes the line (tapping the first point closes it).
+    // Pen: tap to add points; tapping the last point (or Done) finishes the line, and tapping the
+    // first closes it. Undo and Done wait for the first point.
     const pen = s.penLineIndex >= 0 ? s.draftingLines[s.penLineIndex] : undefined;
-    const count = pen?.nodes.length ?? 0;
-    if (count > 0) {
-      container.append(
-        iconBtn("undo", t("Common.undo"), () => actions.onPenUndo?.(), t("Common.undo")),
-        el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, [t("Common.done")]),
-      );
-    }
+    const none = (pen?.nodes.length ?? 0) === 0;
+    const undoBtn = iconBtn("undo", t("Common.undo"), () => actions.onPenUndo?.(), t("Common.undo")) as HTMLButtonElement;
+    const doneBtn = el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, [t("Common.done")]) as HTMLButtonElement;
+    undoBtn.disabled = none;
+    doneBtn.disabled = none;
+    container.append(undoBtn, doneBtn);
   }
 
-  // Nothing to offer yet (the pen before its first point): no empty bar.
+  // Save is always here, so the toolbar is there as soon as the pen's picked.
+  if (actions.onSave) {
+    container.append(iconBtn("save", withShortcut(t("Common.save"), "save"), () => actions.onSave?.(), t("Common.save")));
+  }
+
   if (container.childElementCount === 0) container.style.display = "none";
-  makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
   return container;
 }

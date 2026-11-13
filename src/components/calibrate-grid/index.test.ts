@@ -298,19 +298,16 @@ describe("updateSvgGrid SVG styles", () => {
 });
 
 describe("renderCalibrateControls & stepper unit toggle", () => {
-  it("shows Nudge and Reset in calibrate controls", async () => {
+  it("shows Reset in calibrate controls, and no nudge button", async () => {
     const { renderCalibrateControls } = await import("./index");
     const onUpdate = vi.fn();
     const onReset = vi.fn();
-    const onSave = vi.fn();
-    const settings: any = { unit: "in", showMovement: false };
 
-    const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
-    // Under Save and project: the nudge tool, then Reset (outlined).
-    expect(controls.length).toBe(2);
-    expect(controls[0].querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
-    expect(controls[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("open_with");
-    const resetBtn = controls[1] as HTMLButtonElement;
+    const controls = renderCalibrateControls(onUpdate, onReset);
+    // The nudge pad comes out on its own, so the rail has no button for it.
+    expect(controls.length).toBe(1);
+    expect(controls[0].querySelector('[data-icon="open_with"]')).toBeNull();
+    const resetBtn = controls[0] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
     expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
     expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
@@ -324,12 +321,10 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const { renderCalibrateControls } = await import("./index");
     const onUpdate = vi.fn();
     const onReset = vi.fn();
-    const onSave = vi.fn();
     const onSaveAndProject = vi.fn();
-    const settings: any = { unit: "in", showMovement: false };
 
-    const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave, onSaveAndProject);
-    expect(controls.length).toBe(3);
+    const controls = renderCalibrateControls(onUpdate, onReset, onSaveAndProject);
+    expect(controls.length).toBe(2);
     const saveAndProjectBtn = controls[0] as HTMLButtonElement;
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
     expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");

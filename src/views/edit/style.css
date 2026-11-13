@@ -92,7 +92,7 @@
 /* The top toolbar: floating, content-sized with rounded corners, overflowing the screen rather than shrinking. */
 .view-edit .edit-panel-strip {
   --floating-left: var(--rail-offset, 76px);
-  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   position: absolute;
   top: var(--floating-top);
   left: var(--floating-left);

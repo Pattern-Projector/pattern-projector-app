@@ -24,6 +24,21 @@ function isRailHorizontal(): boolean {
   }
 }
 
+/**
+ * How far down a sideways rail reaches, as --rail-top-offset on the page, so toolbars at the top
+ * start just below it. Nothing while it's upright.
+ */
+const railHeightObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver((entries) => {
+  const height = entries[0]?.borderBoxSize?.[0]?.blockSize ?? entries[0]?.contentRect.height ?? 0;
+  if (height > 0) document.documentElement.style.setProperty("--rail-top-offset", `${Math.round(height) + 8}px`);
+});
+
+function trackRailHeight(rail: HTMLElement, horizontal: boolean) {
+  railHeightObserver?.disconnect();
+  if (horizontal) railHeightObserver?.observe(rail);
+  else document.documentElement.style.removeProperty("--rail-top-offset");
+}
+
 /** Turns the rail sideways or back upright, in its usual place for that way round. */
 function toggleRailOrientation() {
   try {
@@ -196,6 +211,7 @@ export function renderHeader() {
     // Outside the actions, so an empty actions box hides and adds no space under the logo.
     fileInput,
   ]);
+  trackRailHeight(header, horizontal);
   makeFloatingDraggable(header, {
     id: "app-rail",
     orientation: horizontal ? "horizontal" : "vertical",

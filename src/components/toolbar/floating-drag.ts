@@ -156,6 +156,28 @@ function getVisibleBounds(
   return { start, end };
 }
 
+/**
+ * How far along its length a bar can go: until all that's left on screen is the drag handle at
+ * one end (so it can always be grabbed back). Null for a bar without its two handles.
+ */
+function handleRange(panel: HTMLElement, orientation: "vertical" | "horizontal"): { min: number; max: number } | null {
+  const start = panel.querySelector(".floating-drag-handle-start");
+  const end = panel.querySelector(".floating-drag-handle-end");
+  if (!start || !end) return null;
+  const bar = panel.getBoundingClientRect();
+  const s = start.getBoundingClientRect();
+  const e = end.getBoundingClientRect();
+  const vertical = orientation === "vertical";
+  const size = vertical ? bar.height : bar.width;
+  if (size <= 0) return null;
+  // From the bar's start to the far side of its first handle; from its last handle to its end.
+  const startSpan = vertical ? s.bottom - bar.top : s.right - bar.left;
+  const endSpan = vertical ? bar.bottom - e.top : bar.right - e.left;
+  const viewport = vertical ? window.innerHeight || 768 : window.innerWidth || 1024;
+  const margin = 4;
+  return { min: margin + endSpan - size, max: viewport - margin - startSpan };
+}
+
 function getScrollRange(
   panel: HTMLElement,
   orientation: "vertical" | "horizontal",
@@ -164,8 +186,9 @@ function getScrollRange(
 ): { minPos: number; maxPos: number } {
   const { start: visibleStart, end: visibleEnd } = getVisibleBounds(panel, orientation);
   const keep = Math.min(MIN_KEEP_VISIBLE, Math.max(32, size));
-  const minPos = Math.min(currentPos, visibleStart + keep - size);
-  const maxPos = Math.max(currentPos, visibleEnd - keep);
+  const handles = handleRange(panel, orientation);
+  const minPos = Math.min(currentPos, visibleStart + keep - size, handles?.min ?? Infinity);
+  const maxPos = Math.max(currentPos, visibleEnd - keep, handles?.max ?? -Infinity);
   return { minPos, maxPos };
 }
 
@@ -323,8 +346,9 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
     const currentPos = options.orientation === "horizontal" ? left : top;
     const { start: visibleStart, end: visibleEnd } = getVisibleBounds(panel, options.orientation);
     const keep = Math.min(MIN_KEEP_VISIBLE, Math.max(32, size));
-    const minAllowed = visibleStart + keep - size;
-    const maxAllowed = visibleEnd - keep;
+    const handles = handleRange(panel, options.orientation);
+    const minAllowed = Math.min(visibleStart + keep - size, handles?.min ?? Infinity);
+    const maxAllowed = Math.max(visibleEnd - keep, handles?.max ?? -Infinity);
     const clampedPos = Math.min(Math.max(currentPos, minAllowed), maxAllowed);
     if (Math.round(clampedPos) !== Math.round(currentPos)) {
       const nextLeft = options.orientation === "horizontal" ? clampedPos : left;
@@ -374,13 +398,23 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       const rect = panel.getBoundingClientRect();
       const width = rect.width || panel.offsetWidth || 0;
       const height = rect.height || panel.offsetHeight || 0;
-      const minLeft = Math.min(4, vw - MIN_KEEP_VISIBLE - width);
-      const minTop = Math.min(4, vh - MIN_KEEP_VISIBLE - height);
+      let minLeft = Math.min(4, vw - MIN_KEEP_VISIBLE - width);
+      let minTop = Math.min(4, vh - MIN_KEEP_VISIBLE - height);
       // Not right under the edit view's drawer: enough is kept beside it to grab again.
       const drawerLeft = getEditDrawerLeft(panel);
-      const maxLeft = Math.min(vw, drawerLeft ?? vw) - MIN_KEEP_VISIBLE;
+      let maxLeft = Math.min(vw, drawerLeft ?? vw) - MIN_KEEP_VISIBLE;
+      let maxTop = vh - MIN_KEEP_VISIBLE;
+      // Along its length it can go off either end, as long as one of its handles is still there.
+      const handles = handleRange(panel, options.orientation);
+      if (handles && options.orientation === "vertical") {
+        minTop = Math.min(minTop, handles.min);
+        maxTop = Math.max(maxTop, handles.max);
+      } else if (handles) {
+        minLeft = Math.min(minLeft, handles.min);
+        if (drawerLeft === null) maxLeft = Math.max(maxLeft, handles.max);
+      }
       const nextLeft = Math.max(minLeft, Math.min(maxLeft, startLeft + dx));
-      const nextTop = Math.max(minTop, Math.min(vh - MIN_KEEP_VISIBLE, startTop + dy));
+      const nextTop = Math.max(minTop, Math.min(maxTop, startTop + dy));
 
       applyFloatingPosition(panel, nextLeft, nextTop);
       const pos = { left: Math.round(nextLeft), top: Math.round(nextTop) };

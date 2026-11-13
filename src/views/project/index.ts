@@ -8,6 +8,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
+import { pinToRail } from "./rail-pin";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
 import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
@@ -31,6 +32,23 @@ import { icon, spinner } from "@/lib/icons";
 
 let lastView = "";
 let lastFileName = "";
+/** Whether the view was calibrating when it was last drawn: starting to calibrate brings the nudge pad out. */
+let calibratingWhenLastDrawn = false;
+
+function bringPadOutOnCalibrate() {
+  const s = Engine.settings;
+  // Saved, so loading the settings (each time the view's drawn) doesn't put it back.
+  if (s.isCalibrating && !calibratingWhenLastDrawn && !s.showMovement) {
+    s.showMovement = true;
+    Engine.saveSettings();
+  }
+  calibratingWhenLastDrawn = s.isCalibrating;
+}
+
+/** Two taps closer together than this (ms, px) are a double tap; a tap moves less than TAP_SLOP_PX. */
+const DOUBLE_TAP_MS = 350;
+const DOUBLE_TAP_PX = 30;
+const TAP_SLOP_PX = 10;
 
 state.onViewChange((v) => {
   if (v !== "project") {
@@ -81,6 +99,8 @@ export function renderProjectView(): ViewResult {
   }
   
   lastView = "project";
+  if (isFreshEntry) calibratingWhenLastDrawn = false;
+  bringPadOutOnCalibrate();
   lastFileName = state.currentFileName;
 
   const container = el("div", { class: "view-project" });
@@ -107,11 +127,6 @@ export function renderProjectView(): ViewResult {
     setFocusIdx: (idx) => (dom.calibrateGridNode as any)?.setFocusIdx?.(idx),
     getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
     setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices),
-    onClose: () => {
-      Engine.settings.showMovement = false;
-      Engine.saveSettings();
-      ctx.refreshView();
-    },
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const loaderText = el("div", { class: "loading-text" });
@@ -170,6 +185,8 @@ export function renderProjectView(): ViewResult {
   let guidelineToolbarElement: HTMLElement = el("div");
   // Made once (below), so a redraw doesn't cut off typing in their steppers.
   let valueToolbars: ReturnType<typeof createValueToolbars> | null = null;
+  /** The toolbars pinned beside their rail buttons (rail-pin.ts). */
+  let railPins: ReturnType<typeof pinToRail> | null = null;
   let draftingToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
@@ -262,6 +279,7 @@ export function renderProjectView(): ViewResult {
 
   ctx.refreshView = () => {
     const s = Engine.settings;
+    bringPadOutOnCalibrate();
     const calibratingChanged = s.isCalibrating !== wasCalibrating;
     if (calibratingChanged) {
       wasCalibrating = s.isCalibrating;
@@ -315,6 +333,7 @@ export function renderProjectView(): ViewResult {
     draftingToolbarElement.replaceWith(newDraftingToolbar);
     draftingToolbarElement = newDraftingToolbar;
     dom.draftingToolbarElement = newDraftingToolbar;
+    railPins?.place();
 
     workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
@@ -331,26 +350,7 @@ export function renderProjectView(): ViewResult {
     (dom.calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform(ctx);
     updateLoaderVisibility();
-    syncToolbarOffset();
-    requestAnimationFrame(syncToolbarOffset);
   };
-
-  /**
-   * How far the open toolbar reaches down from the top of the view, as --toolbar-offset, so the
-   * warning banner frame starts below it instead of underneath it.
-   */
-  function syncToolbarOffset() {
-    const viewTop = container.getBoundingClientRect().top;
-    let bottom = 0;
-    container.querySelectorAll(".line-settings-toolbar:not(.scale-menu), .calibrate-toolbar").forEach((el) => {
-      const r = (el as HTMLElement).getBoundingClientRect();
-      if (r.height > 0 && r.top - viewTop < 24) bottom = Math.max(bottom, r.bottom - viewTop);
-    });
-    const value = `${Math.round(bottom)}px`;
-    if (container.style.getPropertyValue("--toolbar-offset") !== value) {
-      container.style.setProperty("--toolbar-offset", value);
-    }
-  }
 
   const updateCachedPages = () => {
     vs.cachedPages = Array.from(patternLayer.querySelectorAll('.pattern-page')).map(el => {
@@ -882,6 +882,7 @@ export function renderProjectView(): ViewResult {
     onPenUndo: () => interactions.penUndoPoint(),
     onDuplicateSelected: () => { interactions.duplicateSelected(); },
     onUpdateDraftingLineUnit: (unit: "in" | "cm") => interactions.updateDraftingLineUnit(unit),
+    onSave: () => toolbarCallbacks.save(),
   };
 
   // The Show toolbar's lists: the pattern's layers, and (once pieced out in the edit view) its pieces.
@@ -964,8 +965,47 @@ export function renderProjectView(): ViewResult {
   container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
   container.append(valueToolbars.rotate, valueToolbars.scale, valueToolbars.lineWeight);
+  railPins = pinToRail([
+    { bar: valueToolbars.rotate, button: ".btn-rotate" },
+    { bar: valueToolbars.scale, button: ".btn-scale" },
+    { bar: valueToolbars.lineWeight, button: ".btn-line-weight" },
+    { bar: () => guidelineToolbarElement, button: ".btn-guideline" },
+    { bar: () => draftingToolbarElement, button: ".btn-drafting" },
+  ]);
   container.append(draftingToolbarElement);
   container.append(mainArea);
+
+  // A double tap (or double click) on the pattern or grid brings the nudge pad there, out from
+  // wherever it was put away. Not on the toolbars, or while a tool that's drawing with taps is on.
+  let press: { x: number; y: number; time: number } | null = null;
+  let lastTap: { x: number; y: number; time: number } | null = null;
+  container.addEventListener("pointerdown", (e: PointerEvent) => {
+    press = e.isPrimary ? { x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
+  }, true);
+  container.addEventListener("pointerup", (e: PointerEvent) => {
+    const s = Engine.settings;
+    const target = e.target as Element | null;
+    const isTap = !!press && e.isPrimary && Math.hypot(e.clientX - press.x, e.clientY - press.y) < TAP_SLOP_PX;
+    press = null;
+    const drawing = s.showGuideline || s.showDraftingToolbar || s.isMagnifying;
+    const onControl = !!target?.closest?.(
+      "button, input, textarea, select, .movement-pad, .measure-inputs, .line-settings-toolbar, .calibrate-toolbar, .mirror-chip, .calibrate-stepper"
+    );
+    if (!isTap || drawing || onControl) {
+      lastTap = null;
+      return;
+    }
+    const tap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
+    if (lastTap && tap.time - lastTap.time < DOUBLE_TAP_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_PX) {
+      lastTap = null;
+      s.showMovement = true;
+      Engine.saveSettings();
+      ctx.refreshView();
+      (movementPad as any).bringTo?.(tap.x, tap.y);
+      return;
+    }
+    lastTap = tap;
+  }, true);
   
 
 
@@ -1059,6 +1099,7 @@ export function renderProjectView(): ViewResult {
     destroy: () => {
       unsubUnit();
       unsubExtend();
+      railPins?.stop();
       Extend.setViewListener(null);
       webglRenderer.destroy();
       interactions.destroy();

@@ -79,10 +79,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
   if (s.isCalibrating) {
     content = CalibrateGrid.renderCalibrateControls(
-      s,
       actions.refreshView,
       actions.resetSession,
-      Engine.saveSettings,
       actions.startProjecting
     ) as HTMLElement[];
     // Before Reset, which stays last.
@@ -157,29 +155,18 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         title: withShortcut(t("Header.zoomOut"), "fit"),
         onclick: () => actions.toggleZoomOut(),
       }, [icon("picture_in_picture")]),
-      scaleBtn,
-      el("button", { 
-        class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: withShortcut(t("Core.nudge"), "movement"),
-        "data-label": t("Core.nudge"),
-        onclick: () => {
-          s.showMovement = !s.showMovement;
-          actions.refreshView();
-          Engine.saveSettings();
-        }
-      }, [icon("open_with")]),
       // Reset & Recenter lives in the rotation toolbar (C still works everywhere).
     ]);
 
     const toolModes = el("div", { class: "toolbar-group" }, [
-      // The layers panel: only for a pattern that has layers.
-      ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
-      lineWeightBtn,
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: withShortcut(t("Core.guideline"), "guideline"),
         onclick: () => actions.toggleGuideline() 
       }, [icon("guideline")]),
+      // The layers panel: only for a pattern that has layers.
+      ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
+      lineWeightBtn,
       el("button", { 
         class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: withShortcut(t("Edit.pen"), "line"),
@@ -188,18 +175,11 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [icon("pen")]),
     ]);
 
-    const saveActions = el("div", { class: "toolbar-group" }, [
-      el("button", {
-        class: "btn-ghost",
-        title: withShortcut(t("Common.save"), "save"),
-        onclick: () => {
-          if (actions.save) actions.save();
-          else actions.export("svg", "-drafted", true);
-        }
-      }, [icon("save")])
-    ]);
+    // Scale last, at the end of the rail. (Save is in the pen's toolbar; the nudge pad comes out
+    // with a double tap.)
+    const scaleGroup = el("div", { class: "toolbar-group" }, [scaleBtn]);
 
-    content = [quickActions, toolModes, saveActions];
+    content = [quickActions, toolModes, scaleGroup];
   }
 
   const globalActions: HTMLElement[] = [];

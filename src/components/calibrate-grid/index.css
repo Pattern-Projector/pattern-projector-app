@@ -63,10 +63,9 @@
   }
 }
 
-/* One floating panel: an outline round a see-through background (50%, like the floating rail,
-   and no blur, so the lines behind stay sharp), with solid buttons. Drag the background to move
-   it, or its drag handle (top left), which stays on screen when the pad is dragged off the right
-   or bottom edge (src/components/movement-pad). */
+/* One floating panel, solid like the rail and the toolbars. Drag the background to move it, or its
+   drag handle (top left), which stays on screen when the pad is dragged off the right or bottom
+   edge (src/components/movement-pad). */
 .movement-pad {
   position: fixed;
   top: 50%;
@@ -78,8 +77,8 @@
   grid-template-rows: repeat(3, 44px);
   gap: 8px;
   padding: 8px;
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
-  border: 1px solid var(--primary-contrast, #7341a8);
+  background: var(--bg-header);
+  border: 2px solid var(--border-main);
   border-radius: 12px;
   box-shadow: none;
   cursor: grab;
@@ -200,11 +199,6 @@
 
 .movement-pad .move-down {
   grid-column: 2;
-  grid-row: 3;
-}
-
-.movement-pad .move-close {
-  grid-column: 1;
   grid-row: 3;
 }
 

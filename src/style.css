@@ -411,7 +411,8 @@ textarea,
   --rail-offset: calc(var(--rail-floating-width) + 8px);
 }
 
-/* A sideways rail sits along the bottom, so toolbars at the top needn't make room for it. */
+/* A sideways rail sits along the top, so toolbars there go below it (--rail-top-offset, set by the
+   rail) rather than beside it. */
 #app:has(.app-rail.rail-horizontal) #view-container {
   --rail-offset: calc(8px + env(safe-area-inset-left, 0px));
 }
@@ -679,6 +680,17 @@ html[data-theme="green"] .btn-primary.btn-danger {
   /* Opaque but clearly unavailable: muted colour instead of see-through. */
   opacity: 1;
   color: var(--disabled-fg) !important;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* A primary button that can't be used yet (Done before the pen's first point): no fill, muted. */
+.btn-primary:disabled {
+  background: transparent !important;
+  border-color: var(--disabled-fg) !important;
+  color: var(--disabled-fg) !important;
+  box-shadow: none !important;
+  transform: none !important;
   cursor: not-allowed;
   pointer-events: none;
 }
@@ -1186,7 +1198,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
  * Overlays such as modals and the sidebar keep their blur.
  */
 .app-toolbar,
-.line-settings-toolbar:not(.scale-menu),
+.line-settings-toolbar,
 .calibrate-toolbar,
 .import-panel-strip {
   backdrop-filter: none !important;
@@ -1194,7 +1206,7 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 }
 
 /* Solid, over the pattern: except a toggle that's on, which stays filled (see .btn-ghost.active). */
-.line-settings-toolbar:not(.scale-menu) .btn-ghost:not(.active),
+.line-settings-toolbar .btn-ghost:not(.active),
 .calibrate-toolbar .btn-ghost:not(.active),
 .app-toolbar .btn-ghost:not(.active) {
   background: var(--bg-header);

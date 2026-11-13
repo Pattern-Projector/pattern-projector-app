@@ -483,7 +483,7 @@ button.import-step-dot:disabled {
 
 .import-panel-strip {
   --floating-left: var(--rail-offset, 76px);
-  --floating-top: calc(8px + env(safe-area-inset-top, 0px));
+  --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   flex-shrink: 0;
   display: flex;
   align-items: center;

@@ -7,7 +7,7 @@ import {
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
 import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
-import { draftingLinePathD, draftingSegmentCount, draftingLineHalfway, type PenNode } from "@/views/project/engine";
+import { draftingLinePathD, draftingSegmentCount, draftingLineHalfway, draftingWaymarks } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
 interface DraftingOverlayContext {
@@ -171,27 +171,6 @@ export function renderDraftingOverlay(
       innerHTML += `<path d="${pathD}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-linejoin="round" style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== "none" ? `filter: ${ctx.themeFilter};` : ""}" />`;
     }
 
-    // A node's handles: a thin line out to a round knob on each side that has one.
-    const handlesOf = (n: PenNode, i: number, draggable: boolean) => {
-      const at = toScreen(n);
-      if (!at) return "";
-      let out = "";
-      for (const which of ["in", "out"] as const) {
-        const h = n[which];
-        const sh = h && toScreen(h);
-        if (!sh) continue;
-        out += `<line x1="${at.x}" y1="${at.y}" x2="${sh.x}" y2="${sh.y}" stroke="var(--primary-contrast)" stroke-width="1" style="pointer-events: none;"/>`;
-        out += draggable
-          ? `<g class="drafting-line-handle" data-drafting-line-index="${index}" data-drafting-line-part="${which}:${i}" style="pointer-events: auto; cursor: grab;">` +
-            `<title>Drag to reshape the curve</title>` +
-            `<circle cx="${sh.x}" cy="${sh.y}" r="16" fill="rgba(0,0,0,0)" stroke="none"/>` +
-            `<circle cx="${sh.x}" cy="${sh.y}" r="5" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="2"/>` +
-            `</g>`
-          : `<circle cx="${sh.x}" cy="${sh.y}" r="4" fill="var(--bg-header)" stroke="var(--primary-contrast)" stroke-width="1.5" style="pointer-events: none;"/>`;
-      }
-      return out;
-    };
-
     if (isPen) {
       // Drawing: its nodes, and the first one ringed once tapping it would close the shape.
       // Taps put down nodes, so none of this takes taps.
@@ -206,16 +185,22 @@ export function renderDraftingOverlay(
 
     if (!(isSelected && lineInteractable)) return;
 
-    // Selected: drag a node to move it (its handles come too). Pull on a segment to curve it;
-    // that segment's two control points then show, to fine-tune it.
-    if (draftingSegmentState.line === index && draftingSegmentState.segment >= 0 && draftingSegmentState.segment < draftingSegmentCount(line)) {
-      const k = draftingSegmentState.segment;
-      const a = line.nodes[k], b = line.nodes[(k + 1) % line.nodes.length];
-      innerHTML += handlesOf({ x: a.x, y: a.y, out: a.out }, k, true);
-      innerHTML += handlesOf({ x: b.x, y: b.y, in: b.in }, (k + 1) % line.nodes.length, true);
+    // Selected: drag a node to move it. Drag the line itself to bend it through a waymark (a
+    // diamond, as in the edit view), and drag a waymark to move it; the picked one is filled.
+    for (let k = 0; k < draftingSegmentCount(line); k++) {
+      draftingWaymarks(line, k).forEach((w, j) => {
+        const sw = toScreen(w);
+        if (!sw) return;
+        const picked = draftingWaymarkState.line === index && draftingWaymarkState.segment === k && draftingWaymarkState.index === j;
+        const r = picked ? 6 : 5;
+        innerHTML += `<g class="drafting-line-handle" data-drafting-line-index="${index}" data-drafting-line-part="waymark:${k}:${j}" style="pointer-events: auto; cursor: grab;">` +
+          `<circle cx="${sw.x}" cy="${sw.y}" r="16" fill="rgba(0,0,0,0)" stroke="none"/>` +
+          `<rect x="${sw.x - r}" y="${sw.y - r}" width="${2 * r}" height="${2 * r}" transform="rotate(45 ${sw.x} ${sw.y})" fill="${picked ? "var(--primary-contrast)" : "var(--bg-header)"}" stroke="var(--primary-contrast)" stroke-width="2"/>` +
+          `</g>`;
+      });
     }
     // The move grip: beside the middle of the line, across from its length (which sits on the
-    // side that's up on screen; see measure-inputs). Dragging the line itself curves it.
+    // side that's up on screen; see measure-inputs). Dragging the line itself bends it.
     const half = draftingLineHalfway(line);
     const mid = toScreen(half.point);
     const ahead = toScreen({ x: half.point.x + half.tangent.x * 0.01, y: half.point.y + half.tangent.y * 0.01 });
@@ -342,11 +327,8 @@ const TEXT_LOLLIPOP_LENGTH = 28;
 /** Which drafted text is being typed into on the pattern (its SVG text is hidden meanwhile). */
 export const draftingTextEditState = { index: -1 };
 
-/**
- * The segment of the selected drafted line whose control points are showing: the one last
- * pulled into a curve or tapped. (Only one at a time, so a line with many curves stays tidy.)
- */
-export const draftingSegmentState = { line: -1, segment: -1 };
+/** The waymark picked on a drafted line (filled; Delete takes it away). One at a time. */
+export const draftingWaymarkState = { line: -1, segment: -1, index: -1 };
 
 /**
  * The 2D matrix [a b c d e f] from a text's own frame (see draftingTextBox) to the screen.

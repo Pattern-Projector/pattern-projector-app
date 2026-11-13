@@ -356,13 +356,11 @@
 }
 
 
-/* Turned sideways (a double tap on a handle): a row along the bottom of the screen, tools left to
-   right, groups split by upright lines. */
+/* Turned sideways (a double tap on a handle): a row along the top of the screen, tools left to
+   right, groups split by upright lines. Toolbars at the top start below it (--rail-top-offset). */
 .app-rail.rail-horizontal {
-  --floating-top: auto;
-  top: auto;
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
-  /* Centred along the bottom to start. */
+  bottom: auto;
+  /* Centred along the top to start. */
   right: var(--floating-left);
   margin-block: 0;
   margin-inline: auto;

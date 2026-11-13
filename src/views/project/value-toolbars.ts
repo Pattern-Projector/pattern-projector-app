@@ -2,7 +2,6 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderStepper } from "@/components/stepper";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import * as Engine from "@/views/project/engine";
 
 interface ValueToolbarActions {
@@ -31,7 +30,10 @@ interface ValueToolbarOptions {
   isShown: () => boolean;
 }
 
-/** A toolbar with one stepper, and maybe a Reset button. Made once, so typing in it isn't cut off by a redraw. */
+/**
+ * A toolbar with one stepper, and maybe a Reset button. Made once, so typing in it isn't cut off by a
+ * redraw. It's pinned beside its rail button (rail-pin.ts), so it isn't dragged on its own.
+ */
 function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
   const stepper = renderStepper(o.value(), o.min, o.max, o.apply, 1, false, undefined, { unit: o.unit });
   const input = stepper.querySelector("input.stepper-input") as HTMLInputElement;
@@ -48,7 +50,6 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
     role: "toolbar",
     "aria-label": o.ariaLabel,
   }, resetBtn ? [stepper, resetBtn] : [stepper]);
-  makeFloatingDraggable(root, { id: "project-toolbar", orientation: "horizontal" });
 
   const sync = () => {
     root.style.display = o.isShown() ? "flex" : "none";

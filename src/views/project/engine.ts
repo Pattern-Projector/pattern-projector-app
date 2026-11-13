@@ -5,6 +5,7 @@ export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed
 export * from "@/lib/canvas-utils";
 import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
 import { type CalibrationContext } from "@/lib/calibration-context";
+import { fitCubic, fromLineFrame, nearestT, toLineFrame } from "@/lib/curve-fit";
 
 export interface Line {
   points: [Point, Point];
@@ -47,6 +48,12 @@ export interface DraftingLine {
   closed?: boolean;
   unit: "in" | "cm";
   lineWeight?: number;
+  /**
+   * Waymarks: points a segment bends through, as in the edit view. Kept per segment (`i`),
+   * each relative to the segment's two ends (toLineFrame), so they go with the ends when a node's
+   * moved. The curve itself is the handles of the nodes either side.
+   */
+  waymarks?: { i: number; p: [number, number][] }[];
 }
 
 const finitePoint = (p: any): Point | null => (p && isFinite(p.x) && isFinite(p.y) ? { x: p.x, y: p.y } : null);
@@ -72,7 +79,16 @@ function normalizeDraftingLine(raw: any): DraftingLine | null {
       ...(finitePoint(n.out) ? { out: finitePoint(n.out) } : {}),
       ...(n.smooth ? { smooth: true } : {}),
     }));
-    return done(nodes, !!raw.closed);
+    const line = done(nodes, !!raw.closed);
+    const isRel = (q: any) => Array.isArray(q) && q.length === 2 && q.every((v: any) => typeof v === "number" && isFinite(v));
+    const waymarks = Array.isArray(raw.waymarks)
+      ? raw.waymarks
+          .filter((w: any) => w && Number.isInteger(w.i) && Array.isArray(w.p))
+          .map((w: any) => ({ i: w.i, p: w.p.filter(isRel).map((q: number[]) => [q[0], q[1]] as [number, number]) }))
+          .filter((w: { i: number; p: unknown[] }) => line && w.i >= 0 && w.i < draftingSegmentCount(line) && w.p.length > 0)
+      : [];
+    if (line && waymarks.length) line.waymarks = waymarks;
+    return line;
   }
 
   // Points joined by quadratic segments: control c between a and b is the cubic with handles
@@ -194,6 +210,7 @@ export function setDraftingLineLength(line: DraftingLine, length: number): void 
   if (!(current > 0)) {
     line.nodes = [{ x: o.x, y: o.y }, { x: o.x + length, y: o.y }];
     delete line.closed;
+    delete line.waymarks;
     return;
   }
   const k = length / current;
@@ -206,7 +223,7 @@ export function translateDraftingLine(line: DraftingLine, dx: number, dy: number
   mapDraftingLine(line, (p) => ({ x: p.x + dx, y: p.y + dy }));
 }
 
-/** Moves node i to `p`, its handles with it. */
+/** Moves node i to `p`, its handles with it. Segments either side bend through their waymarks again. */
 export function moveDraftingNode(line: DraftingLine, i: number, p: Point): void {
   const n = line.nodes[i];
   if (!n) return;
@@ -215,24 +232,73 @@ export function moveDraftingNode(line: DraftingLine, i: number, p: Point): void 
   n.y = p.y;
   if (n.in) n.in = { x: n.in.x + dx, y: n.in.y + dy };
   if (n.out) n.out = { x: n.out.x + dx, y: n.out.y + dy };
+  const count = line.nodes.length;
+  const before = i > 0 ? i - 1 : line.closed ? count - 1 : -1;
+  for (const k of [before, i]) {
+    if (k >= 0 && k < draftingSegmentCount(line)) {
+      const marks = draftingWaymarks(line, k);
+      if (marks.length) setDraftingWaymarks(line, k, marks);
+    }
+  }
+}
+
+// ---- Waymarks ----
+
+/** Segment i's waymarks, where they are (pattern units), in order along it. */
+export function draftingWaymarks(line: DraftingLine, i: number): Point[] {
+  const kept = line.waymarks?.find((w) => w.i === i);
+  if (!kept) return [];
+  const { a, b } = draftingSegment(line, i);
+  return kept.p.map((q) => fromLineFrame(a, b, q));
+}
+
+/** Bends segment i through the points given and keeps them with it (straight again with none). */
+function setDraftingWaymarks(line: DraftingLine, i: number, points: Point[]): void {
+  const A = line.nodes[i];
+  const B = line.nodes[(i + 1) % line.nodes.length];
+  if (!A || !B) return;
+  const others = (line.waymarks ?? []).filter((w) => w.i !== i);
+  if (points.length) {
+    const a = { x: A.x, y: A.y }, b = { x: B.x, y: B.y };
+    const c = fitCubic(a, b, points.map((p) => ({ x: p.x, y: p.y, w: 1 })));
+    A.out = c.c1;
+    B.in = c.c2;
+    others.push({ i, p: points.map((p) => toLineFrame(a, b, p)) });
+  } else {
+    delete A.out;
+    delete B.in;
+  }
+  if (!A.in && !A.out) delete A.smooth;
+  if (!B.in && !B.out) delete B.smooth;
+  if (others.length) line.waymarks = others.sort((x, y) => x.i - y.i);
+  else delete line.waymarks;
 }
 
 /**
- * Sets one handle of node i. On a smooth node the other handle turns to stay in line (keeping
- * its own length), so the curve stays smooth through the node.
+ * Adds a waymark on segment i at `p`, in among its others by where the segment was grabbed
+ * (`grabbed`; `p` when not given), and bends the segment through them. Returns which one it is.
  */
-export function setDraftingHandle(line: DraftingLine, i: number, which: "in" | "out", p: Point): void {
-  const n = line.nodes[i];
-  if (!n) return;
-  n[which] = { x: p.x, y: p.y };
-  const other = which === "in" ? "out" : "in";
-  const o = n[other];
-  if (!n.smooth || !o) return;
-  const dx = p.x - n.x, dy = p.y - n.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1e-9) return;
-  const keep = Math.hypot(o.x - n.x, o.y - n.y);
-  n[other] = { x: n.x - (dx / len) * keep, y: n.y - (dy / len) * keep };
+export function addDraftingWaymark(line: DraftingLine, i: number, p: Point, grabbed: Point = p): number {
+  const points = draftingWaymarks(line, i);
+  const { a, b } = draftingSegment(line, i);
+  const { c1, c2 } = draftingSegmentControls(line, i);
+  const curve = { p0: a, c1, c2, p3: b };
+  const at = nearestT(curve, grabbed);
+  const index = points.filter((q) => nearestT(curve, q) < at).length;
+  setDraftingWaymarks(line, i, [...points.slice(0, index), p, ...points.slice(index)]);
+  return index;
+}
+
+export function moveDraftingWaymark(line: DraftingLine, i: number, k: number, p: Point): void {
+  const points = draftingWaymarks(line, i);
+  if (!points[k]) return;
+  points[k] = p;
+  setDraftingWaymarks(line, i, points);
+}
+
+/** Takes a waymark away; the segment's bent through the rest (straight again with none). */
+export function removeDraftingWaymark(line: DraftingLine, i: number, k: number): void {
+  setDraftingWaymarks(line, i, draftingWaymarks(line, i).filter((_, j) => j !== k));
 }
 
 /** Pulls handles out of node i towards `p` (as the pen does when you drag): a smooth node. */
@@ -280,8 +346,7 @@ export function toggleDraftingNodeSmooth(line: DraftingLine, i: number): void {
 export function nearestOnDraftingLine(line: DraftingLine, p: Point): { segment: number; t: number; point: Point; distance: number } | null {
   let best: { segment: number; t: number; point: Point; distance: number } | null = null;
   for (let i = 0; i < draftingSegmentCount(line); i++) {
-    // Straight segments with their controls a third of the way along, so `t` is the same one
-    // pullDraftingSegment uses.
+    // Straight segments with their controls a third of the way along, so `t` runs evenly.
     const { a, b } = draftingSegment(line, i);
     const { c1, c2 } = draftingSegmentControls(line, i);
     const N = 64;
@@ -295,38 +360,8 @@ export function nearestOnDraftingLine(line: DraftingLine, p: Point): { segment: 
   return best;
 }
 
-/**
- * Curves segment i by pulling on it: the point that was at `t` moves by `delta`, as when you
- * drag a segment with Inkscape's node tool. `from` is the segment's control points when the pull
- * started (a straight segment's are a third of the way along). Sets the handles of the nodes at
- * either end; the nodes stay put.
- */
-export function pullDraftingSegment(
-  line: DraftingLine,
-  i: number,
-  from: { c1: Point; c2: Point },
-  t: number,
-  delta: Point,
-): void {
-  const A = line.nodes[i];
-  const B = line.nodes[(i + 1) % line.nodes.length];
-  if (!A || !B) return;
-  // How the pull is shared between the two handles: all on the near one close to an end, evenly
-  // in the middle, easing between.
-  const tt = Math.min(1 - 1e-3, Math.max(1e-3, t));
-  let w: number;
-  if (tt <= 1 / 6) w = 0;
-  else if (tt <= 0.5) w = Math.pow((6 * tt - 1) / 2, 3) / 2;
-  else if (tt <= 5 / 6) w = (1 - Math.pow((6 * (1 - tt) - 1) / 2, 3)) / 2 + 0.5;
-  else w = 1;
-  const k0 = (1 - w) / (3 * tt * (1 - tt) * (1 - tt));
-  const k1 = w / (3 * tt * tt * (1 - tt));
-  A.out = { x: from.c1.x + delta.x * k0, y: from.c1.y + delta.y * k0 };
-  B.in = { x: from.c2.x + delta.x * k1, y: from.c2.y + delta.y * k1 };
-}
-
 /** Segment i's control points as they are, a straight one's a third of the way along it. */
-export function draftingSegmentControls(line: DraftingLine, i: number): { c1: Point; c2: Point } {
+function draftingSegmentControls(line: DraftingLine, i: number): { c1: Point; c2: Point } {
   const { a, b, c1, c2, straight } = draftingSegment(line, i);
   if (!straight) return { c1, c2 };
   return {
@@ -335,12 +370,9 @@ export function draftingSegmentControls(line: DraftingLine, i: number): { c1: Po
   };
 }
 
-/** Makes segment i straight again (removes the handles on its side of each end). */
+/** Makes segment i straight again (removes its waymarks and the handles on its side of each end). */
 export function straightenDraftingSegment(line: DraftingLine, i: number): void {
-  const A = line.nodes[i];
-  const B = line.nodes[(i + 1) % line.nodes.length];
-  if (A) { delete A.out; if (!A.in) delete A.smooth; }
-  if (B) { delete B.in; if (!B.out) delete B.smooth; }
+  setDraftingWaymarks(line, i, []);
 }
 
 /** Every point that bounds the line: its nodes and their handles. */

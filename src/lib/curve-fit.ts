@@ -18,6 +18,23 @@ export interface WeightedPt extends Pt {
   w: number;
 }
 
+/**
+ * A point relative to a line from a to b: how far along it (0 at a, 1 at b) and how far off it,
+ * in the line's length. Waypoints are kept this way so they go with the line's ends.
+ */
+export const toLineFrame = (a: Pt, b: Pt, p: Pt): [number, number] => {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy || 1;
+  const qx = p.x - a.x, qy = p.y - a.y;
+  return [(qx * dx + qy * dy) / l2, (qx * -dy + qy * dx) / l2];
+};
+
+/** A point kept relative to a line from a to b (toLineFrame), back where it is. */
+export const fromLineFrame = (a: Pt, b: Pt, [u, v]: [number, number]): Pt => {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  return { x: a.x + u * dx - v * dy, y: a.y + u * dy + v * dx };
+};
+
 const add = (a: Pt, b: Pt): Pt => ({ x: a.x + b.x, y: a.y + b.y });
 const sub = (a: Pt, b: Pt): Pt => ({ x: a.x - b.x, y: a.y - b.y });
 const mul = (a: Pt, k: number): Pt => ({ x: a.x * k, y: a.y * k });

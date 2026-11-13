@@ -67,21 +67,32 @@ test.describe("Project Calibration", () => {
     }
   });
 
-  test("should toggle movement pad and nudge calibration quad", async ({ page }) => {
+  test("shows the nudge pad on calibrating, puts it away from its corner, and a double click brings it back", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".calibrate-grid-svg");
 
-    // Toggle move pad
-    const moveBtn = page.locator('button:has(.icon[data-icon="open_with"])').first();
-    await expect(moveBtn).toBeVisible();
-    await moveBtn.click();
+    // Out on its own, with no rail button and no close button.
+    const pad = page.locator(".movement-pad");
+    await expect(pad).toBeVisible();
+    await expect(page.locator('.app-rail [data-icon="open_with"]')).toHaveCount(0);
+    await expect(pad.locator('[data-icon="close"]')).toHaveCount(0);
 
-    await expect(page.locator(".movement-pad")).toBeVisible();
+    // A tap on its corner throws it to the side: only the corner stays on screen.
+    await pad.locator(".move-handle").click();
+    await page.waitForTimeout(300);
+    const viewport = page.viewportSize()!;
+    const away = (await pad.boundingBox())!;
+    expect(away.x + away.width).toBeGreaterThan(viewport.width);
 
-    // Click move pad again to close
-    await moveBtn.click();
-    await expect(page.locator(".movement-pad")).toBeHidden();
+    // A double click on the grid brings it back, there.
+    const ws = (await page.locator(".project-workspace").boundingBox())!;
+    const at = { x: ws.x + ws.width / 2, y: ws.y + ws.height / 2 };
+    await page.mouse.dblclick(at.x, at.y);
+    await page.waitForTimeout(300);
+    const back = (await pad.boundingBox())!;
+    expect(back.x + back.width).toBeLessThanOrEqual(viewport.width);
+    expect(Math.abs(back.x + back.width / 2 - at.x)).toBeLessThan(40);
   });
 
   test("should reset calibration when reset button is clicked", async ({ page }) => {

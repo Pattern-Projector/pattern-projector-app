@@ -1,6 +1,5 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { withShortcut } from "@/lib/shortcuts";
 import { state } from "@/state";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
@@ -20,13 +19,12 @@ const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
 };
 
 /**
- * Shared controls for calibration: Save & Project (top), Nudge tool, then Reset (last).
+ * Shared controls for calibration: Save & Project (top), then Reset (last). The nudge pad comes
+ * out on its own when calibrating starts.
  */
 export function renderCalibrateControls(
-  s: CalibrateSettings,
   onUpdate: () => void,
   onReset: () => void,
-  onSave?: () => void,
   onSaveAndProject?: () => void,
 ) {
   const controls: HTMLElement[] = [];
@@ -56,23 +54,6 @@ export function renderCalibrateControls(
       ]),
     );
   }
-
-  controls.push(
-    el("button", {
-      class: `rail-btn-labeled btn-calibrate-nudge ${s.showMovement ? "active" : ""}`,
-      title: withShortcut(t("Core.nudge"), "movement"),
-      "aria-label": t("Core.nudge"),
-      "data-label": t("Core.nudge"),
-      onclick: () => {
-        s.showMovement = !s.showMovement;
-        onUpdate();
-        onSave?.();
-      },
-    }, [
-      icon("open_with"),
-      el("span", { class: "rail-btn-label" }, [t("Core.nudge")]),
-    ]),
-  );
 
   controls.push(
     el("button", { 

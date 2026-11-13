@@ -54,7 +54,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     expect(railToolbar).not.toBeNull();
 
     const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
-    expect(buttons.length).toBeGreaterThanOrEqual(3);
+    expect(buttons.length).toBeGreaterThanOrEqual(2);
 
     const saveAndProjectBtn = buttons[0];
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
@@ -79,18 +79,20 @@ describe("renderProjectToolbar when isCalibrating", () => {
     });
   });
 
-  it("renders Nudge button with open_with icon and label, toggling movement", () => {
+  it("has no nudge button: the pad comes out on its own", () => {
     renderProjectToolbar(settings, mockActions);
-    const railToolbar = state.headerToolbar;
-    const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
+    expect(state.headerToolbar!.querySelector('[data-icon="open_with"]')).toBeNull();
+    settings.isCalibrating = false;
+    renderProjectToolbar(settings, mockActions);
+    expect(state.headerToolbar!.querySelector('[data-icon="open_with"]')).toBeNull();
+  });
 
-    const nudgeBtn = buttons[1] as HTMLButtonElement;
-    expect(nudgeBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("open_with");
-    expect(nudgeBtn.querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
-
-    nudgeBtn.click();
-    expect(settings.showMovement).toBe(true);
-    expect(mockActions.refreshView).toHaveBeenCalled();
+  it("puts scale at the end of the project rail, with no save button", () => {
+    settings.isCalibrating = false;
+    renderProjectToolbar(settings, mockActions);
+    const buttons = state.headerToolbar!.querySelectorAll("button");
+    expect(buttons[buttons.length - 1].classList.contains("btn-scale")).toBe(true);
+    expect(state.headerToolbar!.querySelector('[data-icon="save"]')).toBeNull();
   });
 
   it("renders Reset button with restart_alt icon and Reset label, triggering resetSession and refreshView", () => {

@@ -17,8 +17,8 @@ const actions = (): DraftingToolbarActions => ({
   onTurnOffMirror: vi.fn(),
 });
 
-// The last item on the bar, before the drag handle at its end.
-const lastItem = (bar: HTMLElement) => bar.querySelector(":scope > .floating-drag-handle-end")?.previousElementSibling;
+// The last item on the bar (it's pinned to the rail, so it has no drag handles).
+const lastItem = (bar: HTMLElement) => bar.lastElementChild;
 
 const base = (): any => ({ ...structuredClone(defaults), isCalibrating: false, showDraftingToolbar: true, unit: "in" });
 
@@ -45,12 +45,20 @@ describe("pen tool toolbar: selected line", () => {
 });
 
 describe("pen tool toolbar: drawing mode", () => {
-  it("when starting with 0 points: the bar is hidden", () => {
+  it("when starting with 0 points: the bar shows at once, with Undo and Done waiting and Save last", () => {
     const s = base();
     s.draftingMode = "line";
     s.penLineIndex = -1;
-    const bar = renderDraftingToolbar(s, actions());
-    expect(bar.style.display).toBe("none");
+    const a = { ...actions(), onSave: vi.fn() };
+    const bar = renderDraftingToolbar(s, a);
+    expect(bar.style.display).not.toBe("none");
+    expect((bar.querySelector('button[title*="Undo"]') as HTMLButtonElement).disabled).toBe(true);
+    const doneBtn = Array.from(bar.querySelectorAll("button")).find((b) => b.textContent === "Done") as HTMLButtonElement;
+    expect(doneBtn.disabled).toBe(true);
+    const saveBtn = lastItem(bar) as HTMLButtonElement;
+    expect(saveBtn.querySelector('[data-icon="save"]')).not.toBeNull();
+    saveBtn.click();
+    expect(a.onSave).toHaveBeenCalled();
   });
 
   it("when placing points: shows Undo and Done, and does NOT show Close button", () => {

@@ -1,6 +1,7 @@
 import { evaluateMath } from "@/components/stepper";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
+import { draftingWaymarkState } from "@/components/drafting/overlay";
 import type { ProjectInteractionContext } from "./interaction";
 
 export function rotate(ctx: ProjectInteractionContext) {
@@ -506,8 +507,8 @@ export function penUndoPoint(ctx: ProjectInteractionContext) {
 }
 
 /**
- * Pen: done with this line (Done, Enter, Esc, a double tap, or tapping the first node to close
- * it). A line needs two nodes to stay. It's left selected, to reshape or move, and the pen is
+ * Pen: done with this line (Done, Enter, Esc, tapping its last point, or tapping the first point
+ * to close it). A line needs two nodes to stay. It's left selected, to reshape or move, and the pen is
  * put down; pick Pen again for the next line.
  */
 export function finishPen(ctx: ProjectInteractionContext, options: { close?: boolean; refresh?: boolean } = {}) {
@@ -537,6 +538,12 @@ export function deleteSelected(ctx: ProjectInteractionContext) {
   if (s.selectedRectangleIndex >= 0) {
     s.rectangles.splice(s.selectedRectangleIndex, 1);
     s.selectedRectangleIndex = -1;
+    changed = true;
+  } else if (s.selectedDraftingLineIndex >= 0 && draftingWaymarkState.line === s.selectedDraftingLineIndex && draftingWaymarkState.index >= 0) {
+    // A waymark's picked on it: just that goes, and the segment bends through the rest.
+    const line = s.draftingLines[s.selectedDraftingLineIndex];
+    if (line) Engine.removeDraftingWaymark(line, draftingWaymarkState.segment, draftingWaymarkState.index);
+    Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
     changed = true;
   } else if (s.selectedDraftingLineIndex >= 0) {
     s.draftingLines.splice(s.selectedDraftingLineIndex, 1);

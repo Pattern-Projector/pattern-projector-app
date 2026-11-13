@@ -11,7 +11,9 @@ import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
 import { getLensPosition, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
-import { draftingSegmentState } from "@/components/drafting/overlay";
+import { draftingWaymarkState } from "@/components/drafting/overlay";
+import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
+import { el } from "@/lib/dom";
 
 /** Whether the magnifier marks its middle with a crosshair: with the guideline tool open. */
 export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGuideline">): boolean {
@@ -101,15 +103,14 @@ function updateProjectMagnifier(
 
 let lastTextTap: { index: number; time: number; x: number; y: number } | null = null;
 /**
- * Dragging part of a selected drafted line: a node (moves it, handles and all), one of the
- * shown control points (fine-tunes the curve), or a segment itself (pulls it into a curve: the
- * grabbed point follows the pointer). `orig` is the line as the drag started.
+ * Dragging part of a selected drafted line: a node (moves it), or a waymark on segment `i`,
+ * which the segment bends through. `k` is which waymark; -1 when the segment itself was
+ * pressed, and one's added where it was grabbed once the pointer moves (as in the edit view).
+ * `orig` is the line as the drag started.
  */
 type LinePart =
   | { kind: "point"; i: number }
-  | { kind: "in"; i: number }
-  | { kind: "out"; i: number }
-  | { kind: "segment"; i: number; t: number; from: { c1: { x: number; y: number }; c2: { x: number; y: number } } };
+  | { kind: "waymark"; i: number; k: number; grabbed: { x: number; y: number } };
 let lineDrag: { index: number; part: LinePart; orig: Engine.DraftingLine; start: { x: number; y: number }; client: { x: number; y: number }; moved: boolean } | null = null;
 /**
  * The pen's node being placed: it goes down where the press starts and follows the pointer
@@ -121,6 +122,8 @@ let penPress: { index: number; closes: boolean } | null = null;
 let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
+/** The pen's nudge loupe (on a touch screen): its size, with room for the arrows round it. */
+const PEN_NUDGE_SIZE = 180;
 
 /**
  * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
@@ -243,8 +246,34 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       themeFilter: Engine.getThemeFilter(document.documentElement.dataset.theme === "light" ? undefined : "#ffffff")
     };
     const overlayResult = renderDraftingOverlay(Engine.settings, ctx as any);
+    const html = overlayResult.innerHTML + penPreviewLine(ctx.workspaceRect);
     if (draftingSvg.style.display !== overlayResult.display) draftingSvg.style.display = overlayResult.display;
-    if (draftingSvg.innerHTML !== overlayResult.innerHTML) draftingSvg.innerHTML = overlayResult.innerHTML;
+    if (draftingSvg.innerHTML !== html) draftingSvg.innerHTML = html;
+  };
+
+  /** Pen, with a mouse: where the pointer is, for the dashed line from the last point to it. */
+  let penHover: { x: number; y: number } | null = null;
+
+  /** The dashed line from the pen's last point to the pointer: the next segment, before it's placed. */
+  const penPreviewLine = (rect: DOMRect): string => {
+    const s = Engine.settings;
+    const line = Actions.getPenLine(s);
+    if (!penHover || !line || line.nodes.length === 0 || s.draftingMode !== "line" || s.isDrawing) return "";
+    const from = patternToClient(line.nodes[line.nodes.length - 1]);
+    const x1 = from.x - rect.left, y1 = from.y - rect.top;
+    const x2 = penHover.x - rect.left, y2 = penHover.y - rect.top;
+    return `<line class="drafting-pen-preview" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--primary-contrast)" stroke-width="1.5" stroke-dasharray="6 4" style="pointer-events: none;"/>`;
+  };
+
+  const setPenHover = (at: { x: number; y: number } | null) => {
+    if (!at && !penHover) return;
+    penHover = at;
+    if (vs.drawRequestRef === null) {
+      vs.drawRequestRef = requestAnimationFrame(() => {
+        updateDraftingView();
+        vs.drawRequestRef = null;
+      });
+    }
   };
 
   const clientToPattern = (clientX: number, clientY: number) => {
@@ -308,23 +337,82 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     elements.callout?.hide();
   };
 
-  /** The small magnifier beside the pointer while placing or moving a point. */
-  const updateMagnifierAt = (e: PointerEvent) => {
+  /**
+   * Pen, on a touch screen: after a point's put down, a loupe on it with arrows round it to move it
+   * a pixel at a time, as in the edit view. It goes when anything else is pressed.
+   */
+  let penNudgePos: { left: number; top: number } | null = null;
+  const penLastNode = () => {
+    const line = Actions.getPenLine(Engine.settings);
+    return line && line.nodes.length > 0 ? { line, i: line.nodes.length - 1 } : null;
+  };
+  const nudgePenPoint = (direction: NudgeDirection, px: number) => {
+    const last = penLastNode();
+    if (!last) return hidePenNudge();
     const s = Engine.settings;
+    vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+    const at = patternToClient(last.line.nodes[last.i]);
+    const [dx, dy] = { up: [0, -px], down: [0, px], left: [-px, 0], right: [px, 0] }[direction];
+    Engine.moveDraftingNode(last.line, last.i, clientToPattern(at.x + dx, at.y + dy));
+    updateDraftingView();
+    showPenNudge();
+  };
+  const { buttons: penNudgeButtons, stop: stopPenNudge } = createLoupeNudgeButtons(nudgePenPoint, () => Engine.saveSettings());
+  const penNudge = el("div", { class: "loupe-container project-pen-nudge", style: "display: none;" }, penNudgeButtons);
+  document.body.appendChild(penNudge);
+
+  /** Shows the loupe on the pen's last point. It stays put while the point's nudged. */
+  const showPenNudge = () => {
+    const last = penLastNode();
+    if (!last) return hidePenNudge();
+    const at = patternToClient(last.line.nodes[last.i]);
+    const size = PEN_NUDGE_SIZE;
+    if (!penNudgePos) {
+      penNudgePos = elements.callout
+        ? elements.callout.place(at.x, at.y, size, { pointerType: "touch", margin: 24 })
+        : getMagnifierPosition({ cursorX: at.x, cursorY: at.y, magWidth: size, magHeight: size });
+    }
+    showLoupe(at.x, at.y, size, penNudgePos);
+    penNudge.style.left = `${penNudgePos.left}px`;
+    penNudge.style.top = `${penNudgePos.top}px`;
+    penNudge.style.display = "block";
+  };
+
+  const hidePenNudge = () => {
+    if (!penNudgePos) return;
+    penNudgePos = null;
+    stopPenNudge();
+    penNudge.style.display = "none";
+    hideMagnifier();
+  };
+
+  // Any other press (the pattern, Done, another tool) or key puts the loupe away.
+  const onPressForPenNudge = (e: Event) => {
+    if (!penNudge.contains(e.target as Node)) hidePenNudge();
+  };
+  document.addEventListener("pointerdown", onPressForPenNudge, true);
+  document.addEventListener("keydown", onPressForPenNudge, true);
+
+  /** The loupe, `size` across at `pos`, looking at (x, y) on screen. */
+  const showLoupe = (x: number, y: number, size: number, pos: { left: number; top: number }) => {
     const { totalW, totalH } = getStitchedDimensions();
     magnifier.style.display = "block";
     magnifier.classList.remove("magnifier-lens");
     elements.crosshair.style.display = "";
-    magnifier.style.width = `${LOUPE_SIZE}px`;
-    magnifier.style.height = `${LOUPE_SIZE}px`;
-    const magPos = placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType);
-    magnifier.style.left = `${magPos.left}px`;
-    magnifier.style.top = `${magPos.top}px`;
+    magnifier.style.width = `${size}px`;
+    magnifier.style.height = `${size}px`;
+    magnifier.style.left = `${pos.left}px`;
+    magnifier.style.top = `${pos.top}px`;
     magContent.style.width = `${totalW * Engine.PDF_TO_CSS_UNITS}px`;
     magContent.style.height = `${totalH * Engine.PDF_TO_CSS_UNITS}px`;
     const rect = workspace.getBoundingClientRect();
-    setMagnifierView(magContent, s, totalW, totalH, { x: e.clientX - rect.left, y: e.clientY - rect.top }, LOUPE_SIZE / 2);
-    elements.callout?.update(e.clientX, e.clientY, magPos.left, magPos.top, LOUPE_SIZE, 4);
+    setMagnifierView(magContent, Engine.settings, totalW, totalH, { x: x - rect.left, y: y - rect.top }, size / 2);
+    elements.callout?.update(x, y, pos.left, pos.top, size, 4);
+  };
+
+  /** The small magnifier beside the pointer while placing or moving a point. */
+  const updateMagnifierAt = (e: PointerEvent) => {
+    showLoupe(e.clientX, e.clientY, LOUPE_SIZE, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType));
   };
 
   const renderGuidelinesNow = () => {
@@ -671,15 +759,21 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
-      // A selected drafted line's node (drag to move it) or a shown control point (drag to
-      // fine-tune the curve).
+      // A selected drafted line's node (drag to move it) or waymark (tap to pick it, drag to move
+      // it).
       const lineHandle = target.closest?.(".drafting-line-handle") as Element | null;
       if (lineHandle) {
         const index = parseInt(lineHandle.getAttribute("data-drafting-line-index") || "-1");
-        const [kind, iStr] = (lineHandle.getAttribute("data-drafting-line-part") || "").split(":");
+        const [kind, iStr, kStr] = (lineHandle.getAttribute("data-drafting-line-part") || "").split(":");
         const i = parseInt(iStr);
-        if (s.draftingLines[index] && (kind === "point" || kind === "in" || kind === "out")) {
+        if (s.draftingLines[index] && kind === "point") {
           startLineDrag(e, index, { kind, i });
+          return true;
+        }
+        if (s.draftingLines[index] && kind === "waymark") {
+          const k = parseInt(kStr);
+          Object.assign(draftingWaymarkState, { line: index, segment: i, index: k });
+          startLineDrag(e, index, { kind, i, k, grabbed: { x: 0, y: 0 } });
           return true;
         }
       }
@@ -689,8 +783,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const lineIndex = parseInt(dLineIndexAttr);
         if (lineIndex >= 0) {
           if (s.showDraftingToolbar && s.selectedDraftingLineIndex === lineIndex) {
-            // Selected: pull on a segment to curve it (a tap shows its control points, a double
-            // tap straightens it).
+            // Selected: drag a segment to bend it through a waymark there (a double tap
+            // straightens it).
             vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
             const line = s.draftingLines[lineIndex];
             const near = Engine.nearestOnDraftingLine(line, clientToPattern(e.clientX, e.clientY));
@@ -705,9 +799,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
                 refreshView();
                 return false;
               }
-              draftingSegmentState.line = lineIndex;
-              draftingSegmentState.segment = near.segment;
-              startLineDrag(e, lineIndex, { kind: "segment", i: near.segment, t: near.t, from: Engine.draftingSegmentControls(line, near.segment) });
+              Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
+              startLineDrag(e, lineIndex, { kind: "waymark", i: near.segment, k: -1, grabbed: near.point });
               return true;
             }
           } else {
@@ -1053,21 +1146,21 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (!drag.moved && Math.hypot(e.clientX - drag.client.x, e.clientY - drag.client.y) < MOVE_THRESHOLD_PX && !penPress) return false;
         drag.moved = true;
         const p = clientToPattern(e.clientX, e.clientY);
-        let magnify = false;
-        if (drag.part.kind === "segment") {
-          Engine.pullDraftingSegment(line, drag.part.i, drag.part.from, drag.part.t, { x: p.x - drag.start.x, y: p.y - drag.start.y });
-        } else if (drag.part.kind === "point") {
-          // Moving a node, or placing the pen's new one: with the magnifier, for precision.
-          Engine.moveDraftingNode(line, drag.part.i, p);
-          magnify = true;
+        if (drag.part.kind === "waymark") {
+          // A waymark follows the pointer; on the segment itself, one's added there first.
+          const part = drag.part;
+          if (part.k < 0) part.k = Engine.addDraftingWaymark(line, part.i, p, part.grabbed);
+          else Engine.moveDraftingWaymark(line, part.i, part.k, p);
+          Object.assign(draftingWaymarkState, { line: drag.index, segment: part.i, index: part.k });
         } else {
-          Engine.setDraftingHandle(line, drag.part.i, drag.part.kind, p);
+          // Moving a node, or placing the pen's new one.
+          Engine.moveDraftingNode(line, drag.part.i, p);
         }
+        // With the magnifier, for precision.
         if (vs.drawRequestRef === null) {
           vs.drawRequestRef = requestAnimationFrame(() => {
             updateDraftingView();
-            if (magnify) updateMagnifierAt(e);
-            else hideMagnifier();
+            updateMagnifierAt(e);
             vs.drawRequestRef = null;
           });
         }
@@ -1283,8 +1376,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           if (before && placed) {
             const at = patternToClient(placed);
             const prev = patternToClient(before);
-            if (Math.hypot(at.x - prev.x, at.y - prev.y) <= 8) {
-              // A second tap on the node just placed (a double tap): done.
+            if (Math.hypot(at.x - prev.x, at.y - prev.y) <= PEN_SNAP_PX) {
+              // Let go on the last point: the line's done there. The press isn't a node.
               line.nodes.pop();
               Actions.finishPen(ctx);
               return;
@@ -1293,6 +1386,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
         Engine.saveSettings();
         refreshView();
+        // On a touch screen, arrows round a loupe to move the point just placed a pixel at a time.
+        if (press && e.pointerType !== "mouse") showPenNudge();
         return;
       }
 
@@ -1331,7 +1426,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const onPointerMove = (e: PointerEvent) => {
     updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
+    const s = Engine.settings;
+    const penOut = s.showDraftingToolbar && s.draftingMode === "line" && !!Actions.getPenLine(s);
+    setPenHover(penOut && e.pointerType === "mouse" && !s.isDrawing ? { x: e.clientX, y: e.clientY } : null);
   };
+  const onPointerLeave = () => setPenHover(null);
 
   const onTouch = (e: TouchEvent) => {
     const s = Engine.settings;
@@ -1352,6 +1451,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   };
 
   workspace.addEventListener("pointermove", onPointerMove);
+  workspace.addEventListener("pointerleave", onPointerLeave);
   workspace.addEventListener("touchstart", onTouch, { passive: false });
   workspace.addEventListener("touchmove", onTouch, { passive: false });
   workspace.addEventListener("touchend", onTouchEnd);
@@ -1362,6 +1462,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     hideMagnifier();
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);
+    workspace.removeEventListener("pointerleave", onPointerLeave);
+    document.removeEventListener("pointerdown", onPressForPenNudge, true);
+    document.removeEventListener("keydown", onPressForPenNudge, true);
+    stopPenNudge();
+    penNudge.remove();
     workspace.removeEventListener("touchstart", onTouch);
     workspace.removeEventListener("touchmove", onTouch);
     workspace.removeEventListener("touchend", onTouchEnd);

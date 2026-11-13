@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { renderDraftingOverlay, draftingSegmentState } from "./overlay";
-import { settings as defaults } from "@/views/project/engine";
+import { renderDraftingOverlay, draftingWaymarkState } from "./overlay";
+import { settings as defaults, type DraftingLine } from "@/views/project/engine";
 
 const ctx = { isPanning: false, workspaceRect: { width: 1000, height: 1000 } as DOMRect, totalW: 960, totalH: 960, isSVG: true, themeFilter: "none" } as any;
 
@@ -74,21 +74,20 @@ describe("the pen", () => {
     expect(innerHTML).not.toMatch(/pointer-events: (stroke|all|auto)/);
   });
 
-  it("gives a selected line a handle per node, and control points only for the segment being curved", () => {
-    const closed = { ...penLine, closed: true };
+  it("gives a selected line a handle per node and a diamond per waymark, and no control points", async () => {
+    const { addDraftingWaymark } = await import("@/views/project/engine");
+    const closed: DraftingLine = structuredClone({ ...penLine, unit: "in" as const, closed: true });
+    addDraftingWaymark(closed, 1, { x: closed.nodes[1].x + 10, y: closed.nodes[1].y + 30 });
     const state = withShapes({ draftingLines: [closed], selectedDraftingLineIndex: 0, showDraftingToolbar: true });
-    draftingSegmentState.line = -1;
     let { innerHTML } = renderDraftingOverlay(state, ctx);
     expect(innerHTML.match(/data-drafting-line-part="point:/g)).toHaveLength(3);
+    expect(innerHTML.match(/data-drafting-line-part="waymark:1:0"/g)).toHaveLength(1);
     expect(innerHTML).not.toMatch(/data-drafting-line-part="(in|out):/);
-    expect(innerHTML).toMatch(/ C [^"]* Z"/);
 
-    // Segment 1 (node 1 to node 2): node 1's out handle; node 2 has none on that side.
-    draftingSegmentState.line = 0;
-    draftingSegmentState.segment = 1;
+    // The picked one is filled.
+    Object.assign(draftingWaymarkState, { line: 0, segment: 1, index: 0 });
     ({ innerHTML } = renderDraftingOverlay(state, ctx));
-    expect(innerHTML).toContain('data-drafting-line-part="out:1"');
-    expect(innerHTML).not.toContain('data-drafting-line-part="in:1"');
-    draftingSegmentState.line = -1;
+    expect(innerHTML).toMatch(/waymark:1:0[^>]*>\s*<circle[^>]*\/>\s*<rect[^>]*fill="var\(--primary-contrast\)"/);
+    Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
   });
 });

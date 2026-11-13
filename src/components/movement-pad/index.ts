@@ -19,8 +19,6 @@ interface MovementPadOptions {
   onUpdate: () => void;
   onSave?: () => void;
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void;
-  /** Hides the pad (its close button, bottom left). No button without it. */
-  onClose?: () => void;
 }
 
 export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit: "in" | "cm" = "in"): number {
@@ -250,20 +248,6 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }, [state.unit || "in"]);
 
-  // Bottom left, away from the drag handle, so closing it isn't hit by mistake.
-  const closeBtn = options.onClose
-    ? el("button", {
-        type: "button",
-        class: "btn-ghost move-btn move-close",
-        "aria-label": t("Common.close"),
-        onclick: (e: MouseEvent) => {
-          e.preventDefault();
-          e.stopPropagation();
-          options.onClose?.();
-        },
-      }, [icon("close")])
-    : null;
-
   // Top left. Tap it (or drag the pad off the right or bottom edge) to put the pad away in the
   // bottom right corner: this stays on screen, and a tap brings the whole pad back.
   const dragHandle = el("div", {
@@ -283,7 +267,6 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   // Moved by its drag handle or its background (anywhere that isn't a control).
   const pad = el("div", { class: "movement-pad" }, [
     dragHandle,
-    closeBtn,
     createMoveBtn("up", "keyboard_arrow_up", t("MovementPad.up"), "move-up"),
     createMoveBtn("left", "keyboard_arrow_left", t("MovementPad.left"), "move-left"),
     cycleBtn,
@@ -367,6 +350,16 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     );
   }
 
+  /** Brings the pad out (from being put away, or anywhere) centred on (x, y), kept on screen. */
+  function bringTo(x: number, y: number) {
+    const rect = pad.getBoundingClientRect();
+    slideTo(
+      Math.max(0, Math.min(x - rect.width / 2, window.innerWidth - rect.width)),
+      Math.max(0, Math.min(y - rect.height / 2, window.innerHeight - rect.height)),
+    );
+  }
+
+  (pad as any).bringTo = bringTo;
   (pad as any).handleStop = handleStop;
   (pad as any).cycleCorner = cycleCorner;
   (pad as any).moveCurrentPointOrPattern = moveCurrentPointOrPattern;

@@ -106,7 +106,6 @@ const ICONS = {
   restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
   save: "floppy-disk",
-  segment: "text-align-left:regular",
   select_all: "selection-all",
   settings: "gear-six",
   south: "arrow-down:regular",

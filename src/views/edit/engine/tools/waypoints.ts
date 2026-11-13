@@ -7,7 +7,7 @@
  * them, and with the curve's shape, so a line whose handles are changed by hand drops them.
  */
 import { paperScope } from "../state";
-import { cubicPoint, fitCubic, fitError, inkAlongCurve, nearestT, type Cubic, type WeightedPt } from "@/lib/curve-fit";
+import { cubicPoint, fitCubic, fitError, fromLineFrame, inkAlongCurve, nearestT, toLineFrame, type Cubic, type WeightedPt } from "@/lib/curve-fit";
 import type { Pt } from "@/lib/line-snap";
 import { inkPoint } from "../ink";
 
@@ -40,17 +40,8 @@ const SIGNATURE_TOLERANCE = 1e-3;
 
 // ---- Relative to a line's ends ----
 
-const toRel = (a: Pt, b: Pt, p: Pt): [number, number] => {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy || 1;
-  const qx = p.x - a.x, qy = p.y - a.y;
-  return [(qx * dx + qy * dy) / l2, (qx * -dy + qy * dx) / l2];
-};
-
-const fromRel = (a: Pt, b: Pt, [u, v]: [number, number]): Pt => {
-  const dx = b.x - a.x, dy = b.y - a.y;
-  return { x: a.x + u * dx - v * dy, y: a.y + u * dy + v * dx };
-};
+const toRel = toLineFrame;
+const fromRel = fromLineFrame;
 
 /** The curve's handles relative to its ends (as vectors, so with the ends at 0,0). */
 function signature(curve: paper.Curve): [number, number, number, number] {
