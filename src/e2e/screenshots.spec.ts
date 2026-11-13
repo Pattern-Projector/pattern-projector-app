@@ -58,6 +58,7 @@ async function setupPage(
       window.localStorage.setItem('theme', theme);
       window.localStorage.setItem('project-settings', JSON.stringify(calibration));
       window.localStorage.setItem('has-seen-auto-fullscreen-modal', 'true');
+      window.localStorage.setItem('extend-prompt-off', 'true');
       window.localStorage.setItem('label-intro-done', 'true');
     },
     { theme, calibration }
@@ -72,6 +73,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
       window.localStorage.clear();
       window.localStorage.setItem('theme', 'dark');
       window.localStorage.setItem('has-seen-auto-fullscreen-modal', 'true');
+      window.localStorage.setItem('extend-prompt-off', 'true');
       window.localStorage.setItem('label-intro-done', 'true');
       try {
         window.indexedDB.deleteDatabase('pattern-projector-db');

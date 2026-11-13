@@ -188,19 +188,23 @@ html:not([data-show-labels="true"]) .control-group:has(.stepper-prefix) > label 
 }
 
 /* Approach 2 (Show all button labels is ON):
-   Two-tier layout: all labels share the top tier, and all controls sit on the bottom control baseline */
+   Everything in a toolbar is centered top to bottom: labelled buttons, segmented controls and text. */
 html[data-show-labels="true"] .toolbar-menu-content,
 html[data-show-labels="true"] .toolbar-section,
 html[data-show-labels="true"] .line-settings-toolbar,
 html[data-show-labels="true"] .styles-tab-container,
 html[data-show-labels="true"] .edit-panel-strip .edit-toolbar-tools {
-  align-items: flex-end;
+  align-items: center;
 }
 
-html[data-show-labels="true"] .toolbar-menu-content > *:not(.control-group),
-html[data-show-labels="true"] .line-settings-toolbar > *:not(.control-group),
-html[data-show-labels="true"] .styles-tab-container > *:not(.control-group) {
-  align-self: flex-end;
+html[data-show-labels="true"] .toolbar-menu-content > *,
+html[data-show-labels="true"] .line-settings-toolbar > *,
+html[data-show-labels="true"] .styles-tab-container > * {
+  align-self: center;
+}
+
+html[data-show-labels="true"] .control-group {
+  justify-content: center;
 }
 
 html[data-show-labels="true"] .control-group > label {

@@ -16,6 +16,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
 import { icon } from "@/lib/icons";
+import { askToExtend } from "@/views/load/extend-prompt";
 
 let cachedRecentFiles: Omit<RecentFile, "data">[] | null = null;
 let isRecentCacheStale = true;
@@ -239,8 +240,10 @@ function renderCard(file: Omit<RecentFile, "data">) {
       const ok = await selectCard();
       if (!ok) return;
     }
+    const isPhoto = isRasterImageName(file.name);
+    if (!isPhoto) await askToExtend();
     Engine.settings.isCalibrating = true;
-    state.view = isRasterImageName(file.name) ? "import" : "project";
+    state.view = isPhoto ? "import" : "project";
   };
 
   const handleDelete = async (e: Event) => {

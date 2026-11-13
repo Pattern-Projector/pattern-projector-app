@@ -10,7 +10,7 @@
   border-radius: 12px;
   background: var(--bg-header);
   display: flex;
-  padding: 0.35rem 0 0.5rem 0;
+  padding: 0.35rem 0;
   box-sizing: border-box;
   position: fixed;
   left: var(--floating-left);

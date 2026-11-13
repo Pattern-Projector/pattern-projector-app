@@ -1,0 +1,102 @@
+import * as Engine from "@/views/edit/engine";
+import { t } from "@/lib/i18n";
+import { alterState } from "./state";
+import { formatFractionOrDecimal } from "./utils";
+
+/** The alteration guides' colours: lines and handles, and the text on them. */
+export const GUIDE_PURPLE = "#7e22ce";
+const LABEL_INK = "#4c1d95";
+const FONT = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
+
+/** Text on the pattern with a white halo behind it, so it reads over the lines. Its size is in screen pixels. */
+export function addHaloText(
+  group: paper.Group,
+  at: paper.Point,
+  content: string,
+  size: number,
+  color = LABEL_INK,
+  justification: "center" | "left" = "center",
+): paper.PointText {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const make = (halo: boolean) => {
+    const text = new scope.PointText(at);
+    text.content = content;
+    text.fillColor = new scope.Color(halo ? "#ffffff" : color);
+    if (halo) {
+      text.strokeColor = new scope.Color("#ffffff");
+      text.strokeWidth = 3 / zoom;
+    }
+    text.fontSize = size / zoom;
+    text.fontFamily = FONT;
+    text.fontWeight = "bold";
+    text.justification = justification;
+    text.data = { isHelper: true };
+    group.addChild(text);
+    return text;
+  };
+  make(true);
+  return make(false);
+}
+
+/**
+ * Where a cut hinges: the seam line, the seam allowance in from the edge towards the far end of
+ * the cut (but never more than most of the way there), so the piece turns about the stitching.
+ */
+export function insetHinge(edge: paper.Point, towards: paper.Point, seamAllowancePx = alterState.bustSeamAllowancePx): paper.Point {
+  if (seamAllowancePx <= 0) return edge.clone();
+  const dir = towards.subtract(edge);
+  if (dir.length < 1e-3) return edge.clone();
+  return edge.add(dir.normalize(Math.min(seamAllowancePx, dir.length * 0.7)));
+}
+
+/** A tick across the cut at its hinge, marked SA: the cut stops at the seam line, not the edge. */
+export function addHingeMarker(group: paper.Group, hinge: paper.Point, edge: paper.Point, towards: paper.Point) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const dir = towards.subtract(edge);
+  if (dir.length < 1e-3) return;
+  const norm = new scope.Point(-dir.y, dir.x).normalize(8 / zoom);
+  const tick = new scope.Path.Line(hinge.subtract(norm), hinge.add(norm));
+  const dot = new scope.Path.Circle(hinge, 3.5 / zoom);
+  for (const mark of [tick, dot]) {
+    mark.strokeColor = new scope.Color(GUIDE_PURPLE);
+    mark.strokeWidth = 1.5;
+    mark.strokeScaling = false;
+    mark.data = { isHelper: true };
+    group.addChild(mark);
+  }
+  addHaloText(group, hinge.add(norm.multiply(1.5)), "SA", 8);
+}
+
+/**
+ * The gap a spread opens (or the overlap it takes in), shaded, with how much on it: white for a
+ * spread, purple for an overlap.
+ */
+export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remove: boolean, labelled = true): paper.Path {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const wedge = new scope.Path(corners);
+  wedge.closed = true;
+  wedge.fillColor = new scope.Color(remove ? "rgba(109, 40, 217, 0.45)" : "#ffffff");
+  wedge.strokeColor = new scope.Color(GUIDE_PURPLE);
+  wedge.strokeWidth = 1;
+  wedge.strokeScaling = false;
+  wedge.dashArray = [2, 2];
+  wedge.data = { isHelper: true };
+  group.addChild(wedge);
+  if (!labelled) return wedge;
+
+  const unit = alterState.spreadUnit;
+  const label = new scope.PointText(wedge.bounds.center);
+  label.content = `${formatFractionOrDecimal(alterState.spreadAmount, unit)} ${unit} ${remove ? t("Edit.overlap") : t("Edit.spread")}`;
+  label.fillColor = new scope.Color(remove ? "#ffffff" : GUIDE_PURPLE);
+  label.fontSize = 11 / zoom;
+  label.fontFamily = FONT;
+  label.fontWeight = "bold";
+  label.justification = "center";
+  if (wedge.bounds.height > wedge.bounds.width * 1.5) label.rotation = 90;
+  label.data = { isHelper: true };
+  group.addChild(label);
+  return wedge;
+}

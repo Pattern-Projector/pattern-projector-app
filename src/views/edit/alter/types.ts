@@ -67,6 +67,8 @@ export interface AlterState {
   }>;
   currentSpreadAngle: number;
   currentSpreadTranslation: paper.Point | null;
+  /** What the slash's far side was last turned about, to turn it back. */
+  currentSpreadPivot?: paper.Point | null;
 
   // Bust adjustment state
   bustPatternType: BustPatternType;

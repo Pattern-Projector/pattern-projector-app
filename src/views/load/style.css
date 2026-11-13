@@ -755,3 +755,12 @@ html[data-theme="green"] .recent-card {
   color: var(--text-color);
   text-transform: capitalize;
 }
+
+/* The extended mode suggestion: wide enough for its three buttons on one line. */
+.modal-content.extend-prompt {
+  max-width: 520px;
+}
+
+.modal-content.extend-prompt .modal-actions button {
+  white-space: nowrap;
+}

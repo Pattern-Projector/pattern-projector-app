@@ -532,3 +532,16 @@ button.import-step-dot:disabled {
   align-items: center;
   gap: 0.75rem;
 }
+
+/* Save & Exit: the rail's main button, filled like Save & Project when calibrating. */
+.import-step-dot.is-primary {
+  background: var(--primary-contrast);
+  border-color: var(--primary-contrast);
+  color: var(--btn-text);
+}
+
+@media (hover: hover) {
+  .import-step-dot.is-primary:hover {
+    color: var(--btn-text);
+  }
+}

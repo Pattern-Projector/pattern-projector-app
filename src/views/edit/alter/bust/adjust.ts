@@ -3,6 +3,8 @@ import * as Engine from "@/views/edit/engine";
 import { BustPatternType, BustTemplate, ReconnectMethod, SpreadDirection, SpreadUnit } from "../types";
 import { alterState } from "../state";
 import { parseLengthToPx } from "../utils";
+import { insetHinge } from "../draw";
+import { applySpread } from "../slash-spread";
 import { BustCutKey, cloneBustTemplate, ensureBustExtras, getBustVariant, lerpAlong, trueDart } from "./variants";
 import { backupUpperNodes, insertLandmarkNodesIntoPath, performWaistCut } from "./cut";
 import { drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
@@ -141,7 +143,10 @@ export function setBustSeamAllowanceUnit(unit: "in" | "cm") {
 export function setBustSeamAllowance(val: string) {
   alterState.bustSeamAllowanceStr = val;
   alterState.bustSeamAllowancePx = parseLengthToPx(val, alterState.bustSeamAllowanceUnit || "in");
-  if (Math.abs(alterState.spreadAmount) > 1e-4) {
+  // Slash and spread hinges inside the same seam allowance.
+  if (alterState.mode === "slash_spread") {
+    applySpread();
+  } else if (Math.abs(alterState.spreadAmount) > 1e-4) {
     applyBustAdjust(alterState.spreadAmount);
   } else {
     drawBustTemplateHelpers();
@@ -354,14 +359,7 @@ export function applyBustAdjust(
   const thetas = cuts.map(() => totalAngleDeg / cuts.length);
 
   const saPx = alterState.bustSeamAllowancePx;
-  const getHinge = (edgePt: paper.Point, targetPt: paper.Point) => {
-    if (saPx <= 0) return edgePt.clone();
-    const dir = targetPt.subtract(edgePt);
-    const len = dir.length;
-    if (len < 1e-3) return edgePt.clone();
-    const inset = Math.min(saPx, len * 0.7);
-    return edgePt.add(dir.normalize(inset));
-  };
+  const getHinge = (edgePt: paper.Point, targetPt: paper.Point) => insetHinge(edgePt, targetPt, saPx);
 
   const baseSlice4Start = baseT.apex.add(baseT.shoulderPoint).multiply(0.5);
   const H: paper.Point[] = [];

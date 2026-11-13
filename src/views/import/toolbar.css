@@ -27,6 +27,12 @@
   align-items: center;
 }
 
+/* Names above inputs and steppers line up with their left edge. */
+.view-import .control-group:not(.stitch-icon-group):not(:has(> .icon-only)) > label,
+.view-prep .control-group:not(.stitch-icon-group):not(:has(> .icon-only)) > label {
+  text-align: left;
+}
+
 .stitch-toolbar .control-group.stitch-icon-group label,
 .stitch-toolbar .control-group:has(> .icon-only) label,
 .view-prep.active-tab-stitch .control-group.stitch-icon-group label,
@@ -37,11 +43,11 @@
   width: 100%;
 }
 
-/* Stitch: every control has its name above it, and the controls line up along the bottom. */
+/* Stitch: every control has its name above it, and the controls are centered top to bottom. */
 .stitch-toolbar .toolbar-menu-content,
 .stitch-overlap-wrapper {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.5rem;
 }
 
@@ -55,7 +61,7 @@
   display: flex;
   flex-flow: row nowrap;
   gap: 1rem;
-  align-items: flex-end;
+  align-items: center;
   padding-left: 1rem;
   border-left: 1px solid var(--border-main);
 }

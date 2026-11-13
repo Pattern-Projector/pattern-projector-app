@@ -72,20 +72,13 @@ test.describe("Import View", () => {
     await page.waitForSelector(".page-item");
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
 
-    // Click Save on import rail
+    // Save & Exit saves the pattern and goes back to the library.
     const saveBtn = page.locator(".import-rail-import");
     await expect(saveBtn).toBeVisible();
+    await expect(page.locator(".import-rail-exit")).toBeVisible();
     await saveBtn.click();
 
-    // Verify toast appears indicating successful save
-    await expect(page.getByText(/Saved/)).toBeVisible({ timeout: 15000 });
-
-    // Click Exit on import rail to return to patterns view
-    const exitBtn = page.locator(".import-rail-exit");
-    await expect(exitBtn).toBeVisible();
-    await exitBtn.click();
-
-    await page.waitForSelector(".view-load");
+    await page.waitForSelector(".view-load", { timeout: 15000 });
     await expect(page.locator(".view-load")).toBeVisible();
   });
 });

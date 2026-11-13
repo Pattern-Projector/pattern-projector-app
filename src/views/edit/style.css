@@ -424,19 +424,16 @@
   padding-right: 0.25rem;
 }
 
-/* A piece's show/hide and ⋮ buttons show on hover, on the picked piece and while its menu is
-   open. A hidden piece keeps its show button. On a touch screen they always show. */
-@media (hover: hover) {
-  .view-edit .edit-piece .edit-row-btn {
-    visibility: hidden;
-  }
+/* A piece's show/hide and ⋮ buttons show only on the picked piece, on hover or keyboard focus,
+   and while its menu is open; otherwise the name has the whole row. A hidden piece is greyed out.
+   The !important and long selector beat the "Show button labels" rule that shows every button. */
+.view-edit .edit-piece:not(.active):not(:focus-within):not(:hover) .edit-row-btn:not(.is-open) {
+  display: none !important;
+}
 
-  .view-edit .edit-piece:hover .edit-row-btn,
-  .view-edit .edit-piece:focus-within .edit-row-btn,
-  .view-edit .edit-piece.active .edit-row-btn,
-  .view-edit .edit-piece.is-hidden .edit-piece-visibility,
-  .view-edit .edit-piece .edit-row-btn.is-open {
-    visibility: visible;
+@media (hover: none) {
+  .view-edit .edit-piece:not(.active):not(:focus-within) .edit-row-btn:not(.is-open) {
+    display: none !important;
   }
 }
 
@@ -466,8 +463,12 @@
   white-space: nowrap;
 }
 
+.view-edit .edit-piece.is-hidden:not(.active) {
+  color: var(--text-muted);
+}
+
 .view-edit .edit-piece.is-hidden .edit-piece-name {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
 .view-edit .edit-piece-rename {
@@ -794,4 +795,18 @@
 
 .edit-pen-nudge-callout .magnifier-cone {
   fill: color-mix(in srgb, #7e22ce 12%, transparent);
+}
+
+/* With button labels on, a piece row's buttons put their name beside the icon, so the row keeps
+   its height. */
+html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
+  flex-direction: row !important;
+  gap: 2px;
+  min-height: 0 !important;
+  height: 32px !important;
+  padding: 0 6px !important;
+}
+
+html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::before {
+  margin-bottom: 0;
 }

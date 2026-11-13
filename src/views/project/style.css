@@ -163,13 +163,13 @@ html, body {
   cursor: grabbing !important;
 }
 
-/* Drafting tools: the line tool draws with a crosshair (while drawing too), the text tool shows
-   where typing will start. */
+/* Drafting tools: the pen draws with a big crosshair (while drawing too), easy to find on the
+   mat, outlined so it shows on dark and light. The text tool shows where typing will start. */
 .view-project .project-workspace.drafting-line,
 .view-project .project-workspace.drafting-line:active,
 .view-project .project-workspace.drafting-line.drawing,
 .view-project .project-workspace.drafting-line.drawing * {
-  cursor: crosshair !important;
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M20 2v13M20 25v13M2 20h13M25 20h13' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M20 2v13M20 25v13M2 20h13M25 20h13' stroke='%23000' stroke-width='2'/%3E%3Ccircle cx='20' cy='20' r='2' fill='%23000' stroke='%23fff' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E") 20 20, crosshair !important;
 }
 
 .view-project .project-workspace.drafting-text,

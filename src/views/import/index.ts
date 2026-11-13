@@ -2,7 +2,7 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { getPageNumbers } from "@/lib/pagination";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
-import { el, isFullscreen, canUseFullscreen, requestFullscreen, showToast } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
@@ -1444,9 +1444,6 @@ export function renderImportView(): ViewResult {
   };
   const doImport = async (exitAfter = false) => {
       vs.exitAfterSave = exitAfter;
-      if (exitAfter && state.autoFullScreen && canUseFullscreen() && !isFullscreen()) {
-        requestFullscreen();
-      }
 
       {
         // Render every layer and style into the project SVG. Ones hidden here are marked
@@ -1471,7 +1468,8 @@ export function renderImportView(): ViewResult {
     elementsComponent.container,
     hasLayers,
     navigateTo,
-    () => doImport(false),
+    // Save & Exit: saves the pattern to the library, then goes back to it.
+    () => doImport(true),
     printPdf,
     // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
     () => { state.view = "load"; },

@@ -28,7 +28,7 @@ describe("guideline toolbar", () => {
 
   it("renders move, align, and delete buttons", () => {
     const toolbar = renderGuidelineToolbar(defaultSettings, createActions());
-    expect(toolbar.querySelector('button[data-label="Step"]')).not.toBeNull();
+    expect(toolbar.querySelector('button[data-label="Shift"]')).not.toBeNull();
     expect(toolbar.querySelector('button[data-label="Align"]')).not.toBeNull();
     expect(toolbar.querySelector('button[data-label="Delete"]')).not.toBeNull();
   });

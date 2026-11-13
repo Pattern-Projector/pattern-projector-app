@@ -604,6 +604,35 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     }),
   );
 
+  // Both alterations hinge inside the seam allowance, and can show the piece as it was.
+  const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
+  const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
+    AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
+    actions.refreshCanvas();
+  }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
+    unit: saUnit,
+    prefix: "SA",
+    onToggleUnit: () => {
+      const v = AlterEngine.getBustSeamAllowanceValue();
+      AlterEngine.setBustSeamAllowanceUnit(saUnit === "in" ? "cm" : "in");
+      AlterEngine.setBustSeamAllowance(saUnit === "in" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`);
+      redraw();
+    },
+  });
+  sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
+  sa.title = t("Edit.bustSeamAllowance");
+  const showOriginal = iconButton({
+    icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
+    title: t("Edit.showOriginal"),
+    label: t("Edit.showOriginalShort"),
+    active: !!alter.showOriginalPiece,
+    className: "edit-show-original",
+    onclick: () => {
+      AlterEngine.toggleShowOriginalPiece();
+      redraw();
+    },
+  });
+
   let hint: string;
   if (isSlash) {
     content.push(
@@ -630,6 +659,8 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
         ariaLabel: t("Edit.spreadType"),
         className: "edit-alter-spread-type",
       }),
+      showOriginal,
+      sa,
     );
     hint = t("Edit.hintSlashSet");
   } else {
@@ -645,22 +676,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     style.classList.add("edit-bust-style");
     style.setAttribute("title", t("Edit.bustStyle"));
 
-    const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
-    const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
-      AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
-      actions.refreshCanvas();
-    }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
-      unit: saUnit,
-      prefix: "SA",
-      onToggleUnit: () => {
-        const v = AlterEngine.getBustSeamAllowanceValue();
-        AlterEngine.setBustSeamAllowanceUnit(saUnit === "in" ? "cm" : "in");
-        AlterEngine.setBustSeamAllowance(saUnit === "in" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`);
-        redraw();
-      },
-    });
-    sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
-    sa.title = t("Edit.bustSeamAllowance");
 
     content.push(
       style,
@@ -693,17 +708,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
           actions.refreshCanvas();
         },
       }),
-      iconButton({
-        icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
-        title: t("Edit.showOriginal"),
-        label: t("Edit.showOriginalShort"),
-        active: !!alter.showOriginalPiece,
-        className: "edit-show-original",
-        onclick: () => {
-          AlterEngine.toggleShowOriginalPiece();
-          redraw();
-        },
-      }),
+      showOriginal,
       sa,
     );
     hint = variant.reminder ? `${t("Edit.hintBustCanvas")} ${t(`Bust.reminders.${variant.id}`)}` : t("Edit.hintBustCanvas");

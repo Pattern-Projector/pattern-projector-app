@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setupIdleTimer, ProjectInteractionContext } from "./interaction";
 import * as Engine from "@/views/project/engine";
 import { state } from "@/state";
+import * as Extend from "@/lib/extend/controller";
 
 describe("setupIdleTimer", () => {
   let headerContainer: HTMLElement;
@@ -92,6 +93,16 @@ describe("setupIdleTimer", () => {
     expect(headerContainer.classList.contains("idle-hidden")).toBe(true);
 
     timer.cleanup();
+  });
+
+  it("keeps the menus in extended mode, where the pattern's on the other screen", () => {
+    const extended = vi.spyOn(Extend, "isExtended").mockReturnValue(true);
+    const timer = setupIdleTimer(ctx);
+    vi.advanceTimersByTime(20000);
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+    expect(headerContainer.classList.contains("idle-hidden")).toBe(false);
+    timer.cleanup();
+    extended.mockRestore();
   });
 
   it("keeps the menus (and cursor) while a toolbar is open, and hides them again once it's closed", () => {

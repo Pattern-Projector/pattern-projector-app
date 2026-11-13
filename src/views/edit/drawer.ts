@@ -154,11 +154,19 @@ function renderCollapsibleSection(
 }
 
 
-function smallButton(iconName: IconName, title: string, onclick: (e: Event) => void, extraClass = "", disabled = false) {
+/** A small icon button. `label` is the short name shown under "Show button labels"; `title` is the tooltip. */
+function smallButton(
+  iconName: IconName,
+  title: string,
+  onclick: (e: Event) => void,
+  opts: { label?: string; className?: string; disabled?: boolean } = {},
+) {
+  const { label, className = "", disabled = false } = opts;
   return el("button", {
     type: "button",
-    class: `btn-ghost icon-only edit-row-btn ${extraClass} ${disabled ? "disabled" : ""}`.trim(),
+    class: `btn-ghost icon-only edit-row-btn ${className} ${disabled ? "disabled" : ""}`.trim(),
     title,
+    ...(label ? { "data-label": label } : {}),
     disabled,
     onclick: (e: Event) => {
       e.stopPropagation();
@@ -192,7 +200,7 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
       actions.refresh();
       actions.refreshCanvas();
     },
-    "edit-piece-visibility",
+    { label: visible ? t("Edit.hide") : t("Edit.show"), className: "edit-piece-visibility" },
   );
   if (!canShowOnly) return btn;
 
@@ -363,7 +371,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
       btn.classList.remove("is-open");
     });
     rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
-  }, "edit-piece-more");
+  }, { label: t("Edit.more"), className: "edit-piece-more" });
   btn.setAttribute("aria-haspopup", "menu");
   btn.setAttribute("aria-expanded", "false");
   return btn;
@@ -528,12 +536,13 @@ function renderPieces(
               allVisible ? "visibility" : "visibility_off",
               allVisible ? t("Edit.hideAllPieces") : t("Edit.showAllPieces"),
               toggleAllPieces,
+              { label: allVisible ? t("Edit.hideAll") : t("Edit.showAll") },
             ),
           ]
         : []),
-      smallButton("content_cut", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions)),
-      smallButton("add", t("Edit.addPiece"), addPiece),
-      smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click()),
+      smallButton("content_cut", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions), { label: t("Edit.split") }),
+      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Edit.add") }),
+      smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
   );
 }
@@ -585,8 +594,8 @@ function renderHistory(
     isCollapsed,
     onToggle,
     [
-      smallButton("undo", withShortcut(t("Edit.undo"), "undo"), onUndo, "btn-edit-undo", !canUndo),
-      smallButton("redo", withShortcut(t("Edit.redo"), "redo"), onRedo, "btn-edit-redo", !canRedo),
+      smallButton("undo", withShortcut(t("Edit.undo"), "undo"), onUndo, { label: t("Edit.undo"), className: "btn-edit-undo", disabled: !canUndo }),
+      smallButton("redo", withShortcut(t("Edit.redo"), "redo"), onRedo, { label: t("Edit.redo"), className: "btn-edit-redo", disabled: !canRedo }),
     ],
   );
 }
@@ -865,6 +874,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       class: "btn-ghost icon-only btn-edit-drawer edit-drawer-close active",
       title: t("Edit.hidePieces"),
       "aria-label": t("Edit.hidePieces"),
+      "data-label": t("General.close"),
       onclick: actions.close,
     },
     [icon("view_sidebar")],

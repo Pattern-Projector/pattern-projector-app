@@ -2,6 +2,7 @@ import { state } from "@/state";
 import type { MagnifierCallout } from "@/lib/magnifier";
 import * as PrepEngine from "@/views/import/engine";
 import * as Engine from "@/views/project/engine";
+import * as Extend from "@/lib/extend/controller";
 import * as Actions from "./actions";
 import { setupKeyboard } from "./keyboard";
 import { setupProjectGestures } from "./gestures";
@@ -30,7 +31,8 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
     const hasPattern = !!(state.currentFileName || (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0));
     const isModalOpen = !!document.querySelector(".modal-backdrop, .sidebar-overlay");
     const isInputFocused = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
-    const shouldHide = idle && isProjectView && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused && !isToolbarOpen(s);
+    // In extended mode the pattern's on the other screen, so the menus here needn't get out of its way.
+    const shouldHide = idle && isProjectView && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused && !isToolbarOpen(s) && !Extend.isExtended();
 
     const headerContainer = getHeaderContainer();
 

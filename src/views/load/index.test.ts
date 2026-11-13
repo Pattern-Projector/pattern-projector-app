@@ -3,6 +3,7 @@ import { formatPatternName, renderLoadView, invalidateLoadViewCache } from "./in
 import { state } from "@/state";
 import * as storage from "@/lib/storage";
 import * as Engine from "@/views/project/engine";
+import * as Extend from "@/lib/extend/controller";
 
 describe("Load View", () => {
   beforeEach(() => {
@@ -249,11 +250,53 @@ describe("Load View", () => {
       const projectBtn = view.element.querySelector(".card-btn-project") as HTMLButtonElement;
       expect(projectBtn).not.toBeNull();
 
+      localStorage.setItem("extend-prompt-off", "true");
       projectBtn.click();
+      await Promise.resolve();
       expect(Engine.settings.isCalibrating).toBe(true);
       expect(state.view).toBe("project");
 
+      localStorage.removeItem("extend-prompt-off");
       unsub();
+      view.destroy();
+    });
+
+    it("suggests extended mode before calibrating, and goes on to calibrate whichever is chosen", async () => {
+      const mockFiles = [
+        { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
+      ];
+      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
+      const start = vi.spyOn(Extend, "startExtend").mockResolvedValue(true);
+      state.currentFileName = "dress.svg";
+
+      for (const choice of [".extend-prompt-skip", ".extend-prompt-start", ".extend-prompt-never"]) {
+        state.view = "load";
+        Engine.settings.isCalibrating = false;
+        const view = renderLoadView();
+        await new Promise((r) => setTimeout(r, 50));
+        (view.element.querySelector(".card-btn-project") as HTMLButtonElement).click();
+        await Promise.resolve();
+        // Waits for an answer.
+        expect(state.view, choice).toBe("load");
+        (document.querySelector(choice) as HTMLButtonElement).click();
+        await Promise.resolve();
+        expect(state.view, choice).toBe("project");
+        expect(Engine.settings.isCalibrating, choice).toBe(true);
+        view.destroy();
+      }
+      expect(start).toHaveBeenCalledTimes(1);
+
+      // Not asked again after "Don't ask again".
+      state.view = "load";
+      const view = renderLoadView();
+      await new Promise((r) => setTimeout(r, 50));
+      (view.element.querySelector(".card-btn-project") as HTMLButtonElement).click();
+      await Promise.resolve();
+      expect(document.querySelector(".extend-prompt")).toBeNull();
+      expect(state.view).toBe("project");
+
+      localStorage.removeItem("extend-prompt-off");
+      start.mockRestore();
       view.destroy();
     });
 

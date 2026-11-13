@@ -2,10 +2,11 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { formatFractionOrDecimal, renderOriginalGhost } from "../utils";
+import { renderOriginalGhost } from "../utils";
 import { getBustVariant, hasBustCut, trueDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "../draw";
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!Engine.paperScope || !Engine.paperScope.project || !alterState.bustTemplate) return;
@@ -17,7 +18,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const hGroup = getHelperGroup();
   renderOriginalGhost();
 
-  const purple = "#7e22ce";
+  const purple = GUIDE_PURPLE;
 
   const addLine = (pA: paper.Point, pB: paper.Point, col = purple, dash: number[] = [4, 4]) => {
     const l = new scope.Path.Line(pA, pB);
@@ -104,27 +105,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
     const textContent = `${formatLength(len)} • ${ang.toFixed(1)}°`;
 
-    const halo = new scope.PointText(labelPt);
-    halo.content = textContent;
-    halo.strokeColor = new scope.Color("#ffffff");
-    halo.strokeWidth = 3 / zoom;
-    halo.fillColor = new scope.Color("#ffffff");
-    halo.fontSize = 9 / zoom;
-    halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-    halo.fontWeight = "bold";
-    halo.justification = "center";
-    halo.data = { isHelper: true };
-    hGroup.addChild(halo);
-
-    const txt = new scope.PointText(labelPt);
-    txt.content = textContent;
-    txt.fillColor = new scope.Color("#4c1d95");
-    txt.fontSize = 9 / zoom;
-    txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-    txt.fontWeight = "bold";
-    txt.justification = "center";
-    txt.data = { isHelper: true };
-    hGroup.addChild(txt);
+    addHaloText(hGroup, labelPt, textContent, 9);
 
     return line;
   };
@@ -388,27 +369,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const labelPos = midPt.add(new scope.Point(10 / zoom, 0));
     const labelText = `Shoulder: ${formatLength(measuredDistPx)}${saPx > 0 ? " (-SA)" : ""}`;
 
-    const halo = new scope.PointText(labelPos);
-    halo.content = labelText;
-    halo.strokeColor = new scope.Color("#ffffff");
-    halo.strokeWidth = 3 / zoom;
-    halo.fillColor = new scope.Color("#ffffff");
-    halo.fontSize = 9 / zoom;
-    halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-    halo.fontWeight = "bold";
-    halo.justification = "left";
-    halo.data = { isHelper: true };
-    hGroup.addChild(halo);
-
-    const txt = new scope.PointText(labelPos);
-    txt.content = labelText;
-    txt.fillColor = new scope.Color("#4c1d95");
-    txt.fontSize = 9 / zoom;
-    txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-    txt.fontWeight = "bold";
-    txt.justification = "left";
-    txt.data = { isHelper: true };
-    hGroup.addChild(txt);
+    addHaloText(hGroup, labelPos, labelText, 9, "#4c1d95", "left");
   }
   const getHingeInfo = (pt: paper.Point, targetPt: paper.Point) => {
     let edgePt = pt.clone();
@@ -419,17 +380,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
         edgePt = loc.point.clone();
       }
     }
-    if (saPx <= 0) {
-      return { edgePt, hingePt: edgePt.clone() };
-    }
-    const dir = targetPt.subtract(edgePt);
-    const len = dir.length;
-    if (len < 1e-3) {
-      return { edgePt, hingePt: edgePt.clone() };
-    }
-    const inset = Math.min(saPx, len * 0.7);
-    const hingePt = edgePt.add(dir.normalize(inset));
-    return { edgePt, hingePt };
+    return { edgePt, hingePt: insetHinge(edgePt, targetPt, saPx) };
   };
 
   const { edgePt: edgeNeck, hingePt: neckHinge } = getHingeInfo(t.neckPoint, t.apex);
@@ -438,101 +389,30 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const { edgePt: edgeArm5, hingePt: arm5Hinge } = getHingeInfo(t.armholePoint5, t.apex);
 
   if (saPx > 0) {
-    const addHingeMarker = (hingePt: paper.Point, edgePt: paper.Point, targetPt: paper.Point) => {
-      const dir = targetPt.subtract(edgePt);
-      if (dir.length < 1e-3) return;
-      const norm = new scope.Point(-dir.y, dir.x).normalize(8 / zoom);
-      const tick = new scope.Path.Line(hingePt.subtract(norm), hingePt.add(norm));
-      tick.strokeColor = new scope.Color(purple);
-      tick.strokeWidth = 1.5;
-      tick.strokeScaling = false;
-      tick.data = { isHelper: true };
-      hGroup.addChild(tick);
-
-      const dot = new scope.Path.Circle(hingePt, 3.5 / zoom);
-      dot.strokeColor = new scope.Color(purple);
-      dot.strokeWidth = 1.5;
-      dot.strokeScaling = false;
-      dot.data = { isHelper: true };
-      hGroup.addChild(dot);
-
-      const labelPt = hingePt.add(norm.multiply(1.5));
-      const halo = new scope.PointText(labelPt);
-      halo.content = "SA";
-      halo.strokeColor = new scope.Color("#ffffff");
-      halo.strokeWidth = 3 / zoom;
-      halo.fillColor = new scope.Color("#ffffff");
-      halo.fontSize = 8 / zoom;
-      halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-      halo.fontWeight = "bold";
-      halo.justification = "center";
-      halo.data = { isHelper: true };
-      hGroup.addChild(halo);
-
-      const txt = new scope.PointText(labelPt);
-      txt.content = "SA";
-      txt.fillColor = new scope.Color("#4c1d95");
-      txt.fontSize = 8 / zoom;
-      txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-      txt.fontWeight = "bold";
-      txt.justification = "center";
-      txt.data = { isHelper: true };
-      hGroup.addChild(txt);
-    };
-
-    if (hasBustCut(variant, "neckPoint")) addHingeMarker(neckHinge, edgeNeck, t.apex);
-    if (hasBustCut(variant, "shoulderPoint")) addHingeMarker(shoulderHinge, edgeShoulder, t.apex);
-    if (hasBustCut(variant, "armholePoint4")) addHingeMarker(arm4Hinge, edgeArm4, slice4Start);
-    addHingeMarker(arm5Hinge, edgeArm5, t.apex);
+    if (hasBustCut(variant, "neckPoint")) addHingeMarker(hGroup, neckHinge, edgeNeck, t.apex);
+    if (hasBustCut(variant, "shoulderPoint")) addHingeMarker(hGroup, shoulderHinge, edgeShoulder, t.apex);
+    if (hasBustCut(variant, "armholePoint4")) addHingeMarker(hGroup, arm4Hinge, edgeArm4, slice4Start);
+    addHingeMarker(hGroup, arm5Hinge, edgeArm5, t.apex);
   }
 
   if (isAdjusted && alterState.baseBustTemplate) {
     const baseT = alterState.baseBustTemplate;
-    const wedgeColor = isRemove ? new scope.Color("rgba(109, 40, 217, 0.45)") : new scope.Color("#ffffff");
 
     if (hasBustCut(variant, "neckPoint") && baseT.apex.getDistance(t.apex) > 1) {
-      const wedge3 = new scope.Path([neckHinge, baseT.apex, t.apex]);
-      wedge3.closed = true;
-      wedge3.fillColor = wedgeColor;
-      wedge3.strokeColor = new scope.Color(purple);
-      wedge3.strokeWidth = 1;
-      wedge3.dashArray = [2, 2];
-      wedge3.data = { isHelper: true };
-      hGroup.addChild(wedge3);
+      addSpreadWedge(hGroup, [neckHinge, baseT.apex, t.apex], isRemove, false);
     }
 
     if (hasBustCut(variant, "shoulderPoint") && baseT.apex.getDistance(t.apex) > 1) {
-      const wedge2 = new scope.Path([shoulderHinge, baseT.apex, t.apex]);
-      wedge2.closed = true;
-      wedge2.fillColor = wedgeColor;
-      wedge2.strokeColor = new scope.Color(purple);
-      wedge2.strokeWidth = 1;
-      wedge2.dashArray = [2, 2];
-      wedge2.data = { isHelper: true };
-      hGroup.addChild(wedge2);
+      addSpreadWedge(hGroup, [shoulderHinge, baseT.apex, t.apex], isRemove, false);
     }
 
     const baseSlice4Start = baseT.apex.add(baseT.shoulderPoint).multiply(0.5);
     if (hasBustCut(variant, "armholePoint4") && baseSlice4Start.getDistance(slice4Start) > 0.5) {
-      const wedge4 = new scope.Path([arm4Hinge, baseSlice4Start, slice4Start]);
-      wedge4.closed = true;
-      wedge4.fillColor = wedgeColor;
-      wedge4.strokeColor = new scope.Color(purple);
-      wedge4.strokeWidth = 1;
-      wedge4.dashArray = [2, 2];
-      wedge4.data = { isHelper: true };
-      hGroup.addChild(wedge4);
+      addSpreadWedge(hGroup, [arm4Hinge, baseSlice4Start, slice4Start], isRemove, false);
     }
 
     if (baseT.apex.getDistance(t.apex) > 0.5) {
-      const wedge5 = new scope.Path([arm5Hinge, baseT.apex, t.apex]);
-      wedge5.closed = true;
-      wedge5.fillColor = wedgeColor;
-      wedge5.strokeColor = new scope.Color(purple);
-      wedge5.strokeWidth = 1;
-      wedge5.dashArray = [2, 2];
-      wedge5.data = { isHelper: true, isArmscyeWedge: true };
-      hGroup.addChild(wedge5);
+      addSpreadWedge(hGroup, [arm5Hinge, baseT.apex, t.apex], isRemove, false).data = { isHelper: true, isArmscyeWedge: true };
     }
 
     const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
@@ -561,14 +441,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       const lowerDartPt = basePt.add(sideShiftHelper);
 
       if (upperDartPt.getDistance(lowerDartPt) > 0.5) {
-        const dartWedge = new scope.Path([t.apex, upperDartPt, lowerDartPt]);
-        dartWedge.closed = true;
-        dartWedge.fillColor = wedgeColor;
-        dartWedge.strokeColor = new scope.Color(purple);
-        dartWedge.strokeWidth = 1;
-        dartWedge.dashArray = [2, 2];
-        dartWedge.data = { isHelper: true, isDartWedge: true };
-        hGroup.addChild(dartWedge);
+        addSpreadWedge(hGroup, [t.apex, upperDartPt, lowerDartPt], isRemove, false).data = { isHelper: true, isDartWedge: true };
       }
     }
 
@@ -576,45 +449,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const cfApex = baseT.apex.add(cfShift);
     const cfWaist = baseT.waistPoint.add(cfShift);
     if (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1) {
-      const waistSlice = new scope.Path([baseT.apex, t.apex, t.waistPoint, cfWaist]);
-      waistSlice.closed = true;
-      waistSlice.fillColor = wedgeColor;
-      waistSlice.strokeColor = new scope.Color(purple);
-      waistSlice.strokeWidth = 1;
-      waistSlice.dashArray = [2, 2];
-      waistSlice.data = { isHelper: true };
-      hGroup.addChild(waistSlice);
-
-      const formattedAmount = formatFractionOrDecimal(alterState.spreadAmount, alterState.spreadUnit);
-      const overlapText = `${formattedAmount} ${alterState.spreadUnit} ${isRemove ? "Overlap" : "Spread"}`;
-      const sliceLabel = new scope.PointText(waistSlice.bounds.center);
-      sliceLabel.content = overlapText;
-      sliceLabel.fillColor = isRemove ? new scope.Color("#ffffff") : new scope.Color(purple);
-      sliceLabel.fontSize = 11 / zoom;
-      sliceLabel.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
-      sliceLabel.fontWeight = "bold";
-      sliceLabel.justification = "center";
-      if (waistSlice.bounds.height > waistSlice.bounds.width * 1.5) {
-        sliceLabel.rotation = 90;
-      }
-      sliceLabel.data = { isHelper: true };
-      hGroup.addChild(sliceLabel);
+      addSpreadWedge(hGroup, [baseT.apex, t.apex, t.waistPoint, cfWaist], isRemove);
     }
 
     if (cfShift.length > 0.5) {
-      const cfCutGap = new scope.Path([
+      addSpreadWedge(hGroup, [
         cfApexPt,
         baseT.apex,
         cfApex,
         cfApexPt.add(cfShift),
-      ]);
-      cfCutGap.closed = true;
-      cfCutGap.fillColor = wedgeColor;
-      cfCutGap.strokeColor = new scope.Color(purple);
-      cfCutGap.strokeWidth = 1;
-      cfCutGap.dashArray = [2, 2];
-      cfCutGap.data = { isHelper: true };
-      hGroup.addChild(cfCutGap);
+      ], isRemove, false);
     }
   }
 

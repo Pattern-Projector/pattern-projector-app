@@ -25,4 +25,6 @@ export const STORAGE_KEYS = {
   UNIT: "app-unit",
   /** "horizontal" when the rail has been turned sideways (a double tap on its handle). */
   RAIL_ORIENTATION: "rail-orientation",
+  /** Set once "Don't ask again" is chosen on the extended mode suggestion before calibrating. */
+  EXTEND_PROMPT_OFF: "extend-prompt-off",
 } as const;

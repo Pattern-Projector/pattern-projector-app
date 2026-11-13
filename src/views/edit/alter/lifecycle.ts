@@ -1,7 +1,7 @@
 import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
-import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, trueDart } from "./bust";
+import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart } from "./bust";
 import { cloneBustTemplate } from "./bust/variants";
 import { applySpread, defaultSlashLine, performSlash } from "./slash-spread";
 import { BustTemplate } from "./types";
@@ -80,6 +80,7 @@ export function startAlteration(mode: AlterMode) {
     alterState.spreadDirection = "add";
     alterState.spreadType = "pivot";
     alterState.slashMethod = "move_nodes";
+    alterState.showOriginalPiece = true;
     const line = defaultSlashLine(alteredLayer);
     if (line) performSlash(line.start, line.end);
   } else if (mode === "bust_adjustment") {
@@ -194,6 +195,8 @@ export function commitAlteration() {
             slashMethod: alterState.slashMethod,
             slashStart: alterState.slashStart ? { x: alterState.slashStart.x, y: alterState.slashStart.y } : null,
             slashEnd: alterState.slashEnd ? { x: alterState.slashEnd.x, y: alterState.slashEnd.y } : null,
+            seamAllowanceStr: alterState.bustSeamAllowanceStr,
+            seamAllowanceUnit: alterState.bustSeamAllowanceUnit,
           },
         };
       }
@@ -635,6 +638,10 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
     alterState.spreadDirection = record?.spreadDirection ?? "add";
     alterState.spreadType = record?.spreadType ?? "pivot";
     alterState.slashMethod = record?.slashMethod ?? "move_nodes";
+    if (record?.seamAllowanceStr) {
+      setBustSeamAllowanceUnit(record.seamAllowanceUnit === "cm" ? "cm" : "in");
+      setBustSeamAllowance(record.seamAllowanceStr);
+    }
     if (record?.slashStart && record?.slashEnd) {
       performSlash(
         new scope.Point(record.slashStart.x, record.slashStart.y),
