@@ -204,6 +204,40 @@ describe("makeFloatingDraggable", () => {
     expect(rail.style.top).toBe("528px");
   });
 
+  it("after scrolling a rail, one tap presses a button (the drag's own click is still swallowed)", () => {
+    const onclick = vi.fn();
+    const button = el("button", { onclick }, ["Tool"]);
+    const rail = el("header", { class: "app-rail" }, [button]);
+    rail.style.left = "8px";
+    rail.style.top = "8px";
+    Object.defineProperty(rail, "offsetHeight", { value: 850, configurable: true });
+    document.body.appendChild(rail);
+    makeFloatingDraggable(rail, { id: "tap-after-scroll", orientation: "vertical" });
+
+    const drag = () => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 20, clientY: 200, pointerType: "touch" }));
+      button.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 20, clientY: 100, pointerType: "touch" }));
+      button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 20, clientY: 100, pointerType: "touch" }));
+    };
+    const tap = () => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 2, clientX: 20, clientY: 100, pointerType: "touch" }));
+      button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 20, clientY: 100, pointerType: "touch" }));
+      button.click();
+    };
+
+    // A drag on touch often ends with no click at all: the next tap still counts.
+    drag();
+    tap();
+    expect(onclick).toHaveBeenCalledTimes(1);
+
+    // A drag that does end with a click doesn't press the button.
+    drag();
+    button.click();
+    expect(onclick).toHaveBeenCalledTimes(1);
+    tap();
+    expect(onclick).toHaveBeenCalledTimes(2);
+  });
+
   it("a double tap on a handle runs onHandleDoubleTap, but a drag or a single tap doesn't", () => {
     const onHandleDoubleTap = vi.fn();
     const panel = el("div", {}, [el("span", {}, ["Content"])]);

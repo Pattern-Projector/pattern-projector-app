@@ -42,10 +42,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     return container;
   }
 
-  // The tools for what's selected (or the tool that's on), then a hint about what to do on the
-  // pattern, after all of them.
-  let hint: string | null = null;
-
+  // The tools for what's selected (or the tool that's on).
   const iconBtn = (iconName: IconName, title: string, onclick: () => void, label?: string) =>
     el("button", { class: "btn-ghost", title, ...(label ? { "data-label": label } : {}), onclick }, [
       icon(iconName),
@@ -62,25 +59,22 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   } else if (selectedLine) {
     // Its length and unit are edited beside the line (src/components/measure-inputs).
     container.append(delBtn());
-    hint = t("Project.hintLineSelected");
   } else if (s.selectedDraftingTextIndex >= 0) {
     container.append(delBtn());
   } else if (s.draftingMode === "line") {
     // Pen: tap to add points; the toolbar finishes the line (tapping the first point closes it).
     const pen = s.penLineIndex >= 0 ? s.draftingLines[s.penLineIndex] : undefined;
     const count = pen?.nodes.length ?? 0;
-    if (count === 0) {
-      hint = t("Project.hintPen");
-    } else {
+    if (count > 0) {
       container.append(
         iconBtn("undo", t("Common.undo"), () => actions.onPenUndo?.(), t("Common.undo")),
         el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, [t("Common.done")]),
       );
-      hint = count < 3 ? t("Edit.hintPenDrawing") : t("Edit.hintPenClose");
     }
   }
 
-  if (hint) container.append(el("span", { class: "drafting-hint" }, [hint]));
+  // Nothing to offer yet (the pen before its first point): no empty bar.
+  if (container.childElementCount === 0) container.style.display = "none";
   makeFloatingDraggable(container, { id: "project-toolbar", orientation: "horizontal" });
   return container;
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { renderSelectionBar, describeSelection, planKeep, selectionHint } from "./selection-bar";
+import { renderSelectionBar, describeSelection, planKeep } from "./selection-bar";
 import { renderAppearanceTabs, resolveAppearanceTab, setLastAppearanceTab } from "./appearance-tabs";
 
 const makeBar = (styleCount: number, pathCount: number, hiddenCount = 0) => {
@@ -102,12 +102,5 @@ describe("planKeep", () => {
     const plan = planKeep(pattern(), new Set(["A"]), new Set(["c1"]));
     expect(Array.from(plan.visibleStyleIds).sort()).toEqual(["A", "C"]);
     expect(plan.hidePathIds).toEqual([]);
-  });
-});
-
-describe("selection hints", () => {
-  it("uses the same wording for both modes", () => {
-    expect(selectionHint("styles")).toBe("Select lines or text to pick their styles");
-    expect(selectionHint("paths")).toBe("Select lines or text to pick paths");
   });
 });

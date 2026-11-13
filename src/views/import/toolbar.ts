@@ -1,4 +1,4 @@
-import { t, tCount } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
@@ -120,16 +120,6 @@ export function createPathList(callbacks: PathListCallbacks) {
     container.appendChild(stickyControls);
     container.appendChild(list);
 
-    const baseInstruction = mergeConnected
-      ? t("Import.hintLinked")
-      : t("Import.hintSegments");
-    const hintText = selectedCount > 0
-      ? tCount("Import.segmentsSelected", selectedCount)
-      : deletedCount > 0
-        ? t("Import.hiddenSuffix").replace("{text}", baseInstruction).replace("{n}", String(deletedCount))
-        : baseInstruction;
-
-    list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
     list.scrollLeft = savedScrollLeft;
     if (typeof requestAnimationFrame !== "undefined") {
       requestAnimationFrame(() => { list.scrollLeft = savedScrollLeft; });

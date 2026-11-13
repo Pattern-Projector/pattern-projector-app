@@ -2,7 +2,7 @@ import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import { renderSelectionBar, selectionHint, type SelectionBarCallbacks } from "@/components/selection-bar";
+import { renderSelectionBar, type SelectionBarCallbacks } from "@/components/selection-bar";
 import { icon } from "@/lib/icons";
 
 export interface LineStyle {
@@ -138,12 +138,6 @@ export function createStyleList(
     if (selectedStyle) {
       const inspector = renderStyleInspector(selectedStyle, selectedId!, callbacks, render);
       if (inspector) list.appendChild(inspector);
-    } else {
-      list.appendChild(
-        el("span", { class: "styles-empty-hint" }, [
-          callbacks.selectionBar ? selectionHint("styles") : t("LayerMenu.selectLinesAndTextToKeep")
-        ])
-      );
     }
     list.scrollLeft = savedScrollLeft;
     if (typeof requestAnimationFrame !== "undefined") {

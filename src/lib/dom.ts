@@ -285,6 +285,8 @@ function isMobileOS(): boolean {
 export function canUseFullscreen(): boolean {
   if (!isFullscreenSupported()) return false;
   if (isNativeApp()) return false;
+  // Once full screen, there's always a way back out. Browsers report display-mode fullscreen then too.
+  if (isFullscreen()) return true;
   if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches) {
     return false;
   }
@@ -345,3 +347,21 @@ export function exitFullscreen(): Promise<void> {
   return Promise.resolve();
 }
 
+/**
+ * Swallows the click that ends a drag or long press, so it doesn't press the button under the
+ * finger. Only that gesture's click: a drag on touch often ends with no click at all, so it
+ * stops at the next press, or the next tap would be lost.
+ */
+export function suppressNextClick(): void {
+  const swallow = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stop();
+  };
+  const stop = () => {
+    window.removeEventListener("click", swallow, true);
+    window.removeEventListener("pointerdown", stop, true);
+  };
+  window.addEventListener("click", swallow, true);
+  window.addEventListener("pointerdown", stop, true);
+}

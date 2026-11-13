@@ -82,7 +82,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(deleteBtn().disabled).toBe(true);
       expect(undoBtn().disabled).toBe(false);
       expect(restoreBtn().disabled).toBe(false);
-      expect(pathList.list.textContent).toContain("(3 hidden)");
 
       // Undo
       undoBtn().click();

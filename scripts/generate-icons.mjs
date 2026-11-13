@@ -17,8 +17,8 @@ const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..")
 const at = (...p) => path.join(ROOT, ...p);
 
 // The app's colours (src/style.css): the purple, and the surface the logo sits on in the menu.
-const LIGHT = { fg: "#7e22ce", bg: "#ffffff" };
-const DARK = { fg: "#c084fc", bg: "#000000" };
+const LIGHT = { fg: "#7341a8", bg: "#fffdf8" };
+const DARK = { fg: "#c3a2e6", bg: "#000000" };
 
 /** The sidebar logo, drawn in currentColor. */
 function readLogo() {

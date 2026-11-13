@@ -59,11 +59,17 @@ export function insertFraction(input: HTMLInputElement, fractionStr: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/**
+ * Sits the bar on top of the keyboard: at the bottom of the part of the page you can see.
+ * Placed from the top, since an iPhone's window height doesn't always shrink for the keyboard,
+ * so a gap measured from the bottom can leave the bar behind it.
+ */
 function updateBarPosition(bar: HTMLElement) {
   const vv = window.visualViewport;
   if (vv) {
-    const bottom = window.innerHeight - (vv.offsetTop + vv.height);
-    bar.style.bottom = `${Math.max(0, bottom)}px`;
+    const height = bar.offsetHeight || 44;
+    bar.style.top = `${Math.max(0, vv.offsetTop + vv.height - height)}px`;
+    bar.style.bottom = "auto";
     bar.style.left = `${vv.offsetLeft}px`;
     bar.style.width = `${vv.width}px`;
   } else {

@@ -29,6 +29,8 @@ class MainActivity : BridgeActivity(), DisplayManager.DisplayListener {
         window.apply {
             addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
             addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+            // Keep the screen on: you're cutting, not touching the phone, while it projects.
+            addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
         displayManager = getSystemService(DISPLAY_SERVICE) as? DisplayManager

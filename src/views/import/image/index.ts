@@ -804,7 +804,6 @@ export function renderImageImportView(): ViewResult {
         title: t("Common.reset"),
         onclick: resetCorners,
       }, [t("Common.reset")]),
-      el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
     );
   } else {
     const e = s.enhance;

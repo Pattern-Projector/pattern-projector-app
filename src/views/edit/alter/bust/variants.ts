@@ -29,8 +29,6 @@ interface BustVariantDef {
   /** Landmark the hinge-to-waist lever arm is measured from. */
   lengthRef: BustCutKey;
   extras: BustExtraDef[];
-  /** Shows Bust.reminders.<id> under the choice. */
-  reminder?: boolean;
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
@@ -77,7 +75,6 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [{ key: "sideSeamCut", rides: "side", dart: false, defaultRatio: 0.4 }],
-    reminder: true,
   },
 };
 

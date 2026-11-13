@@ -165,21 +165,6 @@
   background: var(--bg-header);
 }
 
-.view-edit .drafting-hint {
-  display: inline-flex;
-  align-items: center;
-  height: 44px;
-  padding: 0 0.75rem;
-  background: var(--bg-header);
-  border-radius: 8px;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  box-sizing: border-box;
-  flex-shrink: 0;
-  user-select: none;
-}
-
 .view-edit .edit-panel-strip .is-disabled {
   opacity: 0.5;
   pointer-events: none;
@@ -512,11 +497,6 @@
 }
 
 @media (pointer: coarse) {
-  .view-edit .drafting-hint {
-    height: 40px;
-    min-height: 40px;
-  }
-
   .view-edit .edit-drawer-title {
     height: 40px;
     min-height: 40px;

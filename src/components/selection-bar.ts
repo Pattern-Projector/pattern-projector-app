@@ -26,7 +26,6 @@ export interface SelectionBarCallbacks {
   onShowAll: () => void;
 }
 
-type SelectionMode = "styles" | "paths";
 
 /** "2 styles, 4 paths": whatever is selected across the Styles and Paths modes. */
 export function describeSelection(styleCount: number, pathCount: number): string {
@@ -34,14 +33,6 @@ export function describeSelection(styleCount: number, pathCount: number): string
   if (styleCount > 0) parts.push(tCount("Select.styles", styleCount));
   if (pathCount > 0) parts.push(tCount("Select.paths", pathCount));
   return parts.join(", ");
-}
-
-/** The hint shown when nothing is selected; only the noun changes between modes. */
-export function selectionHint(mode: SelectionMode, options: { linkedPaths?: boolean } = {}): string {
-  if (mode === "styles") return t("Select.hintStyles");
-  return options.linkedPaths
-    ? t("Select.hintPathsLinked")
-    : t("Select.hintPathsAll");
 }
 
 /** Show all, then the Selected group (Hide · Keep · Clear). */

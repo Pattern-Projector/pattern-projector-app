@@ -23,7 +23,7 @@ const lastItem = (bar: HTMLElement) => bar.querySelector(":scope > .floating-dra
 const base = (): any => ({ ...structuredClone(defaults), isCalibrating: false, showDraftingToolbar: true, unit: "in" });
 
 describe("pen tool toolbar: selected line", () => {
-  it("for a selected line: delete button is present, duplicate button is NOT present, followed by hint", () => {
+  it("for a selected line: delete button is present, duplicate button is NOT present, and no hint", () => {
     const s = base();
     s.draftingLines = [{ nodes: [{ x: 0, y: 0 }, { x: 96, y: 0 }], unit: "in" }];
     s.selectedDraftingLineIndex = 0;
@@ -39,19 +39,18 @@ describe("pen tool toolbar: selected line", () => {
     delBtn.click();
     expect(a.onDeleteSelected).toHaveBeenCalled();
 
-    // Hint is present after controls
-    expect(lastItem(bar)?.classList.contains("drafting-hint")).toBe(true);
-    expect(lastItem(bar)?.textContent).toContain("Pull a side to curve it");
+    // The delete button is the last thing on the bar.
+    expect(lastItem(bar)).toBe(delBtn);
   });
 });
 
 describe("pen tool toolbar: drawing mode", () => {
-  it("when starting with 0 points: shows initial hint", () => {
+  it("when starting with 0 points: the bar is hidden", () => {
     const s = base();
     s.draftingMode = "line";
     s.penLineIndex = -1;
     const bar = renderDraftingToolbar(s, actions());
-    expect(lastItem(bar)?.textContent).toContain("Select to drop points. Curve the sides after.");
+    expect(bar.style.display).toBe("none");
   });
 
   it("when placing points: shows Undo and Done, and does NOT show Close button", () => {
@@ -78,8 +77,8 @@ describe("pen tool toolbar: drawing mode", () => {
     const closeBtn = bar.querySelector('button[data-label="Close"], button[title*="Close shape"]');
     expect(closeBtn).toBeNull();
 
-    // Hint mentions selecting the first one to close
-    expect(lastItem(bar)?.textContent).toContain("select the first one to close");
+    // Done is the last thing on the bar: no hint after it.
+    expect(lastItem(bar)).toBe(doneBtn);
   });
 });
 

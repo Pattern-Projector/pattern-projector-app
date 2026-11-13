@@ -49,7 +49,7 @@ test.describe("Load View Integration", () => {
     await page.goto("/");
     
     // Wait for warning to be visible
-    const warning = page.getByText("Your calibration and settings cannot be saved");
+    const warning = page.getByText("your calibration and settings can't be saved");
     await expect(warning).toBeVisible();
   });
 

@@ -1,3 +1,4 @@
+import { suppressNextClick } from "@/lib/dom";
 import "./index.css";
 
 const HOVER_DELAY = 300;
@@ -280,13 +281,8 @@ export function initTooltip(): () => void {
       tooltipState.longPressTriggered = true;
       showTooltip(target, text, tooltipState.touchStartCoords);
 
-      // Prevent subsequent click event from activating the button action
-      const suppressClick = (clickEvent: MouseEvent) => {
-        clickEvent.preventDefault();
-        clickEvent.stopPropagation();
-        window.removeEventListener("click", suppressClick, true);
-      };
-      window.addEventListener("click", suppressClick, { capture: true, once: true });
+      // The long press shows the tooltip; letting go shouldn't press the button too.
+      suppressNextClick();
     }, LONG_PRESS_DURATION);
   };
 

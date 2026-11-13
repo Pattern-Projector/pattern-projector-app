@@ -180,8 +180,7 @@
   },
   "LayerMenu": {
     "noLayers": "No layers in this PDF",
-    "selected": "Selected",
-    "selectLinesAndTextToKeep": "Select lines and text, then hide them or show only them."
+    "selected": "Selected"
   },
   "MovementPad": {
     "up": "Up",
@@ -249,7 +248,6 @@
     "enhance": "Enhance",
     "enhanceTitle": "Crop and clean up the photo",
     "saveTitle": "Save the photo at its true size",
-    "calibrateHint": "Drag the corners onto a rectangle of known size, like your cutting mat's grid, then set its size.",
     "crop": "Crop",
     "cropTitle": "Keep only the calibrated rectangle",
     "clean": "Clean background",
@@ -275,12 +273,7 @@
     "selectWith": "Pick with",
     "newPiece": "New piece",
     "moveTo": "Move to…",
-    "hintMove": "Select a line or piece to pick it. Drag to move it.",
-    "hintMoveSelected": "Drag to move. Use the handles to turn or resize.",
     "addPoint": "Add point",
-    "hintNode": "Select a line to show its points.",
-    "hintNodeSelected": "Drag a point to move it, or its handles to curve the line.",
-    "hintAddPoint": "Select the line where the new point goes.",
     "pattern": "Pattern",
     "patternPiece": "Pattern piece",
     "piece": "Piece",
@@ -304,12 +297,8 @@
     "historyImport": "Added an SVG",
     "saveFailed": "The pattern couldn't be saved",
     "pen": "Pen",
-    "hintPenDrawing": "Select to drop points.",
-    "hintPenClose": "Select to drop points, or select the first one to close.",
     "rectWidth": "Rectangle width",
     "rectHeight": "Rectangle height",
-    "hintRect": "Drag to draw, or select to place one this size.",
-    "hintRectSelected": "Drag to move it, or draw another.",
     "textToAdd": "Text to add",
     "guidelineLength": "Guideline length",
     "historyText": "Changed text",
@@ -323,9 +312,6 @@
     "seamAllSides": "All sides",
     "seamSide": "Side {n}",
     "seamBackToAll": "Back to all sides",
-    "hintSeam": "Select a piece's outline to add a seam allowance.",
-    "hintSeamSelected": "Select a side to give just that side its own allowance.",
-    "hintSeamSide": "This side only. Select another side, or go back to all sides.",
     "stamps": "Stamps",
     "stampsShort": "Stamp",
     "symbolButtonhole": "Buttonhole",
@@ -333,8 +319,6 @@
     "symbolCircle": "Button",
     "symbolCirclePlus": "Circle with a plus",
     "symbolStar": "Star",
-    "hintSymbol": "Select the pattern to place it.",
-    "hintSymbolSelected": "Drag it to move it, or select to place another.",
     "fabric": "Fabric",
     "fabricWidth": "Fabric width",
     "fabricLength": "Fabric length",
@@ -354,9 +338,6 @@
     "autofitDone": "Laid out {n} pieces, using {length} of fabric",
     "autofitDoneOne": "Laid out the piece, using {length} of fabric",
     "autofitPartial": "Laid out {n} of the pieces. These don't fit: {names}",
-    "hintLayout": "Drag a piece to move it on the fabric.",
-    "hintLayoutTap": "Select a piece to choose how it's cut.",
-    "hintLayoutNoFabric": "Give the fabric a size in the drawer first.",
     "historyFabric": "Changed the fabric",
     "historyGrain": "Changed the grainline",
     "historyLayout": "Laid out pieces",
@@ -373,7 +354,6 @@
     "spreadType": "Open from",
     "pivot": "One end (pivot)",
     "parallel": "Evenly (parallel)",
-    "hintBustCanvas": "Drag the marks to the bust point, waist and side seam, then set the adjustment.",
     "bustStyle": "The bodice has",
     "flipTemplateH": "Flip the marks to the other side",
     "rotateTemplate": "Turn the marks 90°",
@@ -452,8 +432,6 @@
   },
   "Project": {
     "draftingOffMirrored": "Drafting is off while the pattern is mirrored",
-    "hintLineSelected": "Pull a side to curve it. Double-select a side to straighten it.",
-    "hintPen": "Select to drop points. Curve the sides after.",
     "guidelineAngleDegrees": "Guideline angle",
     "perimeter": "Perimeter",
     "lineLength": "Line length",
@@ -501,10 +479,7 @@
     "paths": {
       "one": "{n} path",
       "other": "{n} paths"
-    },
-    "hintStyles": "Select lines or text to pick their styles",
-    "hintPathsLinked": "Select lines or text to pick paths. Alt-select for one segment.",
-    "hintPathsAll": "Select lines or text to pick paths"
+    }
   },
   "Shortcuts": {
     "copy": "Copy",
@@ -575,13 +550,6 @@
     "linkPagesOn": "Link pages: on",
     "linkPagesOff": "Link pages: off",
     "hideCount": "Hide ({n})",
-    "hintLinked": "Select a path to pick it on every page, then hide it.",
-    "hintSegments": "Select path segments or text, then hide them.",
-    "segmentsSelected": {
-      "one": "{n} segment selected",
-      "other": "{n} segments selected"
-    },
-    "hiddenSuffix": "{text} ({n} hidden)",
     "stitch": "Stitch",
     "printTitle": "Download a PDF to print, without hidden lines",
     "saveTitle": "Save to your patterns",
@@ -619,9 +587,6 @@
       "darted": "Side dart",
       "waist_darted": "Side + waist darts",
       "princess": "Princess seam"
-    },
-    "reminders": {
-      "princess": "Remember to adjust the side panel too, so the princess seams stay the same length."
     }
   }
 }

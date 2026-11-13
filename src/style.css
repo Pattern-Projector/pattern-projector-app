@@ -179,12 +179,12 @@ html[data-theme="green"] {
   --color-denim: #8db4dc;
   --color-denim-rgb: 141, 180, 220;
   --color-danger: #f87171;
-  /* No weave in the dark themes unless one asks for it: the green one stays plain black. */
-  --weave-ink: transparent;
+  /* The page: espresso with a faint weave, in both dark themes. */
+  --weave-ink: rgba(255, 235, 200, 0.04);
   --hover-opacity: 10%;
   --active-opacity: 20%;
 
-  --bg-app: #0d0a12; /* Deep ink violet (green theme; dark overrides below) */
+  --bg-app: #1a1714;
   --bg-header: #000000;
   --text-main: #f4efe6;
   --btn-text: #000000;
@@ -235,17 +235,15 @@ html:has(#app[data-view="edit"]) {
 }
 
 html[data-theme="green"]:has(#app[data-view="edit"]) {
-  --bg-app: #0a0d12;
   --border-main: rgba(141, 180, 220, 0.28);
   --card-border: rgba(141, 180, 220, 0.28);
   --border-color: rgba(141, 180, 220, 0.28);
   --border: rgba(141, 180, 220, 0.28);
 }
 
-/* Dark theme: an espresso page with warm brown cards, like a workshop at night.
+/* Dark theme: warm brown cards on the espresso page, like a workshop at night.
    The green projector theme keeps pure black surfaces for zero ambient light spill. */
 html[data-theme="dark"] {
-  --bg-app: #1a1714;
   --bg-header: #24201c;
   --card-bg: #24201c;
   --bg-panel: #24201c;
@@ -254,7 +252,6 @@ html[data-theme="dark"] {
   --card-border: #3d362e;
   --border-color: #3d362e;
   --border: #3d362e;
-  --weave-ink: rgba(255, 235, 200, 0.04);
 }
 
 @media (hover: hover) {
@@ -469,20 +466,27 @@ textarea,
   display: block;
   border-radius: 9999px;
   background-color: currentColor;
-  opacity: 0.55;
+  /* Quiet until you reach for it. */
+  opacity: 0.3;
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
 
-.floating-drag-handle:hover {
-  color: var(--primary-contrast);
-  background: var(--bg-hover);
+/* Only with a mouse: on touch, hover sticks after a tap and leaves the handle lit. */
+@media (hover: hover) {
+  .floating-drag-handle:hover {
+    color: var(--primary-contrast);
+    background: var(--bg-hover);
+  }
+
+  .floating-drag-handle:hover .floating-drag-pill {
+    opacity: 0.7;
+  }
 }
 
-.floating-drag-handle:hover .floating-drag-pill,
 .floating-drag-handle:active .floating-drag-pill,
 .is-dragging .floating-drag-handle .floating-drag-pill {
-  opacity: 1;
+  opacity: 0.7;
 }
 
 .floating-drag-handle:active,
@@ -500,7 +504,7 @@ textarea,
 
 .floating-drag-handle-vertical .floating-drag-pill {
   width: 22px;
-  height: 6px;
+  height: 4px;
 }
 
 /* Horizontal toolbar: vertical solid pill handle at left */
@@ -511,7 +515,7 @@ textarea,
 }
 
 .floating-drag-handle-horizontal .floating-drag-pill {
-  width: 6px;
+  width: 4px;
   height: 22px;
 }
 

@@ -153,11 +153,10 @@ function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
 }
 
-/** The top toolbar: the active tool's options, then a hint about what to do. */
+/** The top toolbar: the active tool's options. */
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
-  let hint = "";
 
   if (s.activeTool === "select") {
     const hasSelection = selectedItems().length > 0;
@@ -200,7 +199,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     );
     if (!hasSelection) moveTo.classList.add("is-disabled");
     content.push(moveTo);
-    hint = hasSelection ? t("Edit.hintMoveSelected") : t("Edit.hintMove");
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
@@ -329,22 +327,17 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         ]);
       content.push(position("x"), position("y"));
     }
-    hint = !hasPath ? t("Edit.hintNode") : s.isAddingPoint ? t("Edit.hintAddPoint") : t("Edit.hintNodeSelected");
   } else if (s.activeTool === "rectangle") {
-    hint = renderRectangleControls(actions, content);
+    renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {
-    hint = renderPatternControls(actions, content);
-  } else if (s.activeTool === "layout") {
-    hint = renderLayoutControls();
+    renderPatternControls(actions, content);
   } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
-    hint = renderAlterControls(actions, content);
+    renderAlterControls(actions, content);
   }
-
-  if (hint) content.push(el("span", { class: "drafting-hint" }, [hint]));
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  // Nothing to show (the pen, text, notch and measure tools): the strip is hidden.
+  // Nothing to show (the pen, text, notch, measure and layout tools): the strip is hidden.
   // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
   const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
   return el("div", {
@@ -389,8 +382,8 @@ function textButton(opts: { icon?: IconName; text: string; title?: string; prima
   }, [...(opts.icon ? [icon(opts.icon)] : []), opts.text]);
 }
 
-/** The rectangle's size; returns the hint. */
-function renderRectangleControls(actions: EditActions, content: HTMLElement[]): string {
+/** The rectangle's size. */
+function renderRectangleControls(actions: EditActions, content: HTMLElement[]): void {
   const s = Engine.settings;
   const rect = Engine.getSelectedRectangleItem();
   const unit: "in" | "cm" = s.rectangleUnit === "cm" ? "cm" : "in";
@@ -418,7 +411,6 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
     return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
   };
   content.push(side("w"), side("h"));
-  return rect ? t("Edit.hintRectSelected") : t("Edit.hintRect");
 }
 
 // ---- Pattern: seam allowance, stamps ----
@@ -440,7 +432,7 @@ function buttonholeIcon() {
   ]);
 }
 
-function renderPatternControls(actions: EditActions, content: HTMLElement[]): string {
+function renderPatternControls(actions: EditActions, content: HTMLElement[]): void {
   const s = Engine.settings;
   const tool = currentPatternTool()!;
   const redraw = () => {
@@ -491,8 +483,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
         },
       }));
     }
-    if (path) return side >= 0 ? t("Edit.hintSeamSide") : t("Edit.hintSeamSelected");
-    return t("Edit.hintSeam");
+    return;
   }
 
   // Stamps
@@ -516,14 +507,6 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
     holeIcon.replaceWith(svg);
   }
   content.push(symbols);
-  return Engine.getSelectedStampItem() ? t("Edit.hintSymbolSelected") : t("Edit.hintSymbol");
-}
-
-// ---- Laying out on fabric: its controls are in the drawer's Fabric section ----
-
-function renderLayoutControls(): string {
-  const fab = Engine.settings.fabricDimensions;
-  return fab.width > 0 && fab.length > 0 ? `${t("Edit.hintLayout")} ${t("Edit.hintLayoutTap")}` : t("Edit.hintLayoutNoFabric");
 }
 
 // ---- An alteration being set up: its options, then Cancel or Apply ----
@@ -566,7 +549,7 @@ function alterDirection(add: { text: string; label: string }, remove: { text: st
   });
 }
 
-function renderAlterControls(actions: EditActions, content: HTMLElement[]): string {
+function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
   const alter = AlterEngine.alterState;
   const isSlash = alter.mode === "slash_spread";
   const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : true;
@@ -637,7 +620,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     },
   });
 
-  let hint: string;
   if (isSlash) {
     content.push(
       alterAmount(applySlash, redraw),
@@ -666,8 +648,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
     );
     // Only a pivot turns about the seam line; a parallel spread moves the whole side.
     if (alter.spreadType !== "parallel") content.push(sa);
-    // The piece as it was always shows, and the canvas shows what to drag: no hint.
-    hint = "";
   } else {
     const variant = AlterEngine.getBustVariant(alter.bustPatternType);
     const style = renderDropdown(
@@ -716,8 +696,5 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       showOriginal(),
       sa,
     );
-    hint = variant.reminder ? `${t("Edit.hintBustCanvas")} ${t(`Bust.reminders.${variant.id}`)}` : t("Edit.hintBustCanvas");
   }
-
-  return hint;
 }

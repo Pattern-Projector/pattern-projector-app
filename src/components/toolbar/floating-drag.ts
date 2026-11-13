@@ -1,4 +1,4 @@
-import { el } from "@/lib/dom";
+import { el, suppressNextClick } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 
 interface FloatingDragOptions {
@@ -538,11 +538,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
         } catch {
           // ignore
         }
-        const suppressClick = (clickEvent: MouseEvent) => {
-          clickEvent.preventDefault();
-          clickEvent.stopPropagation();
-        };
-        panel.addEventListener("click", suppressClick, { capture: true, once: true });
+        suppressNextClick();
 
         // Continue with swipe momentum if released with flick velocity
         if (Math.abs(releaseVelocity) > 0.25 && typeof requestAnimationFrame !== "undefined") {
