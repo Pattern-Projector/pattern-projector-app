@@ -106,24 +106,35 @@ function solve(p0: Pt, p3: Pt, pts: WeightedPt[], ts: number[]): Cubic {
   return { p0, c1: add(base.c1, d1), c2: add(base.c2, d2), p3 };
 }
 
+/** Keeps places along the curve in the points' order, a little apart, so the curve never goes
+ * back on itself to reach one. */
+function inOrder(ts: number[]): number[] {
+  const gap = Math.min(1e-3, 0.5 / (ts.length + 1));
+  const out = [...ts];
+  for (let i = 0; i < out.length; i++) out[i] = Math.max(out[i], (i ? out[i - 1] : 0) + gap);
+  for (let i = out.length - 1; i >= 0; i--) out[i] = Math.min(out[i], (i < out.length - 1 ? out[i + 1] : 1) - gap);
+  return out;
+}
+
 /**
  * The curve from p0 to p3 through (or, past two, nearest) the points, which are in order along
- * it. The ends stay put and their directions are free, so corners stay sharp.
+ * it, and where along it (0–1) each point is. The ends stay put and their directions are free, so
+ * corners stay sharp.
  */
-export function fitCubic(p0: Pt, p3: Pt, pts: WeightedPt[]): Cubic {
-  if (!pts.length) return straight(p0, p3);
+export function fitCubic(p0: Pt, p3: Pt, pts: WeightedPt[]): Cubic & { ts: number[] } {
+  if (!pts.length) return { ...straight(p0, p3), ts: [] };
   // Start with places along the curve by distance along the points in order.
   const chain = [p0, ...pts, p3];
   const lengths = [0];
   for (let k = 1; k < chain.length; k++) lengths.push(lengths[k - 1] + dist(chain[k - 1], chain[k]));
   const total = lengths[lengths.length - 1] || 1;
-  let ts = pts.map((_, i) => Math.min(0.999, Math.max(0.001, lengths[i + 1] / total)));
+  let ts = inOrder(pts.map((_, i) => lengths[i + 1] / total));
   let c = solve(p0, p3, pts, ts);
   for (let k = 0; k < 6; k++) {
-    ts = pts.map((p, i) => refineT(c, p, ts[i]));
+    ts = inOrder(pts.map((p, i) => refineT(c, p, ts[i])));
     c = solve(p0, p3, pts, ts);
   }
-  return c;
+  return { ...c, ts };
 }
 
 /** How far the furthest of the points is from the curve. */

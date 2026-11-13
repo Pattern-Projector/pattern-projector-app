@@ -291,7 +291,7 @@ export function setupEditGestures(
    * Points, on a line: a press that adds a waypoint where it's let go (so a finger can slide it
    * along the line watching the loupe), if it moves; or one on a waypoint, which moves it.
    */
-  let pendingWaypoint: { path: paper.Path; curve: number; ref: Engine.WaypointRef | null } | null = null;
+  let pendingWaypoint: { path: paper.Path; curve: number; ref: Engine.WaypointRef | null; grabbed?: paper.Point } | null = null;
   /** The waypoint being dragged has its step in the history already. */
   let didPushWaypointHistory = false;
   /** Points: the waypoints of the path whose points are being dragged, kept where they are. */
@@ -1478,7 +1478,8 @@ export function setupEditGestures(
             Engine.clearSelectedSegmentsForHandles();
           }
           Engine.updatePathHandles(bend.path);
-          pendingWaypoint = { path: bend.path, curve: bend.path.curves.indexOf(bend.curve), ref: null };
+          // Where the line's grabbed puts the new waypoint in among the others.
+          pendingWaypoint = { path: bend.path, curve: bend.path.curves.indexOf(bend.curve), ref: null, grabbed: bend.path.globalToLocal(pt) };
           deps.penNudge?.hide();
           try {
             wrapper.setPointerCapture(e.pointerId);
@@ -1821,7 +1822,7 @@ export function setupEditGestures(
           Engine.moveWaypoint(pendingWaypoint.ref, local);
         } else {
           Engine.pushHistory(t("Edit.historyAddedWaypoint"));
-          pendingWaypoint.ref = Engine.addWaypoint(pendingWaypoint.path, pendingWaypoint.curve, local);
+          pendingWaypoint.ref = Engine.addWaypoint(pendingWaypoint.path, pendingWaypoint.curve, local, pendingWaypoint.grabbed);
           Engine.setSelectedWaypoint(pendingWaypoint.ref);
         }
         didPushWaypointHistory = true;

@@ -160,15 +160,20 @@ function inkNear(path: paper.Path, c: Cubic): Pt[] {
 
 /** The curve from a to b through the waypoints, following the printed line under it if there's one. */
 function curveThrough(path: paper.Path, a: Pt, b: Pt, waypoints: Pt[]): Cubic {
+  // The waypoints keep their order; the ink found is fitted in among them by where it is along
+  // the curve so far.
   const weighted: WeightedPt[] = waypoints.map((p) => ({ x: p.x, y: p.y, w: WAYPOINT_WEIGHT }));
-  const byPlace = (c: Cubic, pts: WeightedPt[]) =>
-    pts.map((p) => ({ p, t: nearestT(c, p) })).sort((x, y) => x.t - y.t).map((x) => x.p);
-  const plain = fitCubic(a, b, byPlace(fitCubic(a, b, weighted), weighted));
+  const plain = fitCubic(a, b, weighted);
   let c = plain;
   for (let k = 0; k < 3; k++) {
     const ink = inkNear(path, c);
     if (!ink.length) return k ? c : plain;
-    c = fitCubic(a, b, byPlace(c, [...weighted, ...ink.map((p) => ({ x: p.x, y: p.y, w: 1 }))]));
+    const merged = [
+      ...weighted.map((p, i) => ({ p, t: c.ts[i], isWaypoint: true })),
+      ...ink.map((p) => ({ p: { x: p.x, y: p.y, w: 1 }, t: nearestT(c, p), isWaypoint: false })),
+    ].sort((x, y) => x.t - y.t || Number(y.isWaypoint) - Number(x.isWaypoint));
+    const fit = fitCubic(a, b, merged.map((m) => m.p));
+    c = { ...fit, ts: fit.ts.filter((_, i) => merged[i].isWaypoint) };
   }
   return fitError(c, waypoints) <= INK_MAX_WAYPOINT_ERROR ? c : plain;
 }
@@ -193,11 +198,22 @@ function setWaypoints(path: paper.Path, curveIndex: number, points: Pt[]) {
   store(path, others);
 }
 
-/** Adds a waypoint on a line (a point in the path's coordinates). Returns it. */
-export function addWaypoint(path: paper.Path, curveIndex: number, point: Pt): WaypointRef {
+/**
+ * Adds a waypoint on a line (a point in the path's coordinates). It goes in among the line's
+ * other waypoints by where the line was grabbed (`grabbed`, on the line; the point itself when
+ * it's not given), so a waypoint added between two others is between them. Returns it.
+ */
+export function addWaypoint(path: paper.Path, curveIndex: number, point: Pt, grabbed: Pt = point): WaypointRef {
   const points: Pt[] = waypointLines(path).get(curveIndex) ?? [];
-  setWaypoints(path, curveIndex, [...points, point]);
-  return { path, curve: curveIndex, index: points.length };
+  const curve = path.curves[curveIndex];
+  let index = points.length;
+  if (curve && points.length) {
+    const c = { p0: curve.point1, c1: curve.point1.add(curve.handle1), c2: curve.point2.add(curve.handle2), p3: curve.point2 };
+    const at = nearestT(c, grabbed);
+    index = points.filter((p) => nearestT(c, p) < at).length;
+  }
+  setWaypoints(path, curveIndex, [...points.slice(0, index), point, ...points.slice(index)]);
+  return { path, curve: curveIndex, index };
 }
 
 export function moveWaypoint(ref: WaypointRef, point: Pt) {

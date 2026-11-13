@@ -30,6 +30,19 @@ describe("waypoints", () => {
     expect(Engine.waypointLines(path).get(0)).toHaveLength(2);
   });
 
+  it("added between two others, go between them: the line doesn't loop back to reach it", () => {
+    const path = square(scope);
+    Engine.addWaypoint(path, 0, { x: 150, y: 60 });
+    Engine.addWaypoint(path, 0, { x: 250, y: 60 });
+    // Grabbed on the line between the two, and pulled up.
+    const grabbed = path.curves[0].getNearestPoint(new scope.Point(200, 50));
+    const ref = Engine.addWaypoint(path, 0, { x: 200, y: 40 }, grabbed);
+    expect(ref.index).toBe(1);
+    expect(Engine.waypointLines(path).get(0)!.map((p) => p.x)).toEqual([150, 200, 250]);
+    const curve = path.curves[0];
+    for (let k = 1; k <= 40; k++) expect(curve.getPointAtTime(k / 40).x).toBeGreaterThan(curve.getPointAtTime((k - 1) / 40).x);
+  });
+
   it("go with the line when the last is deleted, leaving it straight", () => {
     const path = square(scope);
     const ref = Engine.addWaypoint(path, 0, { x: 200, y: 60 });

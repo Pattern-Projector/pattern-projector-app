@@ -129,6 +129,20 @@ describe("edit view gestures", () => {
       expect(Engine.getHistoryList().map((h) => h.label).slice(-2)).toEqual(["Drew a line", "Added a waypoint"]);
     });
 
+    it("a drag from the line between two waypoints adds one between them", () => {
+      const path = square();
+      Engine.addWaypoint(path, 0, { x: 150, y: 70 });
+      Engine.addWaypoint(path, 0, { x: 250, y: 70 });
+      Engine.updatePathHandles(path);
+      const on = path.curves[0].getNearestPoint(new scope.Point(200, 60));
+      wrapper.dispatchEvent(pointer("pointerdown", on.x, on.y));
+      wrapper.dispatchEvent(pointer("pointermove", on.x, on.y - 10));
+      wrapper.dispatchEvent(pointer("pointermove", 200, 50));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 50));
+      expect(Engine.waypointLines(path).get(0)!.map((p) => Math.round(p.x))).toEqual([150, 200, 250]);
+      expect(Engine.getSelectedWaypoint()?.index).toBe(1);
+    });
+
     it("a tap on a line just picks its path", () => {
       const path = square();
       wrapper.dispatchEvent(pointer("pointerdown", 300, 200));

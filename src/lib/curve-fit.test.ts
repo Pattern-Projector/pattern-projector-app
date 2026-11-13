@@ -41,6 +41,14 @@ describe("fitting a curve through waypoints", () => {
     expect(fitError(c, pts)).toBeLessThan(0.5);
   });
 
+  it("keeps the points in the order given, rather than going back on itself", () => {
+    // Given in order along the line; the curve's places for them go the same way.
+    const pts = [{ x: 30, y: 30, w: 1 }, { x: 45, y: 35, w: 1 }, { x: 60, y: 30, w: 1 }, { x: 80, y: 10, w: 1 }];
+    const c = fitCubic(p0, p3, pts);
+    for (let i = 1; i < c.ts.length; i++) expect(c.ts[i]).toBeGreaterThan(c.ts[i - 1]);
+    for (let k = 1; k <= 20; k++) expect(cubicPoint(c, k / 20).x).toBeGreaterThan(cubicPoint(c, (k - 1) / 20).x);
+  });
+
   it("stays nearer a heavier point", () => {
     const pts = [{ x: 25, y: 20, w: 1 }, { x: 50, y: 40, w: 20 }, { x: 75, y: 0, w: 1 }];
     const c = fitCubic(p0, p3, pts);
