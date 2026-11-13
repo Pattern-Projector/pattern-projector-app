@@ -280,16 +280,12 @@ function isMobileOS(): boolean {
 /**
  * Whether full screen is worth offering here: not in the iOS and Android apps or an installed web
  * app on a phone or tablet (they already fill the screen, with nothing of the browser showing),
- * nor in an installed web app opened full screen, nor where the browser can't do it.
+ * nor where the browser can't do it. A computer's browser always gets it: Chrome on a Mac says
+ * display-mode fullscreen for a full-screen window, with its tabs and toolbar still showing.
  */
 export function canUseFullscreen(): boolean {
   if (!isFullscreenSupported()) return false;
   if (isNativeApp()) return false;
-  // Once full screen, there's always a way back out. Browsers report display-mode fullscreen then too.
-  if (isFullscreen()) return true;
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(display-mode: fullscreen)").matches) {
-    return false;
-  }
   if (isStandalonePWA() && isMobileOS()) return false;
   return true;
 }

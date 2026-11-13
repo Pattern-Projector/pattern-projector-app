@@ -141,21 +141,11 @@ describe("canUseFullscreen: offered only where it makes a difference", () => {
     expect(canUseFullscreen()).toBe(false);
   });
 
-  it("not in an installed app opened full screen", () => {
-    supportFullscreen();
-    setUA("Mozilla/5.0 (X11; Linux x86_64) Chrome/130", "Linux x86_64", 0);
-    setDisplayMode("fullscreen");
-    expect(canUseFullscreen()).toBe(false);
-  });
-
-  it("once a browser tab is full screen, so you can leave it", () => {
+  it("in a Mac's Chrome window that's full screen (it says display-mode fullscreen, toolbar and all)", () => {
     supportFullscreen();
     setUA("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/130", "MacIntel", 0);
-    // Chrome reports display-mode fullscreen while a page is full screen.
     setDisplayMode("fullscreen");
-    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
     expect(canUseFullscreen()).toBe(true);
-    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
   });
 
   it("not where the browser can't do it (an iPhone's Safari)", () => {
