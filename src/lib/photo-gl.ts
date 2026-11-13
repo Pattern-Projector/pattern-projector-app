@@ -159,8 +159,8 @@ export class PhotoGL {
   readonly maxSide: number;
   /** The photo as uploaded (as imported, not turned), once it's been given. */
   photoSize: { width: number; height: number } | null = null;
-  /** Called when the GPU comes back after losing everything (the view draws again). */
-  onRestored: (() => void) | null = null;
+  /** Called when the GPU loses everything, or gives it back (the view draws again). */
+  onReset: (() => void) | null = null;
 
   private gl: WebGLRenderingContext;
   private readonly gl2: boolean;
@@ -179,7 +179,9 @@ export class PhotoGL {
   /** A canvas drawn with WebGL, or null where there's no WebGL. */
   static create(): PhotoGL | null {
     const canvas = document.createElement("canvas");
-    const options: WebGLContextAttributes = { antialias: true, premultipliedAlpha: true, alpha: true };
+    // No antialiasing: the photo doesn't need it, and at the screen's size it takes a lot of an
+    // iPad's GPU memory.
+    const options: WebGLContextAttributes = { antialias: false, premultipliedAlpha: true, alpha: true };
     let gl2 = true;
     let gl = canvas.getContext("webgl2", options) as WebGLRenderingContext | null;
     if (!gl || typeof gl.createShader !== "function") {
@@ -188,7 +190,11 @@ export class PhotoGL {
     }
     if (!gl || typeof gl.createShader !== "function") return null;
     try {
-      return new PhotoGL(canvas, gl, gl2);
+      const made = new PhotoGL(canvas, gl, gl2);
+      if (!made.broken) return made;
+      made.dispose();
+      console.warn("WebGL isn't working for the photo");
+      return null;
     } catch (err) {
       console.error("Couldn't start WebGL for the photo", err);
       return null;
@@ -206,7 +212,10 @@ export class PhotoGL {
     );
     this.maxSide = Math.max(1024, Math.min(8192, limit || 4096));
     this.setUp();
-    canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.onReset?.();
+    });
     canvas.addEventListener("webglcontextrestored", () => {
       this.programs.clear();
       for (const k of Object.keys(this.targets) as TargetName[]) this.targets[k] = null;
@@ -216,7 +225,7 @@ export class PhotoGL {
       this.resultKey = "";
       this.setUp();
       if (this.photoSource) this.setPhoto(this.photoSource);
-      this.onRestored?.();
+      this.onReset?.();
     });
   }
 
@@ -239,6 +248,14 @@ export class PhotoGL {
 
   private get lost() {
     return this.gl.isContextLost();
+  }
+
+  /**
+   * Lost, or not drawing at all. Safari can leave a context that says it isn't lost but does
+   * nothing (it knows no texture size).
+   */
+  get broken(): boolean {
+    return this.lost || !this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE);
   }
 
   /** Smooth when shrunk (with mipmaps where WebGL 2 allows them); smooth or square pixels when enlarged. */
@@ -480,7 +497,7 @@ export class PhotoGL {
       if (this.photo) gl.deleteTexture(this.photo);
     }
     this.photoSource = null;
-    this.onRestored = null;
+    this.onReset = null;
     gl.getExtension("WEBGL_lose_context")?.loseContext();
     this.canvas.remove();
   }

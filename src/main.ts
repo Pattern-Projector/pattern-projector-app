@@ -43,7 +43,22 @@ function isHarmlessBrowserError(details: string): boolean {
   return ["ResizeObserver", "Script error", "viewportDominantIFrame"].some((s) => details.includes(s));
 }
 
+// After a new version goes live, a page that was already open still asks for the old version's
+// files when it opens a view for the first time (photo import, edit). Those files are gone, so
+// reload once to get the new version instead of showing an error.
+let reloadingForUpdate = false;
+window.addEventListener("vite:preloadError", (event) => {
+  const lastReload = Number(sessionStorage.getItem(STORAGE_KEYS.RELOADED_FOR_UPDATE) || 0);
+  // Reloaded a moment ago and still missing: it's not an old page, so show the error.
+  if (Date.now() - lastReload < 30_000) return;
+  sessionStorage.setItem(STORAGE_KEYS.RELOADED_FOR_UPDATE, String(Date.now()));
+  reloadingForUpdate = true;
+  event.preventDefault();
+  window.location.reload();
+});
+
 window.addEventListener("error", (event: any) => {
+  if (reloadingForUpdate) return;
   const details = [
     event?.message,
     event?.error?.message,
@@ -65,6 +80,10 @@ window.addEventListener("error", (event: any) => {
 });
 
 window.addEventListener("unhandledrejection", (event: any) => {
+  if (reloadingForUpdate) {
+    event.preventDefault?.();
+    return;
+  }
   const details = [
     event?.reason?.message,
     event?.reason?.stack,

@@ -12,7 +12,8 @@ function fakeGl() {
     canvas: document.createElement("canvas"),
     maxSide: 8192,
     photoSize: null as { width: number; height: number } | null,
-    onRestored: null,
+    onReset: null,
+    broken: false,
     setPhoto: vi.fn(() => {
       gl.photoSize = { width: 1200, height: 900 };
     }),
@@ -388,6 +389,33 @@ describe("Image Import View", () => {
     expect(turns).toBe(0);
     expect(lines.length).toBeGreaterThan(0);
     expect(view.element.querySelectorAll(".calibrate-grid-svg circle")).toHaveLength(4);
+  });
+
+  it("makes the canvas again when the GPU stopped drawing it", () => {
+    state.silentSetView("import");
+    const first = fakeGl();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    first.broken = true;
+    createSpy?.mockRestore();
+    const second = fakeGl();
+    view.destroy();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    expect(first.dispose).toHaveBeenCalled();
+    expect(view.element.querySelector(".image-import-grid canvas")).toBe(second.canvas);
+    expect(view.element.querySelector(".image-import-error")).toBeNull();
+  });
+
+  it("says the photo can't be drawn, not a blank page, when WebGL doesn't work", () => {
+    createSpy = vi.spyOn(PhotoGL, "create").mockReturnValue(null);
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    expect(view.element.querySelector(".image-import-error")?.textContent).toBe(
+      "This device stopped drawing the photo. Reload the page and try again."
+    );
   });
 
   it("shows the result in the canvas once it's straightened and cleaned", async () => {

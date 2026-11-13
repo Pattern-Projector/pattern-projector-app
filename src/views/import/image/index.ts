@@ -83,6 +83,8 @@ interface Session {
   natural: { width: number; height: number } | null;
   /** The canvas and what's on the GPU (the photo, the result), kept while the view is redrawn. */
   gl: PhotoGL | null;
+  /** How many times the canvas was made again after the GPU stopped drawing it. */
+  glRetries: number;
   plan: UnwarpPlan | null;
   planKey: string;
 }
@@ -176,20 +178,35 @@ function getSession(): Session {
     imageUrl: state.fileData ? URL.createObjectURL(state.fileData) : "",
     natural: null,
     gl: null,
+    glRetries: 0,
     plan: null,
     planKey: "",
   };
   return session;
 }
 
-/** The session's canvas, made the first time it's needed. Null where there's no WebGL. */
+/** How many times a photo's canvas is made again after the GPU stops drawing it, before giving up. */
+const GL_RETRIES = 2;
+
+/**
+ * The session's canvas, made the first time it's needed, and made again if the GPU stopped
+ * drawing it. Null where WebGL doesn't work.
+ */
 function ensureGl(s: Session): PhotoGL | null {
-  if (!s.gl) {
+  if (s.gl?.broken) {
+    console.warn("WebGL stopped drawing the photo; starting it again");
+    s.gl.dispose();
+    s.gl = null;
+    s.glRetries++;
+  }
+  if (!s.gl && s.glRetries <= GL_RETRIES) {
     s.gl = PhotoGL.create();
     if (s.gl) {
       s.gl.canvas.classList.add("image-import-canvas");
-      // The GPU lost everything (another app needed it): draw again.
-      s.gl.onRestored = () => state.triggerNotify();
+      // The GPU lost everything (another app needed it) or gave it back: draw again.
+      s.gl.onReset = () => state.triggerNotify();
+    } else {
+      s.glRetries = GL_RETRIES + 1;
     }
   }
   return s.gl;
@@ -562,6 +579,8 @@ export function renderImageImportView(): ViewResult {
     const ro = new ResizeObserver(() => layout());
     ro.observe(body);
     cleanups.push(() => ro.disconnect());
+    // Nothing can draw the photo: say so, not a blank page.
+    if (!gl) body.appendChild(el("p", { class: "image-import-error" }, [t("ImageImport.noWebgl")]));
   } else {
     // Enhance: the straightened photo as it will be saved, with the clean-up applied, drawn in
     // the canvas. The frame round it moves with the zoom.
@@ -646,7 +665,7 @@ export function renderImageImportView(): ViewResult {
         setStatus(null);
         frame.remove();
         gl?.canvas.remove();
-        body.appendChild(el("p", { class: "image-import-error" }, [t("ImageImport.failed")]));
+        body.appendChild(el("p", { class: "image-import-error" }, [t(gl ? "ImageImport.failed" : "ImageImport.noWebgl")]));
       }
     })();
     const ro = new ResizeObserver(() => layout());
