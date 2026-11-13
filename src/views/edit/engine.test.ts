@@ -174,7 +174,9 @@ describe('Edit Engine (Paper.js version)', () => {
     const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
       (c: any) => c.data?.isScaleHandle && c.data?.targetItem === stampGroup
     );
-    expect(scaleHandles.length).toBe(4);
+    expect(scaleHandles.length).toBe(1);
+    // And one to move it.
+    expect(Engine.layoutSelectionGroup!.children.filter((c: any) => c.data?.isMoveHandle && c.data?.moveItems)).toHaveLength(1);
     scaleHandles.forEach((h: any) => {
       expect(h.data?.center).toBeDefined();
       expect(h.data?.center.x).toBeCloseTo(150);
@@ -207,7 +209,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
       (c: any) => c.data?.isScaleHandle && c.data?.targetItem === textItem
     );
-    expect(scaleHandles.length).toBe(4);
+    expect(scaleHandles.length).toBe(1);
   });
 
   it('moves selected items to a new group', () => {
@@ -1618,8 +1620,9 @@ describe('Edit Engine (Paper.js version)', () => {
       setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
       toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
     });
-    expect(toolbar.textContent).toContain("W:");
-    expect(toolbar.textContent).toContain("H:");
+    // W and H in the steppers, with no labels.
+    expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["W", "H"]);
+    expect(toolbar.querySelector(".control-group label")).toBeNull();
     expect(toolbar.textContent).toContain("cm");
     expect(toolbar.querySelector(".edit-add-rectangle")).toBeNull(); // one's picked: no Add
     expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail

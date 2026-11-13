@@ -75,7 +75,7 @@ test.describe("Load View Integration", () => {
     await openPattern(page, SVG_FIXTURE);
 
     await page.goto("/");
-    await expect(page.locator(".recent-title")).toHaveText("Your active projects");
+    await expect(page.locator(".recent-title")).toHaveText("Active projects");
     const card = page.locator(".recent-card:not(.add-pattern-card)");
     await expect(card).toHaveCount(1);
     await expect(card.locator(".btn-more-card")).toHaveCount(0);

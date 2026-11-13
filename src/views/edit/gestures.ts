@@ -198,6 +198,8 @@ export function setupEditGestures(
   };
 
   let isDraggingCanvas = false;
+  /** Points tool: pressed off the lines, so a tap (not a pan) lets go of what's picked. */
+  let nodeTapOnEmpty = false;
   let isDraggingActiveGroup = false;
   let didPushDragGroupHistory = false;
   let activeSlashHandle: "start" | "end" | null = null;
@@ -757,6 +759,20 @@ export function setupEditGestures(
 
       // Check if clicking rotation or scaling handle on selection bounding box
       if ((s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
+        // The move button: drags what's picked, the piece or the items in it.
+        const hitMove = Engine.layoutSelectionGroup.hitTest(pt, {
+          fill: true,
+          stroke: true,
+          tolerance: (e.pointerType === "touch" ? 22 : 14) / s.zoom,
+          match: (h: paper.HitResult) => !!h.item?.data?.isMoveHandle,
+        });
+        if (hitMove && hitMove.item?.data?.isMoveHandle) {
+          didPushDragGroupHistory = false;
+          if (hitMove.item.data.moveItems) isDraggingItems = true;
+          else isDraggingActiveGroup = true;
+          return;
+        }
+
         const hitRotate = Engine.layoutSelectionGroup.hitTest(pt, {
           fill: true,
           stroke: true,
@@ -1507,21 +1523,9 @@ export function setupEditGestures(
           if (deps.refreshUI) deps.refreshUI();
           return;
         } else {
-          // Tapped empty space in Node Tool
-          if (Engine.getSelectedSegmentsForHandles().length > 0) {
-            Engine.clearSelectedSegmentsForHandles();
-            Engine.updatePathHandles(Engine.selectedPathForHandles);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-            return;
-          }
-          s.activeTool = "select";
-          Engine.paperScope.project.deselectAll();
-          Engine.clearSelectedSegmentsForHandles();
-          Engine.clearPathHandles();
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          // Off the lines: drag to pan, staying on points. A tap lets go of the points, then the line.
+          isDraggingCanvas = true;
+          nodeTapOnEmpty = true;
           return;
         }
       }
@@ -2263,6 +2267,19 @@ export function setupEditGestures(
       isDraggingCanvas = false;
       isDraggingActiveGroup = false;
       isDraggingItems = false;
+
+      if (nodeTapOnEmpty && !hadMultiplePointers && !isDragThresholdExceeded && s.activeTool === "node") {
+        if (Engine.getSelectedSegmentsForHandles().length > 0) {
+          Engine.clearSelectedSegmentsForHandles();
+          Engine.updatePathHandles(Engine.selectedPathForHandles);
+        } else {
+          Engine.paperScope?.project.deselectAll();
+          Engine.clearPathHandles();
+        }
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
+      nodeTapOnEmpty = false;
 
       if (isFindPiecesWizardActive() && !hadMultiplePointers && !isDragThresholdExceeded) {
         if (handleFindPiecesCanvasPick(pt, s.zoom)) {

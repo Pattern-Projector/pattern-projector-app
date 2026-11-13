@@ -726,7 +726,7 @@ function renderFabric(
   };
   return renderCollapsibleSection(
     "fabric",
-    t("Edit.fabric"),
+    t("Edit.layout"),
     [
       el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
       ...(hasFabric

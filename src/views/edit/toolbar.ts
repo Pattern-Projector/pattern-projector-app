@@ -477,7 +477,7 @@ function renderRectangleControls(actions: EditActions, content: HTMLElement[]): 
       Engine.saveSettings();
     }, step, false, undefined, { unit, onToggleUnit: toggleUnit, prefix: which === "w" ? "W" : "H" });
     stepper.querySelector("input")?.setAttribute("aria-label", which === "w" ? t("Edit.rectWidth") : t("Edit.rectHeight"));
-    return el("div", { class: "control-group" }, [el("label", {}, [which === "w" ? t("Header.width") : t("Header.height")]), stepper]);
+    return stepper;
   };
   content.push(side("w"), side("h"));
 }

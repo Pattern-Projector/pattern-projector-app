@@ -296,21 +296,67 @@ function selectionHelper<T extends paper.Item>(item: T): T {
 }
 
 /**
- * The box round what's picked: a soft rounded outline, round handles at its corners to resize,
- * and a round button with a turning arrow above it to turn it.
+ * A round button on the selection, in the key colour ringed with the cards' colour, to drag:
+ * `data` says what it does. `radius` is in pattern units.
+ */
+function selectionButton(group: paper.Group, center: paper.Point, radius: number, data: Record<string, unknown>) {
+  const scope = paperScope!;
+  const button = new scope.Path.Circle({
+    center,
+    radius,
+    fillColor: inkKey(),
+    strokeColor: inkSurface(),
+    strokeWidth: 2,
+    strokeScaling: false,
+    shadowColor: new scope.Color(0, 0, 0, 0.25),
+    shadowBlur: 4,
+    shadowOffset: new scope.Point(0, 1),
+  });
+  button.data = { ...data, isHelper: true };
+  group.addChild(button);
+}
+
+/** A mark drawn on a selection button, in the cards' colour. */
+function buttonMark(group: paper.Group, path: paper.Path, filled = false) {
+  selectionHelper(path);
+  if (filled) {
+    path.closed = true;
+    path.fillColor = inkSurface();
+  } else {
+    path.strokeColor = inkSurface();
+    path.strokeWidth = 1.75;
+    path.strokeCap = "round";
+    path.strokeJoin = "round";
+    path.strokeScaling = false;
+  }
+  group.addChild(path);
+}
+
+/** An arrowhead at `tip`, pointing along `dir`, `size` long. */
+function arrowHead(tip: paper.Point, dir: paper.Point, size: number): paper.Path {
+  const scope = paperScope!;
+  const back = dir.normalize(size);
+  const side = back.rotate(90, new scope.Point(0, 0)).normalize(size * 0.8);
+  const base = tip.subtract(back);
+  return new scope.Path([tip, base.add(side), base.subtract(side)]);
+}
+
+/**
+ * The box round what's picked: a soft rounded outline, with round buttons to drag: above it to
+ * turn it, below it to move it, and at its bottom-right corner to resize it (when it can be).
  */
 function drawSelectionBox(
   group: paper.Group,
   bounds: paper.Rectangle,
   zoom: number,
   rotateData: Record<string, unknown>,
-  /** Each corner's handle, or null for none (what it is can't be resized). */
-  cornerData: ((corner: "tl" | "tr" | "bl" | "br", pt: paper.Point, origin: paper.Point) => Record<string, unknown>) | null,
+  moveData: Record<string, unknown>,
+  /** What the resize button does, or null for none (what it is can't be resized). */
+  scaleData: ((pt: paper.Point, origin: paper.Point) => Record<string, unknown>) | null,
 ) {
   if (!paperScope) return;
   const scope = paperScope;
   const px = (n: number) => n / zoom;
-  const blue = () => inkKey();
   const soft = (alpha: number) => inkKey(alpha);
 
   // A wide, faint glow under a thin line, with rounded corners.
@@ -326,53 +372,41 @@ function drawSelectionBox(
   outline.strokeScaling = false;
   group.addChild(outline);
 
-  // Turn: a round button floating above the box, with a curved arrow in it.
   const r = px(11);
+
+  // Turn: above the box, with a curved arrow in it.
   const center = bounds.topCenter.subtract(new scope.Point(0, px(20) + r));
-  const button = new scope.Path.Circle({
-    center,
-    radius: r,
-    fillColor: blue(),
-    strokeColor: inkSurface(),
-    strokeWidth: 2,
-    strokeScaling: false,
-    shadowColor: new scope.Color(0, 0, 0, 0.25),
-    shadowBlur: 4,
-    shadowOffset: new scope.Point(0, 1),
-  });
-  button.data = { ...rotateData, isRotateHandle: true, isHelper: true };
-  group.addChild(button);
+  selectionButton(group, center, r, { ...rotateData, isRotateHandle: true });
   const arcR = r * 0.5;
   const from = center.add(new scope.Point({ length: arcR, angle: -150 }));
   const through = center.add(new scope.Point({ length: arcR, angle: 60 }));
   const to = center.add(new scope.Point({ length: arcR, angle: -30 }));
-  const arc = selectionHelper(new scope.Path.Arc(from, through, to));
-  arc.strokeColor = inkSurface();
-  arc.strokeWidth = 1.75;
-  arc.strokeCap = 'round';
-  arc.strokeScaling = false;
-  group.addChild(arc);
+  buttonMark(group, new scope.Path.Arc(from, through, to));
   // The arrow's head, pointing on round the circle from where the arc ends.
   const tangent = to.subtract(center).rotate(-90, new scope.Point(0, 0)).normalize(px(3.5));
   const side = to.subtract(center).normalize(px(3));
-  const head = selectionHelper(new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]));
-  head.closed = true;
-  head.fillColor = inkSurface();
-  group.addChild(head);
+  buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
 
-  // Resize: a chip ringed in the key colour at each corner.
-  if (!cornerData) return;
-  const corners: Array<["tl" | "tr" | "bl" | "br", paper.Point, paper.Point]> = [
-    ["tl", bounds.topLeft, bounds.bottomRight],
-    ["tr", bounds.topRight, bounds.bottomLeft],
-    ["bl", bounds.bottomLeft, bounds.topRight],
-    ["br", bounds.bottomRight, bounds.topLeft],
-  ];
-  for (const [corner, pt, origin] of corners) {
-    const dot = inkPoint(pt, 5, zoom);
-    dot.data = { ...cornerData(corner, pt, origin), isHelper: true };
-    group.addChild(dot);
+  // Move: below the box, with arrows out four ways.
+  const moveCenter = bounds.bottomCenter.add(new scope.Point(0, px(20) + r));
+  selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
+  const arm = r * 0.55;
+  for (const angle of [0, 90, 180, 270]) {
+    const dir = new scope.Point({ length: 1, angle });
+    const tip = moveCenter.add(dir.multiply(arm));
+    buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
+    buttonMark(group, arrowHead(tip, dir, px(3)), true);
   }
+
+  // Resize: on the bottom-right corner, with a two-way arrow across it.
+  if (!scaleData) return;
+  const corner = bounds.bottomRight;
+  selectionButton(group, corner, 9 / zoom, scaleData(corner, bounds.topLeft));
+  const diag = new scope.Point(1, 1).normalize();
+  const reach = px(9) * 0.5;
+  buttonMark(group, new scope.Path.Line(corner.subtract(diag.multiply(reach - px(2))), corner.add(diag.multiply(reach - px(2)))));
+  buttonMark(group, arrowHead(corner.add(diag.multiply(reach)), diag, px(2.5)), true);
+  buttonMark(group, arrowHead(corner.subtract(diag.multiply(reach)), diag.multiply(-1), px(2.5)), true);
 }
 
 /** Puts the selection's helpers over the pattern. */
@@ -405,6 +439,7 @@ export function updateLayoutSelectionBoxes() {
       bounds.expand(Math.max(6 / zoom, 3)),
       zoom,
       { isItemRotateHandle: true, targetItem: picked, center: bounds.center },
+      { moveItems: true },
       null,
     );
     bringSelectionToFront(group);
@@ -425,11 +460,12 @@ export function updateLayoutSelectionBoxes() {
       box,
       zoom,
       { isItemRotateHandle: true, targetItem: item, center: bounds.center },
-      (corner, _pt, origin) => ({
+      { moveItems: true },
+      (_pt, origin) => ({
         isScaleHandle: true,
         isItemScaleHandle: true,
         targetItem: item,
-        scaleCorner: corner,
+        scaleCorner: "br",
         scaleOrigin: origin,
         center: bounds.center,
         startBounds: box.clone(),
@@ -453,7 +489,7 @@ export function updateLayoutSelectionBoxes() {
   }
   if (!bounds || bounds.width === 0 || bounds.height === 0) return;
 
-  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, () => ({}));
+  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, { layer: activeLayer }, null);
   bringSelectionToFront(group);
 }
 

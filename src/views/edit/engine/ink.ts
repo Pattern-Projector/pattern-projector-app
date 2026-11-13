@@ -1,14 +1,17 @@
 /**
  * The look of what the edit view draws to work with, over the pattern but not part of it: the
  * selection, points and their handles, the pen's guide, the measure tool and the lasso. They take
- * the app's colours from its theme, as the project view's drafting tools do: lines in the key
- * colour, dashed like a stitch, and points as small chips the colour of the cards.
+ * the app's light colours, in any theme: lines in the key colour, dashed like a stitch, and
+ * points as small chips the colour of the cards.
  */
 import { paperScope } from "./state";
 
-/** Used when the theme can't be read (as in tests). */
-const FALLBACK_KEY = "#2f5d8a";
-const FALLBACK_SURFACE = "#fffdf8";
+/**
+ * The light theme's colours, whatever the theme: what's drawn sits on the pattern's white paper,
+ * so the dark themes' pale colours wouldn't show up on it. The edit view's denim and the cards.
+ */
+const KEY = "#2f5d8a";
+const SURFACE = "#fffdf8";
 
 /** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
 const STITCH_DASH = [5, 4];
@@ -16,22 +19,16 @@ const STITCH_DASH = [5, 4];
 /** The app's own font, for labels drawn on the canvas. */
 const INK_FONT = "'Atkinson Hyperlegible Next', system-ui, sans-serif";
 
-function cssColor(name: string, fallback: string): string {
-  if (typeof document === "undefined") return fallback;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
-
 /** The key colour, optionally see-through. */
 export function inkKey(alpha = 1): paper.Color {
-  const c = new paperScope!.Color(cssColor("--primary", FALLBACK_KEY));
+  const c = new paperScope!.Color(KEY);
   c.alpha = alpha;
   return c;
 }
 
 /** The colour of the app's cards, for the inside of points and the halo round labels. */
 export function inkSurface(): paper.Color {
-  return new paperScope!.Color(cssColor("--bg-header", FALLBACK_SURFACE));
+  return new paperScope!.Color(SURFACE);
 }
 
 /** A guide line: the key colour, a stitch's dashes, the same width however far in the view is. */
@@ -114,7 +111,7 @@ export function styleSelectionOutline(Path: typeof paper.Path): void {
   proto._drawSelected = function (this: typeof proto, ctx, matrix) {
     const segments = this._segments;
     if (!segments.length) return;
-    const key = cssColor("--primary", FALLBACK_KEY);
+    const key = KEY;
     ctx.save();
     ctx.beginPath();
     let prev: { x: number; y: number; out: { x: number; y: number } } | null = null;

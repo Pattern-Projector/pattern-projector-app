@@ -43,8 +43,18 @@
   background: rgb(37 99 235 / 25%);
 }
 
-/* Notch tool: − and + just above the picked notch, for fewer or more notches there. */
+/* Notch tool: − and + just above the picked notch, for fewer or more notches there. In the light
+   theme's colours whatever the theme, as it sits on the pattern's white paper. */
 .view-edit .edit-notch-count {
+  --primary: #2f5d8a;
+  --primary-contrast: #2f5d8a;
+  --bg-header: #fffdf8;
+  --text-main: #1f1a24;
+  --text-muted: #6b6157;
+  --border-main: #dccfb9;
+  --hover-opacity: 8%;
+  --active-opacity: 12%;
+  color-scheme: light;
   position: absolute;
   z-index: 6;
   transform: translate(-50%, -100%);

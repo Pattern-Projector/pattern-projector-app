@@ -204,6 +204,48 @@ describe("edit view gestures", () => {
     expect(straight.curves[0].hasHandles()).toBe(false);
   });
 
+  it("points: a drag off the lines pans and stays on points; a tap lets go of the line", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black" });
+    Engine.settings.activeTool = "node";
+    Engine.settings.panX = 0;
+    Engine.updatePathHandles(line);
+
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 400));
+    wrapper.dispatchEvent(pointer("pointermove", 230, 400));
+    wrapper.dispatchEvent(pointer("pointermove", 260, 400));
+    wrapper.dispatchEvent(pointer("pointerup", 260, 400));
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.settings.panX).not.toBe(0);
+    expect(Engine.selectedPathForHandles).toBe(line);
+
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 450));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 450));
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.selectedPathForHandles).toBeNull();
+  });
+
+  it("select: the button under the box moves what's picked", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const line = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 401, 200));
+    }
+    expect(Engine.getPickedPath()).toBe(line);
+    const move = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isMoveHandle);
+    expect(move).toBeDefined();
+    const at = move!.bounds.center;
+
+    wrapper.dispatchEvent(pointer("pointerdown", at.x, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 10, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 20, at.y));
+    wrapper.dispatchEvent(pointer("pointerup", at.x + 20, at.y));
+    expect(line.firstSegment.point.x).toBeGreaterThan(400);
+    expect(line.firstSegment.point.y).toBeCloseTo(100);
+  });
+
   it("select: a double-click picks a line on its own, in whichever piece it's in; another, its points", () => {
     const front = new scope.Layer({ name: "Front" });
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });

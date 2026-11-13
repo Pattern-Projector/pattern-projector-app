@@ -36,8 +36,7 @@ export function createNotchCount(deps: {
     el("button", {
       type: "button",
       class: `btn-ghost icon-only edit-notch-count-${delta < 0 ? "fewer" : "more"}`,
-      title: delta < 0 ? t("Edit.fewerNotches") : t("Edit.moreNotches"),
-      "aria-label": delta < 0 ? t("Edit.fewerNotches") : t("Edit.moreNotches"),
+      "aria-label": delta < 0 ? t("Common.remove") : t("Common.add"),
       onclick: () => change(delta),
     }, [icon(delta < 0 ? "remove" : "add")]);
 
