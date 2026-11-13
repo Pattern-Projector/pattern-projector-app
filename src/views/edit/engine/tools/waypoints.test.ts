@@ -93,16 +93,20 @@ describe("waypoints", () => {
     expect(onCurve(path.curves[0], p)).toBeLessThan(0.5);
   });
 
-  it("are shown as diamonds with the pen only, and found under the pointer", () => {
+  it("are shown as diamonds with the line's points, without its handles, and found under the pointer", () => {
     const path = square(scope);
+    path.curves[1].handle1 = new scope.Point(20, 20);
     Engine.addWaypoint(path, 0, { x: 200, y: 60 });
-    Engine.settings.activeTool = "trace";
-    Engine.updateWaypointMarkers();
-    const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint });
-    expect(diamonds()).toHaveLength(1);
-    expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toMatchObject({ path, curve: 0, index: 0 });
     Engine.settings.activeTool = "node";
-    Engine.updateWaypointMarkers();
+    Engine.updatePathHandles(path);
+    const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint });
+    const handles = () => scope.project.getItems({ match: (i: paper.Item) => i.data?.handleType === "control1" || i.data?.handleType === "control2" });
+    expect(diamonds()).toHaveLength(1);
+    // The other line's handle is shown; the line with the waypoint's aren't.
+    expect(handles().map((h) => h.data.curve)).toEqual([path.curves[1]]);
+    expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toMatchObject({ path, curve: 0, index: 0 });
+    Engine.clearPathHandles();
     expect(diamonds()).toHaveLength(0);
+    expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toBeNull();
   });
 });

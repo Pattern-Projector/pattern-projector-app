@@ -1,12 +1,12 @@
 /**
  * Waypoints: points a traced curve goes through, between two of its points. Dropped with the
- * pen on a line, they bend it into one smooth curve through them, which follows the printed
+ * points tool on a line, they bend it into one smooth curve through them, which follows the printed
  * line under it when the pattern is a photo or scan. The curve is what's kept in the pattern;
  * the waypoints are kept beside it (in the path's data) only so they can be moved or deleted
  * later. Each is stored relative to its line's two ends, so moving or turning the piece keeps
  * them, and with the curve's shape, so a line whose handles are changed by hand drops them.
  */
-import { paperScope, settings } from "../state";
+import { paperScope } from "../state";
 import { cubicPoint, fitCubic, fitError, inkAlongCurve, nearestT, type Cubic, type WeightedPt } from "@/lib/curve-fit";
 import type { Pt } from "@/lib/line-snap";
 import { inkPoint } from "../ink";
@@ -244,47 +244,34 @@ export function setSelectedWaypoint(ref: WaypointRef | null) {
   selectedWaypoint = ref;
 }
 
-let markers: paper.Group | null = null;
 /** Which waypoint each diamond is (kept out of the item's data, which goes into the history). */
 const markerRefs = new Map<paper.Item, WaypointRef>();
 
-function clearWaypointMarkers() {
-  markers?.remove();
-  markers = null;
+/**
+ * Diamonds on a path's waypoints, for the points tool to draw with its points (smaller than
+ * them, as they're not points). The one picked is filled.
+ */
+export function waypointMarkers(path: paper.Path, zoom: number): paper.Item[] {
   markerRefs.clear();
-}
-
-/** Diamonds on the waypoints, with the pen, like the points tool's points. The one picked is filled. */
-export function updateWaypointMarkers() {
-  clearWaypointMarkers();
-  if (!paperScope || settings.activeTool !== "trace") return;
-  const paths = paperScope.project.getItems({
-    match: (i: paper.Item) => i.className === "Path" && Array.isArray(i.data?.waypoints) && i.isInserted() && i.visible && i.layer?.visible !== false,
-  }) as paper.Path[];
-  if (!paths.length) return;
-  const zoom = paperScope.view.zoom || settings.zoom || 1;
   const selected = getSelectedWaypoint();
-  markers = new paperScope.Group();
-  markers.data = { isHelper: true };
-  for (const path of paths) {
-    for (const [curve, points] of waypointLines(path)) {
-      points.forEach((p, index) => {
-        const isSelected = selected?.path === path && selected.curve === curve && selected.index === index;
-        const diamond = inkPoint(path.localToGlobal(p), isSelected ? 5 : 4, zoom, { square: true, filled: isSelected });
-        diamond.rotate(45);
-        diamond.data = { isHelper: true, isWaypoint: true };
-        markerRefs.set(diamond, { path, curve, index });
-        markers!.addChild(diamond);
-      });
-    }
+  const out: paper.Item[] = [];
+  for (const [curve, points] of waypointLines(path)) {
+    points.forEach((p, index) => {
+      const isSelected = selected?.path === path && selected.curve === curve && selected.index === index;
+      const diamond = inkPoint(path.localToGlobal(p), isSelected ? 5 : 4, zoom, { square: true, filled: isSelected });
+      diamond.rotate(45);
+      diamond.data = { isHelper: true, isWaypoint: true };
+      markerRefs.set(diamond, { path, curve, index });
+      out.push(diamond);
+    });
   }
-  paperScope.project.layers[paperScope.project.layers.length - 1]?.addChild(markers);
-  markers.bringToFront();
+  return out;
 }
 
-/** The waypoint marker under a point (in screen pixels' reach, given in pattern units), if any. */
+/** The waypoint under a point (within `tolerance`, in pattern units), if any. */
 export function waypointAt(global: paper.Point, tolerance: number): WaypointRef | null {
-  if (!markers) return null;
-  const hit = markers.hitTest(global, { fill: true, stroke: true, tolerance, match: (h: paper.HitResult) => !!h.item?.data?.isWaypoint });
-  return (hit && markerRefs.get(hit.item)) ?? null;
+  for (const [item, ref] of markerRefs) {
+    if (item.isInserted() && item.hitTest(global, { fill: true, stroke: true, tolerance })) return ref;
+  }
+  return null;
 }

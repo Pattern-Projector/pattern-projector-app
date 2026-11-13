@@ -379,7 +379,7 @@
     "leftovers": "Leftovers",
     "findPiecesPrompt": "Looks like this pattern has {n} pieces. Split them up?",
     "previewPieces": "Preview",
-    "rasterOnlyHint": "This pattern is an image. Trace its pieces with the pen tool: a point at each corner, then tap along a curved edge to bend the line onto it.",
+    "rasterOnlyHint": "This pattern is an image. Trace its pieces with the pen tool: a point at each corner. Then drag from a curved edge onto the printed line to bend it there.",
     "noClosedPieces": "No closed outlines found yet. Select a cut line on the pattern.",
     "removeNestedPieces": "Remove pieces inside other pieces",
     "tapLinesToSelectHint": "Select an outline to add or remove its lines, or select inside a piece to include or exclude it.",

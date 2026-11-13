@@ -1,7 +1,7 @@
 import { paperScope, settings, activeTracePath } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { holdWaypoints } from "./waypoints";
+import { holdWaypoints, waypointLines, waypointMarkers } from "./waypoints";
 import { inkKey, inkPoint, inkSurface, styleGuideLine } from "../ink";
 
 interface HandlesHooks {
@@ -508,7 +508,10 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     knob.data = data;
     pathHandlesGroup!.addChild(knob);
   };
-  path.curves.forEach((curve) => {
+  // Lines with waypoints are shaped by them: their handles aren't shown.
+  const shapedByWaypoints = waypointLines(path);
+  path.curves.forEach((curve, index) => {
+    if (shapedByWaypoints.has(index)) return;
     const seg1 = curve.segment1;
     const seg2 = curve.segment2;
     if (!seg1.handleOut.isZero()) {
@@ -519,7 +522,10 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     }
   });
 
-  // 2. The points: square chips, filled with the key colour when picked.
+  // 2. Waypoints, under the points.
+  for (const marker of waypointMarkers(path, zoom)) pathHandlesGroup.addChild(marker);
+
+  // 3. The points: square chips, filled with the key colour when picked.
   path.segments.forEach((seg, index) => {
     const isSelected = selectedSegmentsForHandles.includes(seg);
     const vertex = inkPoint(seg.point, isSelected ? 7 : 6, zoom, { square: true, filled: isSelected });

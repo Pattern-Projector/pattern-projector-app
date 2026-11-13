@@ -94,47 +94,54 @@ describe("edit view gestures", () => {
     nudge.destroy();
   });
 
-  describe("pen: waypoints on a line that's drawn", () => {
+  describe("points: waypoints", () => {
     const square = () => new scope.Path({ segments: [[100, 100], [300, 100], [300, 300], [100, 300]], closed: true, strokeColor: "black" });
     const onCurve = (path: paper.Path, x: number, y: number) => path.curves[0].getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y));
 
     beforeEach(() => {
       new scope.Layer({ name: "Piece 1" });
-      Engine.settings.activeTool = "trace";
+      Engine.settings.activeTool = "node";
     });
 
-    it("a drag from the line adds one where it's let go, bending the line through it, as one step", () => {
-      const path = square();
+    it("after the pen closes a shape, a drag from a line adds one where it's let go, as one step", () => {
+      Engine.settings.activeTool = "trace";
+      for (const [x, y] of [[100, 100], [300, 100], [300, 300], [100, 300], [100, 100]]) {
+        wrapper.dispatchEvent(pointer("pointerdown", x, y));
+        wrapper.dispatchEvent(pointer("pointerup", x, y));
+      }
+      expect(Engine.settings.activeTool).toBe("node");
+      const path = Engine.selectedPathForHandles!;
+      expect(path.closed).toBe(true);
+      // What saveSettings does after a change, with a pattern open.
+      Engine.snapshotProject();
+      Engine.commitHistory();
+
       wrapper.dispatchEvent(pointer("pointerdown", 200, 100, "touch"));
       wrapper.dispatchEvent(pointer("pointermove", 200, 85, "touch"));
       wrapper.dispatchEvent(pointer("pointermove", 210, 70, "touch"));
       wrapper.dispatchEvent(pointer("pointerup", 210, 70, "touch"));
+      Engine.snapshotProject();
       Engine.commitHistory();
 
-      expect(Engine.activeTracePath).toBeNull();
       expect(path.segments).toHaveLength(4);
       expect(onCurve(path, 210, 70)).toBeLessThan(0.5);
       expect(Engine.getSelectedWaypoint()).toMatchObject({ path, curve: 0, index: 0 });
-      expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Added a waypoint"]);
+      expect(Engine.getHistoryList().map((h) => h.label).slice(-2)).toEqual(["Drew a line", "Added a waypoint"]);
     });
 
-    it("a tap on the line adds one there; a tap by a corner starts a new line", () => {
+    it("a tap on a line just picks its path", () => {
       const path = square();
       wrapper.dispatchEvent(pointer("pointerdown", 300, 200));
       wrapper.dispatchEvent(pointer("pointerup", 300, 200));
-      expect(Engine.waypointLines(path).get(1)).toHaveLength(1);
-      expect(Engine.activeTracePath).toBeNull();
-
-      wrapper.dispatchEvent(pointer("pointerdown", 102, 300));
-      wrapper.dispatchEvent(pointer("pointerup", 102, 300));
-      expect(Engine.activeTracePath).not.toBeNull();
-      expect(Engine.waypointLines(path).size).toBe(1);
+      expect(Engine.selectedPathForHandles).toBe(path);
+      expect(Engine.waypointLines(path).size).toBe(0);
+      expect(path.curves[1].hasHandles()).toBe(false);
     });
 
     it("one's moved by dragging it, and Delete takes the one picked away", () => {
       const path = square();
       const ref = Engine.addWaypoint(path, 0, { x: 200, y: 80 });
-      Engine.updateWaypointMarkers();
+      Engine.updatePathHandles(path);
 
       wrapper.dispatchEvent(pointer("pointerdown", 200, 80));
       wrapper.dispatchEvent(pointer("pointermove", 200, 70));
@@ -149,11 +156,12 @@ describe("edit view gestures", () => {
       expect(path.curves[0].hasHandles()).toBe(false);
     });
 
-    it("the loupe's arrows move the one just added", () => {
+    it("the loupe's arrows move the one picked", () => {
       const path = square();
       const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
       const ref = Engine.addWaypoint(path, 0, { x: 200, y: 80 });
       Engine.setSelectedWaypoint(ref);
+      Engine.updatePathHandles(path);
       nudge.show();
       const up = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-up")!;
       up.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
@@ -162,6 +170,24 @@ describe("edit view gestures", () => {
       expect(onCurve(path, 200, 79)).toBeLessThan(0.5);
       nudge.destroy();
     });
+  });
+
+  it("pen: a drag on a line that's drawn bends it, and a tap on it starts a new line there", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.settings.activeTool = "trace";
+    const path = new scope.Path({ segments: [[100, 100], [300, 100]], strokeColor: "black" });
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 100));
+    wrapper.dispatchEvent(pointer("pointermove", 200, 90));
+    wrapper.dispatchEvent(pointer("pointermove", 200, 80));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 80));
+    expect(path.curves[0].hasHandles()).toBe(true);
+    expect(Engine.waypointLines(path).size).toBe(0);
+
+    const straight = new scope.Path({ segments: [[100, 200], [300, 200]], strokeColor: "black" });
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+    expect(Engine.activeTracePath).not.toBeNull();
+    expect(straight.curves[0].hasHandles()).toBe(false);
   });
 
   it("select: a double-click picks a line on its own, in whichever piece it's in; another, its points", () => {

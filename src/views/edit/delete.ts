@@ -1,8 +1,9 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
- * points picked (Points), the last point of the line being drawn or the waypoint picked (Pen), the
+ * points or waypoint picked (Points), the last point of the line being drawn (Pen), the
  * measurement (Measure), the piece (Lay out), the picked grainline, rectangle, notch, seam
- * allowance or stamp, and otherwise what's selected. Each is one step to undo (a point of the line being drawn isn't).
+ * allowance or stamp, and otherwise what's selected. Each is one step to undo (a point of the
+ * line being drawn isn't).
  */
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
@@ -15,8 +16,18 @@ function selectedItems(): paper.Item[] {
 function deletion(): (() => void) | null {
   const s = Engine.settings;
   switch (s.activeTool) {
-    case "node":
+    case "node": {
+      const waypoint = Engine.getSelectedWaypoint();
+      if (waypoint) {
+        return () => {
+          Engine.pushHistory(t("Edit.historyDeletedWaypoint"));
+          Engine.removeWaypoint(waypoint);
+          Engine.setSelectedWaypoint(null);
+          Engine.updatePathHandles(waypoint.path);
+        };
+      }
       return Engine.getSelectedSegmentsForHandles().length > 0 ? () => void Engine.deleteSelectedNodes() : null;
+    }
     case "guideline":
       return s.guidelines.length > 0 ? () => Engine.clearMeasurement() : null;
     case "layout": {
@@ -55,15 +66,6 @@ function deletion(): (() => void) | null {
     case "trace": {
       // While drawing a line: its last point.
       if (Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
-      const waypoint = Engine.getSelectedWaypoint();
-      if (waypoint) {
-        return () => {
-          Engine.pushHistory(t("Edit.historyDeletedWaypoint"));
-          Engine.removeWaypoint(waypoint);
-          Engine.setSelectedWaypoint(null);
-          Engine.updateWaypointMarkers();
-        };
-      }
       const grainline = Engine.getActiveOrSelectedGrainline();
       if (!grainline) break;
       return () => {

@@ -10,9 +10,10 @@ const SIZE = 180;
 const ZOOM = 4;
 
 /**
- * Pen, on a touch screen: after a point or waypoint's dropped (or a waypoint picked), a loupe on it
- * with arrows round it to move it a pixel at a time, as photo import has for the corners. It goes
- * when the next point's started, the line's finished, the waypoint's let go of, or the tool changes.
+ * On a touch screen, after the pen drops a point (or the points tool drops or picks a waypoint), a
+ * loupe on it with arrows round it to move it a pixel at a time, as photo import has for the
+ * corners. It goes when the next point's started, the line's finished, another tool's picked, or
+ * the waypoint's let go of.
  */
 export function createPenNudge(deps: {
   workspace: HTMLElement;
@@ -37,7 +38,7 @@ export function createPenNudge(deps: {
     const [dx, dy] = { up: [0, -d], down: [0, d], left: [-d, 0], right: [d, 0] }[direction];
     const path = Engine.activeTracePath;
     const last = path?.lastSegment;
-    if (!path || !last) {
+    if (Engine.settings.activeTool === "node") {
       const waypoint = Engine.getSelectedWaypoint();
       const at = waypoint && Engine.waypointPoint(waypoint);
       if (!waypoint || !at) return;
@@ -45,10 +46,11 @@ export function createPenNudge(deps: {
       movingWaypoint = true;
       const owner = waypoint.path;
       Engine.moveWaypoint(waypoint, owner.globalToLocal(owner.localToGlobal(at).add(new paper.Point(dx, dy))));
-      Engine.updateWaypointMarkers();
+      Engine.updatePathHandles(owner);
       deps.renderDrawings();
       return;
     }
+    if (!path || !last) return;
     last.point = last.point.add(new paper.Point(dx, dy));
     const points = Engine.settings.currentTracePoints;
     if (points.length) points[points.length - 1] = { x: last.point.x, y: last.point.y };
@@ -72,10 +74,11 @@ export function createPenNudge(deps: {
 
   /** Where the last point (or the waypoint picked) is on screen, or null when there's neither. */
   const targetOnScreen = () => {
-    if (Engine.settings.activeTool !== "trace" || !Engine.paperScope) return null;
-    const waypoint = Engine.activeTracePath ? null : Engine.getSelectedWaypoint();
+    const tool = Engine.settings.activeTool;
+    if (!Engine.paperScope) return null;
+    const waypoint = tool === "node" ? Engine.getSelectedWaypoint() : null;
     const local = waypoint && Engine.waypointPoint(waypoint);
-    const at = Engine.activeTracePath?.lastSegment?.point ?? (local ? waypoint!.path.localToGlobal(local) : null);
+    const at = tool === "trace" ? Engine.activeTracePath?.lastSegment?.point : local ? waypoint!.path.localToGlobal(local) : null;
     if (!at) return null;
     const v = Engine.paperScope.view.projectToView(at);
     const rect = deps.workspace.getBoundingClientRect();
