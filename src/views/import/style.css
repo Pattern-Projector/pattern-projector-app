@@ -39,7 +39,8 @@
   width: 52px;
   box-sizing: border-box;
   font-size: 0.85rem;
-  color: var(--text-muted);
+  /* The key colour, like every rail button you can press. */
+  color: var(--primary-contrast);
   cursor: pointer;
   padding: 0.35rem 0.15rem;
   border-radius: 8px;
@@ -531,12 +532,5 @@ button.import-step-dot:disabled {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
-
-/* Print, Save and Exit: in the key colour, like the other rail buttons you can press. */
-.import-step-dot.import-rail-print,
-.import-step-dot.import-rail-import,
-.import-step-dot.import-rail-exit {
-  color: var(--primary-contrast);
 }
 

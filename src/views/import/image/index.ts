@@ -62,6 +62,21 @@ interface StoredImageImport {
   sourceSize?: number;
 }
 
+/** How far in the workspace is zoomed, and where it's moved to. */
+interface View {
+  zoomScale: number;
+  panX: number;
+  panY: number;
+}
+
+const WHOLE_VIEW: View = { zoomScale: 1, panX: 0, panY: 0 };
+
+/** A place in the workspace, zoomed and moved with the view. */
+function inView(b: Rect, v: View): Rect {
+  const z = v.zoomScale;
+  return { x: v.panX + b.x * z, y: v.panY + b.y * z, w: b.w * z, h: b.h * z };
+}
+
 /** One photo's import, kept while its view is redrawn (the app redraws views on every change). */
 interface Session {
   fileName: string;
@@ -79,6 +94,8 @@ interface Session {
   zoomScale: number;
   panX: number;
   panY: number;
+  /** Calibrate's zoom, apart from Enhance's: the photo and the result aren't the same size. */
+  calibrateView: View;
   imageUrl: string;
   natural: { width: number; height: number } | null;
   /** The canvas and what's on the GPU (the photo, the result), kept while the view is redrawn. */
@@ -169,6 +186,7 @@ function getSession(): Session {
     zoomScale: 1,
     panX: 0,
     panY: 0,
+    calibrateView: { ...WHOLE_VIEW },
     // Unless this photo was calibrated before, the whole photo, once its size is known.
     calibration: storedCalibration ?? { points: [], width: 1, height: 1, unit: Engine.settings.unit },
     needsDefault: !storedCalibration,
@@ -278,7 +296,7 @@ export function renderImageImportView(): ViewResult {
   });
 
   let zoomAtCenter: ((factor: number) => void) | null = null;
-  let fitEnhance: (() => void) | null = null;
+  let fitView: (() => void) | null = null;
 
   // ---- The workspace: the photo with the corners, or the straightened result. ----
   // The app's loader, over the workspace (it's slow to straighten a large photo).
@@ -293,6 +311,20 @@ export function renderImageImportView(): ViewResult {
   };
 
   const body = el("div", { class: "import-wizard-body image-import-body" });
+
+  /** Pinch, wheel and the zoom keys zoom the workspace; a drag moves it. */
+  const setUpZoom = (wsState: View & { isPanning: boolean }, updateTransform: () => void, gestures = {}) => {
+    const deps = { workspace: body, getState: () => wsState, updateTransform };
+    cleanups.push(setupWorkspaceGestures(deps, gestures));
+    zoomAtCenter = (factor: number) => {
+      const rect = body.getBoundingClientRect();
+      applyWorkspaceZoom(deps, factor, rect.width / 2, rect.height / 2);
+    };
+    fitView = () => {
+      Object.assign(wsState, WHOLE_VIEW);
+      updateTransform();
+    };
+  };
 
   /** Where the photo (or the result) sits: clear of the rail and toolbar, kept to its shape. */
   const getFitBox = (natural: { width: number; height: number }) => {
@@ -335,6 +367,8 @@ export function renderImageImportView(): ViewResult {
       decoding: "async",
       src: s.imageUrl,
     }) as HTMLImageElement;
+    // Where the photo sits zoomed out (fitBox), and where it is on screen with the zoom (box).
+    let fitBox: Rect | null = null;
     let box: Rect | null = null;
     // The grid's lines, from the grid, drawn over the photo.
     let gridLines: ScreenLine[] = [];
@@ -526,17 +560,31 @@ export function renderImageImportView(): ViewResult {
       if (s.needsDefault) setDefaultCalibration(s, s.natural);
       const r = body.getBoundingClientRect();
       origin = { left: r.left, top: r.top };
-      box = getFitBox(s.natural);
+      fitBox = getFitBox(s.natural);
       gl?.resize(r.width, r.height);
       Object.assign(gridSettings, {
-        points: toScreen(s.calibration.points),
         width: s.calibration.width,
         height: s.calibration.height,
         unit: s.calibration.unit,
       });
+      updateTransform();
+    };
+
+    // Zoomed in to see the photo better: the photo, the corners and the loupe move together. Only
+    // the corners and edges move the grid, so a drag anywhere else moves the view.
+    const wsState = { ...s.calibrateView, isPanning: false };
+    const updateTransform = () => {
+      s.calibrateView = { zoomScale: wsState.zoomScale, panX: wsState.panX, panY: wsState.panY };
+      if (!fitBox) return;
+      box = inView(fitBox, wsState);
+      gridSettings.points = toScreen(s.calibration.points);
       // Draws the photo and the grid's lines too (see onGridLines).
       (grid as any)?.updateUI?.();
     };
+    setUpZoom(wsState, updateTransform, {
+      // The size boxes and the loupe's buttons are pressed, not dragged.
+      onPointerDown: (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".calibrate-stepper, button, input"),
+    });
 
     grid = renderCalibrateGrid(gridSettings, {
       theme: "light",
@@ -554,6 +602,7 @@ export function renderImageImportView(): ViewResult {
         draw();
       },
       content: gl ? [gl.canvas] : [],
+      moveWholeGrid: false,
     });
     grid.classList.add("image-import-grid");
     body.append(grid, photo);
@@ -609,24 +658,9 @@ export function renderImageImportView(): ViewResult {
       s.panX = wsState.panX;
       s.panY = wsState.panY;
       s.zoomScale = wsState.zoomScale;
-      if (gl && shown) {
-        const { box, crop } = shown;
-        const z = wsState.zoomScale;
-        gl.drawResult({ x: wsState.panX + box.x * z, y: wsState.panY + box.y * z, w: box.w * z, h: box.h * z }, crop);
-      }
+      if (gl && shown) gl.drawResult(inView(shown.box, wsState), shown.crop);
     };
-
-    zoomAtCenter = (factor: number) => {
-      const rect = body.getBoundingClientRect();
-      applyWorkspaceZoom({ workspace: body, getState: () => wsState, updateTransform }, factor, rect.width / 2, rect.height / 2);
-    };
-
-    fitEnhance = () => {
-      wsState.zoomScale = 1;
-      wsState.panX = 0;
-      wsState.panY = 0;
-      updateTransform();
-    };
+    setUpZoom(wsState, updateTransform);
 
     let resultSize: { width: number; height: number } | null = null;
     const layout = () => {
@@ -639,23 +673,10 @@ export function renderImageImportView(): ViewResult {
       updateTransform();
     };
 
-    const cleanupGestures = setupWorkspaceGestures({
-      workspace: body,
-      getState: () => wsState,
-      updateTransform,
-    });
-    cleanups.push(cleanupGestures);
-
     (async () => {
       try {
-        // The toolbar shows the size once the corners are known (a photo opened straight to Enhance).
-        const hadSize = !s.needsDefault;
         const plan = await ensureResult(s, setStatus);
         setStatus(null);
-        if (!hadSize) {
-          state.triggerNotify();
-          return;
-        }
         const crop = s.enhance.cropToGrid ? cropRect(plan) : null;
         resultSize = crop ? { width: crop.w, height: crop.h } : { width: plan.pixelW, height: plan.pixelH };
         shown = { box: { x: 0, y: 0, w: 0, h: 0 }, crop };
@@ -693,6 +714,7 @@ export function renderImageImportView(): ViewResult {
     s.zoomScale = 1;
     s.panX = 0;
     s.panY = 0;
+    s.calibrateView = { ...WHOLE_VIEW };
     saveStored(s);
     refresh();
   };
@@ -857,13 +879,6 @@ export function renderImageImportView(): ViewResult {
         { prefix: lineWeightPrefix, title: t("ImageImport.thicken") }
       ),
     );
-    if (!s.needsDefault) {
-      const { width, height, unit } = s.calibration;
-      const fmt = (n: number) => (Math.round(n * 10) / 10).toString();
-      content.push(el("span", { class: "drafting-hint" }, [
-        `${t("ImageImport.size")} ${fmt(width)} × ${fmt(height)} ${unit}`,
-      ]));
-    }
   }
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scrollContainer, "x");
@@ -878,7 +893,7 @@ export function renderImageImportView(): ViewResult {
     if (shortcut === "rotatePhoto") {
       e.preventDefault();
       rotate();
-    } else if (s.step === "enhance") {
+    } else {
       if (shortcut === "zoomIn") {
         e.preventDefault();
         zoomAtCenter?.(1.25);
@@ -887,7 +902,7 @@ export function renderImageImportView(): ViewResult {
         zoomAtCenter?.(0.8);
       } else if (shortcut === "fit" || shortcut === "actualSize") {
         e.preventDefault();
-        fitEnhance?.();
+        fitView?.();
       }
     }
   };

@@ -253,7 +253,6 @@
     "clean": "Clean background",
     "cleanTitle": "Even out shadows so the lines stand out",
     "thicken": "Thicken lines",
-    "size": "Size:",
     "straightening": "Straightening the photo…",
     "failed": "Couldn't straighten the photo. Check the corners are on a rectangle, then try again.",
     "noWebgl": "This device stopped drawing the photo. Reload the page and try again.",

@@ -144,13 +144,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void,
   onSaveAndProject?: () => void,
   /** Draws the grid's lines somewhere else (a canvas) instead of in the SVG. */
-  onGridLines?: (lines: ScreenLine[]) => void
+  onGridLines?: (lines: ScreenLine[]) => void,
+  /** False: only corners and edges move, and a drag inside the grid is left to whoever holds it (to pan). */
+  moveWholeGrid?: boolean
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
   let hoverIndices: number[] = [];
   let startDragPos = { x: 0, y: 0 };
   let startPoints: { x: number, y: number }[] = [];
+
+  /** The corners under a point: one, an edge's two, or (when it can move) the whole grid's four. */
+  const indicesAt = (x: number, y: number) => {
+    const found = selectIndicesAt(x, y, s.points);
+    return options.moveWholeGrid === false && found.length === 4 ? [] : found;
+  };
 
   let isUpdatingWidth = false;
   let isUpdatingHeight = false;
@@ -486,7 +494,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     container.focus();
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    const selected = selectIndicesAt(x, y, s.points);
+    const selected = indicesAt(x, y);
     // Inside the grid, the first tap selects the whole grid and the next press moves it, so a
     // stray touch doesn't move it.
     if (selected.length === 4 && focusIndices.length !== 4) {
@@ -531,7 +539,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (dragIndices.length === 0) {
       const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
       if (isOverlayVal) return;
-      const newHover = selectIndicesAt(x, y, s.points);
+      const newHover = indicesAt(x, y);
       const changed = newHover.length !== hoverIndices.length || newHover.some((v, i) => v !== hoverIndices[i]);
       if (changed) {
         hoverIndices = newHover;

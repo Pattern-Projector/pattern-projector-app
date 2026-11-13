@@ -167,6 +167,23 @@ describe("renderCalibrateGrid interaction", () => {
     expect(onSave).toHaveBeenCalled();
   });
 
+  it("leaves the whole grid where it is when it can't be moved, and lets the press through", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave, moveWholeGrid: false });
+    container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => {} });
+    container.setPointerCapture = vi.fn();
+    const stopPropagation = vi.fn();
+    const press = () => container.onpointerdown!({ clientX: 300, clientY: 250, pointerId: 1, target: container, stopPropagation } as any);
+
+    press();
+    container.onpointerup!({} as any);
+    press();
+    container.onpointermove!({ clientX: 350, clientY: 280 } as any);
+
+    expect((container as any).getFocusIndices()).toEqual([]);
+    expect(settings.points[0]).toEqual({ x: 100, y: 100 });
+    expect(stopPropagation).not.toHaveBeenCalled();
+  });
+
   it("constrains top edge dragging to vertical movement (dx = 0)", () => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
     container.getBoundingClientRect = () => ({

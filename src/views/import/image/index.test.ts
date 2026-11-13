@@ -391,6 +391,33 @@ describe("Image Import View", () => {
     expect(view.element.querySelectorAll(".calibrate-grid-svg circle")).toHaveLength(4);
   });
 
+  it("zooms the photo and its corners together in Calibrate, and remembers it", () => {
+    const gl = fakeGl();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    const body = view.element.querySelector(".image-import-body") as HTMLElement;
+    body.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => {} });
+    loadPhoto(view.element, 1200, 900);
+    const corners = () => Array.from(view!.element.querySelectorAll(".calibrate-grid-svg circle")).map((c) => Number(c.getAttribute("cx")));
+    const [photoBefore] = gl.drawPhoto.mock.calls.at(-1)!;
+    const before = corners();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "=" }));
+
+    const [photoAfter] = gl.drawPhoto.mock.calls.at(-1)!;
+    expect(photoAfter.w).toBeCloseTo(photoBefore.w * 1.25);
+    const after = corners();
+    expect(after[1] - after[0]).toBeCloseTo((before[1] - before[0]) * 1.25);
+
+    // Drawn again (another change): still zoomed.
+    view.destroy();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    (view.element.querySelector(".image-import-body") as HTMLElement).getBoundingClientRect = body.getBoundingClientRect;
+    loadPhoto(view.element, 1200, 900);
+    expect(gl.drawPhoto.mock.calls.at(-1)![0].w).toBeCloseTo(photoAfter.w);
+  });
+
   it("makes the canvas again when the GPU stopped drawing it", () => {
     state.silentSetView("import");
     const first = fakeGl();
@@ -435,7 +462,8 @@ describe("Image Import View", () => {
     // The GPU's copy of the photo is kept between the steps.
     expect(gl.setPhoto).toHaveBeenCalledTimes(1);
     expect(view.element.querySelector(".image-import-body > canvas")).toBe(gl.canvas);
-    expect(view.element.textContent).toContain("Size: 12.5 × 9.4 in");
+    // The grid's size is set in Calibrate; Enhance doesn't repeat it.
+    expect(view.element.textContent).not.toContain("12.5");
   });
 
   const loadPhoto = (element: HTMLElement, width: number, height: number) => {
