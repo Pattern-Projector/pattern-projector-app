@@ -104,7 +104,7 @@ export function openRotatePopover(
   const resetBtn = el("button", {
     class: "btn-ghost rotate-popover-reset",
     type: "button",
-    title: withShortcut(t("Header.reset"), "recenter"),
+    title: withShortcut(t("Common.reset"), "recenter"),
     onclick: (e: MouseEvent) => {
       e.stopPropagation();
       actions.recenter();
@@ -112,7 +112,7 @@ export function openRotatePopover(
     },
   }, [
     icon("restart_alt"),
-    el("span", {}, [t("Project.resetRecenter")]),
+    el("span", {}, [t("Common.reset")]),
   ]);
 
   popover.append(header, angleRow, presetsContainer, divider, resetBtn);

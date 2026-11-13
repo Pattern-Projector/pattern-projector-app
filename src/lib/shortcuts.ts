@@ -26,9 +26,11 @@ export interface KeyCombo {
   alt?: boolean;
 }
 
-/** A shortcut; its name is Shortcuts.<id> in messages/en.json. */
+/** A shortcut; its name is Shortcuts.<id> in messages/en.json, or `labelKey` if it has one. */
 export interface ShortcutDef {
   id: string;
+  /** The string to name it by, when the button it works has one already ("Common.undo"). */
+  labelKey?: string;
   group: ShortcutGroup;
   scopes: ShortcutScope[];
   /**
@@ -55,12 +57,12 @@ const k = (key: string, mods: Omit<KeyCombo, "key"> = {}): KeyCombo => ({ key, .
 
 export const SHORTCUTS = [
   // General
-  { id: "undo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true }), k("u", { mod: true })] },
-  { id: "redo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
-  { id: "save", group: "general", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
-  { id: "delete", group: "general", scopes: ALL, keys: [k("Delete"), k("Backspace")] },
+  { id: "undo", labelKey: "Common.undo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true }), k("u", { mod: true })] },
+  { id: "redo", labelKey: "Common.redo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
+  { id: "save", labelKey: "Common.save", group: "general", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
+  { id: "delete", labelKey: "Common.delete", group: "general", scopes: ALL, keys: [k("Delete"), k("Backspace")] },
   // Inkscape's Ctrl+D, and Affinity's ⌘J.
-  { id: "duplicate", group: "general", scopes: PROJECT_EDIT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
+  { id: "duplicate", labelKey: "Common.duplicate", group: "general", scopes: PROJECT_EDIT, keys: [k("d", { mod: true }), k("j", { mod: true })] },
   { id: "copy", group: "general", scopes: EDIT, keys: [k("c", { mod: true })] },
   { id: "paste", group: "general", scopes: EDIT, keys: [k("v", { mod: true })] },
   { id: "cancel", group: "general", scopes: ALL, keys: [k("Escape")] },
@@ -69,45 +71,45 @@ export const SHORTCUTS = [
 
   // View
   { id: "zoomIn", group: "view", scopes: IMPORT_EDIT, keys: [k("="), k("+"), k("=", { mod: true }), k("+", { mod: true })] },
-  { id: "zoomOut", group: "view", scopes: IMPORT_EDIT, keys: [k("-"), k("-", { mod: true })] },
+  { id: "zoomOut", labelKey: "Header.zoomOut", group: "view", scopes: IMPORT_EDIT, keys: [k("-"), k("-", { mod: true })] },
   { id: "fit", group: "view", scopes: ALL, keys: [k("5"), k("0", { mod: true })] },
   { id: "actualSize", group: "view", scopes: BOTH, keys: [k("1"), k("1", { mod: true })] },
-  { id: "magnify", group: "view", scopes: PROJECT, keys: [k("z")] },
+  { id: "magnify", labelKey: "Header.magnify", group: "view", scopes: PROJECT, keys: [k("z")] },
   // Held while dragging; the edit view's canvas handles it itself.
   { id: "pan", group: "view", scopes: EDIT, keys: [k(" ")] },
 
   // Tools
-  { id: "guideline", group: "tools", scopes: PROJECT, keys: [k("g")] },
+  { id: "guideline", labelKey: "Core.guideline", group: "tools", scopes: PROJECT, keys: [k("g")] },
   { id: "drafting", group: "tools", scopes: PROJECT, keys: [k("d")] },
-  { id: "rectangle", group: "tools", scopes: PROJECT_EDIT, keys: [k("r")] },
-  { id: "line", group: "tools", scopes: PROJECT_EDIT, keys: [k("p")] },
+  { id: "rectangle", labelKey: "Core.rectangle", group: "tools", scopes: PROJECT_EDIT, keys: [k("r")] },
+  { id: "line", labelKey: "Edit.pen", group: "tools", scopes: PROJECT_EDIT, keys: [k("p")] },
   { id: "penDone", group: "tools", scopes: PROJECT_EDIT, context: "penDrawing", keys: [k("Enter")] },
-  { id: "text", group: "tools", scopes: PROJECT_EDIT, keys: [k("t")] },
+  { id: "text", labelKey: "Core.text", group: "tools", scopes: PROJECT_EDIT, keys: [k("t")] },
   // The edit view's own tools, in the rail's order (V and A as in Illustrator and Affinity).
-  { id: "editMove", group: "tools", scopes: EDIT, keys: [k("v")] },
-  { id: "editPoints", group: "tools", scopes: EDIT, keys: [k("a")] },
-  { id: "editNotch", group: "tools", scopes: EDIT, keys: [k("n")] },
-  { id: "editStamps", group: "tools", scopes: EDIT, keys: [k("i")] },
-  { id: "editSeamAllowance", group: "tools", scopes: EDIT, keys: [k("s")] },
+  { id: "editMove", labelKey: "Edit.move", group: "tools", scopes: EDIT, keys: [k("v")] },
+  { id: "editPoints", labelKey: "Edit.node", group: "tools", scopes: EDIT, keys: [k("a")] },
+  { id: "editNotch", labelKey: "Edit.notch", group: "tools", scopes: EDIT, keys: [k("n")] },
+  { id: "editStamps", labelKey: "Edit.stamps", group: "tools", scopes: EDIT, keys: [k("i")] },
+  { id: "editSeamAllowance", labelKey: "Edit.seamAllowance", group: "tools", scopes: EDIT, keys: [k("s")] },
   // G, as the guideline is in the project view; M, as in Inkscape.
-  { id: "editMeasure", group: "tools", scopes: EDIT, keys: [k("g"), k("m")] },
-  { id: "movement", group: "tools", scopes: PROJECT, keys: [k("n")] },
+  { id: "editMeasure", labelKey: "Core.measure", group: "tools", scopes: EDIT, keys: [k("g"), k("m")] },
+  { id: "movement", labelKey: "Core.nudge", group: "tools", scopes: PROJECT, keys: [k("n")] },
 
   // Show & hide
-  { id: "show", group: "showHide", scopes: BOTH, keys: [k("s")] },
-  { id: "layers", group: "showHide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
-  { id: "styles", group: "showHide", scopes: IMPORT, keys: [k("s", { mod: true, shift: true })] },
-  { id: "paths", group: "showHide", scopes: IMPORT, keys: [k("p", { mod: true, shift: true })] },
+  { id: "show", labelKey: "Common.show", group: "showHide", scopes: BOTH, keys: [k("s")] },
+  { id: "layers", labelKey: "Core.layers", group: "showHide", scopes: BOTH, keys: [k("l", { mod: true, shift: true })] },
+  { id: "styles", labelKey: "Core.styles", group: "showHide", scopes: IMPORT, keys: [k("s", { mod: true, shift: true })] },
+  { id: "paths", labelKey: "Core.paths", group: "showHide", scopes: IMPORT, keys: [k("p", { mod: true, shift: true })] },
 
   // Pattern
-  { id: "rotateCW", group: "pattern", scopes: PROJECT_EDIT, keys: [k("]", { mod: true })] },
+  { id: "rotateCW", labelKey: "Common.rotateRight", group: "pattern", scopes: PROJECT_EDIT, keys: [k("]", { mod: true })] },
   { id: "rotateCCW", group: "pattern", scopes: PROJECT, keys: [k("[", { mod: true })] },
   // Importing a photo: the same key as turning the pattern.
-  { id: "rotatePhoto", group: "pattern", scopes: IMPORT, keys: [k("]", { mod: true })] },
-  { id: "flipH", group: "pattern", scopes: PROJECT_EDIT, keys: [k("h")] },
-  { id: "flipV", group: "pattern", scopes: PROJECT, keys: [k("v")] },
+  { id: "rotatePhoto", labelKey: "Common.rotateRight", group: "pattern", scopes: IMPORT, keys: [k("]", { mod: true })] },
+  { id: "flipH", labelKey: "Common.flipHorizontal", group: "pattern", scopes: PROJECT_EDIT, keys: [k("h")] },
+  { id: "flipV", labelKey: "Common.flipVertical", group: "pattern", scopes: PROJECT, keys: [k("v")] },
   // V is Move in the edit view.
-  { id: "editFlipV", group: "pattern", scopes: EDIT, keys: [k("v", { shift: true })] },
+  { id: "editFlipV", labelKey: "Common.flipVertical", group: "pattern", scopes: EDIT, keys: [k("v", { shift: true })] },
   { id: "recenter", group: "pattern", scopes: PROJECT, keys: [k("c")] },
   {
     id: "nudge", group: "pattern", scopes: PROJECT, display: "arrows",
@@ -123,11 +125,11 @@ export const SHORTCUTS = [
   },
 
   // Guideline (with a guideline selected)
-  { id: "alignCenter", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("a", { shift: true })] },
-  { id: "moveByLine", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("t", { shift: true })] },
+  { id: "alignCenter", labelKey: "Guideline.align", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("a", { shift: true })] },
+  { id: "moveByLine", labelKey: "Guideline.step", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("t", { shift: true })] },
 
   // Calibration (the grid's own keys, in src/components/calibrate-grid)
-  { id: "calibrateCorner", group: "calibration", scopes: CALIBRATE, keys: [k("Tab")] },
+  { id: "calibrateCorner", labelKey: "MovementPad.next", group: "calibration", scopes: CALIBRATE, keys: [k("Tab")] },
   { id: "calibrateCornerBack", group: "calibration", scopes: CALIBRATE, keys: [k("Tab", { shift: true })] },
   {
     id: "calibrateNudge", group: "calibration", scopes: CALIBRATE, display: "arrows",
@@ -218,7 +220,8 @@ function formatDisplay(display: NonNullable<ShortcutDef["display"]>, apple: bool
 
 /** A shortcut's name, in the current language. */
 export function shortcutLabel(id: string): string {
-  return t(`Shortcuts.${id}`);
+  const s = BY_ID.get(id);
+  return t(s?.labelKey ?? `Shortcuts.${id}`);
 }
 
 /** Every way to trigger a shortcut, formatted (for the shortcut sheet). */

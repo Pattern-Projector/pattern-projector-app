@@ -295,8 +295,8 @@ describe("Image Import View", () => {
     // Modal is opened
     const modal = document.querySelector(".modal-overlay");
     expect(modal).toBeTruthy();
-    expect(modal?.textContent).toContain("Save pattern as SVG?");
-    expect(modal?.textContent).toContain("Photos must be saved as an SVG before they can be projected.");
+    expect(modal?.textContent).toContain("Save as SVG?");
+    expect(modal?.textContent).toContain("Photos are saved as SVG before they can be projected.");
 
     // Clicking cancel keeps the user on the import view
     const cancelBtn = modal?.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement;

@@ -8,7 +8,7 @@ const __dirname = path.dirname(__filename);
 const SVG_FIXTURE = path.resolve(__dirname, "../../tests/fixtures/layered-pattern.svg");
 
 test.describe("Navigation & Sidebar", () => {
-  test("Sidebar should open, show navigation and handle language switching", async ({ page }) => {
+  test("Sidebar should open, and open a section in a second drawer", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
 
@@ -18,22 +18,11 @@ test.describe("Navigation & Sidebar", () => {
     await expect(mainDrawer).toBeVisible();
     await expect(mainDrawer.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
 
-    // Navigate to Language section
-    await page.locator('.menu-item:has-text("Language")').click();
+    // Open the Settings section beside it
+    await page.locator('.menu-item:has-text("Settings")').click();
     const secondaryDrawer = page.locator(".sidebar-drawer.sidebar-secondary");
     await expect(secondaryDrawer).toBeVisible();
-    await expect(secondaryDrawer.locator(".sidebar-header h2")).toHaveText("Language");
-    await expect(page.locator('.menu-item:has-text("Español")')).toBeVisible();
-
-    // Select Spanish
-    await page.locator('.menu-item:has-text("Español")').click();
-
-    // Drawer closes on language selection
-    await expect(page.locator(".sidebar-overlay")).not.toBeVisible();
-
-    // Open sidebar again and verify translated text
-    await page.locator('.app-rail .btn-ghost').first().click();
-    await expect(page.locator('.menu-item:has-text("Activar pantalla completa")')).toBeVisible();
+    await expect(secondaryDrawer.locator(".sidebar-header h2")).toHaveText("Settings");
   });
 
   test("Sidebar back button should return to main menu on mobile", async ({ page }) => {
@@ -47,15 +36,15 @@ test.describe("Navigation & Sidebar", () => {
     await expect(drawer).toBeVisible();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
 
-    // Click Language to navigate in single drawer
-    await page.locator('.menu-item:has-text("Language")').click();
-    await expect(page.locator(".sidebar-header h2")).toHaveText("Language");
+    // Open Settings in the same drawer
+    await page.locator('.menu-item:has-text("Settings")').click();
+    await expect(page.locator(".sidebar-header h2")).toHaveText("Settings");
     await expect(page.locator('.sidebar-header button:has(.icon[data-icon="arrow_back"])')).toBeVisible();
 
     // Click Back button
     await page.locator('.sidebar-header button:has(.icon[data-icon="arrow_back"])').click();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
-    await expect(page.locator('.menu-item:has-text("Language")')).toBeVisible();
+    await expect(page.locator('.menu-item:has-text("Settings")')).toBeVisible();
   });
 
   test("Sidebar should navigate between Project and Patterns views", async ({ page }) => {

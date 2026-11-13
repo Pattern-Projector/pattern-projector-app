@@ -63,7 +63,7 @@ describe("pen tool toolbar: drawing mode", () => {
     const bar = renderDraftingToolbar(s, a);
 
     // Undo button
-    const undoBtn = bar.querySelector('button[title*="Undo point"]') as HTMLButtonElement;
+    const undoBtn = bar.querySelector('button[title*="Undo"]') as HTMLButtonElement;
     expect(undoBtn).not.toBeNull();
     undoBtn.click();
     expect(a.onPenUndo).toHaveBeenCalled();

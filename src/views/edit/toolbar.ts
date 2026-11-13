@@ -97,8 +97,8 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
   const deleteAction = el("div", { class: "toolbar-group" }, [
     railButton({
       icon: "delete",
-      title: withShortcut(t("Edit.delete"), "delete"),
-      label: t("Edit.delete"),
+      title: withShortcut(t("Common.delete"), "delete"),
+      label: t("Common.delete"),
       className: "btn-edit-delete",
       disabled: !canDeleteForTool(),
       onclick: () => {
@@ -113,8 +113,8 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
   const saveActions = el("div", { class: "toolbar-group" }, [
     railButton({
       icon: "save",
-      title: withShortcut(t("Edit.save"), "save"),
-      label: t("Edit.saveLabel"),
+      title: withShortcut(t("Common.save"), "save"),
+      label: t("Common.save"),
       className: `btn-edit-save ${dirty ? "is-dirty" : ""}`.trim(),
       onclick: actions.save,
     }),
@@ -169,8 +169,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       }, "items"),
       iconButton({
         icon: "content_copy",
-        title: withShortcut(t("Edit.duplicate"), "duplicate"),
-        label: t("Edit.duplicate"),
+        title: withShortcut(t("Common.duplicate"), "duplicate"),
+        label: t("Common.duplicate"),
         className: "edit-duplicate",
         disabled: !hasSelection,
         onclick: () => {
@@ -181,9 +181,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       }),
     );
     content.push(
-      iconButton({ icon: "rotate_right", title: withShortcut(t("Edit.rotate"), "rotateCW"), label: t("Edit.rotateLabel"), className: "btn-edit-rotate", onclick: actions.rotate }),
-      iconButton({ icon: "flip", title: withShortcut(t("Edit.flipH"), "flipH"), label: t("Core.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
-      iconButton({ icon: "flip", title: withShortcut(t("Edit.flipV"), "editFlipV"), label: t("Core.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
+      iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
+      iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
+      iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
     // Move what's selected to another piece (or a new one).
     const activeLayer = Engine.getActiveLayer();
@@ -213,7 +213,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       iconButton({
         icon: "add_circle",
         title: t("Edit.addPoint"),
-        label: t("Edit.addPointLabel"),
+        label: t("Edit.addPoint"),
         active: !!s.isAddingPoint,
         disabled: !hasPath,
         onclick: () => {
@@ -232,7 +232,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       content.push(
         iconButton({
           icon: hasStart ? "arrow_back" : "horizontal_rule",
-          title: hasStart ? t("Edit.startArrowOn") : t("Edit.startLine"),
+          title: t("Edit.startArrow"),
           label: t("Edit.startArrow"),
           active: hasStart,
           className: "btn-node-arrow-start",
@@ -250,7 +250,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         }),
         iconButton({
           icon: hasEnd ? "arrow_forward" : "horizontal_rule",
-          title: hasEnd ? t("Edit.endArrowOn") : t("Edit.endLine"),
+          title: t("Edit.endArrow"),
           label: t("Edit.endArrow"),
           active: hasEnd,
           className: "btn-node-arrow-end",
@@ -356,7 +356,7 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [
     iconButton({
       icon: "view_sidebar",
-      title: t("Edit.showPieces"),
+      title: t("Edit.pieces"),
       label: t("Edit.pieces"),
       className: "btn-edit-drawer",
       onclick: actions.toggleDrawer,
@@ -478,7 +478,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): st
       content.push(iconButton({
         icon: "all_out",
         title: t("Edit.seamBackToAll"),
-        label: t("Edit.seamAllSidesShort"),
+        label: t("Edit.seamAllSides"),
         onclick: () => {
           Engine.setActiveSeamAllowancePath(Engine.activeSeamAllowancePath, -1);
           redraw();
@@ -584,7 +584,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
   // Cancel and Apply come first, so they stay in view however many options follow.
   content.push(
     textButton({
-      text: t("Edit.cancel"),
+      text: t("Common.cancel"),
       className: "edit-alter-cancel",
       onclick: () => {
         AlterEngine.cancelAlteration();
@@ -592,7 +592,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       },
     }),
     textButton({
-      text: t("Edit.apply"),
+      text: t("Common.apply"),
       primary: true,
       disabled: !ready,
       className: "edit-alter-apply",
@@ -639,7 +639,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       alterAmount(applySlash, redraw),
       alterDirection(
         { text: t("Edit.spread"), label: t("Edit.spread") },
-        { text: t("Edit.overlap"), label: t("Edit.overlap") },
+        { text: t("Common.overlap"), label: t("Common.overlap") },
         () => {
           applySlash();
           actions.refresh();
@@ -691,7 +691,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       iconButton({
         icon: "flip",
         title: t("Edit.flipTemplateH"),
-        label: t("Core.flipH"),
+        label: t("Common.flipH"),
         className: "edit-bust-flip",
         onclick: () => {
           AlterEngine.flipBustTemplate();
@@ -701,7 +701,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): stri
       iconButton({
         icon: "rotate_right",
         title: t("Edit.rotateTemplate"),
-        label: t("Edit.rotateLabel"),
+        label: t("Common.rotate"),
         className: "edit-bust-rotate",
         onclick: () => {
           AlterEngine.rotateBustTemplate(90);

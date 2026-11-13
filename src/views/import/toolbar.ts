@@ -83,9 +83,9 @@ export function createPathList(callbacks: PathListCallbacks) {
     const hideBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
       disabled: selectedCount === 0,
-      title: t("LayerMenu.hideSelected"),
+      title: t("Common.hide"),
       onclick: () => callbacks.onDeleteSelected(),
-    }, [selectedCount > 0 ? t("Import.hideCount").replace("{n}", String(selectedCount)) : t("LayerMenu.hide")]);
+    }, [selectedCount > 0 ? t("Import.hideCount").replace("{n}", String(selectedCount)) : t("Common.hide")]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
       el("label", {}, [selectedCount > 0 ? t("Select.selectedCount").replace("{n}", String(selectedCount)) : t("LayerMenu.selected")]),
@@ -94,9 +94,8 @@ export function createPathList(callbacks: PathListCallbacks) {
         ...(selectedCount > 0 ? [
           el("button", {
             class: "btn-ghost keep-selected-btn",
-            title: t("LayerMenu.clearSelection"),
             onclick: () => callbacks.onClearSelection(),
-          }, [t("LayerMenu.clear")])
+          }, [t("Common.clear")])
         ] : [])
       ]),
     ]);
@@ -104,14 +103,14 @@ export function createPathList(callbacks: PathListCallbacks) {
     const undoBtn = el("button", {
       class: `btn-ghost icon-only ${!canUndo ? "disabled" : ""}`,
       disabled: !canUndo,
-      title: t("Edit.undo"),
+      title: t("Common.undo"),
       onclick: () => callbacks.onUndo(),
     }, [icon("undo")]);
 
     const restoreBtn = el("button", {
       class: `btn-ghost icon-only ${deletedCount === 0 ? "disabled" : ""}`,
       disabled: deletedCount === 0,
-      title: t("Import.restoreAll"),
+      title: t("Common.showAll"),
       onclick: () => callbacks.onRestoreAll(),
     }, [icon("restart_alt")]);
 
@@ -186,7 +185,7 @@ export function renderSelectionDetails(
   if (details.hasText && details.fontSize !== undefined) {
     const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
       callbacks.onUpdateElementFontSize(val);
-    }, 1, false, undefined, { prefix: t("Edit.textSizeLabel") });
+    }, 1, false, undefined, { prefix: t("Common.size") });
     inspector.appendChild(el("div", { class: "control-group" }, [
       el("label", {}, [t("Core.fontSize")]),
       stepper
@@ -194,7 +193,7 @@ export function renderSelectionDetails(
   }
 
   if (details.hasOverride) {
-    inspector.appendChild(renderResetSize(t("Import.resetOverrides"), () => {
+    inspector.appendChild(renderResetSize(t("Core.resetToDefault"), () => {
       callbacks.onResetElementOverrides();
       rerender();
     }));
@@ -293,11 +292,11 @@ export function renderImportToolbar(
       el("button", {
         class: "import-step-dot import-rail-print",
         title: t("Import.printTitle"),
-        "aria-label": t("Import.print"),
+        "aria-label": t("Common.print"),
         onclick: onPrint,
       }, [
         icon("print", { class: "import-rail-icon", style: "font-size: 20px;" }),
-        el("span", {}, [t("Import.print")]),
+        el("span", {}, [t("Common.print")]),
       ])
     );
   }
@@ -306,11 +305,11 @@ export function renderImportToolbar(
     el("button", {
       class: "import-step-dot import-rail-import",
       title: t("Import.saveTitle"),
-      "aria-label": t("Import.save"),
+      "aria-label": t("Common.save"),
       onclick: onImport,
     }, [
       icon("save", { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [t("Import.save")]),
+      el("span", {}, [t("Common.save")]),
     ])
   );
 
@@ -318,12 +317,12 @@ export function renderImportToolbar(
     bottomItems.push(
       el("button", {
         class: "import-step-dot import-rail-exit",
-        title: t("ImageImport.exitTitle"),
-        "aria-label": t("ImageImport.exit"),
+        title: t("Common.exit"),
+        "aria-label": t("Common.exit"),
         onclick: onExit,
       }, [
         icon("arrow_back", { class: "import-rail-icon", style: "font-size: 20px;" }),
-        el("span", {}, [t("ImageImport.exit")]),
+        el("span", {}, [t("Common.exit")]),
       ])
     );
   }
@@ -396,7 +395,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     ]),
     el("div", { class: "stitch-overlap-wrapper" }, [
       el("div", { class: "control-group overlap-group" }, [
-        el("label", {}, [t("Import.overlap")]),
+        el("label", {}, [t("Common.overlap")]),
         el("div", { style: "display: flex; gap: 0.25rem;" }, [
           (() => {
             const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
@@ -451,7 +450,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       ]),
     ]),
     el("div", { class: "control-group stitch-icon-group" }, [
-      el("label", {}, [t("Import.more")]),
+      el("label", {}, [t("Common.more")]),
       el(
         "button",
         {
@@ -534,10 +533,10 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             })()
           ]),
           el("div", { class: "control-group stitch-icon-group" }, [
-            el("label", {}, [t("Import.rotate")]),
+            el("label", {}, [t("Common.rotate")]),
             el("button", {
               class: "btn-ghost icon-only",
-              title: t("Import.rotate"),
+              title: t("Common.rotate"),
               onclick: () => {
                 s.pageRotation = ((s.pageRotation || 0) + 90) % 360;
                 actions.triggerRender();

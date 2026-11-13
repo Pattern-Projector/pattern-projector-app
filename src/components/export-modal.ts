@@ -154,7 +154,7 @@ export function showExportModal(options: ExportModalOptions) {
     body: container,
     actions: [
       el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
-        t("General.close"),
+        t("Common.close"),
       ]),
       el(
         "button",

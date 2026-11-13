@@ -21,8 +21,6 @@ interface MovementPadOptions {
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void;
   /** Hides the pad (its close button, bottom left). No button without it. */
   onClose?: () => void;
-  /** The close button's tooltip. */
-  closeTitle?: string;
 }
 
 export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit: "in" | "cm" = "in"): number {
@@ -236,7 +234,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   const unitIndicator = el("button", {
     type: "button",
     class: "btn-ghost move-btn move-unit",
-    title: t("Calibration.unit"),
+    title: t("Common.unit"),
     onclick: (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -257,7 +255,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     ? el("button", {
         type: "button",
         class: "btn-ghost move-btn move-close",
-        title: options.closeTitle || t("Header.hideMovement"),
+        "aria-label": t("Common.close"),
         onclick: (e: MouseEvent) => {
           e.preventDefault();
           e.stopPropagation();
@@ -272,8 +270,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     class: "floating-drag-handle move-handle",
     role: "button",
     tabindex: "0",
-    "aria-label": t("General.dragToMove"),
-    title: t("General.dragToMove"),
+    "aria-label": t("Common.dragToMove"),
+    title: t("Common.dragToMove"),
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();

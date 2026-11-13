@@ -41,12 +41,12 @@ describe("calibration warnings", () => {
     renderWarningBanner(getWarningParts({ kind: "scale", percent: 90 }, a)).querySelector<HTMLButtonElement>(".warning-link")!.click();
     expect(a.resetScale).toHaveBeenCalled();
 
-    expect(warningText(getWarningParts({ kind: "zoomed" }, a))).toBe("This screen is zoomed, so it's not true to size. Only cut from the projector: Reset zoom");
+    expect(warningText(getWarningParts({ kind: "zoomed" }, a))).toBe("This screen is zoomed and not true to size: Reset zoom");
     renderWarningBanner(getWarningParts({ kind: "zoomed" }, a)).querySelector<HTMLButtonElement>(".warning-link")!.click();
     expect(a.resetZoom).toHaveBeenCalled();
 
     expect(warningText(getWarningParts({ kind: "image" }, a))).toBe("Images don't store their real-world size: Adjust scale");
     expect(warningText(getWarningParts({ kind: "calibration", mismatch: { kind: "orientation", calibratedIn: "portrait" } }, a)))
-      .toBe("Calibrated in portrait: turn the screen back to portrait or recalibrate");
+      .toBe("Calibrated in portrait: turn the screen back or recalibrate");
   });
 });

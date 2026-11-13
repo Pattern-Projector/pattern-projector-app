@@ -10,6 +10,7 @@
     "noEmit": true,
     "strict": true,
     "noUnusedLocals": true,
+    "resolveJsonModule": true,
     "paths": {
       "@/*": ["./src/*"]
     },

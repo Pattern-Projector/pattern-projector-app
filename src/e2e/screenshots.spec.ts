@@ -160,7 +160,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.btn-save-project-calibrate');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
-    // Click Save & Project button to enter projection mode
+    // Click Save and project button to enter projection mode
     await page.locator('.btn-save-project-calibrate').click();
     await page.waitForSelector('.project-workspace.webgl-ready');
     await page.waitForFunction(() => {
@@ -231,7 +231,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.setInputFiles('#header-file-input', PDF_FIXTURE);
     await page.waitForSelector('.view-import');
     await page.waitForSelector('.page-item');
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     await disableAnimations(page);
     await page.waitForTimeout(300);

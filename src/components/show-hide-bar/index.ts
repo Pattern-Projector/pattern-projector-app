@@ -33,8 +33,8 @@ export interface ShowHideBarCallbacks {
 export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string }): HTMLElement {
   return el("button", {
     class: `btn-ghost btn-appearance ${options.className ?? ""} ${options.active ? "active" : ""}`,
-    title: withShortcut(t("Core.show"), "show"),
-    "data-label": t("Core.show"),
+    title: withShortcut(t("Common.show"), "show"),
+    "data-label": t("Common.show"),
     "aria-pressed": String(options.active),
     onclick: options.onClick,
   }, [icon("visibility")]);
@@ -56,7 +56,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const layersBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-layers",
-        title: t("ShowHide.switchToLayers"),
+        title: t("Core.layers"),
         onclick: () => callbacks.onSelectLayers?.(),
       }, [
         icon("layers"),
@@ -94,7 +94,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const chip = el("button", {
         type: "button",
         class: "selection-filter-chip",
-        title: t("LayerMenu.clearSelection"),
+        "aria-label": t("Common.clear"),
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
           callbacks.onClear();
@@ -114,21 +114,21 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       const hideBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-hide",
-        title: t("ShowHide.hideSelected"),
+        title: t("Common.hide"),
         onclick: () => callbacks.onHide(),
       }, [
         icon("visibility_off"),
-        el("span", { class: "btn-text-label" }, [t("LayerMenu.hide")]),
+        el("span", { class: "btn-text-label" }, [t("Common.hide")]),
       ]);
 
       const showOnlyBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn show-hide-btn-primary btn-show-only",
-        title: t("ShowHide.showOnlyTitle"),
+        title: t("Common.showOnly"),
         onclick: () => callbacks.onShowOnly(),
       }, [
         icon("visibility"),
-        el("span", { class: "btn-text-label" }, [t("LayerMenu.keep")]),
+        el("span", { class: "btn-text-label" }, [t("Common.showOnly")]),
       ]);
 
       const actionGroup = el("div", { class: "show-hide-actions" }, [hideBtn, showOnlyBtn]);
@@ -154,7 +154,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         type: "button",
         class: `btn-ghost icon-only btn-undo ${canUndo ? "" : "disabled"}`,
         disabled: !canUndo,
-        title: t("ShowHide.undo"),
+        title: t("Common.undo"),
         onclick: () => callbacks.onUndo?.(),
       }, [icon("undo")]);
       globalGroup.appendChild(undoBtn);
@@ -166,7 +166,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
         type: "button",
         class: `btn-ghost icon-only btn-redo ${canRedo ? "" : "disabled"}`,
         disabled: !canRedo,
-        title: t("ShowHide.redo"),
+        title: t("Common.redo"),
         onclick: () => callbacks.onRedo?.(),
       }, [icon("redo")]);
       globalGroup.appendChild(redoBtn);
@@ -177,11 +177,11 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       type: "button",
       class: `btn-ghost show-hide-btn btn-show-all ${hasHidden ? "" : "disabled"}`,
       disabled: !hasHidden,
-      title: hasHidden ? t("ShowHide.showAllHidden").replace("{n}", String(hiddenCount)) : t("ShowHide.showAllNone"),
+      title: t("Common.showAll"),
       onclick: () => callbacks.onShowAll(),
     }, [
       icon("visibility"),
-      el("span", { class: "btn-text-label" }, [t("LayerMenu.showAll")]),
+      el("span", { class: "btn-text-label" }, [t("Common.showAll")]),
       ...(hasHidden ? [el("span", { class: "show-hide-badge" }, [`${hiddenCount}`])] : []),
     ]);
     globalGroup.appendChild(showAllBtn);

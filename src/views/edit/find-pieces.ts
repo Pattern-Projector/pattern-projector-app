@@ -577,7 +577,7 @@ export function renderFindPiecesDiscoveryBanner(
             actions.refresh();
           },
         },
-        [t("Edit.notNow")],
+        [t("Common.notNow")],
       ),
     ]),
   ]);
@@ -642,7 +642,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
           actions.refreshCanvas();
         },
       },
-      [t("Edit.clearStyles")],
+      [t("Common.clear")],
     ),
     el(
       "button",
@@ -741,8 +741,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         {
           type: "button",
           class: "btn-ghost icon-only edit-find-pieces-cancel",
-          title: t("Edit.cancel"),
-          "aria-label": t("Edit.cancel"),
+          "aria-label": t("Common.cancel"),
           onclick: () => closeFindPiecesWizard(actions),
         },
         [icon("close")],

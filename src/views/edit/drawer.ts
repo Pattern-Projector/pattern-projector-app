@@ -128,7 +128,6 @@ function renderCollapsibleSection(
       class: "edit-drawer-section-toggle",
       type: "button",
       "aria-expanded": String(!isCollapsed),
-      title: isCollapsed ? t("Edit.expandSection") : t("Edit.collapseSection"),
       onclick: () => onToggle(id, sectionEl, toggleBtn),
     },
     [chevron, el("span", { class: "edit-drawer-section-heading menu-section-title" }, [titleText])],
@@ -154,19 +153,22 @@ function renderCollapsibleSection(
 }
 
 
-/** A small icon button. `label` is the short name shown under "Show button labels"; `title` is the tooltip. */
+/**
+ * A small icon button. `label` is the short name shown under "Show button labels"; `title` is the
+ * tooltip. `plain` is for icons that say what they do (⋮): no tooltip or label, just a name for
+ * screen readers.
+ */
 function smallButton(
   iconName: IconName,
   title: string,
   onclick: (e: Event) => void,
-  opts: { label?: string; className?: string; disabled?: boolean } = {},
+  opts: { label?: string; className?: string; disabled?: boolean; plain?: boolean } = {},
 ) {
-  const { label, className = "", disabled = false } = opts;
+  const { label, className = "", disabled = false, plain = false } = opts;
   return el("button", {
     type: "button",
     class: `btn-ghost icon-only edit-row-btn ${className} ${disabled ? "disabled" : ""}`.trim(),
-    title,
-    ...(label ? { "data-label": label } : {}),
+    ...(plain ? { "aria-label": title } : { title, ...(label ? { "data-label": label } : {}) }),
     disabled,
     onclick: (e: Event) => {
       e.stopPropagation();
@@ -193,14 +195,14 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
   let held = false;
   const btn = smallButton(
     visible ? "visibility" : "visibility_off",
-    canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Edit.hidePiece") : t("Edit.showPiece"),
+    canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Common.hide") : t("Common.show"),
     () => {
       if (held) return;
       Engine.setLayerVisible(layer, !visible);
       actions.refresh();
       actions.refreshCanvas();
     },
-    { label: visible ? t("Edit.hide") : t("Edit.show"), className: "edit-piece-visibility" },
+    { label: visible ? t("Common.hide") : t("Common.show"), className: "edit-piece-visibility" },
   );
   if (!canShowOnly) return btn;
 
@@ -302,7 +304,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
           {
             icon: "undo",
             label: t("Edit.revertAlteration"),
-            title: t("Edit.revertTitle"),
+            title: t("Edit.revertAlteration"),
             className: "edit-alteration-revert",
             run: () => {
               Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
@@ -313,14 +315,14 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
         ]
       : []),
     "divider",
-    { icon: "edit", label: t("Edit.renamePiece"), className: "edit-piece-rename-item", run: rename },
+    { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     {
       icon: "delete",
-      label: t("Edit.deletePiece"),
+      label: t("Common.delete"),
       className: "edit-piece-delete",
       danger: true,
       run: async () => {
-        if (!(await confirm(t("Edit.confirmDeletePiece").replace("{name}", name)))) return;
+        if (!(await confirm(t("Common.confirmDelete").replace("{name}", name)))) return;
         Engine.pushHistory(t("Edit.historyDeletePiece"));
         layer.remove();
         if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
@@ -332,7 +334,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
     },
   ];
 
-  const btn = smallButton("more_vert", t("Edit.pieceMenu"), () => {
+  const btn = smallButton("more_vert", t("Common.more"), () => {
     if (pieceMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
       pieceMenu.close();
       return;
@@ -371,7 +373,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
       btn.classList.remove("is-open");
     });
     rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
-  }, { label: t("Edit.more"), className: "edit-piece-more" });
+  }, { plain: true, className: "edit-piece-more" });
   btn.setAttribute("aria-haspopup", "menu");
   btn.setAttribute("aria-expanded", "false");
   return btn;
@@ -534,14 +536,14 @@ function renderPieces(
         ? [
             smallButton(
               allVisible ? "visibility" : "visibility_off",
-              allVisible ? t("Edit.hideAllPieces") : t("Edit.showAllPieces"),
+              allVisible ? t("Common.hideAll") : t("Common.showAll"),
               toggleAllPieces,
-              { label: allVisible ? t("Edit.hideAll") : t("Edit.showAll") },
+              { label: allVisible ? t("Common.hideAll") : t("Common.showAll") },
             ),
           ]
         : []),
       smallButton("content_cut", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions), { label: t("Edit.split") }),
-      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Edit.add") }),
+      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Common.add") }),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
   );
@@ -594,8 +596,8 @@ function renderHistory(
     isCollapsed,
     onToggle,
     [
-      smallButton("undo", withShortcut(t("Edit.undo"), "undo"), onUndo, { label: t("Edit.undo"), className: "btn-edit-undo", disabled: !canUndo }),
-      smallButton("redo", withShortcut(t("Edit.redo"), "redo"), onRedo, { label: t("Edit.redo"), className: "btn-edit-redo", disabled: !canRedo }),
+      smallButton("undo", withShortcut(t("Common.undo"), "undo"), onUndo, { label: t("Common.undo"), className: "btn-edit-undo", disabled: !canUndo }),
+      smallButton("redo", withShortcut(t("Common.redo"), "redo"), onRedo, { label: t("Common.redo"), className: "btn-edit-redo", disabled: !canRedo }),
     ],
   );
 }
@@ -633,7 +635,7 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
         icon("auto_awesome_mosaic"),
         t("Edit.autofit"),
       ]),
-      el("button", { type: "button", class: "btn-ghost edit-lay-out", onclick: () => actions.layOut?.() }, [t("Edit.done")]),
+      el("button", { type: "button", class: "btn-ghost edit-lay-out", onclick: () => actions.layOut?.() }, [t("Common.done")]),
     ]),
     ...(summary
       ? [
@@ -683,8 +685,8 @@ function renderFabric(
   // While a size is typed, only the canvas follows, so the field (and its focus) stays. The
   // drawer is redrawn only when the fabric appears or goes, which changes what's below.
   const SIZE_FIELDS = {
-    width: { labelKey: "Edit.fabricWidthLabel", ariaKey: "Edit.fabricWidth", step: unit === "cm" ? 5 : 1 },
-    length: { labelKey: "Edit.fabricLengthLabel", ariaKey: "Edit.fabricLength", step: unit === "cm" ? 5 : 1 },
+    width: { labelKey: "Common.width", ariaKey: "Edit.fabricWidth", step: unit === "cm" ? 5 : 1 },
+    length: { labelKey: "Common.length", ariaKey: "Edit.fabricLength", step: unit === "cm" ? 5 : 1 },
     gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", step: unit === "cm" ? 0.25 : 0.125 },
   } as const;
   const size = (which: keyof typeof SIZE_FIELDS) => {
@@ -711,8 +713,8 @@ function renderFabric(
               el("label", {}, [t("Edit.crossGrain")]),
               renderSegmentedControl<"width" | "length">({
                 options: [
-                  { value: "width", label: t("Edit.crossGrainWidth") },
-                  { value: "length", label: t("Edit.crossGrainLength") },
+                  { value: "width", label: t("Common.width") },
+                  { value: "length", label: t("Common.length") },
                 ],
                 value: fab.crossGrainAxis === "length" ? "length" : "width",
                 onChange: (axis) => change(() => {
@@ -823,7 +825,7 @@ function renderDownload(
 
   return renderCollapsibleSection(
     "download",
-    t("Edit.download"),
+    t("Common.download"),
     [
       el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [icon("description"), t("Edit.downloadSvg")]),
       el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [icon("picture_as_pdf"), t("Edit.downloadPdf")]),
@@ -850,7 +852,6 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     const nowCollapsed = !!collapsed[id];
     sectionEl.classList.toggle("is-collapsed", nowCollapsed);
     toggleBtn.setAttribute("aria-expanded", String(!nowCollapsed));
-    toggleBtn.title = nowCollapsed ? t("Edit.expandSection") : t("Edit.collapseSection");
   };
 
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
@@ -872,9 +873,9 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     {
       type: "button",
       class: "btn-ghost icon-only btn-edit-drawer edit-drawer-close active",
-      title: t("Edit.hidePieces"),
-      "aria-label": t("Edit.hidePieces"),
-      "data-label": t("General.close"),
+      title: t("Common.close"),
+      "aria-label": t("Common.close"),
+      "data-label": t("Common.close"),
       onclick: actions.close,
     },
     [icon("view_sidebar")],

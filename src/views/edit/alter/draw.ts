@@ -89,7 +89,7 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
 
   const unit = alterState.spreadUnit;
   const label = new scope.PointText(wedge.bounds.center);
-  label.content = `${formatFractionOrDecimal(alterState.spreadAmount, unit)} ${unit} ${remove ? t("Edit.overlap") : t("Edit.spread")}`;
+  label.content = `${formatFractionOrDecimal(alterState.spreadAmount, unit)} ${unit} ${remove ? t("Common.overlap") : t("Edit.spread")}`;
   label.fillColor = new scope.Color(remove ? "#ffffff" : GUIDE_PURPLE);
   label.fontSize = 11 / zoom;
   label.fontFamily = FONT;

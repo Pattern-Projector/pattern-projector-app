@@ -46,21 +46,21 @@ export type ProjectWarning =
  */
 export function getWarningParts(warning: ProjectWarning, actions: WarningActions): WarningPart[] {
   const recalibrate: WarningPart = { text: t("Warning.recalibrate"), onClick: actions.recalibrate };
-  const or = ` ${t("Warning.or")} `;
+  const or = ` ${t("Common.or")} `;
   if (warning.kind === "calibration") {
     const m = warning.mismatch;
     switch (m.kind) {
       case "enterFullScreen":
         return [
           `${t("Warning.calibratedFullScreen")}: `,
-          { text: t("Warning.enterFullScreen"), onClick: actions.enterFullScreen },
+          { text: t("Header.fullscreen"), onClick: actions.enterFullScreen },
           or,
           recalibrate,
         ];
       case "exitFullScreen":
         return [
           `${t("Warning.calibratedWindow")}: `,
-          { text: t("Warning.exitFullScreen"), onClick: actions.exitFullScreen },
+          { text: t("Header.fullscreenExit"), onClick: actions.exitFullScreen },
           or,
           recalibrate,
         ];
@@ -93,6 +93,6 @@ export function getWarningParts(warning: ProjectWarning, actions: WarningActions
   }
   return [
     `${t("Warning.scaleIs")} ${warning.percent}%: `,
-    { text: t("Warning.resetScale"), onClick: actions.resetScale },
+    { text: t("Common.resetScale"), onClick: actions.resetScale },
   ];
 }

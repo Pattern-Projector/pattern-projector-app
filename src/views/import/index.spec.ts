@@ -8,8 +8,8 @@ test.describe("Import View", () => {
     await page.waitForSelector(".view-import");
     await page.waitForSelector(".page-item");
 
-    // Wait for the Loading... placeholders to disappear
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    // Wait for the Loading… placeholders to disappear
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     const pageCount = await page.locator(".page-item").count();
     expect(pageCount).toBeGreaterThan(1);
@@ -21,7 +21,7 @@ test.describe("Import View", () => {
 
     await page.waitForSelector(".view-import");
     await page.waitForSelector(".page-item");
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     // Update column count
     const columnStepper = page.locator("div.control-group").filter({ hasText: "Columns" }).locator("input.stepper-input");
@@ -42,7 +42,7 @@ test.describe("Import View", () => {
     await rotateBtn.click();
 
     // Ensure re-rendering settles
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
   });
 
   test("should switch between visibility tabs (Styles, Layers, Paths)", async ({ page }) => {
@@ -51,7 +51,7 @@ test.describe("Import View", () => {
 
     await page.waitForSelector(".view-import");
     await page.waitForSelector(".page-item");
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     // Switch to Show / Hide
     const visibilityBtn = page.locator(".import-rail-visibility");
@@ -70,7 +70,7 @@ test.describe("Import View", () => {
 
     await page.waitForSelector(".view-import");
     await page.waitForSelector(".page-item");
-    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     // Save saves the pattern and stays here; Exit goes back to the library, where it's waiting.
     const saveBtn = page.locator(".import-rail-import");

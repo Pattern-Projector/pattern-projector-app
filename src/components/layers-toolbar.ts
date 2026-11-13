@@ -53,7 +53,7 @@ export function renderLayersToolbar(
               shown = next;
               actions.refresh();
             },
-            ariaLabel: t("Core.show"),
+            ariaLabel: t("Common.show"),
             labels: "always",
           }),
         ])]

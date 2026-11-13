@@ -38,14 +38,14 @@ function showShortcutSheet(scope: ShortcutScope) {
           ...(s.context ? [el("span", { class: "shortcut-context" }, [t(`Shortcuts.context.${s.context}`)])] : []),
         ]),
         el("dd", {}, formatShortcutKeys(s.id as any).flatMap((keys, i) => [
-          ...(i > 0 ? [el("span", { class: "shortcut-or" }, [t("Warning.or")])] : []),
+          ...(i > 0 ? [el("span", { class: "shortcut-or" }, [t("Common.or")])] : []),
           el("kbd", {}, [keys]),
         ])),
       ])),
     ])
   ));
 
-  const closeBtn = el("button", { class: "btn-primary", onclick: () => modal.close() }, [t("Edit.done")]);
+  const closeBtn = el("button", { class: "btn-primary", onclick: () => modal.close() }, [t("Common.done")]);
 
   // While the sheet is open, keys belong to it: Esc or ? closes it, the rest do nothing.
   const onKey = (e: KeyboardEvent) => {

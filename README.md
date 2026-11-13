@@ -16,9 +16,9 @@ Fast and accurate pattern projection: stitch, edit, and project sewing patterns.
 - **jsPDF**: Created by James Hall & contributors, licensed under the [MIT License](https://github.com/parallax/jsPDF/blob/master/LICENSE).
 - **svg2pdf.js**: Created by yWorks GmbH & contributors, licensed under the [MIT License](https://github.com/yWorks/svg2pdf.js/blob/master/LICENSE).
 
-## Translations
+## Text
 
-The translation files located in the `messages/` directory (e.g., `en.json`, `es.json`) are sourced from the original Pattern Projector project. These files are licensed under the MIT License.
+The app's text is in `messages/en.json`, which started from the original Pattern Projector project's strings (MIT License). It's English only for now.
 
 Original Project: [Pattern Projector](https://github.com/Pattern-Projector/pattern-projector).
 

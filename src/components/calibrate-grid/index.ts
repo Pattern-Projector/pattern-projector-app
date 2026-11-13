@@ -59,7 +59,7 @@ export function renderCalibrateControls(
   controls.push(
     el("button", {
       class: `rail-btn-labeled btn-calibrate-nudge ${s.showMovement ? "active" : ""}`,
-      title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
+      title: withShortcut(t("Core.nudge"), "movement"),
       "aria-label": t("Core.nudge"),
       "data-label": t("Core.nudge"),
       onclick: () => {
@@ -76,13 +76,13 @@ export function renderCalibrateControls(
   controls.push(
     el("button", { 
       class: "rail-btn-labeled btn-reset-calibrate", 
-      title: t("Header.reset"),
-      "aria-label": t("Header.reset"),
-      "data-label": t("Header.reset"),
+      title: t("Common.reset"),
+      "aria-label": t("Common.reset"),
+      "data-label": t("Common.reset"),
       onclick: () => { onReset(); onUpdate(); },
     }, [
       icon("restart_alt"),
-      el("span", { class: "rail-btn-label" }, [t("Header.reset")]),
+      el("span", { class: "rail-btn-label" }, [t("Common.reset")]),
     ]),
   );
 

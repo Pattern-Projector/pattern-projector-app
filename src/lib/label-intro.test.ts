@@ -30,7 +30,7 @@ describe("new-user button labels", () => {
     const fourth = await openProject();
     expect(fourth.state.showButtonLabels).toBe(false);
     expect(fourth.toast).toHaveBeenCalledTimes(1);
-    expect(fourth.toast.mock.calls[0][0]).toContain("Show Button Labels");
+    expect(fourth.toast.mock.calls[0][0]).toContain("Show button labels");
 
     const fifth = await openProject();
     expect(fifth.state.showButtonLabels).toBe(false);

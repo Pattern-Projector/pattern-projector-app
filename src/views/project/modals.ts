@@ -13,7 +13,7 @@ export const showAutoFullScreenModal = () => {
   localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
 
   const { close } = createModal({
-    title: t("Core.autoFullScreenModalTitle"),
+    title: t("Header.autoFullScreen"),
     body: t("Core.autoFullScreenModalMessage"),
     actions: [
       el("button", { class: "btn-ghost", onclick: () => {
@@ -49,7 +49,7 @@ export const showOnePageModal = (ctx: ProjectContext, onContinue?: () => void) =
           Engine.saveSettings();
           ctx.refreshView();
         }
-      } }, [t("Project.continue")])
+      } }, [t("Common.continue")])
     ]
   });
 };

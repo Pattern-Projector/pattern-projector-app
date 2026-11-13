@@ -190,7 +190,7 @@ describe("Scale popover component", () => {
     expect(resetBtn.style.display).not.toBe("none");
 
     const hint = popover.querySelector(".scale-popover-hint");
-    expect(hint?.textContent).toBe("Pinch canvas to zoom scale");
+    expect(hint?.textContent).toBe("Pinch to scale");
 
     // Clicking reset to 100%
     resetBtn.click();

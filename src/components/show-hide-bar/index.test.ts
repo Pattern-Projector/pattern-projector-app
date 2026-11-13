@@ -47,7 +47,7 @@ describe("ShowHideBar", () => {
     const callbacks = createCallbacks({ getSelectedCount: () => 0 });
     const bar = createShowHideBar(callbacks);
 
-    expect(bar.container.querySelector(".show-hide-idle-hint")?.textContent).toBe("Select lines on pattern");
+    expect(bar.container.querySelector(".show-hide-idle-hint")?.textContent).toBe("Select lines on the pattern");
     expect(bar.container.querySelector(".selection-filter-chip")).toBeNull();
     expect(bar.container.querySelector(".btn-show-only")).toBeNull();
     expect(bar.container.querySelector(".btn-hide")).toBeNull();

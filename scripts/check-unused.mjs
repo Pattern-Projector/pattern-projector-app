@@ -23,8 +23,8 @@ const code = [...walk(srcDir, [".ts", ".html", ".md"]), path.join(root, "index.h
   .map((f) => fs.readFileSync(f, "utf8"))
   .join("\n");
 
-// UI strings: a key counts as used if its full name ("Edit.grainShort") or its last
-// part ("grainShort", for keys built like `Edit.${name}`) appears in the code.
+// UI strings: a key counts as used if the code names it in full ("Edit.grainShort"), or the code
+// builds keys under its parent (`Shortcuts.${id}`) and names its last part ("copy").
 function messageKeys(obj, prefix = []) {
   return Object.entries(obj).flatMap(([k, v]) =>
     v && typeof v === "object" ? messageKeys(v, [...prefix, k]) : [[...prefix, k]],
@@ -32,13 +32,16 @@ function messageKeys(obj, prefix = []) {
 }
 const PLURAL_FORMS = new Set(["zero", "one", "two", "few", "many", "other"]);
 const en = JSON.parse(fs.readFileSync(path.join(root, "messages/en.json"), "utf8"));
-const unusedStrings = messageKeys(en)
-  .filter((key) => !code.includes(key.join(".")) && !new RegExp(`\\b${escape(key.at(-1))}\\b`).test(code))
+const quoted = (s) => new RegExp(`["'\`]${escape(s)}["'\`]`).test(code);
+const builtUnder = new Set([...code.matchAll(/([A-Z]\w*(?:\.\w+)*)\.\$\{/g)].map((m) => m[1]));
+const unusedStrings = [...new Set(messageKeys(en)
   // Plural forms ("Select.paths.one") are used through tCount("Select.paths", n).
-  .filter((key) => !(PLURAL_FORMS.has(key.at(-1)) && code.includes(`tCount("${key.slice(0, -1).join(".")}"`)))
-  .map((key) => key.join("."));
+  .map((key) => (PLURAL_FORMS.has(key.at(-1)) ? key.slice(0, -1) : key))
+  .filter((key) => !quoted(key.join(".")))
+  .filter((key) => !(builtUnder.has(key.slice(0, -1).join(".")) && quoted(key.at(-1))))
+  .map((key) => key.join(".")))];
 
-// Strings the code asks for by name that en.json doesn't have: t() shows the key instead.
+// Strings the code names that en.json doesn't have: t() shows the key instead.
 // A `t("…") || "fallback"` never shows its fallback, for the same reason.
 const appCode = walk(srcDir, [".ts"])
   .filter((f) => !/\.(test|spec)\.ts$/.test(f))
@@ -49,25 +52,19 @@ const hasKey = (key) => {
     if (!o || typeof o !== "object" || !(part in o)) return false;
     o = o[part];
   }
-  return typeof o === "string";
+  return true;
 };
+const keyPattern = new RegExp(`["'\`]((?:${Object.keys(en).join("|")})\\.[\\w.]+)["'\`]`, "g");
 const missingStrings = [];
 const deadFallbacks = [];
 for (const [file, text] of appCode) {
-  for (const m of text.matchAll(/\bt\(\s*["'`]([A-Za-z]+\.[\w.]+)["'`]\s*\)(\s*\|\|)?/g)) {
+  for (const m of text.matchAll(keyPattern)) {
     if (!hasKey(m[1])) missingStrings.push(`${m[1]}  (${file})`);
-    if (m[2]) deadFallbacks.push(`t("${m[1]}") ||  (${file})`);
+  }
+  for (const m of text.matchAll(/\bt\(\s*["'`]([A-Za-z]+\.[\w.]+)["'`]\s*\)\s*\|\|/g)) {
+    deadFallbacks.push(`t("${m[1]}") ||  (${file})`);
   }
 }
-
-// Translations of keys English no longer has.
-const enKeys = new Set(messageKeys(en).map((k) => k.join(".")));
-const orphanTranslations = fs.readdirSync(path.join(root, "messages"))
-  .filter((f) => f.endsWith(".json") && f !== "en.json")
-  .flatMap((f) => {
-    const m = JSON.parse(fs.readFileSync(path.join(root, "messages", f), "utf8"));
-    return messageKeys(m).map((k) => k.join(".")).filter((k) => !enKeys.has(k)).map((k) => `${f}: ${k}`);
-  });
 
 // CSS classes: used if the class name appears as a whole word in the code, or starts
 // with a prefix the code builds class names from (`step-${n}`).
@@ -93,19 +90,10 @@ const unusedIcons = [...iconData.matchAll(/^ {2}(\w+): \[/gm)]
   .map((m) => m[1])
   .filter((name) => !new RegExp(`["'\`]${name}["'\`]`).test(iconCode));
 
-// The list of machine translations still to check (messages/review): only strings English has.
-const reviewPath = path.join(root, "messages/review/machine-translated.json");
-const staleReview = fs.existsSync(reviewPath)
-  ? Object.entries(JSON.parse(fs.readFileSync(reviewPath, "utf8")))
-      .flatMap(([lang, keys]) => keys.filter((k) => !enKeys.has(k)).map((k) => `${lang}: ${k}`))
-  : [];
-
 const sections = [
   ["UI strings in messages/en.json that nothing reads", unusedStrings],
-  ["UI strings the code uses that messages/en.json doesn't have", [...new Set(missingStrings)]],
+  ["UI strings the code names that messages/en.json doesn't have", [...new Set(missingStrings)]],
   ["Fallbacks after t() that never show (add the string to en.json instead)", deadFallbacks],
-  ["Translations of strings English no longer has", orphanTranslations],
-  ["Strings in messages/review/machine-translated.json that English no longer has", staleReview],
   ["CSS classes that nothing uses", [...unusedClasses].map(([c, f]) => `.${c}  (${f})`)],
   ["Icons in scripts/update-icons.mjs that nothing uses (remove them and run npm run update-icons)", unusedIcons],
 ];

@@ -127,8 +127,8 @@ describe("shortcut sheet key", () => {
     press(button);
     const sheet = document.querySelector(".shortcut-sheet")!;
     expect(sheet).not.toBeNull();
-    expect(sheet.textContent).toContain("Select next corner");
-    expect(sheet.textContent).not.toContain("Draw rectangle");
+    expect(sheet.textContent).toContain("Next corner");
+    expect(sheet.textContent).not.toContain("Rectangle");
 
     // ? again closes it.
     press(document.body);
@@ -136,7 +136,7 @@ describe("shortcut sheet key", () => {
 
     scope = "project";
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", code: "Slash", bubbles: true, cancelable: true }));
-    expect(document.querySelector(".shortcut-sheet")!.textContent).toContain("Draw rectangle");
+    expect(document.querySelector(".shortcut-sheet")!.textContent).toContain("Rectangle");
     press(document.body);
 
     uninstall();

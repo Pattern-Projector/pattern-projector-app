@@ -33,7 +33,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),
-    el("div", { class: "loading-text" }, [t("Core.loading")]),
+    el("div", { class: "loading-text" }, [t("Common.loading")]),
   ]);
   const container = el("div", { class: "view-edit" });
 
@@ -432,7 +432,7 @@ export async function renderEditView(): Promise<ViewResult> {
       resetSession(saved.name);
       markClean();
       if (!silent) {
-        showToast(t("Edit.saved"));
+        showToast(t("Common.saved"));
       }
       return true;
     } catch (err) {

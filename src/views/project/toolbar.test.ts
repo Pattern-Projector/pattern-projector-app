@@ -46,7 +46,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     };
   });
 
-  it("renders Save & Project at the top of rail toolbar and triggers startProjecting", () => {
+  it("renders Save and project at the top of rail toolbar and triggers startProjecting", () => {
     renderProjectToolbar(settings, mockActions);
     const railToolbar = state.headerToolbar;
     expect(railToolbar).not.toBeNull();
@@ -57,7 +57,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     const saveAndProjectBtn = buttons[0];
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
     expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
-    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save & Project");
+    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save and project");
 
     (saveAndProjectBtn as HTMLButtonElement).click();
     expect(mockActions.startProjecting).toHaveBeenCalledTimes(1);

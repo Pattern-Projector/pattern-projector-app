@@ -63,7 +63,7 @@ export function createStyleList(
 
     const toggleAllBtn = el("button", {
       class: "btn-ghost icon-only",
-      title: anyVisible ? (t("LayerMenu.hideAll")) : (t("LayerMenu.showAll")),
+      title: anyVisible ? (t("Common.hideAll")) : (t("Common.showAll")),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         const target = !anyVisible;
@@ -77,7 +77,7 @@ export function createStyleList(
 
     const keepSelectedBtn = el("button", {
       class: "btn-ghost keep-selected-btn",
-      title: isIsolateActive ? (t("LayerMenu.showAll")) : (t("LayerMenu.keepSelected")),
+      title: isIsolateActive ? (t("Common.showAll")) : (t("Common.showOnly")),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         if (isIsolateActive) {
@@ -91,12 +91,12 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [isIsolateActive ? (t("LayerMenu.showAll")) : (t("LayerMenu.keep"))]);
+    }, [isIsolateActive ? (t("Common.showAll")) : (t("Common.showOnly"))]);
 
     const hideSelectedBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
       disabled: !hasSelection,
-      title: t("LayerMenu.hideSelected"),
+      title: t("Common.hide"),
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         styles.forEach((s) => {
@@ -111,7 +111,7 @@ export function createStyleList(
         render();
         callbacks.onStyleChange();
       }
-    }, [t("LayerMenu.hide")]);
+    }, [t("Common.hide")]);
 
     const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
       el("label", {}, [t("LayerMenu.selected")]),
@@ -172,7 +172,7 @@ export function renderResetSize(title: string, onReset: () => void): HTMLElement
   const resetBtn = el("button", {
     class: "btn-ghost icon-only reset-btn",
     title,
-    "data-label": t("Header.reset"),
+    "data-label": t("Common.reset"),
     onclick: onReset,
   }, [icon("restart_alt")]);
   return el("div", { class: "control-group" }, [
@@ -198,7 +198,7 @@ export function renderStyleInspector(
       selectedStyle.fontSizeOverride = val;
       callbacks.onLiveUpdateStyle(selectedId, true, val);
       callbacks.onStyleChange();
-    }, 1, false, undefined, { prefix: t("Edit.textSizeLabel") });
+    }, 1, false, undefined, { prefix: t("Common.size") });
     inspector.appendChild(el("div", { class: "control-group" }, [
       el("label", {}, [t("Core.fontSize")]),
       stepper

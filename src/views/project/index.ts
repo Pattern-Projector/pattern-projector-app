@@ -15,7 +15,6 @@ import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type Warn
 import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
-import { withShortcut } from "@/lib/shortcuts";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
 import { renderDraftingToolbar } from "@/components/drafting/toolbar";
 import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
@@ -113,7 +112,6 @@ export function renderProjectView(): ViewResult {
       Engine.saveSettings();
       ctx.refreshView();
     },
-    closeTitle: withShortcut(t("Header.hideMovement"), "movement"),
   });
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const loaderText = el("div", { class: "loading-text" });
@@ -136,7 +134,7 @@ export function renderProjectView(): ViewResult {
         (vs.renderingFile !== "" ||
           webglRenderer.isLoadingTexture()));
     projectLoader.style.display = shouldShowLoader ? "flex" : "none";
-    loaderText.textContent = openingProjection ? t("Project.openingPattern") : t("Core.loading");
+    loaderText.textContent = openingProjection ? t("Project.openingPattern") : t("Common.loading");
     loaderHint.textContent = openingProjection ? t("Project.openingPatternHint") : "";
     if (openingProjection) {
       gridOverlay.style.display = "none";

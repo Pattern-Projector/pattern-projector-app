@@ -306,7 +306,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const settings: any = { unit: "in", showMovement: false };
 
     const controls = renderCalibrateControls(settings, onUpdate, onReset, onSave);
-    // Under Save & Project: the nudge tool, then Reset (outlined).
+    // Under Save and project: the nudge tool, then Reset (outlined).
     expect(controls.length).toBe(2);
     expect(controls[0].querySelector(".rail-btn-label")?.textContent).toBe("Nudge");
     expect(controls[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("open_with");
@@ -320,7 +320,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     expect(onUpdate).toHaveBeenCalled();
   });
 
-  it("renders Save & Project as a primary button at the top when onSaveAndProject is provided", async () => {
+  it("renders Save and project as a primary button at the top when onSaveAndProject is provided", async () => {
     const { renderCalibrateControls } = await import("./index");
     const onUpdate = vi.fn();
     const onReset = vi.fn();
@@ -333,7 +333,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const saveAndProjectBtn = controls[0] as HTMLButtonElement;
     expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
     expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
-    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save & Project");
+    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save and project");
 
     saveAndProjectBtn.click();
     expect(onSaveAndProject).toHaveBeenCalled();
@@ -476,7 +476,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     container.remove();
   });
 
-  describe("center Save & Project button", () => {
+  describe("center Save and project button", () => {
     let settings: CalibrateSettings;
     let onUpdate: ReturnType<typeof vi.fn>;
     let onSave: ReturnType<typeof vi.fn>;

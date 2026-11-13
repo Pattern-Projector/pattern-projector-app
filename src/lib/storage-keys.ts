@@ -4,7 +4,6 @@
  */
 export const STORAGE_KEYS = {
   THEME: "theme",
-  LANGUAGE: "app-language",
   PWA_INSTALLED: "pwa-installed",
   PROJECT_SETTINGS: "project-settings",
   SPREAD_AMOUNT: "spreadAmount",

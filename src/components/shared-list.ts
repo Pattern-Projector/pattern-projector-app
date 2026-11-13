@@ -42,7 +42,7 @@ export function createSharedList<T extends SharedListItem>(
     
     const toggleAllBtn = el("button", { 
       class: "btn-ghost icon-only",
-      title: anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll"),
+      title: anyVisible ? t("Common.hideAll") : t("Common.showAll"),
       onclick: () => { 
         if (callbacks.onHighlightItem) callbacks.onHighlightItem(null);
 

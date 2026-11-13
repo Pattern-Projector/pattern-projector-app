@@ -107,15 +107,15 @@ test.describe("Project Calibration", () => {
     await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
   });
 
-  test("should switch to projection mode on Save & Project and return via sidebar", async ({ page }) => {
+  test("should switch to projection mode on Save and project and return via sidebar", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".btn-save-project-calibrate");
 
-    // Click Save & Project
+    // Click Save and project
     await page.locator(".btn-save-project-calibrate").click();
 
-    // In projection mode, pattern layer is visible and calibrate Save & Project button is hidden
+    // In projection mode, pattern layer is visible and calibrate Save and project button is hidden
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
     await expect(page.locator(".pattern-layer").first()).toBeVisible();
     await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();

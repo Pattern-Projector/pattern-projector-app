@@ -197,7 +197,7 @@ function promptSaveSvgModal(options: {
           modal.close();
           options.onCancel?.();
         },
-      }, [t("Core.cancel")]),
+      }, [t("Common.cancel")]),
       el("button", {
         type: "button",
         class: "btn-ghost btn-danger modal-discard-btn",
@@ -660,7 +660,7 @@ export function renderImageImportView(): ViewResult {
 
   const save = async (): Promise<boolean> => {
     try {
-      setStatus(t("ImageImport.saving"));
+      setStatus(t("Common.saving"));
       const unwarped = await ensureUnwarped(s, setStatus);
       const svgString = buildUnwarpedSvg(unwarped, s.enhance).svgString;
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
@@ -743,8 +743,8 @@ export function renderImageImportView(): ViewResult {
       railTab("enhance", "auto_fix_high", t("ImageImport.enhance"), t("ImageImport.enhanceTitle")),
     ]),
     el("div", { class: "import-rail-actions import-rail-bottom" }, [
-      railButton("import-rail-import", "save", t("ImageImport.save"), t("ImageImport.saveTitle"), save),
-      railButton("import-rail-exit", "arrow_back", t("ImageImport.exit"), t("ImageImport.exitTitle"), () => { state.view = "load"; }),
+      railButton("import-rail-import", "save", t("Common.save"), t("ImageImport.saveTitle"), save),
+      railButton("import-rail-exit", "arrow_back", t("Common.exit"), t("Common.exit"), () => { state.view = "load"; }),
     ]),
   ]);
   state.headerActions = [];
@@ -755,17 +755,17 @@ export function renderImageImportView(): ViewResult {
     content.push(
       el("button", {
         class: "btn-ghost icon-only",
-        title: withShortcut(t("ImageImport.rotate"), "rotatePhoto"),
-        "data-label": t("ImageImport.rotateLabel"),
+        title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
+        "data-label": t("Common.rotate"),
         onclick: rotate,
       }, [icon("rotate_right")]),
     );
     content.push(
       el("button", {
         class: "btn-ghost",
-        title: t("ImageImport.resetLabel"),
+        title: t("Common.reset"),
         onclick: resetCorners,
-      }, [t("ImageImport.resetLabel")]),
+      }, [t("Common.reset")]),
       el("span", { class: "drafting-hint" }, [t("ImageImport.calibrateHint")]),
     );
   } else {
@@ -784,8 +784,8 @@ export function renderImageImportView(): ViewResult {
     content.push(
       el("button", {
         class: "btn-ghost icon-only",
-        title: withShortcut(t("ImageImport.rotate"), "rotatePhoto"),
-        "data-label": t("ImageImport.rotateLabel"),
+        title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
+        "data-label": t("Common.rotate"),
         onclick: rotate,
       }, [icon("rotate_right")]),
       toggle(e.cropToGrid, "crop", t("ImageImport.crop"), t("ImageImport.cropTitle"), () => setEnhance({ cropToGrid: !e.cropToGrid })),

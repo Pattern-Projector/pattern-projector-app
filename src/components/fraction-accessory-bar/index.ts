@@ -117,8 +117,7 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
   const doneBtn = el("button", {
     type: "button",
     class: "fraction-accessory-done",
-    title: t("Edit.done"),
-  }, [t("Edit.done")]) as HTMLButtonElement;
+  }, [t("Common.done")]) as HTMLButtonElement;
 
   doneBtn.addEventListener("pointerdown", (e) => {
     e.preventDefault();

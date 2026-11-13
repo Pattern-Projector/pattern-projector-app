@@ -57,24 +57,22 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
   const showAllBtn = el("button", {
     class: `btn-ghost keep-selected-btn show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
     disabled: hiddenCount === 0,
-    title: t("Select.showAllTitle"),
     onclick: () => callbacks.onShowAll(),
-  }, [t("LayerMenu.showAll")]);
+  }, [t("Common.showAll")]);
 
-  const action = (cls: string, title: string, label: string, onclick: () => void) =>
+  const action = (cls: string, label: string, onclick: () => void) =>
     el("button", {
       class: `btn-ghost keep-selected-btn ${cls} ${none ? "disabled" : ""}`,
       disabled: none,
-      title,
       onclick,
     }, [label]);
 
   const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
     el("label", summary ? { title: summary } : {}, [none ? t("LayerMenu.selected") : `${t("LayerMenu.selected")} (${summary})`]),
     el("div", { class: "selected-btn-group" }, [
-      action("btn-hide-selection", t("LayerMenu.hideSelected"), t("LayerMenu.hide"), () => callbacks.onHide()),
-      action("btn-keep-selection", t("LayerMenu.keepSelected"), t("LayerMenu.keep"), () => callbacks.onKeep()),
-      action("btn-clear-selection", t("LayerMenu.clearSelection"), t("LayerMenu.clear"), () => callbacks.onClear()),
+      action("btn-hide-selection", t("Common.hide"), () => callbacks.onHide()),
+      action("btn-keep-selection", t("Common.showOnly"), () => callbacks.onKeep()),
+      action("btn-clear-selection", t("Common.clear"), () => callbacks.onClear()),
     ]),
   ]);
 

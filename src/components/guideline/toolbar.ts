@@ -30,8 +30,8 @@ export function renderGuidelineToolbar(
   const delBtn = el("button", {
     class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
     disabled: !selectedLine,
-    title: withShortcut(t("Guideline.delete"), "delete"),
-    "data-label": t("Core.delete"),
+    title: withShortcut(t("Common.delete"), "delete"),
+    "data-label": t("Common.delete"),
     onclick: () => actions.onDeleteLine()
   }, [icon("delete")]);
 

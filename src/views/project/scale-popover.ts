@@ -115,7 +115,7 @@ export function openScalePopover(
     },
   }, [
     icon("restart_alt"),
-    el("span", {}, [t("Core.resetScale")]),
+    el("span", {}, [t("Common.resetScale")]),
   ]);
 
   const updateResetBtnVisibility = () => {

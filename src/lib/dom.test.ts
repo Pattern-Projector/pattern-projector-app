@@ -58,7 +58,7 @@ describe("DOM Helper (el)", () => {
     expect(textBtn.getAttribute("data-icon-only")).toBeNull();
   });
 
-  describe("button labels for Show Button Labels", () => {
+  describe("button labels for Show button labels", () => {
     it("treats a button as icon-only only when it has no visible text", async () => {
       const { el } = await import("./dom");
       const iconOnly = el("button", { title: "Rotate 90 (R)" }, [
@@ -66,13 +66,13 @@ describe("DOM Helper (el)", () => {
       ]);
       expect(iconOnly.getAttribute("data-icon-only")).toBe("true");
 
-      const withSpanLabel = el("button", { title: "Exit to your patterns" }, [
+      const withSpanLabel = el("button", { title: "Exit" }, [
         icon("arrow_back"),
         el("span", {}, ["Exit"]),
       ]);
       expect(withSpanLabel.hasAttribute("data-icon-only")).toBe(false);
 
-      const withText = el("button", { title: "Hide Selected" }, ["Hide"]);
+      const withText = el("button", { title: "Hide" }, ["Hide"]);
       expect(withText.hasAttribute("data-icon-only")).toBe(false);
     });
 

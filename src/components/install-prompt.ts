@@ -108,7 +108,7 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
         class: "btn-primary",
         onclick: () => close(),
       },
-      [t("Core.gotIt")]
+      [t("Common.gotIt")]
     ),
   ];
 

@@ -107,7 +107,7 @@ describe("planKeep", () => {
 
 describe("selection hints", () => {
   it("uses the same wording for both modes", () => {
-    expect(selectionHint("styles")).toBe("Click or tap lines or text on the pattern to select their styles");
-    expect(selectionHint("paths")).toBe("Click or tap lines or text on the pattern to select paths");
+    expect(selectionHint("styles")).toBe("Select lines or text to pick their styles");
+    expect(selectionHint("paths")).toBe("Select lines or text to pick paths");
   });
 });

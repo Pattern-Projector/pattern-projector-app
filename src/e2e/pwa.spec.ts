@@ -68,7 +68,7 @@ test.describe("PWA Offline Support", () => {
 
     await page.goto("/?test-toast=true");
     
-    const toast = page.locator("text=App is ready to be used offline.");
+    const toast = page.locator("text=Ready to use offline");
     await expect(toast).toBeVisible({ timeout: 15000 });
   });
 });

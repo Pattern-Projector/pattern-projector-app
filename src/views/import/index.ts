@@ -141,7 +141,7 @@ export function renderImportView(): ViewResult {
 
   const refreshView = () => state.triggerNotify();
   const loader = spinner({ class: "spinner" });
-  const loadingText = el("div", { class: "loading-text" }, [t("Core.loading")]);
+  const loadingText = el("div", { class: "loading-text" }, [t("Common.loading")]);
   const status = el("div", { class: "full-page-loader" }, [loader, loadingText]);
   
   const layerListComponent = createLayerList(
@@ -944,7 +944,7 @@ export function renderImportView(): ViewResult {
 
     if (!hasExistingContent) {
       status.style.display = "flex";
-      loadingText.textContent = t("Core.loading");
+      loadingText.textContent = t("Common.loading");
     }
     
     let runMime = vs.mime;
@@ -1342,7 +1342,7 @@ export function renderImportView(): ViewResult {
     stepIndex = 0;
     if (isReadingFile) {
        status.style.display = "flex";
-       loadingText.textContent = t("Core.loading");
+       loadingText.textContent = t("Common.loading");
     } else {
       isReadingFile = true;
       if (state.fileData) {
@@ -1394,7 +1394,7 @@ export function renderImportView(): ViewResult {
         };
         reader.readAsArrayBuffer(fileToProcess);
         status.style.display = "flex";
-        loadingText.textContent = t("Core.loading");
+        loadingText.textContent = t("Common.loading");
       } else {
         isReadingFile = false;
       }
@@ -1454,7 +1454,7 @@ export function renderImportView(): ViewResult {
         const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
         vs.loadPendingExport = true;
         status.style.display = "flex";
-        loadingText.textContent = t("ImageImport.saving");
+        loadingText.textContent = t("Common.saving");
         // Hidden paths are kept in the file too (marked hidden by handleExportResult).
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
       }

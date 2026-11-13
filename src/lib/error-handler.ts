@@ -82,7 +82,7 @@ export function handleGlobalError(error: any) {
       onclick: () => {
         modal.close();
       }
-    }, [t("General.close")]),
+    }, [t("Common.close")]),
     el("button", {
       class: "btn-primary",
       onclick: () => {

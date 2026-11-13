@@ -92,11 +92,11 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const isCustomAngle = s.rotation % 90 !== 0;
     const rotateBtn: HTMLButtonElement = el("button", {
       class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`,
-      title: withShortcut(t("Header.rotate90"), "rotateCW"),
-      "data-label": t("Edit.rotateLabel"),
+      title: withShortcut(t("Common.rotateRight"), "rotateCW"),
+      "data-label": t("Common.rotate"),
     }, [
       icon("rotate_right"),
-      icon("arrow_drop_down", { class: "rotate-btn-chevron", title: t("Project.rotationOptionsTitle") }),
+      icon("arrow_drop_down", { class: "rotate-btn-chevron", title: t("Project.rotationOptions") }),
       ...(isCustomAngle ? [
         el("span", {
           class: "rotate-btn-badge",
@@ -117,7 +117,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const scaleBtn: HTMLButtonElement = el("button", {
       class: `btn-ghost btn-scale ${s.showScaleMenu ? "active" : ""}`,
       title: isCustomScale ? t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))) : t("Core.scale"),
-      "data-label": t("Project.scaleLabel"),
+      "data-label": t("Core.scale"),
     }, [
       icon("resize"),
       ...(isCustomScale ? [el("span", { class: "rail-value-badge" }, [`${Math.round(s.patternScale)}%`])] : []),
@@ -131,7 +131,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const lineWeightBtn: HTMLButtonElement = el("button", {
       class: "btn-ghost btn-line-weight",
       title: t("Header.lineWeight"),
-      "data-label": t("Project.lineWeightLabel"),
+      "data-label": t("Common.width"),
     }, [
       icon("line_weight"),
       ...(s.lineWeight !== 1 ? [el("span", { class: "rail-value-badge" }, [String(s.lineWeight)])] : []),
@@ -146,14 +146,14 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       rotateBtn,
       el("button", { 
         class: "btn-ghost", 
-        title: withShortcut(t("Header.flipHorizontal"), "flipH"),
-        "data-label": t("Core.flipH"),
+        title: withShortcut(t("Common.flipHorizontal"), "flipH"),
+        "data-label": t("Common.flipH"),
         onclick: () => actions.flipH()
       }, [icon("flip")]),
       el("button", { 
         class: "btn-ghost", 
-        title: withShortcut(t("Header.flipVertical"), "flipV"),
-        "data-label": t("Core.flipV"),
+        title: withShortcut(t("Common.flipVertical"), "flipV"),
+        "data-label": t("Common.flipV"),
         onclick: () => actions.flipV()
       }, [icon("flip", { style: "transform: rotate(90deg)" })]),
       el("button", { 
@@ -169,7 +169,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       scaleBtn,
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: withShortcut(s.showMovement ? t("Header.hideMovement") : t("Header.showMovement"), "movement"),
+        title: withShortcut(t("Core.nudge"), "movement"),
         "data-label": t("Core.nudge"),
         onclick: () => {
           s.showMovement = !s.showMovement;
@@ -200,7 +200,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const saveActions = el("div", { class: "toolbar-group" }, [
       el("button", {
         class: "btn-ghost",
-        title: withShortcut(t("ImageImport.save"), "save"),
+        title: withShortcut(t("Common.save"), "save"),
         onclick: () => {
           if (actions.save) actions.save();
           else actions.export("svg", "-drafted", true);

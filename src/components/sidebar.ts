@@ -1,11 +1,5 @@
 import { state } from "@/state";
-import {
-  t,
-  getLanguage,
-  setLanguage,
-  SUPPORTED_LANGS,
-  getLanguageName,
-} from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { renderSegmentedControl } from "@/components/segmented-control";
@@ -18,7 +12,16 @@ import { invalidateLoadViewCache } from "@/views/load";
 import docsSections from "@/docs.md";
 import { icon, type IconName } from "@/lib/icons";
 
-type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
+type SidebarSection = "main" | "settings" | "about" | "overlays" | "docs";
+
+/** Each section's title, at the top of its drawer. */
+const SECTION_TITLES: Record<SidebarSection, string> = {
+  main: "Core.brand",
+  settings: "Core.settings",
+  about: "Core.about",
+  overlays: "Core.overlays",
+  docs: "Core.docs",
+};
 let currentSidebarSection: SidebarSection = "main";
 
 const MULTI_SIDEBAR_MIN_WIDTH = 720;
@@ -228,37 +231,10 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ...navSection,
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),
-          menuItem("language", "language"),
           menuItem("settings", "settings"),
           menuItem("info", "about"),
         ];
       }
-      case "language":
-        return SUPPORTED_LANGS.map((lang) => {
-          const isSelected = getLanguage() === lang;
-          return el(
-            "button",
-            {
-              class: `menu-item ${isSelected ? "active" : ""}`,
-              style: isSelected
-                ? "background: color-mix(in srgb, var(--primary) 15%, transparent); font-weight: 600; color: var(--primary);"
-                : "",
-              onclick: () => {
-                setLanguage(lang);
-                state.triggerNotify();
-                // Optionally return to main or stay here. Closing for now.
-                const overlay = document.querySelector(".sidebar-overlay");
-                if (overlay) overlay.remove();
-              },
-            },
-            [
-              getLanguageName(lang),
-              isSelected
-                ? icon("check", { style: "margin-left: auto; font-size: 1.2rem;" })
-                : "",
-            ].filter(Boolean) as (Node | string)[],
-          );
-        });
       case "overlays":
         return renderOverlayItems();
       case "settings": {
@@ -380,8 +356,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ...(isNativeApp() ? [] : [{
             heading: t("Core.aboutSupport"),
             links: [
-              { href: "https://www.buymeacoffee.com/patternprojector", title: t("Core.coffeeTitle"), label: t("Core.donateCoffee"), icon: "donate" as const },
-              { href: "https://www.paypal.com/donate/?hosted_button_id=LF949PXS4RGYS", title: t("Core.paypalTitle"), label: t("Core.donatePaypal"), icon: "paypal" as const },
+              { href: "https://www.buymeacoffee.com/patternprojector", title: t("Core.donateCoffee"), label: t("Core.donateCoffee"), icon: "donate" as const },
+              { href: "https://www.paypal.com/donate/?hosted_button_id=LF949PXS4RGYS", title: t("Core.donatePaypal"), label: t("Core.donatePaypal"), icon: "paypal" as const },
             ],
           }]),
           {
@@ -418,12 +394,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ...groups.flatMap((group) => [sectionTitle(group.heading), ...group.links.map(renderLink)]),
         ];
       }
-      default:
-        return [
-          el("div", { style: "padding: 1.5rem; color: #64748b;" }, [
-            t("Core.comingSoon"),
-          ]),
-        ];
     }
   };
 
@@ -441,17 +411,17 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         }
       }, [
         icon(iconName),
-        t(`Header.${label}`),
+        t(label),
         icon(isActive ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
       ]);
     };
 
     return [
-      overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
-      overlayToggle("showBorder", "crop_square", "overlayOptionBorder"),
-      overlayToggle("showPaper", "description", "overlayOptionPaper"),
-      overlayToggle("showFlipLines", "add", "overlayOptionFliplines"),
-      overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
+      overlayToggle("showGrid", "grid_on", "Header.overlayOptionGrid"),
+      overlayToggle("showBorder", "crop_square", "Header.overlayOptionBorder"),
+      overlayToggle("showPaper", "description", "Header.overlayOptionPaper"),
+      overlayToggle("showFlipLines", "add", "Header.overlayOptionFliplines"),
+      overlayToggle("showWrongSide", "texture", "Header.overlayOptionFlippedPattern"),
     ];
   };
 
@@ -474,7 +444,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
       },
       [
         icon(iconName),
-        t(`Core.${section}`),
+        t(SECTION_TITLES[section]),
         icon(isActive ? "chevron_left" : "chevron_right", {
           style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
         }),
@@ -495,7 +465,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
           [
             el("div", { class: "sidebar-header" }, [
-              sidebarHeaderButton(t("General.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+              sidebarHeaderButton(t("Common.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
               el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
                 t("Core.brand"),
               ]),
@@ -515,9 +485,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             [
               el("div", { class: "sidebar-header" }, [
-                sidebarHeaderButton(t("General.close"), "chevron_left", () => { currentSidebarSection = "main"; updateSidebar(); }),
+                sidebarHeaderButton(t("Common.close"), "chevron_left", () => { currentSidebarSection = "main"; updateSidebar(); }),
                 el("h2", { style: "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" }, [
-                  t(`Core.${currentSidebarSection}`),
+                  t(SECTION_TITLES[currentSidebarSection]),
                 ]),
               ]),
               el(
@@ -542,8 +512,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               { class: "sidebar-header" },
               [
                 currentSidebarSection !== "main"
-                  ? sidebarHeaderButton(t("General.back"), "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
-                  : sidebarHeaderButton(t("General.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
+                  ? sidebarHeaderButton(t("Common.back"), "arrow_back", () => { currentSidebarSection = "main"; updateSidebar(); })
+                  : sidebarHeaderButton(t("Common.close"), "chevron_left", () => { document.querySelector(".sidebar-overlay")?.remove(); }),
                 el(
                   "h2",
                   {
@@ -551,9 +521,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                       "margin: 0; font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;",
                   },
                   [
-                    t(
-                      `Core.${currentSidebarSection === "main" ? "brand" : currentSidebarSection}`,
-                    ) || (currentSidebarSection === "main" ? "Pattern Projector" : ""),
+                    t(SECTION_TITLES[currentSidebarSection]),
                   ],
                 ),
               ].filter(Boolean) as Node[],
@@ -591,7 +559,7 @@ function sidebarHeaderButton(label: string, iconName: IconName, onClick: () => v
     {
       class: "btn-ghost",
       style: "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-      title: label,
+      // The chevron or arrow says what it does, so no tooltip; screen readers still get the name.
       "aria-label": label,
       onclick: (e: Event) => {
         e.stopPropagation();

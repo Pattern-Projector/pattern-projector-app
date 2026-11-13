@@ -93,7 +93,7 @@ export function popoverHeader(
     el("span", { class: classes.title }, [title]),
     el("button", {
       class: `btn-ghost icon-only ${classes.close}`,
-      title: t("General.close"),
+      "aria-label": t("Common.close"),
       type: "button",
       onclick: (e: MouseEvent) => {
         e.stopPropagation();

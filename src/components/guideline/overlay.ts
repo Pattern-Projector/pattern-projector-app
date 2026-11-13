@@ -62,7 +62,7 @@ function renderMirrorSideButton(
   const scale = MIRROR_ICON_SIZE / 256;
   // The arc's middle in the 256 grid (the glyphs aren't centred on it).
   const cx = glyph === "mirror_side_left" ? 124 : 132;
-  const title = escapeAttr(active ? t("Guideline.mirrorOff") : t("Guideline.mirrorSide"));
+  const title = escapeAttr(active ? t("Project.turnOffMirror") : t("Guideline.mirrorSide"));
   return `<g class="mirror-side-btn ${active ? "active" : ""}" data-mirror-side="${b.side}" role="button" aria-label="${title}">` +
     `<title>${title}</title>` +
     `<circle class="mirror-side-hit" cx="${b.x}" cy="${b.y}" r="${MIRROR_BUTTON_HIT_RADIUS}" />` +

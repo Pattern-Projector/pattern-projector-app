@@ -89,10 +89,10 @@ describe("Sidebar Component", () => {
 
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
 
-    const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="language"]')
+    const sectionBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
-    langBtn.click();
+    sectionBtn.click();
 
     const drawers = document.querySelectorAll(".sidebar-drawer");
     expect(drawers.length).toBe(2);
@@ -111,10 +111,10 @@ describe("Sidebar Component", () => {
     state.silentSetView("load");
     toggleSidebar();
 
-    const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="language"]')
+    const sectionBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
-    langBtn.click();
+    sectionBtn.click();
 
     const drawers = document.querySelectorAll(".sidebar-drawer");
     expect(drawers.length).toBe(1);
@@ -145,7 +145,7 @@ describe("Sidebar Component", () => {
     settingsBtn.click();
 
     const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Auto Full Screen")
+      (el) => el.textContent?.includes("Auto full screen")
     ) as HTMLButtonElement;
     expect(autoFsBtn).toBeDefined();
 
@@ -168,7 +168,7 @@ describe("Sidebar Component", () => {
       ) as HTMLButtonElement;
       settingsBtn.click();
       const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-        (el) => el.textContent?.includes("Auto Full Screen")
+        (el) => el.textContent?.includes("Auto full screen")
       );
       expect(autoFsBtn).toBeUndefined();
     } finally {
@@ -190,7 +190,7 @@ describe("Sidebar Component", () => {
     settingsBtn.click();
 
     const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Auto Full Screen")
+      (el) => el.textContent?.includes("Auto full screen")
     );
     expect(autoFsBtn).toBeUndefined();
   });
@@ -209,7 +209,7 @@ describe("Sidebar Component", () => {
 
     const modal = document.querySelector(".modal-overlay");
     expect(modal).not.toBeNull();
-    expect(modal?.textContent).toContain("permanently deletes everything Pattern Projector has saved");
+    expect(modal?.textContent).toContain("deletes everything Pattern Projector has saved");
     expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Delete all data");
   });
 
@@ -230,14 +230,14 @@ describe("Sidebar Component", () => {
       "Buy me a coffee",
       "Donate with PayPal",
       "GitHub",
-      "Previous Version",
-      "Privacy Policy",
+      "Previous version",
+      "Privacy policy",
     ]);
     expect(Array.from(document.querySelectorAll(".menu-section-title")).map((h) => h.textContent)).toEqual([
       "Tutorials",
-      "Get in Touch",
-      "Support the Project",
-      "Open Source and Privacy",
+      "Get in touch",
+      "Support the project",
+      "Open source and privacy",
     ]);
     expect(links.map((l) => l.querySelector(".icon")?.getAttribute("data-icon"))).toEqual([
       "youtube", "facebook", "instagram", "mail", "donate", "paypal", "github", "language", "privacy",
@@ -258,11 +258,11 @@ describe("Sidebar Component", () => {
       (Array.from(document.querySelectorAll(".menu-item")).find((el) => !!el.querySelector('[data-icon="info"]')) as HTMLButtonElement).click();
       const labels = Array.from(document.querySelectorAll("a.footer-link")).map((l) => l.textContent?.trim());
       expect(labels).toContain("YouTube");
-      expect(labels).toContain("Privacy Policy");
+      expect(labels).toContain("Privacy policy");
       expect(labels).not.toContain("Buy me a coffee");
       expect(labels).not.toContain("Donate with PayPal");
       expect(document.querySelector('a[href*="buymeacoffee"], a[href*="paypal"]')).toBeNull();
-      expect(Array.from(document.querySelectorAll(".menu-section-title")).map((h) => h.textContent)).not.toContain("Support the Project");
+      expect(Array.from(document.querySelectorAll(".menu-section-title")).map((h) => h.textContent)).not.toContain("Support the project");
     } finally {
       delete (window as any).Capacitor;
     }
@@ -341,10 +341,10 @@ describe("Sidebar Component", () => {
     expect(mainHeader?.querySelector(".logo")).toBeNull();
 
     // Open secondary section and verify secondary header layout: [closeBtn, h2]
-    const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="language"]')
+    const sectionBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
-    langBtn.click();
+    sectionBtn.click();
 
     const secondaryHeader = document.querySelector(".sidebar-secondary .sidebar-header");
     expect(secondaryHeader).not.toBeNull();
@@ -377,13 +377,13 @@ describe("Sidebar Component", () => {
     expect(header?.querySelector(".logo")).toBeNull();
 
     // Navigate to sub-section
-    const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="language"]')
+    const sectionBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => !!el.querySelector('[data-icon="settings"]')
     ) as HTMLButtonElement;
-    langBtn.click();
+    sectionBtn.click();
 
     const subHeaderChildren = Array.from(document.querySelector(".sidebar-header")!.children);
-    // button (back), h2 (Language)
+    // button (back), h2 (Settings)
     expect(subHeaderChildren[0].tagName).toBe("BUTTON");
     expect(subHeaderChildren[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("arrow_back");
     expect(subHeaderChildren[1].tagName).toBe("H2");

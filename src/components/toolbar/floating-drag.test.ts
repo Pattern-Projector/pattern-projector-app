@@ -224,6 +224,6 @@ describe("makeFloatingDraggable", () => {
     tap(10, 10, 80, 80);
     tap();
     expect(onHandleDoubleTap).toHaveBeenCalledTimes(1);
-    expect(handle.title).toBe("Drag to move. Double-tap to turn sideways or upright.");
+    expect(handle.title).toBe("Drag to move. Double-tap to turn.");
   });
 });

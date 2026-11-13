@@ -277,7 +277,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   host.querySelectorAll(":scope > .floating-drag-handle").forEach((h) => h.remove());
 
   // One handle at each end, so the bar can be grabbed from whichever end is on screen.
-  const label = options.onHandleDoubleTap ? t("General.dragToMoveOrTurn") : t("General.dragToMove");
+  const label = options.onHandleDoubleTap ? t("Common.dragToMoveOrTurn") : t("Common.dragToMove");
   const makeHandle = (end: "start" | "end") =>
     el(
       "div",

@@ -60,9 +60,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
         onRestoreAll,
       });
 
-      const deleteBtn = () => pathList.container.querySelector('button[title="Hide Selected"]') as HTMLButtonElement;
+      const deleteBtn = () => pathList.container.querySelector('button[title="Hide"]') as HTMLButtonElement;
       const undoBtn = () => pathList.container.querySelector('button[title="Undo"]') as HTMLButtonElement;
-      const restoreBtn = () => pathList.container.querySelector('button[title="Restore All"]') as HTMLButtonElement;
+      const restoreBtn = () => pathList.container.querySelector('button[title="Show all"]') as HTMLButtonElement;
 
       expect(deleteBtn().disabled).toBe(true);
       expect(undoBtn().disabled).toBe(true);
@@ -73,7 +73,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       pathList.update();
       expect(deleteBtn().disabled).toBe(false);
       expect(deleteBtn().textContent).toBe("Hide (3)");
-      expect(pathList.container.querySelector('button[title="Clear Selection"]')).toBeTruthy();
+      expect(Array.from(pathList.container.querySelectorAll("button")).some((b) => b.textContent === "Clear")).toBe(true);
 
       // Batch delete
       deleteBtn().click();
@@ -183,8 +183,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
-  describe("createStyleList Hide Selected", () => {
-    it("should disable Hide Selected when no styles are bookmarked, and hide bookmarked styles on click", () => {
+  describe("createStyleList Hide", () => {
+    it("should disable Hide when no styles are bookmarked, and hide bookmarked styles on click", () => {
       const styles: LineStyle[] = [
         { id: "g1", type: "path", visible: true, bookmarked: false },
         { id: "g2", type: "path", visible: true, bookmarked: true },
@@ -204,7 +204,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       });
 
       const buttons = Array.from(component.container.querySelectorAll("button"));
-      const hideBtn = buttons.find(b => b.title === "Hide Selected" || b.textContent === "Hide") as HTMLButtonElement;
+      const hideBtn = buttons.find(b => b.title === "Hide" || b.textContent === "Hide") as HTMLButtonElement;
       expect(hideBtn).toBeTruthy();
       expect(hideBtn.disabled).toBe(false);
 
@@ -223,9 +223,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(onClearSelection).toHaveBeenCalled();
       expect(onStyleChange).toHaveBeenCalled();
 
-      // After clicking, no styles are bookmarked so Hide Selected is disabled
+      // After clicking, no styles are bookmarked so Hide is disabled
       const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
-        .find(b => b.title === "Hide Selected" || b.textContent === "Hide") as HTMLButtonElement;
+        .find(b => b.title === "Hide" || b.textContent === "Hide") as HTMLButtonElement;
       expect(updatedHideBtn.disabled).toBe(true);
     });
   });
@@ -261,7 +261,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       vi.useRealTimers();
     });
 
-    it("should display simplified page context menu with Move Right in column order", async () => {
+    it("should display simplified page context menu with Move right in column order", async () => {
       const Engine = await import("./engine");
       Engine.settings.currentPageRange = "1-10";
       Engine.settings.pageCount = 10;
@@ -288,17 +288,17 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(menu).toBeTruthy();
 
       const itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
-      expect(itemTexts).toContain("deleteDelete Page");
-      expect(itemTexts).toContain("first_pageStart Pattern Here");
-      expect(itemTexts).toContain("last_pageStart New Row Here");
-      expect(itemTexts).toContain("arrow_forwardMove Right");
+      expect(itemTexts).toContain("deleteDelete page");
+      expect(itemTexts).toContain("first_pageStart pattern here");
+      expect(itemTexts).toContain("last_pageStart new row here");
+      expect(itemTexts).toContain("arrow_forwardMove right");
       expect(itemTexts.some(t => t?.includes("Insert Blank"))).toBe(false);
 
       menu.remove();
       pageGrid.remove();
     });
 
-    it("should display Move Down in row order with top alignment and Move Up with bottom alignment", async () => {
+    it("should display Move down in row order with top alignment and Move up with bottom alignment", async () => {
       const Engine = await import("./engine");
       Engine.settings.currentPageRange = "1-10";
       Engine.settings.pageCount = 10;
@@ -319,21 +319,21 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
       Object.defineProperty(event, "currentTarget", { value: moreBtn });
 
-      // Top alignment -> Move Down, Start New Column Here
+      // Top alignment -> Move down, Start new column here
       showPageMenu(deps, 0, event);
       let menu = document.querySelector(".page-context-menu")!;
       let itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
-      expect(itemTexts).toContain("last_pageStart New Column Here");
-      expect(itemTexts).toContain("arrow_downwardMove Down");
+      expect(itemTexts).toContain("last_pageStart new column here");
+      expect(itemTexts).toContain("arrow_downwardMove down");
       menu.remove();
 
-      // Bottom alignment -> Move Up, Start New Column Here
+      // Bottom alignment -> Move up, Start new column here
       Engine.settings.currentVerticalAlignment = "bottom";
       showPageMenu(deps, 0, event);
       menu = document.querySelector(".page-context-menu")!;
       itemTexts = Array.from(menu.querySelectorAll(".menu-item")).map(b => (b.querySelector(".icon")?.getAttribute("data-icon") ?? "") + b.textContent?.trim());
-      expect(itemTexts).toContain("last_pageStart New Column Here");
-      expect(itemTexts).toContain("arrow_upwardMove Up");
+      expect(itemTexts).toContain("last_pageStart new column here");
+      expect(itemTexts).toContain("arrow_upwardMove up");
       menu.remove();
       pageGrid.remove();
     });
@@ -371,7 +371,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(menu).toBeTruthy();
 
       const staticItem = menu.querySelector(".menu-item-static");
-      expect(staticItem?.textContent).toContain("Shift Col");
+      expect(staticItem?.textContent).toContain("Shift column");
 
       // Click the + button in the stepper to increase offset for column 1
       const plusBtn = staticItem?.querySelectorAll("button")[1];
@@ -450,7 +450,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern to your patterns");
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save to your patterns");
       expect(rail().querySelector(".import-rail-import .import-rail-icon")?.getAttribute("data-icon")).toBe("save");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
@@ -458,7 +458,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       printBtn.click();
       const updatedView = renderImportView();
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save the pattern to your patterns");
+      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save to your patterns");
       expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();
@@ -610,7 +610,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       view.destroy();
     });
 
-    it("should reliably hide selected style group when clicking Hide Selected even with # in group IDs", async () => {
+    it("should reliably hide selected style group when clicking Hide even with # in group IDs", async () => {
       const { renderImportView } = await import("./index");
       const { state } = await import("@/state");
       const Engine = await import("./engine");
@@ -845,7 +845,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img2.classList.contains("bookmarked-line")).toBe(true);
       expect(view.element.querySelectorAll(".image-highlight-rect").length).toBe(2);
 
-      // Hide Selected in styles mode hides all images
+      // Hide in styles mode hides all images
       const hideStylesBtn = view.element.querySelector(".show-hide-bar .btn-hide") as HTMLButtonElement | null;
       expect(hideStylesBtn).toBeTruthy();
       hideStylesBtn?.click();
@@ -875,7 +875,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img1.classList.contains("bookmarked-line")).toBe(true);
       expect(img2.classList.contains("bookmarked-line")).toBe(false);
 
-      // Hide Selected in paths mode hides only img1
+      // Hide in paths mode hides only img1
       const hidePathBtn = view.element.querySelector(".show-hide-bar .btn-hide") as HTMLButtonElement | null;
       expect(hidePathBtn).toBeTruthy();
       hidePathBtn?.click();

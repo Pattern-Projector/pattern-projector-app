@@ -95,10 +95,10 @@ describe("rotation popover", () => {
     expect(presets[1].textContent).toBe("+90°");
     expect(presets[2].textContent).toBe("+180°");
 
-    // Check Reset & Recenter button
+    // Check Reset button
     const resetBtn = popover.querySelector(".rotate-popover-reset") as HTMLButtonElement;
     expect(resetBtn).not.toBeNull();
-    expect(resetBtn.textContent).toContain("Reset & Recenter");
+    expect(resetBtn.textContent).toContain("Reset");
   });
 
   it("applies a preset angle when clicked", () => {
@@ -147,7 +147,7 @@ describe("rotation popover", () => {
     expect(actions.setRotation).toHaveBeenCalledWith(33.5);
   });
 
-  it("calls recenter and closes the popover when clicking Reset & Recenter", () => {
+  it("calls recenter and closes the popover when clicking Reset", () => {
     openRotatePopover(anchor, settings, actions);
     const popover = document.querySelector(".rotate-popover") as HTMLElement;
     const resetBtn = popover.querySelector(".rotate-popover-reset") as HTMLButtonElement;

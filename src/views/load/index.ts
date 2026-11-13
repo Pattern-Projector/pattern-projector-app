@@ -110,7 +110,7 @@ async function handleOpenFile() {
 function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
   const hintText = oldestPatternName
     ? (t("Core.replacesOldest")).replace("{name}", oldestPatternName)
-    : (t("Core.fileTypesList"));
+    : (t("Core.fileTypes"));
 
   return el("button", {
     type: "button",
@@ -266,8 +266,8 @@ function renderCard(file: Omit<RecentFile, "data">) {
 
   const handleDelete = async (e: Event) => {
     e.stopPropagation();
-    if (await confirm(t("Core.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
-      confirmLabel: t("Core.delete"),
+    if (await confirm(t("Common.confirmDelete").replace("{name}", formatPatternName(file.name)), undefined, {
+      confirmLabel: t("Common.delete"),
       danger: true,
     })) {
       await deleteFileFromIDB(file.id);
@@ -287,8 +287,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       type: "button",
       class: "btn-more-card",
-      title: t("Core.moreOptions"),
-      "aria-label": t("Core.moreOptions"),
+      "aria-label": t("Common.more"),
       "aria-haspopup": "menu",
       "aria-expanded": "false",
       onclick: (e: Event) => {
@@ -364,7 +363,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
             },
             [
               icon("delete"),
-              el("span", {}, [t("Core.delete")]),
+              el("span", {}, [t("Common.delete")]),
             ],
           ),
         ]);
@@ -618,7 +617,7 @@ export function renderLoadView(): ViewResult {
             try { localStorage.setItem(STORAGE_KEYS.IDB_WARNING_DISMISSED, "true"); } catch (e) {}
             warning.remove();
           } 
-        }, [t("General.close")])
+        }, [t("Common.close")])
       ]);
       viewLoad.prepend(warning);
     }
@@ -664,8 +663,7 @@ export function renderLoadView(): ViewResult {
         {
           type: "button",
           class: "btn-ghost icon-only recent-heading-close",
-          title: t("Core.hideRecentNote"),
-          "aria-label": t("Core.hideRecentNote"),
+          "aria-label": t("Common.close"),
           onclick: () => {
             try { localStorage.setItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED, "true"); } catch (e) {}
             recentNoteHidden = true;

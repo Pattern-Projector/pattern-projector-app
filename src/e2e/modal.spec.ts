@@ -60,8 +60,8 @@ test.describe("App Modals", () => {
     // The auto full screen modal should appear if fullscreen was requested
     const modal = page.locator(".modal-overlay");
     if (await modal.isVisible()) {
-      await expect(modal.locator("h2")).toContainText("Auto Full Screen");
-      await modal.getByRole("button", { name: "Keep On" }).click();
+      await expect(modal.locator("h2")).toContainText("Auto full screen");
+      await modal.getByRole("button", { name: "Keep on" }).click();
       await expect(modal).not.toBeVisible();
     }
   });
@@ -74,7 +74,7 @@ test.describe("App Modals", () => {
 
     const modal = page.locator(".modal-content");
     await expect(modal).toBeVisible();
-    await expect(modal.locator("h2")).toContainText("Install Instructions");
+    await expect(modal.locator("h2")).toContainText("Install the app");
 
     await modal.getByRole("button", { name: "Got it" }).click();
     await expect(page.locator(".modal-overlay")).not.toBeVisible();
@@ -95,7 +95,7 @@ test.describe("Global Error Modal", () => {
 
     const modal = page.locator(".modal-overlay");
     await expect(modal).toBeVisible();
-    await expect(modal.getByRole("button", { name: "Copy Error" })).toBeVisible();
+    await expect(modal.getByRole("button", { name: "Copy error" })).toBeVisible();
   });
 });
 

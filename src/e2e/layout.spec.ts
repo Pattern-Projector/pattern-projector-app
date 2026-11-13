@@ -75,7 +75,7 @@ test.describe("Global Layout", () => {
 
       const modal = page.locator(".modal-content");
       await expect(modal).toBeVisible();
-      await expect(modal).toContainText("App Already Installed");
+      await expect(modal).toContainText("App already installed");
     });
   });
 });

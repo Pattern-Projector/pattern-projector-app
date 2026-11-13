@@ -30,7 +30,7 @@ export function askToExtend(): Promise<void> {
             close();
           },
         }, [t("Extend.promptNever")]),
-        el("button", { class: "btn-ghost extend-prompt-skip", onclick: () => close() }, [t("Extend.promptNotNow")]),
+        el("button", { class: "btn-ghost extend-prompt-skip", onclick: () => close() }, [t("Common.notNow")]),
         el("button", {
           class: "btn-primary extend-prompt-start",
           onclick: () => {
