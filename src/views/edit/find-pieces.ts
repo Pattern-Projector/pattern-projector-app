@@ -3,7 +3,7 @@
  * splitting a vector pattern into pieces in the edit view.
  */
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import { bboxContainsPoint, pointInPolygon, pointToSegment, polygonCentroid } from "@/lib/pattern-geometry/polygon";
 import {
@@ -37,6 +37,20 @@ interface FindPiecesState {
   ignoreNestedPieces: boolean;
 }
 
+/**
+ * More pieces than this and the card doesn't offer to split the pattern: lines that cross
+ * everything (a grid, say) make a great many small shapes that aren't pieces.
+ */
+const MAX_OFFERED_PIECES = 60;
+/** More than this and the wizard doesn't show them all: too many to look through, or to draw. */
+const MAX_WIZARD_PIECES = 400;
+
+/** The wizard's drawer and canvas, to show what a search finds when it's done. */
+let wizardActions: Pick<DrawerActions, "refresh" | "refreshCanvas"> | undefined;
+/** The wizard is waiting for a search; and what the last one found, when it was too many. */
+let searching = false;
+let tooManyPieces = 0;
+
 export const findPiecesState: FindPiecesState = {
   active: false,
   plan: null,
@@ -53,24 +67,35 @@ function getPatternKey(patternId?: string): string {
   return patternId || state.currentFileName || (state.fileData as File | null)?.name || "default";
 }
 
-function getFindPiecesDismissStorageKey(patternId?: string): string {
-  return `edit-find-pieces-dismissed:${getPatternKey(patternId)}`;
+/** The cards closed for a pattern: offering to split it, and the hint to trace an image. */
+type PatternCard = "find-pieces" | "raster-hint";
+
+function getDismissStorageKey(card: PatternCard, patternId?: string): string {
+  return `edit-${card}-dismissed:${getPatternKey(patternId)}`;
 }
 
-export function isFindPiecesDiscoveryDismissed(patternId?: string): boolean {
+function isCardDismissed(card: PatternCard, patternId?: string): boolean {
   try {
-    return localStorage.getItem(getFindPiecesDismissStorageKey(patternId)) === "true";
+    return localStorage.getItem(getDismissStorageKey(card, patternId)) === "true";
   } catch {
     return false;
   }
 }
 
-export function dismissFindPiecesDiscovery(patternId?: string): void {
+function dismissCard(card: PatternCard, patternId?: string): void {
   try {
-    localStorage.setItem(getFindPiecesDismissStorageKey(patternId), "true");
+    localStorage.setItem(getDismissStorageKey(card, patternId), "true");
   } catch {
     // ignore storage errors
   }
+}
+
+export function isFindPiecesDiscoveryDismissed(patternId?: string): boolean {
+  return isCardDismissed("find-pieces", patternId);
+}
+
+export function dismissFindPiecesDiscovery(patternId?: string): void {
+  dismissCard("find-pieces", patternId);
 }
 
 function getCachedDiscoveryPieceCount(patternId?: string): number | undefined {
@@ -97,20 +122,26 @@ function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string)
 
   discoveryInFlight.add(key);
   const run = () => {
-    discoveryInFlight.delete(key);
-    if (!Engine.paperScope?.project || Engine.getPatternLayers().length !== 1) return;
+    if (!Engine.paperScope?.project || Engine.getPatternLayers().length !== 1) {
+      discoveryInFlight.delete(key);
+      return;
+    }
     if (!Engine.hasVectorLineWork()) {
+      discoveryInFlight.delete(key);
       discoveryCountCache.set(key, 0);
       return;
     }
-    const plan = Engine.runPieceDetection({
-      ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
-    });
-    const count = plan.pieces.length;
-    discoveryCountCache.set(key, count);
-    if (count >= 2) {
-      onDetected();
-    }
+    // Found in a worker; only the count is needed, and not even that past the most offered.
+    Engine.findPiecesInBackground(
+      { ignoreNestedPieces: findPiecesState.ignoreNestedPieces },
+      (result) => {
+        discoveryInFlight.delete(key);
+        const count = result?.count ?? 0;
+        discoveryCountCache.set(key, count);
+        if (count >= 2 && count <= MAX_OFFERED_PIECES) onDetected();
+      },
+      MAX_OFFERED_PIECES,
+    );
   };
 
   if (typeof window !== "undefined" && "requestIdleCallback" in window) {
@@ -299,22 +330,57 @@ function renderFindPiecesOverlay(): void {
   hostLayer.addChild(group);
 }
 
+/**
+ * Works out the pieces again with `options`, in a worker so the page doesn't freeze, then shows
+ * them. The plan showing stays until the new one's found.
+ */
+function searchForPieces(options: Engine.PieceDetectionOptions): void {
+  searching = true;
+  Engine.findPiecesInBackground(
+    options,
+    (result) => {
+      searching = false;
+      if (!findPiecesState.active) return;
+      tooManyPieces = result && !result.plan ? result.count : 0;
+      findPiecesState.plan = result?.plan ?? (tooManyPieces ? null : findPiecesState.plan);
+      renderFindPiecesOverlay();
+      wizardActions?.refresh();
+      wizardActions?.refreshCanvas();
+    },
+    MAX_WIZARD_PIECES,
+  );
+  wizardActions?.refresh();
+}
+
+/** The current choices, to work the pieces out again with some of them changed. */
+function choicesOf(plan: Engine.PieceDetectionPlan): Engine.PieceDetectionOptions {
+  return {
+    cutStyleKeys: plan.selectedCutStyleKeys,
+    nameStyleKey: plan.selectedNameStyleKey,
+    ignoreNestedPieces: plan.ignoreNestedPieces,
+    grainlineChoices: plan.grainlineChoices,
+  };
+}
+
 export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
   Engine.paperScope?.project?.deselectAll();
   Engine.clearLayoutSelectionBoxes();
   Engine.clearPathHandles();
+  wizardActions = actions;
   findPiecesState.active = true;
   findPiecesState.pickMode = "none";
   findPiecesState.highlightedPieceId = null;
-  findPiecesState.plan = Engine.runPieceDetection({
-    ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
-  });
-  renderFindPiecesOverlay();
-  actions?.refresh();
+  findPiecesState.plan = null;
+  tooManyPieces = 0;
+  searchForPieces({ ignoreNestedPieces: findPiecesState.ignoreNestedPieces });
   actions?.refreshCanvas();
 }
 
 export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
+  Engine.cancelPieceSearch();
+  searching = false;
+  tooManyPieces = 0;
+  wizardActions = undefined;
   findPiecesState.active = false;
   findPiecesState.plan = null;
   findPiecesState.pickMode = "none";
@@ -326,8 +392,9 @@ export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
 
 export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
   const plan = findPiecesState.plan;
-  if (!plan) return;
+  if (!plan || searching) return;
   clearFindPiecesOverlay();
+  wizardActions = undefined;
   const created = Engine.applyPieceDetectionPlan(plan);
   findPiecesState.active = false;
   findPiecesState.plan = null;
@@ -358,6 +425,8 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
   if (!findPiecesState.active || !plan || !scope?.project) {
     return false;
   }
+  // A tap while the pieces are being worked out would be on what's about to change.
+  if (searching) return true;
 
   const tol = 22 / Math.max(0.05, zoom);
 
@@ -373,14 +442,8 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
     } else {
       current.add(st.key);
     }
-    findPiecesState.plan = Engine.runPieceDetection({
-      cutStyleKeys: [...current],
-      nameStyleKey: plan.selectedNameStyleKey,
-      ignoreNestedPieces: plan.ignoreNestedPieces,
-      grainlineChoices: plan.grainlineChoices,
-    });
     findPiecesState.pickMode = "none";
-    renderFindPiecesOverlay();
+    searchForPieces({ ...choicesOf(plan), cutStyleKeys: [...current] });
     return true;
   };
 
@@ -392,14 +455,8 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
         : plan.selectedNameStyleKey === st.key
           ? null
           : st.key;
-    findPiecesState.plan = Engine.runPieceDetection({
-      cutStyleKeys: plan.selectedCutStyleKeys,
-      nameStyleKey: nextNameKey,
-      ignoreNestedPieces: plan.ignoreNestedPieces,
-      grainlineChoices: plan.grainlineChoices,
-    });
     findPiecesState.pickMode = "none";
-    renderFindPiecesOverlay();
+    searchForPieces({ ...choicesOf(plan), nameStyleKey: nextNameKey });
     return true;
   };
 
@@ -518,10 +575,24 @@ export function renderFindPiecesDiscoveryBanner(
       (Engine.paperScope?.project?.getItems({
         match: (i: paper.Item) => i.className === "Raster",
       }).length ?? 0) > 0;
-    if (!hasRaster) return null;
+    if (!hasRaster || isCardDismissed("raster-hint")) return null;
 
     return el("div", { class: "edit-find-pieces-card edit-find-pieces-raster-hint" }, [
       el("span", { class: "edit-find-pieces-card-text" }, [t("Edit.rasterOnlyHint")]),
+      el(
+        "button",
+        {
+          type: "button",
+          class: "btn-ghost icon-only edit-find-pieces-card-close",
+          title: t("Common.close"),
+          "aria-label": t("Common.close"),
+          onclick: () => {
+            dismissCard("raster-hint");
+            actions.refresh();
+          },
+        },
+        [icon("close")],
+      ),
       ...(onSelectPenTool
         ? [
             el(
@@ -545,7 +616,7 @@ export function renderFindPiecesDiscoveryBanner(
     scheduleFindPiecesDiscovery(() => actions.refresh());
     return null;
   }
-  if (cachedCount < 2) return null;
+  if (cachedCount < 2 || cachedCount > MAX_OFFERED_PIECES) return null;
 
   const promptText = (t("Edit.findPiecesPrompt")).replace(
     "{n}",
@@ -587,12 +658,31 @@ export function renderFindPiecesDiscoveryBanner(
  * Renders the interactive Find Pieces wizard panel inside the Pieces drawer section.
  */
 export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
-  const plan =
-    findPiecesState.plan ??
-    Engine.runPieceDetection({
-      ignoreNestedPieces: findPiecesState.ignoreNestedPieces,
-    });
-  findPiecesState.plan = plan;
+  wizardActions = actions;
+  const plan = findPiecesState.plan;
+  const cancel = el(
+    "button",
+    {
+      type: "button",
+      class: "btn-ghost icon-only edit-find-pieces-cancel",
+      "aria-label": t("Common.cancel"),
+      title: t("Common.cancel"),
+      onclick: () => closeFindPiecesWizard(actions),
+    },
+    [icon("close")],
+  );
+  // Nothing to show yet: still looking, or found too many (or it failed).
+  if (!plan) {
+    const note = searching
+      ? t("Edit.findingPieces")
+      : tooManyPieces
+        ? tCount("Edit.tooManyPieces", tooManyPieces)
+        : t("Edit.findPiecesFailed");
+    return el("div", { class: "edit-find-pieces-wizard" }, [
+      el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note]),
+      el("div", { class: "edit-find-pieces-footer" }, [cancel]),
+    ]);
+  }
 
   const enabledCount = plan.pieces.filter((p) => p.enabled).length;
   const selectedCutCount = plan.selectedCutStyleKeys.length;
@@ -612,15 +702,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       {
         type: "button",
         class: "btn-ghost",
-        onclick: () => {
-          findPiecesState.plan = Engine.runPieceDetection({
-            ignoreNestedPieces: plan.ignoreNestedPieces,
-            grainlineChoices: plan.grainlineChoices,
-          });
-          renderFindPiecesOverlay();
-          actions.refresh();
-          actions.refreshCanvas();
-        },
+        onclick: () => searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices }),
       },
       [icon("auto_fix_high"), t("Edit.autoStyles")],
     ),
@@ -630,17 +712,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         type: "button",
         class: `btn-ghost ${selectedCutCount === 0 ? "disabled" : ""}`.trim(),
         disabled: selectedCutCount === 0,
-        onclick: () => {
-          findPiecesState.plan = Engine.runPieceDetection({
-            cutStyleKeys: [],
-            nameStyleKey: plan.selectedNameStyleKey,
-            ignoreNestedPieces: plan.ignoreNestedPieces,
-            grainlineChoices: plan.grainlineChoices,
-          });
-          renderFindPiecesOverlay();
-          actions.refresh();
-          actions.refreshCanvas();
-        },
+        onclick: () => searchForPieces({ ...choicesOf(plan), cutStyleKeys: [] }),
       },
       [t("Common.clear")],
     ),
@@ -666,15 +738,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       onclick: () => {
         const next = !plan.ignoreNestedPieces;
         findPiecesState.ignoreNestedPieces = next;
-        findPiecesState.plan = Engine.runPieceDetection({
-          cutStyleKeys: plan.selectedCutStyleKeys,
-          nameStyleKey: plan.selectedNameStyleKey,
-          ignoreNestedPieces: next,
-          grainlineChoices: plan.grainlineChoices,
-        });
-        renderFindPiecesOverlay();
-        actions.refresh();
-        actions.refreshCanvas();
+        searchForPieces({ ...choicesOf(plan), ignoreNestedPieces: next });
       },
     },
     [
@@ -683,8 +747,9 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
     ],
   );
 
-  const topNotice =
-    plan.pieces.length === 0
+  const topNotice = searching
+    ? el("p", { class: "edit-drawer-note edit-find-pieces-searching" }, [t("Edit.findingPieces")])
+    : plan.pieces.length === 0
       ? el("p", { class: "edit-drawer-note edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
       : tapHint;
 
@@ -706,12 +771,7 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
             onclick: () => {
               if (!Engine.unsplitPieces()) return;
               Engine.saveSettings();
-              findPiecesState.plan = Engine.runPieceDetection({
-                ignoreNestedPieces: plan.ignoreNestedPieces,
-                grainlineChoices: plan.grainlineChoices,
-              });
-              renderFindPiecesOverlay();
-              actions.refresh();
+              searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices });
               actions.refreshCanvas();
             },
           },
@@ -731,21 +791,12 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         {
           type: "button",
           class: "btn-primary edit-find-pieces-apply",
-          disabled: enabledCount === 0,
+          disabled: enabledCount === 0 || searching,
           onclick: () => applyFindPiecesWizard(actions),
         },
         [applyLabel],
       ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-ghost icon-only edit-find-pieces-cancel",
-          "aria-label": t("Common.cancel"),
-          onclick: () => closeFindPiecesWizard(actions),
-        },
-        [icon("close")],
-      ),
+      cancel,
     ]),
   ]);
 }

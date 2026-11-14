@@ -203,6 +203,11 @@ export function setupEditGestures(
   let isDraggingActiveGroup = false;
   let didPushDragGroupHistory = false;
   let activeSlashHandle: "start" | "end" | null = null;
+  /** Adding a seam: the point of it pressed (moved if dragged, picked if not), and whether it was a double tap (which deletes it). */
+  let activeSeamPoint: number | null = null;
+  let seamPointDoubleTap = false;
+  /** Adding a seam: the stretch of its line pressed, which bends if dragged and gets a point if not. */
+  let pendingSeamLine: { curve: number; pt: paper.Point } | null = null;
   let activeBustHandle: string | null = null;
   let initialZoom = 1;
   let initialPan = { x: 0, y: 0 };
@@ -718,6 +723,8 @@ export function setupEditGestures(
       Engine.clearLiveRectanglePreview();
       activeSlashHandle = null;
       activeBustHandle = null;
+      activeSeamPoint = null;
+      pendingSeamLine = null;
       isDrawingSelection = false;
       if (selectionPath) {
         selectionPath.remove();
@@ -836,6 +843,20 @@ export function setupEditGestures(
             return;
           }
 
+          isDraggingCanvas = true;
+          return;
+        } else if (AlterEngine.alterState.mode === "add_seam") {
+          const hit = AlterEngine.seamHitAt(pt, (e.pointerType === "touch" ? 22 : 14) / s.zoom);
+          if (hit?.kind === "point") {
+            activeSeamPoint = hit.index;
+            seamPointDoubleTap = isSecondTap(e);
+            updateMagnifier(e);
+            return;
+          }
+          if (hit?.kind === "line") {
+            pendingSeamLine = { curve: hit.curve, pt: pt.clone() };
+            return;
+          }
           isDraggingCanvas = true;
           return;
         } else if (AlterEngine.alterState.mode === "bust_adjustment") {
@@ -1975,24 +1996,18 @@ export function setupEditGestures(
         }
         Engine.updatePathHandles(dragHandle.path);
         deps.renderDrawings();
+        // The loupe shows where the point's going.
+        updateMagnifier(e);
         return;
       }
 
       if (dragCurve) {
-        // The curve goes through the pointer, halfway along it (in the path's own coordinates).
-        const curve = dragCurve.curve;
-        const local = dragCurve.path.globalToLocal(pt);
-        const p1 = curve.segment1.point;
-        const p2 = curve.segment2.point;
-        const m = p1.add(p2).divide(2);
-        const q = local.multiply(2).subtract(m);
-        const c1 = p1.add(q.subtract(p1).multiply(2/3));
-        const c2 = p2.add(q.subtract(p2).multiply(2/3));
-        curve.segment1.handleOut = c1.subtract(p1);
-        curve.segment2.handleIn = c2.subtract(p2);
+        // The curve goes through the pointer (in the path's own coordinates).
+        Engine.bendCurveThrough(dragCurve.curve, dragCurve.path.globalToLocal(pt));
         if (s.activeTool === "node") Engine.updatePathHandles(dragCurve.path);
         showBendHighlight(dragCurve);
         deps.renderDrawings();
+        updateMagnifier(e);
         return;
       }
 
@@ -2043,6 +2058,17 @@ export function setupEditGestures(
           AlterEngine.performSlash(AlterEngine.alterState.slashStart, pt);
         }
         deps.renderDrawings();
+        updateMagnifier(e);
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+
+      // Adding a seam: a point follows the pointer, or the line bends through it.
+      if (s.activeTool === "alter" && (activeSeamPoint !== null || pendingSeamLine)) {
+        if (activeSeamPoint !== null) AlterEngine.moveSeamPoint(activeSeamPoint, pt);
+        else if (pendingSeamLine) AlterEngine.bendSeamThrough(pendingSeamLine.curve, pt);
+        deps.renderDrawings();
+        updateMagnifier(e);
         if (deps.refreshUI) deps.refreshUI();
         return;
       }
@@ -2051,6 +2077,7 @@ export function setupEditGestures(
       if (s.activeTool === "alter" && activeBustHandle) {
         AlterEngine.updateBustHandle(activeBustHandle, pt);
         deps.renderDrawings();
+        updateMagnifier(e);
         return;
       }
 
@@ -2245,12 +2272,33 @@ export function setupEditGestures(
 
     if (activeSlashHandle) {
       activeSlashHandle = null;
+      hideMagnifier();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    // Adding a seam: a point tapped is picked (or let go), and a double tap deletes it; the line
+    // tapped gets a point there.
+    if (activeSeamPoint !== null || pendingSeamLine) {
+      if (!isDragThresholdExceeded) {
+        if (activeSeamPoint !== null) {
+          const picked = AlterEngine.alterState.selectedSeamPoint === activeSeamPoint;
+          AlterEngine.selectSeamPoint(seamPointDoubleTap || !picked ? activeSeamPoint : null);
+          if (seamPointDoubleTap) AlterEngine.removeSeamPoint();
+        } else if (pendingSeamLine) {
+          AlterEngine.addSeamPoint(pendingSeamLine.pt);
+        }
+      }
+      activeSeamPoint = null;
+      pendingSeamLine = null;
+      hideMagnifier();
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
     }
 
     if (activeBustHandle) {
       activeBustHandle = null;
+      hideMagnifier();
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
     }

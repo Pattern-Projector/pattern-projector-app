@@ -110,6 +110,60 @@ export function resolveSeamSourcePath(item: paper.Path): paper.Path {
   return item;
 }
 
+/** A path's curves as lines (with their control points), in pattern coordinates, for offsetting. */
+export function pathToEditLines(path: paper.Path): EditLine[] {
+  const lines: EditLine[] = [];
+  for (const c of path.curves) {
+    if (c.length < 1e-3) continue;
+    const p1 = path.localToGlobal(c.point1);
+    const p2 = path.localToGlobal(c.point2);
+    const l: EditLine = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y };
+    const hasHandle1 = c.handle1 && !c.handle1.isZero() && c.handle1.length > 0.5;
+    const hasHandle2 = c.handle2 && !c.handle2.isZero() && c.handle2.length > 0.5;
+    if (hasHandle1 || hasHandle2) {
+      const h1 = path.localToGlobal(c.point1.add(c.handle1));
+      const h2 = path.localToGlobal(c.point2.add(c.handle2));
+      l.cx1 = h1.x;
+      l.cy1 = h1.y;
+      l.cx2 = h2.x;
+      l.cy2 = h2.y;
+    }
+    lines.push(l);
+  }
+  return lines;
+}
+
+/** Lines (from offsetting) back into a path, through `toLocal` (pattern coordinates by default). */
+export function editLinesToPath(
+  lines: EditLine[],
+  isClosed: boolean,
+  toLocal: (x: number, y: number) => paper.Point = (x, y) => new paperScope!.Point(x, y),
+): paper.Path {
+  const path = new paperScope!.Path();
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const p1 = toLocal(l.x1, l.y1);
+    const p2 = toLocal(l.x2, l.y2);
+    if (i === 0) path.add(p1);
+    const curved = l.cx1 !== undefined && l.cx2 !== undefined;
+    if (i === lines.length - 1 && isClosed) {
+      if (curved) {
+        path.lastSegment.handleOut = toLocal(l.cx1!, l.cy1!).subtract(p1);
+        path.segments[0].handleIn = toLocal(l.cx2!, l.cy2!).subtract(path.segments[0].point);
+      }
+      path.closed = true;
+    } else if (curved) {
+      path.lastSegment.handleOut = toLocal(l.cx1!, l.cy1!).subtract(p1);
+      const next = path.add(p2) as paper.Segment;
+      next.handleIn = toLocal(l.cx2!, l.cy2!).subtract(p2);
+    } else {
+      path.add(p2);
+    }
+  }
+  if (!isClosed) path.closed = false;
+  return path;
+}
+
 export function applySeamAllowanceToPath(targetPath: paper.Path | paper.CompoundPath, segmentOverrides?: Record<number, number>): paper.Path | null {
   if (!paperScope || !targetPath) return null;
   if (targetPath.data?.isCenterLine || targetPath.data?.isMirrorLine) return null;
@@ -157,32 +211,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
     }
   }
 
-  const editLines: EditLine[] = [];
-  for (const c of actualPath.curves) {
-    if (c.length < 1e-3) continue;
-
-    const p1 = actualPath.localToGlobal(c.point1);
-    const p2 = actualPath.localToGlobal(c.point2);
-    const l: EditLine = {
-      x1: p1.x,
-      y1: p1.y,
-      x2: p2.x,
-      y2: p2.y
-    };
-
-    const hasHandle1 = c.handle1 && !c.handle1.isZero() && c.handle1.length > 0.5;
-    const hasHandle2 = c.handle2 && !c.handle2.isZero() && c.handle2.length > 0.5;
-    if (hasHandle1 || hasHandle2) {
-      const h1 = actualPath.localToGlobal(c.point1.add(c.handle1));
-      const h2 = actualPath.localToGlobal(c.point2.add(c.handle2));
-      l.cx1 = h1.x;
-      l.cy1 = h1.y;
-      l.cx2 = h2.x;
-      l.cy2 = h2.y;
-    }
-    editLines.push(l);
-  }
-
+  const editLines = pathToEditLines(actualPath);
   if (editLines.length === 0) return null;
 
   const distancesPx: number[] = editLines.map((_, i) => {
@@ -208,40 +237,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   const localPt = (gx: number, gy: number) =>
     targetParent.globalToLocal ? targetParent.globalToLocal(new paperScope!.Point(gx, gy)) : new paperScope!.Point(gx, gy);
 
-  const saPath = new paperScope.Path();
-  for (let i = 0; i < newEditLines.length; i++) {
-    const l = newEditLines[i];
-    const p1 = localPt(l.x1, l.y1);
-    const p2 = localPt(l.x2, l.y2);
-    if (i === 0) {
-      saPath.add(p1);
-    }
-
-    const isLast = i === newEditLines.length - 1;
-    if (isLast && isClosed) {
-      if (l.cx1 !== undefined && l.cx2 !== undefined) {
-        const c1 = localPt(l.cx1, l.cy1!);
-        const c2 = localPt(l.cx2, l.cy2!);
-        saPath.lastSegment.handleOut = c1.subtract(p1);
-        saPath.segments[0].handleIn = c2.subtract(saPath.segments[0].point);
-      }
-      saPath.closed = true;
-    } else {
-      if (l.cx1 !== undefined && l.cx2 !== undefined) {
-        const c1 = localPt(l.cx1, l.cy1!);
-        const c2 = localPt(l.cx2, l.cy2!);
-        saPath.lastSegment.handleOut = c1.subtract(p1);
-        const nextSeg = saPath.add(p2) as paper.Segment;
-        nextSeg.handleIn = c2.subtract(p2);
-      } else {
-        saPath.add(p2);
-      }
-    }
-  }
-
-  if (!isClosed) {
-    saPath.closed = false;
-  }
+  const saPath = editLinesToPath(newEditLines, isClosed, localPt);
 
   saPath.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
   saPath.strokeWidth = 1;

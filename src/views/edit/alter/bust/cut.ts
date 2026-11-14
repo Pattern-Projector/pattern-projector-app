@@ -24,8 +24,10 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
     p2.add(vLine.normalize(10000))
   );
 
+  // Below the waist: away from the bust point (the template can be on its side), or down.
   let normal = new paper.Point(vLine.y, -vLine.x).normalize();
-  if (normal.y < 0) normal = normal.multiply(-1);
+  const apex = alterState.bustTemplate?.apex;
+  if (apex ? normal.dot(apex.subtract(p1)) > 0 : normal.y < 0) normal = normal.multiply(-1);
 
   const { origLayer, alteredLayer } = resetAlteredLayer();
   if (origLayer && alteredLayer) joinBoundaryPaths(alteredLayer);
@@ -183,6 +185,18 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
   }
 }
 
+/** How near the outline (on screen) a template point has to be to snap onto it. */
+const SNAP_REACH_PX = 40;
+
+/**
+ * Whether a template point has been put on the outline (is near it). The template starts away
+ * from the piece, as big as the screen, and the piece isn't changed for points that aren't on it.
+ */
+function isOnOutline(outline: paper.Path, pt: paper.Point): boolean {
+  const near = outline.getNearestPoint(pt);
+  return !!near && near.getDistance(pt) <= SNAP_REACH_PX / (Engine.settings?.zoom || 1);
+}
+
 export function insertLandmarkNodesIntoPath() {
   if (!alterState.bustTemplate || !Engine.paperScope) return;
   const t = alterState.bustTemplate;
@@ -201,7 +215,9 @@ export function insertLandmarkNodesIntoPath() {
   const mainOutline = getUpperMainOutline();
   if (!mainOutline) return;
 
+  // A point snaps to the outline only once it's been put on it.
   for (const lm of landmarks) {
+    if (!isOnOutline(mainOutline, lm.pt)) continue;
     const loc = mainOutline.getNearestLocation(lm.pt);
     if (!loc) continue;
 
@@ -273,9 +289,11 @@ export function backupUpperNodes() {
   const sideWaistPt = segs[n - 1].point.clone();
 
   const variant = getBustVariant(alterState.bustPatternType);
-  const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
+  // The side seam is redrawn (with its dart) only once the template's underarm is on the piece.
+  const armOnPiece = isOnOutline(mainOutline, t.armholePoint1);
+  const hasSideDart = armOnPiece && variant.extras.some((e) => e.key === "sideDartCentre");
 
-  if (variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
+  if (armOnPiece && variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
     mainOutline.removeSegments(rawArm1 + 1, n - 2);
   } else if (hasSideDart) {
     let armIdx = rawArm1;

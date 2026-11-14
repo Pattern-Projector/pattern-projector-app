@@ -665,6 +665,18 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   align-items: center;
 }
 
+/* Closing the hint: last, in the corner. */
+.view-edit .edit-find-pieces-card-close {
+  order: 1;
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin: -0.35rem -0.35rem 0 0;
+}
+
+.view-edit .edit-find-pieces-searching {
+  color: var(--text-muted);
+}
+
 .view-edit .edit-find-pieces-card-body {
   display: flex;
   align-items: flex-start;
@@ -859,4 +871,12 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   background: var(--bg-header);
   color: var(--text-main);
   box-sizing: border-box;
+}
+
+/* A princess seam: how much the centre front is lengthened, beside the choice of piece. */
+.view-edit .edit-alter-hint {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  padding: 0 0.5rem;
 }

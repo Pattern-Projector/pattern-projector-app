@@ -1,5 +1,5 @@
 
-export type AlterMode = "none" | "slash_spread" | "bust_adjustment";
+export type AlterMode = "none" | "slash_spread" | "bust_adjustment" | "add_seam" | "princess_centre_front";
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
@@ -26,6 +26,15 @@ export interface BustTemplate {
   sideSeamControlLower?: paper.Point;
   /** Variant-specific user-placed points (dart centres, side seam cut), keyed by BustExtraDef.key */
   extraPoints?: Record<string, paper.Point>;
+}
+
+/** A point of the new seam's line, with its curve handles (relative to it, as on a segment). */
+export interface SeamPoint {
+  point: paper.Point;
+  handleIn: paper.Point;
+  handleOut: paper.Point;
+  /** Added along the line: the line stays smooth through it as it's moved. */
+  smooth?: boolean;
 }
 
 export interface AlterNodeBackup {
@@ -86,6 +95,12 @@ export interface AlterState {
   bustSeamAllowanceStr: string;
   bustSeamAllowancePx: number;
   bustSeamAllowanceUnit: SpreadUnit;
+  /** A point of the bust template has been moved (so changing style keeps where it is). */
+  bustTemplateMoved: boolean;
+
+  // Adding a seam: its line, and the point of it picked (to delete)
+  seamPoints: SeamPoint[];
+  selectedSeamPoint: number | null;
 
   // Helper visuals
   customSideSeamControl: paper.Point | null;

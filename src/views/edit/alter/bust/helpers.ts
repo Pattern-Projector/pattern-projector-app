@@ -34,9 +34,17 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const wCenter = t.waistCenter || t.waistSlashStart;
   const wSide = t.waistSide || t.waistSlashEnd;
 
-  const cfNeckDrop = Math.max(28 / zoom, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.65 + Math.abs(t.apex.y - t.neckPoint.y) * 0.16);
-  const cfNeckY = t.neckPoint.y + cfNeckDrop;
-  const cfNeck = new scope.Point(wCenter.x, cfNeckY);
+  // The centre front neck: on the centre front line (square to the waist), a little below the
+  // neckline's landmark, in proportion to the shoulder above it and the bust below.
+  const waistDir = wSide.subtract(wCenter).length > 1e-4 ? wSide.subtract(wCenter).normalize() : new scope.Point(1, 0);
+  let upDir = new scope.Point(-waistDir.y, waistDir.x);
+  if (upDir.dot(t.apex.subtract(wCenter)) < 0) upDir = upDir.multiply(-1);
+  const heightOf = (p: paper.Point) => p.subtract(wCenter).dot(upDir);
+  const cfNeckDrop = Math.max(
+    8 / zoom,
+    0.35 * Math.max(0, heightOf(t.shoulderPoint) - heightOf(t.neckPoint)) + 0.06 * Math.max(0, heightOf(t.neckPoint) - heightOf(t.apex)),
+  );
+  const cfNeck = wCenter.add(upDir.multiply(Math.max(0, heightOf(t.neckPoint) - cfNeckDrop)));
 
   const cfVec = wCenter.subtract(cfNeck).length > 1e-4 ? wCenter.subtract(cfNeck).normalize() : new scope.Point(0, 1);
   let uSide = new scope.Point(-cfVec.y, cfVec.x);
@@ -116,17 +124,49 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const defaultSideSeamCtrl = armscyePt.add(wSide).multiply(0.5);
   const sideSeamCtrl = t.sideSeamControl || defaultSideSeamCtrl;
 
-  if (!isAdjusted) {
+  /** The template's outline, shaded, under its guides. */
+  const addOverlay = (overlay: paper.Path) => {
+    overlay.fillColor = new scope.Color("rgba(115, 65, 168, 0.38)");
+    overlay.strokeColor = new scope.Color(purple);
+    overlay.strokeWidth = 1.2;
+    overlay.dashArray = [4, 4];
+    overlay.strokeScaling = false;
+    hGroup.addChild(overlay);
+  };
+
+  // A princess seam's side front has no neckline or shoulder: its centre edge is the panel seam,
+  // from the armhole corner, curving out over the bust, to the waist.
+  const isPrincess = variant.id === "princess";
+  let panelSeam: paper.Path | null = null;
+  if (isPrincess) {
+    const bulge = t.apex.subtract(uSide.multiply(wSide.subtract(wCenter).length * 0.22));
+    panelSeam = new scope.Path({ segments: [wCenter, bulge, t.armholePoint5], insert: false });
+    panelSeam.smooth({ type: "catmull-rom", factor: 0.5 });
+    // It meets the armhole going up and leaning a little to the side.
+    panelSeam.lastSegment.handleIn = cfVec.multiply(0.87).subtract(uSide.multiply(0.5)).multiply(bulge.getDistance(t.armholePoint5) * 0.35);
+  }
+
+  if (!isAdjusted && panelSeam) {
+    const templateOverlay = panelSeam.clone({ insert: false }) as paper.Path;
+    templateOverlay.data = { isHelper: true, isBlockOverlay: true };
+    // The armhole leaves the corner going down and a little out, and scoops round into the
+    // underarm level.
+    const armDrop = t.armholePoint5.getDistance(armscyePt);
+    templateOverlay.lastSegment.handleOut = cfVec.multiply(0.87).add(uSide.multiply(0.5)).multiply(armDrop * 0.4);
+    templateOverlay.add(new scope.Segment(armscyePt, uSide.multiply(-armDrop * 0.45), new scope.Point(0, 0)));
+    templateOverlay.lineTo(wSide);
+    templateOverlay.closed = true;
+    addOverlay(templateOverlay);
+  } else if (!isAdjusted) {
     const shoulderDir = uSide.add(cfVec.multiply(0.38)).normalize();
     const arm4SideDist = t.armholePoint4.subtract(t.shoulderPoint).dot(uSide);
     const armLen = Math.max(
       t.shoulderPoint.getDistance(t.armholePoint4) * 0.75,
       (arm4SideDist + Math.max(20 / zoom, t.shoulderPoint.getDistance(t.armholePoint4) * 0.12)) / Math.max(0.1, shoulderDir.dot(uSide))
     );
-    const neckEndLen = Math.max(
-      t.shoulderPoint.getDistance(t.neckPoint) * 0.85,
-      t.shoulderPoint.subtract(t.neckPoint).dot(shoulderDir.multiply(-1)) + 16 / zoom
-    );
+    // The neck point (high point of the shoulder): along the shoulder line, about as far in from
+    // its middle as the neckline's landmark is.
+    const neckEndLen = Math.max(t.shoulderPoint.subtract(t.neckPoint).dot(shoulderDir) * 1.05, 8 / zoom);
     const hpsPt = t.shoulderPoint.subtract(shoulderDir.multiply(neckEndLen));
     const shoulderArmholePt = t.shoulderPoint.add(shoulderDir.multiply(armLen));
 
@@ -134,10 +174,14 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     templateOverlay.data = { isHelper: true, isBlockOverlay: true };
     templateOverlay.add(cfNeck);
 
+    // The neckline leaves the centre front square to it and meets the shoulder going up.
     const neckCurve = new scope.Path([cfNeck, t.neckPoint, hpsPt]);
     neckCurve.smooth({ type: "catmull-rom", factor: 0.5 });
     if (neckCurve.firstSegment) {
       neckCurve.firstSegment.handleOut = uSide.multiply(cfNeck.getDistance(t.neckPoint) * 0.35);
+    }
+    if (neckCurve.lastSegment) {
+      neckCurve.lastSegment.handleIn = cfVec.multiply(hpsPt.getDistance(t.neckPoint) * 0.45);
     }
     for (let i = 1; i < neckCurve.segments.length; i++) {
       templateOverlay.segments.push(neckCurve.segments[i].clone());
@@ -147,17 +191,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     templateOverlay.lineTo(t.shoulderPoint);
     templateOverlay.lineTo(shoulderArmholePt);
 
-    const armLowerVec = armscyePt.subtract(t.armholePoint5);
-    const armScoopMid = t.armholePoint5.add(armscyePt).multiply(0.5);
-    let perpInward = new scope.Point(-armLowerVec.y, armLowerVec.x);
-    if (perpInward.dot(t.apex.subtract(armScoopMid)) < 0) {
-      perpInward = perpInward.multiply(-1);
-    }
-    const scoopOffset = Math.max(16 / zoom, armLowerVec.length * 0.35);
-    const armScoopPt = armScoopMid.add(perpInward.normalize(scoopOffset));
-
-    const armholeCurve = new scope.Path([shoulderArmholePt, t.armholePoint4, t.armholePoint5, armScoopPt, armscyePt]);
+    // The armhole leaves the shoulder square to it, and curves out to meet the side seam level.
+    const armholeCurve = new scope.Path([shoulderArmholePt, t.armholePoint4, t.armholePoint5, armscyePt]);
     armholeCurve.smooth({ type: "catmull-rom", factor: 0.5 });
+    let offShoulder = new scope.Point(-shoulderDir.y, shoulderDir.x);
+    if (offShoulder.dot(cfVec) < 0) offShoulder = offShoulder.multiply(-1);
+    armholeCurve.firstSegment.handleOut = offShoulder.multiply(shoulderArmholePt.getDistance(t.armholePoint4) * 0.4);
+    armholeCurve.lastSegment.handleIn = uSide.multiply(-t.armholePoint5.getDistance(armscyePt) * 0.5);
     for (let i = 1; i < armholeCurve.segments.length; i++) {
       templateOverlay.segments.push(armholeCurve.segments[i].clone());
     }
@@ -180,12 +220,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     templateOverlay.lineTo(cfNeck);
     templateOverlay.closed = true;
 
-    templateOverlay.fillColor = new scope.Color("rgba(115, 65, 168, 0.38)");
-    templateOverlay.strokeColor = new scope.Color(purple);
-    templateOverlay.strokeWidth = 1.2;
-    templateOverlay.dashArray = [4, 4];
-    templateOverlay.strokeScaling = false;
-    hGroup.addChild(templateOverlay);
+    addOverlay(templateOverlay);
   }
 
   if (isAdjusted) {
@@ -248,13 +283,23 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   addLineWithInfo(wCenter, wSide, purple, [4, 4], true);
 
-  const cfLine = new scope.Path.Line(cfNeck, wCenter);
-  cfLine.strokeColor = new scope.Color(purple);
-  cfLine.strokeWidth = 1.5;
-  cfLine.dashArray = [8, 4];
-  cfLine.strokeScaling = false;
-  cfLine.data = { isHelper: true };
-  hGroup.addChild(cfLine);
+  if (panelSeam) {
+    // The panel seam, as the centre front is on the others.
+    panelSeam.strokeColor = new scope.Color(purple);
+    panelSeam.strokeWidth = 1.5;
+    panelSeam.dashArray = [8, 4];
+    panelSeam.strokeScaling = false;
+    panelSeam.data = { isHelper: true };
+    hGroup.addChild(panelSeam);
+  } else {
+    const cfLine = new scope.Path.Line(cfNeck, wCenter);
+    cfLine.strokeColor = new scope.Color(purple);
+    cfLine.strokeWidth = 1.5;
+    cfLine.dashArray = [8, 4];
+    cfLine.strokeScaling = false;
+    cfLine.data = { isHelper: true };
+    hGroup.addChild(cfLine);
+  }
 
   const cfLen = cfVec.length;
   let cfApexPt: paper.Point;
@@ -265,8 +310,26 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   } else {
     cfApexPt = new scope.Point(wCenter.x, t.apex.y);
   }
+  // A princess seam's level line goes from the bust point to the panel seam.
+  if (panelSeam) {
+    const reach = wSide.subtract(wCenter).length * 2;
+    const ray = new scope.Path.Line({ from: t.apex, to: t.apex.subtract(uSide.multiply(reach)), insert: false });
+    const hit = panelSeam.getIntersections(ray)[0];
+    if (hit) cfApexPt = hit.point.clone();
+  }
 
   addLineWithInfo(t.apex, cfApexPt, purple, [3, 3], true);
+  // A princess seam's Line 1 carries on to the side seam: it's cut from there to the bust point.
+  if (panelSeam) {
+    const along = wSide.subtract(armscyePt);
+    const denom = uSide.x * along.y - uSide.y * along.x;
+    if (Math.abs(denom) > 1e-6) {
+      const diff = armscyePt.subtract(t.apex);
+      const k = (diff.x * along.y - diff.y * along.x) / denom;
+      const r = (diff.x * uSide.y - diff.y * uSide.x) / denom;
+      if (k > 0 && r >= 0 && r <= 1) addLineWithInfo(t.apex, t.apex.add(uSide.multiply(k)), purple, [4, 4], true);
+    }
+  }
 
   const sqSize = 6 / zoom;
   const dirToApex = t.apex.subtract(cfApexPt).normalize(sqSize);
@@ -294,8 +357,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   const saPx = alterState.bustSeamAllowancePx;
 
-  // Shoulder to bust point measurement line
-  if (upperPaths.length > 0 && t.neckPoint && t.shoulderPoint) {
+  // Shoulder to bust point measurement line (a princess side front has no shoulder)
+  if (!isPrincess && upperPaths.length > 0 && t.neckPoint && t.shoulderPoint) {
     const outline = upperPaths[0];
     const ray = new scope.Path.Line(
       new scope.Point(t.apex.x, t.apex.y),
@@ -709,7 +772,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
   }
   addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), purple, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(wCenter, "waistCenter", i18n("Bust.marks.waistCenter"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), purple, 6.5, new scope.Point(0, -14 / zoom));
 
   const textItems = hGroup.children.filter((c): c is paper.PointText => c instanceof scope.PointText);
   for (const item of textItems) {

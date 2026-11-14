@@ -5,10 +5,12 @@ import { alterState } from "../state";
 import { parseLengthToPx } from "../utils";
 import { insetHinge } from "../draw";
 import { applySpread } from "../slash-spread";
+import { refreshAddSeam } from "../add-seam";
 import { BustCutKey, cloneBustTemplate, ensureBustExtras, getBustVariant, lerpAlong, trueDart } from "./variants";
 import { backupUpperNodes, insertLandmarkNodesIntoPath, performWaistCut } from "./cut";
 import { drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
-import { computeWaistPointFromCf } from "./init";
+import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
+import { applyPrincessAdjust } from "./princess";
 
 function updateSideDartSeamSegments(
   arm1Pt: paper.Point,
@@ -118,6 +120,15 @@ export function refreshBustWorkflow() {
 
 export function setBustPatternType(type: BustPatternType) {
   if (!alterState.bustTemplate || alterState.bustPatternType === type) return;
+  // Not moved yet: the new style's own template (a princess seam's is the side front).
+  if (!alterState.bustTemplateMoved && Math.abs(alterState.spreadAmount) < 1e-4) {
+    alterState.bustPatternType = type;
+    alterState.customSideSeamControl = null;
+    alterState.customSideSeamControlUpper = null;
+    alterState.customSideSeamControlLower = null;
+    reinitBustTemplate();
+    return;
+  }
   if (alterState.baseBustTemplate) {
     alterState.bustTemplate = cloneBustTemplate(alterState.baseBustTemplate);
   }
@@ -146,6 +157,8 @@ export function setBustSeamAllowance(val: string) {
   // Slash and spread hinges inside the same seam allowance.
   if (alterState.mode === "slash_spread") {
     applySpread();
+  } else if (alterState.mode === "add_seam") {
+    refreshAddSeam();
   } else if (Math.abs(alterState.spreadAmount) > 1e-4) {
     applyBustAdjust(alterState.spreadAmount);
   } else {
@@ -163,6 +176,7 @@ export function getBustSeamAllowanceValue(): number {
 }
 
 export function updateBustHandle(handleName: string, pt: paper.Point) {
+  alterState.bustTemplateMoved = true;
   if (!alterState.bustTemplate) return;
   if (handleName === "sideSeamControl") {
     alterState.customSideSeamControl = pt.clone();
@@ -254,7 +268,23 @@ export function applyBustAdjust(
   direction: SpreadDirection = alterState.spreadDirection,
   reconnect: ReconnectMethod = alterState.reconnectMethod
 ) {
-  if (!alterState.bustTemplate || !alterState.baseBustTemplate || alterState.upperSectionItems.length === 0) return;
+  if (!alterState.bustTemplate || !alterState.baseBustTemplate) return;
+  // A princess seam is adjusted its own way (see princess.ts).
+  if (alterState.bustPatternType === "princess") {
+    alterState.spreadAmount = amount;
+    alterState.spreadUnit = unit;
+    alterState.spreadDirection = direction;
+    alterState.reconnectMethod = reconnect;
+    const px = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
+    applyPrincessAdjust(direction === "remove" ? -px : px);
+    return;
+  }
+  // Nothing of the piece above the template's waist yet (it's away from the piece): there's
+  // nothing to adjust, but the template still shows, to be put on it.
+  if (alterState.upperSectionItems.length === 0) {
+    drawBustTemplateHelpers();
+    return;
+  }
 
   alterState.spreadAmount = amount;
   alterState.spreadUnit = unit;

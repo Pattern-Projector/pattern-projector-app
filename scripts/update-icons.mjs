@@ -18,6 +18,7 @@ const ICONS = {
   add: "plus:regular",
   add_box: "plus-square",
   add_circle: "plus-circle",
+  add_seam: "path",
   all_out: "arrows-out:regular",
   apparel: "t-shirt",
   approval: "stamp",

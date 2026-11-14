@@ -1,6 +1,8 @@
+import paper from "paper";
 import * as Engine from "@/views/edit/engine";
+import type { BustTemplate } from "../types";
 import { alterState } from "../state";
-import { detectBodiceOrientation, joinBoundaryPaths } from "../utils";
+import { clearViewArea, findCentreFrontSide } from "../utils";
 import { refreshBustWorkflow } from "./adjust";
 
 export function computeWaistPointFromCf(
@@ -20,9 +22,82 @@ export function computeWaistPointFromCf(
   return new Engine.paperScope!.Point(apex.x, wCenter.y);
 }
 
-export function initBustTemplate() {
+/**
+ * A plain bodice front, in inches-ish units: centre front at x = 0, the side seam at x = 10, the
+ * neck point (high point of the shoulder) level with y = 0, the waist at y = 17. Each point is
+ * where the template's landmark sits on that outline.
+ */
+const BODICE = {
+  cfNeck: [0, 3.5],
+  neckPoint: [2.1, 2.5],
+  shoulderPoint: [5.35, 0.9],
+  armholePoint4: [7.3, 3.8],
+  armholePoint5: [7.6, 6.6],
+  armholePoint1: [10, 8.5],
+  apex: [3.75, 10],
+  waistCenter: [0, 17],
+  waistSide: [10, 17],
+} as const;
+/**
+ * An armhole princess seam's side front, in the same units: its panel seam (the centre front
+ * side) at x = 0, from the armhole corner at y = 0 to the waist at y = 12.5, the side seam at
+ * x = 6.5. The bust point is near the panel seam. The neckline and shoulder points aren't on this
+ * piece: they're above it, where they'd be on the whole bodice, and aren't shown.
+ */
+const PRINCESS = {
+  cfNeck: [0, -2],
+  neckPoint: [-1, -4.5],
+  shoulderPoint: [1.5, -5.4],
+  armholePoint4: [3, -2],
+  armholePoint5: [2.3, 0],
+  armholePoint1: [6.5, 3.4],
+  apex: [1.4, 5.6],
+  waistCenter: [0.9, 12.5],
+  waistSide: [6.5, 12.5],
+} as const;
+type Layout = { [K in keyof typeof BODICE]: readonly [number, number] };
+/** Each style's template, and how big it is (x, y). */
+const LAYOUTS: Record<"bodice" | "princess", { points: Layout; size: [number, number] }> = {
+  bodice: { points: BODICE, size: [10, 17] },
+  princess: { points: PRINCESS, size: [6.5, 12.5] },
+};
+
+function layoutFor(): (typeof LAYOUTS)["bodice"] {
+  return alterState.bustPatternType === "princess" ? LAYOUTS.princess : LAYOUTS.bodice;
+}
+
+/** The box the last template was put in (for tests), to put the next style's there too. */
+let lastBox: paper.Rectangle | undefined;
+/** How much of the clear part of the screen the template takes up. */
+const TEMPLATE_FILL = 0.9;
+
+/**
+ * Where the template goes, standing upright (shoulder to waist): as big as fits in the clear part
+ * of the screen, in the middle of it. Sideways, its height goes across the screen.
+ */
+function defaultTemplateBox(sideways: boolean): paper.Rectangle {
+  const scope = Engine.paperScope!;
+  const area = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  const across = (sideways ? area.height : area.width) * TEMPLATE_FILL;
+  const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
+  const [width, height] = layoutFor().size;
+  const ratio = width / height;
+  const h = Math.min(down, across / ratio);
+  const w = h * ratio;
+  return new scope.Rectangle(area.center.x - w / 2, area.center.y - h / 2, w, h);
+}
+
+/**
+ * Puts the bust template on the screen as a plain bodice front, so it's clear where each point
+ * goes, with its centre front on the side of the piece's (its longest straight line, or a label).
+ * The points are then dragged onto the piece. `box` (for tests) is a box the template is drawn
+ * in, its waist 85% of the way down.
+ */
+export function initBustTemplate(box?: paper.Rectangle) {
   const scope = Engine.paperScope;
   if (!scope || !scope.project) return;
+  lastBox = box;
+  alterState.bustTemplateMoved = false;
 
   const alteredLayer = alterState.alteredLayerName
     ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
@@ -30,86 +105,33 @@ export function initBustTemplate() {
   const layer = alteredLayer || scope.project.activeLayer;
   if (!layer) return;
 
-  const mainOutline = joinBoundaryPaths(layer);
+  const cfSide = findCentreFrontSide(layer);
+  const sideways = cfSide === "top" || cfSide === "bottom";
+  // Shoulder to waist, upright; turned a quarter afterwards if the centre front is up or down.
+  const bounds = box ? new scope.Rectangle(box.left, box.top, box.width, box.height * 0.85) : defaultTemplateBox(sideways);
+  const isCfOnRight = cfSide === "right";
+  const { points: BODICE_AT, size: [BODICE_WIDTH, BODICE_HEIGHT] } = layoutFor();
+  const at = ([x, y]: readonly [number, number]) =>
+    new scope.Point(
+      isCfOnRight ? bounds.right - (x / BODICE_WIDTH) * bounds.width : bounds.left + (x / BODICE_WIDTH) * bounds.width,
+      bounds.top + (y / BODICE_HEIGHT) * bounds.height,
+    );
 
-  let bounds: paper.Rectangle;
-  if (scope.view && scope.view.bounds && scope.view.bounds.width > 50 && scope.view.bounds.height > 50) {
-    const vb = scope.view.bounds;
-    if (mainOutline && mainOutline.bounds.width > 20 && mainOutline.bounds.height > 20 && vb.intersects(mainOutline.bounds)) {
-      const mob = mainOutline.bounds;
-      const padX = mob.width * 0.12;
-      const padY = mob.height * 0.12;
-      bounds = new scope.Rectangle(
-        Math.max(vb.left + 15, mob.left - padX),
-        Math.max(vb.top + 15, mob.top - padY),
-        Math.min(vb.width - 30, mob.width + 2 * padX),
-        Math.min(vb.height - 30, mob.height + 2 * padY)
-      );
-    } else {
-      const padX = vb.width * 0.12;
-      const padY = vb.height * 0.12;
-      bounds = new scope.Rectangle(
-        vb.left + padX,
-        vb.top + padY,
-        vb.width - 2 * padX,
-        vb.height - 2 * padY
-      );
-    }
-  } else {
-    bounds = mainOutline?.bounds || new scope.Rectangle(100, 100, 600, 500);
-  }
-
-  const w = bounds.width;
-  const h = bounds.height;
-  const waistY = bounds.top + h * 0.85;
-
-  const { isCfOnRight } = detectBodiceOrientation(layer, bounds);
-
-  let apex: paper.Point;
-  let waistPoint: paper.Point;
-  let neckPoint: paper.Point;
-  let shoulderPoint: paper.Point;
-  let armholePoint4: paper.Point;
-  let armholePoint5: paper.Point;
-  let armholePoint1: paper.Point;
-  let waistCenter: paper.Point;
-  let waistSide: paper.Point;
-  let sideSeamControl: paper.Point;
-
-  if (isCfOnRight) {
-    waistCenter = new scope.Point(bounds.right, waistY);
-    waistSide = new scope.Point(bounds.left, waistY);
-    apex = new scope.Point(bounds.left + w * 0.55, bounds.top + h * 0.55);
-
-    const cfNeckDrop = Math.max(28, h * 0.08);
-    const cfNeck = new scope.Point(bounds.right, bounds.top + cfNeckDrop);
-    waistPoint = computeWaistPointFromCf(apex, cfNeck, waistCenter, waistSide);
-
-    neckPoint = new scope.Point(bounds.right - w * 0.25, bounds.top + h * 0.08);
-    shoulderPoint = new scope.Point(bounds.left + w * 0.45, bounds.top + h * 0.04);
-    armholePoint4 = new scope.Point(bounds.left + w * 0.18, bounds.top + h * 0.18);
-    armholePoint5 = new scope.Point(bounds.left + w * 0.08, bounds.top + h * 0.45);
-    armholePoint1 = new scope.Point(bounds.left, bounds.top + h * 0.58);
-    sideSeamControl = armholePoint1.add(waistSide).multiply(0.5);
-  } else {
-    waistCenter = new scope.Point(bounds.left, waistY);
-    waistSide = new scope.Point(bounds.right, waistY);
-    apex = new scope.Point(bounds.left + w * 0.45, bounds.top + h * 0.55);
-
-    const cfNeckDrop = Math.max(28, h * 0.08);
-    const cfNeck = new scope.Point(bounds.left, bounds.top + cfNeckDrop);
-    waistPoint = computeWaistPointFromCf(apex, cfNeck, waistCenter, waistSide);
-
-    neckPoint = new scope.Point(bounds.left + w * 0.25, bounds.top + h * 0.08);
-    shoulderPoint = new scope.Point(bounds.left + w * 0.55, bounds.top + h * 0.04);
-    armholePoint4 = new scope.Point(bounds.left + w * 0.82, bounds.top + h * 0.18);
-    armholePoint5 = new scope.Point(bounds.left + w * 0.92, bounds.top + h * 0.45);
-    armholePoint1 = new scope.Point(bounds.right, bounds.top + h * 0.58);
-    sideSeamControl = armholePoint1.add(waistSide).multiply(0.5);
-  }
+  const waistCenter = at(BODICE_AT.waistCenter);
+  const waistSide = at(BODICE_AT.waistSide);
+  const apex = at(BODICE_AT.apex);
+  const waistPoint = computeWaistPointFromCf(apex, at(BODICE_AT.cfNeck), waistCenter, waistSide);
+  const neckPoint = at(BODICE_AT.neckPoint);
+  const shoulderPoint = at(BODICE_AT.shoulderPoint);
+  const armholePoint4 = at(BODICE_AT.armholePoint4);
+  const armholePoint5 = at(BODICE_AT.armholePoint5);
+  const armholePoint1 = at(BODICE_AT.armholePoint1);
+  const sideSeamControl = armholePoint1.add(waistSide).multiply(0.5);
 
   const armscyeSide = armholePoint1.clone();
 
+  // A new template: what the adjustment's measured from starts again too.
+  alterState.baseBustTemplate = null;
   alterState.bustTemplate = {
     apex,
     waistPoint,
@@ -129,18 +151,43 @@ export function initBustTemplate() {
   alterState.waistCutStart = waistCenter.clone();
   alterState.waistCutEnd = waistSide.clone();
 
+  if (sideways) {
+    // A quarter turn clockwise takes the left side to the top; the other way, to the bottom.
+    const turn = cfSide === "top" ? 90 : -90;
+    const t = alterState.bustTemplate;
+    for (const key of Object.keys(t) as (keyof typeof t)[]) {
+      const v = t[key];
+      if (v instanceof scope.Point) (t as unknown as Record<string, paper.Point>)[key] = v.rotate(turn, bounds.center);
+    }
+    alterState.waistCutStart = t.waistSlashStart.clone();
+    alterState.waistCutEnd = t.waistSlashEnd.clone();
+  }
+
   refreshBustWorkflow();
+}
+
+/** The middle of the template, which it's flipped and turned about, so it stays where it is. */
+function templateCentre(t: BustTemplate): paper.Point {
+  const pts = [t.apex, t.neckPoint, t.shoulderPoint, t.armholePoint4, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
+  let min = pts[0].clone();
+  let max = pts[0].clone();
+  for (const p of pts) {
+    min = new paper.Point(Math.min(min.x, p.x), Math.min(min.y, p.y));
+    max = new paper.Point(Math.max(max.x, p.x), Math.max(max.y, p.y));
+  }
+  return min.add(max).divide(2);
+}
+
+/** The template again, for another style, where the last one was. */
+export function reinitBustTemplate() {
+  initBustTemplate(lastBox);
 }
 
 export function flipBustTemplate() {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
 
-  const wCenter = t.waistCenter || t.waistSlashStart;
-  const wSide = t.waistSide || t.waistSlashEnd;
-  const centerX = Engine.paperScope?.view?.bounds
-    ? Engine.paperScope.view.bounds.center.x
-    : (wCenter.x + wSide.x) / 2;
+  const centerX = templateCentre(t).x;
 
   t.apex.x = 2 * centerX - t.apex.x;
   t.waistPoint.x = 2 * centerX - t.waistPoint.x;
@@ -169,9 +216,7 @@ export function rotateBustTemplate(deg = 90) {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
 
-  const center = Engine.paperScope?.view?.bounds
-    ? Engine.paperScope.view.bounds.center
-    : t.apex;
+  const center = templateCentre(t);
 
   t.apex = t.apex.rotate(deg, center);
   t.waistPoint = t.waistPoint.rotate(deg, center);

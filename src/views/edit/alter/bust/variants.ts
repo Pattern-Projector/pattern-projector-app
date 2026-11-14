@@ -74,7 +74,8 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     id: "princess",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
-    extras: [{ key: "sideSeamCut", rides: "side", dart: false, defaultRatio: 0.4 }],
+    // Cut at the armhole corner, down to the waist and across to the panel seam (princess.ts).
+    extras: [],
   },
 };
 

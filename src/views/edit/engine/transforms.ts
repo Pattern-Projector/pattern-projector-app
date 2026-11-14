@@ -220,3 +220,12 @@ export function duplicateSelection(): paper.Item[] {
   transformHooks.saveSettings?.();
   return duplicated;
 }
+
+/** Bends a line between two points so it goes through `pt` halfway along it. */
+export function bendCurveThrough(curve: paper.Curve, pt: paper.Point) {
+  const p1 = curve.segment1.point;
+  const p2 = curve.segment2.point;
+  const q = pt.multiply(2).subtract(p1.add(p2).divide(2));
+  curve.segment1.handleOut = q.subtract(p1).multiply(2 / 3);
+  curve.segment2.handleIn = q.subtract(p2).multiply(2 / 3);
+}

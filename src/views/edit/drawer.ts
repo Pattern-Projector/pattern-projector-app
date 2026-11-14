@@ -276,6 +276,19 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
       },
     },
     {
+      icon: "add_seam",
+      label: t("Edit.addSeam"),
+      title: t("Edit.addSeamTitle").replace("{piece}", name),
+      className: "edit-start-seam",
+      disabled: locked,
+      run: () => {
+        pick();
+        AlterEngine.startAlteration("add_seam");
+        Engine.setPendingHistoryLabel(t("Edit.addSeam"));
+        redraw();
+      },
+    },
+    {
       icon: "tune",
       label: t("Edit.bustAdjustment"),
       title: t("Edit.bustAdjustmentTitle").replace("{piece}", name),

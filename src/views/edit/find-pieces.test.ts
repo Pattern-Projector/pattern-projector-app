@@ -28,6 +28,15 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     scope.project.clear();
   });
 
+  /** A grid of `n` by `n` two inch squares, a little apart: closed shapes, none of them pieces. */
+  function squares(n: number) {
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        new scope.Path.Rectangle({ point: [i * 220, j * 220], size: [192, 192], strokeColor: "#111111", strokeWidth: 1 });
+      }
+    }
+  }
+
   function buildSamplePattern() {
     const baseLayer = new scope.Layer({ name: "Base Pattern" });
     baseLayer.activate();
@@ -178,6 +187,9 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const created = Engine.applyPieceDetectionPlan(plan);
 
     expect(created.map((l) => l.name)).toEqual(["Front Bodice", "Sleeve", "Leftovers"]);
+    // What's left over (the printed sheet, its images) is under the pieces, not over them
+    expect(created[2].index).toBeLessThan(created[0].index);
+    expect(created[2].index).toBeLessThan(created[1].index);
     expect(Engine.getPatternLayers().map((l) => l.name)).toContain("Front Bodice");
 
     // Check that the grainline on Front Bodice is recognized by getLayerGrainInfo
@@ -398,6 +410,54 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
       refreshCanvas: vi.fn(),
     };
     dismissFindPiecesDiscovery();
+    expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+  });
+  it("doesn't offer to split a pattern with a great many shapes, like a grid over it", async () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    squares(10);
+    expect(Engine.runPieceDetection().pieces.length).toBe(100);
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(actions.refresh).not.toHaveBeenCalled();
+    expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+  });
+
+  it("offers to split a pattern with a few pieces, once they're found in the background", async () => {
+    buildSamplePattern();
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(actions.refresh).toHaveBeenCalled();
+    expect(renderFindPiecesDiscoveryBanner(actions)?.textContent).toContain("2");
+  });
+
+  it("says when there are too many shapes to show in the wizard", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    squares(21);
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    openFindPiecesWizard(actions);
+    expect(findPiecesState.plan).toBeNull();
+    const wizard = renderFindPiecesWizard(actions);
+    expect(wizard.textContent).toContain("441");
+    expect(wizard.querySelector(".edit-find-pieces-apply")).toBeNull();
+    (wizard.querySelector(".edit-find-pieces-cancel") as HTMLButtonElement).click();
+    expect(findPiecesState.active).toBe(false);
+  });
+
+  it("closes the hint to trace an image pattern, and remembers it", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    new scope.Raster();
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    const hint = renderFindPiecesDiscoveryBanner(actions);
+    expect(hint?.classList.contains("edit-find-pieces-raster-hint")).toBe(true);
+    (hint!.querySelector(".edit-find-pieces-card-close") as HTMLButtonElement).click();
+    expect(actions.refresh).toHaveBeenCalled();
     expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
   });
 });

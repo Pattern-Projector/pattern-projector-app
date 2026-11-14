@@ -6,6 +6,14 @@ import { state } from '@/state';
 import { canDeleteForTool, deleteForTool } from "./delete";
 import * as AlterEngine from './alter-engine';
 
+/** The bust template's box over the piece being altered, a little bigger than it. */
+function pieceBox() {
+  const scope = Engine.paperScope;
+  const layer = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName);
+  const b = Engine.getLayerContentBounds(layer);
+  return b.expand(b.width * 0.24, b.height * 0.24);
+}
+
 describe('Edit Engine (Paper.js version)', () => {
   beforeEach(() => {
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
@@ -421,8 +429,12 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.bustTemplate).toBeDefined();
     expect(AlterEngine.alterState.bustTemplate?.waistSlashStart).toBeDefined();
     expect(AlterEngine.alterState.bustTemplate?.waistSlashEnd).toBeDefined();
+    // The template fills most of the screen, shaped like a bodice, for its points to be
+    // dragged onto the piece
+    const bt = AlterEngine.alterState.bustTemplate!;
+    expect(bt.waistCenter.y - bt.shoulderPoint.y).toBeGreaterThan(600 * 0.6);
+    expect(Math.abs(bt.waistSide.x - bt.waistCenter.x)).toBeLessThan(bt.waistCenter.y - bt.shoulderPoint.y);
     expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
-    expect(AlterEngine.alterState.lowerSectionItems.length).toBeGreaterThan(0);
 
     // Update waist slash line handles in template at y = 250
     AlterEngine.updateBustHandle("waistSlashStart", new scope.Point(50, 250));
@@ -737,7 +749,7 @@ describe('Edit Engine (Paper.js version)', () => {
     outline.closed = true;
 
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
 
     const t = AlterEngine.alterState.bustTemplate!;
     expect(t).toBeDefined();
@@ -802,7 +814,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const initialCirclePos = circle.position.clone();
 
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
     AlterEngine.applyBustAdjust(1, "in", "remove"); // Small Bust Adjustment (SBA)
 
     // Grainline length must NOT be deformed/shredded
@@ -840,7 +852,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     // 2. Test undo after committing alteration
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
     AlterEngine.applyBustAdjust(0.5, "in", "add");
     AlterEngine.commitBustAlteration();
 
@@ -887,7 +899,7 @@ describe('Edit Engine (Paper.js version)', () => {
     outline.closed = true;
 
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
 
     AlterEngine.alterState.reconnectMethod = "auto_smooth";
     AlterEngine.applyBustAdjust(0.75, "in", "remove");
@@ -920,7 +932,7 @@ describe('Edit Engine (Paper.js version)', () => {
     outline.closed = true;
 
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
 
     const t = AlterEngine.alterState.bustTemplate!;
     expect(t.armscyeSide).toBeDefined();
@@ -1042,7 +1054,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     Engine.settings.activeLayerName = layer.name;
     AlterEngine.startBustAdjustment();
-    AlterEngine.initBustTemplate();
+    AlterEngine.initBustTemplate(pieceBox());
 
     // Set seam allowance to 0.5 in
     AlterEngine.setBustSeamAllowance("0.5 in");
@@ -1098,6 +1110,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     Engine.settings.activeLayerName = layer.name;
     AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate(pieceBox());
 
     AlterEngine.setBustPatternType("darted");
     const t = AlterEngine.alterState.bustTemplate!;
@@ -1202,7 +1215,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartCentre).toBeDefined();
 
     AlterEngine.setBustPatternType("princess");
-    expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual(["sideSeamCut"]);
+    expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual([]);
 
     AlterEngine.applyBustAdjust(0.5, "in", "remove");
     AlterEngine.commitBustAlteration();
@@ -1240,6 +1253,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     Engine.settings.activeLayerName = layer.name;
     AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate(pieceBox());
     AlterEngine.setBustPatternType("darted");
 
     // Position template dart points close to the original dart

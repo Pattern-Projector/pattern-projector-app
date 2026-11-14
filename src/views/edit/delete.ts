@@ -2,11 +2,12 @@
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
  * points or waypoint picked (Points), the last point of the line being drawn (Pen), the
  * measurement (Measure), the piece (Lay out), the picked grainline, rectangle, notch, seam
- * allowance or stamp, and otherwise what's selected. Each is one step to undo (a point of the
- * line being drawn isn't).
+ * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
+ * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
+import * as AlterEngine from "./alter-engine";
 
 function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
@@ -60,6 +61,9 @@ function deletion(): (() => void) | null {
         Engine.clearLayoutSelectionBoxes();
       };
     }
+    case "alter":
+      // Adding a seam: the point of it picked.
+      return AlterEngine.canRemoveSeamPoint() ? () => AlterEngine.removeSeamPoint() : null;
     case "rectangle":
       if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();
       break;

@@ -3,91 +3,27 @@
  * and applying the split to create one Paper.js layer per piece.
  */
 import { t } from "@/lib/i18n";
-import {
-  assignItemsToPieces,
-  DEFAULT_PIECE_OPTIONS,
-  detectPieces,
-  guessCutStyles,
-  scalePieceOptions,
-  type DetectedPiece,
-  type PieceItem,
-  type PieceOptions,
-  type StyleInfo,
-} from "@/lib/pattern-geometry/pieces";
-import {
-  findContainingPieceId,
-  findGrainlineCandidates,
-  guessNameStyle,
-  parseCutInfo,
-  pickGrainline,
-  pickPieceName,
-  type CutInfo,
-  type DetectedGrainline,
-  type GrainlineChoices,
-  type PatternTextItem,
-} from "@/lib/pattern-geometry/annotations";
-import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
+import type { DetectedPiece, PieceItem } from "@/lib/pattern-geometry/pieces";
+import type { GrainlineChoices, PatternTextItem } from "@/lib/pattern-geometry/annotations";
 import { bboxOf, pointInPolygon, polygonArea, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
+import {
+  buildPlanFromPieces,
+  computePiecePlan,
+  type DetectedPiecePlan,
+  type PieceDetectionPlan,
+  type PieceScene,
+  type PiecePlanRequest,
+  type PiecePlanResult,
+  type StrokeStyleSummary,
+  type TextStyleSummary,
+} from "./piece-plan";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { paperSafeName } from "./io";
 import { keepLayer } from "./layers";
 
-export interface StrokeStyleSummary {
-  key: string;
-  color: string;
-  strokeWidth: number;
-  dashArray: number[];
-  dashed: boolean;
-  count: number;
-}
-
-export interface TextStyleSummary {
-  key: string;
-  color: string;
-  fontFamily: string;
-  fontSize: number;
-  sampleText: string;
-  count: number;
-}
-
-export interface DetectedPiecePlan {
-  id: string;
-  name: string;
-  enabled: boolean;
-  boundary: Loop;
-  outlines: Loop[];
-  parentId?: string;
-  /** All Paper.js item IDs assigned to this piece (outlines + interior contents). */
-  itemIds: number[];
-  /** Paper.js item IDs that form the piece outlines. */
-  outlineItemIds: number[];
-  grainline: DetectedGrainline | null;
-  /** Straight lines inside the piece that could be its grainline, best first. */
-  grainlineCandidates: DetectedGrainline[];
-  cutInfo: CutInfo | null;
-}
-
-export interface PieceDetectionPlan {
-  pieces: DetectedPiecePlan[];
-  leftoverItemIds: number[];
-  openChains: OpenChain[];
-  strokeStyles: StrokeStyleSummary[];
-  textStyles: TextStyleSummary[];
-  selectedCutStyleKeys: string[];
-  selectedNameStyleKey: string | null;
-  ignoreNestedPieces: boolean;
-  /** Lines the person chose as grainlines or removed; kept when the plan is worked out again. */
-  grainlineChoices: GrainlineChoices;
-  confidence: number;
-}
-
-const NO_GRAINLINE_CHOICES: GrainlineChoices = { chosen: [], removed: [] };
-
-/** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
-const PX_SCALE = 96 / 72;
-const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
+export type { DetectedPiecePlan, PieceDetectionPlan } from "./piece-plan";
 
 function getVisiblePatternLayers(): paper.Layer[] {
   if (!paperScope?.project) return [];
@@ -265,17 +201,8 @@ export function hasVectorLineWork(): boolean {
   return false;
 }
 
-interface ExtractedScene {
-  leafById: Map<number, paper.Item>;
-  strokes: Stroke[];
-  texts: PatternTextItem[];
-  pieceItems: PieceItem[];
-  strokeStyles: StrokeStyleSummary[];
-  textStyles: TextStyleSummary[];
-}
 
-function extractScene(): ExtractedScene {
-  const leafById = new Map<number, paper.Item>();
+function extractScene(): PieceScene {
   const strokes: Stroke[] = [];
   const texts: PatternTextItem[] = [];
   const pieceItems: PieceItem[] = [];
@@ -290,8 +217,6 @@ function extractScene(): ExtractedScene {
     collectLeafItems(layer, leaves);
 
     for (const item of leaves) {
-      leafById.set(item.id, item);
-
       if (item.className === "PointText") {
         const ptItem = item as paper.PointText;
         const content = (ptItem.content || "").trim();
@@ -328,10 +253,15 @@ function extractScene(): ExtractedScene {
       if (isAtomicGroup(item) || item.className === "Raster") {
         const b = item.bounds;
         const ancestor = getAncestorMatrixToLayer(item);
-        const center = ancestor.transform(b.center);
+        // An image goes with a piece only if it's mostly inside it: a printed sheet behind all
+        // the pieces stays with what's left over, under them.
+        const at = item.className === "Raster" ? [b.center, b.topLeft, b.topRight, b.bottomRight, b.bottomLeft] : [b.center];
         pieceItems.push({
           id: String(item.id),
-          points: [{ x: center.x, y: center.y }],
+          points: at.map((pt) => {
+            const p = ancestor.transform(pt);
+            return { x: p.x, y: p.y };
+          }),
         });
         continue;
       }
@@ -387,7 +317,6 @@ function extractScene(): ExtractedScene {
   }
 
   return {
-    leafById,
     strokes,
     texts,
     pieceItems,
@@ -396,166 +325,96 @@ function extractScene(): ExtractedScene {
   };
 }
 
-function buildPlanFromPieces(
-  scene: ExtractedScene,
-  detectedPieces: DetectedPiece[],
-  openChains: OpenChain[],
-  selectedCutStyleKeys: string[],
-  selectedNameStyleKey: string | null | undefined,
-  confidence: number,
-  ignoreNestedPieces = false,
-  grainlineChoices: GrainlineChoices = NO_GRAINLINE_CHOICES,
-): PieceDetectionPlan {
-  const autoNameStyle =
-    selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
-
-  // Outline stroke IDs belong directly to their piece
-  const outlineStrokeToPiece = new Map<string, string>();
-  const allOutlineStrokeIds = new Set<string>();
-  for (const p of detectedPieces) {
-    for (const loop of p.outlines) {
-      for (const sid of loop.strokeIds) {
-        allOutlineStrokeIds.add(sid);
-        if (!outlineStrokeToPiece.has(sid)) {
-          outlineStrokeToPiece.set(sid, p.id);
-        }
-      }
-    }
-  }
-
-  const nonOutlineItems = scene.pieceItems.filter((it) => !allOutlineStrokeIds.has(it.id));
-  const assigned = assignItemsToPieces(nonOutlineItems, detectedPieces);
-
-  const itemsByPiece = new Map<string, Set<number>>();
-  const outlinesByPiece = new Map<string, Set<number>>();
-  for (const p of detectedPieces) {
-    const itemSet = new Set<number>();
-    const outlineSet = new Set<number>();
-    for (const loop of p.outlines) {
-      for (const sid of loop.strokeIds) {
-        const numId = Number(sid);
-        if (!isNaN(numId)) {
-          itemSet.add(numId);
-          outlineSet.add(numId);
-        }
-      }
-    }
-    itemsByPiece.set(p.id, itemSet);
-    outlinesByPiece.set(p.id, outlineSet);
-  }
-
-  const leftoverItemIds: number[] = [];
-  for (const [idStr, pieceId] of assigned) {
-    const numId = Number(idStr);
-    if (isNaN(numId)) continue;
-    if (pieceId && itemsByPiece.has(pieceId)) {
-      itemsByPiece.get(pieceId)!.add(numId);
-    } else {
-      leftoverItemIds.push(numId);
-    }
-  }
-
-  // Group texts by piece for naming, cut info, and grainline detection
-  const textsByPiece = new Map<string, PatternTextItem[]>();
-  for (const txt of scene.texts) {
-    const pid = assigned.get(txt.id) ?? findContainingPieceId(txt.point, detectedPieces);
-    if (!pid) continue;
-    const list = textsByPiece.get(pid);
-    if (list) list.push(txt);
-    else textsByPiece.set(pid, [txt]);
-  }
-
-  const usedNames = new Set<string>();
-  const piecePrefix = t("Edit.piece");
-
-  const pieces: DetectedPiecePlan[] = detectedPieces.map((p, idx) => {
-    const pTexts = textsByPiece.get(p.id) || [];
-    const rawName = paperSafeName(pickPieceName(pTexts, autoNameStyle, idx, piecePrefix));
-    let uniqueName = rawName;
+/** What a piece with no printed name is called, and the names made safe and different. */
+function finishPlan(plan: PieceDetectionPlan): PieceDetectionPlan {
+  const used = new Set<string>();
+  for (const piece of plan.pieces) {
+    const raw = paperSafeName(piece.name);
+    let name = raw;
     let suffix = 2;
-    while (usedNames.has(uniqueName.toLowerCase())) {
-      uniqueName = `${rawName} (${suffix++})`;
-    }
-    usedNames.add(uniqueName.toLowerCase());
+    while (used.has(name.toLowerCase())) name = `${raw} (${suffix++})`;
+    used.add(name.toLowerCase());
+    piece.name = name;
+  }
+  return plan;
+}
 
-    const grainlineCandidates = findGrainlineCandidates(p, scene.strokes, pTexts, allOutlineStrokeIds);
-    const grainline = pickGrainline(grainlineCandidates, grainlineChoices);
-    const cutInfo = parseCutInfo(pTexts);
+export interface PieceDetectionOptions {
+  cutStyleKeys?: string[];
+  nameStyleKey?: string | null;
+  ignoreNestedPieces?: boolean;
+  grainlineChoices?: GrainlineChoices;
+}
 
-    return {
-      id: p.id,
-      name: uniqueName,
-      enabled: true,
-      boundary: p.boundary,
-      outlines: p.outlines,
-      parentId: p.parentId,
-      itemIds: [...(itemsByPiece.get(p.id) || [])],
-      outlineItemIds: [...(outlinesByPiece.get(p.id) || [])],
-      grainline,
-      grainlineCandidates,
-      cutInfo,
-    };
-  });
-
-  return {
-    pieces,
-    leftoverItemIds,
-    openChains,
-    strokeStyles: scene.strokeStyles,
-    textStyles: scene.textStyles,
-    selectedCutStyleKeys,
-    selectedNameStyleKey: autoNameStyle,
-    ignoreNestedPieces,
-    grainlineChoices,
-    confidence,
-  };
+function planRequest(options?: PieceDetectionOptions, maxPieces?: number): PiecePlanRequest {
+  return { scene: extractScene(), ...options, piecePrefix: t("Edit.piece"), maxPieces };
 }
 
 /**
  * Runs piece detection on the current Paper.js project. If `cutStyleKeys` is omitted, guesses the
  * cut line style(s) automatically.
  */
-export function runPieceDetection(options?: {
-  cutStyleKeys?: string[];
-  nameStyleKey?: string | null;
-  ignoreNestedPieces?: boolean;
-  grainlineChoices?: GrainlineChoices;
-}): PieceDetectionPlan {
-  const scene = extractScene();
-  const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({
-    key: s.key,
-    dashed: s.dashed,
-  }));
-
-  let cutStyleKeys = options?.cutStyleKeys;
-  let confidence = 1;
-  if (!cutStyleKeys) {
-    const guess = guessCutStyles(scene.strokes, styleInfos, EDIT_PIECE_OPTIONS);
-    cutStyleKeys = guess.styleKeys;
-    confidence = guess.confidence;
-  }
-
-  const ignoreNestedPieces = options?.ignoreNestedPieces ?? false;
-  const { pieces: rawPieces, openChains } = detectPieces(
-    scene.strokes,
-    cutStyleKeys,
-    EDIT_PIECE_OPTIONS,
-  );
-  const detectedPieces = ignoreNestedPieces
-    ? rawPieces.filter((p) => !p.parentId)
-    : rawPieces;
-
-  return buildPlanFromPieces(
-    scene,
-    detectedPieces,
-    openChains,
-    cutStyleKeys,
-    options?.nameStyleKey,
-    confidence,
-    ignoreNestedPieces,
-    options?.grainlineChoices,
-  );
+export function runPieceDetection(options?: PieceDetectionOptions): PieceDetectionPlan {
+  return finishPlan(computePiecePlan(planRequest(options)).plan!);
 }
+
+/** The worker finding pieces, while one is. */
+let pieceWorker: Worker | null = null;
+let pieceWorkerTimer: ReturnType<typeof setTimeout> | null = null;
+
+function stopPieceWorker() {
+  pieceWorker?.terminate();
+  pieceWorker = null;
+  if (pieceWorkerTimer) clearTimeout(pieceWorkerTimer);
+  pieceWorkerTimer = null;
+}
+
+/** Longest a search for pieces may take before it's given up. */
+const PIECE_SEARCH_TIMEOUT_MS = 30000;
+
+/**
+ * Piece detection in a worker, so a pattern with a great many lines doesn't freeze the page.
+ * A newer search replaces one still running. With `maxPieces`, a pattern with more pieces than
+ * that gets only its count. `onDone` gets null if the search failed or took too long. Where
+ * there are no workers (tests), it runs straight away.
+ */
+export function findPiecesInBackground(
+  options: PieceDetectionOptions | undefined,
+  onDone: (result: { plan: PieceDetectionPlan | null; count: number } | null) => void,
+  maxPieces?: number,
+): void {
+  stopPieceWorker();
+  const req = planRequest(options, maxPieces);
+  const finish = (result: PiecePlanResult | null) =>
+    onDone(result ? { plan: result.plan ? finishPlan(result.plan) : null, count: result.count } : null);
+  if (typeof Worker === "undefined") {
+    finish(computePiecePlan(req));
+    return;
+  }
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL("../../../worker/piece-worker.ts", import.meta.url), { type: "module" });
+  } catch {
+    finish(computePiecePlan(req));
+    return;
+  }
+  pieceWorker = worker;
+  const done = (result: PiecePlanResult | null) => {
+    if (pieceWorker !== worker) return;
+    stopPieceWorker();
+    finish(result);
+  };
+  worker.onmessage = (e: MessageEvent<PiecePlanResult>) => done(e.data);
+  worker.onerror = () => done(null);
+  pieceWorkerTimer = setTimeout(() => done(null), PIECE_SEARCH_TIMEOUT_MS);
+  worker.postMessage(req);
+}
+
+/** Stops a search for pieces that's still running; its result is never given. */
+export function cancelPieceSearch(): void {
+  stopPieceWorker();
+}
+
 
 /**
  * Splits a multi-outline piece (e.g. multiple sizes or two close pieces that were grouped) into
@@ -588,7 +447,7 @@ export function splitPieceInPlan(plan: PieceDetectionPlan, pieceId: string): Pie
 
 /** The same plan with a new set of pieces, keeping its other choices. */
 function rebuildPlan(plan: PieceDetectionPlan, scene: ReturnType<typeof extractScene>, pieces: DetectedPiece[]): PieceDetectionPlan {
-  return buildPlanFromPieces(
+  return finishPlan(buildPlanFromPieces(
     scene,
     pieces,
     plan.openChains,
@@ -597,7 +456,8 @@ function rebuildPlan(plan: PieceDetectionPlan, scene: ReturnType<typeof extractS
     plan.confidence,
     plan.ignoreNestedPieces,
     plan.grainlineChoices,
-  );
+    t("Edit.piece"),
+  ));
 }
 
 /**
@@ -840,7 +700,10 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
 
   if (remainingItems.length > 0) {
     const leftoversName = paperSafeName(t("Edit.leftovers"));
-    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom } });
+    // Below the pieces: what's left is mostly the printed sheet (images, page marks), which
+    // mustn't cover them.
+    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom }, insert: false });
+    paperScope.project.insertLayer(createdLayers[0]?.index ?? paperScope.project.layers.length, leftoversLayer);
     for (const item of remainingItems) {
       detachItemToLayer(item, leftoversLayer);
     }

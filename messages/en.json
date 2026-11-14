@@ -349,6 +349,12 @@
     "slashSpreadTitle": "Slash and spread “{piece}”",
     "bustAdjustment": "Bust adjustment",
     "bustAdjustmentTitle": "Adjust the bust on “{piece}”",
+    "addSeam": "Add a seam",
+    "addSeamTitle": "Split “{piece}” in two along a seam",
+    "seamLineHint": "Drag to bend, select to add a point",
+    "addSeamAllowance": "Seam allowance to add on each side of the seam",
+    "deleteSeamPoint": "Delete point",
+    "seamPartName": "{piece} part {n}",
     "reopenTitle": "Change this alteration",
     "spread": "Spread",
     "amount": "How much",
@@ -380,6 +386,11 @@
     "previewPieces": "Preview",
     "rasterOnlyHint": "This pattern is an image. Trace its pieces with the pen tool: a point at each corner. Then drag from a curved edge onto the printed line to bend it there.",
     "noClosedPieces": "No closed outlines found yet. Select a cut line on the pattern.",
+    "findingPieces": "Finding pieces…",
+    "findPiecesFailed": "Couldn't find the pieces. The pattern may have too many lines.",
+    "tooManyPieces": {
+      "other": "Found {n} shapes, too many to be pieces. Lines that cross the whole pattern, like a grid, can do this. Trace the pieces with the pen tool instead."
+    },
     "removeNestedPieces": "Remove pieces inside other pieces",
     "tapLinesToSelectHint": "Select an outline to add or remove its lines, or select inside a piece to include or exclude it.",
     "tapLinesOrTextHint": "Select an outline to add or remove its lines, select text for piece names, or select inside a piece to include or exclude it.",
@@ -563,6 +574,8 @@
     "shiftCol": "Shift column"
   },
   "Bust": {
+    "chooseCentreFront": "Choose the centre front",
+    "centreFrontGaps": "Lengthen the centre front {gap1} and {gap2} to match the side front",
     "marks": {
       "sideDartCentre": "Dart centre",
       "sideDartPoint": "Dart point",
@@ -582,7 +595,8 @@
       "armscyeSide": "Armscye side",
       "sideSeamControl": "Side seam curve",
       "waistSide": "Waist side",
-      "waistCenter": "Waist centre"
+      "waistCenter": "Waist centre",
+      "waistPanel": "Waist at panel seam"
     },
     "variants": {
       "dartless": "No darts",

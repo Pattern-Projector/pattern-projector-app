@@ -618,10 +618,69 @@ function alterDirection(add: { text: string; label: string }, remove: { text: st
   });
 }
 
+/**
+ * A princess seam's second part: the centre front, chosen from the pieces, lengthened by the side
+ * front's gaps. Skip leaves it as it is.
+ */
+function renderCentreFrontControls(actions: EditActions, content: HTMLElement[]): void {
+  const alter = AlterEngine.alterState;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const pieces = Engine.getLayoutPieces().filter((l) => !l.data?.alterationRecord || l.name === alter.alteredLayerName);
+  const choice = renderDropdown(
+    [
+      { value: "", label: t("Bust.chooseCentreFront") },
+      ...pieces
+        .filter((l) => l.name !== alter.alteredLayerName)
+        .map((l) => ({ value: l.name, label: l.name })),
+    ],
+    alter.originalLayerName ?? "",
+    (name: string) => {
+      const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
+      if (layer) AlterEngine.chooseCentreFront(layer);
+      redraw();
+    },
+  );
+  choice.classList.add("edit-centre-front-choice");
+  choice.setAttribute("title", t("Bust.chooseCentreFront"));
+  content.push(
+    iconButton({
+      icon: "close",
+      title: t("Common.notNow"),
+      label: t("Common.notNow"),
+      className: "edit-centre-front-skip",
+      onclick: () => {
+        AlterEngine.skipCentreFront();
+        redraw();
+      },
+    }),
+    el("button", {
+      class: "btn-primary icon-only edit-alter-apply",
+      title: t("Common.apply"),
+      "data-label": t("Common.apply"),
+      disabled: !alter.alteredLayerName,
+      onclick: () => {
+        AlterEngine.commitAlteration();
+        redraw();
+      },
+    }, [icon("check")]),
+    choice,
+    el("span", { class: "edit-alter-hint" }, [AlterEngine.centreFrontSummary()]),
+  );
+}
+
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
   const alter = AlterEngine.alterState;
+  if (alter.mode === "princess_centre_front") {
+    renderCentreFrontControls(actions, content);
+    return;
+  }
   const isSlash = alter.mode === "slash_spread";
-  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : true;
+  const isSeam = alter.mode === "add_seam";
+  // A seam can be applied once it crosses the piece.
+  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : isSeam ? AlterEngine.seamSplitsPiece() : true;
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
@@ -653,8 +712,14 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
       "data-label": t("Common.apply"),
       disabled: !ready,
       onclick: () => {
-        if (isSlash) AlterEngine.commitAlteration();
-        else AlterEngine.commitBustAlteration();
+        if (isSlash || isSeam) {
+          AlterEngine.commitAlteration();
+        } else {
+          const princess = alter.bustPatternType === "princess";
+          AlterEngine.commitBustAlteration();
+          // A princess seam goes on to the centre front, to match the side front.
+          if (princess) AlterEngine.startCentreFrontStep();
+        }
         redraw();
       },
     }, [icon("check")]),
@@ -675,8 +740,10 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
       redraw();
     },
   });
-  sa.querySelector("input")?.setAttribute("aria-label", t("Edit.bustSeamAllowance"));
-  sa.title = t("Edit.bustSeamAllowance");
+  // Adding a seam adds this much on each side of it; the others hinge inside it.
+  const saTitle = isSeam ? t("Edit.addSeamAllowance") : t("Edit.bustSeamAllowance");
+  sa.querySelector("input")?.setAttribute("aria-label", saTitle);
+  sa.title = saTitle;
   const showOriginal = () => iconButton({
     icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
     title: t("Edit.showOriginal"),
@@ -689,7 +756,22 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
     },
   });
 
-  if (isSlash) {
+  if (isSeam) {
+    content.push(
+      sa,
+      iconButton({
+        icon: "delete",
+        title: withShortcut(t("Edit.deleteSeamPoint"), "delete"),
+        label: t("Common.delete"),
+        className: "edit-seam-delete-point",
+        disabled: !AlterEngine.canRemoveSeamPoint(),
+        onclick: () => {
+          AlterEngine.removeSeamPoint();
+          redraw();
+        },
+      }),
+    );
+  } else if (isSlash) {
     content.push(
       alterAmount(applySlash, redraw),
       alterDirection(

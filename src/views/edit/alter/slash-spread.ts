@@ -3,7 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { AlterNodeBackup, SlashMethod, SpreadDirection, SpreadType, SpreadUnit } from "./types";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
+import { OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "./draw";
 
 /** The ends' names: darker than the other labels on the cut. */
@@ -136,8 +136,6 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
   hGroup.bringToFront();
 }
 
-/** What floats over the canvas: the cut is kept out from under it. */
-const OVERLAYS = ".app-rail, .edit-panel-strip, .edit-drawer-slot, .edit-drawer-toggle";
 
 /**
  * A clear stretch across the canvas, on screen, clear of the rail, the toolbar and the drawer:
