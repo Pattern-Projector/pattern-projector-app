@@ -526,7 +526,7 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.cancelAlteration();
   });
 
-  it('snaps single-arrow grainlines top-to-bottom and parallel grainlines to fabric grain', () => {
+  it('with a nap, snaps single-arrow grainlines top-to-bottom', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -536,8 +536,7 @@ describe('Edit Engine (Paper.js version)', () => {
       width: 20,
       length: 30,
       unit: "in",
-      crossGrainAxis: "width",
-      directional: false,
+      directional: true,
       gap: 0.25
     };
 
@@ -555,14 +554,22 @@ describe('Edit Engine (Paper.js version)', () => {
       "GRAINLINE"
     );
 
-    const { hasOneWayArrow } = Engine.snapLayerToGrain(layer);
-    expect(hasOneWayArrow).toBe(true);
+    Engine.snapLayerToGrain(layer);
 
     // After snapping, the arrow vector (endPt - startPt) must point top-to-bottom (+Y, angle +90)
     const info = Engine.getLayerGrainInfo(layer);
     expect(info.oneWayVector).not.toBeNull();
     expect(Math.round(info.oneWayVector!.angle)).toBe(90);
     expect(info.oneWayVector!.y).toBeGreaterThan(0);
+
+    // Without a nap, the arrow doesn't matter: already along the grain, it isn't turned.
+    Engine.settings.fabricDimensions.directional = false;
+    const layer2 = new scope.Layer({ name: "Piece 2" });
+    layer2.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(400, 100, 100, 200));
+    Engine.renderGrainlineContent(new scope.Group(), new scope.Point(450, 250), new scope.Point(450, 150), "end", "GRAINLINE");
+    Engine.snapLayerToGrain(layer2);
+    expect(Math.round(Engine.getLayerGrainInfo(layer2).oneWayVector!.angle)).toBe(-90);
   });
 
   it('autofits multiple pieces inside fabric rectangle without flipping and respecting grainlines', () => {
@@ -576,7 +583,6 @@ describe('Edit Engine (Paper.js version)', () => {
       width: 10,
       length: 10,
       unit: "in",
-      crossGrainAxis: "width",
       directional: false,
       gap: 0.25
     };

@@ -164,7 +164,9 @@ export async function renderEditView(): Promise<ViewResult> {
     const hasFabric = fab.width > 0 && fab.length > 0;
     const fw = hasFabric ? fab.width * ppi : 0;
     const fh = hasFabric ? fab.length * ppi : 0;
-    let bounds: paper.Rectangle | null = hasFabric && Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
+    // The fabric's in view only while laying out (it's shown only then).
+    const showsFabric = hasFabric && Engine.settings.activeTool === "layout";
+    let bounds: paper.Rectangle | null = showsFabric && Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
     Engine.paperScope?.project?.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
       const lb = Engine.getLayerContentBounds(layer);
@@ -364,10 +366,12 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.showAsInSvg(state.currentSvg);
   }
 
+  // The pattern comes back without Lay out's copies (they're never saved): made again if it's
+  // still laying out, back from another view too.
+  Engine.syncLayoutCopies();
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
     resetDiscoveryCache(fileName);
-    Engine.syncLayoutCopies();
     Engine.resetHistory(t("Edit.historyOpened"));
     historyFile = fileName;
   }

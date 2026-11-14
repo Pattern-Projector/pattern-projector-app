@@ -125,36 +125,6 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
 /** Which side of a piece its centre front (or fold) is on. */
 type CentreFrontSide = "left" | "right" | "top" | "bottom";
 
-/** A straight stretch of outline: one or more straight lines in a row, in the same direction. */
-interface StraightRun {
-  length: number;
-  from: paper.Point;
-  to: paper.Point;
-}
-
-/** The straight stretches of a path's outline. */
-function straightRuns(path: paper.Path): StraightRun[] {
-  const runs: StraightRun[] = [];
-  let run: StraightRun | null = null;
-  for (const c of path.curves) {
-    const straight = c.isLinear() || (c.handle1.length < 2 && c.handle2.length < 2);
-    const dir = c.point2.subtract(c.point1);
-    if (!straight || dir.length < 1e-3) {
-      run = null;
-      continue;
-    }
-    const sameWay = run && Math.abs(run.to.subtract(run.from).getDirectedAngle(dir)) < 3 && run.to.getDistance(c.point1) < 1;
-    if (run && sameWay) {
-      run.to = c.point2;
-      run.length += c.length;
-    } else {
-      run = { length: c.length, from: c.point1, to: c.point2 };
-      runs.push(run);
-    }
-  }
-  return runs;
-}
-
 /**
  * Where a bodice piece's centre front is: the side a "centre front" or "fold" label is nearest,
  * or else the side its longest straight line is on (the centre front is usually the longest
@@ -183,7 +153,7 @@ export function findCentreFrontSide(layer: paper.Layer): CentreFrontSide {
   const minRun = Math.max(96, 0.2 * Math.max(pieceBounds.width, pieceBounds.height));
   const longest: Record<CentreFrontSide, number> = { left: 0, right: 0, top: 0, bottom: 0 };
   for (const p of paths) {
-    for (const run of straightRuns(p)) {
+    for (const run of Engine.straightRuns(p)) {
       if (run.length < minRun) continue;
       const d = run.to.subtract(run.from);
       const mid = run.from.add(run.to).divide(2);

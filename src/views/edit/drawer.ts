@@ -21,7 +21,6 @@ import { renderStepper } from "@/components/stepper";
 import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { warningIcon } from "@/components/icons";
-import { renderSegmentedControl } from "@/components/segmented-control";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
@@ -637,19 +636,20 @@ function renderHistory(
   );
 }
 
+/** How much fabric the layout needs, and how much more than there is. */
+function fabricShort(summary: { moreLength: number }): string {
+  const needed = Engine.settings.fabricDimensions.length + summary.moreLength;
+  return t("Edit.fabricShort")
+    .replace("{needed}", Engine.formatFabricLength(needed, "up"))
+    .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up"));
+}
+
 /**
  * Laying the pieces out (from the Fabric section): Lay out the pieces, and while laying out, Fit
- * on fabric, Done, and how much fabric is used and left, or which pieces don't fit.
+ * on fabric, Done, and how much fabric is used and left, or which pieces don't fit. With no
+ * length yet, Lay out the pieces lays them out straight away, which sets the length.
  */
 function renderLayOut(actions: DrawerActions): HTMLElement[] {
-  if (Engine.settings.activeTool !== "layout") {
-    return [
-      el("button", { type: "button", class: "menu-item edit-lay-out", onclick: () => actions.layOut?.() }, [
-        icon("auto_awesome_mosaic"),
-        t("Edit.layOut"),
-      ]),
-    ];
-  }
   const fit = () => {
     Engine.pushHistory(t("Edit.historyLayout"));
     const res = Engine.autofitPieces();
@@ -659,11 +659,24 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
     const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
     const done = res.unplacedNames.length > 0
       ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
-      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", `${(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96)).toFixed(1)} ${Engine.settings.fabricDimensions.unit}`);
-    showToast(done + notOnFold);
+      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", Engine.formatFabricLength(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96), "up"));
+    const short = Engine.getLayoutSummary();
+    const more = short && short.moreLength > 0 ? ` ${fabricShort(short)}` : "";
+    showToast(done + more + notOnFold, more ? 6000 : undefined);
   };
+  if (Engine.settings.activeTool !== "layout") {
+    const layOut = () => {
+      actions.layOut?.();
+      if (!(Engine.settings.fabricDimensions.length > 0)) fit();
+    };
+    return [
+      el("button", { type: "button", class: "menu-item edit-lay-out", onclick: layOut }, [
+        icon("auto_awesome_mosaic"),
+        t("Edit.layOut"),
+      ]),
+    ];
+  }
   const summary = Engine.getLayoutSummary();
-  const unit = Engine.settings.fabricDimensions.unit === "cm" ? "cm" : "in";
   return [
     el("div", { class: "edit-lay-out-actions" }, [
       el("button", { type: "button", class: "btn-primary edit-autofit", title: t("Edit.autofitTitle"), onclick: fit }, [
@@ -674,9 +687,13 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
     ]),
     ...(summary
       ? [
-          el("p", { class: "edit-drawer-note edit-fabric-used" }, [
-            t("Edit.fabricUsed").replace("{used}", `${summary.usedLength} ${unit}`).replace("{left}", `${summary.leftLength} ${unit}`),
-          ]),
+          summary.moreLength > 0
+            ? el("p", { class: "edit-drawer-note edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(summary)])
+            : el("p", { class: "edit-drawer-note edit-fabric-used" }, [
+                t("Edit.fabricUsed")
+                  .replace("{used}", Engine.formatFabricLength(summary.usedLength, "up"))
+                  .replace("{left}", Engine.formatFabricLength(summary.leftLength, "down")),
+              ]),
           ...(summary.offNames.length > 0
             ? [el("p", { class: "edit-drawer-note edit-fabric-warn", role: "alert" }, [
                 warningIcon(),
@@ -706,36 +723,45 @@ function renderFabric(
     actions.refresh();
     actions.refreshCanvas();
   };
-  const toggleUnit = () =>
-    change(() => {
-      const next = unit === "in" ? "cm" : "in";
-      const factor = next === "cm" ? 2.54 : 1 / 2.54;
-      fab.width = Math.round(fab.width * factor * 10) / 10;
-      fab.length = Math.round(fab.length * factor * 10) / 10;
-      if (fab.gap !== undefined) fab.gap = Math.round(fab.gap * factor * 100) / 100;
-      fab.unit = next;
-    });
-  // As the drawer shows it: with a size of 0, there's no fabric.
-  const hasFabric = fab.width > 0 && fab.length > 0;
+  // The gap's toggle switches between inches and centimetres; the width and length each have a
+  // unit to choose (yards and metres too).
+  const units = Engine.getFabricUnits();
+  const toggleUnit = () => change(() => Engine.setFabricUnit("width", unit === "in" ? "cm" : "in"));
+  // Only the width is needed: with no length, laying out works it out.
+  const hasFabric = fab.width > 0;
+  const STEP: Record<Engine.FabricUnit, number> = { in: 1, yd: 0.125, cm: 5, m: 0.1 };
   // While a size is typed, only the canvas follows, so the field (and its focus) stays. The
-  // drawer is redrawn only when the fabric appears or goes, which changes what's below.
+  // drawer is redrawn only when the width is set or cleared, which changes what's below.
   const SIZE_FIELDS = {
-    width: { labelKey: "Common.width", ariaKey: "Edit.fabricWidth", step: unit === "cm" ? 5 : 1 },
-    length: { labelKey: "Common.length", ariaKey: "Edit.fabricLength", step: unit === "cm" ? 5 : 1 },
-    gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", step: unit === "cm" ? 0.25 : 0.125 },
+    width: { labelKey: "Common.width", hintKey: "Edit.selvedgeToSelvedge", ariaKey: "Edit.fabricWidth", unit: units.width },
+    length: { labelKey: "Common.length", hintKey: null, ariaKey: "Edit.fabricLength", unit: units.length },
+    gap: { labelKey: "Edit.fabricGapLabel", hintKey: null, ariaKey: "Edit.fabricGapLabel", unit },
   } as const;
   const size = (which: keyof typeof SIZE_FIELDS) => {
     const field = SIZE_FIELDS[which];
-    const value = which === "gap" ? (fab.gap ?? (unit === "cm" ? 0.6 : 0.25)) : fab[which] || 0;
+    const shownIn: Engine.FabricUnit = field.unit;
+    const value = Engine.toFabricUnit(fab[which] || 0, shownIn);
     const stepper = renderStepper(value, 0, null, (val, typing) => {
       if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
-      fab[which] = val;
+      fab[which] = Engine.fromFabricUnit(val, shownIn);
       Engine.saveSettings();
       actions.refreshCanvas();
-      if (!typing && hasFabric !== (fab.width > 0 && fab.length > 0)) actions.refresh();
-    }, field.step, false, undefined, { unit, onToggleUnit: toggleUnit });
+      if (!typing && hasFabric !== fab.width > 0) actions.refresh();
+    }, which === "gap" ? (unit === "cm" ? 0.25 : 0.125) : STEP[shownIn], false, (v) => Engine.formatFabricSize(v, shownIn),
+    which === "gap"
+      ? { unit, onToggleUnit: toggleUnit }
+      : {
+          unit: shownIn,
+          unitChoices: Engine.FABRIC_UNITS,
+          unitLabel: t("Common.unit"),
+          onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
+        });
     stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
-    return el("div", { class: "edit-drawer-field" }, [el("label", {}, [t(field.labelKey)]), stepper]);
+    const label = el("label", {}, [
+      t(field.labelKey),
+      ...(field.hintKey ? [el("span", { class: "edit-drawer-field-hint" }, [t(field.hintKey)])] : []),
+    ]);
+    return el("div", { class: "edit-drawer-field" }, [label, stepper]);
   };
   return renderCollapsibleSection(
     "fabric",
@@ -744,21 +770,6 @@ function renderFabric(
       el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
       ...(hasFabric
         ? [
-            el("div", { class: "edit-drawer-field" }, [
-              el("label", {}, [t("Edit.crossGrain")]),
-              renderSegmentedControl<"width" | "length">({
-                options: [
-                  { value: "width", label: t("Common.width") },
-                  { value: "length", label: t("Common.length") },
-                ],
-                value: fab.crossGrainAxis === "length" ? "length" : "width",
-                onChange: (axis) => change(() => {
-                  fab.crossGrainAxis = axis;
-                }),
-                ariaLabel: t("Edit.crossGrain"),
-                fill: true,
-              }),
-            ]),
             el("button", {
               type: "button",
               class: `menu-item edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),

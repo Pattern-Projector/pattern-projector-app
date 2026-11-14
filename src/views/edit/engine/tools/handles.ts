@@ -343,14 +343,16 @@ function arrowHead(tip: paper.Point, dir: paper.Point, size: number): paper.Path
 
 /**
  * The box round what's picked: a soft rounded outline, with round buttons to drag: above it to
- * turn it, below it to move it, and at its bottom-right corner to resize it (when it can be).
+ * turn it, below it to move it (when it's moved by a button), and at its bottom-right corner to
+ * resize it (when it can be).
  */
 function drawSelectionBox(
   group: paper.Group,
   bounds: paper.Rectangle,
   zoom: number,
   rotateData: Record<string, unknown>,
-  moveData: Record<string, unknown>,
+  /** What the move button does, or null for none (what it is is dragged itself). */
+  moveData: Record<string, unknown> | null,
   /** What the resize button does, or null for none (what it is can't be resized). */
   scaleData: ((pt: paper.Point, origin: paper.Point) => Record<string, unknown>) | null,
 ) {
@@ -388,14 +390,16 @@ function drawSelectionBox(
   buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
 
   // Move: below the box, with arrows out four ways.
-  const moveCenter = bounds.bottomCenter.add(new scope.Point(0, px(20) + r));
-  selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
-  const arm = r * 0.55;
-  for (const angle of [0, 90, 180, 270]) {
-    const dir = new scope.Point({ length: 1, angle });
-    const tip = moveCenter.add(dir.multiply(arm));
-    buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
-    buttonMark(group, arrowHead(tip, dir, px(3)), true);
+  if (moveData) {
+    const moveCenter = bounds.bottomCenter.add(new scope.Point(0, px(20) + r));
+    selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
+    const arm = r * 0.55;
+    for (const angle of [0, 90, 180, 270]) {
+      const dir = new scope.Point({ length: 1, angle });
+      const tip = moveCenter.add(dir.multiply(arm));
+      buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
+      buttonMark(group, arrowHead(tip, dir, px(3)), true);
+    }
   }
 
   // Resize: on the bottom-right corner, with a two-way arrow across it.
@@ -489,7 +493,9 @@ export function updateLayoutSelectionBoxes() {
   }
   if (!bounds || bounds.width === 0 || bounds.height === 0) return;
 
-  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, { layer: activeLayer }, null);
+  // Laying out, a piece is dragged itself: a move button below it would be over the next piece.
+  const moveData = settings.activeTool === "layout" ? null : { layer: activeLayer };
+  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, moveData, null);
   bringSelectionToFront(group);
 }
 

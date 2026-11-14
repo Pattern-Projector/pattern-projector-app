@@ -10,7 +10,7 @@
 import { t } from "@/lib/i18n";
 import type { CutInfo } from "@/lib/pattern-geometry/annotations";
 import { paperScope, settings, isLayoutCopy, detachLayoutCopies } from "./state";
-import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceShapes } from "./layout";
+import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 
 /** How a piece is cut: left out, once, a mirrored pair, on the fold, or two on the fold. */
 export type CutChoice = "skip" | "one" | "pair" | "fold" | "pairFold";
@@ -69,20 +69,18 @@ function layoutNeeds(cut: CutChoice, folded: boolean): { half: boolean; copies: 
 
 // ---- The fold edge: a straight side of the piece's outline ----
 
-/** The piece's outline: its largest closed shape (a pattern with several sizes: the biggest),
- * as a path (`item` is what to keep its fold on: the path, or the Shape it stands in for). */
-function findOutline(root: paper.Item): { item: paper.Item; path: paper.Path } | null {
-  let best: { item: paper.Item; path: paper.Path } | null = null;
-  for (const { item, path } of getPieceShapes(root)) {
-    if (path.className !== "Path" || !(path as paper.Path).closed || isInHalf(item, root)) continue;
-    if (!best || Math.abs((path as paper.Path).area) > Math.abs(best.path.area)) best = { item, path: path as paper.Path };
+/** The piece's outline: its largest outline (a pattern with several sizes: the biggest). */
+function findOutline(root: paper.Item): paper.Path | null {
+  let best: paper.Path | null = null;
+  for (const { path } of getPieceOutlines(root, (item) => isInHalf(item, root))) {
+    if (!best || Math.abs(path.area) > Math.abs(best.area)) best = path;
   }
   return best;
 }
 
 /** The outline of a piece, a copy (a layer) or an unfolded half (a group). */
 export function getPieceOutline(root: paper.Item): paper.Path | null {
-  return findOutline(root)?.path ?? null;
+  return findOutline(root);
 }
 
 /** Inside an unfolded half (below `root`): not the piece's own outline. */
@@ -93,63 +91,118 @@ function isInHalf(item: paper.Item, root: paper.Item): boolean {
   return false;
 }
 
-function straightSides(outline: paper.Path): paper.Curve[] {
-  return outline.curves.filter((c) => c.isStraight() && c.length > 1);
+/** The straight sides of an outline, each as long as it runs. */
+function straightSides(outline: paper.Path): StraightRun[] {
+  return straightRuns(outline).filter((run) => run.length > 1);
+}
+
+/** Whether a side takes in the outline's curve `index`. */
+function sideHas(side: StraightRun, index: number): boolean {
+  return side.first <= side.last ? index >= side.first && index <= side.last : index >= side.first || index <= side.last;
+}
+
+/** How far a point is from a side. */
+function distanceToSide(side: StraightRun, pt: paper.Point): number {
+  const along = side.to.subtract(side.from);
+  const t = Math.max(0, Math.min(1, pt.subtract(side.from).dot(along) / Math.max(1e-9, along.dot(along))));
+  return side.from.add(along.multiply(t)).getDistance(pt);
 }
 
 /**
- * Guesses the fold: a straight side with "fold" written beside it; otherwise the longest
- * straight side running the same way as the grainline; otherwise the longest straight side.
+ * Guesses the fold: the straight side nearest a "fold" label beside it ("place on fold", not the
+ * cutting note in the middle of the piece); otherwise the longest straight side running the same
+ * way as the grainline; otherwise the longest straight side.
  */
-function guessFoldSide(layer: paper.Layer, outline: paper.Path): paper.Curve | null {
+function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | null {
   const sides = straightSides(outline);
   if (sides.length === 0) return null;
   const foldTexts = (layer.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[])
-    .filter((txt) => /\bfold\b|pli|bruch|doblez/i.test(txt.content));
+    .filter((txt) => /\bfold\b|pli|bruch|doblez/i.test(txt.content) && !/\bcut\s*(\d|x\s*\d|one|two|three|four)/i.test(txt.content))
+    .map((txt) => txt.bounds.center);
   const grainAngle = getLayerGrainInfo(layer).axisAngle;
-  const score = (c: paper.Curve) => {
-    const nearText = foldTexts.some((txt) => c.getNearestPoint(txt.bounds.center).getDistance(txt.bounds.center) <= Math.max(48, c.length * 0.15));
+  const longest = Math.max(...sides.map((s) => s.length));
+  const score = (side: StraightRun) => {
+    // Nearer a label scores higher, so a label between two sides goes with the nearer one.
+    const reach = Math.max(96, side.length * 0.15);
+    const nearest = Math.min(Infinity, ...foldTexts.map((pt) => distanceToSide(side, pt)));
+    const near = nearest <= reach ? 2 + (1 - nearest / reach) : 0;
     let along = false;
     if (grainAngle !== null) {
-      let diff = Math.abs(((c.point2.subtract(c.point1).angle - grainAngle) % 180 + 180) % 180);
+      let diff = Math.abs(((side.to.subtract(side.from).angle - grainAngle) % 180 + 180) % 180);
       if (diff > 90) diff = 180 - diff;
       along = diff <= 5;
     }
-    return (nearText ? 2 : 0) + (along ? 1 : 0) + c.length / 1e6;
+    return near + (along ? 1 : 0) + (side.length / longest) * 0.5;
   };
   return sides.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
 
-/** The piece's fold line (the side chosen, or a guess), or null when it has no straight side. */
+/**
+ * The straight lines of a piece, each with the item it's on: its outline's sides and any other
+ * straight line drawn on it (not its grainline). Any of them can be its fold.
+ */
+function pieceLines(layer: paper.Layer): { item: paper.Item; side: StraightRun }[] {
+  const lines: { item: paper.Item; side: StraightRun }[] = [];
+  for (const { item, path } of getPieceShapes(layer)) {
+    if (item.data?.isNotch || isInHalf(item, layer)) continue;
+    const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
+    for (const part of parts) {
+      for (const side of straightSides(part)) lines.push({ item: path.className === "CompoundPath" ? part : item, side });
+    }
+  }
+  return lines;
+}
+
+/** The fold picked for a piece (a line tapped on it), or null. */
+function pickedFold(layer: paper.Layer): StraightRun | null {
+  for (const { item, side } of pieceLines(layer)) {
+    const picked = item.data?.foldSide;
+    if (typeof picked === "number" && sideHas(side, picked)) return side;
+  }
+  return null;
+}
+
+/** The piece's fold line (the line picked, or a guess), or null when it has no straight side. */
 export function getFoldEdge(layer: paper.Layer): { a: paper.Point; b: paper.Point } | null {
-  const found = findOutline(layer);
-  if (!found) return null;
-  const outline = found.path;
-  const chosen = found.item.data?.foldSide;
-  const curve =
-    typeof chosen === "number" && outline.curves[chosen]?.isStraight() ? outline.curves[chosen] : guessFoldSide(layer, outline);
-  return curve ? { a: curve.point1.clone(), b: curve.point2.clone() } : null;
+  let side = pickedFold(layer);
+  if (!side) {
+    const outline = findOutline(layer);
+    side = outline ? guessFoldSide(layer, outline) : null;
+  }
+  return side ? { a: side.from.clone(), b: side.to.clone() } : null;
+}
+
+/** The lines that can be picked as a piece's fold: its straight lines, an inch long or more. */
+export function getFoldChoices(layer: paper.Layer): { a: paper.Point; b: paper.Point }[] {
+  return pieceLines(layer)
+    .filter(({ side }) => side.length >= 96)
+    .map(({ side }) => ({ a: side.from, b: side.to }));
 }
 
 /**
- * Makes the straight side of the piece's outline nearest `pt` (within `tolerance`) its fold.
- * Returns false when there's no straight side there.
+ * Makes the straight line of the piece nearest `pt` (within `tolerance`) its fold: a side of its
+ * outline, or a fold line drawn on it. Returns false when there's no straight line there.
  */
 export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: number): boolean {
-  const found = findOutline(layer);
-  if (!found) return false;
-  const outline = found.path;
-  let best: paper.Curve | null = null;
+  const lines = pieceLines(layer);
+  let best: { item: paper.Item; side: StraightRun } | null = null;
   let bestDist = tolerance;
-  for (const c of straightSides(outline)) {
-    const d = c.getNearestPoint(pt).getDistance(pt);
+  for (const line of lines) {
+    const d = distanceToSide(line.side, pt);
     if (d <= bestDist) {
-      best = c;
+      best = line;
       bestDist = d;
     }
   }
   if (!best) return false;
-  found.item.data = { ...found.item.data, foldSide: best.index };
+  for (const { item } of lines) {
+    if (item.data?.foldSide !== undefined) {
+      const data = { ...item.data };
+      delete data.foldSide;
+      item.data = data;
+    }
+  }
+  best.item.data = { ...best.item.data, foldSide: best.side.first };
   return true;
 }
 
@@ -252,9 +305,8 @@ export function addLayoutForSaving(): () => void {
   edge.strokeWidth = 2;
   edge.data = { isLayoutFabricEdge: true };
   fabric.addChild(edge);
-  if (area.foldSide) {
-    const end = area.foldSide === "left" ? new paperScope.Point(0, area.length) : new paperScope.Point(area.width, 0);
-    const fold = new paperScope.Path.Line({ from: [0, 0], to: end, insert: false });
+  if (area.folded) {
+    const fold = new paperScope.Path.Line({ from: [0, 0], to: [0, area.length], insert: false });
     fold.strokeColor = new paperScope.Color("#2563eb");
     fold.strokeWidth = 4;
     fold.dashArray = [12, 8];

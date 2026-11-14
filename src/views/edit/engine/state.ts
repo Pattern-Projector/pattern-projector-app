@@ -124,10 +124,13 @@ export interface EditSettings {
   seamAllowanceUnit: "in" | "cm";
 
   fabricDimensions: {
+    /** Width and length, in `unit` (inches or centimetres; as are the gap and the layout's numbers). */
     width: number;
     length: number;
     unit: "in" | "cm";
-    crossGrainAxis?: "width" | "length";
+    /** The units the width and length are typed in (in the same system as `unit`). */
+    widthUnit?: FabricUnit;
+    lengthUnit?: FabricUnit;
     directional?: boolean;
     gap?: number;
     /** Folded in half along the grain, so each placement cuts two layers. */
@@ -139,6 +142,9 @@ export interface EditSettings {
   svgBackgroundColor?: string | null;
   hasFittedInitialPattern?: boolean;
 }
+
+/** A unit fabric is measured in. */
+export type FabricUnit = "in" | "yd" | "cm" | "m";
 
 export const defaultSettings: EditSettings = {
   zoom: 1,
@@ -186,9 +192,8 @@ export const defaultSettings: EditSettings = {
     width: 0,
     length: 0,
     unit: "in",
-    crossGrainAxis: "width",
     directional: false,
-    gap: 0.25,
+    gap: 0,
   },
   drawerCollapsedSections: {
     pieces: false,

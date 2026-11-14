@@ -602,6 +602,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   color: var(--text-muted);
 }
 
+/* What a field's measure means ("selvedge to selvedge"), beside its label. */
+.view-edit .edit-drawer-field-hint {
+  margin-left: 0.3em;
+  font-weight: 400;
+}
+
 /* The buttonhole symbol, drawn like an icon. */
 .edit-buttonhole-icon {
   width: 24px;
@@ -662,13 +668,15 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 
 .view-edit .edit-find-pieces-raster-hint {
   flex-direction: row;
-  align-items: center;
+  align-items: flex-start;
 }
 
-/* Closing the hint: last, in the corner. */
-.view-edit .edit-find-pieces-card-close {
-  order: 1;
-  align-self: flex-start;
+/* Beside the hint: close in the corner, the pen below it, one above the other. */
+.view-edit .edit-find-pieces-card-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
   flex-shrink: 0;
   margin: -0.35rem -0.35rem 0 0;
 }

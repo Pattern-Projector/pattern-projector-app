@@ -118,16 +118,22 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
   };
 
+  // While laying out, how long the fabric would need to be for the pieces past its end (worked
+  // out when the pattern's drawn, not on every pan and zoom).
+  let needed = { px: 0, more: 0 };
   const drawFabricBoundary = () => {
     if (!scope.project) return;
     const s = Engine.settings;
     const w = s.fabricDimensions.width;
     const l = s.fabricDimensions.length;
-    const unit = s.fabricDimensions.unit || "in";
+    // The fabric shows only while laying out: the rest of the time it's the pattern alone.
+    const showFabric = s.activeTool === "layout" && w > 0 && l > 0;
+    // The fabric's size as typed: 60 in × 3 yd.
+    const units = Engine.getFabricUnits();
+    const size = `${Engine.formatFabricSize(Engine.toFabricUnit(w, units.width), units.width)} ${units.width} × ${Engine.formatFabricSize(Engine.toFabricUnit(l, units.length), units.length)} ${units.length}`;
     // Folded: the half next to the fold (see getFabricArea).
     const area = Engine.getFabricArea();
-    const folded = !!area?.foldSide;
-    const foldLeft = area?.foldSide !== "top";
+    const folded = !!area?.folded;
     const wPx = area?.width ?? 0;
     const lPx = area?.length ?? 0;
     const zoom = s.zoom || 1;
@@ -157,7 +163,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
     });
-    if (w > 0 && l > 0) {
+    if (showFabric) {
       const fabricRect = new scope.Rectangle(0, 0, wPx, lPx);
       b = b ? b.unite(fabricRect) : fabricRect;
     }
@@ -181,7 +187,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
 
     fabricGroup.removeChildren();
-    if (w > 0 && l > 0) {
+    if (showFabric) {
       const rect = new scope.Path.Rectangle({
         point: [0, 0],
         size: [wPx, lPx],
@@ -194,8 +200,34 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       rect.data = { isHelper: true };
       fabricGroup.addChild(rect);
 
+      // The more fabric the pieces past the end need, dashed, with how much.
+      if (needed.more > 0) {
+        const more = new scope.Path.Rectangle({
+          point: [0, lPx],
+          size: [wPx, Math.max(1, needed.px - lPx)],
+          fillColor: new scope.Color(0.85, 0.45, 0.1, 0.08),
+          strokeColor: new scope.Color(0.85, 0.45, 0.1, 0.8),
+          strokeWidth: 2,
+          dashArray: [10, 6],
+          strokeScaling: false,
+        });
+        more.data = { isHelper: true };
+        fabricGroup.addChild(more);
+        const moreLabel = new scope.PointText({
+          point: new scope.Point(wPx - 8 / zoom, lPx + 18 / zoom),
+          content: t("Edit.fabricMoreLabel").replace("{more}", Engine.formatFabricLength(needed.more, "up")),
+          fillColor: new scope.Color(0.7, 0.35, 0.05, 0.95),
+          fontSize: 12 / zoom,
+          fontWeight: "600",
+          fontFamily: "sans-serif",
+          justification: "right",
+        });
+        moreLabel.data = { isHelper: true };
+        fabricGroup.addChild(moreLabel);
+      }
+
       if (folded) {
-        const foldEnd = foldLeft ? new scope.Point(0, lPx) : new scope.Point(wPx, 0);
+        const foldEnd = new scope.Point(0, lPx);
         const foldLine = new scope.Path.Line(new scope.Point(0, 0), foldEnd);
         foldLine.strokeColor = new scope.Color(0.15, 0.4, 0.85, 0.9);
         foldLine.strokeWidth = 5;
@@ -204,118 +236,70 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
         foldLine.data = { isHelper: true };
         fabricGroup.addChild(foldLine);
         const foldLabel = new scope.PointText({
-          point: foldLeft ? new scope.Point(8 / zoom, lPx / 2) : new scope.Point(wPx / 2, 18 / zoom),
+          point: new scope.Point(8 / zoom, lPx / 2),
           content: t("Edit.fabricFold"),
           fillColor: new scope.Color(0.15, 0.35, 0.7, 0.85),
           fontSize: 12 / zoom,
           fontWeight: "600",
           fontFamily: "sans-serif",
-          justification: foldLeft ? "left" : "center",
+          justification: "left",
         });
         foldLabel.data = { isHelper: true };
         fabricGroup.addChild(foldLabel);
       }
 
       // Draw grainline / nap indicator in top-left corner of fabric rectangle
-      const crossAxis = s.fabricDimensions.crossGrainAxis || "width";
       const isDirectional = !!s.fabricDimensions.directional;
       const pad = 20 / zoom;
       const arrowLen = 36 / zoom;
       const headSize = 6 / zoom;
       const indicatorCol = new scope.Color(0.15, 0.35, 0.7, 0.85);
 
-      if (crossAxis === "width") {
-        // Cross-grain is horizontal (width); lengthwise grain is vertical (top-to-bottom)
-        const p1 = new scope.Point(pad, pad);
-        const p2 = new scope.Point(pad, pad + arrowLen);
-        const line = new scope.Path.Line(p1, p2);
-        line.strokeColor = indicatorCol;
-        line.strokeWidth = 2;
-        line.strokeScaling = false;
-        line.data = { isHelper: true };
-        fabricGroup.addChild(line);
+      // Cross-grain is horizontal (width); lengthwise grain is vertical (top-to-bottom)
+      const p1 = new scope.Point(pad, pad);
+      const p2 = new scope.Point(pad, pad + arrowLen);
+      const line = new scope.Path.Line(p1, p2);
+      line.strokeColor = indicatorCol;
+      line.strokeWidth = 2;
+      line.strokeScaling = false;
+      line.data = { isHelper: true };
+      fabricGroup.addChild(line);
 
-        // Bottom arrowhead (always present: top-to-bottom)
-        const botHead = new scope.Path([
-          new scope.Point(p2.x - headSize, p2.y - headSize),
-          p2,
-          new scope.Point(p2.x + headSize, p2.y - headSize)
+      // Bottom arrowhead (always present: top-to-bottom)
+      const botHead = new scope.Path([
+        new scope.Point(p2.x - headSize, p2.y - headSize),
+        p2,
+        new scope.Point(p2.x + headSize, p2.y - headSize)
+      ]);
+      botHead.strokeColor = indicatorCol;
+      botHead.strokeWidth = 2;
+      botHead.strokeScaling = false;
+      botHead.data = { isHelper: true };
+      fabricGroup.addChild(botHead);
+
+      if (!isDirectional) {
+        const topHead = new scope.Path([
+          new scope.Point(p1.x - headSize, p1.y + headSize),
+          p1,
+          new scope.Point(p1.x + headSize, p1.y + headSize)
         ]);
-        botHead.strokeColor = indicatorCol;
-        botHead.strokeWidth = 2;
-        botHead.strokeScaling = false;
-        botHead.data = { isHelper: true };
-        fabricGroup.addChild(botHead);
-
-        if (!isDirectional) {
-          const topHead = new scope.Path([
-            new scope.Point(p1.x - headSize, p1.y + headSize),
-            p1,
-            new scope.Point(p1.x + headSize, p1.y + headSize)
-          ]);
-          topHead.strokeColor = indicatorCol;
-          topHead.strokeWidth = 2;
-          topHead.strokeScaling = false;
-          topHead.data = { isHelper: true };
-          fabricGroup.addChild(topHead);
-        }
-
-        const lbl = new scope.PointText({
-          point: new scope.Point(pad + 10 / zoom, pad + arrowLen / 2 + 4 / zoom),
-          content: isDirectional ? `GRAIN / NAP ↓ (${w}×${l}${unit})` : `STRAIGHT GRAIN ↕ (${w}×${l}${unit})`,
-          fillColor: indicatorCol,
-          fontSize: 12 / zoom,
-          fontWeight: "600",
-          fontFamily: "sans-serif"
-        });
-        lbl.data = { isHelper: true };
-        fabricGroup.addChild(lbl);
-      } else {
-        // Cross-grain is vertical (length); lengthwise grain is horizontal
-        const p1 = new scope.Point(pad, pad);
-        const p2 = new scope.Point(pad + arrowLen, pad);
-        const line = new scope.Path.Line(p1, p2);
-        line.strokeColor = indicatorCol;
-        line.strokeWidth = 2;
-        line.strokeScaling = false;
-        line.data = { isHelper: true };
-        fabricGroup.addChild(line);
-
-        const rightHead = new scope.Path([
-          new scope.Point(p2.x - headSize, p2.y - headSize),
-          p2,
-          new scope.Point(p2.x - headSize, p2.y + headSize)
-        ]);
-        rightHead.strokeColor = indicatorCol;
-        rightHead.strokeWidth = 2;
-        rightHead.strokeScaling = false;
-        rightHead.data = { isHelper: true };
-        fabricGroup.addChild(rightHead);
-
-        if (!isDirectional) {
-          const leftHead = new scope.Path([
-            new scope.Point(p1.x + headSize, p1.y - headSize),
-            p1,
-            new scope.Point(p1.x + headSize, p1.y + headSize)
-          ]);
-          leftHead.strokeColor = indicatorCol;
-          leftHead.strokeWidth = 2;
-          leftHead.strokeScaling = false;
-          leftHead.data = { isHelper: true };
-          fabricGroup.addChild(leftHead);
-        }
-
-        const lbl = new scope.PointText({
-          point: new scope.Point(pad + arrowLen + 10 / zoom, pad + 4 / zoom),
-          content: isDirectional ? `CROSS-GRAIN ↕ / NAP ↓ (${w}×${l}${unit})` : `STRAIGHT GRAIN ↔ (${w}×${l}${unit})`,
-          fillColor: indicatorCol,
-          fontSize: 12 / zoom,
-          fontWeight: "600",
-          fontFamily: "sans-serif"
-        });
-        lbl.data = { isHelper: true };
-        fabricGroup.addChild(lbl);
+        topHead.strokeColor = indicatorCol;
+        topHead.strokeWidth = 2;
+        topHead.strokeScaling = false;
+        topHead.data = { isHelper: true };
+        fabricGroup.addChild(topHead);
       }
+
+      const lbl = new scope.PointText({
+        point: new scope.Point(pad + 10 / zoom, pad + arrowLen / 2 + 4 / zoom),
+        content: isDirectional ? `GRAIN / NAP ↓ (${size})` : `STRAIGHT GRAIN ↕ (${size})`,
+        fillColor: indicatorCol,
+        fontSize: 12 / zoom,
+        fontWeight: "600",
+        fontFamily: "sans-serif"
+      });
+      lbl.data = { isHelper: true };
+      fabricGroup.addChild(lbl);
     }
   };
 
@@ -324,6 +308,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   // The notch tool's − and + by the picked notch: moved with the pattern (made just below).
   let notchCount: NotchCount | null = null;
   const renderDrawings = () => {
+    const summary = Engine.settings.activeTool === "layout" ? Engine.getLayoutSummary() : null;
+    needed = { px: summary?.neededPx ?? 0, more: summary?.moreLength ?? 0 };
     drawFabricBoundary();
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);

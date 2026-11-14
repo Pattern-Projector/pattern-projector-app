@@ -143,6 +143,22 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .st
   }
 }
 
+/* A dropdown of units: looks like the toggle, with a small arrow (kept when hovered or pressed). */
+.stepper .stepper-unit-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 1.3rem;
+}
+
+.stepper .stepper-unit-select,
+.stepper .stepper-unit-select:hover,
+.stepper .stepper-unit-select:active {
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 0.65rem center, right 0.4rem center;
+  background-size: 0.25rem 0.25rem;
+  background-repeat: no-repeat;
+}
+
 .stepper .stepper-unit.is-clickable:active {
   background: var(--primary-contrast);
   color: var(--btn-text, #ffffff);

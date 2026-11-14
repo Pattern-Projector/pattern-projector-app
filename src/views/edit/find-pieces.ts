@@ -15,6 +15,7 @@ import {
 import * as Engine from "./engine";
 import type { DrawerActions } from "./drawer";
 import { icon } from "@/lib/icons";
+import { withShortcut } from "@/lib/shortcuts";
 
 /** Colours for pieces on the canvas, shared with Lay out's "Choose pieces". */
 export const PIECE_PALETTE = [
@@ -579,33 +580,37 @@ export function renderFindPiecesDiscoveryBanner(
 
     return el("div", { class: "edit-find-pieces-card edit-find-pieces-raster-hint" }, [
       el("span", { class: "edit-find-pieces-card-text" }, [t("Edit.rasterOnlyHint")]),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-ghost icon-only edit-find-pieces-card-close",
-          title: t("Common.close"),
-          "aria-label": t("Common.close"),
-          onclick: () => {
-            dismissCard("raster-hint");
-            actions.refresh();
+      el("div", { class: "edit-find-pieces-card-side" }, [
+        el(
+          "button",
+          {
+            type: "button",
+            class: "btn-ghost icon-only edit-find-pieces-card-close",
+            title: t("Common.close"),
+            "aria-label": t("Common.close"),
+            onclick: () => {
+              dismissCard("raster-hint");
+              actions.refresh();
+            },
           },
-        },
-        [icon("close")],
-      ),
-      ...(onSelectPenTool
-        ? [
-            el(
-              "button",
-              {
-                type: "button",
-                class: "btn-ghost edit-find-pieces-card-btn",
-                onclick: () => onSelectPenTool(),
-              },
-              [icon("pen")],
-            ),
-          ]
-        : []),
+          [icon("close")],
+        ),
+        ...(onSelectPenTool
+          ? [
+              el(
+                "button",
+                {
+                  type: "button",
+                  class: "btn-ghost icon-only",
+                  title: withShortcut(t("Edit.pen"), "line"),
+                  "aria-label": t("Edit.pen"),
+                  onclick: () => onSelectPenTool(),
+                },
+                [icon("pen")],
+              ),
+            ]
+          : []),
+      ]),
     ]);
   }
 

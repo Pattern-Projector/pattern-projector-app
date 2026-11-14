@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { handleLayoutChoiceTap, closeLayoutChoiceMenu } from "./layout-pieces";
+import { handleLayoutChoiceTap, closeLayoutChoiceMenu, layoutLayerAt } from "./layout-pieces";
 
 describe("Edit View: cutting pieces on the fabric layout", () => {
   let scope: paper.PaperScope;
@@ -231,11 +231,23 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(summary.usedLength).toBeCloseTo(5.5, 0);
     expect(summary.usedLength + summary.leftLength).toBeCloseTo(12, 1);
 
-    // A bigger piece: it's placed first, and then the other two don't fit
+    // A bigger piece: it's placed first, and the other two go on past the fabric's end, which
+    // stays as long as it was: more fabric is needed
     addPiece("C", 32 * IN, 0, 8 * IN, 8 * IN);
     const res = Engine.autofitPieces();
-    expect(res.unplacedNames.sort()).toEqual(["A", "B"]);
-    expect(Engine.getLayoutSummary()!.offNames.sort()).toEqual(["A", "B"]);
+    expect(res.unplacedNames).toEqual([]);
+    expect(Engine.settings.fabricDimensions.length).toBe(12);
+    const short = Engine.getLayoutSummary()!;
+    expect(short.offNames).toEqual([]);
+    expect(short.leftLength).toBe(0);
+    expect(placed(a).bottom > 12 * IN || placed(b).bottom > 12 * IN).toBe(true);
+    expect(short.moreLength).toBeCloseTo(short.neededPx / IN - 12, 5);
+    expect(short.moreLength).toBeGreaterThan(0);
+
+    // A piece wider than the fabric still doesn't fit
+    addPiece("D", 44 * IN, 0, 11 * IN, 2 * IN);
+    expect(Engine.autofitPieces().unplacedNames).toContain("D");
+    expect(Engine.getLayoutSummary()!.offNames).toEqual(["D"]);
   });
 
   it("saves the layout in the pattern, and puts it back on opening", () => {
@@ -281,5 +293,196 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     const reCopy = reopened.project.layers.filter((l) => Engine.isLayoutCopy(l));
     expect(reCopy).toHaveLength(1);
     expect(placed(reCopy[0]).left).toBeCloseTo(copyAt.left, 0);
+  });
+
+  it("with only a width, laying out sets the length to what it uses", () => {
+    addPiece("Front", 100, 100, 200, 400);
+    addPiece("Back", 400, 100, 200, 300);
+    Object.assign(Engine.settings.fabricDimensions, { width: 10, length: 0, unit: "in", gap: 0 });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+
+    const res = Engine.autofitPieces();
+    expect(res.placedCount).toBe(2);
+    expect(Engine.settings.fabricDimensions.length).toBe(Math.ceil(res.usedLengthPx / IN - 1e-6));
+    expect(Engine.settings.fabricDimensions.length).toBeGreaterThan(0);
+    expect(Engine.settings.fabricDimensions.length).toBeLessThanOrEqual(7);
+  });
+
+  /**
+   * A front cut on the fold, as a pattern draws it: the fold side split at a notch, a longer side
+   * seam, the cutting note in the middle, and a "place on fold" bracket and label outside the fold.
+   */
+  function frontOnFold() {
+    const layer = new scope.Layer({ name: "Front" });
+    layer.data = { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } };
+    new scope.Path({ segments: [[1000, 100], [1000, 900], [1000, 1700], [400, 1700], [300, 900], [400, 100]], closed: true, strokeColor: "#000" });
+    new scope.Path({ segments: [[1000, 400], [1060, 400], [1060, 1400], [1000, 1400]], strokeColor: "#000" });
+    new scope.PointText({ point: [1070, 900], content: "PLACE ON FOLD", fontSize: 14, fillColor: "#000" });
+    new scope.PointText({ point: [550, 600], content: "CUT 1 ON FOLD", fontSize: 14, fillColor: "#000" });
+    const grain = new scope.Group({ data: { isGrainline: true, grainlineArrows: "both" } });
+    grain.addChild(new scope.Path.Line({ from: [650, 300], to: [650, 1500], strokeColor: "#000" }));
+    return layer;
+  }
+
+  it("finds the fold of a piece cut on the fold, and unfolds it there", () => {
+    const front = frontOnFold();
+    const fold = Engine.getFoldEdge(front)!;
+    expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([1000, 1000]);
+    expect(Math.round(Math.abs(fold.b.y - fold.a.y))).toBe(1600);
+
+    Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: false });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    const half = Engine.getPieceOutline(halves()[0])!;
+    expect(Math.round(half.bounds.left)).toBe(1000);
+    expect(Math.round(half.bounds.right)).toBe(1700);
+  });
+
+  it("on folded fabric, puts the fold line on the fabric's fold, labels and all", () => {
+    const front = frontOnFold();
+    Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: true });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    const res = Engine.autofitPieces();
+    expect(res.notOnFoldNames).toEqual([]);
+    const fold = Engine.getFoldEdge(front)!;
+    expect(Math.abs(fold.a.x)).toBeLessThan(0.5);
+    expect(Math.abs(fold.b.x)).toBeLessThan(0.5);
+    expect(Engine.getLayoutSummary()!.offNames).toEqual([]);
+  });
+
+  /** The front's outline as it can come in: traced with the pen and left open at the fold, as
+   * separate lines, or as one compound shape. Its fold is the straight side at x = 1000. */
+  const outlines: Record<string, () => void> = {
+    "traced and left open at the fold": () => {
+      new scope.Path({ segments: [[1000, 1700], [400, 1700], [300, 900], [400, 100], [1000, 100]], strokeColor: "#000" });
+    },
+    "drawn as separate lines": () => {
+      new scope.Path({ segments: [[1000, 100], [1000, 1700]], strokeColor: "#000" });
+      new scope.Path({ segments: [[400, 1700], [1000, 1700]], strokeColor: "#000" });
+      new scope.Path({ segments: [[400, 1700], [300, 900], [400, 100]], strokeColor: "#000" });
+      new scope.Path({ segments: [[1000, 100], [400, 100]], strokeColor: "#000" });
+      new scope.Path.Circle({ center: [600, 500], radius: 6, strokeColor: "#000" });
+    },
+    "a compound shape": () => {
+      new scope.CompoundPath({
+        children: [
+          new scope.Path({ segments: [[1000, 100], [1000, 1700], [400, 1700], [300, 900], [400, 100]], closed: true }),
+          new scope.Path.Circle({ center: [600, 500], radius: 6 }),
+        ],
+        strokeColor: "#000",
+      });
+    },
+  };
+  for (const [how, draw] of Object.entries(outlines)) {
+    it(`unfolds and lines up a piece on the fold ${how}`, () => {
+      const front = new scope.Layer({ name: "Front" });
+      front.data = { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } };
+      draw();
+      const grain = new scope.Group({ data: { isGrainline: true, grainlineArrows: "both" } });
+      grain.addChild(new scope.Path.Line({ from: [650, 300], to: [650, 1500], strokeColor: "#000" }));
+      const fold = Engine.getFoldEdge(front)!;
+      expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([1000, 1000]);
+
+      Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: false });
+      Engine.settings.activeTool = "layout";
+      Engine.syncLayoutCopies();
+      const half = Engine.getPieceOutline(halves()[0])!;
+      expect(Math.round(half.bounds.left)).toBe(1000);
+      expect(Math.round(half.bounds.right)).toBe(1700);
+
+      Engine.settings.fabricDimensions.folded = true;
+      Engine.syncLayoutCopies();
+      expect(halves()).toHaveLength(0);
+      expect(Engine.autofitPieces().notOnFoldNames).toEqual([]);
+      const placed = Engine.getFoldEdge(front)!;
+      expect(Math.abs(placed.a.x)).toBeLessThan(0.5);
+      expect(Math.abs(placed.b.x)).toBeLessThan(0.5);
+    });
+  }
+
+  it("after choosing cut on fold, the next tap picks the fold line, even one drawn inside the piece", () => {
+    // A piece with a "cut on fold" line drawn on it, away from where a guess would put the fold
+    const front = addPiece("Front", 100, 100, 400, 600);
+    new scope.Path.Line({ from: [300, 100], to: [300, 700], strokeColor: "#000", dashArray: [8, 4] });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    const onChange = vi.fn();
+
+    expect(handleLayoutChoiceTap(new scope.Point(150, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
+    (document.querySelector('.layout-cut-menu [data-cut="fold"]') as HTMLElement).click();
+    expect(Engine.getCutChoice(front)).toBe("fold");
+
+    // The tap a little off the line still finds it
+    expect(handleLayoutChoiceTap(new scope.Point(312, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
+    expect(document.querySelector(".layout-cut-menu")).toBeNull();
+    const fold = Engine.getFoldEdge(front)!;
+    expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([300, 300]);
+    // Unfolded across that line
+    const half = Engine.getPieceOutline(halves()[0])!;
+    expect(Math.round(half.bounds.left)).toBe(100);
+    expect(Math.round(half.bounds.right)).toBe(500);
+
+    // Picked once: the next tap in the piece opens its menu again
+    expect(handleLayoutChoiceTap(new scope.Point(150, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
+    expect(document.querySelector(".layout-cut-menu")).not.toBeNull();
+    closeLayoutChoiceMenu();
+  });
+
+  it("takes the width and length in inches, yards, centimetres or metres, and says how much fabric in yards or metres", () => {
+    const fab = Engine.settings.fabricDimensions;
+    Object.assign(fab, { width: 45, length: 108, unit: "in" });
+    expect(Engine.getFabricUnits()).toEqual({ width: "in", length: "yd" });
+    expect(Engine.toFabricUnit(fab.length, "yd")).toBe(3);
+    expect(Engine.formatFabricSize(Engine.toFabricUnit(81, "yd"), "yd")).toBe("2 1/4");
+    expect(Engine.formatFabricSize(1.3, "yd")).toBe("1.3");
+    expect(Engine.formatFabricLength(40, "up")).toBe("1 1/8 yd");
+    expect(Engine.formatFabricLength(40, "down")).toBe("1 yd");
+
+    // Metres for the length: the fabric goes metric, the width with it
+    Engine.setFabricUnit("length", "m");
+    expect(fab.unit).toBe("cm");
+    expect(Engine.getFabricUnits()).toEqual({ width: "cm", length: "m" });
+    expect(fab.width).toBeCloseTo(114.3, 3);
+    expect(Engine.toFabricUnit(fab.length, "m")).toBeCloseTo(2.7432, 3);
+    expect(Engine.formatFabricLength(123, "up")).toBe("1.3 m");
+
+    // Back to inches for the width: yards for the length
+    Engine.setFabricUnit("width", "in");
+    expect(Engine.getFabricUnits()).toEqual({ width: "in", length: "yd" });
+    expect(fab.width).toBeCloseTo(45, 3);
+  });
+
+  it("picks the piece pressed while laying out, not a touching neighbour or one whose box overlaps", () => {
+    // Touching pieces, the second drawn on top: a press just inside the first, by their shared edge
+    const left = addPiece("Left", 100, 100, 300, 400);
+    const right = addPiece("Right", 400, 100, 300, 400);
+    // A triangle whose box covers the gap below the left piece
+    const tri = new scope.Layer({ name: "Triangle" });
+    new scope.Path({ segments: [[100, 520], [700, 520], [700, 900]], closed: true, strokeColor: "#000" });
+    Engine.settings.activeTool = "layout";
+    expect(layoutLayerAt(new scope.Point(395, 300), 14)).toBe(left);
+    expect(layoutLayerAt(new scope.Point(405, 300), 14)).toBe(right);
+    // Inside the triangle's box but not the triangle: nothing there (the canvas pans)
+    expect(layoutLayerAt(new scope.Point(150, 800), 14)).toBeNull();
+    expect(layoutLayerAt(new scope.Point(650, 600), 14)).toBe(tri);
+    // Just outside a piece, near its edge: that piece
+    expect(layoutLayerAt(new scope.Point(95, 300), 14)).toBe(left);
+  });
+
+  it("fits pieces closely: two that make a rectangle together go side by side", () => {
+    // Two triangles that fit together into an 8 × 10 in rectangle, on 8 in wide fabric
+    const a = new scope.Layer({ name: "A" });
+    new scope.Path({ segments: [[0, 0], [8 * IN, 0], [0, 10 * IN]], closed: true, strokeColor: "#000" });
+    new scope.Layer({ name: "B" });
+    new scope.Path({ segments: [[1000, 0], [1000 + 8 * IN, 0], [1000, 10 * IN]], closed: true, strokeColor: "#000" });
+    Object.assign(Engine.settings.fabricDimensions, { width: 8.5, length: 40, unit: "in", gap: 0, directional: false });
+    Engine.settings.activeTool = "layout";
+    const res = Engine.autofitPieces();
+    expect(res.placedCount).toBe(2);
+    // One turned half way round beside the other: not one below the other (20 in)
+    expect(res.usedLengthPx / IN).toBeLessThan(12);
+    expect(placed(a).top).toBeLessThan(0.2 * IN);
   });
 });

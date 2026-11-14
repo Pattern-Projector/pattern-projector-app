@@ -2,7 +2,7 @@ import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { drawMagnified, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { handleLayoutChoiceTap, isChoosingPieces } from "@/views/edit/layout-pieces";
+import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
 import {
@@ -201,6 +201,8 @@ export function setupEditGestures(
   /** Points tool: pressed off the lines, so a tap (not a pan) lets go of what's picked. */
   let nodeTapOnEmpty = false;
   let isDraggingActiveGroup = false;
+  /** The piece or copy being dragged while laying out. */
+  let layoutDragLayer: paper.Layer | null = null;
   let didPushDragGroupHistory = false;
   let activeSlashHandle: "start" | "end" | null = null;
   /** Adding a seam: the point of it pressed (moved if dragged, picked if not), and whether it was a double tap (which deletes it). */
@@ -692,6 +694,7 @@ export function setupEditGestures(
   };
 
   const onPointerDown = (e: PointerEvent) => {
+    layoutDragLayer = null;
     pointers.set(e.pointerId, e);
     pointerStartPos.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
     lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
@@ -1311,51 +1314,19 @@ export function setupEditGestures(
       if (s.activeTool === "layout") {
         Engine.paperScope.project.deselectAll();
         Engine.clearPathHandles();
-
-        // Find which unlocked, visible group (layer) was tapped
-        const layers = Engine.paperScope.project.layers.filter(
-          l => l.name !== 'Background' && l.visible && !Engine.isLayerLocked(l)
-        );
-        let hitLayer: paper.Layer | null = null;
-
-        // 1. Direct stroke/fill hit across all unlocked layers (topmost first)
-        for (let i = layers.length - 1; i >= 0; i--) {
-          const ly = layers[i];
-          const hit = ly.hitTest(pt, {
-            fill: true,
-            stroke: true,
-            segments: true,
-            tolerance: (e.pointerType === "touch" ? 22 : 14) / s.zoom,
-            match: (h: paper.HitResult) => h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
-          });
-          if (hit && hit.item) {
-            hitLayer = ly;
-            break;
-          }
-        }
-
-        // 2. Fallback: check if tap is inside a closed path or tight content bounds of a layer
-        if (!hitLayer) {
-          for (let i = layers.length - 1; i >= 0; i--) {
-            const ly = layers[i];
-            const bounds = Engine.getLayerContentBounds(ly);
-            if (bounds && bounds.contains(pt)) {
-              hitLayer = ly;
-              break;
-            }
-          }
-        }
-
+        const hitLayer = layoutLayerAt(pt, (e.pointerType === "touch" ? 16 : 8) / s.zoom);
         if (hitLayer) {
           hitLayer.activate();
           s.activeLayerName = hitLayer.name;
+          // This one moves, even if another has the same name.
+          layoutDragLayer = hitLayer;
           isDraggingActiveGroup = true;
           didPushDragGroupHistory = false;
           Engine.updateLayoutSelectionBoxes();
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
         } else {
-          // Tapped empty space in Layout mode: pan the canvas smoothly on touch/mouse
+          // Off the pieces: the canvas pans.
           isDraggingCanvas = true;
         }
         return;
@@ -1777,8 +1748,13 @@ export function setupEditGestures(
     }
     pointers.set(e.pointerId, e);
 
+    if (pointers.size >= 2) {
+      // Fingers always shift a little: a tap with two or three stays a tap (undo, redo) until one moves.
+      const start = pointerStartPos.get(e.pointerId);
+      if (!start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= 12) isDragThresholdExceeded = true;
+    }
+
     if (pointers.size === 2) {
-      isDragThresholdExceeded = true;
       const pts = Array.from(pointers.values());
       const dist = getPinchDist(pts[0], pts[1]);
       const center = getPinchCenter(pts[0], pts[1]);
@@ -1920,7 +1896,7 @@ export function setupEditGestures(
       }
 
       if (isDraggingActiveGroup) {
-        const targetLayers = Engine.getSelectedLayers();
+        const targetLayers = layoutDragLayer?.isInserted() ? [layoutDragLayer] : Engine.getSelectedLayers();
         if (targetLayers.length > 0) {
           if (!didPushDragGroupHistory) {
             Engine.pushHistory();
@@ -2343,19 +2319,10 @@ export function setupEditGestures(
         });
       }
 
-      // Multi-touch quick tap: 2 fingers = Undo, 3 fingers = Redo
-      if (hadMultiplePointers && !isDragThresholdExceeded && (Date.now() - touchStartTime < 350)) {
-        if (touchStartCount === 2) {
-          if (Engine.undo()) {
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          }
-        } else if (touchStartCount === 3) {
-          if (Engine.redo()) {
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          }
-        }
+      // A quick tap with two fingers undoes, with three redoes.
+      if (hadMultiplePointers && !isDragThresholdExceeded && (Date.now() - touchStartTime < 400)) {
+        if (touchStartCount === 2) undo();
+        else if (touchStartCount === 3) redo();
       }
       hadMultiplePointers = false;
       touchStartCount = 0;
@@ -2374,6 +2341,30 @@ export function setupEditGestures(
         if (deps.refreshUI) deps.refreshUI();
       }
     }
+  };
+
+  /** Undo: an alteration being set up is cancelled first. */
+  const undo = () => {
+    if (AlterEngine.alterState.mode !== "none") {
+      activeBustHandle = null;
+      AlterEngine.cancelAlteration();
+    } else if (!Engine.undo()) {
+      return;
+    }
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
+
+  const redo = () => {
+    if (!Engine.redo()) return;
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
+
+  /** A pointer let go anywhere: the gesture ends with the last finger (so a two- or three-finger tap is seen whole). */
+  const onWindowPointerUp = (e: PointerEvent) => {
+    if (pointers.size > 0 && e.target instanceof Node && wrapper.contains(e.target)) return;
+    stopDragging();
   };
 
   const stopDragging = () => {
@@ -2586,24 +2577,13 @@ export function setupEditGestures(
 
     if (id === "undo") {
       e.preventDefault();
-      if (AlterEngine.alterState.mode !== "none") {
-        activeBustHandle = null;
-        AlterEngine.cancelAlteration();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      } else if (Engine.undo()) {
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
+      undo();
       return;
     }
 
     if (id === "redo") {
       e.preventDefault();
-      if (Engine.redo()) {
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
+      redo();
       return;
     }
 
@@ -2663,7 +2643,7 @@ export function setupEditGestures(
   wrapper.addEventListener("pointerup", onPointerUp);
   wrapper.addEventListener("pointercancel", stopDragging);
   wrapper.addEventListener("pointerleave", stopDragging);
-  window.addEventListener("pointerup", stopDragging);
+  window.addEventListener("pointerup", onWindowPointerUp);
   wrapper.addEventListener("dragover", onDragOver);
   wrapper.addEventListener("drop", onDrop);
   wrapper.addEventListener("wheel", onWheel, { passive: false });
@@ -2677,7 +2657,7 @@ export function setupEditGestures(
     wrapper.removeEventListener("pointerup", onPointerUp);
     wrapper.removeEventListener("pointercancel", stopDragging);
     wrapper.removeEventListener("pointerleave", stopDragging);
-    window.removeEventListener("pointerup", stopDragging);
+    window.removeEventListener("pointerup", onWindowPointerUp);
     wrapper.removeEventListener("dragover", onDragOver);
     wrapper.removeEventListener("drop", onDrop);
     wrapper.removeEventListener("wheel", onWheel);

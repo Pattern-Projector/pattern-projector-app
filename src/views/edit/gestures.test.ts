@@ -367,4 +367,27 @@ describe("edit view gestures", () => {
     expect(wrapper.querySelector(".edit-text-on-pattern")).toBeNull();
     expect(text.bounds.center.x).toBeGreaterThan(at.x + 30);
   });
+
+  it("a two-finger tap undoes and a three-finger tap redoes", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.pushHistory("Added a line");
+    new scope.Path.Line({ from: [10, 10], to: [90, 90], strokeColor: "black" });
+    Engine.saveSettings();
+    Engine.commitHistory();
+    expect(Engine.canUndo()).toBe(true);
+    const finger = (type: string, id: number, x: number) =>
+      new PointerEvent(type, { clientX: x, clientY: 100, pointerId: id, pointerType: "touch", bubbles: true });
+    const tap = (ids: number[]) => {
+      ids.forEach((id) => wrapper.dispatchEvent(finger("pointerdown", id, id * 50)));
+      // A finger shifts a little: still a tap.
+      wrapper.dispatchEvent(finger("pointermove", ids[0], ids[0] * 50 + 3));
+      // Each lift bubbles on to the window too.
+      ids.forEach((id) => wrapper.dispatchEvent(finger("pointerup", id, id * 50)));
+    };
+    tap([1, 2]);
+    expect(Engine.canRedo()).toBe(true);
+    tap([1, 2, 3]);
+    expect(Engine.canRedo()).toBe(false);
+    expect(Engine.canUndo()).toBe(true);
+  });
 });

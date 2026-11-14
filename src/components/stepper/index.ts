@@ -137,6 +137,11 @@ export function evaluateMath(raw: string, allowTrailingDot = false): number | nu
 interface StepperUnitOptions {
   unit?: string;
   onToggleUnit?: () => void;
+  /** Units to pick from, in a dropdown in place of the toggle (with `onUnitChange`). */
+  unitChoices?: string[];
+  onUnitChange?: (unit: string) => void;
+  /** The dropdown's name, for a screen reader. */
+  unitLabel?: string;
   title?: string;
   prefix?: string | Node;
 }
@@ -268,7 +273,8 @@ export function renderStepper(
 
   let currentUnit = unitOptions?.unit;
   let unitEl: HTMLElement | null = null;
-  const isClickable = !!unitOptions?.onToggleUnit;
+  const choices = unitOptions?.unitChoices;
+  const isClickable = !!unitOptions?.onToggleUnit || !!choices;
 
   let prefixEl: HTMLElement | null = null;
   if (unitOptions?.prefix) {
@@ -282,7 +288,21 @@ export function renderStepper(
     );
   }
 
-  if (currentUnit) {
+  if (currentUnit && choices && unitOptions?.onUnitChange) {
+    const onUnitChange = unitOptions.onUnitChange;
+    const select = el(
+      "select",
+      {
+        class: "stepper-unit is-clickable stepper-unit-select",
+        "aria-label": unitOptions.unitLabel,
+        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+        onchange: () => onUnitChange(select.value),
+      },
+      choices.map((choice) => el("option", { value: choice }, [choice])),
+    ) as HTMLSelectElement;
+    select.value = currentUnit;
+    unitEl = select;
+  } else if (currentUnit) {
     unitEl = el(
       isClickable ? "button" : "span",
       {
@@ -339,7 +359,9 @@ export function renderStepper(
 
   (container as any).setUnit = (newUnit: string) => {
     currentUnit = newUnit;
-    if (unitEl) {
+    if (unitEl instanceof HTMLSelectElement) {
+      unitEl.value = newUnit;
+    } else if (unitEl) {
       unitEl.textContent = newUnit;
       if (unitOptions?.onToggleUnit) {
         unitEl.title = newUnit === "in" ? t("Core.switchToCm") : newUnit === "cm" ? t("Core.switchToInches") : "";

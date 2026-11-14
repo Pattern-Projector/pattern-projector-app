@@ -1,4 +1,4 @@
-import { paperScope, settings, isLayoutCopy, type GrainlineArrowMode } from "./state";
+import { paperScope, settings, isLayoutCopy, type FabricUnit, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
 import type { CutChoice } from "./layout-copies";
 
@@ -127,6 +127,126 @@ export function getPieceShapes(root: paper.Item): { item: paper.Item; path: pape
   return items.map((item) => ({ item, path: item.className === "Shape" ? shapeAsPath(item as paper.Shape) : (item as paper.PathItem) }));
 }
 
+/** Closed, or as good as: its ends meet (an outline drawn without closing it), unlike a bracket. */
+function isShut(path: paper.Path): boolean {
+  if (path.closed) return true;
+  if (path.segments.length < 3 || Math.abs(path.area || 0) <= 100) return false;
+  return path.firstSegment.point.getDistance(path.lastSegment.point) <= Math.max(12, path.length * 0.05);
+}
+
+/** Open lines joined where their ends meet, longest first: a piece drawn as separate lines. */
+function joinLines(lines: paper.Path[]): paper.Path[] {
+  const left = lines.map((l) => l.clone({ insert: false }) as paper.Path).sort((a, b) => b.length - a.length);
+  const joined: paper.Path[] = [];
+  while (left.length > 0) {
+    const chain = left.shift()!;
+    const reach = Math.max(20, chain.length * 0.02);
+    for (let i = 0; i < left.length; i++) {
+      const ends = [chain.firstSegment.point, chain.lastSegment.point];
+      const other = left[i];
+      if (ends.some((e) => e.getDistance(other.firstSegment.point) <= reach || e.getDistance(other.lastSegment.point) <= reach)) {
+        chain.join(left.splice(i, 1)[0], reach);
+        i = -1;
+      }
+    }
+    joined.push(chain);
+  }
+  return joined;
+}
+
+/**
+ * A piece's outlines, as paths: its closed shapes (each part of a compound one) and lines whose
+ * ends meet; with none, the piece's lines joined end to end and closed (a piece traced with the
+ * pen and left open, often at its fold, or drawn as separate lines). `item` is the shape in the
+ * piece, or null for joined lines. Not notches, nor items `skip` leaves out.
+ */
+export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => boolean): { item: paper.Item | null; path: paper.Path }[] {
+  const shut: { item: paper.Item | null; path: paper.Path }[] = [];
+  const open: paper.Path[] = [];
+  for (const { item, path } of getPieceShapes(root)) {
+    if (item.data?.isNotch || skip?.(item)) continue;
+    const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
+    for (const part of parts) {
+      if (isShut(part)) shut.push({ item: path.className === "CompoundPath" ? part : item, path: part });
+      else if (part.length > 20 && part.segments.length >= 2) open.push(part);
+    }
+  }
+  if (open.length === 0 || open.length > 200) return shut;
+  // Only when the lines could go round more than the closed shapes do (dots and circles drawn
+  // inside a piece outlined with lines).
+  const biggestShut = Math.max(0, ...shut.map(({ path }) => Math.abs(path.area)));
+  const lineBounds = open.reduce((b, p) => b.unite(p.bounds), open[0].bounds.clone());
+  if (lineBounds.width * lineBounds.height <= biggestShut * 1.2) return shut;
+  const joined = joinLines(open)
+    .filter((p) => p.segments.length >= 3 && Math.abs(p.area) > Math.max(100, biggestShut))
+    .map((p) => {
+      p.closed = true;
+      return { item: null, path: p };
+    });
+  return [...shut, ...joined];
+}
+
+/** A piece's shapes that are cut out: its outlines (an outline, a pocket), not the marks, lines
+ * or labels drawn beside them (a "place on fold" bracket). */
+function cutShapes(root: paper.Item): paper.Path[] {
+  return getPieceOutlines(root).map(({ path }) => path);
+}
+
+/**
+ * Where a piece's cut shapes are (its outline, without the labels and fold arrows drawn outside
+ * it), or all of it when it has none.
+ */
+function getCutBounds(layer: paper.Layer): paper.Rectangle | null {
+  if (layer.visible === false) return null;
+  let bounds: paper.Rectangle | null = null;
+  for (const path of cutShapes(layer)) {
+    if (path.visible === false) continue;
+    bounds = bounds ? bounds.unite(path.bounds) : path.bounds.clone();
+  }
+  return bounds && bounds.width > 0 && bounds.height > 0 ? bounds : getLayerContentBounds(layer);
+}
+
+/** A straight stretch of a path: one or more straight lines in a row, the same way. `first` and
+ * `last` are its curves' indices (round the end of a closed path, `last` is below `first`). */
+export interface StraightRun {
+  length: number;
+  from: paper.Point;
+  to: paper.Point;
+  first: number;
+  last: number;
+}
+
+/** The straight stretches of a path, each as long as it goes (a notch or a page join in a side
+ * doesn't split it). */
+export function straightRuns(path: paper.Path): StraightRun[] {
+  const runs: StraightRun[] = [];
+  const continues = (run: StraightRun, from: paper.Point, dir: paper.Point) =>
+    Math.abs(run.to.subtract(run.from).getDirectedAngle(dir)) < 3 && run.to.getDistance(from) < 1;
+  let run: StraightRun | null = null;
+  path.curves.forEach((c, i) => {
+    const straight = c.isStraight() || (c.handle1.length < 2 && c.handle2.length < 2);
+    const dir = c.point2.subtract(c.point1);
+    if (!straight || dir.length < 1e-3) {
+      run = null;
+    } else if (run && continues(run, c.point1, dir)) {
+      run.to = c.point2;
+      run.length += c.length;
+      run.last = i;
+    } else {
+      run = { length: c.length, from: c.point1, to: c.point2, first: i, last: i };
+      runs.push(run);
+    }
+  });
+  // A closed path's start can be partway along a side: the side's two ends are one stretch.
+  const head = runs[0];
+  const tail = runs[runs.length - 1];
+  if (path.closed && runs.length > 1 && head.first === 0 && tail.last === path.curves.length - 1 && continues(tail, head.from, head.to.subtract(head.from))) {
+    runs[0] = { length: tail.length + head.length, from: tail.from, to: head.to, first: tail.first, last: head.last };
+    runs.pop();
+  }
+  return runs;
+}
+
 /** A Shape as a path where it is (a Shape keeps its position in its matrix). */
 function shapeAsPath(shape: paper.Shape): paper.Path {
   const path = shape.toPath(false);
@@ -148,54 +268,141 @@ export function getLayerContentBounds(layer: paper.Layer): paper.Rectangle | nul
   return bounds;
 }
 
-export function snapLayerToGrain(layer: paper.Layer): { hasOneWayArrow: boolean } {
+/**
+ * Turns a piece so its grainline runs down the fabric's length. With a nap or one-way print, its
+ * one-way arrow (or the grainline's start to end) points down; otherwise whichever way is nearer.
+ */
+export function snapLayerToGrain(layer: paper.Layer): void {
   const info = getLayerGrainInfo(layer);
-  if (info.axisAngle === null) return { hasOneWayArrow: false };
+  if (info.axisAngle === null) return;
 
-  const crossAxis = settings.fabricDimensions.crossGrainAxis || "width";
-  if (info.oneWayVector) {
+  const isDirectional = !!settings.fabricDimensions.directional;
+  if (isDirectional && info.oneWayVector) {
     const currentArrowAngle = info.oneWayVector.angle;
     const targetAngle = 90;
     let delta = targetAngle - currentArrowAngle;
     while (delta > 180) delta -= 360;
     while (delta < -180) delta += 360;
     rotateLayerItems(layer, delta);
-    return { hasOneWayArrow: true };
+    return;
   }
 
-  const targetAxisAngle = crossAxis === "width" ? 90 : 0;
-  let delta = targetAxisAngle - info.axisAngle;
+  let delta = 90 - info.axisAngle;
   while (delta > 180) delta -= 360;
   while (delta < -180) delta += 360;
 
-  if (!settings.fabricDimensions.directional) {
+  if (!isDirectional) {
     if (delta > 90) delta -= 180;
     if (delta < -90) delta += 180;
   }
 
   rotateLayerItems(layer, delta);
-  return { hasOneWayArrow: false };
+}
+
+/** How many of the fabric's `unit` (inches or centimetres) each unit is. */
+const FABRIC_UNIT_SIZE: Record<FabricUnit, number> = { in: 1, yd: 36, cm: 1, m: 100 };
+
+/** The same unit in the other system: inches and centimetres, yards and metres. */
+const OTHER_SYSTEM: Record<FabricUnit, FabricUnit> = { in: "cm", yd: "m", cm: "in", m: "yd" };
+
+export const FABRIC_UNITS: FabricUnit[] = ["in", "yd", "cm", "m"];
+
+function isMetric(unit: FabricUnit): boolean {
+  return unit === "cm" || unit === "m";
+}
+
+/** The units the fabric's width and length are typed in: inches and yards, or centimetres and metres, unless chosen. */
+export function getFabricUnits(): { width: FabricUnit; length: FabricUnit } {
+  const fab = settings.fabricDimensions;
+  const metric = fab.unit === "cm";
+  const fits = (u: FabricUnit | undefined) => (u && isMetric(u) === metric ? u : undefined);
+  return { width: fits(fab.widthUnit) ?? (metric ? "cm" : "in"), length: fits(fab.lengthUnit) ?? (metric ? "m" : "yd") };
+}
+
+/** A length in the fabric's `unit` (inches or centimetres), in `unit`. */
+export function toFabricUnit(value: number, unit: FabricUnit): number {
+  return value / FABRIC_UNIT_SIZE[unit];
+}
+
+export function fromFabricUnit(value: number, unit: FabricUnit): number {
+  return value * FABRIC_UNIT_SIZE[unit];
+}
+
+/**
+ * Makes the width or length typed in `unit`. In the other system, the fabric changes to it: its
+ * sizes and gap are converted, and the other field takes the same unit in that system.
+ */
+export function setFabricUnit(field: "width" | "length", unit: FabricUnit) {
+  const fab = settings.fabricDimensions;
+  const units = getFabricUnits();
+  const system = isMetric(unit) ? "cm" : "in";
+  if (system !== fab.unit) {
+    const factor = system === "cm" ? 2.54 : 1 / 2.54;
+    const round = (v: number) => Math.round(v * factor * 10000) / 10000;
+    fab.width = round(fab.width);
+    fab.length = round(fab.length);
+    if (fab.gap) fab.gap = round(fab.gap);
+    fab.unit = system;
+    units.width = OTHER_SYSTEM[units.width];
+    units.length = OTHER_SYSTEM[units.length];
+  }
+  units[field] = unit;
+  fab.widthUnit = units.width;
+  fab.lengthUnit = units.length;
+}
+
+/** A width or length in eighths where it is one (5 1/8), otherwise in decimals. */
+export function formatFabricSize(value: number, unit: FabricUnit): string {
+  const eighths = value * 8;
+  if (!isMetric(unit) && Math.abs(eighths - Math.round(eighths)) < 1e-6) {
+    const whole = Math.floor(Math.round(eighths) / 8);
+    let num = Math.round(eighths) - whole * 8;
+    let den = 8;
+    while (num > 0 && num % 2 === 0) {
+      num /= 2;
+      den /= 2;
+    }
+    if (num === 0) return String(whole);
+    return whole === 0 ? `${num}/${den}` : `${whole} ${num}/${den}`;
+  }
+  return String(Math.round(value * 1000) / 1000);
+}
+
+/**
+ * A length of fabric (in the fabric's `unit`) as it's bought: in yards to the eighth, or metres
+ * to the tenth, rounded up (enough) or down (no more than there is).
+ */
+export function formatFabricLength(value: number, round: "up" | "down"): string {
+  const metric = settings.fabricDimensions.unit === "cm";
+  const unit: FabricUnit = metric ? "m" : "yd";
+  const steps = metric ? 10 : 8;
+  const fit = round === "up" ? Math.ceil : Math.floor;
+  const amount = fit(toFabricUnit(Math.max(0, value), unit) * steps - (round === "up" ? 1e-6 : -1e-6)) / steps;
+  return `${formatFabricSize(amount, unit)} ${unit}`;
+}
+
+/** Pattern units in one of the fabric's units. */
+function fabricPpi(): number {
+  return settings.fabricDimensions.unit === "cm" ? 96 / 2.54 : 96;
 }
 
 /**
  * The fabric, in pattern units from its top left: the part pieces go on (folded along the grain,
- * the half next to the fold, which is the left side with the grain down the length, or the top
- * with it across), its full width, and the space between pieces. Null with no fabric size.
+ * the half next to the fold, on the left), its full width (selvedge to selvedge), and the space
+ * between pieces. Null with no fabric size.
  */
-export function getFabricArea(): { width: number; length: number; fullWidth: number; fullLength: number; foldSide: "left" | "top" | null; gap: number; ppi: number } | null {
+export function getFabricArea(): { width: number; length: number; fullWidth: number; folded: boolean; gap: number; ppi: number } | null {
   const fab = settings.fabricDimensions;
   if (!(fab.width > 0 && fab.length > 0)) return null;
-  const ppi = fab.unit === "cm" ? 96 / 2.54 : 96;
+  const ppi = fabricPpi();
   const fullWidth = fab.width * ppi;
-  const fullLength = fab.length * ppi;
-  const foldSide = fab.folded ? ((fab.crossGrainAxis || "width") === "width" ? "left" : "top") : null;
+  const folded = !!fab.folded;
   return {
-    width: foldSide === "left" ? fullWidth / 2 : fullWidth,
-    length: foldSide === "top" ? fullLength / 2 : fullLength,
+    width: folded ? fullWidth / 2 : fullWidth,
+    length: fab.length * ppi,
     fullWidth,
-    fullLength,
-    foldSide,
-    gap: Math.max(0, (fab.gap ?? (fab.unit === "cm" ? 0.6 : 0.25)) * ppi),
+    folded,
+    gap: Math.max(0, (fab.gap ?? 0) * ppi),
     ppi,
   };
 }
@@ -218,20 +425,22 @@ function cutChoiceOf(layer: paper.Layer): CutChoice {
 }
 
 /**
- * How the layout uses the fabric, from where the pieces are now: the length used (to the bottom
- * of the lowest piece on it) and left, in the fabric's unit, and the pieces to cut that aren't
- * all on it. Null with no fabric size, or no piece on it yet.
+ * How the layout uses the fabric, from where the pieces are now, in the fabric's unit: the length
+ * used (to the bottom of the lowest piece across it, past its end too) and left, how much more
+ * the pieces past its end need, and the pieces to cut that aren't across it. `neededPx` is the
+ * length used, in pattern units. Null with no fabric size, or no piece on it yet.
  */
-export function getLayoutSummary(): { usedLength: number; leftLength: number; offNames: string[] } | null {
+export function getLayoutSummary(): { usedLength: number; leftLength: number; moreLength: number; neededPx: number; offNames: string[] } | null {
   const area = getFabricArea();
   if (!area) return null;
-  const fabric = new paperScope!.Rectangle(0, 0, area.width, area.length).expand(1);
+  // Across the fabric, and down it as far as it goes or further: more fabric would hold it.
+  const fabric = new paperScope!.Rectangle(0, 0, area.width, Number.MAX_SAFE_INTEGER).expand(1);
   let usedPx = 0;
   let anyOn = false;
   const offNames: string[] = [];
   for (const layer of layoutLayers()) {
     if (cutChoiceOf(layer) === "skip") continue;
-    const b = getLayerContentBounds(layer);
+    const b = getCutBounds(layer);
     if (!b) continue;
     if (fabric.contains(b)) {
       anyOn = true;
@@ -241,8 +450,14 @@ export function getLayoutSummary(): { usedLength: number; leftLength: number; of
     }
   }
   if (!anyOn) return null;
-  const round = (px: number) => Math.round((px / area.ppi) * 10) / 10;
-  return { usedLength: round(usedPx), leftLength: round(Math.max(0, area.length - usedPx)), offNames };
+  const more = usedPx - area.length;
+  return {
+    usedLength: usedPx / area.ppi,
+    leftLength: Math.max(0, area.length - usedPx) / area.ppi,
+    moreLength: more > 0.5 ? more / area.ppi : 0,
+    neededPx: usedPx,
+    offNames,
+  };
 }
 
 /** Moves a piece beside the fabric, below anything already there (a piece left out). */
@@ -270,63 +485,95 @@ interface AutofitResult {
 }
 
 /**
- * Turns a piece cut on the fold so its fold line lies along the fabric's fold (the left side or
- * the top) with the piece beside it. A quarter turn at most to line it up, and a half turn to
- * bring the piece to the right side if `allow180`. Returns false when it can't.
+ * Turns a piece cut on the fold so its fold line lies along the fabric's fold (the left side)
+ * with the piece beside it. A quarter turn at most to line it up, and a half turn to bring the
+ * piece to the right side if `allow180`. Returns false when it can't.
  */
-function turnFoldToSide(layer: paper.Layer, side: "left" | "top", allow180: boolean): boolean {
+function turnFoldToSide(layer: paper.Layer, allow180: boolean): boolean {
   const fold = () => layoutHooks.getFoldEdge?.(layer) ?? null;
   const edge = fold();
   if (!edge) return false;
-  let delta = (side === "left" ? 90 : 0) - edge.b.subtract(edge.a).angle;
+  let delta = 90 - edge.b.subtract(edge.a).angle;
   delta = ((delta % 180) + 180) % 180;
   if (delta > 90) delta -= 180;
   // A fold is usually along the grain, so this is usually nothing once the piece is on grain.
   if (Math.abs(delta) > 0.01) rotateLayerItems(layer, delta);
   const lined = fold();
-  const bounds = getLayerContentBounds(layer);
+  const bounds = getCutBounds(layer);
   if (!lined || !bounds) return false;
-  const pieceIsBeside = side === "left" ? bounds.center.x >= lined.a.x : bounds.center.y >= lined.a.y;
-  if (!pieceIsBeside) {
+  if (bounds.center.x < lined.a.x) {
     if (!allow180) return false;
     rotateLayerItems(layer, 180, bounds.center);
   }
   return true;
 }
 
+/**
+ * Lays the pieces out on the fabric. Pieces that don't fit in its length go on past its end (see
+ * getLayoutSummary for how much more that needs). With no length yet, the length is set to what
+ * the layout uses (rounded up to a whole unit).
+ */
 export function autofitPieces(): AutofitResult {
   if (!paperScope || !paperScope.project) {
     return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   const layers = layoutLayers();
-  const area = getFabricArea();
-  if (layers.length === 0 || !area) {
+  const fab = settings.fabricDimensions;
+  if (layers.length === 0 || !(fab.width > 0)) {
     return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   pushHistory();
 
-  const fabricW = Math.max(1, area.fullWidth);
-  const fabricH = Math.max(1, area.fullLength);
-  const gapPx = area.gap;
-  const isDirectional = !!settings.fabricDimensions.directional;
+  // Laid out on fabric long enough for every piece one below the other, however it's turned: what
+  // fits goes on the fabric there is first, and the rest past its end.
+  const stacked = layers.reduce((sum, l) => {
+    const b = getLayerContentBounds(l);
+    return sum + (b ? Math.hypot(b.width, b.height) : 0) + (fab.gap ?? 0) * fabricPpi();
+  }, 0);
+  const fillLength = !(fab.length > 0);
+  const length = fab.length;
+  fab.length = Math.max(length || 0, Math.ceil(stacked / fabricPpi()) + 1);
+  // The grid's as fine as for the fabric there is (or as wide as it is long, with no length).
+  const result = placePieces(layers, getFabricArea()!, (length || fab.width) * fabricPpi());
+  fab.length = !fillLength ? length : result.placedCount > 0 ? Math.ceil(result.usedLengthPx / fabricPpi() - 1e-6) : 0;
+  layoutHooks.saveSettings?.();
+  return result;
+}
 
-  interface PieceCandidate {
-    layer: paper.Layer;
-    allow180: boolean;
-    /** Against the fabric's fold (folded fabric), its fold line on the fold. */
-    onFold: boolean;
-    area: number;
-  }
+function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof getFabricArea>>, gridLength: number): AutofitResult {
+  const scope = paperScope!;
+
+  const fabricW = Math.max(1, area.fullWidth);
+  const gapPx = area.gap;
+  // Without a nap, a piece can go either way up, whatever its grainline's arrows say.
+  const allow180 = !settings.fabricDimensions.directional;
 
   // Folded fabric: the pieces go on the half next to the fold.
-  const folded = area.foldSide !== null;
-  const foldSide = area.foldSide ?? "left";
+  const folded = area.folded;
   const usableW = Math.max(1, area.width);
   const usableH = Math.max(1, area.length);
 
-  const pieces: PieceCandidate[] = [];
+  // Fine enough to fit pieces closely (about an eighth of an inch on most fabric), and not so
+  // fine that trying many orders is slow.
+  const cellPx = Math.max(6, Math.ceil(Math.max(fabricW, gridLength, 960) / 600));
+  const gridW = Math.max(1, Math.floor(usableW / cellPx));
+  const gridH = Math.max(1, Math.floor(usableH / cellPx));
+  const padCells = Math.ceil(gapPx / 2 / cellPx - 1e-6);
+
+  interface Piece {
+    layer: paper.Layer;
+    onFold: boolean;
+    /** The grid's corner (in pattern units) the masks are from: centred on the piece, so turning
+     * the mask is turning the piece about its centre. */
+    origin: paper.Point;
+    bounds: paper.Rectangle;
+    masks: Mask[];
+    area: number;
+  }
+
+  const pieces: Piece[] = [];
   const skipped: paper.Layer[] = [];
   const notOnFoldNames: string[] = [];
   for (const layer of layers) {
@@ -335,145 +582,48 @@ export function autofitPieces(): AutofitResult {
       skipped.push(layer);
       continue;
     }
-    const { hasOneWayArrow } = snapLayerToGrain(layer);
-    const allow180 = !hasOneWayArrow && !isDirectional;
+    snapLayerToGrain(layer);
     const wantsFold = folded && (cut === "fold" || cut === "pairFold");
-    const onFold = wantsFold && turnFoldToSide(layer, foldSide, allow180);
+    const onFold = wantsFold && turnFoldToSide(layer, allow180);
     if (wantsFold && !onFold) notOnFoldNames.push(layer.name);
-    const bounds = getLayerContentBounds(layer);
+    const bounds = getCutBounds(layer);
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) continue;
-
-    pieces.push({
-      layer,
-      allow180: allow180 && !onFold,
-      onFold,
-      area: bounds.width * bounds.height
-    });
+    const { mask, origin } = rasterizePiece(layer, bounds, cellPx, padCells);
+    // A piece on the fold has no gap on the fold's side.
+    const masks = [onFold ? trimLeft(mask, padCells) : mask];
+    if (allow180 && !onFold) masks.push(turnMask(mask));
+    pieces.push({ layer, onFold, origin, bounds, masks, area: bounds.width * bounds.height });
   }
 
-  // Pieces on the fold first: they can only go along it.
-  pieces.sort((a, b) => Number(b.onFold) - Number(a.onFold) || b.area - a.area);
-
-  const maxDim = Math.max(fabricW, fabricH, 960);
-  const cellPx = Math.max(4, Math.ceil(maxDim / 260));
-  const gridW = Math.max(1, Math.floor(usableW / cellPx));
-  const gridH = Math.max(1, Math.floor(usableH / cellPx));
-  const padCells = Math.ceil((gapPx / 2) / cellPx);
-
-  const fabricGrid = new Uint8Array(gridW * gridH);
-
-  const buildMask = (layer: paper.Layer): {
-    mask: Uint8Array;
-    mw: number;
-    mh: number;
-    bounds: paper.Rectangle;
-  } => {
-    const bounds = getLayerContentBounds(layer)!;
-    const rawW = Math.max(1, Math.ceil(bounds.width / cellPx));
-    const rawH = Math.max(1, Math.ceil(bounds.height / cellPx));
-    const mw = rawW + padCells * 2;
-    const mh = rawH + padCells * 2;
-    const mask = new Uint8Array(mw * mh);
-
-    const closedPaths = getPieceShapes(layer)
-      .filter(({ item, path }) =>
-        !item.data?.isNotch &&
-        !item.data?.isCenterLine &&
-        !item.data?.isMirrorLine &&
-        ((path as paper.Path).closed || Math.abs((path as paper.Path).area || 0) > 100))
-      .map(({ path }) => path);
-
-    if (closedPaths.length === 0) {
-      mask.fill(1);
-      return { mask, mw, mh, bounds };
-    }
-
-    for (let r = 0; r < rawH; r++) {
-      const py = bounds.top + (r + 0.5) * cellPx;
-      for (let c = 0; c < rawW; c++) {
-        const px = bounds.left + (c + 0.5) * cellPx;
-        const pt = new paperScope!.Point(px, py);
-        let occupied = false;
-        for (const p of closedPaths) {
-          if (p.bounds.contains(pt) && p.contains(pt)) {
-            occupied = true;
-            break;
-          }
-        }
-        if (occupied) {
-          const dilate = padCells + 1;
-          const rMin = Math.max(0, r + padCells - dilate);
-          const rMax = Math.min(mh - 1, r + padCells + dilate);
-          const cMin = Math.max(0, c + padCells - dilate);
-          const cMax = Math.min(mw - 1, c + padCells + dilate);
-          for (let dr = rMin; dr <= rMax; dr++) {
-            const rowOff = dr * mw;
-            for (let dc = cMin; dc <= cMax; dc++) {
-              mask[rowOff + dc] = 1;
-            }
-          }
-        }
+  // Tries orders of the pieces, each one placed in the first spot it fits (top first, then
+  // left), the way up that fits higher; keeps the order that's shortest. Pieces on the fold
+  // first: they can only go along it.
+  const byFold = (a: Piece, b: Piece) => Number(b.onFold) - Number(a.onFold);
+  const orders: Piece[][] = [
+    [...pieces].sort((a, b) => byFold(a, b) || b.area - a.area),
+    [...pieces].sort((a, b) => byFold(a, b) || b.bounds.height - a.bounds.height),
+    [...pieces].sort((a, b) => byFold(a, b) || b.bounds.width - a.bounds.width),
+    [...pieces].sort((a, b) => byFold(a, b) || Math.max(b.bounds.width, b.bounds.height) - Math.max(a.bounds.width, a.bounds.height)),
+  ];
+  let best: Packing<Piece> | null = null;
+  const started = Date.now();
+  const random = seededRandom(pieces.length * 7919 + gridW);
+  for (let attempt = 0; attempt < 60; attempt++) {
+    let order = orders[attempt];
+    if (!order) {
+      // Another try: the best order so far with a few pieces swapped.
+      order = [...best!.order];
+      const swaps = 1 + Math.floor(random() * 3);
+      for (let i = 0; i < swaps && order.length > 1; i++) {
+        const a = Math.floor(random() * order.length);
+        const b = Math.floor(random() * order.length);
+        if (order[a].onFold === order[b].onFold) [order[a], order[b]] = [order[b], order[a]];
       }
     }
-
-    let anyMarked = false;
-    for (let i = 0; i < mask.length; i++) {
-      if (mask[i]) { anyMarked = true; break; }
-    }
-    if (!anyMarked) {
-      mask.fill(1);
-    }
-
-    return { mask, mw, mh, bounds };
-  };
-
-  const rotateMask180 = (mask: Uint8Array, mw: number, mh: number): Uint8Array => {
-    const rotated = new Uint8Array(mw * mh);
-    const len = mw * mh;
-    for (let i = 0; i < len; i++) {
-      rotated[len - 1 - i] = mask[i];
-    }
-    return rotated;
-  };
-
-  /** The first free spot, top to bottom; a piece on the fold only along the fold. */
-  const findBestSpot = (mask: Uint8Array, mw: number, mh: number, onFold = false): { gx: number; gy: number; score: number } | null => {
-    if (mw > gridW || mh > gridH) return null;
-    const maxGx = onFold && foldSide === "left" ? 0 : gridW - mw;
-    const maxGy = onFold && foldSide === "top" ? 0 : gridH - mh;
-
-    for (let gy = 0; gy <= maxGy; gy++) {
-      for (let gx = 0; gx <= maxGx; gx++) {
-        let collision = false;
-        for (let r = 0; r < mh && !collision; r++) {
-          const mOff = r * mw;
-          const fOff = (gy + r) * gridW + gx;
-          for (let c = 0; c < mw; c++) {
-            if (mask[mOff + c] && fabricGrid[fOff + c]) {
-              collision = true;
-              break;
-            }
-          }
-        }
-        if (!collision) {
-          return { gx, gy, score: gy * gridW + gx };
-        }
-      }
-    }
-    return null;
-  };
-
-  const stampMask = (mask: Uint8Array, mw: number, mh: number, gx: number, gy: number) => {
-    for (let r = 0; r < mh; r++) {
-      const mOff = r * mw;
-      const fOff = (gy + r) * gridW + gx;
-      for (let c = 0; c < mw; c++) {
-        if (mask[mOff + c]) {
-          fabricGrid[fOff + c] = 1;
-        }
-      }
-    }
-  };
+    const packing = pack(order, gridW, gridH);
+    if (!best || isBetter(packing, best)) best = packing;
+    if (Date.now() - started > 700) break;
+  }
 
   let placedCount = 0;
   const unplacedNames: string[] = [];
@@ -481,44 +631,26 @@ export function autofitPieces(): AutofitResult {
   let maxBottomPx = 0;
   let overflowCursorY = gapPx;
 
-  for (const piece of pieces) {
-    const { mask: mask0, mw, mh, bounds } = buildMask(piece.layer);
-    const spot0 = findBestSpot(mask0, mw, mh, piece.onFold);
-
-    let chosenSpot = spot0;
-    let chosenMask = mask0;
-    let rotated180 = false;
-
-    if (piece.allow180) {
-      const mask180 = rotateMask180(mask0, mw, mh);
-      const spot180 = findBestSpot(mask180, mw, mh);
-      if (spot180 && (!chosenSpot || spot180.score < chosenSpot.score)) {
-        chosenSpot = spot180;
-        chosenMask = mask180;
-        rotated180 = true;
+  for (const piece of best?.order ?? []) {
+    const spot = best!.spots.get(piece);
+    if (spot) {
+      if (spot.turned) rotateLayerItems(piece.layer, 180, piece.origin.add(new scope.Point(piece.masks[0].w, piece.masks[0].h).multiply(cellPx / 2)));
+      if (piece.onFold) {
+        // The piece's fold line right on the fabric's fold.
+        const b = getCutBounds(piece.layer)!;
+        translateLayerItems(piece.layer, new scope.Point(-b.left, (spot.gy + padCells) * cellPx - piece.origin.y));
+      } else {
+        translateLayerItems(piece.layer, new scope.Point((spot.gx + padCells) * cellPx - piece.origin.x, (spot.gy + padCells) * cellPx - piece.origin.y));
       }
-    }
-
-    if (chosenSpot) {
-      if (rotated180) {
-        rotateLayerItems(piece.layer, 180, bounds.center);
-      }
-      const newBounds = getLayerContentBounds(piece.layer)!;
-      // On the fold, the piece's fold line goes right on the fabric's fold, with no gap.
-      const targetX = piece.onFold && foldSide === "left" ? 0 : (chosenSpot.gx + padCells) * cellPx;
-      const targetY = piece.onFold && foldSide === "top" ? 0 : (chosenSpot.gy + padCells) * cellPx;
-      translateLayerItems(piece.layer, new paperScope.Point(targetX - newBounds.left, targetY - newBounds.top));
-      stampMask(chosenMask, mw, mh, chosenSpot.gx, chosenSpot.gy);
+      const placed = getCutBounds(piece.layer)!;
       placedCount++;
-      maxRightPx = Math.max(maxRightPx, targetX + newBounds.width);
-      maxBottomPx = Math.max(maxBottomPx, targetY + newBounds.height);
+      maxRightPx = Math.max(maxRightPx, placed.right);
+      maxBottomPx = Math.max(maxBottomPx, placed.bottom);
     } else {
       unplacedNames.push(piece.layer.name || "Piece");
-      const newBounds = getLayerContentBounds(piece.layer)!;
-      const targetX = fabricW + gapPx + 24;
-      const targetY = overflowCursorY;
-      translateLayerItems(piece.layer, new paperScope.Point(targetX - newBounds.left, targetY - newBounds.top));
-      overflowCursorY += newBounds.height + gapPx + 16;
+      const b = getCutBounds(piece.layer)!;
+      translateLayerItems(piece.layer, new scope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
+      overflowCursorY += b.height + gapPx + 16;
     }
   }
 
@@ -526,11 +658,10 @@ export function autofitPieces(): AutofitResult {
   for (const layer of skipped) {
     const b = getLayerContentBounds(layer);
     if (!b) continue;
-    translateLayerItems(layer, new paperScope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
+    translateLayerItems(layer, new scope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
     overflowCursorY += b.height + gapPx + 16;
   }
 
-  layoutHooks.saveSettings?.();
   return {
     placedCount,
     unplacedNames,
@@ -538,4 +669,177 @@ export function autofitPieces(): AutofitResult {
     usedWidthPx: maxRightPx,
     usedLengthPx: maxBottomPx
   };
+}
+
+/** Where a piece takes up the fabric, on a grid: each row's runs of filled cells. */
+interface Mask {
+  w: number;
+  h: number;
+  /** For each row, its runs as [first, last] cells. */
+  rows: [number, number][][];
+}
+
+/** Where each piece went: its grid cell, and whether it's turned. */
+interface Packing<P> {
+  order: P[];
+  spots: Map<P, { gx: number; gy: number; turned: boolean }>;
+  unplaced: number;
+  bottom: number;
+  right: number;
+}
+
+function isBetter<P>(a: Packing<P>, b: Packing<P>): boolean {
+  if (a.unplaced !== b.unplaced) return a.unplaced < b.unplaced;
+  if (a.bottom !== b.bottom) return a.bottom < b.bottom;
+  return a.right < b.right;
+}
+
+/** Repeatable "random" numbers, so the same pattern lays out the same way each time. */
+function seededRandom(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+/**
+ * A piece on a grid of `cell`-sized squares centred on it, with `pad` cells round it for the gap:
+ * a cell's filled if its centre is inside the piece or its outline crosses it.
+ */
+function rasterizePiece(layer: paper.Layer, bounds: paper.Rectangle, cell: number, pad: number): { mask: Mask; origin: paper.Point } {
+  const scope = paperScope!;
+  const rawW = Math.max(1, Math.ceil(bounds.width / cell));
+  const rawH = Math.max(1, Math.ceil(bounds.height / cell));
+  const w = rawW + pad * 2;
+  const h = rawH + pad * 2;
+  const origin = new scope.Point(bounds.center.x - (w * cell) / 2, bounds.center.y - (h * cell) / 2);
+  const grid = new Uint8Array(w * h);
+  const mark = (x: number, y: number) => {
+    const c = Math.floor((x - origin.x) / cell);
+    const r = Math.floor((y - origin.y) / cell);
+    if (c >= 0 && c < w && r >= 0 && r < h) grid[r * w + c] = 1;
+  };
+  const shapes = cutShapes(layer);
+  if (shapes.length === 0) {
+    for (let r = pad; r < h - pad; r++) for (let c = pad; c < w - pad; c++) grid[r * w + c] = 1;
+  } else {
+    for (let r = pad; r < h - pad; r++) {
+      for (let c = pad; c < w - pad; c++) {
+        const pt = new scope.Point(origin.x + (c + 0.5) * cell, origin.y + (r + 0.5) * cell);
+        if (shapes.some((p) => p.bounds.contains(pt) && p.contains(pt))) grid[r * w + c] = 1;
+      }
+    }
+    // The outline itself: no corner of the piece missed between cell centres.
+    for (const shape of shapes) {
+      for (const curve of shape.curves) {
+        const steps = Math.max(1, Math.ceil(curve.length / (cell / 3)));
+        for (let i = 0; i <= steps; i++) {
+          const pt = curve.getPointAtTime(i / steps);
+          mark(pt.x, pt.y);
+        }
+      }
+    }
+  }
+  // The gap: grown by `pad` cells each way.
+  let filled = grid;
+  if (pad > 0) {
+    filled = new Uint8Array(w * h);
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        if (!grid[r * w + c]) continue;
+        for (let dr = Math.max(0, r - pad); dr <= Math.min(h - 1, r + pad); dr++) {
+          filled.fill(1, dr * w + Math.max(0, c - pad), dr * w + Math.min(w - 1, c + pad) + 1);
+        }
+      }
+    }
+  }
+  const rows: [number, number][][] = [];
+  for (let r = 0; r < h; r++) {
+    const runs: [number, number][] = [];
+    for (let c = 0; c < w; c++) {
+      if (!filled[r * w + c]) continue;
+      if (runs.length && runs[runs.length - 1][1] === c - 1) runs[runs.length - 1][1] = c;
+      else runs.push([c, c]);
+    }
+    rows.push(runs);
+  }
+  return { mask: { w, h, rows }, origin };
+}
+
+/** The mask turned half way round (about its centre). */
+function turnMask(mask: Mask): Mask {
+  const rows = [...mask.rows].reverse().map((runs) =>
+    runs.map(([a, b]) => [mask.w - 1 - b, mask.w - 1 - a] as [number, number]).reverse(),
+  );
+  return { ...mask, rows };
+}
+
+/** The mask without its gap on the left (a piece on the fold). */
+function trimLeft(mask: Mask, pad: number): Mask {
+  const rows = mask.rows.map((runs) =>
+    runs.filter(([, b]) => b >= pad).map(([a, b]) => [Math.max(0, a - pad), b - pad] as [number, number]),
+  );
+  return { w: mask.w - pad, h: mask.h, rows };
+}
+
+/** Places the pieces in order, each in the first spot it fits, top first then left. */
+function pack<P extends { onFold: boolean; masks: Mask[] }>(order: P[], gridW: number, gridH: number): Packing<P> {
+  const filled = new Uint8Array(gridW * gridH);
+  // Per row, how many cells are filled up to each column, to check a run at once.
+  const counts = new Int32Array((gridW + 1) * gridH);
+  const isFree = (row: number, from: number, to: number) => {
+    const base = row * (gridW + 1);
+    return counts[base + to + 1] - counts[base + from] === 0;
+  };
+  const fits = (mask: Mask, gx: number, gy: number) => {
+    for (let r = 0; r < mask.h; r++) {
+      for (const [a, b] of mask.rows[r]) {
+        if (!isFree(gy + r, gx + a, gx + b)) return false;
+      }
+    }
+    return true;
+  };
+  const firstSpot = (mask: Mask, onFold: boolean): { gx: number; gy: number } | null => {
+    if (mask.w > gridW || mask.h > gridH) return null;
+    const lastGx = onFold ? 0 : gridW - mask.w;
+    for (let gy = 0; gy <= gridH - mask.h; gy++) {
+      for (let gx = 0; gx <= lastGx; gx++) {
+        if (fits(mask, gx, gy)) return { gx, gy };
+      }
+    }
+    return null;
+  };
+  const stamp = (mask: Mask, gx: number, gy: number) => {
+    for (let r = 0; r < mask.h; r++) {
+      const row = gy + r;
+      for (const [a, b] of mask.rows[r]) filled.fill(1, row * gridW + gx + a, row * gridW + gx + b + 1);
+      const base = row * (gridW + 1);
+      for (let c = 0; c < gridW; c++) counts[base + c + 1] = counts[base + c] + filled[row * gridW + c];
+    }
+  };
+
+  const spots = new Map<P, { gx: number; gy: number; turned: boolean }>();
+  let unplaced = 0;
+  let bottom = 0;
+  let right = 0;
+  for (const piece of order) {
+    let chosen: { gx: number; gy: number; turned: boolean; mask: Mask } | null = null;
+    piece.masks.forEach((mask, i) => {
+      const spot = firstSpot(mask, piece.onFold);
+      if (spot && (!chosen || spot.gy < chosen.gy || (spot.gy === chosen.gy && spot.gx < chosen.gx))) {
+        chosen = { ...spot, turned: i === 1, mask };
+      }
+    });
+    if (!chosen) {
+      unplaced++;
+      continue;
+    }
+    const { gx, gy, turned, mask } = chosen as { gx: number; gy: number; turned: boolean; mask: Mask };
+    stamp(mask, gx, gy);
+    spots.set(piece, { gx, gy, turned });
+    bottom = Math.max(bottom, gy + mask.h);
+    right = Math.max(right, gx + mask.w);
+  }
+  return { order, spots, unplaced, bottom, right };
 }
