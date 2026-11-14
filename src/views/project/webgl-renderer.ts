@@ -63,9 +63,10 @@ const VERTEX_SHADER_SRC = `
 `;
 
 /**
- * Reads the pattern texture. With min-pooled mipmaps (WebGL 2), the level comes from how many
- * texture pixels this screen pixel covers in its most squeezed direction, so where perspective
- * squeezes the pattern a line still lands on every pixel it crosses, rather than being skipped.
+ * Reads the pattern texture. With min-pooled mipmaps (WebGL 2), a screen pixel takes a few
+ * taps along the direction perspective squeezes the pattern most, each read at the level for
+ * the least squeezed direction and blended linearly (between pixels and between levels), so
+ * edges stay smooth. The darkest tap wins: a line crossing the pixel is never skipped.
  */
 const SAMPLE_FLAT = `
   vec4 samplePattern(vec2 uv) {
@@ -75,10 +76,30 @@ const SAMPLE_FLAT = `
 const SAMPLE_MIPMAPPED = `
   uniform vec2 u_texSize;
   uniform float u_maxLod;
+  const int MAX_TAPS = 8;
   vec4 samplePattern(vec2 uv) {
-    vec2 px = uv * u_texSize;
-    float footprint = max(length(dFdx(px)), length(dFdy(px)));
-    return textureLod(u_texture, uv, clamp(log2(max(footprint, 1.0)), 0.0, u_maxLod));
+    vec2 dx = dFdx(uv * u_texSize);
+    vec2 dy = dFdy(uv * u_texSize);
+    float lx = length(dx);
+    float ly = length(dy);
+    float major = max(lx, ly);
+    float minor = max(min(lx, ly), 1e-6);
+    float taps = clamp(ceil(major / minor), 1.0, float(MAX_TAPS));
+    // Each tap covers its share of the long direction, so together they leave no gap.
+    float lod = clamp(log2(max(major / taps, 1.0)), 0.0, u_maxLod);
+    vec2 step = (lx > ly ? dx : dy) / u_texSize / taps;
+    vec4 darkest = vec4(1.0);
+    float least = 2.0;
+    for (int i = 0; i < MAX_TAPS; i++) {
+      if (float(i) >= taps) break;
+      vec4 c = textureLod(u_texture, uv + step * (float(i) + 0.5 - taps * 0.5), lod);
+      float lum = dot(mix(vec3(1.0), c.rgb, c.a), vec3(0.2126, 0.7152, 0.0722));
+      if (lum < least) {
+        least = lum;
+        darkest = c;
+      }
+    }
+    return darkest;
   }
 `;
 
