@@ -214,6 +214,13 @@
   display: none !important;
 }
 
+/* While dragging the overlap, each page gets its own GPU layer, so moving the pages only moves
+   the layers. Otherwise every step draws the whole pattern again, and big pages flash blank
+   (and so do the blurred toolbars over them) until it catches up. */
+.import-preview-area.is-dragging-overlap .page-item {
+  will-change: transform;
+}
+
 .output-preview.is-panning .page-svg-wrapper,
 .active-tab-stitch .page-svg-wrapper,
 .active-tab-layers .page-svg-wrapper {

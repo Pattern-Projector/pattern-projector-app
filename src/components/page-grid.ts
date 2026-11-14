@@ -424,8 +424,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     Array.from(element.children).forEach((child, i) => {
       const p = child as HTMLElement;
       const moreBtn = p.querySelector(".page-more-btn");
-      if (moreBtn) {
-        moreBtn.textContent = getPageLabel(i);
+      // Only when it changes: this runs on every step of an overlap drag.
+      const label = getPageLabel(i);
+      if (moreBtn && moreBtn.textContent !== label) {
+        moreBtn.textContent = label;
       }
       p.style.width = `${pageWidth * (72 / 96)}pt`;
       p.style.height = `${pageHeight * (72 / 96)}pt`;
