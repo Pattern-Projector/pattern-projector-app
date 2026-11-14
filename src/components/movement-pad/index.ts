@@ -1,7 +1,8 @@
 import { el, makeDraggable } from "@/lib/dom";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
-import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
+import type { Point } from "@/lib/canvas-utils";
+import { getInsetPoint, getHandlePoint, moveInsetPoint, INSET_INDEX } from "@/components/calibrate-grid/inset-point";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 import { icon, type IconName } from "@/lib/icons";
 
@@ -19,6 +20,8 @@ interface MovementPadOptions {
   onUpdate: () => void;
   onSave?: () => void;
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void;
+  /** The pad was put away in the bottom right (true) or brought back (false). */
+  onPutAwayChange?: (putAway: boolean) => void;
 }
 
 export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit: "in" | "cm" = "in"): number {
@@ -37,11 +40,6 @@ export function evaluateMoveAmount(raw: string | number | undefined, defaultUnit
 }
 
 /**
- * Moves calibration corners by `px` screen pixels, keeping the width/height handle (point 4) in
- * sync. Shared by the nudge pad and the arrow keys. With no corner selected, moves corner 1.
- * Returns the indices that moved.
- */
-/**
  * Screen pixels per nudge pixel. In extended mode the corners on screen are the projector's,
  * scaled down, so a nudge of 1 is 1 pixel on the projector, not on this screen.
  */
@@ -50,6 +48,11 @@ export function setCalibrationNudgeScale(scale: number) {
   calibrationNudgeScale = scale > 0 && Number.isFinite(scale) ? scale : 1;
 }
 
+/**
+ * Moves calibration corners by `px` screen pixels, or the inset point (which changes the size).
+ * Shared by the nudge pad and the arrow keys. With no corner selected, moves corner 1.
+ * Returns the indices that moved.
+ */
 export function nudgeCalibrationPoints(
   s: CalibrateSettings,
   indices: number[],
@@ -58,20 +61,18 @@ export function nudgeCalibrationPoints(
 ): number[] {
   px *= calibrationNudgeScale;
   const validIndices = indices.length > 0 && indices[0] !== -1 ? indices : [0];
+  const step = (p: Point): Point => ({
+    x: p.x + (direction === "left" ? -px : direction === "right" ? px : 0),
+    y: p.y + (direction === "up" ? -px : direction === "down" ? px : 0),
+  });
   for (const idx of validIndices) {
+    if (idx === INSET_INDEX) {
+      const p = getInsetPoint(s);
+      if (p) moveInsetPoint(s, step(p));
+      continue;
+    }
     const p = s.points[idx];
-    if (!p) continue;
-    if (direction === "up") p.y -= px;
-    else if (direction === "down") p.y += px;
-    else if (direction === "left") p.x -= px;
-    else if (direction === "right") p.x += px;
-  }
-  if (validIndices.includes(4) && validIndices.length === 1) {
-    const { u, v } = getNormalizedCoords(s.points[4], s.points);
-    s.width = Math.max(1, s.handleUnitsX / u);
-    s.height = Math.max(1, s.handleUnitsY / v);
-  } else if (s.points.length >= 5) {
-    s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+    if (p) s.points[idx] = step(p);
   }
   return validIndices;
 }
@@ -86,29 +87,32 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   let initialDelayTimer: ReturnType<typeof setTimeout> | null = null;
   let intervalTimer: ReturnType<typeof setInterval> | null = null;
 
+  /** Selects the next handle: the four corners, then the inset point when the grid has one. */
   function cycleCorner() {
-    const count = Math.min(4, s.points.length);
+    const count = Math.min(4, s.points.length) + (s.points.length >= 4 && getInsetPoint(s) ? 1 : 0);
     if (count === 0) return;
+    const showHandle = (idx: number) => {
+      const p = getHandlePoint(s, idx);
+      if (p) options.onDragHandle?.(p.x, p.y, true);
+    };
     if (options.getFocusIndices && options.setFocusIndices) {
       const current = options.getFocusIndices();
       if (current.length === 0) {
         options.setFocusIndices([0]);
-        if (s.points[0]) options.onDragHandle?.(s.points[0].x, s.points[0].y, true);
+        showHandle(0);
       } else if (current.length === 1) {
-        const next = (current[0] + 1) % s.points.length;
+        const next = (current[0] + 1) % count;
         options.setFocusIndices([next]);
-        if (s.points[next]) options.onDragHandle?.(s.points[next].x, s.points[next].y, true);
+        showHandle(next);
       } else {
         const next = current.map(idx => (idx + 1) % 4);
         options.setFocusIndices(next);
       }
     } else {
       const current = options.getFocusIdx ? options.getFocusIdx() : 0;
-      const nextIdx = current === -1 ? 0 : (current + 1) % s.points.length;
+      const nextIdx = current === -1 ? 0 : (current + 1) % count;
       options.setFocusIdx?.(nextIdx);
-      if (s.points[nextIdx]) {
-        options.onDragHandle?.(s.points[nextIdx].x, s.points[nextIdx].y, true);
-      }
+      showHandle(nextIdx);
     }
     options.onUpdate();
   }
@@ -126,9 +130,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       const validIndices = nudgeCalibrationPoints(s, indices, direction, mult);
 
       options.onUpdate();
-      if (validIndices.length === 1 && s.points[validIndices[0]]) {
-        options.onDragHandle?.(s.points[validIndices[0]].x, s.points[validIndices[0]].y, true);
-      }
+      const moved = validIndices.length === 1 ? getHandlePoint(s, validIndices[0]) : null;
+      if (moved) options.onDragHandle?.(moved.x, moved.y, true);
     }
   }
 
@@ -321,15 +324,15 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
   });
 
-  /** Slides the pad to (left, top), in window pixels. */
-  function slideTo(left: number, top: number) {
-    pad.classList.add("is-returning");
+  /** Slides the pad to (left, top), in window pixels. `instant`: moves it there without sliding. */
+  function slideTo(left: number, top: number, instant = false) {
+    if (!instant) pad.classList.add("is-returning");
     pad.style.right = "auto";
     pad.style.bottom = "auto";
     pad.style.transform = "none";
     pad.style.left = `${left}px`;
     pad.style.top = `${top}px`;
-    setTimeout(() => pad.classList.remove("is-returning"), 250);
+    if (!instant) setTimeout(() => pad.classList.remove("is-returning"), 250);
   }
 
   /** Slides a pad that's partly off screen back into full view. Returns false if it was already. */
@@ -339,15 +342,25 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     const top = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
     if (Math.round(left) === Math.round(rect.left) && Math.round(top) === Math.round(rect.top)) return false;
     slideTo(left, top);
+    options.onPutAwayChange?.(false);
     return true;
   }
 
   /** Slides the pad off the bottom right, all but its drag handle, as far as a drag can. */
-  function putAway() {
+  function putAway(instant = false) {
     slideTo(
       window.innerWidth - (dragHandle.offsetLeft + dragHandle.offsetWidth + 8),
       window.innerHeight - (dragHandle.offsetTop + dragHandle.offsetHeight + 8),
+      instant,
     );
+    options.onPutAwayChange?.(true);
+  }
+
+  /** Whether the pad is showing but partly off the right or bottom edge (put away, or dragged there). */
+  function isPutAway(): boolean {
+    if (pad.style.display === "none" || !pad.isConnected) return false;
+    const rect = pad.getBoundingClientRect();
+    return rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.bottom > window.innerHeight + 1);
   }
 
   /** Brings the pad out (from being put away, or anywhere) centred on (x, y), kept on screen. */
@@ -357,9 +370,13 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       Math.max(0, Math.min(x - rect.width / 2, window.innerWidth - rect.width)),
       Math.max(0, Math.min(y - rect.height / 2, window.innerHeight - rect.height)),
     );
+    options.onPutAwayChange?.(false);
   }
 
   (pad as any).bringTo = bringTo;
+  (pad as any).putAway = putAway;
+  (pad as any).isPutAway = isPutAway;
+  (pad as any).bringBackOnScreen = bringBackOnScreen;
   (pad as any).handleStop = handleStop;
   (pad as any).cycleCorner = cycleCorner;
   (pad as any).moveCurrentPointOrPattern = moveCurrentPointOrPattern;

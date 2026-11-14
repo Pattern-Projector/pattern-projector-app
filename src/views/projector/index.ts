@@ -11,11 +11,17 @@ import { el, isFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { getCalibrationContext } from "@/lib/calibration-context";
-import { channelName, PROJECTOR_HEARTBEAT_MS, type ToController, type ToProjector } from "@/lib/extend/protocol";
+import { channelName, PROJECTOR_HEARTBEAT_MS, type CursorKind, type ToController, type ToProjector } from "@/lib/extend/protocol";
+import type { Point } from "@/lib/canvas-utils";
 import type { ProjectContext, ProjectViewState, ProjectDOM } from "@/views/project/types";
 import "@/views/project/style.css";
 import "./style.css";
 import { icon } from "@/lib/icons";
+
+/** An arrow with its tip at 0,0, outlined so it shows on dark and light. */
+const ARROW_CURSOR = `<g><path d="M0 0V30L8 22.5L13.5 34L18.5 31.5L13 20.5H23.5Z" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/></g>`;
+/** The pen's crosshair (as on the controller, src/views/project/style.css), bigger, centred on 0,0. */
+const PEN_CURSOR = `<g><g fill="none" stroke-linecap="round"><path d="M0 -27V-7M0 7V27M-27 0H-7M7 0H27" stroke="#fff" stroke-width="7"/><path d="M0 -27V-7M0 7V27M-27 0H-7M7 0H27" stroke="#000" stroke-width="3"/><circle r="3" fill="#000" stroke="#fff" stroke-width="2"/></g></g>`;
 
 /** After the controller says it's going (closing or reloading), how long to wait for it to come back. */
 const CLOSE_GRACE_MS = 3000;
@@ -62,12 +68,14 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   const workspace = el("div", { class: "project-workspace" });
   const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
     workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
-  });
+  }, { minMipmaps: true });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   const waiting = el("div", { class: "projector-waiting" }, [t(native ? "Extend.waitingApp" : "Extend.waiting")]);
   const picker = el("div", { class: "projector-picker", style: "display: none;" });
   const mainArea = el("div", { class: "project-main-area" }, [filtersSvg, workspace, gridOverlay]);
-  const container = el("div", { class: "view-project view-projector" }, [mainArea, waiting, picker]);
+  // The controller's pointer, so you can see on the mat where it is.
+  const cursor = el("svg", { class: "projector-cursor", "aria-hidden": "true" }) as SVGSVGElement;
+  const container = el("div", { class: "view-project view-projector" }, [mainArea, cursor, waiting, picker]);
   appRoot.replaceChildren(container);
 
   const unused = el("div");
@@ -98,6 +106,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     isOverlay: () => !Engine.settings.isCalibrating,
     isLoaded: () => false, // never makes corners of its own
     hideWarning: true,
+    insetPoint: true,
   });
   dom.calibrateGridNode = calibrateGrid;
   calWrapper.appendChild(calibrateGrid);
@@ -148,6 +157,22 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     if (!hasPattern && hasState) post({ type: "need-pattern" });
   }
 
+  // ---- The controller's pointer. ----
+  let cursorKind: CursorKind | null = null;
+  function drawCursor(at: Point | null, kind: CursorKind) {
+    if (!at) {
+      cursor.style.display = "none";
+      return;
+    }
+    if (kind !== cursorKind) {
+      cursorKind = kind;
+      cursor.innerHTML = kind === "pen" ? PEN_CURSOR : ARROW_CURSOR;
+    }
+    const g = cursor.firstElementChild as SVGGElement | null;
+    g?.setAttribute("transform", `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
+    cursor.style.display = "block";
+  }
+
   // ---- Staying in touch, and closing when the controller is gone. ----
   let closeTimer: number | null = null;
   let lastHeard = Date.now();
@@ -176,6 +201,10 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
         heard();
         pendingPattern = msg;
         requestFrame();
+        break;
+      case "cursor":
+        heard();
+        drawCursor(msg.at, msg.kind);
         break;
       case "heartbeat":
         heard();

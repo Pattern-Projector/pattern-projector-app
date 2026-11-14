@@ -34,6 +34,8 @@ let lastView = "";
 let lastFileName = "";
 /** Whether the view was calibrating when it was last drawn: starting to calibrate brings the nudge pad out. */
 let calibratingWhenLastDrawn = false;
+/** The nudge pad is put away in the bottom right, so it stays there when the view is drawn again. */
+let padPutAway = false;
 
 function bringPadOutOnCalibrate() {
   const s = Engine.settings;
@@ -127,16 +129,16 @@ export function renderProjectView(): ViewResult {
     setFocusIdx: (idx) => (dom.calibrateGridNode as any)?.setFocusIdx?.(idx),
     getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
     setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices),
+    onPutAwayChange: (putAway) => { padPutAway = putAway; },
   });
+  if (padPutAway && Engine.settings.showMovement) {
+    requestAnimationFrame(() => (movementPad as any).putAway?.(true));
+  }
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
   const loaderText = el("div", { class: "loading-text" });
-  const loaderHint = el("div", { class: "loading-hint" });
   const projectLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite", style: "display: none;" }, [
     spinner({ class: "spinner", style: "font-size: 3rem;" }),
     loaderText,
-    // Moves on its own (no script), so it keeps going while a big pattern is being drawn.
-    el("div", { class: "loading-bar" }, [el("div", { class: "loading-bar-fill" })]),
-    loaderHint,
   ]);
   let isTransitioningToProject = false;
   // The grid overlay is hidden behind the loader; it's drawn again once the loader goes.
@@ -150,7 +152,6 @@ export function renderProjectView(): ViewResult {
           webglRenderer.isLoadingTexture()));
     projectLoader.style.display = shouldShowLoader ? "flex" : "none";
     loaderText.textContent = openingProjection ? t("Project.openingPattern") : t("Common.loading");
-    loaderHint.textContent = openingProjection ? t("Project.openingPatternHint") : "";
     if (openingProjection) {
       gridOverlay.style.display = "none";
       gridHiddenForLoader = true;
@@ -163,7 +164,7 @@ export function renderProjectView(): ViewResult {
   const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
     workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
     updateLoaderVisibility();
-  });
+  }, { minMipmaps: true });
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   // Always says when the pattern is mirrored, and turns it off in one tap.
   const mirrorChip = el("button", {
@@ -283,6 +284,11 @@ export function renderProjectView(): ViewResult {
     const calibratingChanged = s.isCalibrating !== wasCalibrating;
     if (calibratingChanged) {
       wasCalibrating = s.isCalibrating;
+      // Calibrating again brings a put-away pad back out.
+      if (s.isCalibrating && padPutAway) {
+        padPutAway = false;
+        requestAnimationFrame(() => (movementPad as any).bringBackOnScreen?.());
+      }
     }
     document.querySelector(".app-rail")?.classList.toggle("is-calibrating", s.isCalibrating);
     const oldHeaderToolbar = document.querySelector(".rail-tools .rail-toolbar");
@@ -372,7 +378,8 @@ export function renderProjectView(): ViewResult {
     onSave: () => Engine.saveSettings(),
     // Extended: the default corners for the projector window, not this one.
     onResetPoints: (w, h, s) => (Extend.isExtended() ? Extend.resetCalibrationPoints(s) : Engine.resetPoints(w, h, s as any)),
-    onSaveAndProject: () => toolbarCallbacks.startProjecting()
+    onSaveAndProject: () => toolbarCallbacks.startProjecting(),
+    insetPoint: true,
   });
   dom.calibrateGridNode = calibrateGridNode;
   calWrapper.appendChild(calibrateGridNode);
@@ -783,11 +790,15 @@ export function renderProjectView(): ViewResult {
 
     // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
     requestAnimationFrame(() => setTimeout(() => {
+      // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
+      // in the bottom right, a tap away.
+      const padWasOut = !!Engine.settings.showMovement && !(movementPad as any).isPutAway?.();
       Engine.settings.isCalibrating = false;
-      Engine.settings.showMovement = false;
+      Engine.settings.showMovement = true;
       Engine.settings.savedCalibrationContext = currentCalibrationContext();
       Engine.saveSettings();
       ctx.refreshView();
+      if (!padWasOut) (movementPad as any).putAway?.(true);
 
       // The loader stays until the pattern's drawn for projecting: with WebGL that starts a moment
       // after, and ending at a set time showed the loader, hid it, then showed it again. A few

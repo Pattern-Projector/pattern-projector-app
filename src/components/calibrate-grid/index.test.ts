@@ -117,6 +117,31 @@ describe("renderCalibrateGrid interaction", () => {
     expect(container.getFocusIdx()).toBe(1);
   });
 
+  it("dragging the inset point sets the width and height and leaves the corners", () => {
+    // 10 × 8in over 400 × 300px: the point 5in in from the bottom left is at (300, 212.5).
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave, insetPoint: true });
+    container.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => {} });
+    container.setPointerCapture = vi.fn();
+    const svg = container.querySelector(".calibrate-grid-svg")!;
+    expect(svg.querySelector(".calibrate-inset-point")).not.toBeNull();
+    expect(svg.querySelectorAll(".calibrate-inset-line").length).toBe(2);
+
+    container.onpointerdown!({ clientX: 300, clientY: 212.5, pointerId: 1, target: container, stopPropagation: vi.fn() } as any);
+    expect((container as any).getFocusIndices()).toEqual([4]);
+    // To a quarter of the way across and half way up: 20 × 10in.
+    container.onpointermove!({ clientX: 200, clientY: 250 } as any);
+    container.onpointerup!({} as any);
+    expect(settings.width).toBe(20);
+    expect(settings.height).toBe(10);
+    expect(settings.points[0]).toEqual({ x: 100, y: 100 });
+    expect(onSave).toHaveBeenCalled();
+  });
+
+  it("has no inset point unless asked", () => {
+    const container = renderCalibrateGrid(settings, { onUpdate, onSave });
+    expect(container.querySelector(".calibrate-inset-point")).toBeNull();
+  });
+
   it("pans the entire grid when dragging inside the quad", () => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
     container.getBoundingClientRect = () => ({

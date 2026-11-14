@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planDetailRegion } from "./webgl-renderer";
+import { planDetailRegion, mipLevelCount } from "./webgl-renderer";
 
 describe("planDetailRegion", () => {
   it("covers what's on screen plus a margin, at the screen's resolution", () => {
@@ -24,5 +24,14 @@ describe("planDetailRegion", () => {
     // Largest at x = 0 (w = 1), where the far corner is also sheared: |(1, -0.5)| ≈ 1.118.
     expect(plan.pxPerUnit).toBeGreaterThan(1.1);
     expect(plan.pxPerUnit).toBeLessThan(1.12);
+  });
+});
+
+describe("min-pooled mipmaps", () => {
+  it("go down to one pixel along the longer side", () => {
+    expect(mipLevelCount(1, 1)).toBe(0);
+    expect(mipLevelCount(2, 1)).toBe(1);
+    expect(mipLevelCount(257, 130)).toBe(8);
+    expect(mipLevelCount(3072, 2048)).toBe(11);
   });
 });

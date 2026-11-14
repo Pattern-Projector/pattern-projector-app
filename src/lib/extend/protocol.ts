@@ -8,7 +8,7 @@
  * tap on it is in its own pixels as usual. Only the corners are in screen pixels; everything else
  * (pan, zoom, guidelines, drafting) is in pattern units and is the same in both windows.
  */
-import type { Point } from "@/lib/canvas-utils";
+import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
 import type { CalibrationContext } from "@/lib/calibration-context";
 
 export const PROJECTOR_PARAM = "projector";
@@ -49,8 +49,13 @@ export type ToProjector =
   /** `active`: the controller is on the project view (the projector shows nothing otherwise). */
   | { type: "state"; active: boolean; settings: Record<string, unknown>; theme: string; fileName: string; calibrationFocus: number[] }
   | { type: "pattern"; svg: string; totalW: number; totalH: number; isSVG: boolean; fileName: string }
+  /** Where the pointer is, in the projector window's pixels (null: not over the pattern). */
+  | { type: "cursor"; at: Point | null; kind: CursorKind }
   | { type: "heartbeat" }
   | { type: "close" };
+
+/** The cursor the projector shows: an arrow, or the pen's crosshair while drawing with it. */
+export type CursorKind = "arrow" | "pen";
 
 /** Projector → controller. */
 export type ToController =
@@ -141,4 +146,24 @@ export function pickStoredCalibration(stored: StoredExtendedCalibration | null, 
   if (!stored || !Array.isArray(stored.points) || stored.points.length < 4) return null;
   if (Math.round(stored.width) !== Math.round(size.width) || Math.round(stored.height) !== Math.round(size.height)) return null;
   return stored.points.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/**
+ * Where a point on the controller's workspace is on the projector, in its window's pixels. While
+ * calibrating the controller shows the projector's window scaled into a frame; while projecting
+ * it shows the mat flat (`flat` maps mat units to its pixels), and the calibration corners take
+ * the mat to the projector. Null when it can't be placed (beyond the horizon).
+ */
+export function cursorOnProjector(
+  p: Point,
+  frame: FrameTransform | null,
+  flat: { unitScale: number; offsetX: number; offsetY: number } | null,
+  projectorPoints: Point[],
+  mat: { width: number; height: number },
+): Point | null {
+  if (frame) return toProjector([p], frame)[0];
+  if (!flat || projectorPoints.length < 4 || flat.unitScale <= 0) return null;
+  const onMat = { x: (p.x - flat.offsetX) / flat.unitScale, y: (p.y - flat.offsetY) / flat.unitScale };
+  const at = transformPointSafe(onMat, getPerspectiveMatrix(projectorPoints, mat.width, mat.height));
+  return at && Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
 }

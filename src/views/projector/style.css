@@ -30,6 +30,18 @@ html.projector-window body {
   pointer-events: none !important;
 }
 
+/* The controller's pointer (drawn here: this window's own is hidden). Under the waiting screen. */
+.view-projector .projector-cursor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  display: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
 /* Until the controller is on the project view. */
 .view-projector .projector-waiting {
   position: absolute;

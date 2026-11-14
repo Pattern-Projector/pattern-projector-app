@@ -16,7 +16,7 @@ import { setCalibrationNudgeScale } from "@/components/movement-pad";
 import { exitFullscreen, isFullscreen, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import {
-  channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration,
+  channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, cursorOnProjector,
   PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS,
   type FrameTransform, type Size, type StoredExtendedCalibration, type ToController, type ToProjector,
 } from "./protocol";
@@ -72,6 +72,22 @@ const patternObserver = typeof MutationObserver !== "undefined"
 /** In the iOS and Android apps: the app opens and closes the projector, and this side just listens. */
 let nativeMode = false;
 let lastHeardFromProjector = 0;
+
+/** The pointer, in window pixels, while it's over the workspace (null when it's elsewhere). */
+let pointer: Point | null = null;
+let lastSentCursor = "";
+
+/** Follows the pointer, so the projector can show where it is (handy with the pen). */
+function trackPointer(e: PointerEvent) {
+  const ws = getWorkspace();
+  const lifted = (e.type === "pointerup" || e.type === "pointercancel") && e.pointerType === "touch";
+  pointer = !lifted && ws && e.target instanceof Node && ws.contains(e.target) ? { x: e.clientX, y: e.clientY } : null;
+}
+/** Off the window: no cursor on the projector. */
+function onPointerOut(e: PointerEvent) {
+  if (!e.relatedTarget) pointer = null;
+}
+const POINTER_EVENTS = ["pointermove", "pointerdown", "pointerup", "pointercancel"] as const;
 
 const listeners = new Set<Listener>();
 let viewListener: Listener | null = null;
@@ -324,6 +340,7 @@ function handleMessage(msg: ToController) {
       if (msg.type === "hello") {
         patternDirty = true;
         lastSentState = "";
+        lastSentCursor = "";
       }
       if (firstContact || sizeChanged || contextChanged || msg.type === "hello") notify();
       break;
@@ -361,6 +378,8 @@ function begin() {
   lastWasCalibrating = true;
   if (rafId === null) rafId = requestAnimationFrame(tick);
   if (heartbeatTimer === null) heartbeatTimer = window.setInterval(() => post({ type: "heartbeat" }), 1000);
+  for (const type of POINTER_EVENTS) window.addEventListener(type, trackPointer, true);
+  document.addEventListener("pointerout", onPointerOut);
   state.triggerNotify();
 }
 
@@ -385,6 +404,10 @@ function teardown() {
   rafId = null;
   if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
   heartbeatTimer = null;
+  for (const type of POINTER_EVENTS) window.removeEventListener(type, trackPointer, true);
+  document.removeEventListener("pointerout", onPointerOut);
+  pointer = null;
+  lastSentCursor = "";
   // In the apps, keep listening: the display may be plugged in again.
   if (!nativeMode) {
     channel?.close();
@@ -557,6 +580,25 @@ function tick() {
   // 3. Send what changed.
   sendState(ws !== null);
   sendPatternIfChanged(ws);
+  sendCursor(ws, s.isCalibrating ? frame : null, flat);
+}
+
+/**
+ * Where the pointer is, for the projector to draw: hidden off the workspace, in the overview
+ * (which isn't true to size) and when the controls hide for being idle.
+ */
+function sendCursor(ws: HTMLElement | null, frame: FrameTransform | null, flat: ReturnType<typeof getFlatView>) {
+  const s = Engine.settings;
+  let at: Point | null = null;
+  if (ws && pointer && projectorSize && !s.isZoomedOut && !ws.closest(".idle-cursor-none")) {
+    const r = ws.getBoundingClientRect();
+    at = cursorOnProjector({ x: pointer.x - r.left, y: pointer.y - r.top }, frame, flat, projectorPoints, s);
+  }
+  const kind = !s.isCalibrating && s.showDraftingToolbar && s.draftingMode === "line" ? "pen" : "arrow";
+  const key = at ? `${at.x.toFixed(1)},${at.y.toFixed(1)},${kind}` : "";
+  if (key === lastSentCursor) return;
+  lastSentCursor = key;
+  post({ type: "cursor", at, kind });
 }
 
 function sendState(active: boolean) {

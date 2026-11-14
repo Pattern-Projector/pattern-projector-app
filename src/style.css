@@ -1046,44 +1046,16 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   font-size: 1rem;
   font-weight: 600;
 }
-.full-page-loader .loading-hint {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-}
-.full-page-loader .loading-hint:empty {
-  display: none;
-}
 .full-page-loader .spinner {
   will-change: transform;
-}
-/* A bar that keeps sliding even while the page is busy drawing (it's a transform animation). */
-.full-page-loader .loading-bar {
-  width: min(240px, 60vw);
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--primary-contrast) 20%, transparent);
-}
-.full-page-loader .loading-bar-fill {
-  width: 40%;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--primary-contrast);
-  will-change: transform;
-  animation: loading-bar-slide 1.2s ease-in-out infinite;
-}
-@keyframes loading-bar-slide {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(250%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .full-page-loader .loading-bar-fill {
-    animation-duration: 3s;
-  }
 }
 .btn-save-project-calibrate.is-busy {
   pointer-events: none;
   cursor: progress;
+}
+/* Its spinner is the colour of its text, like the icon it replaces. */
+.btn-save-project-calibrate .stitch-spinner {
+  color: inherit;
 }
 
 /* Shared Magnifier Styles */

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderMovementPad, evaluateMoveAmount, PIXEL_LIST } from "./index";
+import { renderMovementPad, evaluateMoveAmount, nudgeCalibrationPoints, PIXEL_LIST } from "./index";
 import { isTouchScreenDevice, type CalibrateSettings } from "@/views/project/engine";
 import { state } from "@/state";
 
@@ -106,7 +106,7 @@ describe("movement-pad", () => {
     expect(evaluateMoveAmount("invalid", "cm")).toBe(0.5);
   });
 
-  it("cycles through corners sequentially in calibrate mode", () => {
+  it("cycles through the corners, then the inset point, in calibrate mode", () => {
     const pad = createPad();
     focusIdx = 0;
     (pad as any).cycleCorner();
@@ -120,8 +120,22 @@ describe("movement-pad", () => {
     (pad as any).cycleCorner();
     expect(focusIdx).toBe(3);
 
+    // 5in in from the bottom left corner of a 20 × 15in grid drawn 20px to the inch.
+    (pad as any).cycleCorner();
+    expect(focusIdx).toBe(4);
+    expect(lastDragCoords).toEqual({ x: 200, y: 300, isDragging: true });
+
     (pad as any).cycleCorner();
     expect(focusIdx).toBe(0);
+  });
+
+  it("nudging the inset point changes the size, not the corners", () => {
+    const corners = settings.points.map((p) => ({ ...p }));
+    nudgeCalibrationPoints(settings, [4], "right", 20);
+    expect(settings.points).toEqual(corners);
+    // Now 5in is 120px of the 400px across: 400 / 120 × 5.
+    expect(settings.width).toBeCloseTo(16.67, 2);
+    expect(settings.height).toBe(15);
   });
 
   it("cycles through edges and moves multiple corners together", () => {

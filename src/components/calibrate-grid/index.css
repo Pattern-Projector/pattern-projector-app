@@ -71,7 +71,8 @@
   top: 50%;
   right: 1.5rem;
   transform: translateY(-50%);
-  z-index: 90;
+  /* Over the warning frame round the edges (100), so it's never hidden when put away. */
+  z-index: 101;
   display: grid;
   grid-template-columns: repeat(3, 44px);
   grid-template-rows: repeat(3, 44px);

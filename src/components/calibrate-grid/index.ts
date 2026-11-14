@@ -5,7 +5,8 @@ import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
 import { createGridLinesCanvas } from "./lines-canvas";
-import { getPointInQuad, isQuadConvexProjective, type ScreenLine } from "@/lib/canvas-utils";
+import { getPointInQuad, isQuadConvexProjective, type Point, type ScreenLine } from "@/lib/canvas-utils";
+import { INSET_INDEX, getInsetPoint, getHandlePoint, moveInsetPoint } from "./inset-point";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
@@ -103,10 +104,15 @@ export function isNearCenter(p: { x: number, y: number }, pts: { x: number, y: n
   return Math.hypot(p.x - cx, p.y - cy) < 2 * cornerMargin;
 }
 
-export function selectIndicesAt(x: number, y: number, pts: { x: number, y: number }[]): number[] {
+/**
+ * The handles under a point: a corner, the inset point (when there's one), an edge's two
+ * corners, or all four inside the grid.
+ */
+export function selectIndicesAt(x: number, y: number, pts: { x: number, y: number }[], inset: Point | null = null): number[] {
   if (pts.length === 0) return [];
   const cornerIdx = pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
   if (cornerIdx !== -1) return [cornerIdx];
+  if (inset && Math.hypot(inset.x - x, inset.y - y) < 24) return [INSET_INDEX];
 
   let edgeIdx = -1;
   let minEdgeDist = 24;
@@ -146,17 +152,34 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   /** Draws the grid's lines somewhere else (a canvas) instead of in the SVG. */
   onGridLines?: (lines: ScreenLine[]) => void,
   /** False: only corners and edges move, and a drag inside the grid is left to whoever holds it (to pan). */
-  moveWholeGrid?: boolean
+  moveWholeGrid?: boolean,
+  /** Shows the inset point (see inset-point.ts), which sets the width and height. */
+  insetPoint?: boolean
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
   let hoverIndices: number[] = [];
   let startDragPos = { x: 0, y: 0 };
   let startPoints: { x: number, y: number }[] = [];
+  let startInset: Point | null = null;
+
+  /** The inset point on screen, while calibrating with one. */
+  const insetPoint = () =>
+    options.insetPoint && ((s as any).isCalibrating ?? true) && !options.isOverlay?.() ? getInsetPoint(s) : null;
+  /** A handle on screen: a corner or the inset point. */
+  const handlePoint = (index: number | undefined) => (index === undefined ? null : getHandlePoint(s, index));
+  /** Says where a handle is (in window pixels), for the loupe. False when there's no such handle. */
+  const showHandleAt = (index: number): boolean => {
+    const p = handlePoint(index);
+    if (!p) return false;
+    const r = container.getBoundingClientRect();
+    options.onDragHandle?.(r.left + p.x, r.top + p.y, true);
+    return true;
+  };
 
   /** The corners under a point: one, an edge's two, or (when it can move) the whole grid's four. */
   const indicesAt = (x: number, y: number) => {
-    const found = selectIndicesAt(x, y, s.points);
+    const found = selectIndicesAt(x, y, s.points, insetPoint());
     return options.moveWholeGrid === false && found.length === 4 ? [] : found;
   };
 
@@ -266,7 +289,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
     svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
-    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines);
+    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines, options.insetPoint);
 
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";
@@ -309,9 +332,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       if (hInput && !isUpdatingHeight && document.activeElement !== hInput) hInput.value = s.height.toString();
     }
 
-    if (focusIndices.length === 1 && s.points[focusIndices[0]] && isCal) {
+    if (focusIndices.length === 1 && handlePoint(focusIndices[0]) && isCal) {
       const r = container.getBoundingClientRect();
-      const pt = s.points[focusIndices[0]];
+      const pt = handlePoint(focusIndices[0]);
       if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
         options.onDragHandle?.(r.left + pt.x, r.top + pt.y, true);
       } else {
@@ -336,7 +359,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       }
       if (e.key === "Tab") {
         e.preventDefault();
-        const count = s.points.length;
+        const count = Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
         if (count === 0) return;
         if (focusIndices.length <= 1) {
           const current = focusIndices[0] ?? -1;
@@ -349,10 +372,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
           focusIndices = focusIndices.map(c => (c + inc) % 4);
         }
         updateUI();
-        if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
-          const r = container.getBoundingClientRect();
-          options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
-        }
+        if (focusIndices.length === 1) showHandleAt(focusIndices[0]);
         options.onUpdate?.();
       }
       if (ARROW_DIRECTIONS[e.key]) handleArrowKey(e);
@@ -433,10 +453,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (focusIndices.length === 0) focusIndices = [0];
     const moved = nudgeCalibrationPoints(s, focusIndices, direction, px);
     updateUI();
-    if (moved.length === 1 && s.points[moved[0]]) {
-      const r = container.getBoundingClientRect();
-      options.onDragHandle?.(r.left + s.points[moved[0]].x, r.top + s.points[moved[0]].y, true);
-    }
+    if (moved.length === 1) showHandleAt(moved[0]);
     options.onUpdate?.();
     options.onSave?.();
   }
@@ -513,12 +530,11 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (dragIndices.length > 0) {
       startDragPos = { x, y };
       startPoints = s.points.map(p => ({ ...p }));
+      startInset = insetPoint();
       e.stopPropagation();
       container.setPointerCapture(e.pointerId);
       updateUI();
-      if (dragIndices.length === 1 && s.points[dragIndices[0]]) {
-        options.onDragHandle?.(r.left + s.points[dragIndices[0]].x, r.top + s.points[dragIndices[0]].y, true);
-      }
+      if (dragIndices.length === 1) showHandleAt(dragIndices[0]);
     } else {
       updateUI();
       options.onDragHandle?.(0, 0, false);
@@ -559,14 +575,16 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       if (isTB) dx = 0;
       else if (isLR) dy = 0;
     }
+    if (dragIndices.length === 1 && dragIndices[0] === INSET_INDEX && startInset) {
+      // The corners stay put; the size changes so the point lands where it's dragged.
+      moveInsetPoint(s, { x: startInset.x + dx, y: startInset.y + dy });
+    }
     for (const idx of dragIndices) {
       if (idx < 4 && startPoints[idx]) {
         s.points[idx] = { x: startPoints[idx].x + dx, y: startPoints[idx].y + dy };
       }
     }
-    if (dragIndices.length === 1 && s.points[dragIndices[0]]) {
-      options.onDragHandle?.(r.left + s.points[dragIndices[0]].x, r.top + s.points[dragIndices[0]].y, true);
-    }
+    if (dragIndices.length === 1) showHandleAt(dragIndices[0]);
     updateUI();
     options.onUpdate?.();
   };
@@ -590,10 +608,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     container.classList.remove("is-dragging-grid");
     dragIndices = [];
     updateUI();
-    if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
-      const r = container.getBoundingClientRect();
-      options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
-    } else {
+    if (!(focusIndices.length === 1 && showHandleAt(focusIndices[0]))) {
       options.onDragHandle?.(0, 0, false);
     }
     options.onSave?.(); 

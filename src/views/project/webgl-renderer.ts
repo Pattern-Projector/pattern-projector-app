@@ -23,6 +23,10 @@ interface WebGLRenderParams {
 
 interface TileTexture {
   texture: WebGLTexture;
+  /** Its size in pixels, and how many smaller levels it has (see buildMinMipmaps). */
+  texW: number;
+  texH: number;
+  maxLod: number;
   /** Which path is drawn at each pixel (see idColor), once a selection needs it. */
   idTexture?: WebGLTexture | null;
   x: number;
@@ -58,7 +62,27 @@ const VERTEX_SHADER_SRC = `
   }
 `;
 
-const FRAGMENT_SHADER_SRC = `
+/**
+ * Reads the pattern texture. With min-pooled mipmaps (WebGL 2), the level comes from how many
+ * texture pixels this screen pixel covers in its most squeezed direction, so where perspective
+ * squeezes the pattern a line still lands on every pixel it crosses, rather than being skipped.
+ */
+const SAMPLE_FLAT = `
+  vec4 samplePattern(vec2 uv) {
+    return texture2D(u_texture, uv);
+  }
+`;
+const SAMPLE_MIPMAPPED = `
+  uniform vec2 u_texSize;
+  uniform float u_maxLod;
+  vec4 samplePattern(vec2 uv) {
+    vec2 px = uv * u_texSize;
+    float footprint = max(length(dFdx(px)), length(dFdy(px)));
+    return textureLod(u_texture, uv, clamp(log2(max(footprint, 1.0)), 0.0, u_maxLod));
+  }
+`;
+
+const fragmentShaderSource = (mipmapped: boolean) => `
   precision highp float;
   varying vec2 v_uv;
   varying vec2 v_patternPos;
@@ -72,15 +96,16 @@ const FRAGMENT_SHADER_SRC = `
   uniform float u_hasClip;
   uniform vec2 u_clipOrigin;
   uniform vec2 u_clipNormal;
-
+${mipmapped ? SAMPLE_MIPMAPPED : SAMPLE_FLAT}
   void main() {
+    // Read before anything's discarded: the level comes from neighbouring pixels.
+    vec4 tex = samplePattern(v_uv);
     if (u_hasClip > 0.5) {
       float d = dot(v_patternPos - u_clipOrigin, u_clipNormal);
       if (d < 0.0) {
         discard;
       }
     }
-    vec4 tex = texture2D(u_texture, v_uv);
     vec3 c = mix(vec3(1.0), tex.rgb, tex.a);
     c = c * c;
     c = clamp((c - 0.5) * 1.5 + 0.5, 0.0, 1.0);
@@ -112,6 +137,64 @@ const FRAGMENT_SHADER_SRC = `
     gl_FragColor = vec4(c, 1.0);
   }
 `;
+
+/** A shader in GLSL ES 3.00, for WebGL 2 (which has textureLod and dFdx built in). */
+function toGlsl300(src: string, stage: "vertex" | "fragment"): string {
+  let out = src.replace(/\bvarying\b/g, stage === "vertex" ? "out" : "in").replace(/\btexture2D\(/g, "texture(");
+  if (stage === "vertex") out = out.replace(/\battribute\b/g, "in");
+  else out = out.replace("precision highp float;", "precision highp float;\n  out vec4 fragColor;").replace(/\bgl_FragColor\b/g, "fragColor");
+  return `#version 300 es\n${out}`;
+}
+
+/** Draws the unit square over the whole target, for the pooling pass. */
+const POOL_VERTEX_SRC = `#version 300 es
+  in vec2 a_pos;
+  void main() {
+    gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
+
+/**
+ * One mipmap level from the one above: each pixel is the darkest of the two by two (three at an
+ * odd-sized level's last row or column) it covers, not their average, so thin dark lines stay
+ * dark however small the pattern gets, instead of fading to grey.
+ */
+const POOL_FRAGMENT_SRC = `#version 300 es
+  precision highp float;
+  precision highp int;
+  uniform sampler2D u_src;
+  uniform ivec2 u_srcSize;
+  out vec4 outColor;
+  void main() {
+    ivec2 dst = ivec2(gl_FragCoord.xy);
+    ivec2 last = u_srcSize - 1;
+    int spanX = dst.x * 2 + 2 == last.x ? 3 : 2;
+    int spanY = dst.y * 2 + 2 == last.y ? 3 : 2;
+    vec3 darkest = vec3(1.0);
+    float least = 2.0;
+    for (int j = 0; j < 3; j++) {
+      if (j >= spanY) break;
+      for (int i = 0; i < 3; i++) {
+        if (i >= spanX) break;
+        // Only the level above can be read here (see buildMinMipmaps).
+        vec2 at = (vec2(min(dst * 2 + ivec2(i, j), last)) + 0.5) / vec2(u_srcSize);
+        vec4 c = textureLod(u_src, at, 0.0);
+        vec3 rgb = mix(vec3(1.0), c.rgb, c.a);
+        float lum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+        if (lum < least) {
+          least = lum;
+          darkest = rgb;
+        }
+      }
+    }
+    outColor = vec4(darkest, 1.0);
+  }
+`;
+
+/** How many levels below the full size a w × h texture's mipmaps go. */
+export function mipLevelCount(w: number, h: number): number {
+  return Math.floor(Math.log2(Math.max(1, w, h)));
+}
 
 export function getMirrorClipLine(
   p0: Point,
@@ -171,6 +254,15 @@ export class WebGLPatternRenderer {
   private uHasClip: WebGLUniformLocation | null = null;
   private uClipOrigin: WebGLUniformLocation | null = null;
   private uClipNormal: WebGLUniformLocation | null = null;
+  private uTexSize: WebGLUniformLocation | null = null;
+  private uMaxLod: WebGLUniformLocation | null = null;
+  /** Set (WebGL 2 only) when the pattern textures get min-pooled mipmaps. */
+  private gl2: WebGL2RenderingContext | null = null;
+  private poolProgram: WebGLProgram | null = null;
+  private poolPos = -1;
+  private uPoolSrc: WebGLUniformLocation | null = null;
+  private uPoolSrcSize: WebGLUniformLocation | null = null;
+  private poolFramebuffer: WebGLFramebuffer | null = null;
 
   private observer: MutationObserver | null = null;
   private svgRevision = 1;
@@ -218,7 +310,9 @@ export class WebGLPatternRenderer {
   constructor(
     private workspace: HTMLElement,
     private patternLayer: HTMLElement,
-    private onReady?: () => void
+    private onReady?: () => void,
+    /** Min-pooled mipmaps, so lines stay visible where perspective shrinks the pattern. */
+    private options: { minMipmaps?: boolean } = {}
   ) {
     this.canvas = document.createElement("canvas");
     this.canvas.className = "webgl-pattern-canvas";
@@ -273,6 +367,7 @@ export class WebGLPatternRenderer {
   };
 
   private initGL() {
+    let gl2: WebGL2RenderingContext | null = null;
     try {
       const attrs: WebGLContextAttributes = {
         alpha: true,
@@ -282,7 +377,11 @@ export class WebGLPatternRenderer {
         premultipliedAlpha: false,
         preserveDrawingBuffer: false,
       };
+      // A canvas keeps the first kind of context it gives, so WebGL 2 is asked for only when
+      // it's wanted (for the mipmaps).
+      if (this.options.minMipmaps) gl2 = this.canvas.getContext("webgl2", attrs) as WebGL2RenderingContext | null;
       this.gl =
+        (gl2 as unknown as WebGLRenderingContext | null) ||
         (this.canvas.getContext("webgl", attrs) as WebGLRenderingContext | null) ||
         (this.canvas.getContext("experimental-webgl", attrs) as WebGLRenderingContext | null);
     } catch {
@@ -295,25 +394,26 @@ export class WebGLPatternRenderer {
       return;
     }
 
-    const vs = this.compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER_SRC);
-    const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC);
-    if (!vs || !fs) {
-      this.gl = null;
-      return;
-    }
-
-    const program = gl.createProgram();
+    // WebGL 2 draws with the mipmapped shaders; if they don't build there, the plain ones do.
+    const program =
+      (gl2 && this.linkProgram(gl, toGlsl300(VERTEX_SHADER_SRC, "vertex"), toGlsl300(fragmentShaderSource(true), "fragment"))) ||
+      this.linkProgram(gl, VERTEX_SHADER_SRC, fragmentShaderSource(false));
     if (!program) {
       this.gl = null;
       return;
     }
-    gl.attachShader(program, vs);
-    gl.attachShader(program, fs);
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      gl.deleteProgram(program);
-      this.gl = null;
-      return;
+    this.gl2 = null;
+    this.poolProgram = null;
+    this.poolFramebuffer = null;
+    if (gl2 && gl.getUniformLocation(program, "u_maxLod")) {
+      const pool = this.linkProgram(gl, POOL_VERTEX_SRC, POOL_FRAGMENT_SRC);
+      if (pool) {
+        this.gl2 = gl2;
+        this.poolProgram = pool;
+        this.poolPos = gl.getAttribLocation(pool, "a_pos");
+        this.uPoolSrc = gl.getUniformLocation(pool, "u_src");
+        this.uPoolSrcSize = gl.getUniformLocation(pool, "u_srcSize");
+      }
     }
 
     this.program = program;
@@ -333,6 +433,8 @@ export class WebGLPatternRenderer {
     this.uHasClip = gl.getUniformLocation(program, "u_hasClip");
     this.uClipOrigin = gl.getUniformLocation(program, "u_clipOrigin");
     this.uClipNormal = gl.getUniformLocation(program, "u_clipNormal");
+    this.uTexSize = gl.getUniformLocation(program, "u_texSize");
+    this.uMaxLod = gl.getUniformLocation(program, "u_maxLod");
 
     this.quadBuffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
@@ -341,6 +443,87 @@ export class WebGLPatternRenderer {
       new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]),
       gl.STATIC_DRAW
     );
+  }
+
+  private linkProgram(gl: WebGLRenderingContext, vertexSrc: string, fragmentSrc: string): WebGLProgram | null {
+    const vs = this.compileShader(gl, gl.VERTEX_SHADER, vertexSrc);
+    const fs = this.compileShader(gl, gl.FRAGMENT_SHADER, fragmentSrc);
+    const program = vs && fs ? gl.createProgram() : null;
+    if (program && vs && fs) {
+      gl.attachShader(program, vs);
+      gl.attachShader(program, fs);
+      gl.linkProgram(program);
+    }
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    if (program && !gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      gl.deleteProgram(program);
+      return null;
+    }
+    return program;
+  }
+
+  /**
+   * Uploads a rasterized part of the pattern (opaque, on white) as a texture, with min-pooled
+   * mipmaps when there's WebGL 2.
+   */
+  private uploadPatternTexture(canvas2d: HTMLCanvasElement): { texture: WebGLTexture; maxLod: number } | null {
+    const gl = this.gl;
+    const tex = gl?.createTexture();
+    if (!gl || !tex) return null;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d);
+    return { texture: tex, maxLod: this.buildMinMipmaps(tex, canvas2d.width, canvas2d.height) };
+  }
+
+  /**
+   * Fills in the texture's mipmap levels on the GPU, each from the one above with the pooling
+   * shader (darkest, not average). Returns how many levels there are below the full size.
+   */
+  private buildMinMipmaps(tex: WebGLTexture, w: number, h: number): number {
+    const gl = this.gl2;
+    if (!gl || !this.poolProgram) return 0;
+    let levels = mipLevelCount(w, h);
+    if (levels < 1) return 0;
+    const size = (n: number, level: number) => Math.max(1, n >> level);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    for (let level = 1; level <= levels; level++) {
+      gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, size(w, level), size(h, level), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    }
+    this.poolFramebuffer ??= gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.poolFramebuffer);
+    gl.useProgram(this.poolProgram);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
+    gl.enableVertexAttribArray(this.poolPos);
+    gl.vertexAttribPointer(this.poolPos, 2, gl.FLOAT, false, 0, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(this.uPoolSrc, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    for (let level = 1; level <= levels; level++) {
+      // Drawing this level, reading the one above: the drawn level has to be in the texture's
+      // range, and with a filter that isn't mipmapped only the range's first level is read.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, level - 1);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, level);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, level);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        levels = level - 1;
+        break;
+      }
+      gl.viewport(0, 0, size(w, level), size(h, level));
+      gl.uniform2i(this.uPoolSrcSize, size(w, level - 1), size(h, level - 1));
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    return levels;
   }
 
   private compileShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
@@ -545,18 +728,14 @@ export class WebGLPatternRenderer {
             rows * tileTexH
           );
 
-          const tex = gl.createTexture();
-          if (!tex) continue;
-          gl.bindTexture(gl.TEXTURE_2D, tex);
-          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d);
+          const uploaded = this.uploadPatternTexture(canvas2d);
+          if (!uploaded) continue;
 
           newTiles.push({
-            texture: tex,
+            texture: uploaded.texture,
+            texW: tileTexW,
+            texH: tileTexH,
+            maxLod: uploaded.maxLod,
             x: (c * patternW) / cols,
             y: (r * patternH) / rows,
             w: patternW / cols,
@@ -713,18 +892,11 @@ export class WebGLPatternRenderer {
       ctx2d.fillRect(0, 0, texW, texH);
       ctx2d.drawImage(img, 0, 0, texW, texH);
 
-      const tex = gl.createTexture();
-      if (!tex) return;
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas2d);
+      const uploaded = this.uploadPatternTexture(canvas2d);
+      if (!uploaded) return;
       canvas2d.width = 1;
       canvas2d.height = 1;
-      const next = { texture: tex, x: plan.x, y: plan.y, w: plan.w, h: plan.h, baseKey, pxPerUnit, texW, texH, lineWeight: params.lineWeight, idTexture: null as WebGLTexture | null };
+      const next = { texture: uploaded.texture, maxLod: uploaded.maxLod, x: plan.x, y: plan.y, w: plan.w, h: plan.h, baseKey, pxPerUnit, texW, texH, lineWeight: params.lineWeight, idTexture: null as WebGLTexture | null };
       const swapIn = () => {
         if (this.destroyed || !this.gl || loadId !== this.detailLoadId || this.syncedKey !== baseKey) {
           this.gl?.deleteTexture(next.texture);
@@ -1106,6 +1278,8 @@ export class WebGLPatternRenderer {
       gl.uniform1f(this.uHasSelection, highlight ? 1.0 : 0.0);
       gl.bindTexture(gl.TEXTURE_2D, tile.texture);
       gl.uniform4f(this.uTileRect, tile.x, tile.y, tile.w, tile.h);
+      gl.uniform2f(this.uTexSize, tile.texW, tile.texH);
+      gl.uniform1f(this.uMaxLod, tile.maxLod);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
   }
@@ -1130,6 +1304,8 @@ export class WebGLPatternRenderer {
     if (this.gl) {
       if (this.quadBuffer) this.gl.deleteBuffer(this.quadBuffer);
       if (this.program) this.gl.deleteProgram(this.program);
+      if (this.poolProgram) this.gl.deleteProgram(this.poolProgram);
+      if (this.poolFramebuffer) this.gl.deleteFramebuffer(this.poolFramebuffer);
     }
     this.gl = null;
     this.workspace.classList.remove("webgl-ready");

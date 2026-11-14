@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, getProjectorLaunch, LOCAL_KEYS, NATIVE_SESSION_ID } from "./protocol";
+import { fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, getProjectorLaunch, cursorOnProjector, LOCAL_KEYS, NATIVE_SESSION_ID } from "./protocol";
 
 describe("the projector frame on the controller", () => {
   it("fits the projector window into the area, kept to its shape and centred", () => {
@@ -69,5 +69,27 @@ describe("how the projector was opened", () => {
   it("isn't a projector otherwise", () => {
     expect(getProjectorLaunch("")).toBeNull();
     expect(getProjectorLaunch("?display=main")).toBeNull();
+  });
+});
+
+describe("the cursor on the projector", () => {
+  const corners = [{ x: 100, y: 50 }, { x: 900, y: 50 }, { x: 900, y: 650 }, { x: 100, y: 650 }];
+  const mat = { width: 24, height: 18 };
+
+  it("while calibrating, is where it is in the projector frame", () => {
+    const f = fitFrame({ width: 1920, height: 1080 }, { left: 0, top: 0, width: 960, height: 540 });
+    expect(cursorOnProjector({ x: 480, y: 270 }, f, null, corners, mat)).toEqual({ x: 960, y: 540 });
+  });
+
+  it("while projecting, is the same place on the mat", () => {
+    // The flat mat on the controller at 10px to the inch from (20, 30); the middle of the mat.
+    const flat = { unitScale: 10, offsetX: 20, offsetY: 30 };
+    const at = cursorOnProjector({ x: 20 + 12 * 10, y: 30 + 9 * 10 }, null, flat, corners, mat)!;
+    expect(at.x).toBeCloseTo(500);
+    expect(at.y).toBeCloseTo(350);
+  });
+
+  it("isn't anywhere without a view to place it in", () => {
+    expect(cursorOnProjector({ x: 1, y: 1 }, null, null, corners, mat)).toBeNull();
   });
 });

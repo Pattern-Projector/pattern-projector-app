@@ -1,4 +1,5 @@
 import type { CalibrateSettings } from "@/views/project/engine";
+import { getInsetPoint, insetDistance, insetGridPoint } from "./inset-point";
 import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
 
 function clipLineAgainstHorizon(p1: { x: number, y: number }, p2: { x: number, y: number }, m: number[], minW = 0.1): [{ x: number, y: number }, { x: number, y: number }] | null {
@@ -85,7 +86,8 @@ export function updateSvgGrid(
   focusIdx: number | number[] = -1,
   dragIdx: number | number[] = -1,
   hoverIdx: number | number[] = -1,
-  onGridLines?: (lines: ScreenLine[]) => void
+  onGridLines?: (lines: ScreenLine[]) => void,
+  showInsetPoint = false
 ) {
   const pts = s.points;
   // The grid's lines: in the SVG, or drawn by whoever asked for them (the photo import's canvas).
@@ -150,6 +152,17 @@ export function updateSvgGrid(
       if (hasBottom) paths += renderChevron({ u: 0.5, v: 1 }, 270, pts, chevronColor);
       if (hasLeft) paths += renderChevron({ u: 0, v: 0.5 }, 0, pts, chevronColor);
       if (hasRight) paths += renderChevron({ u: 1, v: 0.5 }, 180, pts, chevronColor);
+
+      // The grid lines from the left and bottom edges to the inset point, as thick as the outline,
+      // so it's easy to see which mark on the mat it goes on.
+      if (showInsetPoint && getInsetPoint(s)) {
+        const d = insetDistance(s.unit);
+        const inset = transformPoint(insetGridPoint(s), calMatrix3x3);
+        for (const from of [{ x: 0, y: s.height - d }, { x: d, y: s.height }]) {
+          const e = transformPoint(from, calMatrix3x3);
+          paths += `<line class="calibrate-inset-line" x1="${e.x}" y1="${e.y}" x2="${inset.x}" y2="${inset.y}" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
+        }
+      }
     }
 
     if (!sEng.isCalibrating && sEng.showPaper) {
@@ -299,7 +312,8 @@ export function updateSvgGrid(
   if (isCal && !isOverlay && pts.length > 0) {
     const outlineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
 
-    pts.slice(0, 4).forEach((p, i) => {
+    const inset = showInsetPoint && isConvexProjective ? getInsetPoint(s) : null;
+    [...pts.slice(0, 4), ...(inset ? [inset] : [])].forEach((p, i) => {
       const isFocused = (focusList.includes(i) || dragList.includes(i)) && focusList.length === 1;
       const radius = isFocused ? 24 : 10;
       const stroke = isFocused ? "#7341a8" : outlineColor;
@@ -307,7 +321,8 @@ export function updateSvgGrid(
       const isHovered = hoverList.length === 1 && hoverList.includes(i);
       const dash = isHovered ? ' stroke-dasharray="4,4"' : "";
 
-      paths += `<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dash} />`;
+      const cls = i === 4 ? ' class="calibrate-inset-point"' : "";
+      paths += `<circle${cls} cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dash} />`;
     });
   }
 
