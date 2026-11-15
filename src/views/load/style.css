@@ -1,8 +1,8 @@
 .view-load {
-  --load-rail-clearance: 68px;
   --load-side-gap: 1rem;
-  --load-pad-left: calc(var(--rail-floating-width, 68px) + var(--load-side-gap));
-  --load-pad-right: calc(var(--load-rail-clearance) + var(--load-side-gap) + env(safe-area-inset-right, 0px));
+  /* No rail here: the library's buttons are in its header. */
+  --load-pad-left: calc(var(--load-side-gap) + env(safe-area-inset-left, 0px));
+  --load-pad-right: calc(var(--load-side-gap) + env(safe-area-inset-right, 0px));
   --load-pad-top: calc(1.5rem + env(safe-area-inset-top, 0px));
   --load-pad-bottom: calc(2rem + env(safe-area-inset-bottom, 0px));
   --load-grid-gap: 1.25rem;
@@ -161,7 +161,8 @@
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: var(--load-pad-top) var(--load-pad-right) var(--load-pad-bottom) var(--load-pad-left);
+  /* The header above holds the top padding. */
+  padding: 1.1rem var(--load-pad-right) var(--load-pad-bottom) var(--load-pad-left);
   box-sizing: border-box;
 }
 
@@ -257,11 +258,8 @@
   position: relative;
   overflow: hidden;
   cursor: pointer;
-  /* Each card sits where it has drifted to (card-drift.ts). Pointing at it, focusing it or
-     picking it sets its own transform, so it straightens; the springy ease makes it settle. */
-  transform: translate(var(--drift-x, 0px), var(--drift-y, 0px)) rotate(var(--drift-tilt, 0deg));
   transition:
-    transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 0.2s ease,
     box-shadow 0.2s ease,
     border-color 0.2s ease;
   display: flex;
@@ -305,28 +303,6 @@
     4px 4px 0 var(--primary-contrast);
 }
 
-.recent-card.active-card {
-  z-index: 20;
-  border-width: 2px;
-  transform: translate(-6px, -6px);
-  border-color: var(--primary-contrast);
-  box-shadow:
-    2px 2px 0 var(--primary-contrast),
-    4px 4px 0 var(--primary-contrast),
-    6px 6px 0 var(--primary-contrast);
-}
-
-/* The picked card: a stitch just inside its edge. */
-.recent-card.active-card::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  z-index: 3;
-  border: 1.5px dashed var(--stitch);
-  border-radius: 8px;
-  pointer-events: none;
-}
-
 .recent-card.skeleton {
   height: var(--load-card-height);
   background: var(--bg-hover);
@@ -350,9 +326,9 @@
   box-sizing: border-box;
 }
 
-/* Edit and Project show on the picked card. With a mouse they also show on hover, and with a
-   keyboard when the card has focus. */
-.recent-card:not(.active-card) .card-actions {
+/* Edit and Project show on hover with a mouse, and with a keyboard when the card has focus. A tap
+   on a touch screen projects (Edit is then on the rail's toggle). */
+.recent-card .card-actions {
   opacity: 0;
   visibility: hidden;
   transform: translateY(6px);
@@ -362,15 +338,15 @@
     visibility 0.15s;
 }
 
-.recent-card:not(.active-card):focus-visible .card-actions,
-.recent-card:not(.active-card) .card-actions:focus-within {
+.recent-card:focus-visible .card-actions,
+.recent-card .card-actions:focus-within {
   opacity: 1;
   visibility: visible;
   transform: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .recent-card:not(.active-card):hover .card-actions {
+  .recent-card:hover .card-actions {
     opacity: 1;
     visibility: visible;
     transform: none;
@@ -714,4 +690,79 @@ html[data-theme="green"] .recent-card {
 
 .modal-content.extend-prompt .modal-actions button {
   white-space: nowrap;
+}
+
+/* The library's header: the menu and the title on the left; Tidy up and Install on the right. */
+.library-header {
+  max-width: 1440px;
+  margin: 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--load-pad-top) var(--load-pad-right) 0 var(--load-pad-left);
+}
+
+.library-header .recent-heading,
+.library-header-spacer {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+/* The menu: the app's logo, as at the top of the rail. */
+.library-header .library-menu {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  margin: -4px 0 0 -6px;
+  justify-content: center;
+}
+
+.library-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.library-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0 0.85rem 0 0.65rem;
+  border: 1.5px solid var(--border-main);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--primary-contrast);
+  font-weight: 600;
+}
+
+/* On a narrow screen the buttons keep just their icons. */
+@media (max-width: 640px) {
+  .library-action span {
+    display: none;
+  }
+
+  .library-action {
+    padding: 0 0.6rem;
+  }
+}
+
+/* The privacy policy, quietly at the bottom of the library. */
+.library-footer {
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 0 var(--load-pad-right) calc(1rem + env(safe-area-inset-bottom, 0px)) var(--load-pad-left);
+  font-size: 0.8rem;
+}
+
+.library-footer a {
+  color: var(--text-muted);
 }

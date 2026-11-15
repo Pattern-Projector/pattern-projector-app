@@ -11,11 +11,12 @@ import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/f
 import { t, tCount } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import * as Engine from "@/views/project/engine";
 import "@/views/load/style.css";
 import { icon, spinner } from "@/lib/icons";
-import { askToExtend } from "@/views/load/extend-prompt";
-import { getDrift, nudgeDrift, keepDrift, tidyDrift } from "@/lib/card-drift";
+import { renderLibraryActions } from "@/components/header";
+import { toggleSidebar } from "@/components/sidebar";
+import { LOGO_SVG } from "@/components/icons";
+import { openPatternMode } from "@/lib/navigation";
 
 let cachedRecentFiles: Omit<RecentFile, "data">[] | null = null;
 let isRecentCacheStale = true;
@@ -25,21 +26,6 @@ let lastScrollTop = 0;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
-}
-
-/**
- * The broom: straightens every card. The cards straighten where they are first, so they settle
- * with a spring, and the page is drawn again once they have.
- */
-export function sweepCards() {
-  tidyDrift();
-  document.querySelectorAll<HTMLElement>(".recent-card").forEach((card) => {
-    card.style.setProperty("--drift-tilt", "0deg");
-    card.style.setProperty("--drift-x", "0px");
-    card.style.setProperty("--drift-y", "0px");
-  });
-  document.querySelector(".btn-tidy")?.classList.add("sweeping");
-  setTimeout(() => state.triggerNotify(), 500);
 }
 
 export function formatPatternName(fileName: string): string {
@@ -224,8 +210,6 @@ function renderCard(file: Omit<RecentFile, "data">) {
       },
       false
     );
-    // Opening a pattern moves its card a little, like papers on a cutting table.
-    nudgeDrift(file.id);
     loadingRecentId = null;
     state.triggerNotify();
     return true;
@@ -242,7 +226,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       const ok = await selectCard();
       if (!ok) return;
     }
-    state.view = "edit";
+    void openPatternMode("edit");
   };
 
   const handleProject = async (e: Event) => {
@@ -255,10 +239,7 @@ function renderCard(file: Omit<RecentFile, "data">) {
       const ok = await selectCard();
       if (!ok) return;
     }
-    const isPhoto = isRasterImageName(file.name);
-    if (!isPhoto) await askToExtend();
-    Engine.settings.isCalibrating = true;
-    state.view = isPhoto ? "import" : "project";
+    void openPatternMode("project");
   };
 
   // Takes the pattern off the active projects. Its settings stay, and the file on disk isn't touched.
@@ -321,26 +302,24 @@ function renderCard(file: Omit<RecentFile, "data">) {
     ],
   );
 
-  // Always there, so a mouse can reach them on hover; touch screens see them once the card is picked.
+  // With a mouse they show on hover (and with a keyboard on focus).
   const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
-  const drift = getDrift(file.id);
   return el(
     "div",
     {
-      class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
+      class: `recent-card ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
-      style: `--drift-tilt: ${drift.tilt}deg; --drift-x: ${drift.x}px; --drift-y: ${drift.y}px;`,
       tabindex: "0",
       role: "button",
-      "aria-pressed": isSelected ? "true" : "false",
-      onclick: () => {
-        selectCard();
-      },
+      "aria-label": `${t("Core.navProjection")} ${formatPatternName(file.name)}`,
+      // Tapping a pattern projects it. With a mouse, Edit and Project show on hover; on a touch
+      // screen Edit is a tap away on the rail's Edit | Project toggle.
+      onclick: (e: Event) => handleProject(e),
       onkeydown: (e: KeyboardEvent) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          selectCard();
+          handleProject(e);
         }
       },
     },
@@ -367,7 +346,6 @@ async function loadRecentsLazy() {
     const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg") || isRasterImageName(f.name));
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, MAX_RECENT_FILES);
-    keepDrift(cachedRecentFiles.map((f) => f.id));
     state.triggerNotify();
   } finally {
     isFetchingRecents = false;
@@ -465,6 +443,8 @@ export function renderLoadView(): ViewResult {
   dropOverlay.ondrop = handleDrop;
 
   const recentGridContainer = el("div", { class: "recent-projects" });
+  // The title shows once there are patterns (with none, the big Add card says it all).
+  let showHeading = true;
 
   isIndexedDBDisabled().then(disabled => {
     let dismissed = false;
@@ -548,8 +528,9 @@ export function renderLoadView(): ViewResult {
       recentGridContainer.appendChild(renderAddPatternCard(true));
     } else {
       recentGridContainer.classList.remove("empty-recent");
-      recentGridContainer.append(renderRecentHeading(), buildGrid(cachedRecentFiles));
+      recentGridContainer.append(buildGrid(cachedRecentFiles));
     }
+    showHeading = !isEmpty;
     if (isRecentCacheStale && !isFetchingRecents) loadRecentsLazy();
   } else {
     const skeletonGrid = el("div", { class: "recent-grid" }, [
@@ -561,7 +542,29 @@ export function renderLoadView(): ViewResult {
     loadRecentsLazy();
   }
 
-  viewLoad.append(recentGridContainer, dropOverlay);
+  // The library's header (it has no rail): the menu (the app's logo, as on the rail), the title,
+  // then Tidy up and Install.
+  const logo = el("span", { class: "logo" });
+  logo.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
+  const menuBtn = el("button", {
+    type: "button",
+    class: "btn-ghost icon-only btn-menu library-menu",
+    title: t("Core.menu"),
+    "aria-label": t("Core.menu"),
+    onclick: () => toggleSidebar(),
+  }, [logo]);
+  const libraryHeader = el("header", { class: "library-header" }, [
+    menuBtn,
+    showHeading ? renderRecentHeading() : el("div", { class: "library-header-spacer" }),
+    el("div", { class: "library-header-actions" }, renderLibraryActions()),
+  ]);
+
+  // The privacy policy, always in reach (also under About).
+  const footer = el("footer", { class: "library-footer" }, [
+    el("a", { href: "https://app.patternprojector.com/privacy", target: "_blank", rel: "noopener noreferrer" }, [t("Core.privacyPolicy")]),
+  ]);
+
+  viewLoad.append(libraryHeader, recentGridContainer, footer, dropOverlay);
 
   const scrollRaf = requestAnimationFrame(() => {
     if (!isDestroyed) {

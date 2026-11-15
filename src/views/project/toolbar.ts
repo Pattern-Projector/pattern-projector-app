@@ -5,7 +5,7 @@ import * as CalibrateGrid from "@/components/calibrate-grid";
 import * as Engine from "@/views/project/engine";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
-import * as Extend from "@/lib/extend/controller";
+import { renderDisplayButton, renderProjectOnButton } from "./display-panel";
 import { bindHoldButton } from "./rail-button";
 import { icon } from "@/lib/icons";
 
@@ -30,6 +30,8 @@ export interface ProjectActions {
   /** Whether the pattern has layers or pieces to show or hide (the Show button is hidden otherwise). */
   hasLayers?: () => boolean;
   startProjecting: () => void;
+  /** Back to calibrating, for when the setup's been bumped. */
+  recalibrate: () => void;
   deleteLine: () => void;
   alignToCenter: () => void;
   export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean, pdfOptions?: any) => void;
@@ -40,42 +42,9 @@ export interface ProjectActions {
 }
 
 
-/**
- * Extend: projects from a second window on the projector's display, with this one as the
- * controller (src/lib/extend). On again, it ends that. Only where a second window can be opened.
- */
-function renderExtendButton(isCalibrating = false): HTMLElement | null {
-  if (!Extend.canExtend()) return null;
-  const on = Extend.isExtended();
-  if (isCalibrating) {
-    return el("button", {
-      class: `rail-btn-labeled btn-extend ${on ? "active" : ""}`,
-      title: on ? t("Extend.stop") : t("Extend.start"),
-      "aria-label": t("Extend.label"),
-      "data-label": t("Extend.label"),
-      onclick: () => {
-        if (Extend.isExtended()) Extend.stopExtend();
-        else void Extend.startExtend();
-      },
-    }, [
-      icon(on ? "cast_connected" : "cast"),
-      el("span", { class: "rail-btn-label" }, [t("Extend.label")]),
-    ]);
-  }
-  return el("button", {
-    class: `btn-ghost btn-extend ${on ? "active" : ""}`,
-    title: on ? t("Extend.stop") : t("Extend.start"),
-    "data-label": t("Extend.label"),
-    onclick: () => {
-      if (Extend.isExtended()) Extend.stopExtend();
-      else void Extend.startExtend();
-    },
-  }, [icon(on ? "cast_connected" : "cast")]);
-}
-
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
   let content: HTMLElement[] = [];
-  const extendButton = renderExtendButton(s.isCalibrating);
+  const extendButton = s.isCalibrating ? renderProjectOnButton() : null;
 
   if (s.isCalibrating) {
     content = CalibrateGrid.renderCalibrateControls(
@@ -109,27 +78,6 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       onTap: () => actions.rotate(),
       opensOn: ".rotate-btn-chevron, .rotate-btn-badge",
     });
-
-    const isCustomScale = s.patternScale !== 100;
-    const scaleBtn: HTMLButtonElement = el("button", {
-      class: `btn-ghost btn-scale ${s.showScaleMenu ? "active" : ""}`,
-      title: isCustomScale ? t("Project.patternScale").replace("{n}", String(Math.round(s.patternScale))) : t("Core.scale"),
-      "data-label": t("Core.scale"),
-      onclick: () => actions.toggleScaleMenu(),
-    }, [
-      icon("resize"),
-      ...(isCustomScale ? [el("span", { class: "rail-value-badge" }, [`${Math.round(s.patternScale)}%`])] : []),
-    ]) as HTMLButtonElement;
-
-    const lineWeightBtn: HTMLButtonElement = el("button", {
-      class: `btn-ghost btn-line-weight ${s.showLineWeightMenu ? "active" : ""}`,
-      title: t("Header.lineWeight"),
-      "data-label": t("Common.width"),
-      onclick: () => actions.toggleLineWeightMenu(),
-    }, [
-      icon("line_weight"),
-      ...(s.lineWeight !== 1 ? [el("span", { class: "rail-value-badge" }, [String(s.lineWeight)])] : []),
-    ]) as HTMLButtonElement;
 
     const quickActions = el("div", { class: "toolbar-group" }, [
       rotateBtn,
@@ -166,7 +114,6 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [icon("guideline")]),
       // The layers panel: only for a pattern that has layers.
       ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
-      lineWeightBtn,
       el("button", { 
         class: `btn-ghost btn-pen btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: withShortcut(t("Edit.pen"), "line"),
@@ -175,11 +122,19 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [icon("pen")]),
     ]);
 
-    // Scale last, at the end of the rail. (Save is in the pen's toolbar; the nudge pad comes out
-    // with a double tap.)
-    const scaleGroup = el("div", { class: "toolbar-group" }, [scaleBtn]);
+    // Display (overlays, line colour, line width, scale) and Recalibrate, at the end of the rail.
+    // (Save is in the pen's toolbar; the nudge pad comes out with a double tap.)
+    const displayGroup = el("div", { class: "toolbar-group" }, [
+      renderDisplayButton(s.patternScale),
+      el("button", {
+        class: "btn-ghost btn-recalibrate",
+        title: t("Core.navCalibration"),
+        "data-label": t("Core.navCalibration"),
+        onclick: () => actions.recalibrate(),
+      }, [icon("perspective")]),
+    ]);
 
-    content = [quickActions, toolModes, scaleGroup];
+    content = [quickActions, toolModes, displayGroup];
   }
 
   const globalActions: HTMLElement[] = [];

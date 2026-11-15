@@ -45,27 +45,24 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(page.locator(".drafting-overlay path").first()).toBeAttached();
   });
 
-  test("should toggle overlays from Settings submenu", async ({ page }) => {
+  test("should toggle overlays from the Display panel", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // Open sidebar
-    await page.locator(".app-rail .btn-ghost").first().click();
-    await page.waitForSelector(".sidebar-overlay");
-
-    // Open Settings submenu
-    await page.locator('.menu-item:has-text("Settings")').click();
+    // Open the Display panel
+    await page.locator(".btn-display").click();
+    await page.waitForSelector(".display-panel");
 
     // Toggle grid overlay
-    const gridBtn = page.locator('.menu-item:has(.icon[data-icon="grid_on"])');
+    const gridBtn = page.locator(".display-panel .display-showGrid");
     await expect(gridBtn).toBeVisible();
     await gridBtn.click();
     await expect(gridBtn).toHaveClass(/active/);
 
     // Toggle border overlay
-    const borderBtn = page.locator('.menu-item:has(.icon[data-icon="crop_square"])');
+    const borderBtn = page.locator(".display-panel .display-showBorder");
     await expect(borderBtn).toBeVisible();
     await borderBtn.click();
     await expect(borderBtn).toHaveClass(/active/);
@@ -77,21 +74,21 @@ test.describe("Project Drafting & Overlays", () => {
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
-    // The rail's scale tool opens the scale toolbar, and closes it again.
-    await page.locator(".btn-scale").click();
-    const scaleInput = page.locator(".scale-toolbar input.stepper-input");
+    // Scale is in the Display panel; the Display button shows a scale that isn't 100%.
+    await page.locator(".btn-display").click();
+    const scaleInput = page.locator(".display-panel .scale-toolbar input.stepper-input");
     await expect(scaleInput).toBeVisible();
     await scaleInput.fill("200");
     await scaleInput.press("Enter");
-    await expect(page.locator(".btn-scale .rail-value-badge")).toHaveText("200%");
-    await page.locator(".btn-scale").click();
-    await expect(page.locator(".scale-toolbar")).toBeHidden();
+    await expect(page.locator(".btn-display .rail-value-badge")).toHaveText("200%");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".display-panel")).toHaveCount(0);
 
     // A warning says the scale isn't 100%, with a link that puts it back.
     const banner = page.locator(".warning-banner-container");
     await expect(banner).toContainText("200%");
     await banner.getByText("Reset to 100%").first().click();
     await expect(banner).toBeHidden();
-    await expect(page.locator(".btn-scale .rail-value-badge")).toHaveCount(0);
+    await expect(page.locator(".btn-display .rail-value-badge")).toHaveCount(0);
   });
 });

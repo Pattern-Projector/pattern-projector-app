@@ -4,6 +4,8 @@
  */
 export const STORAGE_KEYS = {
   THEME: "theme",
+  /** "green" when the pattern is projected in green lines (set in the projection's Display panel). */
+  LINE_COLOUR: "line-colour",
   PWA_INSTALLED: "pwa-installed",
   PROJECT_SETTINGS: "project-settings",
   SPREAD_AMOUNT: "spreadAmount",
@@ -18,8 +20,6 @@ export const STORAGE_KEYS = {
   /** Set once the new-user labels have been turned off (and the toast shown). */
   LABEL_INTRO_DONE: "label-intro-done",
   IDB_WARNING_DISMISSED: "idb-warning-dismissed",
-  /** How far each recent pattern's card has drifted on the library page (see card-drift.ts). */
-  CARD_DRIFT: "card-drift",
   /** Set once the note above the recent patterns has been closed. */
   RECENT_NOTE_DISMISSED: "recent-note-dismissed",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",

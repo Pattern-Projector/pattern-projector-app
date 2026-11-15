@@ -1,5 +1,12 @@
 import { test, expect } from "@playwright/test";
 import { openPattern } from "./helpers";
+import type { Page } from "@playwright/test";
+
+/** Calibration's Project on menu: Extended display opens the projector window. */
+async function chooseExtended(page: Page) {
+  await page.locator(".btn-extend").click();
+  await page.locator(".project-on-menu .project-on-extended").click();
+}
 
 /**
  * Extended mode: a projector window kept in step with this one over a BroadcastChannel
@@ -14,7 +21,7 @@ test.describe("Extended mode", () => {
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
 
-    const [projector] = await Promise.all([context.waitForEvent("page"), page.locator(".btn-extend").click()]);
+    const [projector] = await Promise.all([context.waitForEvent("page"), chooseExtended(page)]);
     await projector.setViewportSize({ width: 1024, height: 576 });
     await expect(page.locator(".btn-extend")).toHaveClass(/active/);
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
@@ -47,7 +54,7 @@ test.describe("Extended mode", () => {
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
 
-    const [projector] = await Promise.all([context.waitForEvent("page"), page.locator(".btn-extend").click()]);
+    const [projector] = await Promise.all([context.waitForEvent("page"), chooseExtended(page)]);
     await projector.setViewportSize({ width: 1024, height: 576 });
     // Connected (it shows here): a new screen goes back to calibrating, so not before.
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
@@ -84,7 +91,7 @@ test.describe("Extended mode", () => {
     const dialogButton = page.locator(".modal-actions button").last();
     if (await dialogButton.isVisible().catch(() => false)) await dialogButton.click();
 
-    const [projector] = await Promise.all([context.waitForEvent("page"), page.locator(".btn-extend").click()]);
+    const [projector] = await Promise.all([context.waitForEvent("page"), chooseExtended(page)]);
     await expect(page.locator(".btn-extend")).toHaveClass(/active/);
     await projector.close({ runBeforeUnload: true });
     await expect(page.locator(".btn-extend")).not.toHaveClass(/active/);

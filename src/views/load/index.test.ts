@@ -98,62 +98,36 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("displays Edit and Project action buttons on active card only", async () => {
+    it("gives every card Edit and Project (shown on hover), with no card left picked", async () => {
       const mockFiles = [
-        {
-          id: "1",
-          name: "active-dress.svg",
-          mimeType: "image/svg+xml",
-          thumbnail: "<svg></svg>",
-          lastOpened: Date.now(),
-        },
-        {
-          id: "2",
-          name: "inactive-shirt.svg",
-          mimeType: "image/svg+xml",
-          thumbnail: "<svg></svg>",
-          lastOpened: Date.now() - 1000,
-        },
+        { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
+        { id: "2", name: "shirt.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() - 1000 },
       ];
       vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
-      state.currentFileName = "active-dress.svg";
+      // The pattern that was open: back in the library, it's closed.
+      state.currentFileName = "dress.svg";
 
       let view = renderLoadView();
       const unsub = state.onViewChange(() => {
         view = renderLoadView();
       });
-
       await new Promise((r) => setTimeout(r, 50));
 
-      const cards = view.element.querySelectorAll(".recent-card");
-      // cards[0] is Add pattern card, cards[1] is active-dress, cards[2] is inactive-shirt
-      const activeCard = cards[1];
-      const inactiveCard = cards[2];
-
-      expect(activeCard.classList.contains("active-card")).toBe(true);
-      expect(inactiveCard.classList.contains("active-card")).toBe(false);
-
-      const activeActions = activeCard.querySelector(".card-actions");
-      expect(activeActions).not.toBeNull();
-      expect(activeActions?.querySelector(".card-btn-edit")).not.toBeNull();
-      expect(activeActions?.querySelector(".card-btn-project")).not.toBeNull();
-
-      // Other cards have the buttons too, for hover; CSS hides them until then.
-      expect(inactiveCard.querySelector(".card-actions .card-btn-project")).not.toBeNull();
+      const cards = Array.from(view.element.querySelectorAll(".recent-card")).slice(1);
+      expect(cards).toHaveLength(2);
+      for (const card of cards) {
+        expect(card.classList.contains("active-card")).toBe(false);
+        expect(card.querySelector(".card-actions .card-btn-edit")).not.toBeNull();
+        expect(card.querySelector(".card-actions .card-btn-project")).not.toBeNull();
+      }
 
       unsub();
       view.destroy();
     });
 
-    it("clicking an inactive card makes it active and shows actions without navigating to project view", async () => {
+    it("tapping a card opens the pattern and projects it, starting with calibration", async () => {
       const mockFiles = [
-        {
-          id: "1",
-          name: "dress.svg",
-          mimeType: "image/svg+xml",
-          thumbnail: "<svg></svg>",
-          lastOpened: Date.now(),
-        },
+        { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
       ];
       vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
       vi.spyOn(storage, "getFileById").mockResolvedValue({
@@ -164,37 +138,28 @@ describe("Load View", () => {
         lastOpened: Date.now(),
         data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
       } as any);
-
+      localStorage.setItem("extend-prompt-off", "true");
       state.currentFileName = "";
       state.view = "load";
+      Engine.settings.isCalibrating = false;
 
-      let view = renderLoadView();
-      const unsub = state.onViewChange(() => {
-        view = renderLoadView();
-      });
-
+      const view = renderLoadView();
       await new Promise((r) => setTimeout(r, 50));
 
-      const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      expect(fileCard.classList.contains("active-card")).toBe(false);
-
-      // Click card
-      fileCard.click();
+      (view.element.querySelectorAll(".recent-card")[1] as HTMLElement).click();
       await new Promise((r) => setTimeout(r, 50));
 
-      // View should remain "load"
-      expect(state.view).toBe("load");
       expect(state.currentFileName).toBe("dress.svg");
+      expect(state.view).toBe("project");
+      expect(Engine.settings.isCalibrating).toBe(true);
+      // Opened from the library, so Close (or Back) goes back to it.
+      expect(history.state?.fromLoad).toBe(true);
 
-      const updatedCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      expect(updatedCard.classList.contains("active-card")).toBe(true);
-      expect(updatedCard.querySelector(".card-actions")).not.toBeNull();
-
-      unsub();
+      localStorage.removeItem("extend-prompt-off");
       view.destroy();
     });
 
-    it("clicking the Edit button on active card navigates to edit view", async () => {
+    it("clicking a card's Edit button opens it in the edit view", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -225,7 +190,7 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("clicking the Project button on active card sets calibrating and navigates to project view", async () => {
+    it("clicking a card's Project button calibrates first", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -300,46 +265,9 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("clicking an already active card body stays on load view", async () => {
+    it("projects a card with the keyboard's Enter, and avoids nested .thumbnail padding", async () => {
       const mockFiles = [
-        {
-          id: "1",
-          name: "dress.svg",
-          mimeType: "image/svg+xml",
-          thumbnail: "<svg></svg>",
-          lastOpened: Date.now(),
-        },
-      ];
-      vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
-      state.currentFileName = "dress.svg";
-      state.fileData = new Blob(["<svg></svg>"], { type: "image/svg+xml" });
-      state.view = "load";
-
-      let view = renderLoadView();
-      const unsub = state.onViewChange(() => {
-        view = renderLoadView();
-      });
-
-      await new Promise((r) => setTimeout(r, 50));
-
-      const activeCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      activeCard.click();
-
-      expect(state.view).toBe("load");
-
-      unsub();
-      view.destroy();
-    });
-
-    it("activates an inactive card via keyboard Enter key and avoids nested .thumbnail padding", async () => {
-      const mockFiles = [
-        {
-          id: "1",
-          name: "dress.svg",
-          mimeType: "image/svg+xml",
-          thumbnail: "<svg></svg>",
-          lastOpened: Date.now(),
-        },
+        { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
       ];
       vi.spyOn(storage, "getAllRecentFiles").mockResolvedValue(mockFiles as any);
       vi.spyOn(storage, "getFileById").mockResolvedValue({
@@ -350,31 +278,23 @@ describe("Load View", () => {
         lastOpened: Date.now(),
         data: new Blob(["<svg></svg>"], { type: "image/svg+xml" }),
       } as any);
-
+      localStorage.setItem("extend-prompt-off", "true");
       state.currentFileName = "";
       state.view = "load";
 
-      let view = renderLoadView();
-      const unsub = state.onViewChange(() => {
-        view = renderLoadView();
-      });
-
+      const view = renderLoadView();
       await new Promise((r) => setTimeout(r, 50));
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
       expect(fileCard.getAttribute("tabindex")).toBe("0");
-      expect(fileCard.getAttribute("aria-pressed")).toBe("false");
       expect(fileCard.querySelectorAll(".thumbnail")).toHaveLength(1);
       expect(fileCard.querySelector(".thumbnail-preview")).not.toBeNull();
 
       fileCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await new Promise((r) => setTimeout(r, 50));
+      expect(state.view).toBe("project");
 
-      const updatedCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      expect(updatedCard.classList.contains("active-card")).toBe(true);
-      expect(updatedCard.getAttribute("aria-pressed")).toBe("true");
-
-      unsub();
+      localStorage.removeItem("extend-prompt-off");
       view.destroy();
     });
 

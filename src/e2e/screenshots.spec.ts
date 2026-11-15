@@ -99,10 +99,9 @@ test.describe('Full App Visual Screenshot Suite', () => {
     // Upload a pattern to populate recent files
     await openPattern(page, SVG_FIXTURE);
 
-    // Navigate back to Load view using the sidebar navigation
-    await page.locator('.app-rail .btn-ghost').first().click();
-    await page.waitForSelector('.sidebar-overlay');
-    await page.locator('.menu-item:has-text("Patterns")').click();
+    // Back to the library with the menu's Patterns
+    await page.locator('.app-rail .btn-menu').click();
+    await page.locator('.sidebar-overlay .btn-nav-patterns').click();
     await page.waitForSelector('.recent-grid');
     await page.waitForSelector('.recent-card:not(.add-pattern-card)');
 
@@ -247,13 +246,13 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.goto('/');
     await page.waitForSelector('.add-pattern-card');
 
-    // Open sidebar via header menu button
-    await page.locator('.app-rail .btn-ghost').first().click();
+    // Open the menu from the library's Settings button
+    await page.locator('.library-header .btn-menu').click();
     await page.waitForSelector('.sidebar-overlay');
     await page.waitForSelector('.sidebar-main');
 
-    // Open Settings sub-section to trigger side-by-side secondary drawer
-    await page.locator('.sidebar-main .menu-item:has-text("Settings")').click();
+    // Open About to show the secondary drawer beside the first
+    await page.locator('.sidebar-main .menu-item:has-text("About")').click();
     await page.waitForSelector('.sidebar-secondary');
 
     await disableAnimations(page);

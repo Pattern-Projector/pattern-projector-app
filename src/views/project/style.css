@@ -643,3 +643,72 @@ html.dragging-handle-active *,
 .loupe-container.project-pen-nudge {
   z-index: 10000;
 }
+
+/* The Display panel (overlays, line colour) and the Project on menu, beside the rail. */
+.display-panel,
+.project-on-menu {
+  min-width: 240px;
+  gap: 2px;
+}
+
+.display-panel-title {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0.5rem 0.5rem 0.25rem;
+}
+
+.display-panel .dropdown-item,
+.project-on-menu .dropdown-item {
+  gap: 0.6rem;
+  border: 0;
+  width: 100%;
+  font-family: inherit;
+}
+
+.display-panel .display-toggle-state {
+  margin-left: auto;
+}
+
+/* Line width and scale in the Display panel: the stepper (scale has 1:1 before it). */
+.display-panel .display-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+}
+
+/* Lines: the colour swatches and the width, in one row. */
+.display-panel .display-lines-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.display-panel .display-lines-row .display-stepper {
+  padding: 0;
+}
+
+.line-colour-swatch {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-header);
+  box-shadow: 0 0 0 1px var(--border-main);
+  box-sizing: border-box;
+}
+
+.line-colour-swatch.is-standard {
+  background: var(--text-main);
+}
+
+.line-colour-swatch.is-green {
+  background: #00ff00;
+}
+
+.display-panel .display-stepper .stepper-prefix .icon {
+  font-size: 1.25rem;
+}

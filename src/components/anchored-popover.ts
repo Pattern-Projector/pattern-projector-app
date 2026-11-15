@@ -38,6 +38,11 @@ export function anchoredPopover() {
 
     document.body.appendChild(popover);
     active = popover;
+    // Kept on screen by its real height (a tall panel near the bottom moves up).
+    const height = popover.offsetHeight;
+    if (height > 0 && top + height > window.innerHeight - 8) {
+      popover.style.top = `${Math.max(8, window.innerHeight - height - 8)}px`;
+    }
 
     // On a rail turned sideways along the bottom, it opens above the button instead.
     if (anchorEl?.closest(".rail-horizontal")) {

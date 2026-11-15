@@ -118,7 +118,7 @@ test.describe("Project Calibration", () => {
     await expect(page.locator(".calibrate-grid-svg")).toBeVisible();
   });
 
-  test("should switch to projection mode on Save and project and return via sidebar", async ({ page }) => {
+  test("should switch to projection mode on Save and project and return with Recalibrate", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");
     await page.waitForSelector(".btn-save-project-calibrate");
@@ -131,10 +131,8 @@ test.describe("Project Calibration", () => {
     await expect(page.locator(".pattern-layer").first()).toBeVisible();
     await expect(page.locator(".btn-save-project-calibrate")).toBeHidden();
 
-    // Open sidebar and return to Calibration
-    await page.locator(".app-rail .btn-ghost").first().click();
-    await page.waitForSelector(".sidebar-overlay");
-    await page.locator('.menu-item:has-text("Calibration")').click();
+    // Recalibrate, at the end of the rail
+    await page.locator(".btn-recalibrate").click();
 
     // Back in calibration mode
     await page.waitForSelector(".calibrate-grid-svg");

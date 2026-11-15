@@ -73,11 +73,8 @@
       "other": "Your last {n} patterns are saved on this device. New ones replace the oldest."
     },
     "recentTitle": "Active projects",
-    "tidyUp": "Tidy up",
-    "tidyUpHint": "Straighten the cards",
     "replacesOldest": "Replaces oldest: “{name}”",
     "docs": "Documentation",
-    "settings": "Settings",
     "about": "About",
     "aboutText": "Pattern Projector is a free, open-source app for sewing. Stitch PDF patterns together, show just your size, and project or print them.",
     "aboutOpenSource": "Open source means the code is public, and anyone can use, change and share it: free as in freedom, not just free as in free fabric. It grew out of the original Pattern Projector, and this version has been shaped by ideas from the community. A sincere thank you to everyone who has contributed code, ideas, feedback, or donations.",
@@ -131,7 +128,10 @@
     "email": "Email",
     "fontSize": "Font size",
     "resetToDefault": "Reset to default",
-    "offlineReady": "Ready to use offline"
+    "offlineReady": "Ready to use offline",
+    "menu": "Menu",
+    "mode": "Edit or project",
+    "display": "Display"
   },
   "Header": {
     "autoFullScreen": "Auto full screen",
@@ -149,7 +149,6 @@
     "theme": "Theme",
     "themeLight": "Light",
     "themeDark": "Dark",
-    "themeGreen": "Dark with green lines",
     "magnify": "Magnify",
     "zoomOut": "Zoom out"
   },
@@ -220,9 +219,6 @@
     "desktopMenu": "Don't see it? Open the browser's menu, <menu/> in Chrome or <more/> in Edge, and look for <b>Install</b>."
   },
   "Extend": {
-    "label": "Extend",
-    "start": "Project in a second window",
-    "stop": "Close the second window",
     "projectorTitle": "Projector",
     "waiting": "Open a pattern in the other window.",
     "waitingApp": "Open a pattern in the app to show it here.",
@@ -236,11 +232,18 @@
     "otherDisplaysDetail": "Your browser asks to see your displays",
     "screensDenied": "Without access to your displays, drag this window onto the projector's display and choose This display.",
     "fullscreenFailed": "That display couldn't go full screen. Drag this window onto it and choose This display.",
-    "tryAgain": "Left full screen. Select Extend again to open the projector window.",
+    "tryAgain": "Left full screen. Choose Extended display again to open the projector window.",
     "promptTitle": "Project from a second window?",
     "promptBody": "If your projector is plugged in as a second screen, extended mode puts the pattern on the projector and keeps the controls here. You calibrate on the projector itself.",
     "promptStart": "Use extended mode",
-    "promptNever": "Don't ask again"
+    "promptNever": "Don't ask again",
+    "projectOn": "Project on",
+    "thisScreen": "This screen",
+    "thisScreenShort": "Screen",
+    "extendedDisplay": "Extended display",
+    "extendedShort": "Extended",
+    "cast": "Cast",
+    "comingSoon": "coming soon"
   },
   "ImageImport": {
     "calibrate": "Calibrate",
@@ -460,7 +463,11 @@
     "goToImport": "Go to import",
     "rotationOptions": "Rotation options",
     "rotated": "Rotated {n}°",
-    "patternScale": "Scale: {n}%"
+    "patternScale": "Scale: {n}%",
+    "lineColour": "Line colour",
+    "lineColourStandard": "Standard",
+    "lineColourGreen": "Green",
+    "lines": "Lines"
   },
   "Export": {
     "filename": "Filename",

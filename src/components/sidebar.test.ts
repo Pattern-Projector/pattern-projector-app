@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { toggleSidebar } from "./sidebar";
 import { state } from "@/state";
-import * as Engine from "@/views/project/engine";
 
 describe("Sidebar Component", () => {
   beforeEach(() => {
@@ -15,71 +14,61 @@ describe("Sidebar Component", () => {
     if (overlay) overlay.remove();
   });
 
-  it("does not show calibration option when view is load", () => {
+  it("offers Patterns, then Edit | Project, on an open pattern (not in the library); Patterns goes back to the library", () => {
+    const labelsIn = (view: "load" | "edit" | "project") => {
+      state.silentSetView(view);
+      toggleSidebar();
+      const labels = Array.from(document.querySelectorAll(".sidebar-overlay .menu-item")).map((el) => el.textContent?.trim() || "");
+      return labels;
+    };
+    expect(labelsIn("load")).not.toContain("Patterns");
+    document.querySelector(".sidebar-overlay")?.remove();
+    state.currentFileName = "dress.svg";
+    for (const view of ["edit", "project"] as const) {
+      const labels = labelsIn(view);
+      expect(labels[0]).toBe("Patterns");
+      // Then Edit | Project, with the one that's on picked, and a line under them.
+      const options = Array.from(document.querySelectorAll(".mode-toggle .segmented-option"));
+      expect(options.map((o) => o.textContent?.trim())).toEqual(["Edit", "Project"]);
+      expect(document.querySelector(".mode-toggle .segmented-option.active")?.getAttribute("data-value")).toBe(view);
+      expect(document.querySelector(".mode-switcher-item + .menu-divider")).not.toBeNull();
+      document.querySelector(".sidebar-overlay")?.remove();
+    }
+    // Not for a photo, which is only projected.
+    state.currentFileName = "photo.jpg";
+    state.fileData = null;
+    labelsIn("project");
+    expect(document.querySelector(".mode-switcher-item")).toBeNull();
+    document.querySelector(".sidebar-overlay")?.remove();
+    state.currentFileName = "dress.svg";
+
+    history.replaceState({ view: "project" }, "", "");
+    labelsIn("project");
+    (document.querySelector(".btn-nav-patterns") as HTMLButtonElement).click();
+    expect(state.view).toBe("load");
+    expect(document.querySelector(".sidebar-overlay")).toBeNull();
+  });
+
+  it("has every setting in the first panel: no separate Settings section", () => {
     state.silentSetView("load");
     toggleSidebar();
-
-    const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibration")
-    );
-    expect(calibrateBtn).toBeUndefined();
+    const main = document.querySelector(".sidebar-overlay")!;
+    expect(main.querySelector(".theme-switcher-item")).not.toBeNull();
+    expect(main.textContent).toContain("Show button labels");
+    expect(main.querySelector(".btn-clear-cache")).not.toBeNull();
+    expect(main.querySelector('.menu-item [data-icon="settings"]')).toBeNull();
+    const before = state.showButtonLabels;
+    (Array.from(main.querySelectorAll(".menu-item")).find((el) => el.textContent?.includes("Show button labels")) as HTMLButtonElement).click();
+    expect(state.showButtonLabels).toBe(!before);
+    state.showButtonLabels = before;
   });
 
-  it("shows calibrate option in project view and handles switching to calibrating", () => {
-    state.silentSetView("project");
-    Engine.settings.isCalibrating = false;
-    const notifySpy = vi.spyOn(state, "triggerNotify");
-
-    toggleSidebar();
-
-    const projectBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Projection")
-    );
-    const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibration")
-    );
-
-    expect(projectBtn).toBeDefined();
-    expect(projectBtn?.classList.contains("active")).toBe(true);
-    expect(calibrateBtn).toBeDefined();
-    expect(calibrateBtn?.classList.contains("active")).toBe(false);
-
-    (calibrateBtn as HTMLButtonElement).click();
-
-    expect(Engine.settings.isCalibrating).toBe(true);
-    expect(notifySpy).toHaveBeenCalled();
-  });
-
-  it("shows calibrate as active when isCalibrating is true and switches to projecting on project click", () => {
-    state.silentSetView("project");
-    Engine.settings.isCalibrating = true;
-    const notifySpy = vi.spyOn(state, "triggerNotify");
-
-    toggleSidebar();
-
-    const projectBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Projection")
-    );
-    const calibrateBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => el.textContent?.includes("Calibration")
-    );
-
-    expect(calibrateBtn?.classList.contains("active")).toBe(true);
-    expect(projectBtn?.classList.contains("active")).toBe(false);
-
-    (projectBtn as HTMLButtonElement).click();
-
-    expect(Engine.settings.isCalibrating).toBe(false);
-    expect(notifySpy).toHaveBeenCalled();
-  });
-
-  it("lists Patterns, then Calibration, then Projection", () => {
+  it("has no overlays in the menu (they're in the projection's Display panel)", () => {
     state.silentSetView("project");
     toggleSidebar();
-    const labels = Array.from(document.querySelectorAll(".sidebar-overlay .menu-item"))
-      .map((el) => el.textContent?.trim() || "")
-      .filter((text) => /Patterns|Calibration|Projection/.test(text));
-    expect(labels).toEqual(["Patterns", "Calibration", "Projection"]);
+    const text = document.querySelector(".sidebar-overlay")?.textContent || "";
+    expect(text).not.toContain("Overlays");
+    expect(text).not.toContain("Flip lines");
   });
 
   it("opens an additional sidebar to the right on wide screens and collapses it when choosing another main option", () => {
@@ -90,7 +79,7 @@ describe("Sidebar Component", () => {
     expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
 
     const sectionBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
+      (el) => !!el.querySelector('[data-icon="info"]')
     ) as HTMLButtonElement;
     sectionBtn.click();
 
@@ -112,7 +101,7 @@ describe("Sidebar Component", () => {
     toggleSidebar();
 
     const sectionBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
+      (el) => !!el.querySelector('[data-icon="info"]')
     ) as HTMLButtonElement;
     sectionBtn.click();
 
@@ -130,7 +119,7 @@ describe("Sidebar Component", () => {
     expect(document.querySelector(".sidebar-header button .icon")?.getAttribute("data-icon")).not.toBe("arrow_back");
   });
 
-  it("shows autofullscreen toggle inside settings section when supported", () => {
+  it("shows the auto full screen toggle in the menu's first panel when supported", () => {
     Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
     Object.defineProperty(document.documentElement, "requestFullscreen", {
       value: vi.fn().mockResolvedValue(undefined),
@@ -138,11 +127,6 @@ describe("Sidebar Component", () => {
     });
 
     toggleSidebar();
-    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
-    ) as HTMLButtonElement;
-    expect(settingsBtn).toBeDefined();
-    settingsBtn.click();
 
     const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
       (el) => el.textContent?.includes("Auto full screen")
@@ -163,10 +147,6 @@ describe("Sidebar Component", () => {
     try {
       toggleSidebar();
       expect(document.querySelector(".btn-fullscreen-toggle")).toBeNull();
-      const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-        (el) => !!el.querySelector('[data-icon="settings"]')
-      ) as HTMLButtonElement;
-      settingsBtn.click();
       const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
         (el) => el.textContent?.includes("Auto full screen")
       );
@@ -184,10 +164,6 @@ describe("Sidebar Component", () => {
     });
 
     toggleSidebar();
-    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
-    ) as HTMLButtonElement;
-    settingsBtn.click();
 
     const autoFsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
       (el) => el.textContent?.includes("Auto full screen")
@@ -195,12 +171,8 @@ describe("Sidebar Component", () => {
     expect(autoFsBtn).toBeUndefined();
   });
 
-  it("shows Delete all data in settings and opens a red delete confirmation when clicked", async () => {
+  it("shows Delete all data in the menu's first panel and opens a red delete confirmation when clicked", async () => {
     toggleSidebar();
-    const settingsBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
-    ) as HTMLButtonElement;
-    settingsBtn.click();
 
     const clearCacheBtn = document.querySelector(".btn-clear-cache") as HTMLButtonElement;
     expect(clearCacheBtn).not.toBeNull();
@@ -275,8 +247,9 @@ describe("Sidebar Component", () => {
     expect(items.some((t) => t?.includes("Support"))).toBe(false);
   });
 
-  it("renders the theme switcher as a segmented control [light|dark|green], above full screen and with no label", () => {
-    document.documentElement.dataset.theme = "light";
+  it("renders the theme switcher as a segmented control [light|dark], above full screen and with no label", () => {
+    localStorage.setItem("theme", "light");
+    state.silentSetView("load");
     toggleSidebar();
 
     const themeSwitcher = document.querySelector(".theme-switcher-item");
@@ -287,27 +260,29 @@ describe("Sidebar Component", () => {
       expect(themeSwitcher!.compareDocumentPosition(fullscreen) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
 
-    const pill = themeSwitcher?.querySelector(".segmented");
-    expect(pill).not.toBeNull();
+    const chips = Array.from(themeSwitcher?.querySelectorAll(".segmented-option") || []) as HTMLButtonElement[];
+    expect(chips.map((c) => c.querySelector(".segmented-label")?.textContent)).toEqual(["Light", "Dark"]);
+    expect(chips[0].classList.contains("active")).toBe(true);
 
-    const chips = Array.from(pill?.querySelectorAll(".segmented-option") || []) as HTMLButtonElement[];
-    expect(chips.map((c) => c.querySelector(".segmented-label")?.textContent)).toEqual(["Light", "Dark", "Green"]);
-
-    const lightChip = chips[0];
-    const darkChip = chips[1];
-    const greenChip = chips[2];
-
-    expect(lightChip.classList.contains("active")).toBe(true);
-    expect(darkChip.classList.contains("active")).toBe(false);
-    expect(greenChip.classList.contains("active")).toBe(false);
-
-    darkChip.click();
+    chips[1].click();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("theme")).toBe("dark");
 
     const updatedChips = Array.from(document.querySelectorAll(".theme-toggle .segmented-option"));
     expect(updatedChips[1].classList.contains("active")).toBe(true);
     expect(updatedChips[0].classList.contains("active")).toBe(false);
+  });
+
+  it("turns the old green theme into dark, with green lines for projecting", () => {
+    localStorage.setItem("theme", "green");
+    localStorage.removeItem("line-colour");
+    state.silentSetView("load");
+    toggleSidebar();
+    const active = document.querySelector(".theme-toggle .segmented-option.active .segmented-label");
+    expect(active?.textContent).toBe("Dark");
+    expect(localStorage.getItem("theme")).toBe("dark");
+    expect(localStorage.getItem("line-colour")).toBe("green");
+    localStorage.removeItem("line-colour");
   });
 
   it("does not render a standalone unit switcher in sidebar", () => {
@@ -342,7 +317,7 @@ describe("Sidebar Component", () => {
 
     // Open secondary section and verify secondary header layout: [closeBtn, h2]
     const sectionBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
+      (el) => !!el.querySelector('[data-icon="info"]')
     ) as HTMLButtonElement;
     sectionBtn.click();
 
@@ -378,12 +353,12 @@ describe("Sidebar Component", () => {
 
     // Navigate to sub-section
     const sectionBtn = Array.from(document.querySelectorAll(".menu-item")).find(
-      (el) => !!el.querySelector('[data-icon="settings"]')
+      (el) => !!el.querySelector('[data-icon="info"]')
     ) as HTMLButtonElement;
     sectionBtn.click();
 
     const subHeaderChildren = Array.from(document.querySelector(".sidebar-header")!.children);
-    // button (back), h2 (Settings)
+    // button (back), h2 (About)
     expect(subHeaderChildren[0].tagName).toBe("BUTTON");
     expect(subHeaderChildren[0].querySelector(".icon")?.getAttribute("data-icon")).toBe("arrow_back");
     expect(subHeaderChildren[1].tagName).toBe("H2");

@@ -74,13 +74,35 @@ export class AppState {
       });
       return;
     }
+    // Opening a pattern from the library is remembered, so closing it can go back there.
+    const fromLoad = this._view === "load";
     this._view = newView;
     this.headerToolbar = null;
     this.headerActions = null;
 
     // Record this move in the browser history
-    history.pushState({ view: newView }, "", "");
+    history.pushState({ view: newView, fromLoad }, "", "");
 
+    this.notifyListeners();
+  }
+
+  /**
+   * Changes view in place of the current history entry, so Back skips it. Switching an open
+   * pattern between Edit and Project uses it: Back always closes the pattern.
+   */
+  replaceView(newView: ViewMode) {
+    if (this._view === newView) return;
+    if (this.onNavigateRequest) {
+      this.onNavigateRequest(newView, () => {
+        this.onNavigateRequest = null;
+        this.replaceView(newView);
+      });
+      return;
+    }
+    this._view = newView;
+    this.headerToolbar = null;
+    this.headerActions = null;
+    history.replaceState({ ...(history.state || {}), view: newView }, "", "");
     this.notifyListeners();
   }
 

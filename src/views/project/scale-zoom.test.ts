@@ -26,7 +26,7 @@ describe("Zoom out, scale and line width rail tools", () => {
       toggleRotateMenu: vi.fn(),
       toggleLineWeightMenu: vi.fn(),
       toggleLayers: vi.fn(),
-      startProjecting: vi.fn(),
+      startProjecting: vi.fn(), recalibrate: vi.fn(),
       deleteLine: vi.fn(),
       alignToCenter: vi.fn(),
       export: vi.fn(),
@@ -73,37 +73,13 @@ describe("Zoom out, scale and line width rail tools", () => {
     expect(mockActions.toggleScaleMenu).not.toHaveBeenCalled();
   });
 
-  it("a tap on the scale tool opens or closes the scale toolbar", () => {
-    renderProjectToolbar(Engine.settings, mockActions);
-    const scaleBtn = state.headerToolbar?.querySelector(".btn-scale") as HTMLButtonElement;
-    expect(scaleBtn).toBeTruthy();
-    scaleBtn.click();
-    expect(mockActions.toggleScaleMenu).toHaveBeenCalledTimes(1);
-    expect(mockActions.toggleZoomOut).not.toHaveBeenCalled();
-  });
-
-  it("the scale tool shows a custom scale as a badge", () => {
+  it("has no scale or line width tools on the rail (they're in the Display panel), which shows a custom scale", () => {
     Engine.settings.patternScale = 125;
     renderProjectToolbar(Engine.settings, mockActions);
-    const badge = state.headerToolbar?.querySelector(".btn-scale .rail-value-badge") as HTMLElement;
+    expect(state.headerToolbar?.querySelector(".btn-scale")).toBeNull();
+    expect(state.headerToolbar?.querySelector(".btn-line-weight")).toBeNull();
+    const badge = state.headerToolbar?.querySelector(".btn-display .rail-value-badge") as HTMLElement;
     expect(badge?.textContent).toBe("125%");
-  });
-
-  it("the scale tool is highlighted while its toolbar is open", () => {
-    Engine.settings.showScaleMenu = true;
-    renderProjectToolbar(Engine.settings, mockActions);
-    const scaleBtn = state.headerToolbar?.querySelector(".btn-scale") as HTMLButtonElement;
-    expect(scaleBtn.classList.contains("active")).toBe(true);
-  });
-
-  it("a tap on the line width tool opens or closes its toolbar, and it shows a custom width", () => {
-    Engine.settings.lineWeight = 3;
-    Engine.settings.showLineWeightMenu = true;
-    renderProjectToolbar(Engine.settings, mockActions);
-    const btn = state.headerToolbar?.querySelector(".btn-line-weight") as HTMLButtonElement;
-    expect(btn.classList.contains("active")).toBe(true);
-    expect(btn.querySelector(".rail-value-badge")?.textContent).toBe("3");
-    btn.click();
-    expect(mockActions.toggleLineWeightMenu).toHaveBeenCalledTimes(1);
+    Engine.settings.patternScale = 100;
   });
 });

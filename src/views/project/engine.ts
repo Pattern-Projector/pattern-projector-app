@@ -5,6 +5,7 @@ export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed
 export * from "@/lib/canvas-utils";
 import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
 import { type CalibrationContext } from "@/lib/calibration-context";
+import { getSessionCalibration } from "@/lib/calibration-session";
 import { fitCubic, fromLineFrame, nearestT, toLineFrame } from "@/lib/curve-fit";
 
 export interface Line {
@@ -810,7 +811,7 @@ export function resetPatternState() {
   settings.draftingLines = [];
   settings.draftingTexts = [];
   settings.patternScale = 100;
-  settings.savedCalibrationContext = null;
+  settings.savedCalibrationContext = getSessionCalibration();
   settings.selectedLineIndex = -1;
   settings.selectedRectangleIndex = -1;
   settings.selectedDraftingLineIndex = -1;
@@ -854,8 +855,9 @@ export async function loadPatternSettings(fileName: string) {
     settings.draftingLines = normalizeDraftingLines(ps.draftingLines);
     settings.draftingTexts = ps.draftingTexts ?? [];
     settings.patternScale = 100;
-    settings.isCalibrating = true;
-    settings.savedCalibrationContext = null;
+    // Calibration comes first once a session (see lib/calibration-session).
+    settings.isCalibrating = !getSessionCalibration();
+    settings.savedCalibrationContext = getSessionCalibration();
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
     settings.selectedDraftingLineIndex = -1;
@@ -878,8 +880,9 @@ export async function loadPatternSettings(fileName: string) {
     settings.draftingLines = [];
     settings.draftingTexts = [];
     settings.patternScale = 100;
-    settings.isCalibrating = true;
-    settings.savedCalibrationContext = null;
+    // Calibration comes first once a session (see lib/calibration-session).
+    settings.isCalibrating = !getSessionCalibration();
+    settings.savedCalibrationContext = getSessionCalibration();
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
     settings.selectedDraftingLineIndex = -1;

@@ -19,6 +19,8 @@ import { isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFull
 import { getProjectorLaunch } from "@/lib/extend/protocol";
 import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
 import { t } from "@/lib/i18n";
+import { applyTheme } from "@/lib/theme";
+import { installState } from "@/lib/install-state";
 
 // Prevent iOS Safari pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault());
@@ -99,12 +101,10 @@ window.addEventListener("unhandledrejection", (event: any) => {
   handleGlobalError(event.reason);
 });
 
-export let deferredInstallPrompt: any = null;
-export let wasInstalled = false;
 
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
-  deferredInstallPrompt = e;
+  installState.prompt = e;
   localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
   state.triggerNotify(); // Re-render to show install button
 });
@@ -112,8 +112,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 (window as any).state = state;
 
 window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  wasInstalled = true;
+  installState.prompt = null;
   localStorage.setItem(STORAGE_KEYS.PWA_INSTALLED, "true");
   state.triggerNotify(); // Re-render to update or hide button
 });
@@ -172,12 +171,7 @@ async function bootstrap() {
     }).catch(() => {});
   }
 
-  const savedTheme =
-    localStorage.getItem(STORAGE_KEYS.THEME) ||
-    (window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light");
-  document.documentElement.dataset.theme = savedTheme;
+  applyTheme(state.view);
 
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
   initLabelIntro();
@@ -225,6 +219,9 @@ async function bootstrap() {
     state.headerActions = null;
     headerContainer.classList.remove("idle-hidden");
     document.documentElement.classList.remove("project-idle");
+
+    // Green lines (the projection's line colour) only show while projecting.
+    applyTheme(state.view);
 
     let viewResult: HTMLElement | ViewResult;
 

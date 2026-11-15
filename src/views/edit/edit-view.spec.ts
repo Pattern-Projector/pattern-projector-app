@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openPattern } from "../../e2e/helpers";
+import { openPattern, scrollRailTo } from "../../e2e/helpers";
 
 /** Opens tests/fixtures/layered-pattern.svg in the edit view. */
 async function openInEditView(page: Page) {
@@ -69,6 +69,7 @@ test.describe("Edit view", () => {
     await expect(redo).toBeEnabled();
     await expect(page.locator(".edit-drawer .edit-history-item").last()).toHaveClass(/active/);
 
+    await scrollRailTo(page, ".btn-edit-save");
     await page.locator(".btn-edit-save").click();
     await expect(page.locator(".toast")).toContainText("Saved");
   });
@@ -124,6 +125,7 @@ test.describe("Edit view", () => {
     await page.mouse.move(600, 500);
     await page.keyboard.press("g");
     await expect(page.locator(".btn-edit-guideline")).toHaveClass(/active/);
+    await scrollRailTo(page, ".btn-edit-delete");
     const railDelete = page.locator(".btn-edit-delete");
     await expect(railDelete).toBeDisabled();
     await page.mouse.move(250, 660);

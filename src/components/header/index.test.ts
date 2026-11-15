@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { renderHeader } from "./index";
+import { renderHeader, renderLibraryActions } from "./index";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
 
@@ -15,6 +15,7 @@ describe("Header Component", () => {
   });
 
   it("renders rail with app logo menu button on top, toolbar area, and actions", () => {
+    state.view = "project";
     const header = renderHeader();
     document.body.appendChild(header);
 
@@ -26,6 +27,7 @@ describe("Header Component", () => {
   });
 
   it("places the promoted toolbar inside the scrollable container", () => {
+    state.view = "project";
     state.headerToolbar = el("div", { class: "rail-toolbar" }, [el("button", {}, ["A"])]);
     const header = renderHeader();
     document.body.appendChild(header);
@@ -33,13 +35,22 @@ describe("Header Component", () => {
     expect(header.querySelector(".rail-tools .rail-toolbar")).not.toBeNull();
   });
 
-  it("has no Open button, logo or app name on the load view (the Add pattern card opens files)", () => {
+  it("starts an open pattern's rail with the menu: no Close or Edit | Project on it", () => {
+    state.currentFileName = "pattern.svg";
+    state.fileData = null;
+    state.view = "edit";
+    const top = renderHeader().querySelector(".rail-top") as HTMLElement;
+    expect(top.children).toHaveLength(1);
+    expect(top.querySelector(".logo")).not.toBeNull();
+  });
+
+  it("has no rail on the load view: Install and Settings are in the library's header", () => {
     state.view = "load";
     const headerLoad = renderHeader();
-    expect(headerLoad.querySelector(".load-brand")).toBeNull();
-    expect(headerLoad.textContent).not.toContain("Pattern Projector");
-    expect(headerLoad.querySelector("#btn-open")).toBeNull();
-    expect(headerLoad.querySelector("#btn-install")).not.toBeNull();
+    expect(headerLoad.classList.contains("app-rail")).toBe(false);
+    expect(headerLoad.querySelector("#header-file-input")).not.toBeNull();
+    const actions = el("div", {}, renderLibraryActions());
+    expect(actions.querySelector("#btn-install")).not.toBeNull();
   });
 
   it("turns sideways on a double tap of its handle, and back upright on the next", () => {
@@ -67,10 +78,4 @@ describe("Header Component", () => {
     localStorage.removeItem("rail-orientation");
   });
 
-  it("stays upright on the load view", () => {
-    localStorage.setItem("rail-orientation", "horizontal");
-    state.view = "load";
-    expect(renderHeader().classList.contains("rail-horizontal")).toBe(false);
-    localStorage.removeItem("rail-orientation");
-  });
 });

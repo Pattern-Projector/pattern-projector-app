@@ -3,6 +3,7 @@
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
  * drawer floating in the bottom right. Save puts the edited pattern back in the library.
  */
+import { openPatternMode, setBeforeLeavingEdit } from "@/lib/navigation";
 import "./style.css";
 import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
@@ -489,13 +490,14 @@ export async function renderEditView(): Promise<ViewResult> {
       refreshUI();
     },
     save: () => void handleManualSave(),
-    project: async () => {
-      if (await handleManualSave()) state.view = "project";
-    },
+    project: () => void openPatternMode("project", { replace: true }),
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
     isDirty,
   };
+
+  // Switching to Project from the rail saves first.
+  setBeforeLeavingEdit(handleManualSave);
 
   const handleBeforeUnload = (e: BeforeUnloadEvent) => {
     if (isDirty) {
@@ -600,6 +602,7 @@ export async function renderEditView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       destroyed = true;
+      setBeforeLeavingEdit(null);
       window.removeEventListener("beforeunload", handleBeforeUnload);
       unplaceDrawer();
       unsubViewChange();

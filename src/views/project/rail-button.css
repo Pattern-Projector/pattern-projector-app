@@ -33,9 +33,8 @@
   cursor: pointer;
 }
 
-/* The scale and line width buttons show their value when it isn't the usual one. */
-.btn-scale,
-.btn-line-weight {
+/* Display shows the pattern's scale when it isn't 100%. */
+.btn-display {
   position: relative;
 }
 
@@ -54,9 +53,7 @@
 }
 
 /* A long press on the rotate button opens its toolbar: no text selection or callout menu. */
-.btn-rotate,
-.btn-scale,
-.btn-line-weight {
+.btn-rotate {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;

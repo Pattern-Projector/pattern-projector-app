@@ -27,25 +27,32 @@ describe("rotation, scale and line width toolbars", () => {
     actions = { updateTransform: vi.fn(), refreshView: vi.fn(), recenter: vi.fn(), setRotation: vi.fn() };
   });
 
-  it("shows each toolbar only while it's open", () => {
+  it("shows the rotation toolbar only while it's open; scale and line width are named, for the Display panel", () => {
     const bars = make(actions);
     expect(bars.rotate.style.display).toBe("none");
-    expect(bars.scale.style.display).toBe("none");
     Engine.settings.showRotateMenu = true;
     bars.sync();
     expect(bars.rotate.style.display).toBe("flex");
-    expect(bars.scale.style.display).toBe("none");
+    expect(bars.scale.classList.contains("display-stepper")).toBe(true);
+    expect(bars.scale.getAttribute("title")).toBe("Scale");
+    // Line width has its icon inside the stepper, and its name as the tooltip.
+    expect(bars.lineWeight.querySelector(".stepper .stepper-prefix [data-icon=\"line_weight\"]")).not.toBeNull();
+    expect(bars.lineWeight.getAttribute("title")).toBe("Line width");
+    // Scale's 1:1 comes before its stepper.
+    expect(bars.scale.firstElementChild?.classList.contains("value-toolbar-reset")).toBe(true);
   });
 
   it("has a stepper with no label, and a Reset button for rotation and scale", () => {
     const bars = make(actions);
     for (const bar of [bars.rotate, bars.scale, bars.lineWeight]) {
       expect(bar.querySelectorAll(".stepper")).toHaveLength(1);
-      expect(bar.querySelector(".stepper-prefix")).toBeNull();
     }
-    for (const bar of [bars.rotate, bars.scale]) {
-      expect(bar.querySelector(".value-toolbar-reset")?.textContent).toBe("Reset");
-    }
+    expect(bars.rotate.querySelector(".stepper-prefix")).toBeNull();
+    expect(bars.scale.querySelector(".stepper-prefix")).toBeNull();
+    expect(bars.rotate.querySelector(".value-toolbar-reset")?.textContent).toBe("Reset");
+    // Scale's reset is 1:1, back to true size.
+    expect(bars.scale.querySelector(".value-toolbar-reset")?.textContent).toBe("1:1");
+    expect(bars.scale.querySelector(".value-toolbar-reset")?.getAttribute("title")).toBe("Reset to 100%");
     expect(bars.lineWeight.querySelector(".value-toolbar-reset")).toBeNull();
     expect(bars.rotate.querySelector(".stepper-unit")?.textContent).toBe("°");
     expect(bars.scale.querySelector(".stepper-unit")?.textContent).toBe("%");
@@ -119,7 +126,7 @@ describe("rail rotate button", () => {
       updateTransform: vi.fn(), refreshView: vi.fn(), resetSession: vi.fn(), recenter: vi.fn(), fitToScreen: vi.fn(),
       rotate: vi.fn(), setRotation: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), toggleGuideline: vi.fn(),
       toggleDraftingToolbar: vi.fn(), toggleMagnify: vi.fn(), toggleZoomOut: vi.fn(), toggleScaleMenu: vi.fn(),
-      toggleRotateMenu: vi.fn(), toggleLineWeightMenu: vi.fn(), toggleLayers: vi.fn(), startProjecting: vi.fn(), deleteLine: vi.fn(),
+      toggleRotateMenu: vi.fn(), toggleLineWeightMenu: vi.fn(), toggleLayers: vi.fn(), startProjecting: vi.fn(), recalibrate: vi.fn(), deleteLine: vi.fn(),
       alignToCenter: vi.fn(), export: vi.fn(), translatePatternByLine: vi.fn(), updateLineDistance: vi.fn(),
       updateLineAngle: vi.fn(),
     };

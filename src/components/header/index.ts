@@ -1,10 +1,9 @@
 import { state } from "@/state";
-import { deferredInstallPrompt } from "@/main";
-import { handleFileSelection } from "@/lib/file-utils";
+import { installState } from "@/lib/install-state";
 import { el, isStandalonePWA } from "@/lib/dom";
-import { invalidateLoadViewCache, sweepCards } from "@/views/load";
-import { isMessy } from "@/lib/card-drift";
+import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
+import { handleFileSelection } from "@/lib/file-utils";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { makeFloatingDraggable, forgetFloatingPosition } from "@/components/toolbar/floating-drag";
@@ -50,8 +49,9 @@ function toggleRailOrientation() {
   document.querySelector(".app-rail")?.replaceWith(renderHeader());
 }
 
-export function renderHeader() {
-  const fileInput = el("input", {
+/** The hidden file input the library's "Open a pattern" falls back to. */
+function renderFileInput(): HTMLElement {
+  return el("input", {
     type: "file",
     id: "header-file-input",
     hidden: true,
@@ -83,7 +83,13 @@ export function renderHeader() {
       state.triggerNotify();
     },
   });
+}
 
+/**
+ * The library's button beside the menu: Install or Open (the web app, outside the installed
+ * app).
+ */
+export function renderLibraryActions(): HTMLElement[] {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isAndroid = /Android/.test(navigator.userAgent);
   const isMobile = isIOS || isAndroid;
@@ -96,34 +102,10 @@ export function renderHeader() {
 
   const actions: HTMLElement[] = [];
 
-  if (state.headerActions) {
-    actions.push(...state.headerActions);
-  }
-
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
 
-  // The broom comes out once the library's cards have drifted enough to want tidying.
-  if (state.view === "load" && isMessy()) {
-    actions.push(
-      el(
-        "button",
-        {
-          type: "button",
-          class: "rail-btn-labeled btn-tidy",
-          title: t("Core.tidyUpHint"),
-          "aria-label": t("Core.tidyUpHint"),
-          onclick: sweepCards,
-        },
-        [icon("broom"), el("span", { class: "rail-btn-label" }, [t("Core.tidyUp")])],
-      ),
-    );
-  }
-
-  if (
-    state.view === "load" &&
-    !isStandalone
-  ) {
-    const isInstallable = !!deferredInstallPrompt;
+  if (!isStandalone) {
+    const isInstallable = !!installState.prompt;
     const looksInstalled = isPwaInstalled && !isInstallable && !state.forceShowInstallButton;
     
     // Safari 17+ on the Mac installs web apps too (File > Add to Dock).
@@ -136,7 +118,7 @@ export function renderHeader() {
       "button",
       {
         id: "btn-install",
-        class: "rail-btn-labeled",
+        class: "btn-ghost library-action",
         onclick: async () => {
           if (looksInstalled) {
             if (isChromeAndroid) {
@@ -154,8 +136,8 @@ export function renderHeader() {
             }
             
             if (isInstallable) {
-              deferredInstallPrompt.prompt();
-              const { outcome } = await deferredInstallPrompt.userChoice;
+              installState.prompt.prompt();
+              const { outcome } = await installState.prompt.userChoice;
               if (outcome === "accepted") {
                 state.triggerNotify();
               }
@@ -168,13 +150,21 @@ export function renderHeader() {
       },
       [
         icon(looksInstalled ? "launch" : "install_desktop"),
-        el("span", { class: "rail-btn-label" }, [
-          looksInstalled ? t("Core.open") : t("Core.install"),
-        ]),
+        el("span", {}, [looksInstalled ? t("Core.open") : t("Core.install")]),
       ],
     );
     actions.push(installBtn);
   }
+
+  return actions;
+}
+
+export function renderHeader() {
+  const fileInput = renderFileInput();
+  // The library has no rail: its Settings button is in its own header.
+  if (state.view === "load") return el("div", {}, [fileInput]);
+
+  const actions: HTMLElement[] = state.headerActions ? [...state.headerActions] : [];
 
   const logoSpan = el("span", { class: "logo" });
   logoSpan.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
@@ -183,7 +173,9 @@ export function renderHeader() {
     el(
       "button",
       {
-        class: "btn-ghost icon-only",
+        class: "btn-ghost icon-only btn-menu",
+        title: t("Core.menu"),
+        "aria-label": t("Core.menu"),
         onclick: () => toggleSidebar(),
       },
       [logoSpan],
@@ -216,7 +208,7 @@ export function renderHeader() {
     id: "app-rail",
     orientation: horizontal ? "horizontal" : "vertical",
     handleContainer: railContent,
-    onHandleDoubleTap: state.view === "load" ? undefined : toggleRailOrientation,
+    onHandleDoubleTap: toggleRailOrientation,
   });
 
   return header;

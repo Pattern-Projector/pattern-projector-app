@@ -1,9 +1,9 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
-import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { renderSegmentedControl } from "@/components/segmented-control";
-import * as Engine from "@/views/project/engine";
+import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
+import { closePattern, openPatternMode, type PatternMode } from "@/lib/navigation";
 import { isViewSupported } from "@/lib/file-utils";
 import { confirm } from "@/components/modal";
 import { clearAllRecentFiles } from "@/lib/storage";
@@ -12,14 +12,12 @@ import { invalidateLoadViewCache } from "@/views/load";
 import docsSections from "@/docs.md";
 import { icon, type IconName } from "@/lib/icons";
 
-type SidebarSection = "main" | "settings" | "about" | "overlays" | "docs";
+type SidebarSection = "main" | "about" | "docs";
 
 /** Each section's title, at the top of its drawer. */
 const SECTION_TITLES: Record<SidebarSection, string> = {
   main: "Core.brand",
-  settings: "Core.settings",
   about: "Core.about",
-  overlays: "Core.overlays",
   docs: "Core.docs",
 };
 let currentSidebarSection: SidebarSection = "main";
@@ -96,102 +94,17 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   const renderSectionContent = (section: SidebarSection = currentSidebarSection): Node[] => {
     switch (section) {
       case "main": {
-        const fileName = state.currentFileName;
-        const mimeType = state.fileData?.type;
-
-        // Navigation section: Patterns, then (for an open pattern) Edit, Calibration and Projection,
-        // in the order you use them.
-        const navItems = [];
-        navItems.push(
-          el("button", {
-            class: `menu-item ${state.view === "load" ? "active" : ""}`,
-            onclick: () => { toggleSidebar(); state.view = "load"; }
-          }, [
-            icon("apparel"),
-            t("Core.navPatterns")
-          ])
-        );
-
-        // Edit: change the pattern itself (an SVG pattern).
-        if (isViewSupported("edit", fileName, mimeType)) {
-          navItems.push(
-            el("button", {
-              class: `menu-item ${state.view === "edit" ? "active" : ""}`,
-              onclick: () => { toggleSidebar(); state.view = "edit"; }
-            }, [
-              icon("edit"),
-              t("Core.navEdit")
-            ])
-          );
-        }
-
-        if (state.view === "project") {
-          navItems.push(
-            el("button", {
-              class: `menu-item ${Engine.settings.isCalibrating ? "active" : ""}`,
-              onclick: () => {
-                toggleSidebar();
-                if (!Engine.settings.isCalibrating) {
-                  Engine.settings.isCalibrating = true;
-                  state.triggerNotify();
-                }
-              }
-            }, [
-              icon("perspective"),
-              t("Core.navCalibration")
-            ])
-          );
-        }
-
-        const canProject = isViewSupported("project", fileName, mimeType);
-        if (canProject) {
-          navItems.push(
-            el("button", {
-              class: `menu-item ${state.view === "project" && !Engine.settings.isCalibrating ? "active" : ""}`,
-              onclick: () => {
-                toggleSidebar();
-                if (state.view === "project") {
-                  if (Engine.settings.isCalibrating) {
-                    Engine.settings.isCalibrating = false;
-                    state.triggerNotify();
-                  }
-                } else {
-                  state.view = "project";
-                }
-              }
-            }, [
-              icon("videocam"),
-              t("Core.navProjection")
-            ])
-          );
-        }
-
-        const navSection = [...navItems];
-
-        const themes = ["light", "dark", "green"] as const;
-        const currentTheme =
-          (document.documentElement.dataset.theme as (typeof themes)[number]) ||
-          "light";
-
-        const themeIcons: Record<(typeof themes)[number], IconName> = {
-          light: "light_mode",
-          dark: "dark_mode",
-          green: "invert_colors",
-        };
-
-        const themeTitles: Record<(typeof themes)[number], string> = {
-          light: t("Header.themeLight"),
-          dark: t("Header.themeDark"),
-          green: t("Header.themeGreen"),
-        };
-
+        // The app's colours. Green lines for projecting are in the projection's Display panel.
         const themeSwitcher = el("div", { class: "menu-item menu-item-static theme-switcher-item" }, [
-          renderSegmentedControl<(typeof themes)[number]>({
-            options: themes.map((th) => ({ value: th, icon: themeIcons[th], label: themeTitles[th], text: th[0].toUpperCase() + th.slice(1) })),
-            value: currentTheme as (typeof themes)[number],
+          renderSegmentedControl<AppTheme>({
+            options: [
+              { value: "light", icon: "light_mode", label: t("Header.themeLight"), text: t("Header.themeLight") },
+              { value: "dark", icon: "dark_mode", label: t("Header.themeDark"), text: t("Header.themeDark") },
+            ],
+            value: getAppTheme(),
             onChange: (th) => {
-              document.documentElement.dataset.theme = th;
-              localStorage.setItem(STORAGE_KEYS.THEME, th);
+              setAppTheme(th);
+              applyTheme(state.view);
               currentSidebarSection = "main";
               state.triggerNotify();
               updateSidebar();
@@ -227,97 +140,57 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             ])
           : null;
 
+        // Patterns: back to the library, which closes the open pattern. Not shown in the library.
+        const patternsItem = state.view !== "load"
+          ? el("button", {
+              class: "menu-item btn-nav-patterns",
+              onclick: () => {
+                document.querySelector(".sidebar-overlay")?.remove();
+                closePattern();
+              },
+            }, [icon("apparel"), t("Core.navPatterns")])
+          : null;
+
+        // Edit | Project: switches the open pattern between editing and projecting. Only for a
+        // pattern that can do both (a photo is only projected, after its own import).
+        const mimeType = state.fileData?.type;
+        const canSwitch =
+          !!patternsItem &&
+          isViewSupported("edit", state.currentFileName, mimeType) &&
+          isViewSupported("project", state.currentFileName, mimeType);
+        const modeToggle = canSwitch
+          ? el("div", { class: "menu-item menu-item-static mode-switcher-item" }, [
+              renderSegmentedControl<PatternMode>({
+                options: [
+                  { value: "edit", icon: "edit", label: t("Core.navEdit"), text: t("Core.navEdit") },
+                  { value: "project", icon: "videocam", label: t("Core.navProjection"), text: t("Core.navProjection") },
+                ],
+                value: state.view === "edit" ? "edit" : "project",
+                onChange: (mode) => {
+                  document.querySelector(".sidebar-overlay")?.remove();
+                  void openPatternMode(mode, { replace: true });
+                },
+                ariaLabel: t("Core.mode"),
+                labels: "always",
+                size: "md",
+                fill: true,
+                className: "mode-toggle",
+              }),
+            ])
+          : null;
+
+        // Every setting is here in the first panel, so it's one tap from the menu.
         return [
-          ...navSection,
+          ...(patternsItem ? [patternsItem] : []),
+          ...(modeToggle ? [modeToggle] : []),
+          ...(patternsItem ? [el("hr", { class: "menu-divider" })] : []),
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),
-          menuItem("settings", "settings"),
+          ...renderSettingsItems(),
           menuItem("info", "about"),
-        ];
-      }
-      case "overlays":
-        return renderOverlayItems();
-      case "settings": {
-        const isShowLabels = state.showButtonLabels;
-        const isAutoFullScreen = state.autoFullScreen;
-        const items: HTMLElement[] = [
-          el("button", {
-            class: `menu-item ${isShowLabels ? "active" : ""}`,
-            onclick: () => {
-              state.showButtonLabels = !state.showButtonLabels;
-              updateSidebar();
-            }
-          }, [
-            icon("label"),
-            t("Header.showButtonLabels"),
-            icon(isShowLabels ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
-          ])
-        ];
-
-        if (canUseFullscreen()) {
-          items.push(
-            el("button", { 
-              class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
-              onclick: () => {
-                state.autoFullScreen = !state.autoFullScreen;
-                if (state.autoFullScreen && !isFullscreen()) {
-                  requestFullscreen();
-                } else if (!state.autoFullScreen && isFullscreen()) {
-                  exitFullscreen();
-                }
-                updateSidebar();
-              }
-            }, [
-              icon(isAutoFullScreen ? "fullscreen" : "fullscreen_exit"),
-              t("Header.autoFullScreen"),
-              icon(isAutoFullScreen ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
-            ])
-          );
-        }
-
-        items.push(
-          sectionTitle(t("Core.overlays")),
-          ...renderOverlayItems(),
           el("hr", { class: "menu-divider" }),
-        );
-
-        items.push(
-          el("button", {
-            class: "menu-item btn-clear-cache",
-            onclick: async () => {
-              const confirmed = await confirm(
-                t("Core.deleteAllWarning"),
-                t("Core.deleteAllTitle"),
-                { confirmLabel: t("Core.deleteAll"), danger: true }
-              );
-              if (confirmed) {
-                await clearAllRecentFiles();
-                if (typeof caches !== "undefined") {
-                  try {
-                    const keys = await caches.keys();
-                    await Promise.all(keys.map((k) => caches.delete(k)));
-                  } catch (e) {}
-                }
-                // Calibration, settings and everything else kept in local storage.
-                try {
-                  localStorage.clear();
-                  sessionStorage.clear();
-                } catch (e) {}
-                invalidateLoadViewCache();
-                state.currentFileName = "";
-                state.fileData = null as any;
-                state.thumbnail = "";
-                // Start fresh: settings already loaded into memory would otherwise be saved back.
-                location.reload();
-              }
-            }
-          }, [
-            icon("delete_forever"),
-            t("Core.deleteAll"),
-          ])
-        );
-
-        return items;
+          renderDeleteAllItem(),
+        ];
       }
       case "docs": {
         const docElements = docsSections.map((section: { title: string, id: string, html: string }) => {
@@ -397,33 +270,84 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
     }
   };
 
-  /** Overlay toggles (grid, border, paper, fold lines, wrong side), shown under Settings. */
-  const renderOverlayItems = (): HTMLElement[] => {
-    const overlayToggle = (key: keyof Engine.ProjectSettings, iconName: IconName, label: string) => {
-      const isActive = !!Engine.settings[key];
-      return el("button", { 
-        class: `menu-item ${isActive ? "active" : ""}`,
+  /** Auto full screen (under Enter full screen), then Show button labels. */
+  const renderSettingsItems = (): HTMLElement[] => {
+    const isShowLabels = state.showButtonLabels;
+    const isAutoFullScreen = state.autoFullScreen;
+    const items: HTMLElement[] = [];
+
+    if (canUseFullscreen()) {
+      items.push(
+        el("button", {
+          class: `menu-item btn-auto-fullscreen ${isAutoFullScreen ? "active" : ""}`,
+          onclick: () => {
+            state.autoFullScreen = !state.autoFullScreen;
+            if (state.autoFullScreen && !isFullscreen()) {
+              requestFullscreen();
+            } else if (!state.autoFullScreen && isFullscreen()) {
+              exitFullscreen();
+            }
+            updateSidebar();
+          }
+        }, [
+          icon(isAutoFullScreen ? "fullscreen" : "fullscreen_exit"),
+          t("Header.autoFullScreen"),
+          icon(isAutoFullScreen ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
+        ])
+      );
+    }
+
+    items.push(
+      el("button", {
+        class: `menu-item ${isShowLabels ? "active" : ""}`,
         onclick: () => {
-          (Engine.settings as any)[key] = !isActive;
-          Engine.saveSettings();
-          state.triggerNotify();
+          state.showButtonLabels = !state.showButtonLabels;
           updateSidebar();
         }
       }, [
-        icon(iconName),
-        t(label),
-        icon(isActive ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
-      ]);
-    };
-
-    return [
-      overlayToggle("showGrid", "grid_on", "Header.overlayOptionGrid"),
-      overlayToggle("showBorder", "crop_square", "Header.overlayOptionBorder"),
-      overlayToggle("showPaper", "description", "Header.overlayOptionPaper"),
-      overlayToggle("showFlipLines", "add", "Header.overlayOptionFliplines"),
-      overlayToggle("showWrongSide", "texture", "Header.overlayOptionFlippedPattern"),
-    ];
+        icon("label"),
+        t("Header.showButtonLabels"),
+        icon(isShowLabels ? "toggle_on" : "toggle_off", { style: "margin-left: auto;" }),
+      ])
+    );
+    return items;
   };
+
+  /** Delete all data: everything the app keeps, after asking. */
+  const renderDeleteAllItem = (): HTMLElement =>
+    el("button", {
+      class: "menu-item btn-clear-cache",
+      onclick: async () => {
+        const confirmed = await confirm(
+          t("Core.deleteAllWarning"),
+          t("Core.deleteAllTitle"),
+          { confirmLabel: t("Core.deleteAll"), danger: true }
+        );
+        if (confirmed) {
+          await clearAllRecentFiles();
+          if (typeof caches !== "undefined") {
+            try {
+              const keys = await caches.keys();
+              await Promise.all(keys.map((k) => caches.delete(k)));
+            } catch (e) {}
+          }
+          // Calibration, settings and everything else kept in local storage.
+          try {
+            localStorage.clear();
+            sessionStorage.clear();
+          } catch (e) {}
+          invalidateLoadViewCache();
+          state.currentFileName = "";
+          state.fileData = null as any;
+          state.thumbnail = "";
+          // Start fresh: settings already loaded into memory would otherwise be saved back.
+          location.reload();
+        }
+      }
+      }, [
+      icon("delete_forever"),
+      t("Core.deleteAll"),
+      ]);
 
   /** A small heading for a group of items inside a sidebar section. */
   const sectionTitle = (label: string) => el("div", { class: "menu-section-title" }, [label]);

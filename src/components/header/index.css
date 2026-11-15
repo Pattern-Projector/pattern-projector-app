@@ -45,8 +45,14 @@
 
 .rail-top {
   display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 2px;
   flex-shrink: 0;
+}
+
+.app-rail.rail-horizontal .rail-top {
+  flex-direction: row;
 }
 
 /* The menu button sits as close to the tools as the tools are to each other: an empty actions
@@ -281,7 +287,10 @@
   color: inherit;
 }
 
-.theme-switcher-item {
+/* Theme and Edit | Project: segmented controls in the menu. */
+/* Theme and Edit | Project: segmented controls in the menu. */
+.theme-switcher-item,
+.mode-switcher-item {
   width: 100%;
   /* Edge to edge with the menu items above and below. */
   padding: 0;
@@ -294,12 +303,14 @@
   box-sizing: border-box;
 }
 
-.theme-switcher-item.menu-item {
+.theme-switcher-item.menu-item,
+.mode-switcher-item.menu-item {
   cursor: default;
 }
 
 @media (hover: hover) {
-  .theme-switcher-item.menu-item:hover {
+  .theme-switcher-item.menu-item:hover,
+  .mode-switcher-item.menu-item:hover {
     transform: none !important;
     border-color: transparent !important;
     box-shadow: none !important;
@@ -312,7 +323,8 @@
     height: 44px;
     min-height: 44px;
   }
-  .theme-switcher-item {
+  .theme-switcher-item,
+  .mode-switcher-item {
     height: auto;
     min-height: 44px;
   }
@@ -407,21 +419,4 @@
   border-right: none;
   padding-right: 0;
   margin-right: 0;
-}
-
-/* The broom sweeps side to side while the cards straighten. */
-.btn-tidy.sweeping .icon {
-  animation: broom-sweep 0.25s ease-in-out 2;
-  transform-origin: 70% 20%;
-}
-
-@keyframes broom-sweep {
-  0%, 100% { transform: rotate(0deg); }
-  50% { transform: rotate(-18deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn-tidy.sweeping .icon {
-    animation: none;
-  }
 }

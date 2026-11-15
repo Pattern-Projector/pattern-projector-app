@@ -85,20 +85,23 @@ test.describe("Load View Integration", () => {
     await expect(card).toHaveCount(0);
   });
 
-  test("the rail has the same space above and below the logo", async ({ page }) => {
+  test("has no rail: the menu is in the library's header, and the privacy policy at the bottom", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
-    const { above, below } = await page.evaluate(() => {
-      const rail = document.querySelector(".app-rail")!;
-      const logo = rail.querySelector(".rail-top")!.getBoundingClientRect();
-      const inner = rail.getBoundingClientRect().top + rail.clientTop;
-      const next = [...rail.querySelectorAll(".rail-actions > *, .rail-tools > *")]
-        .map((e) => e.getBoundingClientRect())
-        .find((r) => r.height > 0);
-      const end = next ? next.top : rail.getBoundingClientRect().bottom - rail.clientTop;
-      return { above: logo.top - inner, below: end - logo.bottom };
-    });
-    expect(Math.abs(above - below)).toBeLessThan(1);
+    await expect(page.locator(".app-rail")).toHaveCount(0);
+    await page.locator(".library-header .btn-menu").click();
+    await expect(page.locator(".sidebar-overlay")).toBeVisible();
+    await expect(page.locator(".library-footer a")).toHaveAttribute("href", /privacy/);
+  });
+
+  test("tapping a card projects it", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector(".add-pattern-card");
+    await openPattern(page, SVG_FIXTURE, "edit");
+    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".sidebar-overlay .btn-nav-patterns").click();
+    const card = page.locator(".recent-card:not(.add-pattern-card)");
+    await card.locator(".name").click();
+    await page.waitForSelector(".calibrate-grid-svg");
   });
 });
-

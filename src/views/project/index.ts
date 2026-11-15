@@ -1,4 +1,6 @@
 import * as PrepEngine from "@/views/import/engine";
+import { openDisplayPanel, setDisplaySteppers } from "@/views/project/display-panel";
+import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
@@ -85,9 +87,10 @@ export function renderProjectView(): ViewResult {
     isShiftKey: false, isDrawingNewLine: false, pendingProjection: false
   };
 
+  // Calibration comes first once a session; after that, straight to projecting.
   const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
   if (isFreshEntry) {
-    Engine.settings.isCalibrating = true;
+    Engine.settings.isCalibrating = !getSessionCalibration();
   }
   if (lastFileName !== state.currentFileName) {
     Engine.resetPatternState();
@@ -219,7 +222,7 @@ export function renderProjectView(): ViewResult {
     },
     // Opens the scale toolbar.
     editScale: () => {
-      if (!Engine.settings.showScaleMenu) toolbarCallbacks.toggleScaleMenu();
+      openDisplayPanel();
     },
     // Back to where the pattern was before zooming, at this screen's normal zoom.
     goBackFromZoom: () => {
@@ -796,6 +799,7 @@ export function renderProjectView(): ViewResult {
       Engine.settings.isCalibrating = false;
       Engine.settings.showMovement = true;
       Engine.settings.savedCalibrationContext = currentCalibrationContext();
+      setSessionCalibration(Engine.settings.savedCalibrationContext);
       Engine.saveSettings();
       ctx.refreshView();
       if (!padWasOut) (movementPad as any).putAway?.(true);
@@ -850,6 +854,7 @@ export function renderProjectView(): ViewResult {
       ctx.refreshView();
     },
     resetSession: () => { Engine.resetSession(); state.triggerNotify(); }, 
+    recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
       if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.pageCount === 0 || vs.renderingFile !== "") {
@@ -975,11 +980,11 @@ export function renderProjectView(): ViewResult {
   container.append(toolbar);
   container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
-  container.append(valueToolbars.rotate, valueToolbars.scale, valueToolbars.lineWeight);
+  container.append(valueToolbars.rotate);
+  // Line width and scale are in the Display panel.
+  setDisplaySteppers([valueToolbars.lineWeight, valueToolbars.scale]);
   railPins = pinToRail([
     { bar: valueToolbars.rotate, button: ".btn-rotate" },
-    { bar: valueToolbars.scale, button: ".btn-scale" },
-    { bar: valueToolbars.lineWeight, button: ".btn-line-weight" },
     { bar: () => guidelineToolbarElement, button: ".btn-guideline" },
     { bar: () => draftingToolbarElement, button: ".btn-drafting" },
   ]);
