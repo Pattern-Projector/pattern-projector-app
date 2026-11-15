@@ -94,6 +94,24 @@ describe("edit view gestures", () => {
     nudge.destroy();
   });
 
+  it("pen: the loupe shows the line without the points drawn on it", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.settings.activeTool = "trace";
+    const line = new scope.Path([new scope.Point(10, 10), new scope.Point(50, 60)]);
+    Engine.setActiveTracePath(line);
+    Engine.updateTraceNodeMarkers();
+    const markers = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isHelper && i.className === "Group" && i.visible });
+    expect(markers()).toHaveLength(1);
+
+    let shownWhileDrawn = -1;
+    Engine.drawWithoutPointMarkers(() => {
+      shownWhileDrawn = markers().length;
+    });
+    expect(shownWhileDrawn).toBe(0);
+    expect(markers()).toHaveLength(1);
+    expect(line.visible).toBe(true);
+  });
+
   describe("points: waypoints", () => {
     const square = () => new scope.Path({ segments: [[100, 100], [300, 100], [300, 300], [100, 300]], closed: true, strokeColor: "black" });
     const onCurve = (path: paper.Path, x: number, y: number) => path.curves[0].getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y));
@@ -109,7 +127,8 @@ describe("edit view gestures", () => {
         wrapper.dispatchEvent(pointer("pointerdown", x, y));
         wrapper.dispatchEvent(pointer("pointerup", x, y));
       }
-      expect(Engine.settings.activeTool).toBe("node");
+      // Still the pen: the shape's points are shown, to move or bend.
+      expect(Engine.settings.activeTool).toBe("trace");
       const path = Engine.selectedPathForHandles!;
       expect(path.closed).toBe(true);
       // What saveSettings does after a change, with a pattern open.
@@ -194,14 +213,93 @@ describe("edit view gestures", () => {
     wrapper.dispatchEvent(pointer("pointermove", 200, 90));
     wrapper.dispatchEvent(pointer("pointermove", 200, 80));
     wrapper.dispatchEvent(pointer("pointerup", 200, 80));
+    // Bent through a waypoint, as in Points.
     expect(path.curves[0].hasHandles()).toBe(true);
-    expect(Engine.waypointLines(path).size).toBe(0);
+    expect(Engine.waypointLines(path).get(0)?.[0].y).toBeCloseTo(80);
 
     const straight = new scope.Path({ segments: [[100, 200], [300, 200]], strokeColor: "black" });
     wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
     wrapper.dispatchEvent(pointer("pointerup", 200, 200));
     expect(Engine.activeTracePath).not.toBeNull();
     expect(straight.curves[0].hasHandles()).toBe(false);
+  });
+
+  it("points: a double-click on a line adds a point there, picked, as one step", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const path = new scope.Path({ segments: [[100, 100], [300, 100]], strokeColor: "black" });
+    Engine.settings.activeTool = "node";
+    Engine.resetHistory("Opened");
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 101));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 101));
+    }
+    expect(path.segments).toHaveLength(3);
+    expect(path.segments[1].point.x).toBeCloseTo(200);
+    expect(Engine.getSelectedSegmentsForHandles()).toEqual([path.segments[1]]);
+    expect(Engine.settings.activeTool).toBe("node");
+    expect(Engine.canUndo()).toBe(true);
+  });
+
+  it("lines: an open line's end dragged onto its other end joins them, in any mode", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const path = new scope.Path({ segments: [[100, 100], [300, 100], [300, 300], [110, 110]], strokeColor: "black" });
+    Engine.settings.activeTool = "trace";
+    Engine.updatePathHandles(path);
+    wrapper.dispatchEvent(pointer("pointerdown", 110, 110));
+    wrapper.dispatchEvent(pointer("pointermove", 105, 105));
+    wrapper.dispatchEvent(pointer("pointermove", 102, 101));
+    wrapper.dispatchEvent(pointer("pointerup", 102, 101));
+    expect(path.closed).toBe(true);
+    expect(path.segments).toHaveLength(3);
+    // Still the pen, not a new line.
+    expect(Engine.settings.activeTool).toBe("trace");
+    expect(Engine.activeTracePath).toBeNull();
+  });
+
+  it("points: a point picked on a touch screen gets the loupe's arrows, and Escape lets go without leaving Points", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const path = new scope.Path({ segments: [[100, 100], [300, 100], [300, 300]], strokeColor: "black" });
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(path);
+    const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
+    cleanup?.();
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, penNudge: nudge });
+
+    wrapper.dispatchEvent(pointer("pointerdown", 300, 100, "touch"));
+    wrapper.dispatchEvent(pointer("pointerup", 300, 100, "touch"));
+    const right = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-right")!;
+    expect(right.closest<HTMLElement>(".edit-pen-nudge")!.style.display).toBe("block");
+    right.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
+    right.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
+    expect(path.segments[1].point.x).toBeCloseTo(301);
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(Engine.getSelectedSegmentsForHandles()).toHaveLength(0);
+    expect(Engine.settings.activeTool).toBe("node");
+    nudge.destroy();
+  });
+
+  it("measure: an end of the measurement can be dragged, and moved a pixel at a time", () => {
+    new scope.Layer({ name: "Piece 1" });
+    Engine.settings.activeTool = "guideline";
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(300, 100), "in");
+    const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
+    cleanup?.();
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, penNudge: nudge });
+
+    wrapper.dispatchEvent(pointer("pointerdown", 101, 100, "touch"));
+    wrapper.dispatchEvent(pointer("pointermove", 90, 100, "touch"));
+    wrapper.dispatchEvent(pointer("pointermove", 80, 100, "touch"));
+    wrapper.dispatchEvent(pointer("pointerup", 80, 100, "touch"));
+    expect(Engine.settings.guidelines[0].points[0].x).toBeCloseTo(80);
+    expect(Engine.settings.guidelines[0].points[1].x).toBeCloseTo(300);
+
+    const left = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-left")!;
+    left.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
+    left.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
+    expect(Engine.settings.guidelines[0].points[0].x).toBeCloseTo(79);
+    nudge.destroy();
+    Engine.settings.guidelines = [];
   });
 
   it("points: a drag off the lines pans and stays on points; a tap lets go of the line", () => {
@@ -229,10 +327,8 @@ describe("edit view gestures", () => {
     new scope.Layer({ name: "Piece 1" });
     const line = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });
     Engine.settings.activeTool = "select";
-    for (let i = 0; i < 2; i++) {
-      wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
-      wrapper.dispatchEvent(pointer("pointerup", 401, 200));
-    }
+    wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 401, 200));
     expect(Engine.getPickedPath()).toBe(line);
     const move = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isMoveHandle);
     expect(move).toBeDefined();
@@ -246,42 +342,76 @@ describe("edit view gestures", () => {
     expect(line.firstSegment.point.y).toBeCloseTo(100);
   });
 
-  it("select: a double-click picks a line on its own, in whichever piece it's in; another, its points", () => {
+  it("select: a press on a line picks it on its own, in whichever piece it's in, and a drag moves just it", () => {
     const front = new scope.Layer({ name: "Front" });
-    new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    const square = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
     new scope.Layer({ name: "Back" });
-    new scope.Group([new scope.Path.Line({ from: [350, 100], to: [350, 300], strokeColor: "black" })]);
+    const other = new scope.Path.Line({ from: [350, 100], to: [350, 300], strokeColor: "black" });
+    new scope.Group([other]);
     const back = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });
     new scope.Group([new scope.Group([back])]);
     front.activate();
     Engine.settings.activeTool = "select";
-    const doubleClick = (x: number, y: number) => {
-      for (let i = 0; i < 2; i++) {
-        wrapper.dispatchEvent(pointer("pointerdown", x, y));
-        wrapper.dispatchEvent(pointer("pointerup", x, y));
-      }
-    };
 
-    doubleClick(401, 200);
-    expect(Engine.settings.activeTool).toBe("select");
+    wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
+    wrapper.dispatchEvent(pointer("pointermove", 421, 200));
+    wrapper.dispatchEvent(pointer("pointermove", 441, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 441, 200));
     expect(Engine.getPickedPath()).toBe(back);
     expect(scope.project.selectedItems).toEqual([back]);
     expect(scope.project.activeLayer.name).toBe("Back");
+    expect(Engine.isPiecePicked()).toBe(false);
+    // Just it moved, not the rest of its piece.
+    expect(back.bounds.center.x).toBeCloseTo(440);
+    expect(other.bounds.center.x).toBeCloseTo(350);
     // Its own box, with the button to turn it.
     const turn = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isRotateHandle);
     expect(turn?.data.targetItem).toBe(back);
 
-    // A drag moves just it.
-    wrapper.dispatchEvent(pointer("pointerdown", 401, 150));
-    wrapper.dispatchEvent(pointer("pointermove", 421, 150));
-    wrapper.dispatchEvent(pointer("pointermove", 441, 150));
-    wrapper.dispatchEvent(pointer("pointerup", 441, 150));
-    window.dispatchEvent(pointer("pointerup", 441, 150));
-    expect(back.bounds.center.x).toBeCloseTo(440);
+    // With Shift, another is added to what's picked, and a drag moves both.
+    wrapper.dispatchEvent(new PointerEvent("pointerdown", { clientX: 351, clientY: 200, pointerId: 1, pointerType: "mouse", shiftKey: true, bubbles: true }));
+    wrapper.dispatchEvent(pointer("pointerup", 351, 200));
+    expect(scope.project.selectedItems).toHaveLength(2);
+    expect(Engine.getPickedPath()).toBeNull();
+    wrapper.dispatchEvent(pointer("pointerdown", 441, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 451, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 461, 250));
+    wrapper.dispatchEvent(pointer("pointerup", 461, 250));
+    expect(back.bounds.center.x).toBeCloseTo(460);
+    expect(other.bounds.center.x).toBeCloseTo(370);
+    expect(square.bounds.center.x).toBeCloseTo(200);
+  });
 
-    doubleClick(441, 200);
-    expect(Engine.settings.activeTool).toBe("node");
-    expect(Engine.selectedPathForHandles).toBe(back);
+  it("select: a press inside a piece, or a double-click on its line, picks the whole piece, and stays in Select", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const square = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    const dart = new scope.Path.Line({ from: [150, 150], to: [150, 250], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+
+    // Inside, off its lines: the piece, and a drag moves all of it.
+    wrapper.dispatchEvent(pointer("pointerdown", 250, 200));
+    wrapper.dispatchEvent(pointer("pointermove", 260, 200));
+    wrapper.dispatchEvent(pointer("pointermove", 270, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 270, 200));
+    expect(Engine.isPiecePicked()).toBe(true);
+    expect(scope.project.selectedItems).toHaveLength(0);
+    expect(square.bounds.center.x).toBeCloseTo(220);
+    expect(dart.bounds.center.x).toBeCloseTo(170);
+
+    // Off it: nothing's picked.
+    wrapper.dispatchEvent(pointer("pointerdown", 600, 500));
+    wrapper.dispatchEvent(pointer("pointerup", 600, 500));
+    expect(Engine.isPiecePicked()).toBe(false);
+
+    // A double-click on a line: its piece, not its points.
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", 171, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 171, 200));
+    }
+    expect(Engine.settings.activeTool).toBe("select");
+    expect(Engine.isPiecePicked()).toBe(true);
+    expect(Engine.getPickedPath()).toBeNull();
+    expect(scope.project.selectedItems).toHaveLength(0);
   });
 
   it("points: a double-click on a line shows its points, in whichever piece it's in", () => {
@@ -315,17 +445,15 @@ describe("edit view gestures", () => {
     expect(Engine.selectedPathForHandles).toBe(line);
   });
 
-  it("select: a double-click picks the nearest line, not the one drawn on top", () => {
+  it("select: a press picks the nearest line, not the one drawn on top", () => {
     new scope.Layer({ name: "Piece 1" });
     const near = new scope.Path.Line({ from: [100, 200], to: [300, 200], strokeColor: "black" });
     // Drawn after (on top), and still within reach of the pointer.
     new scope.Path.Line({ from: [100, 206], to: [300, 206], strokeColor: "black" });
     Engine.settings.activeTool = "select";
 
-    for (let i = 0; i < 2; i++) {
-      wrapper.dispatchEvent(pointer("pointerdown", 200, 201));
-      wrapper.dispatchEvent(pointer("pointerup", 200, 201));
-    }
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 201));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 201));
 
     expect(Engine.getPickedPath()).toBe(near);
   });
@@ -381,8 +509,11 @@ describe("edit view gestures", () => {
       ids.forEach((id) => wrapper.dispatchEvent(finger("pointerdown", id, id * 50)));
       // A finger shifts a little: still a tap.
       wrapper.dispatchEvent(finger("pointermove", ids[0], ids[0] * 50 + 3));
-      // Each lift bubbles on to the window too.
-      ids.forEach((id) => wrapper.dispatchEvent(finger("pointerup", id, id * 50)));
+      // Each lift bubbles on to the window too. On a touch screen a lifted finger also leaves.
+      ids.forEach((id) => {
+        wrapper.dispatchEvent(finger("pointerup", id, id * 50));
+        wrapper.dispatchEvent(finger("pointerleave", id, id * 50));
+      });
     };
     tap([1, 2]);
     expect(Engine.canRedo()).toBe(true);

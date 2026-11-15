@@ -352,6 +352,14 @@ describe('Edit Engine (Paper.js version)', () => {
     });
     expect(allSAs.length).toBe(1);
     expect(resolved.data.segmentOverrides[1]).toBe(1.5);
+
+    // A side of its own breaks the link; linking gives every side the same allowance again.
+    expect(Engine.seamSidesLinked()).toBe(false);
+    Engine.linkSeamSides();
+    expect(Engine.seamSidesLinked()).toBe(true);
+    expect(Engine.selectedSeamSegmentIndex).toBe(-1);
+    expect(resolved.data.segmentOverrides).toEqual({});
+    expect(scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance })).toHaveLength(1);
   });
 
   it('duplicates what is selected, a little below and to the right in the same piece', () => {
@@ -1530,27 +1538,33 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.settings.activeTool = "notch";
     Engine.settings.notchMode = true;
     toolbar = renderEditToolbar(actions);
-    // Grainline isn't a pattern tool; the pattern tools are on the rail, not the toolbar.
+    // Grainline isn't a tool. Notches and seam allowance are Lines modes (along the top), not on the rail.
     const { renderEditRail } = await import('./toolbar');
     renderEditRail(actions);
     const rail = state.headerToolbar!;
     expect(rail.querySelector('.btn-edit-grainline')).toBeNull();
-    expect(rail.querySelector('.btn-edit-notch')).not.toBeNull();
-    expect(rail.querySelector('.btn-edit-seam')).not.toBeNull();
+    expect(rail.querySelector('.btn-edit-notch')).toBeNull();
+    expect(rail.querySelector('.btn-edit-seam')).toBeNull();
+    expect(rail.querySelector('.btn-edit-lines')?.classList.contains('active')).toBe(true);
     expect(rail.querySelector('.btn-edit-stamp')).not.toBeNull();
+    const modes = toolbar.querySelector('.edit-lines-mode')!;
+    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["node", "trace", "notch", "seam_allowance"]);
+    expect(modes.querySelector('.active')?.getAttribute('data-value')).toBe("notch");
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
     expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
 
-    // 6. In Move (select) tool: pointer or lasso, Duplicate and New piece, not the grainline toolbar,
-    // plus Rotate, Flip and Delete
+    // 6. In the Select tool: pointer or lasso, Duplicate, Rotate and Flip, not the grainline
+    // toolbar. With nothing picked, no count of what's picked and no piece to move it to.
     Engine.settings.activeTool = "select";
+    scope.project.deselectAll();
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
     expect(toolbar.querySelector('.segmented [data-value="pointer"]')).not.toBeNull();
     expect(toolbar.querySelector('.segmented [data-value="lasso"] .icon')?.getAttribute('data-icon')).toBe('lasso_select');
     expect(toolbar.querySelector('.segmented [data-value="box"]')).toBeNull();
     expect(toolbar.querySelector('.edit-duplicate')).not.toBeNull();
-    expect(toolbar.querySelector('.edit-new-piece')).not.toBeNull();
+    expect(toolbar.querySelector('.edit-piece-choice')).toBeNull();
+    expect(toolbar.querySelector('.selection-filter-chip')).toBeNull();
     expect(toolbar.querySelector("button[title^='Delete']")).toBeNull(); // Delete is on the rail
     expect(toolbar.querySelector('.btn-edit-rotate')).not.toBeNull();
     expect(toolbar.querySelector('.btn-edit-flip-h')).not.toBeNull();
@@ -1760,9 +1774,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(names).toContain("Piece 1");
     piece2.remove();
 
-    // History, newest first, with undo/redo next to the heading.
-    const undoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-section-history .btn-edit-undo");
-    const redoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-section-history .btn-edit-redo");
+    // History, newest first, with undo/redo in the drawer's header.
+    const undoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .btn-edit-undo");
+    const redoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .btn-edit-redo");
     expect(undoBtn).not.toBeNull();
     expect(redoBtn).not.toBeNull();
     expect(undoBtn?.disabled).toBe(false);
@@ -1776,9 +1790,13 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
     expect(refreshed).toBeGreaterThan(0);
 
-    // Downloads: SVG and PDF.
-    expect(drawer.textContent).toContain("SVG");
-    expect(drawer.textContent).toContain("PDF");
+    // Downloads: SVG and PDF, from the header's menu.
+    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click();
+    const downloads = document.querySelector<HTMLElement>(".edit-download-menu")!;
+    expect(downloads.textContent).toContain("SVG");
+    expect(downloads.textContent).toContain("PDF");
+    downloads.querySelector<HTMLElement>(".edit-download-scrambled")!.click(); // closes it
+    expect(document.querySelector(".edit-download-menu")).toBeNull();
   });
 
   it("a piece's menu: hidden buttons until hover, then its alterations, renaming and deleting it", async () => {
@@ -1906,7 +1924,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('makes a new piece of what is picked, named in the toolbar', async () => {
+  it('moves what is picked to another piece or a new one, named in the toolbar', async () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1925,10 +1943,21 @@ describe('Edit Engine (Paper.js version)', () => {
       refreshCanvas: () => {},
     };
     toolbar = renderEditToolbar(actions as any);
-    // Only one piece: nothing to move to.
-    expect(toolbar.querySelector(".edit-move-to")).toBeNull();
+    // What's picked: how many, to let go of them, and the piece they're in.
+    expect(toolbar.querySelector(".selection-filter-chip")?.textContent).toContain("1 selected");
+    expect(toolbar.querySelector(".edit-piece-choice .dropdown-label")?.textContent).toBe("Bodice");
 
-    toolbar.querySelector<HTMLElement>(".edit-new-piece")!.click();
+    // New piece is the last choice.
+    const pick = (label: string) => {
+      // The menu opens beside the dropdown, so it has to be on the page.
+      const shown = toolbar;
+      document.body.appendChild(shown);
+      shown.querySelector<HTMLElement>(".edit-piece-choice .dropdown-trigger")!.click();
+      const items = Array.from(document.querySelectorAll<HTMLElement>(".dropdown-menu .dropdown-item"));
+      items.find((i) => i.textContent === label)!.click();
+      shown.remove();
+    };
+    pick("New piece");
     const input = toolbar!.querySelector<HTMLInputElement>(".edit-new-piece-name")!;
     expect(input.value).toBe("Piece 1");
     input.value = "Dart";
@@ -1937,12 +1966,19 @@ describe('Edit Engine (Paper.js version)', () => {
 
     expect(dart.layer.name).toBe("Dart");
     expect(toolbar!.querySelector(".edit-new-piece-name")).toBeNull();
-    // Now there's another piece to move things to.
+
+    // Back to the piece it was in, from the same dropdown.
     dart.selected = true;
-    piece.activate();
-    Engine.settings.activeLayerName = "Bodice";
     toolbar = renderEditToolbar(actions as any);
-    expect(toolbar.querySelector(".edit-move-to")).not.toBeNull();
+    expect(toolbar.querySelector(".edit-piece-choice .dropdown-label")?.textContent).toBe("Dart");
+    pick("Bodice");
+    expect(dart.layer.name).toBe("Bodice");
+
+    // The chip lets go of it.
+    toolbar = renderEditToolbar(actions as any);
+    toolbar.querySelector<HTMLElement>(".selection-filter-chip")!.click();
+    expect(dart.selected).toBe(false);
+    expect(toolbar!.querySelector(".selection-filter-chip")).toBeNull();
     scope.project.clear();
   });
 
@@ -1957,23 +1993,16 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect(sections.length).toBe(4);
+      expect(sections.length).toBe(3);
 
       const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
       const fabricSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-fabric')!;
       const historySection = drawer.querySelector<HTMLElement>('.edit-drawer-section-history')!;
-      const downloadSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-download')!;
 
       // Initial state: pieces is expanded, all others collapsed
       expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
       expect(fabricSection.classList.contains('is-collapsed')).toBe(true);
       expect(historySection.classList.contains('is-collapsed')).toBe(true);
-      expect(downloadSection.classList.contains('is-collapsed')).toBe(true);
-
-      const scrambledBtn = downloadSection.querySelector<HTMLButtonElement>('.edit-download-scrambled');
-      expect(scrambledBtn).not.toBeNull();
-      expect(scrambledBtn?.textContent).toContain('Scrambled copy');
-      expect(scrambledBtn?.querySelector('.icon')?.getAttribute("data-icon")).toBe('bug_report');
 
       // Toggle history to expanded
       const historyToggle = historySection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
@@ -2023,8 +2052,11 @@ describe('Edit Engine (Paper.js version)', () => {
       state.currentSvg = "<svg><path d='M 10 10 L 20 20'/></svg>";
 
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      const scrambledBtn = drawer.querySelector<HTMLButtonElement>('.edit-download-scrambled')!;
+      drawer.querySelector<HTMLButtonElement>('.edit-download')!.click();
+      const scrambledBtn = document.querySelector<HTMLElement>('.edit-download-menu .edit-download-scrambled')!;
       expect(scrambledBtn).not.toBeNull();
+      expect(scrambledBtn.textContent).toContain('Scrambled copy');
+      expect(scrambledBtn.querySelector('.icon')?.getAttribute("data-icon")).toBe('bug_report');
 
       scrambledBtn.click();
       await vi.waitFor(() => {
@@ -2066,12 +2098,11 @@ describe('Edit Engine (Paper.js version)', () => {
         expect(btn.type).toBe('button');
       });
 
-      // Drawer header contains pattern title and view_sidebar toggle button, without huge h2
+      // The drawer's header: its buttons and the view_sidebar toggle, no title.
       const header = drawerStatic.querySelector('.edit-drawer-header')!;
       expect(header).not.toBeNull();
       expect(header.querySelector('h2')).toBeNull();
-      const title = header.querySelector('.edit-drawer-title');
-      expect(title?.textContent).toBe('scroll pattern');
+      expect(header.textContent).toBe('');
       const toggle = header.querySelector('.btn-edit-drawer');
       expect(toggle?.querySelector('.icon')?.getAttribute('data-icon')).toBe('view_sidebar');
 
@@ -2125,7 +2156,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('has no toolbar for the pen, text, notch and measure tools', async () => {
+  it('has no toolbar for the text and measure tools; the Lines modes have their modes along the top', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const origTool = Engine.settings.activeTool;
     const noop = () => {};
@@ -2135,9 +2166,13 @@ describe('Edit Engine (Paper.js version)', () => {
       refresh: noop, refreshCanvas: noop,
     };
     try {
-      for (const tool of ["trace", "text", "notch", "guideline"] as const) {
+      for (const tool of ["text", "guideline"] as const) {
         Engine.settings.activeTool = tool;
         expect(renderEditToolbar(actions).dataset.empty).toBe("true");
+      }
+      for (const tool of ["trace", "notch"] as const) {
+        Engine.settings.activeTool = tool;
+        expect(renderEditToolbar(actions).querySelector('.edit-lines-mode')).not.toBeNull();
       }
       Engine.settings.activeTool = "rectangle";
       expect(renderEditToolbar(actions).dataset.empty).toBe("false");
@@ -2203,7 +2238,7 @@ describe('Edit Engine (Paper.js version)', () => {
     cleanup();
   });
 
-  it('switches to node (Points) tool and updates handles when Enter is pressed during pen trace', async () => {
+  it("stays in the pen and shows the line's points when Enter finishes it", async () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -2234,7 +2269,8 @@ describe('Edit Engine (Paper.js version)', () => {
     });
     window.dispatchEvent(enterEvent);
 
-    expect(Engine.settings.activeTool).toBe("node");
+    // Still the pen, with the line finished showing its points.
+    expect(Engine.settings.activeTool).toBe("trace");
     expect(Engine.selectedPathForHandles).toBe(trace);
     expect(uiRefreshed).toBe(true);
     expect(drawingsRendered).toBe(true);

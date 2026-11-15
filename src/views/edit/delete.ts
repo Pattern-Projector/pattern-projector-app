@@ -1,7 +1,7 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
  * points or waypoint picked (Points), the last point of the line being drawn (Pen), the
- * measurement (Measure), the piece (Lay out), the picked grainline, rectangle, notch, seam
+ * measurement (Measure), the piece (Lay out, or picked whole in Select), the picked grainline, rectangle, notch, seam
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
@@ -11,6 +11,18 @@ import * as AlterEngine from "./alter-engine";
 
 function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
+}
+
+/** Deleting the active piece, or null when it isn't one. */
+function deletePiece(): (() => void) | null {
+  const piece = Engine.getActiveLayer();
+  if (!piece || Engine.isLayoutCopy(piece) || !Engine.getLayoutPieces().includes(piece)) return null;
+  return () => {
+    Engine.pushHistory(t("Edit.historyDeletePiece"));
+    piece.remove();
+    Engine.setPiecePicked(false);
+    Engine.syncLayoutCopies();
+  };
 }
 
 /** What Delete would delete now, as what deletes it, or null when there's nothing. */
@@ -31,15 +43,12 @@ function deletion(): (() => void) | null {
     }
     case "guideline":
       return s.guidelines.length > 0 ? () => Engine.clearMeasurement() : null;
-    case "layout": {
-      const piece = Engine.getActiveLayer();
-      if (!piece || Engine.isLayoutCopy(piece) || !Engine.getLayoutPieces().includes(piece)) return null;
-      return () => {
-        Engine.pushHistory(t("Edit.historyDeletePiece"));
-        piece.remove();
-        Engine.syncLayoutCopies();
-      };
-    }
+    case "layout":
+      return deletePiece();
+    case "select":
+      // A whole piece picked: the piece.
+      if (Engine.isPiecePicked() && selectedItems().length === 0) return deletePiece();
+      break;
     case "seam_allowance":
       return Engine.activeSeamAllowancePath ? () => void Engine.deleteActiveSeamAllowance() : null;
     case "notch": {

@@ -113,7 +113,7 @@ export async function renderEditView(): Promise<ViewResult> {
     onShortcut: (id) => handleShortcut(id),
   });
 
-  /** As on the rail: a tool's key turns it on, or goes back to Move if it's already on. */
+  /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
   const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
     setTool(Engine.settings.activeTool === tool && tool !== "select" ? "select" : tool);
   };
@@ -134,7 +134,7 @@ export async function renderEditView(): Promise<ViewResult> {
   /** Keys from the shortcut registry the canvas passes on: the tools, turn, flip and zoom. */
   const handleShortcut = (id: ShortcutId): boolean => {
     switch (id) {
-      case "editMove": pickTool("select"); return true;
+      case "editSelect": pickTool("select"); return true;
       case "editPoints": pickTool("node"); return true;
       case "line": pickTool("trace"); return true;
       case "rectangle": pickTool("rectangle"); return true;
@@ -393,7 +393,8 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool !== "trace") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     s.activeTool = tool;
-    s.isAddingPoint = false;
+    if (Engine.isLinesTool(tool)) s.linesMode = tool;
+    Engine.setPiecePicked(false);
     s.currentTracePoints = [];
     // Lay out's copies show only while laying out.
     Engine.syncLayoutCopies();

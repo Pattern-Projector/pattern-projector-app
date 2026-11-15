@@ -1,12 +1,11 @@
 /**
  * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces, the history, and downloading the edited pattern. The canvas stays usable
- * while it's open.
+ * pattern's pieces, the fabric and the history, with Download, Undo and Redo in its header. The
+ * canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
-import { formatPatternName } from "@/views/load";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
@@ -22,18 +21,17 @@ import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { warningIcon } from "@/components/icons";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import { withShortcut } from "@/lib/shortcuts";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
+import { undoRedoButtons } from "@/views/edit/undo-redo";
 
-type DrawerSectionId = "pieces" | "layers" | "fabric" | "history" | "download";
+type DrawerSectionId = "pieces" | "layers" | "fabric" | "history";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
   layers: false,
   fabric: true,
   history: true,
-  download: true,
 };
 
 export function getPatternDrawerStorageKey(patternId?: string): string {
@@ -241,7 +239,64 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
 }
 
 /** The menu a piece's ⋮ button opens: its alterations, renaming it and deleting it. */
-const pieceMenu = anchoredPopover();
+/** The menus that open from the drawer's buttons (a piece's ⋮, Download): one open at a time. */
+const drawerMenu = anchoredPopover();
+
+type MenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
+
+/** A button that opens a menu of `items` under it. */
+function menuButton(
+  iconName: IconName,
+  title: string,
+  menuLabel: string,
+  menuClass: string,
+  items: (MenuItem | "divider")[],
+  opts: { label?: string; className?: string; plain?: boolean },
+): HTMLElement {
+  const btn = smallButton(iconName, title, () => {
+    if (drawerMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
+      drawerMenu.close();
+      return;
+    }
+    drawerMenu.close();
+    const rows = items.map((item) => {
+      if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
+      const choose = () => {
+        if (item.disabled) return;
+        drawerMenu.close();
+        void item.run();
+      };
+      return el("div", {
+        class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
+        role: "menuitem",
+        tabindex: "0",
+        ...(item.disabled ? { "aria-disabled": "true" } : {}),
+        title: item.title ?? "",
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          choose();
+        },
+        onkeydown: (e: KeyboardEvent) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            choose();
+          }
+        },
+      }, [icon(item.icon), item.label]);
+    });
+    const menu = el("div", { class: `dropdown-menu ${menuClass}`, role: "menu", "aria-label": menuLabel }, rows);
+    btn.setAttribute("aria-expanded", "true");
+    btn.classList.add("is-open");
+    drawerMenu.show(menu, btn, () => {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("is-open");
+    });
+    rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
+  }, opts);
+  btn.setAttribute("aria-haspopup", "menu");
+  btn.setAttribute("aria-expanded", "false");
+  return btn;
+}
 
 function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, actions: DrawerActions): HTMLElement {
   const redraw = () => {
@@ -258,8 +313,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   const altered = !!(layer.data?.isAlteredLayer || record);
   const locked = Engine.isLayerLocked(layer);
 
-  type Item = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
-  const items: (Item | "divider")[] = [
+  const items: (MenuItem | "divider")[] = [
     {
       icon: "call_split",
       label: t("Edit.slashSpread"),
@@ -312,7 +366,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
               Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
               redraw();
             },
-          } satisfies Item,
+          } satisfies MenuItem,
           {
             icon: "undo",
             label: t("Edit.revertAlteration"),
@@ -323,7 +377,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
               AlterEngine.revertAlteration(layer);
               redraw();
             },
-          } satisfies Item,
+          } satisfies MenuItem,
         ]
       : []),
     "divider",
@@ -346,49 +400,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
     },
   ];
 
-  const btn = smallButton("more_vert", t("Common.more"), () => {
-    if (pieceMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
-      pieceMenu.close();
-      return;
-    }
-    pieceMenu.close();
-    const rows = items.map((item) => {
-      if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
-      const choose = () => {
-        if (item.disabled) return;
-        pieceMenu.close();
-        void item.run();
-      };
-      return el("div", {
-        class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
-        role: "menuitem",
-        tabindex: "0",
-        ...(item.disabled ? { "aria-disabled": "true" } : {}),
-        title: item.title ?? "",
-        onclick: (e: Event) => {
-          e.stopPropagation();
-          choose();
-        },
-        onkeydown: (e: KeyboardEvent) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            choose();
-          }
-        },
-      }, [icon(item.icon), item.label]);
-    });
-    const menu = el("div", { class: "dropdown-menu edit-piece-menu", role: "menu", "aria-label": name }, rows);
-    btn.setAttribute("aria-expanded", "true");
-    btn.classList.add("is-open");
-    pieceMenu.show(menu, btn, () => {
-      btn.setAttribute("aria-expanded", "false");
-      btn.classList.remove("is-open");
-    });
-    rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
-  }, { plain: true, className: "edit-piece-more" });
-  btn.setAttribute("aria-haspopup", "menu");
-  btn.setAttribute("aria-expanded", "false");
-  return btn;
+  return menuButton("more_vert", t("Common.more"), name, "edit-piece-menu", items, { plain: true, className: "edit-piece-more" });
 }
 
 /**
@@ -479,7 +491,7 @@ function renderPieces(
         else if (e.key === "Escape") commit(false);
       };
       input.onclick = (e) => e.stopPropagation();
-      pieceMenu.close();
+      drawerMenu.close();
       nameEl.replaceWith(input);
       input.focus();
       input.select();
@@ -509,9 +521,17 @@ function renderPieces(
       title: isActive ? t("Edit.activePiece") : t("Edit.pickPiece"),
       "aria-pressed": String(isActive),
       onclick: () => {
-        if (layer === Engine.getActiveLayer()) return;
+        // In Select, the piece is picked, to move or turn.
+        const pickWhole = Engine.settings.activeTool === "select" && visible && !Engine.isLayerLocked(layer);
+        if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) return;
         layer.activate();
         Engine.settings.activeLayerName = layer.name;
+        if (pickWhole) {
+          Engine.paperScope?.project.deselectAll();
+          Engine.setPickedPath(null);
+          Engine.setPiecePicked(true);
+          Engine.updateLayoutSelectionBoxes();
+        }
         Engine.saveSettings();
         actions.refresh();
         actions.refreshCanvas();
@@ -590,25 +610,6 @@ function renderHistory(
   onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
 ): HTMLElement {
   const entries = Engine.getHistoryList().slice().reverse();
-  const canUndo = Engine.canUndo();
-  const canRedo = Engine.canRedo();
-  const onUndo = () => {
-    if (actions.undo) {
-      actions.undo();
-    } else if (Engine.undo()) {
-      actions.refresh();
-      actions.refreshCanvas();
-    }
-  };
-  const onRedo = () => {
-    if (actions.redo) {
-      actions.redo();
-    } else if (Engine.redo()) {
-      actions.refresh();
-      actions.refreshCanvas();
-    }
-  };
-
   return renderCollapsibleSection(
     "history",
     t("Edit.history"),
@@ -629,10 +630,6 @@ function renderHistory(
     ],
     isCollapsed,
     onToggle,
-    [
-      smallButton("undo", withShortcut(t("Common.undo"), "undo"), onUndo, { label: t("Common.undo"), className: "btn-edit-undo", disabled: !canUndo }),
-      smallButton("redo", withShortcut(t("Common.redo"), "redo"), onRedo, { label: t("Common.redo"), className: "btn-edit-redo", disabled: !canRedo }),
-    ],
   );
 }
 
@@ -833,10 +830,8 @@ function renderLayers(
 }
 
 /** Download: the edited pattern as an SVG, or a PDF to print, or a scrambled copy for bug reports. */
-function renderDownload(
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
+/** Download, in the drawer's header: the edited pattern as an SVG or a PDF, or a scrambled copy. */
+function downloadMenuButton(): HTMLElement {
   const download = (format: "svg" | "pdf") =>
     showExportModal({
       formats: ["svg", "pdf"],
@@ -869,25 +864,11 @@ function renderDownload(
     showToast(t("Edit.downloadScrambledToast"));
   };
 
-  return renderCollapsibleSection(
-    "download",
-    t("Common.download"),
-    [
-      el("button", { type: "button", class: "menu-item", onclick: () => download("svg") }, [icon("description"), t("Edit.downloadSvg")]),
-      el("button", { type: "button", class: "menu-item", onclick: () => download("pdf") }, [icon("picture_as_pdf"), t("Edit.downloadPdf")]),
-      el("button", {
-        type: "button",
-        class: "menu-item edit-download-scrambled",
-        title: t("Edit.downloadScrambledTitle"),
-        onclick: downloadScrambled,
-      }, [
-        icon("bug_report"),
-        t("Edit.downloadScrambled"),
-      ]),
-    ],
-    isCollapsed,
-    onToggle,
-  );
+  return menuButton("download", t("Common.download"), t("Common.download"), "edit-download-menu", [
+    { icon: "description", label: t("Edit.downloadSvg"), className: "edit-download-svg", run: () => download("svg") },
+    { icon: "picture_as_pdf", label: t("Edit.downloadPdf"), className: "edit-download-pdf", run: () => download("pdf") },
+    { icon: "bug_report", label: t("Edit.downloadScrambled"), title: t("Edit.downloadScrambledTitle"), className: "edit-download-scrambled", run: downloadScrambled },
+  ], { label: t("Common.download"), className: "edit-download" });
 }
 
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
@@ -904,16 +885,18 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
   const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
   const historySection = renderHistory(actions, !!collapsed.history, onToggle);
-  const downloadSection = renderDownload(!!collapsed.download, onToggle);
 
-  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection, historySection, downloadSection];
+  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection, historySection];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");
 
   const shouldAnimate = options?.animate !== false;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
 
-  const patternName = state.currentFileName || (state.fileData as File)?.name || "";
   const drawerToggle = el(
     "button",
     {
@@ -936,10 +919,14 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       el("span", { class: "floating-drag-handle floating-drag-handle-horizontal edit-drawer-grip", "aria-hidden": "true" }, [
         el("span", { class: "floating-drag-pill" }),
       ]),
-      el("span", { class: "edit-drawer-title", title: patternName || t("Edit.pattern") }, [
-        formatPatternName(patternName) || t("Edit.pattern"),
+      el("div", { class: "edit-drawer-header-actions" }, [
+        downloadMenuButton(),
+        ...undoRedoButtons(
+          () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
+          () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
+        ),
+        drawerToggle,
       ]),
-      drawerToggle,
     ]),
     contentEl,
   ]);

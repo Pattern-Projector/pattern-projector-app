@@ -8,10 +8,10 @@ export type NudgeDirection = "up" | "right" | "down" | "left";
 
 /** Each arrow: its way, icon and label. */
 const arrows = (): Array<[NudgeDirection, IconName, string]> => [
-  ["up", "keyboard_arrow_up", t("MovementPad.up")],
-  ["right", "keyboard_arrow_right", t("MovementPad.right")],
-  ["down", "keyboard_arrow_down", t("MovementPad.down")],
-  ["left", "keyboard_arrow_left", t("MovementPad.left")],
+  ["up", "nudge_up", t("MovementPad.up")],
+  ["right", "nudge_right", t("MovementPad.right")],
+  ["down", "nudge_down", t("MovementPad.down")],
+  ["left", "nudge_left", t("MovementPad.left")],
 ];
 
 /**

@@ -86,7 +86,7 @@ export const SHORTCUTS = [
   { id: "penDone", group: "tools", scopes: PROJECT_EDIT, context: "penDrawing", keys: [k("Enter")] },
   { id: "text", labelKey: "Core.text", group: "tools", scopes: PROJECT_EDIT, keys: [k("t")] },
   // The edit view's own tools, in the rail's order (V and A as in Illustrator and Affinity).
-  { id: "editMove", labelKey: "Edit.move", group: "tools", scopes: EDIT, keys: [k("v")] },
+  { id: "editSelect", labelKey: "Edit.select", group: "tools", scopes: EDIT, keys: [k("v")] },
   { id: "editPoints", labelKey: "Edit.node", group: "tools", scopes: EDIT, keys: [k("a")] },
   { id: "editNotch", labelKey: "Edit.notch", group: "tools", scopes: EDIT, keys: [k("n")] },
   { id: "editStamps", labelKey: "Edit.stamps", group: "tools", scopes: EDIT, keys: [k("i")] },

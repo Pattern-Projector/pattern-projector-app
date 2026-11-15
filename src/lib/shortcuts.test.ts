@@ -53,7 +53,7 @@ describe("shortcuts", () => {
 
   it("has a key for every tool on the edit view's rail", () => {
     const keys: Record<string, string> = {
-      v: "editMove", a: "editPoints", p: "line", r: "rectangle", t: "text",
+      v: "editSelect", a: "editPoints", p: "line", r: "rectangle", t: "text",
       n: "editNotch", i: "editStamps", s: "editSeamAllowance", g: "editMeasure", m: "editMeasure",
     };
     for (const [key, id] of Object.entries(keys)) expect(findShortcut(press(key), "edit")).toBe(id);

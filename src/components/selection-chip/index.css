@@ -1,0 +1,64 @@
+/* How many are picked, and ✕ to let go of them: [ 3 selected ✕ ] */
+.selection-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.75rem;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--bg-hover, rgba(0, 0, 0, 0.06));
+  border: 1px solid var(--border-main);
+  color: var(--primary-contrast);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+@media (hover: hover) {
+  .selection-filter-chip:hover {
+    background: var(--bg-hover-strong, rgba(0, 0, 0, 0.12));
+    border-color: var(--primary-contrast);
+  }
+}
+
+.selection-filter-chip:active {
+  transform: scale(0.97);
+}
+
+.selection-filter-chip .chip-dismiss-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+.selection-filter-chip:hover .chip-dismiss-icon {
+  opacity: 1;
+}
+
+/* The bare number is for narrow screens, where the phrase is hidden. */
+.selection-filter-chip .chip-count {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .selection-filter-chip {
+    padding: 0 0.45rem 0 0.55rem;
+  }
+
+  .selection-filter-chip .chip-text {
+    display: none;
+  }
+
+  .selection-filter-chip .chip-count {
+    display: inline;
+  }
+}

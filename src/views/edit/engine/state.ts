@@ -69,6 +69,15 @@ export interface EditGuideline {
   arrowEndIndex: 0 | 1;
 }
 
+/** The Lines tool's modes, each a tool of its own underneath: Points, Pen, Notch and Seam. */
+export const LINES_MODES = ["node", "trace", "notch", "seam_allowance"] as const;
+export type LinesMode = (typeof LINES_MODES)[number];
+
+/** Whether a tool is one of the Lines tool's modes. */
+export function isLinesTool(tool: string): tool is LinesMode {
+  return (LINES_MODES as readonly string[]).includes(tool);
+}
+
 export interface EditSettings {
   zoom: number;
   panX: number;
@@ -81,6 +90,8 @@ export interface EditSettings {
   patternLayers?: PatternLayer[];
 
   activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
+  /** The Lines tool's mode last used: Points, Pen, Notch or Seam. */
+  linesMode?: LinesMode;
   selectTool?: "pointer" | "lasso";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
@@ -95,7 +106,6 @@ export interface EditSettings {
   selectedPathId?: string | null;
   selectedPathIds?: string[];
   selectedLineIndices?: number[];
-  isAddingPoint: boolean;
   currentTracePoints: { x: number; y: number }[];
   importedSvgData?: string | null;
   clipboard?: any;
@@ -167,7 +177,6 @@ export const defaultSettings: EditSettings = {
   selectedTextIndex: -1,
   selectedStampIndex: -1,
   selectedNotchIndex: -1,
-  isAddingPoint: false,
   currentTracePoints: [],
 
   traceArrowMode: "none",

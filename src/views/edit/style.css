@@ -190,7 +190,7 @@
   bottom: calc(var(--drawer-bottom, calc(var(--drawer-margin) + env(safe-area-inset-bottom, 0px))) + var(--keyboard-inset, 0px));
   z-index: 30;
   display: flex;
-  width: min(300px, calc(100% - 2 * var(--drawer-margin)));
+  width: min(225px, calc(100% - 2 * var(--drawer-margin)));
   /* Room left above it for the toolbar along the top. */
   max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - 72px - env(safe-area-inset-top, 0px));
   min-height: 120px;
@@ -251,8 +251,15 @@
   cursor: grabbing;
 }
 
-.view-edit .edit-drawer-header > .btn-ghost {
+/* Download, Undo, Redo and Close, at the right; the rest of the header is where it's dragged. */
+.view-edit .edit-drawer-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
   margin-left: auto;
+}
+
+.view-edit .edit-drawer-header-actions .btn-ghost {
   cursor: pointer;
 }
 
@@ -264,22 +271,6 @@
 
 .view-edit .edit-drawer-header .btn-ghost:not(.active) {
   background: var(--bg-header);
-}
-
-.view-edit .edit-drawer-title {
-  display: inline-block;
-  height: 40px;
-  line-height: 40px;
-  padding: 0 0.25rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-  flex: 1;
-  box-sizing: border-box;
 }
 
 .view-edit .edit-drawer-content {
@@ -551,12 +542,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 @media (pointer: coarse) {
-  .view-edit .edit-drawer-title {
-    height: 40px;
-    min-height: 40px;
-    line-height: 40px;
-  }
-
   .view-edit .edit-drawer-section-title {
     min-height: 44px;
   }
@@ -863,6 +848,13 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
 }
 
 /* Naming a new piece made from what's picked, in the move tool's toolbar. */
+/* New piece, at the end of the piece dropdown: the piece icon beside it. */
+.edit-new-piece-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .view-edit .edit-new-piece-field {
   display: flex;
   align-items: center;

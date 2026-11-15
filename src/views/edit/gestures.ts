@@ -238,7 +238,7 @@ export function setupEditGestures(
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
 
-    drawMagnified(canvas, magCanvas, magSize, e.clientX, e.clientY, 2.5);
+    Engine.drawWithoutPointMarkers(() => drawMagnified(canvas, magCanvas, magSize, e.clientX, e.clientY, 2.5));
 
     if (deps.callout) {
       deps.callout.update(e.clientX, e.clientY, magPos.left, magPos.top, magSize, 2.5);
@@ -280,11 +280,13 @@ export function setupEditGestures(
   let isDraggingItems = false;
   let tracePreviewLine: paper.Path.Line | null = null;
   let isDrawingGuideline = false;
+  /** Measure: the end of the measurement being dragged, and whether its step's been recorded. */
+  let draggingMeasureEnd: { end: 0 | 1; recorded: boolean } | null = null;
   let guidelineStart: paper.Point | null = null;
   let isDrawingRectangle = false;
   let rectangleStart: paper.Point | null = null;
-  let dragHandle: { handleType: string; segment: paper.Segment; path: paper.Path } | null = null;
-  let dragCurve: { curve: paper.Curve; path: paper.Path } | null = null;
+  /** A point being dragged (with the others picked). */
+  let dragHandle: { segment: paper.Segment; path: paper.Path } | null = null;
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
   let dragStartPt: paper.Point | null = null;
 
@@ -300,7 +302,7 @@ export function setupEditGestures(
    * Points, on a line: a press that adds a waypoint where it's let go (so a finger can slide it
    * along the line watching the loupe), if it moves; or one on a waypoint, which moves it.
    */
-  let pendingWaypoint: { path: paper.Path; curve: number; ref: Engine.WaypointRef | null; grabbed?: paper.Point } | null = null;
+  let pendingWaypoint: { path: paper.Path; curve: number; ref: Engine.WaypointRef | null; grabbed?: paper.Point; seed?: boolean } | null = null;
   /** The waypoint being dragged has its step in the history already. */
   let didPushWaypointHistory = false;
   /** Points: the waypoints of the path whose points are being dragged, kept where they are. */
@@ -501,11 +503,23 @@ export function setupEditGestures(
     return second;
   };
 
-  /** Points: shows a line's points (the line's piece is made the active one by pathAt). */
-  const showPointsOf = (path: paper.Path) => {
+
+
+  /** How far a line is from pt (inside a filled shape isn't on its line). */
+  const distanceTo = (path: paper.Path, pt: paper.Point) => path.localToGlobal(path.getNearestPoint(path.globalToLocal(pt))).getDistance(pt);
+
+  /** Select: a whole piece picked, to move or turn (rather than lines of it). */
+  const pickPiece = (layer: paper.Layer) => {
     Engine.paperScope?.project.deselectAll();
-    Engine.clearSelectedSegmentsForHandles();
-    Engine.updatePathHandles(path);
+    Engine.setActiveGrainlineItem(null);
+    Engine.setActiveStampItem(null);
+    Engine.setActiveSeamAllowancePath(null, -1);
+    Engine.setPickedPath(null);
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+    Engine.setPiecePicked(true);
+    Engine.clearPathHandles();
+    Engine.updateLayoutSelectionBoxes();
     deps.renderDrawings();
     if (deps.refreshUI) deps.refreshUI();
   };
@@ -564,7 +578,7 @@ export function setupEditGestures(
   const updateBendHover = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     let bend: Bend | null = null;
-    const canBend = !isSpacePressed && ((s.activeTool === "node" && !s.isAddingPoint) || (s.activeTool === "trace" && !Engine.activeTracePath));
+    const canBend = !isSpacePressed && (s.activeTool === "node" || (s.activeTool === "trace" && !Engine.activeTracePath));
     const onHandle = canBend && !!Engine.paperScope?.project.hitTest(pt, {
       fill: true,
       stroke: true,
@@ -589,13 +603,7 @@ export function setupEditGestures(
     setBendCursor(null);
   };
 
-  /** Starts bending a line: one step in the history. */
-  const startBend = (bend: Bend) => {
-    Engine.pushHistory();
-    dragCurve = bend;
-    hoverBend = bend;
-    setBendCursor("grabbing");
-  };
+
 
   /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select
    * would close the shape; on the last point (with a ring, and no line) when it would finish it. */
@@ -660,6 +668,8 @@ export function setupEditGestures(
     if (!Engine.paperScope) return;
     if (!Engine.activeTracePath) {
       Engine.pushHistory();
+      // The last line's points give way to the new one's.
+      Engine.clearPathHandles();
       const newPath = new Engine.paperScope.Path();
       newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
       newPath.strokeWidth = 1;
@@ -676,7 +686,7 @@ export function setupEditGestures(
         const finished = Engine.finishActiveTrace();
         Engine.clearTraceNodeMarkers();
         updateTracePreview(pt);
-        s.activeTool = "node";
+        // Still the pen, for the next line; the one finished shows its points, to move.
         if (finished) {
           Engine.updatePathHandles(finished);
         }
@@ -691,6 +701,76 @@ export function setupEditGestures(
     deps.renderDrawings();
     updateMagnifier(e);
     if (deps.refreshUI) deps.refreshUI();
+  };
+
+  /** The point of the line whose points are shown, under pt, or null (any line's, with `anyPath`
+   * and no line's shown). */
+  const shownPointAt = (pt: paper.Point, e: PointerEvent, anyPath = false): { segment: paper.Segment; path: paper.Path } | null => {
+    const tolerance = (e.pointerType === "touch" ? 22 : 14) / Engine.settings.zoom;
+    const hit = Engine.paperScope?.project.hitTest(pt, {
+      fill: true,
+      stroke: true,
+      tolerance,
+      match: (h: paper.HitResult) => h.item?.data?.handleType === "vertex",
+    });
+    if (hit) return { segment: hit.item.data.segment, path: hit.item.data.path };
+    const shown = Engine.selectedPathForHandles;
+    const paths = shown
+      ? [shown]
+      : anyPath
+        ? (Engine.paperScope?.project.layers ?? [])
+            .filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l))
+            .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper }) as paper.Path[])
+        : [];
+    for (const path of paths) {
+      const segment = path.segments.find((seg) => pt.getDistance(path.localToGlobal(seg.point)) <= tolerance);
+      if (segment) return { segment, path };
+    }
+    return null;
+  };
+
+  /**
+   * Lines, in every mode: a press on a waypoint of the line whose points are shown picks it (and
+   * a drag moves it); on one of its points, picks the point (Shift: adds it) and a drag moves it.
+   * `anyPath`: with no line's points shown, any line's point (Points). Returns whether it did.
+   */
+  const grabShownPoint = (pt: paper.Point, e: PointerEvent, anyPath: boolean): boolean => {
+    const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
+    if (waypoint) {
+      // A faint one (a curved line with none yet): made real once it's dragged.
+      Engine.setSelectedWaypoint(waypoint.ghost ? null : waypoint);
+      Engine.clearSelectedSegmentsForHandles();
+      const ref = { path: waypoint.path, curve: waypoint.curve, index: waypoint.index };
+      pendingWaypoint = { path: waypoint.path, curve: waypoint.curve, ref, seed: !!waypoint.ghost };
+      deps.penNudge?.hide();
+      try {
+        wrapper.setPointerCapture(e.pointerId);
+      } catch {}
+      Engine.updatePathHandles(waypoint.path);
+      updateMagnifier(e);
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+      return true;
+    }
+
+    const hit = shownPointAt(pt, e, anyPath);
+    if (!hit) return false;
+    if (Engine.isLayerLocked(hit.path.layer)) return true;
+    Engine.setSelectedWaypoint(null);
+    const current = Engine.getSelectedSegmentsForHandles();
+    if (e.shiftKey) {
+      Engine.setSelectedSegmentsForHandles(current.includes(hit.segment) ? current.filter((s) => s !== hit.segment) : [...current, hit.segment]);
+    } else if (!current.includes(hit.segment) || hit.path !== Engine.selectedPathForHandles) {
+      Engine.setSelectedSegmentsForHandles([hit.segment]);
+    }
+    Engine.updatePathHandles(hit.path);
+    if (deps.refreshUI) deps.refreshUI();
+    Engine.pushHistory();
+    dragHandle = { segment: hit.segment, path: hit.path };
+    heldWaypoints = Engine.holdWaypoints(hit.path);
+    dragStartPt = pt.clone();
+    dragNodeStartPoints = Engine.getSelectedSegmentsForHandles().map((s) => ({ seg: s, origPoint: s.point.clone() }));
+    return true;
   };
 
   const onPointerDown = (e: PointerEvent) => {
@@ -713,7 +793,6 @@ export function setupEditGestures(
       isDraggingActiveGroup = false;
       isDraggingItems = false;
       dragHandle = null;
-      dragCurve = null;
       pendingBend = null;
       pendingWaypoint = null;
       pendingTraceDrop = false;
@@ -954,6 +1033,8 @@ export function setupEditGestures(
           isDraggingCanvas = true;
           return;
         }
+        // Not drawing a line: the points and waypoints of the line shown can be moved.
+        if (!Engine.activeTracePath && grabShownPoint(pt, e, false)) return;
         // On a line, between lines: a drag bends it, a select (on pointer up) starts a line there.
         const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
         if (bend) {
@@ -973,6 +1054,8 @@ export function setupEditGestures(
 
       // --- 2. NOTCH TOOL ---
       if (s.activeTool === "notch") {
+        // The points and waypoints of the line shown can be moved here too.
+        if (grabShownPoint(pt, e, false)) return;
         // A notch that's there already: pick it, so Delete can take it away.
         const notchHit = Engine.paperScope.project.hitTest(pt, {
           fill: true,
@@ -1003,6 +1086,16 @@ export function setupEditGestures(
       // --- 3. MEASURE / GUIDELINE TOOL ---
       if (s.activeTool === "guideline" || s.activeTool === "measure") {
         if (!Engine.paperScope || !Engine.paperScope.project) return;
+        // An end of the measurement: picked, and moved if dragged (on a touch screen, then arrows
+        // round a loupe move it a pixel at a time).
+        const end = guidelineStart ? null : Engine.measureEndAt(pt, lineTolerance(e));
+        if (end !== null) {
+          Engine.setSelectedMeasureEnd(end);
+          draggingMeasureEnd = { end, recorded: false };
+          updateMagnifier(e);
+          return;
+        }
+        Engine.setSelectedMeasureEnd(null);
         // Start drawing guideline / measure
         if (!guidelineStart) {
           guidelineStart = pt;
@@ -1016,6 +1109,8 @@ export function setupEditGestures(
           // Second click locks in the measurement
           if (pt.getDistance(guidelineStart) > 4 / s.zoom) {
             Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+            Engine.setSelectedMeasureEnd(1);
+            if (e.pointerType !== "mouse") deps.penNudge?.show();
           }
           Engine.clearLiveGuidelinePreview();
           isDrawingGuideline = false;
@@ -1339,143 +1434,24 @@ export function setupEditGestures(
       // --- 8. NODE TOOL (A) ---
       if (s.activeTool === "node") {
         const isDoubleTap = isSecondTap(e);
-        const unlockedLayers = Engine.paperScope.project.layers.filter(
-          l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
-        );
 
-        // 1. Check if adding point to line
-        if (s.isAddingPoint) {
-          for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-            const ly = unlockedLayers[i];
-            const hitLine = ly.hitTest(pt, {
-              stroke: true,
-              tolerance: 15 / s.zoom,
-              match: (h: paper.HitResult) => h.item?.className === 'Path' && h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
-            });
-            if (hitLine && hitLine.item) {
-              const targetPath = hitLine.item as paper.Path;
-              const loc = hitLine.location || targetPath.getNearestLocation(pt);
-              if (loc) {
-                Engine.pushHistory();
-                ly.activate();
-                s.activeLayerName = ly.name;
-                targetPath.divideAt(loc);
-                s.isAddingPoint = false;
-                Engine.paperScope.project.deselectAll();
-                targetPath.selected = true;
-                Engine.updatePathHandles(targetPath);
-                Engine.saveSettings();
-                deps.renderDrawings();
-                if (deps.refreshUI) deps.refreshUI();
-                return;
-              }
-            }
-          }
-        }
-
-        // A double-click on another line: its points (the nearest line, in whichever piece it's
-        // in). First, as the points of the line showing can be in the way of it.
-        if (isDoubleTap) {
+        // A double-click on a line, off its points: a point there (on the nearest line, in
+        // whichever piece it's in). First, as the points of the line showing can be in the way.
+        if (isDoubleTap && !shownPointAt(pt, e)) {
           const path = pathAt(pt, lineTolerance(e));
-          if (path && path !== Engine.selectedPathForHandles) {
-            showPointsOf(path);
-            return;
-          }
-        }
-
-        // 2. A waypoint of the line whose points are shown: picked, and moved if dragged.
-        const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
-        if (waypoint) {
-          Engine.setSelectedWaypoint(waypoint);
-          Engine.clearSelectedSegmentsForHandles();
-          pendingWaypoint = { path: waypoint.path, curve: waypoint.curve, ref: waypoint };
-          deps.penNudge?.hide();
-          try {
-            wrapper.setPointerCapture(e.pointerId);
-          } catch {}
-          Engine.updatePathHandles(waypoint.path);
-          updateMagnifier(e);
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        }
-
-        // 3. Check if clicking a control handle or vertex handle (moving nodes)
-        const handleTolerance = (e.pointerType === "touch" ? 22 : 14) / s.zoom;
-        let hitHandle = Engine.paperScope.project.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: handleTolerance,
-          match: (h: paper.HitResult) => !!h.item?.data?.isHandle
-        });
-
-        if (!hitHandle) {
-          const checkPaths = Engine.selectedPathForHandles
-            ? [Engine.selectedPathForHandles]
-            : unlockedLayers.flatMap(ly => ly.getItems({
-                match: (i: paper.Item) => i.className === 'Path' && i.name !== 'fabricBoundary' && !i.data?.isHelper
-              }) as paper.Path[]);
-
-          for (const p of checkPaths) {
-            for (let i = 0; i < p.segments.length; i++) {
-              const seg = p.segments[i];
-              const globalPt = p.localToGlobal(seg.point);
-              if (pt.getDistance(globalPt) <= handleTolerance) {
-                hitHandle = {
-                  item: {
-                    data: {
-                      isHandle: true,
-                      handleType: "vertex",
-                      segment: seg,
-                      segmentIndex: i,
-                      path: p
-                    }
-                  }
-                } as any;
-                break;
-              }
+          if (path && !Engine.isLayerLocked(path.layer)) {
+            Engine.paperScope.project.deselectAll();
+            Engine.setSelectedWaypoint(null);
+            if (Engine.addPointAt(path, pt)) {
+              deps.renderDrawings();
+              if (deps.refreshUI) deps.refreshUI();
+              return;
             }
-            if (hitHandle) break;
           }
         }
 
-        if (hitHandle && hitHandle.item?.data?.isHandle) {
-          const handlePath = hitHandle.item.data.path as paper.Path;
-          if (handlePath && Engine.isLayerLocked(handlePath.layer)) {
-            return;
-          }
-          Engine.setSelectedWaypoint(null);
-          if (hitHandle.item.data.handleType === "vertex") {
-            const seg = hitHandle.item.data.segment as paper.Segment;
-            const currentSelected = Engine.getSelectedSegmentsForHandles();
-            if (e.shiftKey) {
-              if (currentSelected.includes(seg)) {
-                Engine.setSelectedSegmentsForHandles(currentSelected.filter(s => s !== seg));
-              } else {
-                Engine.setSelectedSegmentsForHandles([...currentSelected, seg]);
-              }
-            } else {
-              Engine.setSelectedSegmentsForHandles([seg]);
-            }
-            Engine.updatePathHandles(handlePath);
-            if (deps.refreshUI) deps.refreshUI();
-          }
-          Engine.pushHistory();
-          dragHandle = {
-            handleType: hitHandle.item.data.handleType,
-            segment: hitHandle.item.data.segment,
-            path: hitHandle.item.data.path,
-          };
-          if (hitHandle.item.data.handleType === "vertex") {
-            heldWaypoints = Engine.holdWaypoints(hitHandle.item.data.path);
-            dragStartPt = pt.clone();
-            dragNodeStartPoints = Engine.getSelectedSegmentsForHandles().map(s => ({
-              seg: s,
-              origPoint: s.point.clone()
-            }));
-          }
-          return;
-        }
+        // A waypoint or point: picked, and moved if dragged.
+        if (grabShownPoint(pt, e, true)) return;
 
         // 4. A line between two points: a drag from it adds a waypoint where it's let go, bending
         // the line through it (picking its path, if it isn't yet).
@@ -1526,7 +1502,7 @@ export function setupEditGestures(
         }
       }
 
-      // --- 9. MOVE TOOL (V) ---
+      // --- 9. SELECT TOOL (V) ---
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso") {
           startLasso(pt, e);
@@ -1541,7 +1517,7 @@ export function setupEditGestures(
 
           const isDoubleTap = isSecondTap(e);
 
-          // A line picked on its own (a double-click): a press on it again moves just it.
+          // A line picked on its own: a press on it again moves just it, even where another's nearer.
           const picked = Engine.getPickedPath();
           if (picked && !isDoubleTap && pathAt(pt, lineTolerance(e)) === picked) {
             Engine.paperScope.project.deselectAll();
@@ -1607,31 +1583,37 @@ export function setupEditGestures(
               return;
             }
 
-            // Double-click on a line: that line on its own, to move or turn (the nearest line, in
-            // whichever piece it's in). Double-click it again: its points. A grainline or arrow
-            // stays one thing with its heads.
+            // Double-click (or double-tap) on a piece: all of it, to move or turn.
             if (isDoubleTap) {
-              const path = pathAt(pt, lineTolerance(e));
-              const inGroup = !!(path?.parent?.data?.isGrainline || path?.parent?.data?.isArrowGroup);
-              if (path && path === picked) {
-                s.activeTool = "node";
-                Engine.setPickedPath(null);
-                Engine.clearLayoutSelectionBoxes();
-                showPointsOf(path);
-                return;
-              }
-              if (path && !inGroup) {
+              const layer = pathAt(pt, lineTolerance(e))?.layer || hitLayer;
+              pickPiece(layer as paper.Layer);
+              isDraggingActiveGroup = true;
+              didPushDragGroupHistory = false;
+              return;
+            }
+
+            // A press on a line: that line on its own, to move or turn (the nearest line, in
+            // whichever piece it's in). With Shift, it's added to what's picked, or taken out.
+            const line = pathAt(pt, lineTolerance(e));
+            if (line && isBendable(line) && distanceTo(line, pt) <= lineTolerance(e)) {
+              Engine.setPiecePicked(false);
+              Engine.setActiveGrainlineItem(null);
+              Engine.setActiveStampItem(null);
+              if (e.shiftKey) {
+                line.selected = !line.selected;
+              } else if (!line.selected) {
                 Engine.paperScope.project.deselectAll();
-                Engine.setActiveGrainlineItem(null);
-                Engine.setActiveStampItem(null);
-                path.selected = true;
-                Engine.setPickedPath(path);
-                Engine.clearPathHandles();
-                Engine.updateLayoutSelectionBoxes();
-                deps.renderDrawings();
-                if (deps.refreshUI) deps.refreshUI();
-                return;
+                line.selected = true;
               }
+              const lines = Engine.paperScope.project.selectedItems.filter((i) => i.className === "Path" && !i.data?.isHelper);
+              Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
+              isDraggingItems = line.selected;
+              didPushDragGroupHistory = false;
+              Engine.clearPathHandles();
+              Engine.updateLayoutSelectionBoxes();
+              deps.renderDrawings();
+              if (deps.refreshUI) deps.refreshUI();
+              return;
             }
 
             hitLayer.activate();
@@ -1664,19 +1646,24 @@ export function setupEditGestures(
                 isDraggingItems = true;
               }
 
-              if (e.shiftKey) {
-                target.selected = !target.selected;
-              } else if (!target.selected) {
-                Engine.paperScope.project.deselectAll();
-                target.selected = true;
+              if (isDraggingItems) {
+                Engine.setPiecePicked(false);
+                if (e.shiftKey) {
+                  target.selected = !target.selected;
+                } else if (!target.selected) {
+                  Engine.paperScope.project.deselectAll();
+                  target.selected = true;
+                }
+              } else {
+                // Anything else of the piece's (its seam allowance, a notch): the piece.
+                pickPiece(hitLayer);
+                return;
               }
             } else {
-              Engine.paperScope.project.deselectAll();
-              Engine.setActiveGrainlineItem(null);
-              Engine.setActiveStampItem(null);
-              Engine.setActiveSeamAllowancePath(null, -1);
+              // Inside a piece, off its lines: the piece.
+              pickPiece(hitLayer);
+              return;
             }
-
             Engine.clearPathHandles();
             Engine.updateLayoutSelectionBoxes();
             deps.renderDrawings();
@@ -1684,6 +1671,7 @@ export function setupEditGestures(
           } else {
             // Clicked empty canvas: deselect and pan canvas
             isDraggingCanvas = true;
+            Engine.setPiecePicked(false);
             Engine.paperScope.project.deselectAll();
             Engine.clearPathHandles();
             Engine.clearLayoutSelectionBoxes();
@@ -1814,9 +1802,12 @@ export function setupEditGestures(
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
 
       // Pen: a press on a line that moves bends it.
+      // Pen: a drag from a line bends it through a waypoint, as in Points.
       if (pendingBend) {
-        startBend(pendingBend);
+        const { path, curve, pt: grabbed } = pendingBend;
         pendingBend = null;
+        Engine.updatePathHandles(path);
+        pendingWaypoint = { path, curve: path.curves.indexOf(curve), ref: null, grabbed: path.globalToLocal(grabbed) };
       }
 
       // Points: the waypoint follows the pointer, and the line bends through it.
@@ -1824,6 +1815,11 @@ export function setupEditGestures(
         const local = pendingWaypoint.path.globalToLocal(viewToProject(e.clientX, e.clientY));
         if (pendingWaypoint.ref) {
           if (!didPushWaypointHistory) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+          if (pendingWaypoint.seed) {
+            Engine.seedWaypoints(pendingWaypoint.path, pendingWaypoint.curve);
+            pendingWaypoint.seed = false;
+            Engine.setSelectedWaypoint(pendingWaypoint.ref);
+          }
           Engine.moveWaypoint(pendingWaypoint.ref, local);
         } else {
           Engine.pushHistory(t("Edit.historyAddedWaypoint"));
@@ -1959,34 +1955,18 @@ export function setupEditGestures(
       const pt = viewToProject(e.clientX, e.clientY);
 
       if (dragHandle) {
-        if (dragHandle.handleType === "control1") {
-          dragHandle.segment.handleOut = pt.subtract(dragHandle.segment.point);
-        } else if (dragHandle.handleType === "control2") {
-          dragHandle.segment.handleIn = pt.subtract(dragHandle.segment.point);
-        } else if (dragHandle.handleType === "vertex") {
-          if (dragNodeStartPoints.length > 0 && dragStartPt) {
-            const delta = pt.subtract(dragStartPt);
-            for (const item of dragNodeStartPoints) {
-              item.seg.point = item.origPoint.add(delta);
-            }
-          } else {
-            dragHandle.segment.point = pt;
+        if (dragNodeStartPoints.length > 0 && dragStartPt) {
+          const delta = pt.subtract(dragStartPt);
+          for (const item of dragNodeStartPoints) {
+            item.seg.point = item.origPoint.add(delta);
           }
-          heldWaypoints?.refit();
+        } else {
+          dragHandle.segment.point = pt;
         }
+        heldWaypoints?.refit();
         Engine.updatePathHandles(dragHandle.path);
         deps.renderDrawings();
         // The loupe shows where the point's going.
-        updateMagnifier(e);
-        return;
-      }
-
-      if (dragCurve) {
-        // The curve goes through the pointer (in the path's own coordinates).
-        Engine.bendCurveThrough(dragCurve.curve, dragCurve.path.globalToLocal(pt));
-        if (s.activeTool === "node") Engine.updatePathHandles(dragCurve.path);
-        showBendHighlight(dragCurve);
-        deps.renderDrawings();
         updateMagnifier(e);
         return;
       }
@@ -2007,6 +1987,14 @@ export function setupEditGestures(
       }
 
       // Measure / Guideline dragging & preview
+      if (draggingMeasureEnd) {
+        if (!draggingMeasureEnd.recorded) Engine.pushHistory();
+        draggingMeasureEnd.recorded = true;
+        Engine.moveMeasureEnd(draggingMeasureEnd.end, pt);
+        updateMagnifier(e);
+        deps.renderDrawings();
+        return;
+      }
       if (s.activeTool === "guideline" || s.activeTool === "measure") {
 
         if (isDrawingGuideline && guidelineStart) {
@@ -2080,12 +2068,13 @@ export function setupEditGestures(
     // Points: a waypoint dropped where it's let go, or moved; then the arrows round a loupe on it,
     // on a touch screen. A press on a line that didn't move just picks its path.
     if (pendingWaypoint) {
-      const { path, ref } = pendingWaypoint;
+      const { path, ref, seed } = pendingWaypoint;
       pendingWaypoint = null;
       didPushWaypointHistory = false;
       hideMagnifier();
       clearBendHover();
-      if (ref) {
+      // (A faint one that wasn't dragged is still just faint.)
+      if (ref && !seed) {
         Engine.setSelectedWaypoint(ref);
         Engine.saveSettings();
         if (e.pointerType !== "mouse") deps.penNudge?.show();
@@ -2128,10 +2117,18 @@ export function setupEditGestures(
       }
     }
 
-    if (dragHandle || dragCurve) {
-      if (dragCurve) clearBendHover();
+    if (dragHandle) {
+      // On a touch screen, arrows round a loupe on the point picked move it a pixel at a time.
+      if (e.pointerType !== "mouse" && Engine.getSelectedSegmentsForHandles().length === 1) deps.penNudge?.show();
+      // An end of an open line let go on its other end: the ends are joined.
+      const { path, segment } = dragHandle;
+      const other = segment === path.firstSegment ? path.lastSegment : segment === path.lastSegment ? path.firstSegment : null;
+      if (!path.closed && other && other !== segment && isDragThresholdExceeded && segment.point.getDistance(other.point) <= lineTolerance(e)) {
+        segment.point = other.point.clone();
+        heldWaypoints?.refit();
+        Engine.closeLine(path, false);
+      }
       dragHandle = null;
-      dragCurve = null;
       dragNodeStartPoints = [];
       heldWaypoints = null;
       dragStartPt = null;
@@ -2196,10 +2193,20 @@ export function setupEditGestures(
     }
 
     // Measure / Guideline drag-to-draw or handle drag completion
+    if (draggingMeasureEnd) {
+      if (draggingMeasureEnd.recorded) Engine.saveSettings();
+      draggingMeasureEnd = null;
+      hideMagnifier();
+      if (e.pointerType !== "mouse") deps.penNudge?.show();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
     if (s.activeTool === "guideline" || s.activeTool === "measure") {
       if (isDrawingGuideline && guidelineStart) {
         if (pt.getDistance(guidelineStart) > 12 / s.zoom) {
           Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+          Engine.setSelectedMeasureEnd(1);
+          if (e.pointerType !== "mouse") deps.penNudge?.show();
           Engine.clearLiveGuidelinePreview();
           isDrawingGuideline = false;
           guidelineStart = null;
@@ -2336,6 +2343,7 @@ export function setupEditGestures(
         if (s.activeTool === "node") {
           Engine.selectNodesInPath(selectionPath, e.shiftKey);
         } else {
+          Engine.setPiecePicked(false);
           Engine.selectItemsInPath(selectionPath);
         }
         selectionPath.remove();
@@ -2371,6 +2379,12 @@ export function setupEditGestures(
     stopDragging();
   };
 
+  // A finger lifted off a touch screen leaves too, after it's let go: that mustn't end a gesture
+  // the other fingers are still making (a two-finger tap to undo). A mouse leaving ends it.
+  const onPointerLeave = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" || pointers.has(e.pointerId)) stopDragging();
+  };
+
   const stopDragging = () => {
     hideMagnifier();
     if (pendingNotch) {
@@ -2387,10 +2401,8 @@ export function setupEditGestures(
     pendingTraceDrop = false;
     pendingTextEdit = null;
 
-    if (dragHandle || dragCurve) {
-      if (dragCurve) clearBendHover();
+    if (dragHandle) {
       dragHandle = null;
-      dragCurve = null;
       dragNodeStartPoints = [];
       heldWaypoints = null;
       dragStartPt = null;
@@ -2447,6 +2459,7 @@ export function setupEditGestures(
       }
     }
 
+    draggingMeasureEnd = null;
     if (isDrawingGuideline) {
       isDrawingGuideline = false;
       guidelineStart = null;
@@ -2531,8 +2544,8 @@ export function setupEditGestures(
       if (Engine.activeTracePath) {
         if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
         if (e.key === "Enter") {
+          // Still the pen; the line finished shows its points.
           const finished = Engine.finishActiveTrace();
-          Engine.settings.activeTool = "node";
           if (finished) {
             Engine.updatePathHandles(finished);
           }
@@ -2557,10 +2570,16 @@ export function setupEditGestures(
         deps.renderDrawings();
         return;
       }
-      if (e.key === "Escape" && Engine.settings.activeTool === "node") {
-        Engine.settings.activeTool = "select";
-        Engine.clearPathHandles();
-        Engine.updateLayoutSelectionBoxes();
+      // Lines: lets go of the points picked, then of the line. It stays in the mode it's in.
+      if (e.key === "Escape" && Engine.isLinesTool(Engine.settings.activeTool) && (Engine.selectedPathForHandles || Engine.getSelectedWaypoint())) {
+        Engine.setSelectedWaypoint(null);
+        if (Engine.getSelectedSegmentsForHandles().length > 0) {
+          Engine.clearSelectedSegmentsForHandles();
+          Engine.updatePathHandles(Engine.selectedPathForHandles);
+        } else {
+          Engine.paperScope?.project.deselectAll();
+          Engine.clearPathHandles();
+        }
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
         return;
@@ -2646,7 +2665,7 @@ export function setupEditGestures(
   wrapper.addEventListener("pointermove", onPointerMove);
   wrapper.addEventListener("pointerup", onPointerUp);
   wrapper.addEventListener("pointercancel", stopDragging);
-  wrapper.addEventListener("pointerleave", stopDragging);
+  wrapper.addEventListener("pointerleave", onPointerLeave);
   window.addEventListener("pointerup", onWindowPointerUp);
   wrapper.addEventListener("dragover", onDragOver);
   wrapper.addEventListener("drop", onDrop);
@@ -2660,7 +2679,7 @@ export function setupEditGestures(
     wrapper.removeEventListener("pointermove", onPointerMove);
     wrapper.removeEventListener("pointerup", onPointerUp);
     wrapper.removeEventListener("pointercancel", stopDragging);
-    wrapper.removeEventListener("pointerleave", stopDragging);
+    wrapper.removeEventListener("pointerleave", onPointerLeave);
     window.removeEventListener("pointerup", onWindowPointerUp);
     wrapper.removeEventListener("dragover", onDragOver);
     wrapper.removeEventListener("drop", onDrop);

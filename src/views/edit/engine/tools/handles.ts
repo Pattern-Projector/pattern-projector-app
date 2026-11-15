@@ -1,8 +1,8 @@
-import { paperScope, settings, activeTracePath } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { holdWaypoints, waypointLines, waypointMarkers } from "./waypoints";
-import { inkKey, inkPoint, inkSurface, styleGuideLine } from "../ink";
+import { holdWaypoints, splitLineAt, waypointMarkers } from "./waypoints";
+import { inkKey, inkPoint, inkSurface } from "../ink";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -161,6 +161,53 @@ export function deleteSelectedNode(): boolean {
   return deleteSelectedNodes();
 }
 
+/**
+ * Adds a point on a line, where it's nearest `global` (a double-click in Points), and picks it.
+ * Not right on a point that's there. Returns the point.
+ */
+export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment | null {
+  const loc = path.getNearestLocation(path.globalToLocal(global));
+  if (!loc?.curve) return null;
+  const tooNear = 2 / (paperScope?.view.zoom || 1);
+  if (loc.point.getDistance(loc.curve.point1) < tooNear || loc.point.getDistance(loc.curve.point2) < tooNear) return null;
+  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  const seg = splitLineAt(path, loc.curve.index, loc.time);
+  if (!seg) return null;
+  selectedSegmentsForHandles = [seg];
+  updatePathHandles(path);
+  handlesHooks.saveSettings?.();
+  return seg;
+}
+
+/** Whether a line can have its ends joined: open, and with three points or more (or two, with
+ * its ends already on each other). Not a grainline or an arrow. */
+export function canCloseLine(path: paper.Path | null): path is paper.Path {
+  if (!path || path.closed || path.segments.length < 2) return false;
+  if (path.parent?.data?.isGrainline || path.parent?.data?.isArrowGroup) return false;
+  return path.segments.length >= 3 || endsMeet(path);
+}
+
+const endsMeet = (path: paper.Path) => path.firstSegment.point.getDistance(path.lastSegment.point) < 1;
+
+/**
+ * Joins a line's ends, closing its shape: ends that are on each other become one point, others
+ * get a straight line between them. `record` false when it's part of a step already (a drag).
+ */
+export function closeLine(path: paper.Path, record = true): boolean {
+  if (!canCloseLine(path)) return false;
+  if (record) handlesHooks.pushHistory?.(t("Edit.historyClosedLine"));
+  if (endsMeet(path)) {
+    const last = path.lastSegment;
+    path.firstSegment.handleIn = last.handleIn.clone();
+    selectedSegmentsForHandles = selectedSegmentsForHandles.filter((s) => s !== last);
+    last.remove();
+  }
+  path.closed = true;
+  updatePathHandles(path);
+  handlesHooks.saveSettings?.();
+  return true;
+}
+
 export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   if (!paperScope || !paperScope.project) return false;
   if (!selectedPathForHandles || selectedSegmentsForHandles.length === 0) return false;
@@ -273,8 +320,20 @@ export function clearLayoutSelectionBoxes() {
   }
 }
 
-/** Move tool: the one line picked with a double-click, rather than the whole of its piece. */
+/** Select tool: the one line picked, rather than the whole of its piece. */
 let pickedPath: paper.Path | null = null;
+
+/** Select tool: whether the whole of the active piece is picked (a double-click, or a press inside it). */
+let piecePicked = false;
+
+export function setPiecePicked(picked: boolean) {
+  piecePicked = picked;
+}
+
+/** Whether the whole of the active piece is picked, in the Select tool. */
+export function isPiecePicked(): boolean {
+  return piecePicked && settings.activeTool === "select" && !!paperScope?.project?.activeLayer;
+}
 
 export function setPickedPath(path: paper.Path | null) {
   pickedPath = path;
@@ -479,7 +538,8 @@ export function updateLayoutSelectionBoxes() {
     return;
   }
 
-  // Otherwise the piece that's picked: a box round all of it.
+  // Otherwise the piece that's picked: a box round all of it. (In Select, only once it's picked.)
+  if (settings.activeTool === "select" && !piecePicked) return;
   const activeLayer = paperScope.project.activeLayer;
   if (!activeLayer || activeLayer.name === 'Background' || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(activeLayer))) return;
 
@@ -499,6 +559,24 @@ export function updateLayoutSelectionBoxes() {
   bringSelectionToFront(group);
 }
 
+/**
+ * Draws the pattern without the point markers (a line's points, waypoints and handles, and the
+ * pen's points), then calls `draw`: for a loupe, where the markers would hide the line under them.
+ * They're shown again on the next frame.
+ */
+export function drawWithoutPointMarkers(draw: () => void): void {
+  const markers = [traceNodeGroup, pathHandlesGroup].filter((g): g is paper.Group => !!g && g.visible);
+  if (!paperScope || markers.length === 0) {
+    draw();
+    return;
+  }
+  for (const g of markers) g.visible = false;
+  paperScope.view.update();
+  draw();
+  for (const g of markers) g.visible = true;
+  paperScope.view.requestUpdate();
+}
+
 export function clearPathHandles(clearSegment: boolean = true) {
   if (pathHandlesGroup) {
     pathHandlesGroup.remove();
@@ -512,7 +590,7 @@ export function clearPathHandles(clearSegment: boolean = true) {
 
 export function updatePathHandles(targetPath?: paper.Path | null) {
   clearPathHandles(false);
-  if (!paperScope || !paperScope.project || settings.activeTool !== "node") {
+  if (!paperScope || !paperScope.project || !isLinesTool(settings.activeTool)) {
     selectedSegmentsForHandles = [];
     return;
   }
@@ -542,35 +620,14 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
 
-  // 1. A curve's handles: a fine stitched line out to a small chip.
-  const addControl = (from: paper.Point, to: paper.Point, data: Record<string, unknown>) => {
-    const arm = styleGuideLine(new paperScope!.Path.Line(from, to), { width: 1 });
-    pathHandlesGroup!.addChild(arm);
-    const knob = inkPoint(to, 5, zoom);
-    knob.data = data;
-    pathHandlesGroup!.addChild(knob);
-  };
-  // Lines with waypoints are shaped by them: their handles aren't shown.
-  const shapedByWaypoints = waypointLines(path);
-  path.curves.forEach((curve, index) => {
-    if (shapedByWaypoints.has(index)) return;
-    const seg1 = curve.segment1;
-    const seg2 = curve.segment2;
-    if (!seg1.handleOut.isZero()) {
-      addControl(seg1.point, seg1.point.add(seg1.handleOut), { isHandle: true, handleType: "control1", segment: seg1, curve, path });
-    }
-    if (!seg2.handleIn.isZero()) {
-      addControl(seg2.point, seg2.point.add(seg2.handleIn), { isHandle: true, handleType: "control2", segment: seg2, curve, path });
-    }
-  });
-
-  // 2. Waypoints, under the points.
+  // Lines are shaped by their waypoints, not handles: no handles are shown.
+  // Waypoints, under the points.
   for (const marker of waypointMarkers(path, zoom)) pathHandlesGroup.addChild(marker);
 
-  // 3. The points: square chips, filled with the key colour when picked.
+  // The points: round, as the Points icon draws them, filled with the key colour when picked.
   path.segments.forEach((seg, index) => {
     const isSelected = selectedSegmentsForHandles.includes(seg);
-    const vertex = inkPoint(seg.point, isSelected ? 7 : 6, zoom, { square: true, filled: isSelected });
+    const vertex = inkPoint(path.localToGlobal(seg.point), isSelected ? 7 : 6, zoom, { filled: isSelected });
     vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };
     pathHandlesGroup!.addChild(vertex);
   });

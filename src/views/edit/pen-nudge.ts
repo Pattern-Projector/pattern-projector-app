@@ -9,11 +9,86 @@ import * as Engine from "@/views/edit/engine";
 const SIZE = 180;
 const ZOOM = 4;
 
+/** What the arrows move: where it is (pattern units), and moving it by a step. */
+interface NudgeTarget {
+  at: paper.Point;
+  /** Moves it; `first` is the first move while an arrow's held (when a step starts). */
+  move: (delta: paper.Point, first: boolean) => void;
+}
+
 /**
- * On a touch screen, after the pen drops a point (or the points tool drops or picks a waypoint), a
- * loupe on it with arrows round it to move it a pixel at a time, as photo import has for the
- * corners. It goes when the next point's started, the line's finished, another tool's picked, or
- * the waypoint's let go of.
+ * What the loupe's on: the last point of the line being drawn (Pen); the waypoint picked, or the
+ * one point picked, of the line whose points are shown (Lines); the end of the measurement
+ * picked (Measure).
+ */
+function nudgeTarget(): NudgeTarget | null {
+  const tool = Engine.settings.activeTool;
+  const trace = Engine.activeTracePath;
+  if (tool === "trace" && trace?.lastSegment) {
+    const last = trace.lastSegment;
+    return {
+      at: trace.localToGlobal(last.point),
+      // The last point's part of the line, not a step of its own.
+      move: (d) => {
+        last.point = last.point.add(d);
+        const points = Engine.settings.currentTracePoints;
+        if (points.length) points[points.length - 1] = { x: last.point.x, y: last.point.y };
+        // The dashed line to the pointer started at the old spot: it's drawn again when the pointer moves.
+        Engine.paperScope?.project.getItems({ match: (i: paper.Item) => !!i.data?.isTracePreview }).forEach((i) => i.remove());
+        Engine.updateTraceNodeMarkers();
+      },
+    };
+  }
+  if (Engine.isLinesTool(tool) && !trace) {
+    const waypoint = Engine.getSelectedWaypoint();
+    const local = waypoint && Engine.waypointPoint(waypoint);
+    if (waypoint && local) {
+      const owner = waypoint.path;
+      return {
+        at: owner.localToGlobal(local),
+        move: (d, first) => {
+          if (first) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
+          const now = Engine.waypointPoint(waypoint);
+          if (now) Engine.moveWaypoint(waypoint, owner.globalToLocal(owner.localToGlobal(now).add(d)));
+          Engine.updatePathHandles(owner);
+        },
+      };
+    }
+    const path = Engine.selectedPathForHandles;
+    const picked = Engine.getSelectedSegmentsForHandles();
+    if (path && picked.length === 1) {
+      const seg = picked[0];
+      return {
+        at: path.localToGlobal(seg.point),
+        move: (d, first) => {
+          if (first) Engine.pushHistory(t("Edit.historyMovedPoints"));
+          const held = Engine.holdWaypoints(path);
+          seg.point = path.globalToLocal(path.localToGlobal(seg.point).add(d));
+          held.refit();
+          Engine.updatePathHandles(path);
+        },
+      };
+    }
+  }
+  const measure = Engine.getSelectedMeasureEnd();
+  if (measure) {
+    return {
+      at: measure.at,
+      move: (d, first) => {
+        if (first) Engine.pushHistory();
+        const now = Engine.getSelectedMeasureEnd();
+        if (now) Engine.moveMeasureEnd(now.end, now.at.add(d));
+      },
+    };
+  }
+  return null;
+}
+
+/**
+ * On a touch screen, after the pen drops a point, a point or waypoint's picked, or a measurement's
+ * drawn or its end picked: a loupe on it with arrows round it to move it a pixel at a time, as
+ * photo import has for the corners. It goes when the next point's started, the line's finished,
+ * another tool's picked, or what it's on is let go of.
  */
 export function createPenNudge(deps: {
   workspace: HTMLElement;
@@ -26,41 +101,21 @@ export function createPenNudge(deps: {
     el("div", { class: "magnifier-crosshair" }),
   ]);
 
-  /** A waypoint's moves while an arrow's held are one step. */
-  let movingWaypoint = false;
+  /** Moves while an arrow's held are one step. */
+  let moving = false;
 
-  /**
-   * Moves the last point (or the waypoint picked) a screen pixel (or more) at a time. The last
-   * point's part of the line, not its own step.
-   */
+  /** Moves what the loupe's on a screen pixel (or more) at a time. */
   const nudge = (direction: NudgeDirection, px: number) => {
+    const target = nudgeTarget();
+    if (!target) return;
     const d = px / (Engine.settings.zoom || 1);
     const [dx, dy] = { up: [0, -d], down: [0, d], left: [-d, 0], right: [d, 0] }[direction];
-    const path = Engine.activeTracePath;
-    const last = path?.lastSegment;
-    if (Engine.settings.activeTool === "node") {
-      const waypoint = Engine.getSelectedWaypoint();
-      const at = waypoint && Engine.waypointPoint(waypoint);
-      if (!waypoint || !at) return;
-      if (!movingWaypoint) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
-      movingWaypoint = true;
-      const owner = waypoint.path;
-      Engine.moveWaypoint(waypoint, owner.globalToLocal(owner.localToGlobal(at).add(new paper.Point(dx, dy))));
-      Engine.updatePathHandles(owner);
-      deps.renderDrawings();
-      return;
-    }
-    if (!path || !last) return;
-    last.point = last.point.add(new paper.Point(dx, dy));
-    const points = Engine.settings.currentTracePoints;
-    if (points.length) points[points.length - 1] = { x: last.point.x, y: last.point.y };
-    // The dashed line to the pointer started at the old spot: it's drawn again when the pointer moves.
-    Engine.paperScope?.project.getItems({ match: (i: paper.Item) => !!i.data?.isTracePreview }).forEach((i) => i.remove());
-    Engine.updateTraceNodeMarkers();
+    target.move(new paper.Point(dx, dy), !moving);
+    moving = true;
     deps.renderDrawings();
   };
   const { buttons, stop } = createLoupeNudgeButtons(nudge, () => {
-    movingWaypoint = false;
+    moving = false;
     Engine.saveSettings();
   });
 
@@ -72,14 +127,10 @@ export function createPenNudge(deps: {
   let shown = false;
   let pos: { left: number; top: number } | null = null;
 
-  /** Where the last point (or the waypoint picked) is on screen, or null when there's neither. */
+  /** Where what the loupe's on is on screen, or null when there's nothing. */
   const targetOnScreen = () => {
-    const tool = Engine.settings.activeTool;
-    if (!Engine.paperScope) return null;
-    const waypoint = tool === "node" ? Engine.getSelectedWaypoint() : null;
-    const local = waypoint && Engine.waypointPoint(waypoint);
-    const at = tool === "trace" ? Engine.activeTracePath?.lastSegment?.point : local ? waypoint!.path.localToGlobal(local) : null;
-    if (!at) return null;
+    const at = nudgeTarget()?.at;
+    if (!at || !Engine.paperScope) return null;
     const v = Engine.paperScope.view.projectToView(at);
     const rect = deps.workspace.getBoundingClientRect();
     return { x: rect.left + v.x, y: rect.top + v.y };
@@ -109,7 +160,7 @@ export function createPenNudge(deps: {
       container.style.top = `${pos.top}px`;
     }
     container.style.display = "block";
-    drawMagnified(deps.canvas, magCanvas, SIZE, at.x, at.y, ZOOM);
+    Engine.drawWithoutPointMarkers(() => drawMagnified(deps.canvas, magCanvas, SIZE, at.x, at.y, ZOOM));
     callout.update(at.x, at.y, pos.left, pos.top, SIZE, ZOOM);
   };
 

@@ -13,13 +13,12 @@ const require = createRequire(import.meta.url);
 const PHOSPHOR_NAMES = new Set(phosphorIcons.map((i) => i.name));
 const OUT = path.resolve("src/lib/icon-data.ts");
 
-// App name: Phosphor name, duotone unless ":regular" follows it.
+// App name: Phosphor name, duotone unless ":regular" (or ":bold") follows it.
 const ICONS = {
   add: "plus:regular",
   add_box: "plus-square",
   add_circle: "plus-circle",
   add_seam: "path",
-  all_out: "arrows-out:regular",
   apparel: "t-shirt",
   approval: "stamp",
   arrow_back: "arrow-left:regular",
@@ -72,6 +71,10 @@ const ICONS = {
   keyboard_arrow_left: "caret-left:regular",
   keyboard_arrow_right: "caret-right:regular",
   keyboard_arrow_up: "caret-up:regular",
+  nudge_down: "caret-down:bold",
+  nudge_left: "caret-left:bold",
+  nudge_right: "caret-right:bold",
+  nudge_up: "caret-up:bold",
   label: "tag",
   language: "globe",
   lasso_select: "lasso",
@@ -95,6 +98,7 @@ const ICONS = {
   perspective: "perspective",
   picture_as_pdf: "file-pdf",
   picture_in_picture: "picture-in-picture",
+  polygon: "polygon",
   polyline: "line-segments:regular",
   print: "printer",
   privacy: "shield-checkered",
@@ -128,10 +132,12 @@ const ICONS = {
 };
 
 // Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
-// notch, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
+// notch, piece, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
   // A notch as patterns mark it: a triangle standing on the cutting line, pointing out from it.
   notch: { viewBox: "0 0 256 256", body: '<path d="M72 184H184L128 64Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 184H224M72 184L128 64L184 184"/>' },
+  // A pattern piece: the right half of Phosphor's t-shirt without its sleeve, as a bodice is cut.
+  piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z"/>' },
   // Three lines, one picked (the tone band) under a pointer.
   select_paths: { viewBox: "0 0 256 256", body: '<path d="M48 100H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 64H216M40 128H216M40 192H116M144 144l84 28-36 20-20 36ZM192 192l36 36"/>' },
   // Two dashed lines picked together around a solid one: every line that looks alike.

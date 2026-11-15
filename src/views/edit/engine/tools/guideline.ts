@@ -107,11 +107,44 @@ export function addGuideline(startPt: paper.Point, endPt: paper.Point, unit: "in
   updateGuidelinesOverlay();
 }
 
+/** Measure: the end of the measurement picked, to move a pixel at a time on a touch screen. */
+let selectedMeasureEnd: 0 | 1 | null = null;
+
+export function setSelectedMeasureEnd(end: 0 | 1 | null) {
+  selectedMeasureEnd = end;
+}
+
+/** The end picked and where it is, while there's a measurement and the measure tool is on. */
+export function getSelectedMeasureEnd(): { end: 0 | 1; at: paper.Point } | null {
+  const gl = settings.guidelines[0];
+  if (selectedMeasureEnd === null || !gl || settings.activeTool !== "guideline" || !paperScope) return null;
+  const p = gl.points[selectedMeasureEnd];
+  return { end: selectedMeasureEnd, at: new paperScope.Point(p.x, p.y) };
+}
+
+/** The end of the measurement under a point (within `tolerance`, pattern units), if any. */
+export function measureEndAt(pt: paper.Point, tolerance: number): 0 | 1 | null {
+  const gl = settings.guidelines[0];
+  if (!gl) return null;
+  const d = (k: 0 | 1) => Math.hypot(gl.points[k].x - pt.x, gl.points[k].y - pt.y);
+  const nearest: 0 | 1 = d(0) <= d(1) ? 0 : 1;
+  return d(nearest) <= tolerance ? nearest : null;
+}
+
+/** Moves an end of the measurement (the step it's part of is recorded by the caller). */
+export function moveMeasureEnd(end: 0 | 1, to: { x: number; y: number }) {
+  const gl = settings.guidelines[0];
+  if (!gl) return;
+  gl.points[end] = { x: to.x, y: to.y };
+  updateGuidelinesOverlay();
+}
+
 /** Takes the measurement away. */
 export function clearMeasurement() {
   if (settings.guidelines.length === 0) return;
   pushHistory();
   settings.guidelines = [];
+  selectedMeasureEnd = null;
   guidelineHooks.saveSettings?.();
   updateGuidelinesOverlay();
 }

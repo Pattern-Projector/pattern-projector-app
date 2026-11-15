@@ -281,6 +281,22 @@ export function updateSelectedSeamAllowanceSegment(distanceVal: number | string)
   seamHooks.saveSettings?.();
 }
 
+/** Whether every side of the piece picked has the same allowance, and they're changed together. */
+export function seamSidesLinked(): boolean {
+  if (!activeSeamAllowancePath || selectedSeamSegmentIndex >= 0) return false;
+  return Object.keys(activeSeamAllowancePath.data?.segmentOverrides || {}).length === 0;
+}
+
+/** Gives every side of the piece picked the same allowance again, and changes them together. */
+export function linkSeamSides() {
+  const path = activeSeamAllowancePath;
+  if (!path) return;
+  pushHistory();
+  applySeamAllowanceToPath(path, {});
+  setActiveSeamAllowancePath(path, -1);
+  seamHooks.saveSettings?.();
+}
+
 export function applySeamAllowanceToSelection(): boolean {
   if (!paperScope) return false;
   let targetPath: paper.Path | null = activeSeamAllowancePath;

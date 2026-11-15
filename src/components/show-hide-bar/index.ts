@@ -1,8 +1,9 @@
 import { el } from "@/lib/dom";
-import { t, tCount } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
+import { renderSelectionChip } from "@/components/selection-chip";
 import { icon } from "@/lib/icons";
 
 export type ShowHideMode = "path" | "style";
@@ -91,23 +92,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
 
     // 3. Selection Filter Chip or Idle Hint
     if (hasSelection) {
-      const chip = el("button", {
-        type: "button",
-        class: "selection-filter-chip",
-        "aria-label": t("Common.clear"),
-        onclick: (e: MouseEvent) => {
-          e.stopPropagation();
-          callbacks.onClear();
-        },
-      }, [
-        // The whole phrase, so each language keeps its own word order; narrow screens show
-        // just the number instead.
-        el("span", { class: "chip-label" }, [
-          el("span", { class: "chip-text" }, [tCount("ShowHide.selectedChip", selectedCount)]),
-          el("span", { class: "chip-count" }, [`${selectedCount}`]),
-        ]),
-        icon("close", { class: "chip-dismiss-icon" }),
-      ]);
+      const chip = renderSelectionChip(selectedCount, callbacks.onClear);
       container.appendChild(chip);
 
       // 4. Action Buttons (Hide & Show Only)

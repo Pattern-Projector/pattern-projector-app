@@ -86,9 +86,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     if (Engine.activeTracePath) {
       Engine.updateTraceNodeMarkers();
     }
-    if (Engine.selectedPathForHandles && Engine.settings.activeTool === "node") {
+    if (Engine.selectedPathForHandles && Engine.isLinesTool(Engine.settings.activeTool)) {
       Engine.updatePathHandles(Engine.selectedPathForHandles);
-    } else if (Engine.settings.activeTool !== "node") {
+    } else if (!Engine.isLinesTool(Engine.settings.activeTool)) {
       Engine.clearPathHandles();
     }
     Engine.updateLayoutSelectionBoxes();

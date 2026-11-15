@@ -26,6 +26,8 @@ export interface WaypointRef {
   path: paper.Path;
   curve: number;
   index: number;
+  /** Not one yet: one of the two shown on a curved line that has none (see ghostWaypoints). */
+  ghost?: boolean;
 }
 
 /** How much a waypoint counts against one place the ink was found. */
@@ -220,6 +222,45 @@ export function removeWaypoint(ref: WaypointRef) {
   setWaypoints(ref.path, ref.curve, points);
 }
 
+/**
+ * Adds a point to a path, on one of its lines (`time` along it, 0 to 1). The line's waypoints go
+ * to whichever half they're on. Returns the new point.
+ */
+export function splitLineAt(path: paper.Path, curveIndex: number, time: number): paper.Segment | null {
+  const curve = path.curves[curveIndex];
+  if (!curve || !paperScope) return null;
+  const held = waypointLines(path).get(curveIndex) ?? [];
+  const c = { p0: curve.point1, c1: curve.point1.add(curve.handle1), c2: curve.point2.add(curve.handle2), p3: curve.point2 };
+  const before = held.filter((p) => nearestT(c, p) < time);
+  const after = held.filter((p) => nearestT(c, p) >= time);
+  const second = curve.divideAtTime(time);
+  if (!second) return null;
+  if (before.length) setWaypoints(path, curveIndex, before);
+  if (after.length) setWaypoints(path, curveIndex + 1, after);
+  return path.segments[curveIndex + 1] ?? null;
+}
+
+/**
+ * A curved line with no waypoints shows two, faintly, a third and two thirds of the way along it:
+ * dragging one makes them the line's waypoints (see seedWaypoints). Lines with waypoints, and
+ * straight lines, have none. In the path's coordinates.
+ */
+function ghostWaypoints(path: paper.Path): Map<number, paper.Point[]> {
+  const out = new Map<number, paper.Point[]>();
+  const real = waypointLines(path);
+  path.curves.forEach((curve, k) => {
+    if (real.has(k) || curve.isStraight()) return;
+    out.set(k, [curve.getPointAtTime(1 / 3), curve.getPointAtTime(2 / 3)]);
+  });
+  return out;
+}
+
+/** Makes a curved line's two faint waypoints real, so they can be moved. */
+export function seedWaypoints(path: paper.Path, curveIndex: number) {
+  const points = ghostWaypoints(path).get(curveIndex);
+  if (points) setWaypoints(path, curveIndex, points);
+}
+
 export function waypointPoint(ref: WaypointRef): paper.Point | null {
   return waypointLines(ref.path).get(ref.curve)?.[ref.index] ?? null;
 }
@@ -256,12 +297,23 @@ const markerRefs = new Map<paper.Item, WaypointRef>();
 
 /**
  * Diamonds on a path's waypoints, for the points tool to draw with its points (smaller than
- * them, as they're not points). The one picked is filled.
+ * them, as they're not points). The one picked is filled. Curved lines with none show two faint
+ * ones, to drag.
  */
 export function waypointMarkers(path: paper.Path, zoom: number): paper.Item[] {
   markerRefs.clear();
   const selected = getSelectedWaypoint();
   const out: paper.Item[] = [];
+  for (const [curve, points] of ghostWaypoints(path)) {
+    points.forEach((p, index) => {
+      const diamond = inkPoint(path.localToGlobal(p), 4, zoom, { square: true });
+      diamond.rotate(45);
+      diamond.opacity = 0.45;
+      diamond.data = { isHelper: true, isWaypoint: true };
+      markerRefs.set(diamond, { path, curve, index, ghost: true });
+      out.push(diamond);
+    });
+  }
   for (const [curve, points] of waypointLines(path)) {
     points.forEach((p, index) => {
       const isSelected = selected?.path === path && selected.curve === curve && selected.index === index;

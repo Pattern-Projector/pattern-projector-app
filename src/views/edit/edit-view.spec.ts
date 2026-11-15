@@ -8,10 +8,17 @@ async function openInEditView(page: Page) {
 }
 
 /** Expands a section of the drawer (Fabric and the rest start collapsed). */
-async function openSection(page: Page, id: "pieces" | "fabric" | "history" | "download") {
+async function openSection(page: Page, id: "pieces" | "fabric" | "history") {
   const section = page.locator(`.edit-drawer-section-${id}`);
   if (await section.evaluate((e) => e.classList.contains("is-collapsed"))) await section.locator(".edit-drawer-section-toggle").click();
   await expect(section).not.toHaveClass(/is-collapsed/);
+}
+
+/** The Lines tool, in one of its modes: Points (node), Pen (trace), Notch or Seam. */
+async function linesMode(page: Page, mode: "node" | "trace" | "notch" | "seam_allowance") {
+  if (!(await page.locator(".btn-edit-lines.active").count())) await page.locator(".btn-edit-lines").click();
+  await page.locator(`.edit-lines-mode [data-value="${mode}"]`).click();
+  await expect(page.locator(`.edit-lines-mode [data-value="${mode}"]`)).toHaveClass(/active/);
 }
 
 /** Opens the right drawer (it starts open; the button closes it again). */
@@ -20,9 +27,9 @@ async function openDrawer(page: Page) {
   await expect(page.locator(".view-edit")).toHaveClass(/drawer-open/);
 }
 
-/** The edit view: open a pattern from the menu, move a piece, undo it, and save. */
+/** The edit view: open a pattern from the menu, move a line, undo it, and save. */
 test.describe("Edit view", () => {
-  test("moves a piece, undoes it, and saves the pattern", async ({ page }) => {
+  test("moves a line, undoes it, and saves the pattern", async ({ page }) => {
     await openInEditView(page);
     await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
 
@@ -49,18 +56,24 @@ test.describe("Edit view", () => {
     if (!at) return;
 
     await page.mouse.click(at.x, at.y);
-    // Selected: the rail's Delete can delete it.
+    // Selected: the rail's Delete can delete it, and the toolbar says so.
     await expect(page.locator(".btn-edit-delete")).toBeEnabled();
-    await page.waitForTimeout(600); // not a double-click (that's the points tool)
+    await expect(page.locator(".edit-toolbar .selection-filter-chip")).toContainText("1 selected");
+    await page.waitForTimeout(600); // not a double-click (that picks its whole piece)
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
     await page.mouse.move(at.x + 60, at.y + 40, { steps: 8 });
     await page.mouse.up();
 
-    // The history in the drawer, newest first, with undo/redo next to the heading.
+    // Undo and redo stay in view with the drawer closed, beside the button that opens it.
+    if (await page.locator(".view-edit.drawer-open").count()) await page.locator(".edit-drawer-close").click();
+    await expect(page.locator(".edit-drawer-toggle .btn-edit-undo")).toBeEnabled();
+    await expect(page.locator(".edit-drawer-toggle .btn-edit-redo")).toBeDisabled();
+
+    // The history in the drawer, newest first, with undo/redo in its header.
     await openDrawer(page);
-    const undo = page.locator(".edit-drawer-section-history button[title^='Undo']");
-    const redo = page.locator(".edit-drawer-section-history button[title^='Redo']");
+    const undo = page.locator(".edit-drawer-header button[title^='Undo']");
+    const redo = page.locator(".edit-drawer-header button[title^='Redo']");
     await expect(undo).toBeEnabled();
     await expect(page.locator(".edit-drawer .edit-history-item")).toHaveCount(2);
     await expect(page.locator(".edit-drawer .edit-history-item").first()).toHaveClass(/active/);
@@ -85,19 +98,17 @@ test.describe("Edit view", () => {
     await page.mouse.click(350, 450);
     await expect(steps).toHaveCount(2);
 
-    // Pen: no toolbar; a click on the last point finishes the line there.
-    await page.locator(".btn-edit-pen").click();
-    await expect(page.locator(".edit-panel-strip")).toBeHidden();
+    // Pen (a Lines mode): a click on the last point finishes the line there, and it stays the pen.
+    await linesMode(page, "trace");
     for (const [x, y] of [[250, 600], [350, 560], [450, 620], [450, 620]]) {
       await page.mouse.click(x, y);
       await page.waitForTimeout(450); // not a double-click
     }
     await expect(steps).toHaveCount(3);
-    await expect(page.locator(".btn-edit-node")).toHaveClass(/active/);
+    await expect(page.locator('.edit-lines-mode [data-value="trace"]')).toHaveClass(/active/);
 
-    // Notch: no toolbar; the one dropped is picked, with − and + by it for fewer or more.
-    await page.locator(".btn-edit-notch").click();
-    await expect(page.locator(".edit-panel-strip")).toBeHidden();
+    // Notch: the one dropped is picked, with − and + by it for fewer or more.
+    await linesMode(page, "notch");
     await page.mouse.click(300, 580);
     await expect(steps).toHaveCount(4);
     const notchCount = page.locator(".edit-notch-count");
@@ -138,7 +149,7 @@ test.describe("Edit view", () => {
     await expect(steps).toHaveCount(8);
     await expect(railDelete).toBeDisabled();
 
-    // V: back to Move.
+    // V: back to Select.
     await page.keyboard.press("v");
     await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
   });
@@ -155,14 +166,14 @@ test.describe("Edit view", () => {
     await expect(steps).toHaveCount(2);
 
     // A grainline: a line drawn with the pen, then made a grainline in Points.
-    await page.locator(".btn-edit-pen").click();
+    await linesMode(page, "trace");
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
     await expect(steps).toHaveCount(3);
-    await expect(page.locator(".btn-edit-node")).toHaveClass(/active/);
+    await linesMode(page, "node");
     await page.locator(".btn-grainline-toggle").click();
     await expect(steps).toHaveCount(4);
     await expect(page.locator(".btn-grainline-toggle")).toHaveClass(/active/);

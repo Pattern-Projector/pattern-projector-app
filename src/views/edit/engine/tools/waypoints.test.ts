@@ -106,20 +106,45 @@ describe("waypoints", () => {
     expect(onCurve(path.curves[0], p)).toBeLessThan(0.5);
   });
 
-  it("are shown as diamonds with the line's points, without its handles, and found under the pointer", () => {
+  it("are shown as diamonds with the line's round points, no handles, and found under the pointer", () => {
     const path = square(scope);
     path.curves[1].handle1 = new scope.Point(20, 20);
     Engine.addWaypoint(path, 0, { x: 200, y: 60 });
     Engine.settings.activeTool = "node";
     Engine.updatePathHandles(path);
-    const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint });
-    const handles = () => scope.project.getItems({ match: (i: paper.Item) => i.data?.handleType === "control1" || i.data?.handleType === "control2" });
+    const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity === 1 });
+    const faint = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity < 1 });
+    const points = scope.project.getItems({ match: (i: paper.Item) => i.data?.handleType === "vertex" });
     expect(diamonds()).toHaveLength(1);
-    // The other line's handle is shown; the line with the waypoint's aren't.
-    expect(handles().map((h) => h.data.curve)).toEqual([path.curves[1]]);
+    // No handles; the points are round (no corners to their outline).
+    expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isHandle && i.data.handleType !== "vertex" })).toHaveLength(0);
+    expect(points).toHaveLength(4);
+    expect((points[0] as paper.Path).segments).toHaveLength(4);
+    expect((points[0] as paper.Path).segments.every((seg) => !seg.handleIn.isZero())).toBe(true);
+    // The curved line with no waypoints shows two faint ones, a third and two thirds along it.
+    expect(faint()).toHaveLength(2);
+    expect(Engine.waypointAt(path.curves[1].getPointAtTime(1 / 3), 5)).toMatchObject({ path, curve: 1, index: 0, ghost: true });
     expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toMatchObject({ path, curve: 0, index: 0 });
+
+    // Made real, they keep the line where it was.
+    const mid = path.curves[1].getPointAtTime(0.5);
+    Engine.seedWaypoints(path, 1);
+    expect(Engine.waypointLines(path).get(1)).toHaveLength(2);
+    expect(path.curves[1].getNearestPoint(mid).getDistance(mid)).toBeLessThan(1);
+
     Engine.clearPathHandles();
     expect(diamonds()).toHaveLength(0);
     expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toBeNull();
   });
+
+  it("go to whichever half of a line they're on when a point's added to it", () => {
+    const path = square(scope);
+    Engine.addWaypoint(path, 0, { x: 150, y: 80 });
+    Engine.addWaypoint(path, 0, { x: 250, y: 80 }, { x: 250, y: 100 });
+    const seg = Engine.splitLineAt(path, 0, 0.5);
+    expect(path.segments.indexOf(seg!)).toBe(1);
+    expect(Engine.waypointLines(path).get(0)?.map((p) => Math.round(p.x))).toEqual([150]);
+    expect(Engine.waypointLines(path).get(1)?.map((p) => Math.round(p.x))).toEqual([250]);
+  });
+
 });

@@ -1,5 +1,9 @@
 {
   "Common": {
+    "selectedChip": {
+      "one": "{n} selected",
+      "other": "{n} selected"
+    },
     "add": "Add",
     "apply": "Apply",
     "back": "Back",
@@ -265,21 +269,20 @@
     "saveModalDiscard": "Exit without saving"
   },
   "Edit": {
-    "move": "Move",
+    "select": "Select",
     "node": "Points",
+    "lines": "Lines",
     "pieces": "Pieces",
     "pointer": "Pick",
-    "pointerItems": "Pick or drag a piece",
+    "pointerItems": "Pick or drag a line",
     "pointerNodes": "Pick or drag a point",
     "lasso": "Draw round what to pick",
     "lassoShort": "Lasso",
     "selectWith": "Pick with",
     "newPiece": "New piece",
-    "newPieceFromPicked": "Make a new piece of what's picked",
     "newPieceName": "New piece's name",
-    "makePiece": "Make piece",
-    "moveToPiece": "Move to piece…",
-    "addPoint": "Add point",
+    "severalPieces": "Several pieces",
+    "closeLine": "Join the ends",
     "pattern": "Pattern",
     "patternPiece": "Pattern piece",
     "piece": "Piece",
@@ -315,7 +318,7 @@
     "seamShort": "Seam",
     "seamAllSides": "All sides",
     "seamSide": "Side {n}",
-    "seamBackToAll": "Back to all sides",
+    "seamSameAllSides": "Same on all sides",
     "stamps": "Stamps",
     "stampsShort": "Stamp",
     "symbolButtonhole": "Buttonhole",
@@ -436,6 +439,8 @@
     "historyLaidOut": "Laid out on fabric",
     "historyChanged": "Changed",
     "historyDeletePoints": "Deleted points",
+    "historyAddedPoint": "Added a point",
+    "historyClosedLine": "Joined the ends",
     "historyAddedWaypoint": "Added a waypoint",
     "historyMovedWaypoint": "Moved a waypoint",
     "historyDeletedWaypoint": "Deleted a waypoint",
@@ -544,11 +549,7 @@
     "path": "Path",
     "style": "Style",
     "selectionMode": "Selection mode",
-    "selectOnPattern": "Select lines on the pattern",
-    "selectedChip": {
-      "one": "{n} selected",
-      "other": "{n} selected"
-    }
+    "selectOnPattern": "Select lines on the pattern"
   },
   "Files": {
     "svgFiles": "SVG files",

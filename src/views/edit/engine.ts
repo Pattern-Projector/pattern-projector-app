@@ -55,6 +55,8 @@ import {
   clearPathHandles,
   updatePathHandles,
   clearLayoutSelectionBoxes,
+  setPickedPath,
+  setPiecePicked,
   updateLayoutSelectionBoxes,
   setHandlesHooks,
   setGuidelineHooks,
@@ -144,6 +146,18 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
   // A hidden piece isn't laid out: nor are its copies.
   if (settings.activeTool === "layout") syncLayoutCopies();
   saveSettings();
+}
+
+/** Lets go of everything picked: lines, a whole piece, a grainline or stamp. */
+export function deselectEverything() {
+  if (!paperScope?.project) return;
+  paperScope.project.deselectAll();
+  setPickedPath(null);
+  setPiecePicked(false);
+  setActiveGrainlineItem(null);
+  setActiveStampItem(null);
+  clearPathHandles();
+  clearLayoutSelectionBoxes();
 }
 
 export function getSelectedLayers(): paper.Layer[] {
@@ -381,6 +395,8 @@ export async function loadSettings(fileName: string) {
     const parsed = typeof editSettings === "string" ? JSON.parse(editSettings) : editSettings;
     Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
     Object.assign(settings, parsed);
+    // A pattern always opens with Select, whatever tool it was saved with.
+    settings.activeTool = "select";
     if (paperScope && settings.paperJSON) {
       console.log("[loadSettings] Found paperJSON. Clearing project and importing length:", settings.paperJSON.length);
       paperScope.project.clear();

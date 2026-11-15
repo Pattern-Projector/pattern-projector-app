@@ -12,16 +12,18 @@ import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
-import { withShortcut } from "@/lib/shortcuts";
+import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
+import { renderSelectionChip } from "@/components/selection-chip";
+import { undoRedoButtons } from "@/views/edit/undo-redo";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
-/** The pattern tools with options along the top: seam allowance and stamps. (The pen, text,
- * notch and measure tools have none: they're used right on the pattern.) */
+/** The pattern tools with options along the top: seam allowance and stamps. (Text and measure
+ * have none: they're used right on the pattern.) */
 type PatternTool = "seam_allowance" | "stamp";
 function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
@@ -72,24 +74,32 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
       label,
       active: active === value,
       className: `btn-edit-tool ${className}`,
-      // Pressing the tool that's on goes back to Move.
+      // Pressing the tool that's on goes back to Select.
       onclick: () => {
         actions.setTool(active === value && value !== "select" ? "select" : value);
       },
     });
 
+  // Lines: points, pen, notches and seam allowance in one tool (its modes along the top), back in
+  // the mode last used.
+  const linesOn = Engine.isLinesTool(active);
+  const linesButton = railButton({
+    icon: "polyline",
+    title: t("Edit.lines"),
+    label: t("Edit.lines"),
+    active: linesOn,
+    className: "btn-edit-tool btn-edit-lines",
+    onclick: () => actions.setTool(linesOn ? "select" : Engine.settings.linesMode ?? "node"),
+  });
   const tools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
-    toolButton("select", "near_me", withShortcut(t("Edit.move"), "editMove"), t("Edit.move"), "btn-edit-select"),
-    toolButton("node", "polyline", withShortcut(t("Edit.node"), "editPoints"), t("Edit.node"), "btn-edit-node"),
-    toolButton("trace", "pen", withShortcut(t("Edit.pen"), "line"), t("Edit.pen"), "btn-edit-pen"),
+    toolButton("select", "near_me", withShortcut(t("Edit.select"), "editSelect"), t("Edit.select"), "btn-edit-select"),
+    linesButton,
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
   ]);
-  // Marks for sewing (notches, stamps, seam allowance) and measuring, set apart from the drawing tools.
+  // Stamps and measuring, set apart from the drawing tools.
   const markTools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
-    toolButton("notch", "notch", withShortcut(t("Edit.notch"), "editNotch"), t("Edit.notch"), "btn-edit-notch"),
     toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
-    toolButton("seam_allowance", "select_all", withShortcut(t("Edit.seamAllowance"), "editSeamAllowance"), t("Edit.seamShort"), "btn-edit-seam"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
   ]);
 
@@ -197,9 +207,68 @@ function newPieceField(actions: EditActions): HTMLElement {
   }
   return el("div", { class: "edit-new-piece-field" }, [
     input,
-    iconButton({ icon: "check", title: t("Edit.makePiece"), label: t("Edit.makePiece"), className: "edit-new-piece-make", onclick: make }),
+    iconButton({ icon: "check", title: t("Common.done"), label: t("Common.done"), className: "edit-new-piece-make", onclick: make }),
     iconButton({ icon: "close", title: t("Common.cancel"), label: t("Common.cancel"), className: "edit-new-piece-cancel", onclick: cancel }),
   ]);
+}
+
+/** The Lines tool's modes: what a tap does (points, waypoints and lines can be dragged in all). */
+function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLElement {
+  const option = (value: Engine.LinesMode, iconName: IconName, labelKey: string, shortcut: ShortcutId, textKey = labelKey) => ({
+    value,
+    icon: iconName,
+    label: t(labelKey),
+    title: withShortcut(t(labelKey), shortcut),
+    text: t(textKey),
+  });
+  return renderSegmentedControl<Engine.LinesMode>({
+    options: [
+      option("node", "polyline", "Edit.node", "editPoints"),
+      option("trace", "pen", "Edit.pen", "line"),
+      option("notch", "notch", "Edit.notch", "editNotch"),
+      option("seam_allowance", "select_all", "Edit.seamAllowance", "editSeamAllowance", "Edit.seamShort"),
+    ],
+    value: mode,
+    onChange: (value) => actions.setTool(value),
+    ariaLabel: t("Edit.lines"),
+    className: "edit-lines-mode",
+  });
+}
+
+/** Picked in the piece dropdown for a new piece (not a piece's name: those are paper-safe). */
+const NEW_PIECE = "\u0000new";
+
+/** Which piece what's picked is in, to move it to another or to a new one. */
+function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
+  const pieces = Engine.getPatternLayers();
+  const inPieces = new Set(picked.map((i) => i.layer?.name).filter((n): n is string => !!n));
+  const current = inPieces.size === 1 ? [...inPieces][0] : "";
+  const choice = renderDropdown(
+    [
+      ...(current ? [] : [{ value: "", label: t("Edit.severalPieces"), disabled: true }]),
+      ...pieces.map((l) => ({ value: l.name, label: l.name })),
+      {
+        value: NEW_PIECE,
+        label: () => el("span", { class: "edit-new-piece-option" }, [icon("piece"), t("Edit.newPiece")]),
+      },
+    ],
+    current,
+    (val: string) => {
+      if (val === current) return;
+      if (val === NEW_PIECE) {
+        newPieceName = Engine.nextPieceName();
+        focusNewPieceName = true;
+        actions.refresh();
+        return;
+      }
+      Engine.moveSelectionToGroup(val);
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  );
+  choice.classList.add("edit-piece-choice");
+  choice.setAttribute("title", t("Edit.piece"));
+  return choice;
 }
 
 /** The top toolbar: the active tool's options. */
@@ -208,14 +277,29 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   const content: HTMLElement[] = [];
   if (s.activeTool !== "select") newPieceName = null;
 
+  // Lines: which mode, before the mode's own options.
+  if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
+
   if (s.activeTool === "select") {
-    const hasSelection = selectedItems().length > 0;
+    const picked = selectedItems();
+    const hasSelection = picked.length > 0;
+    // How many things are picked: lines (and texts, stamps…), or a whole piece.
+    const count = hasSelection ? Engine.getTopLevelItems(picked).length : Engine.isPiecePicked() ? 1 : 0;
     content.push(
       selectModeControl(s.selectTool === "lasso" ? "lasso" : "pointer", (mode) => {
         s.selectTool = mode;
         Engine.saveSettings();
         actions.refresh();
       }, "items"),
+    );
+    if (count > 0) {
+      content.push(renderSelectionChip(count, () => {
+        Engine.deselectEverything();
+        actions.refresh();
+        actions.refreshCanvas();
+      }));
+    }
+    content.push(
       iconButton({
         icon: "content_copy",
         title: withShortcut(t("Common.duplicate"), "duplicate"),
@@ -228,69 +312,41 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           actions.refreshCanvas();
         },
       }),
+      iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", disabled: count === 0, onclick: actions.rotate }),
+      iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", disabled: count === 0, onclick: actions.flipH }),
+      iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", disabled: count === 0, onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
-    content.push(
-      iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
-      iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
-      iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
-    );
-    // What's picked can become a piece of its own (named here), or go into another piece.
+    // The piece what's picked is in: another, or a new one (named here).
     if (newPieceName !== null && hasSelection) {
       content.push(newPieceField(actions));
     } else {
       newPieceName = null;
-      content.push(iconButton({
-        icon: "add_box",
-        title: t("Edit.newPieceFromPicked"),
-        label: t("Edit.newPiece"),
-        className: "edit-new-piece",
-        disabled: !hasSelection,
-        onclick: () => {
-          newPieceName = Engine.nextPieceName();
-          focusNewPieceName = true;
-          actions.refresh();
-        },
-      }));
-      const activeLayer = Engine.getActiveLayer();
-      const others = Engine.getPatternLayers().filter((l) => l !== activeLayer);
-      if (others.length > 0) {
-        const moveTo = renderDropdown(
-          others.map((l) => ({ label: l.name, value: l.name })),
-          t("Edit.moveToPiece"),
-          (val: string) => {
-            Engine.moveSelectionToGroup(val);
-            actions.refresh();
-            actions.refreshCanvas();
-          },
-        );
-        moveTo.classList.add("edit-move-to");
-        if (!hasSelection) moveTo.classList.add("is-disabled");
-        content.push(moveTo);
-      }
+      if (hasSelection) content.push(pieceChoice(picked, actions));
     }
   } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
-    const hasPath = !!Engine.selectedPathForHandles || selectedItems().some((i) => i.className === "Path" || i.className === "CompoundPath");
+    const shown = Engine.selectedPathForHandles;
     content.push(
       selectModeControl(s.nodeSelectTool === "lasso" ? "lasso" : "pointer", (mode) => {
         s.nodeSelectTool = mode;
         Engine.saveSettings();
         actions.refresh();
       }, "nodes"),
-      iconButton({
-        icon: "add_circle",
-        title: t("Edit.addPoint"),
-        label: t("Edit.addPoint"),
-        active: !!s.isAddingPoint,
-        disabled: !hasPath,
+    );
+    // An open line: its ends joined, closing the shape.
+    if (Engine.canCloseLine(shown)) {
+      content.push(iconButton({
+        icon: "polygon",
+        title: t("Edit.closeLine"),
+        label: t("Edit.closeLine"),
+        className: "edit-close-line",
         onclick: () => {
-          s.isAddingPoint = !s.isAddingPoint;
-          Engine.saveSettings();
+          Engine.closeLine(shown);
           actions.refresh();
           actions.refreshCanvas();
         },
-      }),
-    );
+      }));
+    }
 
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
@@ -406,7 +462,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  // Nothing to show (the pen, text, notch, measure and layout tools): the strip is hidden.
+  // Nothing to show (the text, measure and layout tools): the strip is hidden.
   // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
   const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
   return el("div", {
@@ -418,10 +474,12 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   ]);
 }
 
-/** The floating button in the top right that opens the drawer (pieces, history, downloads). It has
- * grab handles above and below, to move it out of the way of the toolbar. */
+/** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo and
+ * Redo above it while the drawer's closed. It has grab handles above and below, to move it out of
+ * the way. */
 export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [
+    ...undoRedoButtons(actions.undo, actions.redo),
     iconButton({
       icon: "view_sidebar",
       title: t("Edit.pattern"),
@@ -541,13 +599,19 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
       el("label", {}, [side >= 0 ? t("Edit.seamSide").replace("{n}", String(side + 1)) : t("Edit.seamAllSides")]),
       stepper,
     ]));
-    if (path && side >= 0) {
+    // Like an aspect-ratio lock: linked, every side changes together. Unlinking picks the first
+    // side to change on its own; picking a side on the pattern unlinks too.
+    if (path) {
+      const linked = Engine.seamSidesLinked();
       content.push(iconButton({
-        icon: "all_out",
-        title: t("Edit.seamBackToAll"),
-        label: t("Edit.seamAllSides"),
+        icon: linked ? "link" : "link_off",
+        title: t("Edit.seamSameAllSides"),
+        label: t("Edit.seamSameAllSides"),
+        active: linked,
+        className: "edit-seam-link",
         onclick: () => {
-          Engine.setActiveSeamAllowancePath(Engine.activeSeamAllowancePath, -1);
+          if (linked) Engine.setActiveSeamAllowancePath(path, 0);
+          else Engine.linkSeamSides();
           redraw();
         },
       }));
