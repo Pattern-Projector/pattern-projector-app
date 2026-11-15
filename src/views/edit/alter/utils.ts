@@ -36,7 +36,8 @@ export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): n
   return unit === "cm" ? (val / 2.54) * 96 : val * 96;
 }
 
-export function formatFractionOrDecimal(val: number, unit: "in" | "cm" = "in"): string {
+/** A length in inches as a fraction (to the nearest `parts` of an inch), or in cm as a decimal. */
+export function formatFractionOrDecimal(val: number, unit: "in" | "cm" = "in", parts = 8): string {
   if (unit === "cm") {
     return Number(val.toFixed(2)).toString();
   }
@@ -44,22 +45,14 @@ export function formatFractionOrDecimal(val: number, unit: "in" | "cm" = "in"): 
   const sign = val < 0 ? "-" : "";
   const abs = Math.abs(val);
   const whole = Math.floor(abs);
-  const frac = abs - whole;
-
-  const eighths = Math.round(frac * 8);
-  if (eighths === 0) return `${sign}${whole}`;
-  if (eighths === 8) return `${sign}${whole + 1}`;
-
-  let num = eighths;
-  let den = 8;
-  if (num % 4 === 0) {
-    num /= 4;
-    den = 2;
-  } else if (num % 2 === 0) {
+  let num = Math.round((abs - whole) * parts);
+  if (num === 0) return `${sign}${whole}`;
+  if (num === parts) return `${sign}${whole + 1}`;
+  let den = parts;
+  while (num % 2 === 0 && den % 2 === 0) {
     num /= 2;
-    den = 4;
+    den /= 2;
   }
-
   return whole === 0 ? `${sign}${num}/${den}` : `${sign}${whole} ${num}/${den}`;
 }
 
@@ -213,60 +206,80 @@ export function clearViewArea(): paper.Rectangle | null {
   return new Engine.paperScope!.Rectangle(toPattern(left, top), toPattern(right, bottom));
 }
 
+/**
+ * The pieces being altered as they were, dashed under them: just their outlines (the cutting
+ * lines), so text and marks aren't doubled.
+ */
 export function renderOriginalGhost() {
   if (!Engine.paperScope || !Engine.paperScope.project || !alterState.originalLayerName) return;
   const scope = Engine.paperScope;
-  const origLayer = scope.project.layers.find((l) => l.name === alterState.originalLayerName);
-  if (!origLayer) return;
+  // A princess seam's centre front shows as it was too.
+  const origLayers = [alterState.originalLayerName, alterState.cfOriginalLayerName]
+    .map((name) => scope.project.layers.find((l) => l.name === name))
+    .filter((l): l is paper.Layer => !!l);
+  if (origLayers.length === 0) return;
 
   const hGroup = getHelperGroup();
-  const existingGhost = hGroup.children.find((c) => c.data?.isOriginalGhost);
-  if (existingGhost) existingGhost.remove();
-
-  if (!alterState.showOriginalPiece) return;
+  hGroup.children.find((c) => c.data?.isOriginalGhost)?.remove();
 
   const ghostGroup = new scope.Group();
   ghostGroup.data = { isHelper: true, isOriginalGhost: true };
-
-  for (const item of origLayer.children) {
-    if (!item.data?.isHelper && item.name !== "fabricBoundary") {
-      const cloned = item.clone({ insert: false, deep: true });
-      cloned.data = { isHelper: true, isOriginalGhost: true };
-      const styleGhost = (it: paper.Item) => {
-        if (it instanceof scope.Path || it instanceof scope.CompoundPath) {
-          it.strokeColor = new scope.Color("#3b82f6");
-          it.dashArray = [5, 4];
-          it.strokeWidth = 1.5;
-          it.strokeScaling = false;
-          it.opacity = 0.6;
-          if (it.fillColor) it.fillColor = null;
-        } else if (it instanceof scope.Group) {
-          for (const ch of it.children) {
-            styleGhost(ch);
-          }
-        }
-      };
-      styleGhost(cloned);
-      ghostGroup.addChild(cloned);
+  for (const layer of origLayers) {
+    for (const outline of outlinesOf(layer)) {
+      const ghost = outline.clone({ insert: false });
+      ghost.data = { isHelper: true, isOriginalGhost: true };
+      ghost.strokeColor = new scope.Color("#3b82f6");
+      ghost.dashArray = [5, 4];
+      ghost.strokeWidth = 1.5;
+      ghost.strokeScaling = false;
+      ghost.opacity = 0.6;
+      ghost.fillColor = null;
+      ghostGroup.addChild(ghost);
     }
   }
-
   hGroup.insertChild(0, ghostGroup);
 }
 
-export function toggleShowOriginalPiece(val?: boolean) {
-  alterState.showOriginalPiece = val !== undefined ? val : !alterState.showOriginalPiece;
-  renderOriginalGhost();
+/** A piece's outlines: its biggest closed shapes (or its longest lines, if it has none closed). */
+function outlinesOf(layer: paper.Layer): paper.PathItem[] {
+  const paths = layer.getItems({
+    match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath",
+  }) as paper.PathItem[];
+  const closed = paths.filter((p) => p.className === "CompoundPath" || (p as paper.Path).closed);
+  const pool = closed.length ? closed : paths;
+  const size = (p: paper.PathItem) => (closed.length ? p.bounds.area : p.bounds.width + p.bounds.height);
+  const biggest = Math.max(0, ...pool.map(size));
+  return pool.filter((p) => size(p) >= biggest * 0.2);
+}
+
+/**
+ * A name for a piece's altered copy that no piece has yet: "Piece 2 (Altered)", or
+ * "Piece 2 (Altered 2)" and on if that's taken (pieces are found by name while they're altered).
+ */
+export function alteredName(original: string): string {
+  const taken = new Set(Engine.paperScope?.project.layers.map((l) => l.name) ?? []);
+  let name = `${original} (Altered)`;
+  for (let n = 2; taken.has(name); n++) name = `${original} (Altered ${n})`;
+  return name;
+}
+
+/** A piece's name without what an altered copy adds to it. */
+export function withoutAltered(name: string): string {
+  return name.replace(/ \(Altered( \d+)?\)$/, "");
 }
 
 /**
  * Rebuilds the altered layer as a fresh copy of the original piece (without helpers or the
- * fabric outline), so an alteration always starts from the unaltered piece.
+ * fabric outline), so an alteration always starts from the unaltered piece. A princess seam's
+ * centre front passes its own pair.
  */
-export function resetAlteredLayer(): { origLayer: paper.Layer | null; alteredLayer: paper.Layer | null } {
+export function resetAlteredLayer(
+  originalName = alterState.originalLayerName,
+  alteredName = alterState.alteredLayerName,
+): { origLayer: paper.Layer | null; alteredLayer: paper.Layer | null } {
   const layers = Engine.paperScope!.project.layers;
-  const origLayer = (alterState.originalLayerName && layers.find((l) => l.name === alterState.originalLayerName)) || null;
-  const alteredLayer = (alterState.alteredLayerName && layers.find((l) => l.name === alterState.alteredLayerName)) || null;
+  const origLayer = (originalName && layers.find((l) => l.name === originalName)) || null;
+  const alteredLayer = (alteredName && layers.find((l) => l.name === alteredName)) || null;
   if (origLayer && alteredLayer) {
     alteredLayer.removeChildren();
     for (const item of origLayer.children) {

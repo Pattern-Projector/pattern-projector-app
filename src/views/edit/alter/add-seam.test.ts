@@ -3,6 +3,7 @@ import paper from "paper";
 import * as Engine from "../engine";
 import * as AlterEngine from "../alter-engine";
 import { deleteForTool } from "../delete";
+import { stitchedSeam } from "./bust/seam-length";
 
 describe("Adding a seam", () => {
   let scope: paper.PaperScope;
@@ -332,93 +333,303 @@ describe("Where a bodice's centre front is", () => {
     }
   });
 
-  it("shows a princess seam's side front, with the bust point by its panel seam", () => {
+  it("shows a princess seam's two templates side by side, panel seams facing and waists level, armhole or shoulder", () => {
     new scope.Layer({ name: "Side front" }).activate();
     Engine.settings.activeLayerName = "Side front";
-    new scope.Path.Rectangle({ point: [380, 280], size: [40, 40], strokeColor: "black" });
+    new scope.Path.Rectangle({ point: [380, 280], size: [40, 40], strokeColor: "#000000" });
     try {
       AlterEngine.startBustAdjustment();
+      for (const style of ["princess", "princess_shoulder"] as const) {
+        AlterEngine.setBustPatternType(style);
+        const t = AlterEngine.alterState.bustTemplate!;
+        const { cfSeamWaist, cfSeamTop } = AlterEngine.alterState;
+        const side = t.waistSide.subtract(t.waistCenter).normalize();
+        // The centre front's panel seam faces the side front's, on the other side from its side seam.
+        expect(cfSeamWaist!.subtract(t.waistCenter).dot(side)).toBeLessThan(0);
+        expect(cfSeamWaist!.y).toBeCloseTo(t.waistCenter.y, 3);
+        // Each panel seam's top above its waist; the bust point by the side front's panel seam.
+        expect(t.armholePoint5.y).toBeLessThan(t.waistCenter.y);
+        expect(cfSeamTop!.y).toBeLessThan(cfSeamWaist!.y);
+        expect(t.apex.subtract(t.waistCenter).dot(side)).toBeLessThan(t.waistSide.subtract(t.waistCenter).length * 0.25);
+        // Only the marks it uses, and both pieces' shapes.
+        const handles = AlterEngine.alterState.helperGroup!.children.map((c) => c.data?.isBustHandle).filter(Boolean).sort();
+        expect(handles).toEqual(["apex", "armholePoint5", "cfSeamTop", "cfSeamWaist", "waistCenter", "waistSide"]);
+        expect(AlterEngine.alterState.helperGroup!.children.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length)).toHaveLength(2);
+      }
+      // A shoulder princess's panel seam is longer: its top is higher.
       AlterEngine.setBustPatternType("princess");
+      const armhole = AlterEngine.alterState.bustTemplate!.armholePoint5.y;
+      AlterEngine.setBustPatternType("princess_shoulder");
+      expect(AlterEngine.alterState.bustTemplate!.armholePoint5.y).toBeLessThan(armhole);
+      // Moving the side front's waist brings the marks not put anywhere yet with it.
       const t = AlterEngine.alterState.bustTemplate!;
-      const width = t.waistSide.x - t.waistCenter.x;
-      // The armhole corner at the top, by the panel seam; the bust point near the panel seam.
-      expect(t.armholePoint5.y).toBeLessThan(t.armholePoint1.y);
-      expect(t.armholePoint5.x - t.waistCenter.x).toBeLessThan(width * 0.35);
-      expect(t.apex.x - t.waistCenter.x).toBeLessThan(width * 0.25);
-      // No neckline or shoulder to place.
-      const handles = AlterEngine.alterState.helperGroup!.children.map((c) => c.data?.isBustHandle).filter(Boolean);
-      expect(handles).not.toContain("neckPoint");
-      expect(handles).not.toContain("shoulderPoint");
-      expect(AlterEngine.alterState.helperGroup!.children.some((c) => c.data?.isBlockOverlay)).toBe(true);
-      // Back to no darts: the whole bodice again.
+      const apexFromWaist = t.apex.subtract(t.waistCenter);
+      AlterEngine.updateBustHandle("waistCenter", t.waistCenter.add(new scope.Point(40, 0)));
+      expect(t.apex.subtract(t.waistCenter).getDistance(apexFromWaist)).toBeLessThan(apexFromWaist.length * 0.3);
+      // Another style: no centre front.
       AlterEngine.setBustPatternType("dartless");
-      expect(AlterEngine.alterState.bustTemplate!.neckPoint.y).toBeGreaterThan(0);
+      expect(AlterEngine.alterState.cfSeamWaist).toBeNull();
     } finally {
       AlterEngine.cancelAlteration();
       scope.project.clear();
     }
   });
 
-  it("adjusts a princess seam's side front as the tutorial does: wider at the bust, the waist level", () => {
-    new scope.Layer({ name: "Side front" }).activate();
-    Engine.settings.activeLayerName = "Side front";
-    // A side front: panel seam on the left curving out over the bust, armhole corner at the top.
-    const outline = new scope.Path({
-      segments: [[230, 100], [[300, 160], [-40, 0], [0, 0]], [400, 180], [400, 450], [190, 450], [[170, 280], [0, 60], [0, -60]]],
-      closed: true,
-      strokeColor: "black",
-    });
-    // About 11 in tall, as a real side front is.
-    outline.scale(3, new scope.Point(0, 0));
-    const before = outline.bounds.clone();
-    try {
+  describe("a princess seam", () => {
+    /** The biggest shape on a piece: its outline. */
+    const outlineOf = (layer: paper.Layer) =>
+      (layer.getItems({ match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && (i.className === "Path" || i.className === "CompoundPath") }) as paper.PathItem[])
+        .sort((p, q) => q.bounds.area - p.bounds.area)[0];
+    const layerNamed = (name: string | null) => scope.project.layers.find((l) => l.name === name)!;
+
+    /**
+     * A side front and a centre front, the template on the side front, and the centre front chosen.
+     * `compound`: each piece's outline inside a compound shape, as patterns from a PDF can have.
+     */
+    function start(compound = false) {
+      // A centre front: the centre front straight on the right, the panel seam on the left
+      // curving out a little over the bust, from the waist up to the armhole corner.
+      const cf = new scope.Layer({ name: "Centre front" });
+      new scope.Path({
+        segments: [[1520, 330], [1650, 300], [1950, 300], [1950, 1350], [1510, 1350], [[1490, 800], [0, 200], [0, -200]]],
+        closed: true,
+        strokeColor: "#000000",
+        parent: cf,
+      });
+      // A notch on its panel seam, by the bust.
+      new scope.Path({ segments: [[1488, 730], [1502, 736], [1488, 742]], closed: true, strokeColor: "#000000", parent: cf, name: "notch" });
+      const side = new scope.Layer({ name: "Side front" });
+      side.activate();
+      Engine.settings.activeLayerName = "Side front";
+      // A side front: panel seam on the left curving out over the bust, armhole corner at the top.
+      const outline = new scope.Path({
+        segments: [[230, 100], [[300, 160], [-40, 0], [0, 0]], [400, 180], [400, 450], [190, 450], [[170, 280], [0, 60], [0, -60]]],
+        closed: true,
+        strokeColor: "black",
+      });
+      // About 11 in tall, as a real side front is.
+      outline.scale(3, new scope.Point(0, 0));
+      if (compound) {
+        for (const [layer, path] of [[cf, cf.children[0] as paper.Path], [side, outline]] as const) {
+          const wrapper = new scope.CompoundPath({ strokeColor: "#000000", parent: layer });
+          wrapper.addChild(path);
+        }
+      }
+      const before = outline.bounds.clone();
       AlterEngine.startBustAdjustment();
       AlterEngine.setBustPatternType("princess");
-      const t = AlterEngine.alterState.bustTemplate!;
-      // Put the template's points on the piece.
-      for (const [name, x, y] of [["apex", 200, 270], ["armholePoint5", 232, 102], ["armscyeSide", 400, 180], ["waistCenter", 190, 450], ["waistSide", 400, 450]] as const) {
-        AlterEngine.updateBustHandle(name, new scope.Point(x * 3, y * 3));
+      AlterEngine.choosePrincessCentreFront(cf);
+      // Put the templates' marks on the pieces: a little off, they snap onto the edges and corners.
+      for (const [name, x, y] of [["apex", 600, 810], ["armholePoint5", 695, 304], ["waistCenter", 574, 1346], ["waistSide", 1196, 1347], ["cfSeamWaist", 1514, 1346], ["cfSeamTop", 1524, 334]] as const) {
+        AlterEngine.updateBustHandle(name, new scope.Point(x, y));
       }
-      expect(t.apex.x).toBe(600);
-      AlterEngine.applyBustAdjust(1, "in", "add");
-      const altered = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
-      const shapes = altered.getItems({ match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && (i.className === "Path" || i.className === "CompoundPath") }) as paper.PathItem[];
-      const adjusted = shapes.sort((p, q) => q.bounds.area - p.bounds.area)[0];
-      // About an inch wider at the bust, out past the panel seam; the side seam where it was.
-      expect(before.left - adjusted.bounds.left).toBeGreaterThan(96 * 0.6);
-      expect(adjusted.bounds.right).toBeCloseTo(before.right, 0);
-      // One piece, its dart closed (the side seam no longer than it was), and gaps for the centre front.
-      expect(adjusted.className === "Path" || (adjusted as paper.CompoundPath).children.length === 1).toBe(true);
-      expect(adjusted.bounds.bottom).toBeCloseTo(before.bottom, 0);
-      const gaps = AlterEngine.princessCentreFrontGaps()!;
-      expect(gaps.gap2).toBeGreaterThan(1);
-      expect(gaps.fromWaist).toBeGreaterThan(0);
-      // None: the piece as it was.
-      AlterEngine.applyBustAdjust(0, "in", "add");
-      const again = (altered.getItems({ match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && i.className === "Path" }) as paper.Path[]).sort((p, q) => q.bounds.area - p.bounds.area)[0];
-      expect(again.bounds.left).toBeCloseTo(before.left, 0);
-      AlterEngine.applyBustAdjust(1, "in", "add");
-      const gapsNow = AlterEngine.princessCentreFrontGaps()!;
-      AlterEngine.commitBustAlteration();
-      expect(altered.data.alterationRecord.bustPatternType).toBe("princess");
-
-      // Then the centre front: chosen, and lengthened by both gaps.
-      const cf = new scope.Layer({ name: "Centre front" });
-      new scope.Path.Rectangle({ point: [1500, 300], size: [450, 1050], strokeColor: "#000000", parent: cf });
-      expect(AlterEngine.startCentreFrontStep()).toBe(true);
-      expect(AlterEngine.alterState.mode).toBe("princess_centre_front");
-      AlterEngine.chooseCentreFront(cf);
-      const lengthened = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
-      const cfShape = (lengthened.getItems({ match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && (i.className === "Path" || i.className === "CompoundPath") }) as paper.PathItem[])[0];
-      expect(cfShape.bounds.height).toBeCloseTo(1050 + Math.max(0, gapsNow.gap1) + gapsNow.gap2, 0);
-      expect(cfShape.bounds.bottom).toBeCloseTo(1350, 0);
-      AlterEngine.commitAlteration();
-      expect(lengthened.data.alterationRecord.type).toBe("princess_centre_front");
-      expect(AlterEngine.centreFrontGaps()).toBeNull();
-    } finally {
-      AlterEngine.cancelAlteration();
-      scope.project.clear();
+      return { cf, before };
     }
+
+    it("alters the centre front with the side front, its marks snapped onto its corners and edges", () => {
+      try {
+        const { cf } = start();
+        const alter = AlterEngine.alterState;
+        expect(alter.cfOriginalLayerName).toBe("Centre front");
+        expect(cf.visible).toBe(false);
+        expect(layerNamed(alter.cfAlteredLayerName).visible).toBe(true);
+        const t = alter.bustTemplate!;
+        for (const [p, x, y] of [[alter.cfSeamWaist!, 1510, 1350], [alter.cfSeamTop!, 1520, 330], [t.armholePoint5, 690, 300], [t.waistCenter, 570, 1350], [t.waistSide, 1200, 1350]] as const) {
+          expect(p.x).toBeCloseTo(x);
+          expect(p.y).toBeCloseTo(y);
+        }
+        // Not near a corner: onto the edge.
+        AlterEngine.updateBustHandle("cfSeamWaist", new scope.Point(1500, 1000));
+        expect(cf.children[0] instanceof scope.Path && (cf.children[0] as paper.Path).getNearestPoint(alter.cfSeamWaist!).getDistance(alter.cfSeamWaist!)).toBeLessThan(0.01);
+        AlterEngine.updateBustHandle("cfSeamWaist", new scope.Point(1514, 1346));
+        // The bust point stays where it's put.
+        expect(t.apex.x).toBe(600);
+        // Measured before it's adjusted: the side front's seam, and the centre front's.
+        AlterEngine.applyBustAdjust(0, "in", "add");
+        const lengths = AlterEngine.princessSeamLengths()!;
+        expect(lengths.side).toBeGreaterThan(900);
+        expect(lengths.centre).toBeGreaterThan(900);
+        // Cancelled, both pieces are as they were.
+        AlterEngine.cancelAlteration();
+        expect(cf.visible).toBe(true);
+        expect(scope.project.layers.filter((l) => l.name.endsWith("(Altered)"))).toHaveLength(0);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
+
+    it("overlaps both pieces so their stitched panel seams are the overlap shorter, the side front pivoting at its side seam", () => {
+      try {
+        start();
+        const alter = AlterEngine.alterState;
+        AlterEngine.applyBustAdjust(0, "in", "remove");
+        const was = AlterEngine.princessSeamLengths()!;
+        const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
+        const sideSeam = (o: paper.Path) => stitchedSeam(o, new scope.Point(1200, 1350), o.getNearestPoint(new scope.Point(1200, 540)), alter.bustSeamAllowancePx)!.length;
+        const sideSeamBefore = sideSeam(sideBefore);
+        const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
+        alter.princessOverlapPx = 48;
+        AlterEngine.applyBustAdjust(0, "in", "remove");
+        const now = AlterEngine.princessSeamLengths()!;
+        expect(was.side - now.side).toBeCloseTo(48, 0);
+        expect(was.centre! - now.centre!).toBeCloseTo(48, 0);
+        // The side seam's as long, stitched; the piece's waist where it was.
+        const side = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
+        expect(Math.abs(sideSeam(side) - sideSeamBefore)).toBeLessThan(2);
+        expect(side.bounds.bottom).toBeCloseTo(1350, 0);
+        expect(side.bounds.right).toBeCloseTo(1200, 0);
+        // The centre front shorter, evenly, its waist where it was.
+        const cf = outlineOf(layerNamed(alter.cfAlteredLayerName));
+        expect(cf.bounds.height).toBeLessThan(cfBefore.height - 40);
+        expect(cf.bounds.bottom).toBeCloseTo(cfBefore.bottom, 0);
+        for (const piece of [side, cf]) expect(piece.className === "Path" || (piece as paper.CompoundPath).children.length === 1).toBe(true);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
+
+    it("takes the amount off each panel seam's curve at the bust, and keeps both pieces and their marks together", () => {
+      try {
+        start();
+        const alter = AlterEngine.alterState;
+        const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
+        const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)).bounds.clone();
+        AlterEngine.applyBustAdjust(0.25, "in", "remove");
+        // The templates' shapes gone; their marks still there to move.
+        const helpers = alter.helperGroup!.children;
+        expect(helpers.filter((c) => c.className === "Path" && (c as paper.Path).closed && (c as paper.Path).dashArray.length && (c as paper.Path).fillColor)).toHaveLength(0);
+        expect(helpers.map((c) => c.data?.isBustHandle).filter(Boolean)).toHaveLength(6);
+        // Both panel seams in at the bust (they curve out most near it), not at their ends.
+        const cf = outlineOf(layerNamed(alter.cfAlteredLayerName)) as paper.Path;
+        const side = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
+        expect(cf.bounds.left).toBeGreaterThan(cfBefore.left + 10);
+        expect(side.bounds.left).toBeGreaterThan(sideBefore.left + 15);
+        for (const [piece, ends] of [[cf, [[1510, 1350], [1520, 330]]], [side, [[570, 1350], [690, 300]]]] as const) {
+          for (const [x, y] of ends) expect(piece.getNearestPoint(new scope.Point(x, y)).getDistance(new scope.Point(x, y))).toBeLessThan(1);
+        }
+        // The notch went with the seam: still on it.
+        const notch = layerNamed(alter.cfAlteredLayerName).children.find((c) => c.name?.startsWith("notch"))!;
+        const fromSeam = (o: paper.Path) => o.getNearestPoint(notch.bounds.center).getDistance(notch.bounds.center);
+        expect(notch.bounds.center.x).toBeGreaterThan(1495 + 10);
+        const original = layerNamed("Centre front");
+        const wasNotch = original.children.find((c) => c.name === "notch")!;
+        const wasFromSeam = (original.children[0] as paper.Path).getNearestPoint(wasNotch.bounds.center).getDistance(wasNotch.bounds.center);
+        expect(Math.abs(fromSeam(cf) - wasFromSeam)).toBeLessThan(1);
+        // The stitched seams no longer than they were.
+        const lengths = AlterEngine.princessSeamLengths()!;
+        AlterEngine.applyBustAdjust(0, "in", "remove");
+        const was = AlterEngine.princessSeamLengths()!;
+        expect(lengths.side).toBeLessThan(was.side + 1);
+        expect(lengths.centre!).toBeLessThan(was.centre! + 1);
+
+        // With an overlap too, applied: both altered pieces kept, taken back together.
+        alter.princessOverlapPx = 48;
+        AlterEngine.applyBustAdjust(0.25, "in", "remove");
+        const sideName = alter.alteredLayerName!;
+        const cfName = alter.cfAlteredLayerName!;
+        AlterEngine.commitBustAlteration();
+        expect(layerNamed(sideName).data.alterationRecord.centreFront.originalLayerName).toBe("Centre front");
+        expect(layerNamed(sideName).data.alterationRecord.princessOverlapPx).toBe(48);
+        expect(layerNamed(cfName).data.alterationRecord.partOf).toBe(sideName);
+        expect(layerNamed("Centre front").visible).toBe(false);
+        expect(layerNamed(cfName).visible).toBe(true);
+
+        // Changed again from the centre front: both are reopened, as they were.
+        AlterEngine.reopenAlteration(layerNamed(cfName));
+        expect(alter.mode).toBe("bust_adjustment");
+        expect(alter.originalLayerName).toBe("Side front");
+        expect(alter.cfOriginalLayerName).toBe("Centre front");
+        expect(alter.cfSeamTop!.y).toBeCloseTo(330);
+        expect(alter.princessOverlapPx).toBe(48);
+        AlterEngine.commitBustAlteration();
+        AlterEngine.revertAlteration(layerNamed(cfName));
+        expect(layerNamed("Side front").visible).toBe(true);
+        expect(layerNamed("Centre front").visible).toBe(true);
+        expect(scope.project.layers.filter((l) => l.name.endsWith("(Altered)"))).toHaveLength(0);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
+
+    it("alters the pieces' own copies when old altered copies of them are still there", () => {
+      try {
+        // Left from an alteration before, hidden, ahead of what's made next in the list.
+        for (const name of ["Side front (Altered)", "Centre front (Altered)"]) {
+          const old = new scope.Layer({ name });
+          new scope.Path.Rectangle({ point: [0, 0], size: [10, 10], strokeColor: "#000000", parent: old });
+          old.visible = false;
+          old.sendToBack();
+        }
+        start();
+        const alter = AlterEngine.alterState;
+        expect(alter.alteredLayerName).toBe("Side front (Altered 2)");
+        expect(alter.cfAlteredLayerName).toBe("Centre front (Altered 2)");
+        const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)).bounds.clone();
+        const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
+        AlterEngine.applyBustAdjust(1, "in", "add");
+        expect(sideBefore.left - outlineOf(layerNamed(alter.alteredLayerName)).bounds.left).toBeGreaterThan(96 * 0.6);
+        expect(outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.height).toBeGreaterThan(cfBefore.height + 20);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
+
+    it("changes both pieces for a full bust when their outlines are inside compound shapes", () => {
+      try {
+        start(true);
+        const alter = AlterEngine.alterState;
+        const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)).bounds.clone();
+        const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
+        AlterEngine.applyBustAdjust(1, "in", "add");
+        // Each piece's outline is one plain path now, in place of the compound shape.
+        for (const name of [alter.alteredLayerName, alter.cfAlteredLayerName]) {
+          expect(layerNamed(name).children.filter((c) => !c.data?.isHelper && c.bounds.height > 100).map((c) => c.className)).toEqual(["Path"]);
+        }
+        const side = outlineOf(layerNamed(alter.alteredLayerName));
+        const cf = outlineOf(layerNamed(alter.cfAlteredLayerName));
+        expect(sideBefore.left - side.bounds.left).toBeGreaterThan(96 * 0.6);
+        expect(cf.bounds.height).toBeGreaterThan(cfBefore.height + 20);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
+
+    it("lengthens the centre front by the side front's gaps for a full bust", () => {
+      try {
+        const { before } = start();
+        const alter = AlterEngine.alterState;
+        const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
+        AlterEngine.applyBustAdjust(1, "in", "add");
+        const side = outlineOf(layerNamed(alter.alteredLayerName));
+        // About an inch wider at the bust, out past the panel seam; the side seam where it was above.
+        expect(before.left - side.bounds.left).toBeGreaterThan(96 * 0.6);
+        expect(side.bounds.right).toBeCloseTo(before.right, 0);
+        expect(side.bounds.bottom).toBeCloseTo(before.bottom, 0);
+        // At the waist, the side seam's taken in by the inch the spread added, tapering from the
+        // bust line: it's as long as it was (810 from the side seam's top), so a little above the waist.
+        const path = side as paper.Path;
+        const nearWaist = Array.from({ length: 2000 }, (_, i) => path.getPointAt((path.length * i) / 2000)).filter((p) => p.y > 1336);
+        const rightmost = Math.max(...nearWaist.map((p) => p.x));
+        expect(rightmost).toBeGreaterThan(1200 - 96 - 4);
+        expect(rightmost).toBeLessThan(1200 - 96 + 6);
+        const top = path.getNearestPoint(new scope.Point(1200, 540));
+        const corner = nearWaist.find((p) => p.x === rightmost)!;
+        const sideSeamLength = top.getDistance(path.getNearestPoint(new scope.Point(1200, 800))) + path.getNearestPoint(new scope.Point(1200, 800)).getDistance(corner);
+        expect(Math.abs(sideSeamLength - 810)).toBeLessThan(20);
+        // The centre front longer, from the waist up.
+        const cf = outlineOf(layerNamed(alter.cfAlteredLayerName));
+        expect(cf.bounds.height).toBeGreaterThan(cfBefore.height + 20);
+        expect(cf.bounds.bottom).toBeCloseTo(cfBefore.bottom, 0);
+      } finally {
+        AlterEngine.cancelAlteration();
+        scope.project.clear();
+      }
+    });
   });
 
   it("goes by a centre front label", () => {

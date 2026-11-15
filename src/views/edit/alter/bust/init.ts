@@ -4,6 +4,8 @@ import type { BustTemplate } from "../types";
 import { alterState } from "../state";
 import { clearViewArea, findCentreFrontSide } from "../utils";
 import { refreshBustWorkflow } from "./adjust";
+import { placePrincessTemplates } from "./princess-template";
+import { isPrincess } from "./variants";
 
 export function computeWaistPointFromCf(
   apex: paper.Point,
@@ -63,7 +65,7 @@ const LAYOUTS: Record<"bodice" | "princess", { points: Layout; size: [number, nu
 };
 
 function layoutFor(): (typeof LAYOUTS)["bodice"] {
-  return alterState.bustPatternType === "princess" ? LAYOUTS.princess : LAYOUTS.bodice;
+  return isPrincess(alterState.bustPatternType) ? LAYOUTS.princess : LAYOUTS.bodice;
 }
 
 /** The box the last template was put in (for tests), to put the next style's there too. */
@@ -162,6 +164,9 @@ export function initBustTemplate(box?: paper.Rectangle) {
     alterState.waistCutStart = t.waistSlashStart.clone();
     alterState.waistCutEnd = t.waistSlashEnd.clone();
   }
+
+  // A princess seam has its own templates, the side front's and the centre front's.
+  if (isPrincess(alterState.bustPatternType)) placePrincessTemplates(box);
 
   refreshBustWorkflow();
 }

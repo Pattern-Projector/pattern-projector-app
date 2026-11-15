@@ -499,7 +499,6 @@ describe('Edit Engine (Paper.js version)', () => {
 
     AlterEngine.startBustAdjustment();
     expect(AlterEngine.alterState.spreadAmount).toBe(0);
-    expect(AlterEngine.alterState.showOriginalPiece).toBe(true);
 
     // CF is detected on the right
     expect(AlterEngine.alterState.bustTemplate?.waistCenter.x).toBeGreaterThan(

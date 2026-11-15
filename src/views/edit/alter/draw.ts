@@ -100,3 +100,17 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
   group.addChild(label);
   return wedge;
 }
+
+/** A mark to drag, a ring with its name above it. */
+export function addMark(group: paper.Group, at: paper.Point, name: string, label: string) {
+  const scope = Engine.paperScope!;
+  const zoom = Engine.settings?.zoom || 1;
+  const ring = new scope.Path.Circle(at, 6.5 / zoom);
+  ring.strokeColor = new scope.Color(GUIDE_PURPLE);
+  ring.strokeWidth = 2;
+  ring.strokeScaling = false;
+  ring.fillColor = new scope.Color(1, 1, 1, 0.01);
+  ring.data = { isHelper: true, isBustHandle: name };
+  group.addChild(ring);
+  addHaloText(group, at.add(new scope.Point(0, -14 / zoom)), label, 10);
+}

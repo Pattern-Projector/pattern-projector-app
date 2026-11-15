@@ -1,10 +1,10 @@
 
-export type AlterMode = "none" | "slash_spread" | "bust_adjustment" | "add_seam" | "princess_centre_front";
+export type AlterMode = "none" | "slash_spread" | "bust_adjustment" | "add_seam";
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
 export type SlashMethod = "move_nodes" | "cut";
-export type BustPatternType = "dartless" | "darted" | "waist_darted" | "princess";
+export type BustPatternType = "dartless" | "darted" | "waist_darted" | "princess" | "princess_shoulder";
 export type BustStep = "select_type" | "cut_waist" | "template" | "adjust";
 export type ReconnectMethod = "auto_smooth" | "bridge_segment";
 
@@ -87,7 +87,6 @@ export interface AlterState {
   reconnectMethod: ReconnectMethod;
   bustTemplate: BustTemplate | null;
   baseBustTemplate: BustTemplate | null;
-  showOriginalPiece: boolean;
   upperSectionItems: paper.Item[];
   lowerSectionItems: paper.Item[];
   cfWaistPoint: paper.Point | null;
@@ -97,6 +96,16 @@ export interface AlterState {
   bustSeamAllowanceUnit: SpreadUnit;
   /** A point of the bust template has been moved (so changing style keeps where it is). */
   bustTemplateMoved: boolean;
+  /**
+   * A princess seam's centre front, altered with the side front: the piece, its copy being
+   * altered, and its panel seam's ends.
+   */
+  cfOriginalLayerName: string | null;
+  cfAlteredLayerName: string | null;
+  cfSeamWaist: paper.Point | null;
+  cfSeamTop: paper.Point | null;
+  /** A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping. */
+  princessOverlapPx: number;
 
   // Adding a seam: its line, and the point of it picked (to delete)
   seamPoints: SeamPoint[];

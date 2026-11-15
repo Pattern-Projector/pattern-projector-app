@@ -864,6 +864,7 @@ export function setupEditGestures(
           return;
         } else if (AlterEngine.alterState.mode === "bust_adjustment") {
           const isAdjusted = Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4;
+          const princess = AlterEngine.isPrincess(AlterEngine.alterState.bustPatternType);
           if (isAdjusted) {
             const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
               segments: true,
@@ -872,15 +873,17 @@ export function setupEditGestures(
               tolerance: 15 / s.zoom,
               match: (hit: paper.HitResult) => {
                 const hName = hit.item?.data?.isBustHandle;
-                return (
-                  hName === "sideSeamControl" ||
-                  hName === "sideSeamControlUpper" ||
-                  hName === "sideSeamControlLower"
-                );
+                // A princess seam's marks can still be moved once it's adjusted.
+                if (princess) return typeof hName === "string" && AlterEngine.isPrincessMark(hName);
+                return hName === "sideSeamControl" || hName === "sideSeamControlUpper" || hName === "sideSeamControlLower";
               },
             });
             if (hitHandle?.item?.data?.isBustHandle) {
               activeBustHandle = hitHandle.item.data.isBustHandle;
+              return;
+            }
+            if (princess) {
+              isDraggingCanvas = true;
               return;
             }
             const t = AlterEngine.alterState.bustTemplate;
@@ -917,7 +920,8 @@ export function setupEditGestures(
             return;
           }
           const t = AlterEngine.alterState.bustTemplate;
-          if (t) {
+          // A princess seam's marks are only those drawn.
+          if (t && !princess) {
             const handles: Array<[string, paper.Point | null | undefined]> = [
               ["apex", t.apex],
               ["waistSlashStart", t.waistSlashStart],

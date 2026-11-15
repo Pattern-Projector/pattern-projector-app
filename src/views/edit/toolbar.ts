@@ -584,20 +584,29 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
 function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
   const alter = AlterEngine.alterState;
   const unit = alter.spreadUnit === "cm" ? "cm" : "in";
+  // A princess seam's small bust: this much comes off each panel seam's curve.
+  const shave = alter.mode === "bust_adjustment" && AlterEngine.isPrincess(alter.bustPatternType) && alter.spreadDirection === "remove";
   const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
     alter.spreadAmount = val;
     onChange();
   }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
     unit,
-    onToggleUnit: () => {
-      alter.spreadUnit = unit === "in" ? "cm" : "in";
-      alter.spreadAmount = unit === "in" ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
-      onChange();
-      redraw();
-    },
+    ...(shave ? { prefix: t("Bust.takeIn") } : {}),
+    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
   });
-  stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.amount"));
+  stepper.querySelector("input")?.setAttribute("aria-label", shave ? t("Bust.takeInTitle") : t("Edit.amount"));
+  if (shave) stepper.title = t("Bust.takeInTitle");
   return stepper;
+}
+
+/** Inches to cm or back, for the amount (and a princess seam's shortening, shown in the same unit). */
+function toggleAmountUnit(onChange: () => void, redraw: () => void) {
+  const alter = AlterEngine.alterState;
+  const toCm = alter.spreadUnit !== "cm";
+  alter.spreadUnit = toCm ? "cm" : "in";
+  alter.spreadAmount = toCm ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
+  onChange();
+  redraw();
 }
 
 /** Add or take out: spread or overlap, or a full or small bust. */
@@ -618,69 +627,58 @@ function alterDirection(add: { text: string; label: string }, remove: { text: st
   });
 }
 
-/**
- * A princess seam's second part: the centre front, chosen from the pieces, lengthened by the side
- * front's gaps. Skip leaves it as it is.
- */
-function renderCentreFrontControls(actions: EditActions, content: HTMLElement[]): void {
+/** A princess seam's centre front, chosen from the pieces to alter with the side front. */
+function centreFrontControls(redraw: () => void): HTMLElement[] {
   const alter = AlterEngine.alterState;
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const pieces = Engine.getLayoutPieces().filter((l) => !l.data?.alterationRecord || l.name === alter.alteredLayerName);
+  const mine = [alter.originalLayerName, alter.alteredLayerName, alter.cfAlteredLayerName];
+  const pieces = Engine.getLayoutPieces().filter((l) => !l.data?.alterationRecord && !mine.includes(l.name));
   const choice = renderDropdown(
-    [
-      { value: "", label: t("Bust.chooseCentreFront") },
-      ...pieces
-        .filter((l) => l.name !== alter.alteredLayerName)
-        .map((l) => ({ value: l.name, label: l.name })),
-    ],
-    alter.originalLayerName ?? "",
+    [{ value: "", label: t("Bust.chooseCentreFront") }, ...pieces.map((l) => ({ value: l.name, label: l.name }))],
+    alter.cfOriginalLayerName ?? "",
     (name: string) => {
       const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
-      if (layer) AlterEngine.chooseCentreFront(layer);
+      if (layer) {
+        AlterEngine.choosePrincessCentreFront(layer);
+        AlterEngine.applyBustAdjust();
+      }
       redraw();
     },
   );
   choice.classList.add("edit-centre-front-choice");
   choice.setAttribute("title", t("Bust.chooseCentreFront"));
-  content.push(
-    iconButton({
-      icon: "close",
-      title: t("Common.notNow"),
-      label: t("Common.notNow"),
-      className: "edit-centre-front-skip",
-      onclick: () => {
-        AlterEngine.skipCentreFront();
-        redraw();
-      },
-    }),
-    el("button", {
-      class: "btn-primary icon-only edit-alter-apply",
-      title: t("Common.apply"),
-      "data-label": t("Common.apply"),
-      disabled: !alter.alteredLayerName,
-      onclick: () => {
-        AlterEngine.commitAlteration();
-        redraw();
-      },
-    }, [icon("check")]),
-    choice,
-    el("span", { class: "edit-alter-hint" }, [AlterEngine.centreFrontSummary()]),
-  );
+  return [choice];
+}
+
+/**
+ * A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping
+ * (worked out from the panel seams' lengths, shown on them).
+ */
+function princessOverlap(onChange: () => void, redraw: () => void): HTMLElement {
+  const alter = AlterEngine.alterState;
+  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
+  const perUnit = unit === "cm" ? 96 / 2.54 : 96;
+  const stepper = renderStepper(alter.princessOverlapPx / perUnit, 0, 50, (val) => {
+    alter.princessOverlapPx = val * perUnit;
+    onChange();
+  }, unit === "cm" ? 0.1 : 0.0625, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, 16), {
+    unit,
+    prefix: t("Bust.shorten"),
+    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
+  });
+  stepper.title = t("Bust.shortenTitle");
+  stepper.querySelector("input")?.setAttribute("aria-label", t("Bust.shortenTitle"));
+  stepper.classList.add("edit-princess-overlap");
+  return stepper;
 }
 
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
   const alter = AlterEngine.alterState;
-  if (alter.mode === "princess_centre_front") {
-    renderCentreFrontControls(actions, content);
-    return;
-  }
   const isSlash = alter.mode === "slash_spread";
   const isSeam = alter.mode === "add_seam";
   // A seam can be applied once it crosses the piece.
-  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : isSeam ? AlterEngine.seamSplitsPiece() : true;
+  // A princess seam needs its centre front.
+  const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
+  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : isSeam ? AlterEngine.seamSplitsPiece() : !princess || !!alter.cfAlteredLayerName;
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
@@ -712,20 +710,14 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
       "data-label": t("Common.apply"),
       disabled: !ready,
       onclick: () => {
-        if (isSlash || isSeam) {
-          AlterEngine.commitAlteration();
-        } else {
-          const princess = alter.bustPatternType === "princess";
-          AlterEngine.commitBustAlteration();
-          // A princess seam goes on to the centre front, to match the side front.
-          if (princess) AlterEngine.startCentreFrontStep();
-        }
+        if (isSlash || isSeam) AlterEngine.commitAlteration();
+        else AlterEngine.commitBustAlteration();
         redraw();
       },
     }, [icon("check")]),
   );
 
-  // Both alterations hinge inside the seam allowance, and can show the piece as it was.
+  // Both alterations hinge inside the seam allowance.
   const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
   const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
     AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
@@ -744,17 +736,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   const saTitle = isSeam ? t("Edit.addSeamAllowance") : t("Edit.bustSeamAllowance");
   sa.querySelector("input")?.setAttribute("aria-label", saTitle);
   sa.title = saTitle;
-  const showOriginal = () => iconButton({
-    icon: alter.showOriginalPiece ? "visibility" : "visibility_off",
-    title: t("Edit.showOriginal"),
-    label: t("Edit.showOriginalShort"),
-    active: !!alter.showOriginalPiece,
-    className: "edit-show-original",
-    onclick: () => {
-      AlterEngine.toggleShowOriginalPiece();
-      redraw();
-    },
-  });
 
   if (isSeam) {
     content.push(
@@ -815,7 +796,9 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
 
     content.push(
       style,
+      ...(princess ? centreFrontControls(redraw) : []),
       alterAmount(applyBust, redraw),
+      ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
       alterDirection(
         { text: t("Edit.fbaShort"), label: t("Edit.fba") },
         { text: t("Edit.sbaShort"), label: t("Edit.sba") },
@@ -824,27 +807,29 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
           actions.refresh();
         },
       ),
-      iconButton({
-        icon: "flip",
-        title: t("Edit.flipTemplateH"),
-        label: t("Common.flipH"),
-        className: "edit-bust-flip",
-        onclick: () => {
-          AlterEngine.flipBustTemplate();
-          actions.refreshCanvas();
-        },
-      }),
-      iconButton({
-        icon: "rotate_right",
-        title: t("Edit.rotateTemplate"),
-        label: t("Common.rotate"),
-        className: "edit-bust-rotate",
-        onclick: () => {
-          AlterEngine.rotateBustTemplate(90);
-          actions.refreshCanvas();
-        },
-      }),
-      showOriginal(),
+      // A princess seam's templates follow their marks: nothing to flip or turn.
+      ...(princess ? [] : [
+        iconButton({
+          icon: "flip",
+          title: t("Edit.flipTemplateH"),
+          label: t("Common.flipH"),
+          className: "edit-bust-flip",
+          onclick: () => {
+            AlterEngine.flipBustTemplate();
+            actions.refreshCanvas();
+          },
+        }),
+        iconButton({
+          icon: "rotate_right",
+          title: t("Edit.rotateTemplate"),
+          label: t("Common.rotate"),
+          className: "edit-bust-rotate",
+          onclick: () => {
+            AlterEngine.rotateBustTemplate(90);
+            actions.refreshCanvas();
+          },
+        }),
+      ]),
       sa,
     );
   }

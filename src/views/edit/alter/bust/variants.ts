@@ -77,7 +77,19 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     // Cut at the armhole corner, down to the waist and across to the panel seam (princess.ts).
     extras: [],
   },
+  // The panel seam runs to the shoulder; the top of it is where the template's armhole corner is.
+  princess_shoulder: {
+    id: "princess_shoulder",
+    cuts: [ARMSCYE_CUT],
+    lengthRef: "armholePoint5",
+    extras: [],
+  },
 };
+
+/** Whether a style is a princess seam (to the armhole or the shoulder), altered with its centre front. */
+export function isPrincess(type: BustPatternType | undefined): boolean {
+  return type === "princess" || type === "princess_shoulder";
+}
 
 interface TruedDartResult {
   dartPoint: paper.Point;

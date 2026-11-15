@@ -2,11 +2,12 @@ import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart } from "./bust";
-import { cloneBustTemplate } from "./bust/variants";
+import { cloneBustTemplate, isPrincess } from "./bust/variants";
+import { princessMarksPlaced } from "./bust/princess-template";
 import { applySpread, defaultSlashLine, performSlash } from "./slash-spread";
 import { commitAddSeam, loadSeamPoints, startAddSeam } from "./add-seam";
-import { centreFrontGaps, lengthenCentreFront, setCentreFrontGaps } from "./centre-front";
-import { princessCentreFrontGaps } from "./bust/princess";
+import { choosePrincessCentreFront } from "./centre-front";
+import { alteredName, withoutAltered } from "./utils";
 import { BustTemplate } from "./types";
 
 type XY = { x: number; y: number };
@@ -33,7 +34,7 @@ export function startAlteration(mode: AlterMode) {
   if (!activeLayer || activeLayer.name === "Background" || Engine.isLayerLocked(activeLayer)) return;
 
   // A piece made by adding a seam can have another seam added.
-  if (mode !== "add_seam" && mode !== "princess_centre_front" && activeLayer.data?.alterationRecord?.type === mode) {
+  if (mode !== "add_seam" && activeLayer.data?.alterationRecord?.type === mode) {
     reopenAlteration(activeLayer);
     return;
   }
@@ -60,9 +61,9 @@ export function startAlteration(mode: AlterMode) {
     }
   }
 
-  // Create a duplicated layer appended with " (Altered)"
+  // A copy to alter, named for the piece (and no other piece's name).
   const alteredLayer = new Engine.paperScope.Layer();
-  alteredLayer.name = `${activeLayer.name} (Altered)`;
+  alteredLayer.name = alteredName(activeLayer.name);
 
   for (const item of activeLayer.children) {
     if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
@@ -84,15 +85,11 @@ export function startAlteration(mode: AlterMode) {
     alterState.spreadDirection = "add";
     alterState.spreadType = "pivot";
     alterState.slashMethod = "move_nodes";
-    alterState.showOriginalPiece = true;
     const line = defaultSlashLine(Engine.getLayerContentBounds(alteredLayer));
     if (line) performSlash(line.start, line.end);
   } else if (mode === "add_seam") {
     Engine.settings.activeTool = "alter";
     startAddSeam();
-  } else if (mode === "princess_centre_front") {
-    Engine.settings.activeTool = "alter";
-    lengthenCentreFront();
   } else if (mode === "bust_adjustment") {
     alterState.bustPatternType = "dartless";
     alterState.bustStep = "adjust";
@@ -110,7 +107,6 @@ export function startAlteration(mode: AlterMode) {
     alterState.customSideSeamControl = null;
     alterState.customSideSeamControlUpper = null;
     alterState.customSideSeamControlLower = null;
-    alterState.showOriginalPiece = true;
     Engine.settings.activeTool = "alter";
     initBustTemplate();
   }
@@ -126,11 +122,8 @@ export function cancelAlteration() {
   clearHelpers();
 
   if (Engine.paperScope && Engine.paperScope.project) {
-    if (alterState.alteredLayerName) {
-      const alteredLayer = Engine.paperScope.project.layers.find(
-        (l) => l.name === alterState.alteredLayerName
-      );
-      if (alteredLayer) alteredLayer.remove();
+    for (const name of [alterState.alteredLayerName, alterState.cfAlteredLayerName]) {
+      if (name) Engine.paperScope.project.layers.find((l) => l.name === name)?.remove();
     }
 
     if (alterState.originalLayerName) {
@@ -167,13 +160,21 @@ export function cancelAlteration() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
-  alterState.showOriginalPiece = false;
   alterState.upperSectionItems = [];
   alterState.lowerSectionItems = [];
   alterState.seamPoints = [];
   alterState.selectedSeamPoint = null;
+  clearCentreFrontState();
 
   Engine.settings.activeTool = "select";
+}
+
+function clearCentreFrontState() {
+  alterState.princessOverlapPx = 0;
+  alterState.cfOriginalLayerName = null;
+  alterState.cfAlteredLayerName = null;
+  alterState.cfSeamWaist = null;
+  alterState.cfSeamTop = null;
 }
 
 export function commitAlteration() {
@@ -198,14 +199,7 @@ export function commitAlteration() {
         alteredLayer.visible = true;
         Engine.settings.activeLayerName = alteredLayer.name;
       }
-      if (alteredLayer && alterState.mode === "princess_centre_front") {
-        alteredLayer.data = {
-          ...(alteredLayer.data || {}),
-          isAlteredLayer: true,
-          alterationRecord: { type: "princess_centre_front", originalLayerName: alterState.originalLayerName, gaps: centreFrontGaps() },
-        };
-        setCentreFrontGaps(null);
-      } else if (alteredLayer && !addingSeam) {
+      if (alteredLayer && !addingSeam) {
         alteredLayer.data = {
           ...(alteredLayer.data || {}),
           isAlteredLayer: true,
@@ -247,12 +241,22 @@ export function commitAlteration() {
   Engine.settings.activeTool = "select";
 }
 
-/** The pieces an alteration made: the one given, and the other half of an added seam. */
+/**
+ * The pieces an alteration made: the one given, and the other half of an added seam, or the
+ * other piece of a princess seam's bust adjustment.
+ */
 function alteredPieces(layer: paper.Layer): paper.Layer[] {
-  const parts: string[] | undefined = layer.data?.alterationRecord?.parts;
-  if (!parts || !Engine.paperScope) return [layer];
-  const record = layer.data.alterationRecord;
-  return Engine.paperScope.project.layers.filter((l) => l === layer || (parts.includes(l.name) && l.data?.alterationRecord?.originalLayerName === record.originalLayerName));
+  if (!Engine.paperScope) return [layer];
+  const record = layer.data?.alterationRecord;
+  const layers = Engine.paperScope.project.layers;
+  if (record?.partOf) {
+    const main = layers.find((l) => l.name === record.partOf);
+    return main ? alteredPieces(main) : [layer];
+  }
+  if (record?.centreFront) return [layer, ...layers.filter((l) => l.data?.alterationRecord?.partOf === layer.name)];
+  const parts: string[] | undefined = record?.parts;
+  if (!parts) return [layer];
+  return layers.filter((l) => l === layer || (parts.includes(l.name) && l.data?.alterationRecord?.originalLayerName === record.originalLayerName));
 }
 
 export function commitBustAlteration() {
@@ -443,7 +447,19 @@ export function commitBustAlteration() {
 
     for (const name of alterState.hiddenPieceNames) {
       const layer = scope.project.layers.find((l) => l.name === name);
-      if (layer) layer.visible = true;
+      if (layer) layer.visible = layer.name !== alterState.cfOriginalLayerName;
+    }
+
+    // A princess seam's centre front: altered with the side front, and taken back or changed with it.
+    const centreFront = scope.project.layers.find((l) => l.name === alterState.cfAlteredLayerName);
+    const princess = isPrincess(alterState.bustPatternType) && centreFront && alterState.cfSeamWaist && alterState.cfSeamTop;
+    if (centreFront) {
+      centreFront.visible = true;
+      centreFront.data = {
+        ...(centreFront.data || {}),
+        isAlteredLayer: true,
+        alterationRecord: { type: "bust_adjustment", originalLayerName: alterState.cfOriginalLayerName, partOf: alterState.alteredLayerName },
+      };
     }
 
     if (alterState.alteredLayerName) {
@@ -505,6 +521,14 @@ export function commitBustAlteration() {
             bustPatternType: alterState.bustPatternType,
             baseBustTemplate: alterState.baseBustTemplate ? serializeBustTemplate(alterState.baseBustTemplate) : null,
             bustTemplate: alterState.bustTemplate ? serializeBustTemplate(alterState.bustTemplate) : null,
+            princessOverlapPx: alterState.princessOverlapPx,
+            centreFront: princess
+              ? {
+                  originalLayerName: alterState.cfOriginalLayerName,
+                  seamWaist: { x: alterState.cfSeamWaist!.x, y: alterState.cfSeamWaist!.y },
+                  seamTop: { x: alterState.cfSeamTop!.x, y: alterState.cfSeamTop!.y },
+                }
+              : undefined,
           },
         };
       }
@@ -520,7 +544,6 @@ export function commitBustAlteration() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
-  alterState.showOriginalPiece = false;
   alterState.upperSectionItems = [];
   alterState.lowerSectionItems = [];
   alterState.originalLayerName = null;
@@ -529,6 +552,7 @@ export function commitBustAlteration() {
   alterState.movedNodes = [];
   alterState.internalItemBackups = [];
   alterState.lowerItemBackups = [];
+  clearCentreFrontState();
 
   Engine.settings.activeTool = "select";
 }
@@ -539,17 +563,17 @@ export function revertAlteration(targetLayer?: paper.Layer) {
   const layer = targetLayer || Engine.getActiveLayer();
   if (!layer) return;
 
-  const record = layer.data?.alterationRecord;
-  const origName = record?.originalLayerName || layer.name.replace(/ \(Altered\)$/, "");
-  const origLayer = scope.project.layers.find((l) => l.name === origName);
-
-  if (origLayer) {
-    origLayer.visible = true;
-    Engine.settings.activeLayerName = origLayer.name;
-    for (const piece of alteredPieces(layer)) piece.remove();
-    Engine.pushHistory();
-    Engine.saveSettings();
-  }
+  const pieces = alteredPieces(layer);
+  const originals = pieces
+    .map((piece) => piece.data?.alterationRecord?.originalLayerName || withoutAltered(piece.name))
+    .map((name) => scope.project.layers.find((l) => l.name === name))
+    .filter((l): l is paper.Layer => !!l);
+  if (originals.length === 0) return;
+  for (const original of originals) original.visible = true;
+  Engine.settings.activeLayerName = originals[0].name;
+  for (const piece of pieces) piece.remove();
+  Engine.pushHistory();
+  Engine.saveSettings();
 }
 
 export function reopenAlteration(targetLayer?: paper.Layer) {
@@ -557,11 +581,14 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
 
-  const layer = targetLayer || Engine.getActiveLayer();
+  let layer = targetLayer || Engine.getActiveLayer();
   if (!layer) return;
+  // A princess seam's centre front is changed with its side front.
+  const partOf = layer.data?.alterationRecord?.partOf;
+  if (partOf) layer = scope.project.layers.find((l) => l.name === partOf) ?? layer;
 
   const record = layer.data?.alterationRecord;
-  const origName = record?.originalLayerName || layer.name.replace(/ \(Altered\)$/, "");
+  const origName = record?.originalLayerName || withoutAltered(layer.name);
   const origLayer = scope.project.layers.find((l) => l.name === origName && l !== layer);
 
   if (!origLayer) return;
@@ -586,7 +613,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   }
 
   const alteredLayer = new scope.Layer();
-  alteredLayer.name = `${origName} (Altered)`;
+  alteredLayer.name = alteredName(origName);
   for (const item of origLayer.children) {
     if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
       const cloned = item.clone({ insert: false, deep: true });
@@ -607,7 +634,6 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   if (mode === "bust_adjustment") {
     alterState.bustPatternType = record?.bustPatternType ?? "dartless";
     alterState.bustStep = "adjust";
-    alterState.showOriginalPiece = true;
     alterState.spreadAmount = record?.spreadAmount ?? 0;
     alterState.spreadUnit = record?.spreadUnit ?? "in";
     alterState.spreadDirection = record?.spreadDirection ?? "add";
@@ -615,6 +641,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
     alterState.bustSeamAllowanceStr = record?.bustSeamAllowanceStr ?? "5/8 in";
     alterState.bustSeamAllowancePx = record?.bustSeamAllowancePx ?? (5 / 8) * 96;
     alterState.bustSeamAllowanceUnit = record?.bustSeamAllowanceUnit ?? "in";
+    alterState.princessOverlapPx = record?.princessOverlapPx ?? 0;
 
     if (record?.waistCutStart && record?.waistCutEnd) {
       alterState.waistCutStart = new scope.Point(record.waistCutStart.x, record.waistCutStart.y);
@@ -664,13 +691,16 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
       ensureBustExtras(variant, alterState.bustTemplate);
       alterState.waistCutStart = parsedBase.waistCenter.clone();
       alterState.waistCutEnd = parsedBase.waistSide.clone();
+      const cf = record?.centreFront;
+      const cfLayer = cf && scope.project.layers.find((l) => l.name === cf.originalLayerName);
+      if (cfLayer) {
+        choosePrincessCentreFront(cfLayer, { waist: new scope.Point(cf.seamWaist.x, cf.seamWaist.y), top: new scope.Point(cf.seamTop.x, cf.seamTop.y) });
+      }
+      if (isPrincess(alterState.bustPatternType)) princessMarksPlaced();
       refreshBustWorkflow();
     } else {
       initBustTemplate();
     }
-  } else if (mode === "princess_centre_front") {
-    setCentreFrontGaps(record?.gaps ?? null);
-    lengthenCentreFront();
   } else if (mode === "add_seam") {
     if (record?.seamAllowanceStr) {
       setBustSeamAllowanceUnit(record.seamAllowanceUnit === "cm" ? "cm" : "in");
@@ -683,7 +713,6 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
     alterState.spreadDirection = record?.spreadDirection ?? "add";
     alterState.spreadType = record?.spreadType ?? "pivot";
     alterState.slashMethod = record?.slashMethod ?? "move_nodes";
-    alterState.showOriginalPiece = true;
     if (record?.seamAllowanceStr) {
       setBustSeamAllowanceUnit(record.seamAllowanceUnit === "cm" ? "cm" : "in");
       setBustSeamAllowance(record.seamAllowanceStr);
@@ -696,36 +725,4 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
       applySpread(alterState.spreadAmount);
     }
   }
-}
-
-/**
- * After a princess seam's side front: on to the centre front, to lengthen it by the side front's
- * gaps. Its piece is chosen next (chooseCentreFront). Returns whether there's anything to do.
- */
-export function startCentreFrontStep(): boolean {
-  const gaps = princessCentreFrontGaps();
-  if (!gaps || (Math.abs(gaps.gap1) < 0.5 && Math.abs(gaps.gap2) < 0.5)) return false;
-  setCentreFrontGaps(gaps);
-  alterState.mode = "princess_centre_front";
-  alterState.originalLayerName = null;
-  alterState.alteredLayerName = null;
-  Engine.settings.activeTool = "alter";
-  return true;
-}
-
-/** The centre front's piece, chosen: shown lengthened (another choice starts again from it). */
-export function chooseCentreFront(layer: paper.Layer) {
-  const gaps = centreFrontGaps();
-  if (!gaps) return;
-  if (alterState.alteredLayerName) cancelAlteration();
-  setCentreFrontGaps(gaps);
-  layer.activate();
-  Engine.settings.activeLayerName = layer.name;
-  startAlteration("princess_centre_front");
-}
-
-/** Leaves the centre front as it is: the second part isn't done. */
-export function skipCentreFront() {
-  cancelAlteration();
-  setCentreFrontGaps(null);
 }

@@ -1,41 +1,90 @@
 /**
- * The second part of a princess seam bust adjustment: the centre front is lengthened to match
- * the side front's panel seam. It's cut level at gap 1's height above the waist and gap 2's above
- * that, and each cut opened by its gap (or closed, for a small bust), as in Helen's Closet's
- * tutorial. The edges are joined smoothly across the gaps.
+ * A princess seam's centre front, altered with the side front in the same view. It's chosen once
+ * "Princess seam" is picked, and a copy of it is altered alongside the side front's. Its panel
+ * seam runs between two marks, placed on its corners and moved by dragging.
  */
 import * as Engine from "@/views/edit/engine";
-import { t } from "@/lib/i18n";
-import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { joinBoundaryPaths, resetAlteredLayer } from "./utils";
-import { addHaloText, GUIDE_PURPLE } from "./draw";
-import { halfPlane, polygon, replaceOutline, smoothAt, unite, type CentreFrontGaps } from "./bust/princess";
-
-/** The side front's gaps, while the centre front is being chosen and lengthened. */
-let pending: CentreFrontGaps | null = null;
-
-export function centreFrontGaps(): CentreFrontGaps | null {
-  return pending;
-}
-
-export function setCentreFrontGaps(gaps: CentreFrontGaps | null) {
-  pending = gaps;
-}
-
-function formatLength(px: number): string {
-  const sign = px < 0 ? "−" : "+";
-  const v = Math.abs(px);
-  return alterState.bustSeamAllowanceUnit === "cm" ? `${sign}${((v / 96) * 2.54).toFixed(1)} cm` : `${sign}${(v / 96).toFixed(2)} in`;
-}
+import { alterState } from "./state";
+import { alteredName, joinBoundaryPaths, resetAlteredLayer } from "./utils";
+import { halfPlane, isOrHolds, polygon, smoothAt, unite } from "./bust/princess";
 
 /** How far down a point is. */
 const depth = (p: paper.Point, down: paper.Point) => p.dot(down);
 
+/** The centre front's copy being altered, as it was, and its outline. */
+export function resetCentreFront(): { layer: paper.Layer; outline: paper.Path } | null {
+  if (!alterState.cfOriginalLayerName || !alterState.cfAlteredLayerName) return null;
+  const { alteredLayer } = resetAlteredLayer(alterState.cfOriginalLayerName, alterState.cfAlteredLayerName);
+  const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
+  if (!alteredLayer || !outline || !outline.closed) return null;
+  return { layer: alteredLayer, outline };
+}
+
+/** Which way is down on the pieces: as on the side front's template (towards its waist). */
+export function princessDown(): paper.Point {
+  const scope = Engine.paperScope!;
+  const t = alterState.bustTemplate;
+  if (!t) return new scope.Point(0, 1);
+  const side = t.waistSide.subtract(t.waistCenter).normalize();
+  const down = new scope.Point(-side.y, side.x);
+  return down.dot(t.waistCenter.subtract(t.apex)) < 0 ? down.multiply(-1) : down;
+}
+
+/** Takes away the centre front's copy, if there is one (its template stays where it is). */
+function removeCentreFrontCopy() {
+  const layers = Engine.paperScope?.project.layers ?? [];
+  layers.find((l) => l.name === alterState.cfAlteredLayerName)?.remove();
+  alterState.cfOriginalLayerName = null;
+  alterState.cfAlteredLayerName = null;
+}
+
 /**
- * Opens the piece by `amount` at `level` (how far down), moving everything above up. Returns the
- * new outline, and where the cut was (its ends), for the guides.
+ * The centre front chosen: a copy of it shown, to alter with the side front. Its panel seam is
+ * marked by its template (or where it was before, when reopened).
  */
-function lengthenAt(layer: paper.Layer, outline: paper.PathItem, level: number, amount: number, down: paper.Point, skip: paper.Item) {
+export function choosePrincessCentreFront(layer: paper.Layer, marks?: { waist: paper.Point; top: paper.Point }) {
+  const scope = Engine.paperScope;
+  if (!scope?.project) return;
+  removeCentreFrontCopy();
+  const copy = new scope.Layer();
+  copy.name = alteredName(layer.name);
+  for (const item of layer.children) {
+    if (item.data?.isHelper || item.data?.isBustPointMark || item.name === "fabricBoundary") continue;
+    const cloned = item.clone({ insert: false, deep: true });
+    cloned.selected = false;
+    copy.addChild(cloned);
+  }
+  copy.insertAbove(layer);
+  layer.visible = false;
+  // Shown again if the alteration's cancelled.
+  if (!alterState.hiddenPieceNames.includes(layer.name)) alterState.hiddenPieceNames.push(layer.name);
+  alterState.cfOriginalLayerName = layer.name;
+  alterState.cfAlteredLayerName = copy.name;
+  if (marks) {
+    alterState.cfSeamWaist = marks.waist;
+    alterState.cfSeamTop = marks.top;
+  }
+  // The side front's layer stays the one being worked on.
+  if (alterState.alteredLayerName) Engine.settings.activeLayerName = alterState.alteredLayerName;
+}
+
+/** No centre front any more: its copy and template go, and the piece shows as it was. */
+export function clearPrincessCentreFront() {
+  const name = alterState.cfOriginalLayerName;
+  removeCentreFrontCopy();
+  alterState.cfSeamWaist = null;
+  alterState.cfSeamTop = null;
+  const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
+  if (layer) layer.visible = true;
+  alterState.hiddenPieceNames = alterState.hiddenPieceNames.filter((n) => n !== name);
+}
+
+/**
+ * The piece cut level at `level` (how far down) and everything above moved up by `amount`: opened
+ * for more than nought, overlapped for less. The edges are joined smoothly across. What else is
+ * above the cut on `layer` moves with it. Returns the new outline, and the cut's ends.
+ */
+export function shiftAbove(layer: paper.Layer | null, outline: paper.PathItem, level: number, amount: number, down: paper.Point, skip?: paper.Item) {
   const scope = Engine.paperScope!;
   const across = new scope.Point(-down.y, down.x);
   const reach = (outline.bounds.width + outline.bounds.height) * 4;
@@ -53,56 +102,45 @@ function lengthenAt(layer: paper.Layer, outline: paper.PathItem, level: number, 
   const parts = [bottom, top];
   if (amount > 0) parts.push(polygon([left, right, right.add(up), left.add(up)]));
   const result = unite(parts);
-  smoothAt(result, [left, right, left.add(up), right.add(up)]);
-  // What's above the cut goes up with it.
-  for (const item of [...layer.children]) {
-    if (item === skip || item.data?.isHelper || item.name === "fabricBoundary") continue;
-    if (above.contains(item.bounds.center)) item.translate(up);
+  if (amount < 0) {
+    // Overlapped, the edges cross a little way from the cut: straight across from the edge below
+    // to the edge above, leaving out the bits the cut made.
+    const own = pathsOf(outline).flatMap((path) => path.segments.map((seg) => seg.point));
+    const kept = [...own, ...own.map((p) => p.add(up))];
+    dropNear(result, [left, right, left.add(up), right.add(up)], -amount + 1, kept);
+  } else {
+    smoothAt(result, [left, right, left.add(up), right.add(up)]);
+  }
+  if (layer) {
+    for (const item of [...layer.children]) {
+      if ((skip && isOrHolds(item, skip)) || item.data?.isHelper || item.name === "fabricBoundary") continue;
+      if (above.contains(item.bounds.center)) item.translate(up);
+    }
   }
   return { outline: result, ends: [left.add(up.multiply(0.5)), right.add(up.multiply(0.5))] as const };
 }
 
-/** A guide across a gap, with how much it added. */
-function gapGuide(ends: readonly [paper.Point, paper.Point], amount: number) {
-  const scope = Engine.paperScope!;
-  const zoom = Engine.settings?.zoom || 1;
-  const group = getHelperGroup();
-  const line = new scope.Path.Line(ends[0], ends[1]);
-  line.strokeColor = new scope.Color(GUIDE_PURPLE);
-  line.dashArray = [4, 4];
-  line.strokeWidth = 1.2;
-  line.strokeScaling = false;
-  line.data = { isHelper: true };
-  group.addChild(line);
-  addHaloText(group, ends[0].add(ends[1]).divide(2).add(new scope.Point(0, -6 / zoom)), formatLength(amount), 10);
+/** A shape's paths: itself, or its children. */
+function pathsOf(shape: paper.PathItem): paper.Path[] {
+  return shape.className === "CompoundPath" ? (shape.children as paper.Path[]) : [shape as paper.Path];
 }
 
-/** Lengthens the copy of the centre front by the side front's gaps, from the piece as it was. */
-export function lengthenCentreFront() {
-  const gaps = pending;
-  clearHelpers();
-  if (!gaps || !Engine.paperScope?.project) return;
-  const { alteredLayer } = resetAlteredLayer();
-  const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
-  if (!alteredLayer || !outline || !outline.closed) return;
-  const down = new Engine.paperScope.Point(gaps.down.x, gaps.down.y);
+/** Takes out the points within `within` of these (but not the outline's own `kept`), so the edge runs straight past. */
+export function dropNear(shape: paper.PathItem, points: paper.Point[], within: number, kept: paper.Point[]) {
+  for (const path of pathsOf(shape)) {
+    for (const seg of [...path.segments]) {
+      if (path.segments.length <= 3) break;
+      const near = points.some((p) => seg.point.getDistance(p) < within);
+      const own = kept.some((p) => seg.point.getDistance(p) < 0.5);
+      if (near && !own) seg.remove();
+    }
+  }
+}
 
-  // The waist: the piece's lowest point.
+/** How far down the centre front's waist is: its mark, or its lowest point. */
+export function centreFrontWaistDepth(outline: paper.Path, down: paper.Point): number {
+  if (alterState.cfSeamWaist) return depth(alterState.cfSeamWaist, down);
   let waist = -Infinity;
   for (let i = 0; i <= 200; i++) waist = Math.max(waist, depth(outline.getPointAt((outline.length * i) / 200), down));
-  const level1 = waist - gaps.fromWaist;
-  const first = lengthenAt(alteredLayer, outline, level1, gaps.gap1, down, outline);
-  // Gap 2's cut, above gap 1 by the distance between them on the side front (and gap 1 higher).
-  const level2 = level1 - Math.max(0, gaps.gap1) - gaps.fromGap1;
-  const second = lengthenAt(alteredLayer, first.outline, level2, gaps.gap2, down, outline);
-  replaceOutline(outline, second.outline);
-
-  if (first.ends) gapGuide(first.ends, gaps.gap1);
-  if (second.ends) gapGuide(second.ends, gaps.gap2);
-}
-
-/** The centre front's toolbar hint: how much goes where. */
-export function centreFrontSummary(): string {
-  if (!pending) return "";
-  return t("Bust.centreFrontGaps").replace("{gap1}", formatLength(pending.gap1)).replace("{gap2}", formatLength(pending.gap2));
+  return waist;
 }

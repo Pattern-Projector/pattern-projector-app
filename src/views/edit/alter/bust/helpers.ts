@@ -136,7 +136,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   // A princess seam's side front has no neckline or shoulder: its centre edge is the panel seam,
   // from the armhole corner, curving out over the bust, to the waist.
-  const isPrincess = variant.id === "princess";
+  const isPrincess = variant.id === "princess" || variant.id === "princess_shoulder";
   let panelSeam: paper.Path | null = null;
   if (isPrincess) {
     const bulge = t.apex.subtract(uSide.multiply(wSide.subtract(wCenter).length * 0.22));

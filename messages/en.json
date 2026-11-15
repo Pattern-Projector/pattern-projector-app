@@ -370,14 +370,12 @@
     "bustSeamAllowance": "Seam allowance on the pattern",
     "fba": "Full bust (FBA)",
     "sba": "Small bust (SBA)",
-    "showOriginal": "Show the piece as it was",
     "changedAlteration": "Changed an alteration",
     "revertedAlteration": "Took back an alteration",
     "pivotShort": "Pivot",
     "parallelShort": "Parallel",
     "fbaShort": "FBA",
     "sbaShort": "SBA",
-    "showOriginalShort": "As it was",
     "split": "Split",
     "addSvg": "Add SVG",
     "revertAlteration": "Take back this alteration",
@@ -578,7 +576,17 @@
   },
   "Bust": {
     "chooseCentreFront": "Choose the centre front",
-    "centreFrontGaps": "Lengthen the centre front {gap1} and {gap2} to match the side front",
+    "stitched": "Stitched {now}",
+    "seamLength": "Stitched {now}, was {was}",
+    "shorten": "Shorten",
+    "shortenTitle": "Shorten each stitched panel seam, by overlapping across the bust",
+    "shortenedBy": "Overlap: {amount} shorter",
+    "takeIn": "Take in",
+    "takeInTitle": "Take in each panel seam at the bust",
+    "takenInBy": "In {amount}",
+    "spreadBy": "Spread {amount}",
+    "gapA": "Gap A {amount}",
+    "gapB": "Gap B {amount}",
     "marks": {
       "sideDartCentre": "Dart centre",
       "sideDartPoint": "Dart point",
@@ -599,13 +607,16 @@
       "sideSeamControl": "Side seam curve",
       "waistSide": "Waist side",
       "waistCenter": "Waist centre",
-      "waistPanel": "Waist at panel seam"
+      "waistPanel": "Waist at panel seam",
+      "pivot": "Pivot",
+      "panelTop": "Top of panel seam"
     },
     "variants": {
       "dartless": "No darts",
       "darted": "Side dart",
       "waist_darted": "Side + waist darts",
-      "princess": "Princess seam"
+      "princess": "Princess seam (armhole)",
+      "princess_shoulder": "Princess seam (shoulder)"
     }
   }
 }
