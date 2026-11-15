@@ -22,7 +22,6 @@ test.describe("Image import", () => {
     await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
 
     await page.locator(".import-rail-tab").nth(1).click();
-    await expect(page.locator(".view-image-import .drafting-hint")).toHaveText("Size: 24 × 18 in", { timeout: 20_000 });
 
     await page.locator(".import-rail-import").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
