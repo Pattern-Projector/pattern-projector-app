@@ -11,6 +11,7 @@ import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
 import { createTemplateActions, type TemplateActions } from "./template-actions";
 import { styleSelectionOutline } from "./engine/ink";
+import { createPanSnapshot } from "./pan-snapshot";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -46,6 +47,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   scope.setup(canvas);
   Engine.setPaperScope(scope);
   styleSelectionOutline(paper.Path);
+  const panSnapshot = createPanSnapshot(scope.view);
 
   // Background layer for fabric boundary
   const bgLayer = new scope.Layer({ name: "Background", locked: true });
@@ -60,6 +62,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const resizeObserver = new ResizeObserver(() => {
     scope.view.viewSize = new paper.Size(workspace.clientWidth, workspace.clientHeight);
     updateTransform();
+    // Resizing clears the canvas, so there's no picture to move.
+    panSnapshot.stop();
   });
   resizeObserver.observe(workspace);
 
@@ -74,11 +78,12 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const zoom = s.zoom || 1;
 
     if (scope.view) {
+      const center = new paper.Point(wPx / 2 - s.panX / zoom, lPx / 2 - s.panY / zoom);
+      if (Math.abs(scope.view.zoom - zoom) > 1e-9 || !center.isClose(scope.view.center, 1e-6)) {
+        panSnapshot.beforeMove();
+      }
       scope.view.zoom = zoom;
-      scope.view.center = new paper.Point(
-        wPx / 2 - s.panX / zoom,
-        lPx / 2 - s.panY / zoom
-      );
+      scope.view.center = center;
     }
     
     // Update fabric boundary in Paper.js
@@ -319,6 +324,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
     updateCursor();
     if (scope.view) {
+      // Changed: drawn properly, not as a moved picture.
+      panSnapshot.stop();
       (scope.view as any)._needsUpdate = true;
       scope.view.update();
     }
@@ -373,6 +380,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       notchCount?.destroy();
       templateActions?.destroy();
       resizeObserver.disconnect();
+      panSnapshot.destroy();
       cleanupGestures();
       Engine.setPaperScope(null as any);
       scope.project.clear();
