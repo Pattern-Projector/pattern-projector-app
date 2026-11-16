@@ -689,8 +689,32 @@ export function scaleImportedSvg(
   return { scale, vb };
 }
 
-/** Gives every shape in an imported SVG a visible 1px stroke that doesn't scale with zoom. */
+/**
+ * Moves see-through groups' opacity onto the shapes in them. paper.js draws a see-through group
+ * on a canvas of its own the size of the group on screen, every frame, so a pattern with lots of
+ * them pans very slowly, worse the more it's zoomed in. A shape with only a stroke or only a fill
+ * is drawn see-through directly. Where a group's shapes overlap, the overlap shows a little darker.
+ */
+function moveOpacityToShapes(item: paper.Item, inherited = 1) {
+  const opacity = item.opacity * inherited;
+  if (item.children && item.className !== "CompoundPath") {
+    item.opacity = 1;
+    item.children.forEach((c) => moveOpacityToShapes(c, opacity));
+  } else if (item.className === "PointText" && item.fillColor && !item.strokeColor && opacity < 1) {
+    // Text always gets a canvas of its own when see-through; a see-through colour doesn't.
+    item.opacity = 1;
+    item.fillColor.alpha *= opacity;
+  } else {
+    item.opacity = opacity;
+  }
+}
+
+/**
+ * Gives every shape in an imported SVG a visible 1px stroke that doesn't scale with zoom, and
+ * moves see-through groups' opacity onto their shapes so it pans smoothly.
+ */
 export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperScope) {
+  moveOpacityToShapes(item);
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {
