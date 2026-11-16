@@ -25,7 +25,8 @@
     "check": "npm run type-check && npm run dead-code && npm run unused && npm run ui-text && npm run duplicates",
     "unused": "node scripts/check-unused.mjs",
     "duplicates": "jscpd",
-    "ui-text": "node scripts/check-ui-text.mjs"
+    "ui-text": "node scripts/check-ui-text.mjs",
+    "stitch-eval": "STITCH_EVAL=1 vitest run src/lib/auto-stitch-corpus.test.ts"
   },
   "repository": {
     "type": "git",

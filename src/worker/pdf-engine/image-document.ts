@@ -49,6 +49,9 @@ export function openImage(buffer: ArrayBuffer | Uint8Array, format: string): Eng
         `\n</svg>\n`
       );
     },
+    async outline() {
+      return { width, height, cuts: [], marks: [], textLength: 0, labels: [] };
+    },
     close() {},
   };
 }

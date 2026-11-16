@@ -1,0 +1,156 @@
+import { describe, it, expect } from "vitest";
+import { detectStitching, type EdgeCut, type PageOutline } from "@/lib/auto-stitch";
+
+const W = 500, H = 700;
+
+/** A repeatable random number, 0 to 1. */
+function random(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+}
+
+interface Sheet {
+  cols: number;
+  rows: number;
+  /** How far each page overlaps the next. */
+  overlap?: number;
+  /** How far inside its edges each page stops drawing. */
+  inset?: number;
+  seed?: number;
+}
+
+/**
+ * The pages of a pattern cut into a grid, in reading order: straight lines drawn across the
+ * whole sheet, and where each one runs off each page.
+ */
+function tiles({ cols, rows, overlap = 0, inset = 0, seed = 1 }: Sheet): PageOutline[] {
+  const next = random(seed);
+  const stepX = W - overlap, stepY = H - overlap;
+  const sheetW = stepX * (cols - 1) + W, sheetH = stepY * (rows - 1) + H;
+  const lines = Array.from({ length: 8 * cols * rows }, () => {
+    const x = next() * sheetW, y = next() * sheetH, angle = next() * Math.PI, length = 300 + next() * 900;
+    return { x0: x, y0: y, x1: x + Math.cos(angle) * length, y1: y + Math.sin(angle) * length };
+  });
+  const pages: PageOutline[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const left = col * stepX + inset, right = col * stepX + W - inset;
+      const top = row * stepY + inset, bottom = row * stepY + H - inset;
+      const cuts: EdgeCut[] = [];
+      for (const l of lines) {
+        const dx = l.x1 - l.x0, dy = l.y1 - l.y0;
+        const angle = ((Math.atan2(dy, dx) % Math.PI) + Math.PI) % Math.PI;
+        const crossing = (side: EdgeCut["side"], at: number, upright: boolean) => {
+          const t = upright ? (at - l.x0) / dx : (at - l.y0) / dy;
+          if (!(t > 0 && t < 1)) return;
+          const x = l.x0 + dx * t, y = l.y0 + dy * t;
+          if (upright ? y <= top || y >= bottom : x <= left || x >= right) return;
+          cuts.push({ side, pos: upright ? y - row * stepY : x - col * stepX, inset, angle });
+        };
+        // Not at the sheet's own edges: nothing is drawn past them.
+        if (col > 0) crossing("left", left, true);
+        if (col < cols - 1) crossing("right", right, true);
+        if (row > 0) crossing("top", top, false);
+        if (row < rows - 1) crossing("bottom", bottom, false);
+      }
+      pages.push({ width: W, height: H, cuts, marks: [], textLength: 10, labels: [] });
+    }
+  }
+  return pages;
+}
+
+const blank = (text = 0): PageOutline => ({ width: W, height: H, cuts: [], marks: [], textLength: text, labels: [] });
+
+describe("detectStitching", () => {
+  it("finds the columns of pages in reading order", () => {
+    const guess = detectStitching(tiles({ cols: 3, rows: 2 }));
+    expect(guess).toMatchObject({ pageRange: "1-6", lineCount: 3, lineDirection: "column", verticalAlignment: "top", horizontalMargin: 0, verticalMargin: 0 });
+    expect(guess!.confidence).toBeGreaterThan(0.9);
+  });
+
+  it("leaves out pages of another size, and a cover of the same size", () => {
+    const pages = [{ ...blank(2000), width: 612, height: 792 }, blank(800), ...tiles({ cols: 4, rows: 3 })];
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "3-14", lineCount: 4 });
+  });
+
+  it("keeps a first page with no lines when it fills the first place in the grid", () => {
+    const pages = tiles({ cols: 3, rows: 3 });
+    pages[0] = blank(600);
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1-9", lineCount: 3 });
+  });
+
+  it("overlaps pages that stop drawing inside their edges", () => {
+    expect(detectStitching(tiles({ cols: 3, rows: 3, overlap: 40, inset: 20 }))).toMatchObject({ lineCount: 3, horizontalMargin: 40, verticalMargin: 40 });
+  });
+
+  it("overlaps pages that repeat a strip of the pattern", () => {
+    expect(detectStitching(tiles({ cols: 4, rows: 3, overlap: 36 }))).toMatchObject({ pageRange: "1-12", lineCount: 4, horizontalMargin: 36, verticalMargin: 36 });
+  });
+
+  it("finds rows that run from the bottom up", () => {
+    const pages = tiles({ cols: 3, rows: 3 });
+    const bottomUp = [...pages.slice(6), ...pages.slice(3, 6), ...pages.slice(0, 3)];
+    expect(detectStitching(bottomUp)).toMatchObject({ pageRange: "1-9", lineCount: 3, verticalAlignment: "bottom" });
+  });
+
+  it("finds pages that run down the columns", () => {
+    const pages = tiles({ cols: 3, rows: 2 });
+    const down = [0, 3, 1, 4, 2, 5].map((i) => pages[i]);
+    expect(detectStitching(down)).toMatchObject({ pageRange: "1-6", lineCount: 2, lineDirection: "row" });
+  });
+
+  it("makes one column of pages that only run down", () => {
+    expect(detectStitching(tiles({ cols: 1, rows: 4, overlap: 30, inset: 15 }))).toMatchObject({ pageRange: "1-4", lineCount: 1, lineDirection: "column", horizontalMargin: 30, verticalMargin: 30 });
+  });
+
+  it("adds a blank where the file leaves out an empty page", () => {
+    const pages = tiles({ cols: 4, rows: 3, seed: 5 });
+    pages.splice(3, 1);
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "1-3,0,4-11", lineCount: 4 });
+  });
+
+  it("fits together pages that are out of order", () => {
+    const pages = tiles({ cols: 4, rows: 3, seed: 3 });
+    const order = [0, 5, 6, 7, 8, 9, 10, 11, 1, 2, 3, 4];
+    const guess = detectStitching(order.map((i) => pages[i]));
+    expect(guess).toMatchObject({ pageRange: "1,9-12,2-8", lineCount: 4, lineDirection: "column" });
+  });
+
+  it("ignores borders and marks that are the same on every page", () => {
+    const pages = tiles({ cols: 3, rows: 3 });
+    for (const p of pages) {
+      p.cuts.push({ side: "left", pos: 350, inset: 0, angle: 0 }, { side: "right", pos: 350, inset: 0, angle: 0 });
+      p.cuts.push({ side: "top", pos: 250, inset: 0, angle: Math.PI / 2 }, { side: "bottom", pos: 250, inset: 0, angle: Math.PI / 2 });
+    }
+    const guess = detectStitching(pages);
+    expect(guess).toMatchObject({ pageRange: "1-9", lineCount: 3 });
+    expect(guess!.confidence).toBeGreaterThan(0.9);
+  });
+
+  it("goes by the row and column printed on scanned pages, and their registration marks", () => {
+    const pages: PageOutline[] = [blank(100)];
+    for (let row = 1; row <= 2; row++) {
+      for (let col = 1; col <= 3; col++) {
+        pages.push({
+          ...blank(20),
+          // A cross 9 points in from each side.
+          marks: [9, 300, 9, 372, 5, 336, 13, 336, 491, 300, 491, 372, 487, 336, 495, 336, 200, 12, 272, 12, 200, 688, 272, 688, 236, 8, 236, 16, 236, 684, 236, 692],
+          labels: [
+            { text: "row:", x: 5, y: 15, size: 14 }, { text: `${row},`, x: 35, y: 15, size: 14 },
+            { text: "col:", x: 51, y: 15, size: 14 }, { text: `${col}`, x: 76, y: 15, size: 14 },
+          ],
+        });
+      }
+    }
+    expect(detectStitching(pages)).toMatchObject({ pageRange: "2-7", lineCount: 3, horizontalMargin: 18, verticalMargin: 24 });
+  });
+
+  it("gives up when there is nothing to go on", () => {
+    expect(detectStitching([blank()])).toBeNull();
+    expect(detectStitching([blank(), blank(), blank(), blank()])).toBeNull();
+    expect(detectStitching([])).toBeNull();
+  });
+});

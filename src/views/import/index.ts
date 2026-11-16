@@ -919,7 +919,8 @@ export function renderImportView(): ViewResult {
       activePrepTab: vs.activeTab,
       svgs: Engine.currentPageSVGs
     }, refreshContent);
-    if (refreshContent && vs.activeTab === "stitch") {
+    // The stitched picture follows the layout, except while pages are being dragged (it's hidden then).
+    if (vs.activeTab === "stitch" && (refreshContent || !settings.isDraggingOverlap)) {
       updateWebglStitchedSvg();
     }
   };
@@ -1205,6 +1206,7 @@ export function renderImportView(): ViewResult {
     }
   }
 
+  let autoStitching = false;
   const actions: ToolbarActions = {
     triggerRender: () => { triggerRender(); Engine.debouncedPersist(); }, 
     updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
@@ -1212,6 +1214,27 @@ export function renderImportView(): ViewResult {
     refreshView: () => {
       refreshView();
       Engine.debouncedPersist();
+    },
+    autoStitch: async () => {
+      if (autoStitching || !Engine.currentPdfBuffer) return;
+      autoStitching = true;
+      const fileName = Engine.cachedPrepData?.fileName;
+      status.style.display = "flex";
+      loadingText.textContent = t("StitchMenu.autoWorking");
+      const guess = await Engine.detectStitch(sniffMimeType(Engine.currentPdfBuffer) || vs.mime);
+      autoStitching = false;
+      // Another file was opened meanwhile.
+      if (Engine.cachedPrepData?.fileName !== fileName) return;
+      status.style.display = "none";
+      if (!guess) {
+        showToast(t("StitchMenu.autoFailed"));
+        return;
+      }
+      Engine.applyStitchGuess(guess);
+      refreshView();
+      triggerRender();
+      Engine.debouncedPersist();
+      Interaction.fitToScreen(deps);
     },
   };
 

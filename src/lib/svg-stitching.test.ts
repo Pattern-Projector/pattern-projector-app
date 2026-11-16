@@ -57,11 +57,30 @@ describe("svg-stitching", () => {
       expect(stitched).toContain('data-y="100"');
     });
 
-    it("handles row vs column line direction", () => {
+    const places = (svg: string) => [...svg.matchAll(/data-x="([^"]+)" data-y="([^"]+)"/g)].map((m) => `${m[1]},${m[2]}`);
+
+    it("runs pages across in column order and down in row order", () => {
       const page = `<svg></svg>`;
-      const stitchedCol = stitchSVGs([page, page], 2, 100, 100, 0, 0, "column");
-      const stitchedRow = stitchSVGs([page, page], 2, 100, 100, 0, 0, "row");
-      expect(stitchedCol).toEqual(stitchedRow);
+      const pages = [page, page, page, page];
+      expect(places(stitchSVGs(pages, 2, 100, 200, 0, 0, "column"))).toEqual(["0,0", "100,0", "0,200", "100,200"]);
+      expect(places(stitchSVGs(pages, 2, 100, 200, 0, 0, "row"))).toEqual(["0,0", "0,200", "100,0", "100,200"]);
+    });
+
+    it("overlaps pages both ways in row order", () => {
+      const page = `<svg></svg>`;
+      const stitched = stitchSVGs([page, page, page, page, page, page], 3, 100, 200, 10, 20, "row");
+      expect(places(stitched)).toEqual(["0,0", "0,180", "0,360", "90,0", "90,180", "90,360"]);
+      expect(stitched).toContain('viewBox="0 0 190 560"');
+    });
+
+    it("puts the first row at the bottom with bottom alignment", () => {
+      const page = `<svg></svg>`;
+      expect(places(stitchSVGs([page, page, page, page], 2, 100, 200, 0, 0, "column", "bottom"))).toEqual(["0,200", "100,200", "0,0", "100,0"]);
+    });
+
+    it("nudges a line along its own direction", () => {
+      const page = `<svg></svg>`;
+      expect(places(stitchSVGs([page, page, page, page], 2, 100, 200, 0, 0, "row", "top", false, { 1: 15 }))).toEqual(["0,0", "0,200", "100,15", "100,215"]);
     });
 
     it("handles htmlMode flag (width/height attributes)", () => {

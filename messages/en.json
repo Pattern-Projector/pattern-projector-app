@@ -176,7 +176,11 @@
     "moveDown": "Move down",
     "moveUp": "Move up",
     "dragOverlap": "Drag pages to overlap them",
-    "advancedOptions": "Advanced options"
+    "advancedOptions": "Advanced options",
+    "auto": "Auto",
+    "autoTooltip": "Work out the layout",
+    "autoWorking": "Working out the layout…",
+    "autoFailed": "Couldn't work out how these pages go together"
   },
   "SaveMenu": {
     "save": "Export",

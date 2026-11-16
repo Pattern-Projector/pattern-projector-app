@@ -25,9 +25,14 @@ export function stripSVGTags(svg: string): string {
   return svg.replace(/<\/?svg[^>]*>/g, "");
 }
 
+/**
+ * Lays the pages out as one SVG. `lineCount` is pages per row when `lineDirection` is "column"
+ * (pages run across), pages per column when it's "row" (pages run down). With "bottom"
+ * alignment the first row is at the bottom. Sizes and margins are in points.
+ */
 export function stitchSVGs(
   svgs: string[],
-  cols: number,
+  lineCount: number,
   pageWidthPt: number,
   pageHeightPt: number,
   marginPtX: number,
@@ -37,7 +42,11 @@ export function stitchSVGs(
   htmlMode: boolean = false,
   lineOffsets: Record<number, number> = {}
 ): string {
-  const rows = Math.ceil(svgs.length / cols);
+  const perLine = Math.max(1, lineCount);
+  const lines = Math.ceil(svgs.length / perLine);
+  const across = lineDirection === "column";
+  const cols = across ? perLine : lines;
+  const rows = across ? lines : perLine;
   const totalW = cols * pageWidthPt - (cols - 1) * marginPtX;
   const totalH = rows * pageHeightPt - (rows - 1) * marginPtY;
   const defs: string[] = [];
@@ -53,36 +62,15 @@ export function stitchSVGs(
 
   for (let i = 0; i < svgs.length; i++) {
     const svg = svgs[i];
-    const col = i % cols, row = Math.floor(i / cols);
+    const line = Math.floor(i / perLine), place = i % perLine;
+    const col = across ? place : line;
+    const row = across ? line : place;
+    const finalRow = verticalAlignment === "bottom" ? rows - 1 - row : row;
 
-const MIN_SVG_CONTENT_LENGTH = 150;
-    
-    let finalRow = row;
-    if (verticalAlignment === "bottom") {
-      let count = 0;
-      for (let r = 0; r < rows; r++) {
-        const checkIdx = r * cols + col;
-        if (checkIdx < svgs.length && svgs[checkIdx] && svgs[checkIdx].length > MIN_SVG_CONTENT_LENGTH) {
-          count++;
-        }
-      }
-      const shift = rows - count;
-      finalRow = row + shift;
-    }
+    // Each line can be nudged along its own direction.
+    const xTranslate = col * (pageWidthPt - marginPtX) + (across ? lineOffsets[line] || 0 : 0);
+    const yTranslate = finalRow * (pageHeightPt - marginPtY) + (across ? 0 : lineOffsets[line] || 0);
 
-    let xTranslate = col * (pageWidthPt - marginPtX);
-    let yTranslate = finalRow * (pageHeightPt - marginPtY);
-
-    if (lineDirection === "column") {
-      // lineDirection column means grid flows left-to-right, forming horizontal rows.
-      // We shift these rows horizontally.
-      xTranslate += lineOffsets[row] || 0;
-    } else {
-      // lineDirection row means grid flows top-to-bottom, forming vertical columns.
-      // We shift these columns vertically.
-      yTranslate += lineOffsets[col] || 0;
-    }
-    
     let usedDOMParser = false;
     if (hasDOMParser && parser && serializer) {
       try {

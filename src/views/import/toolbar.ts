@@ -21,6 +21,7 @@ export interface ToolbarActions {
   updateGridLayout: (autoFit?: boolean) => void;
   fitToScreen: () => void;
   refreshView: () => void;
+  autoStitch: () => void;
 }
 
 export interface ToolbarState {
@@ -358,6 +359,19 @@ export function renderImportToolbar(
 
 function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
   return [
+    // Nothing to work out for a single page.
+    ...(s.pageCount > 1
+      ? [
+          el("div", { class: "control-group stitch-icon-group" }, [
+            el("label", {}, [t("StitchMenu.auto")]),
+            el("button", {
+              class: "btn-ghost icon-only auto-stitch-btn",
+              title: t("StitchMenu.autoTooltip"),
+              onclick: () => actions.autoStitch(),
+            }, [icon("auto_fix_high")]),
+          ]),
+        ]
+      : []),
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),
       el("input", {

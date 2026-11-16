@@ -9,6 +9,7 @@ import {
 } from "./svg-processor";
 import type { WorkerContext } from "./svg-actions";
 import { withDocument, type EngineDocument } from "./pdf-engine";
+import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
 
 const PT_TO_PX = 96 / 72;
 
@@ -94,6 +95,16 @@ export async function handlePdfMessage(ctx: WorkerContext, srcFormat: string, ev
         }
       });
       ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()), sessionId: eventData.sessionId });
+      break;
+    }
+
+    case "DETECT_STITCH": {
+      const guess = await withDocument(buffer, srcFormat, async (doc) => {
+        const outlines: PageOutline[] = [];
+        for (let i = 0; i < doc.pageCount; i++) outlines.push(await doc.outline(i));
+        return detectStitching(outlines);
+      });
+      ctx.postMessage({ type: "STITCH_GUESS", guess, sessionId: eventData.sessionId });
       break;
     }
 
@@ -186,7 +197,7 @@ async function exportPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   let exportWidth = totalWidth;
   let exportHeight = totalHeight;
   if (stitch) {
-    finalSvg = stitchSVGs(svgs, numCols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
+    finalSvg = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
   } else {
     finalSvg = svgs[0] || `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0"></svg>`;
     exportWidth = pageWidth;
@@ -250,8 +261,7 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
     });
     return;
   }
-  const { numCols } = gridSize(pagesToRender.length, cols, lineDirection);
-  const stitched = stitchSVGs(svgs, numCols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
+  const stitched = stitchSVGs(svgs, cols, pageWidth, pageHeight, marginPtX, marginPtY, lineDirection, verticalAlignment, false, eventData.lineOffsets || {});
   // The project view expects an array of svgs, even if it's 1 stitched.
   ctx.postMessage({
     type: "RESULT",

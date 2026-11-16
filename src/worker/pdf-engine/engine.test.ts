@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { pdfjsEngine } from "./pdfjs-engine";
+import { handlePdfMessage } from "../pdf-actions";
 
 /**
  * The pdf.js engine must answer like MuPDF, which the app used before: same page sizes
@@ -92,6 +93,44 @@ describe("pdf.js engine answers like MuPDF", () => {
     } finally {
       doc.close();
     }
+  });
+});
+
+describe("page outlines for auto stitch", () => {
+  it("finds where a page's lines run off it, in points from the top left", async () => {
+    const doc = await pdfjsEngine.open(read("tests/fixtures/1inch-grid-pattern.pdf"), "pdf");
+    try {
+      const outline = await doc.outline(0);
+      expect(outline.width).toBeCloseTo(360, 2);
+      expect(outline.height).toBeCloseTo(360, 2);
+      // The grid's lines, an inch apart, run off the left edge square to it.
+      const left = outline.cuts.filter((c) => c.side === "left");
+      expect(left.length).toBeGreaterThanOrEqual(5);
+      for (const cut of left) {
+        expect(cut.pos % 72).toBeCloseTo(0, 1);
+        expect(cut.inset).toBe(0);
+        expect(cut.angle).toBeCloseTo(0, 3);
+      }
+      expect(outline.cuts.some((c) => c.side === "bottom" && Math.abs(c.angle - Math.PI / 2) < 0.001)).toBe(true);
+      expect(outline.textLength).toBeGreaterThan(0);
+    } finally {
+      doc.close();
+    }
+  });
+
+  it("has nothing to say about an image", async () => {
+    const doc = await pdfjsEngine.open(read("tests/fixtures/images/plain.png"), "png");
+    expect(await doc.outline(0)).toEqual({ width: 90, height: 60, cuts: [], marks: [], textLength: 0, labels: [] });
+  });
+});
+
+describe("auto stitch in the worker", () => {
+  it("answers DETECT_STITCH with a guess, or null when the pages don't say", async () => {
+    const posted: any[] = [];
+    await handlePdfMessage({ postMessage: (m) => posted.push(m) }, "pdf", {
+      type: "DETECT_STITCH", pdfBuffer: read("tests/fixtures/multipage-grid-pattern.pdf"), sessionId: 7,
+    });
+    expect(posted).toEqual([{ type: "STITCH_GUESS", guess: null, sessionId: 7 }]);
   });
 });
 

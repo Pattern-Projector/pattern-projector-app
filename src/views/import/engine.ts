@@ -6,6 +6,7 @@ import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
 import { getAllRecentFiles, getFileById, getFileMetadata, loadImportSettings, saveImportSettings, updateFileMetadata } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
+import type { StitchGuess } from "@/lib/auto-stitch";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, isTouchDevice ? 2 : 4);
@@ -221,6 +222,34 @@ export function requestRender(
       console.error(`[Engine] Render failed for session ${taskId}:`, err);
     }
   }, 300);
+}
+
+/** Asks how the current file's pages go together. Null when there's no telling. */
+export async function detectStitch(mimeType: string): Promise<StitchGuess | null> {
+  if (!currentPdfBuffer) return null;
+  try {
+    const data = await runTask(currentPdfBuffer, mimeType, { type: "DETECT_STITCH" });
+    return data?.type === "STITCH_GUESS" ? data.guess : null;
+  } catch (err) {
+    console.error("[Engine] Auto stitch failed:", err);
+    return null;
+  }
+}
+
+/** Sets the stitch settings to a guess from detectStitch. */
+export function applyStitchGuess(guess: StitchGuess) {
+  settings.currentPageRange = guess.pageRange;
+  settings.currentLineCount = guess.lineCount;
+  settings.currentLineDirection = guess.lineDirection;
+  settings.currentVerticalAlignment = guess.verticalAlignment;
+  settings.currentHorizontalMargin = guess.horizontalMargin;
+  settings.currentVerticalMargin = guess.verticalMargin;
+  settings.currentOverlap = guess.horizontalMargin;
+  settings.lineOffsets = {};
+  // Show Horizontal and Vertical when they differ, and the order when it isn't the usual one.
+  if (guess.horizontalMargin !== guess.verticalMargin || guess.lineDirection === "row" || guess.verticalAlignment === "bottom") {
+    settings.showAdvancedStitch = true;
+  }
 }
 
 function prefetchPdfLibs() {

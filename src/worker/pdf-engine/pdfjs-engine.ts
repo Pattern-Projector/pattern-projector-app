@@ -2,6 +2,7 @@ import { getLayers, pageToSvg, PDFJS_VERSION, type PdfjsDocument, type PdfjsPage
 import type { Layer } from "@/lib/pdf-utils";
 import type { EngineDocument, PdfEngine } from "./types";
 import { openImage } from "./image-document";
+import { pageOutline } from "./page-outline";
 
 /**
  * The pdf.js engine (Apache-2.0): pdf.js parses the PDF, src/lib/pdfjs-svg turns pages into
@@ -106,6 +107,9 @@ export const pdfjsEngine: PdfEngine = {
       async renderSvg(pageIndex, { enabledLayers, rotation = 0 }) {
         const { svg } = await pageToSvg(doc, await getPage(pageIndex), { enabledLayers, rotation });
         return svg;
+      },
+      async outline(pageIndex) {
+        return pageOutline(await getPage(pageIndex));
       },
       close() {
         void task.destroy();

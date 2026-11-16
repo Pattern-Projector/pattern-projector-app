@@ -36,3 +36,35 @@ describe("Import settings", () => {
     expect(Engine.settings.currentLineCount).toBe(1);
   });
 });
+
+describe("Auto stitch", () => {
+  beforeEach(() => {
+    Engine.resetSession("");
+  });
+
+  it("sets the stitch settings from a guess and clears line nudges", () => {
+    Engine.settings.lineOffsets = { 1: 20 };
+    Engine.applyStitchGuess({
+      pageRange: "2,13,15-21", lineCount: 5, lineDirection: "column", verticalAlignment: "top",
+      horizontalMargin: 54, verticalMargin: 123, confidence: 0.8,
+    });
+    expect(Engine.settings).toMatchObject({
+      currentPageRange: "2,13,15-21", currentLineCount: 5, currentLineDirection: "column", currentVerticalAlignment: "top",
+      currentHorizontalMargin: 54, currentVerticalMargin: 123, currentOverlap: 54, lineOffsets: {},
+      // Horizontal and Vertical differ, so they're shown.
+      showAdvancedStitch: true,
+    });
+  });
+
+  it("keeps the advanced options closed for a plain layout", () => {
+    Engine.applyStitchGuess({
+      pageRange: "1-12", lineCount: 4, lineDirection: "column", verticalAlignment: "top",
+      horizontalMargin: 0, verticalMargin: 0, confidence: 1,
+    });
+    expect(Engine.settings.showAdvancedStitch).toBe(false);
+  });
+
+  it("has no guess without a file", async () => {
+    expect(await Engine.detectStitch("application/pdf")).toBeNull();
+  });
+});

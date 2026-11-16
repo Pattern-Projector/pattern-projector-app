@@ -381,9 +381,14 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     if (settings.currentLineDirection === "column") {
       element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
       element.style.gridAutoRows = trackHeight;
+      // Not the tracks left from the other order: they'd keep the old overlap.
+      element.style.gridTemplateRows = "";
+      element.style.gridAutoColumns = "";
     } else {
       element.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
       element.style.gridAutoColumns = trackWidth;
+      element.style.gridTemplateColumns = "";
+      element.style.gridAutoRows = "";
     }
     element.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
 

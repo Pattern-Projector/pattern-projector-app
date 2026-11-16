@@ -75,3 +75,37 @@ describe("createPageGrid lineOffsets", () => {
     expect(items[3].style.transform).toBe("translateY(25pt)");
   });
 });
+
+describe("createPageGrid overlap", () => {
+  const callbacks = {
+    onShowPageMenu: vi.fn(),
+    onHighlightStyle: vi.fn(),
+    onReapplyHighlight: vi.fn(),
+    onUpdateTransform: vi.fn(),
+  };
+  const svgs = ["<svg></svg>", "<svg></svg>", "<svg></svg>", "<svg></svg>"];
+  const settings = (over: object): any => ({
+    pageWidth: 96, pageHeight: 192, pageRotation: 0, currentLineCount: 2,
+    currentVerticalAlignment: "top", lineOffsets: {}, currentHorizontalMargin: 0, currentVerticalMargin: 0, ...over,
+  });
+
+  it("overlaps across and down after switching to row order", () => {
+    const grid = createPageGrid(callbacks);
+    grid.update({ svgs, settings: settings({ currentLineDirection: "column" }), activePrepTab: "stitch" });
+    grid.update({ svgs, settings: settings({ currentLineDirection: "row", currentHorizontalMargin: 10, currentVerticalMargin: 20 }), activePrepTab: "stitch" });
+    // 72pt by 144pt pages, less the overlap; nothing left from column order.
+    expect(grid.element.style.gridTemplateRows).toBe("repeat(2, 124pt)");
+    expect(grid.element.style.gridAutoColumns).toBe("62pt");
+    expect(grid.element.style.gridTemplateColumns).toBe("");
+    expect(grid.element.style.gridAutoRows).toBe("");
+  });
+
+  it("drops row order's tracks when switching back to column order", () => {
+    const grid = createPageGrid(callbacks);
+    grid.update({ svgs, settings: settings({ currentLineDirection: "row" }), activePrepTab: "stitch" });
+    grid.update({ svgs, settings: settings({ currentLineDirection: "column", currentHorizontalMargin: 10 }), activePrepTab: "stitch" });
+    expect(grid.element.style.gridTemplateColumns).toBe("repeat(2, 62pt)");
+    expect(grid.element.style.gridTemplateRows).toBe("");
+    expect(grid.element.style.gridAutoColumns).toBe("");
+  });
+});

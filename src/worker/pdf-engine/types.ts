@@ -1,4 +1,5 @@
 import type { Layer } from "@/lib/pdf-utils";
+import type { PageOutline } from "@/lib/auto-stitch";
 
 /**
  * A document opened by a PDF engine: what the worker needs from a PDF (or image) to import,
@@ -16,6 +17,8 @@ export interface EngineDocument {
    * `enabledLayers` null shows the PDF's default layers.
    */
   renderSvg(pageIndex: number, options: { enabledLayers: number[] | null; rotation?: number }): Promise<string>;
+  /** What auto stitch reads from a page: where its lines run off it, and its text. */
+  outline(pageIndex: number): Promise<PageOutline>;
   close(): void;
 }
 
