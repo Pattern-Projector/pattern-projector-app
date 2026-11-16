@@ -10,71 +10,109 @@ import type { StitchGuess } from "@/lib/auto-stitch";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, isTouchDevice ? 2 : 4);
-const workerPool: { w: Worker; busy: boolean }[] = [];
-const taskQueue: {
-  pdfBuffer: ArrayBuffer;
-  mimeType: string;
-  message: any;
-  resolve: (val: any) => void;
-  reject: (err: any) => void;
-}[] = [];
-
-function getWorkerFromPool() {
-  const available = workerPool.find((slot) => !slot.busy);
-  if (available) { available.busy = true; return available; }
-  if (workerPool.length < MAX_WORKERS) {
-    const w = new PdfWorker();
-    const slot = { w, busy: true };
-    workerPool.push(slot);
-    return slot;
-  }
-  return null;
-}
 const WORKER_TASK_TIMEOUT_MS = 30000;
 
-function processQueue() {
-  if (taskQueue.length === 0) return;
-  const slot = getWorkerFromPool();
-  if (!slot) return;
-
-  const { pdfBuffer, mimeType, message, resolve, reject } = taskQueue.shift()!;
-  let settled = false;
-  
-  const timeoutId = window.setTimeout(() => {
-    if (settled) return;
-    settled = true;
-    slot.busy = false;
-    console.warn("[Engine] Worker task timed out after", WORKER_TASK_TIMEOUT_MS, "ms");
-    reject(new Error("Worker task timed out"));
-    processQueue();
-  }, WORKER_TASK_TIMEOUT_MS);
-
-  slot.w.onmessage = (e) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timeoutId);
-    slot.busy = false;
-    resolve(e.data);
-    processQueue();
-  };
-  slot.w.onerror = (e) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timeoutId);
-    slot.busy = false;
-    reject(e);
-    processQueue();
-  };
-
-  const buf = pdfBuffer.slice(0);
-  slot.w.postMessage({ ...message, pdfBuffer: buf, mimeType }, [buf]);
+interface WorkerLike {
+  onmessage: ((e: MessageEvent) => void) | null;
+  onerror: ((e: any) => void) | null;
+  postMessage(message: any, transfer?: Transferable[]): void;
+  terminate(): void;
 }
 
+/**
+ * Pool of PDF/SVG workers that tags each task with a unique requestId and terminates any worker
+ * that times out, replacing it so late replies cannot leak into subsequent tasks.
+ */
+export function createWorkerPool(
+  createWorker: () => WorkerLike = () => new PdfWorker(),
+  maxWorkers: number = MAX_WORKERS,
+  timeoutMs: number = WORKER_TASK_TIMEOUT_MS,
+) {
+  const pool: { w: WorkerLike; busy: boolean }[] = [];
+  const queue: {
+    pdfBuffer: ArrayBuffer;
+    mimeType: string;
+    message: any;
+    resolve: (val: any) => void;
+    reject: (err: any) => void;
+  }[] = [];
+  let nextRequestId = 1;
+
+  function acquireSlot() {
+    const available = pool.find((slot) => !slot.busy);
+    if (available) {
+      available.busy = true;
+      return available;
+    }
+    if (pool.length < maxWorkers) {
+      const slot = { w: createWorker(), busy: true };
+      pool.push(slot);
+      return slot;
+    }
+    return null;
+  }
+
+  function processQueue() {
+    if (queue.length === 0) return;
+    const slot = acquireSlot();
+    if (!slot) return;
+
+    const { pdfBuffer, mimeType, message, resolve, reject } = queue.shift()!;
+    const requestId = nextRequestId++;
+    let settled = false;
+
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      slot.w.onmessage = null;
+      slot.w.onerror = null;
+      slot.w.terminate();
+      slot.w = createWorker();
+      slot.busy = false;
+      console.warn("[Engine] Worker task timed out after", timeoutMs, "ms");
+      reject(new Error("Worker task timed out"));
+      processQueue();
+    }, timeoutMs);
+
+    slot.w.onmessage = (e) => {
+      if (settled || e.data?.requestId !== requestId) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      slot.busy = false;
+      resolve(e.data);
+      processQueue();
+    };
+    slot.w.onerror = (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      slot.busy = false;
+      reject(e);
+      processQueue();
+    };
+
+    const buf = pdfBuffer.slice(0);
+    slot.w.postMessage({ ...message, requestId, pdfBuffer: buf, mimeType }, [buf]);
+  }
+
+  function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
+    return new Promise((resolve, reject) => {
+      queue.push({ pdfBuffer, mimeType, message, resolve, reject });
+      processQueue();
+    });
+  }
+
+  function clearQueue() {
+    queue.length = 0;
+  }
+
+  return { runTask, clearQueue };
+}
+
+const defaultPool = createWorkerPool();
+
 async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
-  return new Promise((resolve, reject) => {
-    taskQueue.push({ pdfBuffer, mimeType, message, resolve, reject });
-    processQueue();
-  });
+  return defaultPool.runTask(pdfBuffer, mimeType, message);
 }
 
 export let currentSessionId = 0;
@@ -567,7 +605,7 @@ export function resetSession(fileName: string) {
 
 function incrementSession() {
   currentSessionId++;
-  taskQueue.length = 0;
+  defaultPool.clearQueue();
 }
 
 export function updateCurrentSVGs(svgs: string[]) {

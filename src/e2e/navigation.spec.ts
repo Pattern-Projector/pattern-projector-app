@@ -95,4 +95,63 @@ test.describe("Navigation & Sidebar", () => {
     await expect(page.locator(".view-load")).toBeVisible();
     await expect(page.locator(".sidebar-overlay")).toHaveCount(0);
   });
+
+  test("Concurrent route() calls while entering edit do not duplicate views or leak window listeners", async ({ page }) => {
+    await page.addInitScript(() => {
+      const active = new Map<string, Set<EventListenerOrEventListenerObject>>();
+      const origAdd = window.addEventListener.bind(window);
+      const origRemove = window.removeEventListener.bind(window);
+      (window as any).__activeWindowListeners = () => {
+        let total = 0;
+        for (const set of active.values()) total += set.size;
+        return total;
+      };
+      window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) => {
+        if (listener) {
+          if (!active.has(type)) active.set(type, new Set());
+          active.get(type)!.add(listener);
+          return origAdd(type, listener, options);
+        }
+      }) as typeof window.addEventListener;
+      window.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) => {
+        if (listener) {
+          active.get(type)?.delete(listener);
+          return origRemove(type, listener, options);
+        }
+      }) as typeof window.removeEventListener;
+    });
+
+    await page.goto("/");
+    await page.waitForSelector(".add-pattern-card");
+    await openPattern(page, SVG_FIXTURE);
+    await page.waitForSelector(".calibrate-grid-svg");
+    // Enter edit once cleanly so one-time lazy module listeners (e.g. paper.js) are already registered.
+    await switchMode(page, "edit");
+    await page.waitForSelector(".view-edit");
+    await page.evaluate(() => {
+      (window as any).state.view = "load";
+    });
+    await expect(page.locator(".view-load")).toBeVisible();
+
+    const baseline = await page.evaluate(() => (window as any).__activeWindowListeners());
+
+    await page.evaluate(() => {
+      const s = (window as any).state;
+      s.view = "edit";
+      s.triggerNotify();
+      s.triggerNotify();
+    });
+
+    await page.waitForSelector(".view-edit");
+    await expect(page.locator(".view-edit")).toHaveCount(1);
+
+    await page.evaluate(() => {
+      (window as any).state.view = "load";
+    });
+    await page.waitForSelector(".view-load");
+    await expect(page.locator(".view-edit")).toHaveCount(0);
+
+    const afterLeave = await page.evaluate(() => (window as any).__activeWindowListeners());
+    expect(afterLeave).toBe(baseline);
+  });
 });

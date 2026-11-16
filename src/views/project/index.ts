@@ -32,34 +32,10 @@ import * as Extend from "@/lib/extend/controller";
 import "@/views/project/style.css";
 import { icon, spinner } from "@/lib/icons";
 
-let lastView = "";
-let lastFileName = "";
-/** Whether the view was calibrating when it was last drawn: starting to calibrate brings the nudge pad out. */
-let calibratingWhenLastDrawn = false;
-/** The nudge pad is put away in the bottom right, so it stays there when the view is drawn again. */
-let padPutAway = false;
-
-function bringPadOutOnCalibrate() {
-  const s = Engine.settings;
-  // Saved, so loading the settings (each time the view's drawn) doesn't put it back.
-  if (s.isCalibrating && !calibratingWhenLastDrawn && !s.showMovement) {
-    s.showMovement = true;
-    Engine.saveSettings();
-  }
-  calibratingWhenLastDrawn = s.isCalibrating;
-}
-
 /** Two taps closer together than this (ms, px) are a double tap; a tap moves less than TAP_SLOP_PX. */
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
 const TAP_SLOP_PX = 10;
-
-state.onViewChange((v) => {
-  if (v !== "project") {
-    lastView = "";
-    Engine.settings.isZoomedOut = false;
-  }
-});
 
 let filtersSvg: SVGElement | null = null;
 let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
@@ -87,26 +63,29 @@ export function renderProjectView(): ViewResult {
     isShiftKey: false, isDrawingNewLine: false, pendingProjection: false
   };
 
+  let calibratingWhenLastDrawn = false;
+  let padPutAway = false;
+  const bringPadOutOnCalibrate = () => {
+    const s = Engine.settings;
+    if (s.isCalibrating && !calibratingWhenLastDrawn && !s.showMovement) {
+      s.showMovement = true;
+      Engine.saveSettings();
+    }
+    calibratingWhenLastDrawn = s.isCalibrating;
+  };
+
   // Calibration comes first once a session; after that, straight to projecting.
-  const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
-  if (isFreshEntry) {
-    Engine.settings.isCalibrating = !getSessionCalibration();
-  }
-  if (lastFileName !== state.currentFileName) {
-    Engine.resetPatternState();
-    Engine.settings.showGuideline = false;
-    Engine.settings.showDraftingToolbar = false;
-    Engine.settings.showScaleMenu = false;
-    Engine.settings.showRotateMenu = false;
-    Engine.settings.showLineWeightMenu = false;
-    Engine.settings.isZoomedOut = false;
-    Engine.settings.isMagnifying = false;
-  }
-  
-  lastView = "project";
-  if (isFreshEntry) calibratingWhenLastDrawn = false;
+  Engine.settings.isCalibrating = !getSessionCalibration();
+  Engine.resetPatternState();
+  Engine.settings.showGuideline = false;
+  Engine.settings.showDraftingToolbar = false;
+  Engine.settings.showScaleMenu = false;
+  Engine.settings.showRotateMenu = false;
+  Engine.settings.showLineWeightMenu = false;
+  Engine.settings.isZoomedOut = false;
+  Engine.settings.isMagnifying = false;
+
   bringPadOutOnCalibrate();
-  lastFileName = state.currentFileName;
 
   const container = el("div", { class: "view-project" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
@@ -685,9 +664,6 @@ export function renderProjectView(): ViewResult {
     if (!svgContent) return;
     if (format === "svg") {
       state.currentSvg = svgContent;
-      if (loadAfterExport) {
-        lastFileName = fileName + ".svg";
-      }
     }
     Engine.saveSettings();
     ctx.refreshView();
@@ -1078,10 +1054,7 @@ export function renderProjectView(): ViewResult {
         showAutoFullScreenModal();
       }
       Engine.loadSettings().then(() => {
-        if (isFreshEntry) {
-          return Engine.loadPatternSettings(state.currentFileName);
-        }
-        return Engine.ensurePatternSettingsLoaded(state.currentFileName);
+        return Engine.loadPatternSettings(state.currentFileName);
       }).then(() => {
         const svgEl = dom.patternLayer.querySelector("svg");
         const draftingJson = svgEl?.getAttribute("data-drafting-json");

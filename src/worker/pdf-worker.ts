@@ -50,13 +50,23 @@ self.onmessage = (event) => {
 };
 
 async function handle(event: MessageEvent) {
-  const { pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
+  const { pdfBuffer: buffer, mimeType: providedMimeType, requestId } = event.data;
+  const replyCtx = {
+    postMessage(msg: any, transfer?: Transferable[]) {
+      const payload = requestId !== undefined ? { ...msg, requestId } : msg;
+      if (transfer) {
+        ctx.postMessage(payload, transfer);
+      } else {
+        ctx.postMessage(payload);
+      }
+    },
+  };
 
   try {
     const srcFormat = normalizeFormat(providedMimeType) || (buffer ? detectFormat(buffer) : "pdf");
 
     if (srcFormat === "svg") {
-      handleSvgMessage(ctx as any, event.data);
+      handleSvgMessage(replyCtx, event.data);
       return;
     }
 
@@ -64,11 +74,11 @@ async function handle(event: MessageEvent) {
       return;
     }
 
-    await handlePdfMessage(ctx as any, srcFormat, event.data);
+    await handlePdfMessage(replyCtx, srcFormat, event.data);
   } catch (error) {
     console.error("[Worker] Error handling message:", error);
     const msg = error instanceof Error ? error.message : String(error);
-    ctx.postMessage({
+    replyCtx.postMessage({
       type: "ERROR",
       error: msg,
       message: msg,

@@ -68,3 +68,50 @@ describe("Auto stitch", () => {
     expect(await Engine.detectStitch("application/pdf")).toBeNull();
   });
 });
+
+describe("Worker pool", () => {
+  it("terminates a timed-out worker and ignores late replies for the next task", async () => {
+    const created: Array<{
+      onmessage: ((e: MessageEvent) => void) | null;
+      onerror: ((e: Event) => void) | null;
+      terminated: boolean;
+      postMessage: (msg: any) => void;
+      terminate: () => void;
+    }> = [];
+
+    const pool = Engine.createWorkerPool(() => {
+      const idx = created.length;
+      const w = {
+        onmessage: null as ((e: MessageEvent) => void) | null,
+        onerror: null as ((e: Event) => void) | null,
+        terminated: false,
+        postMessage(msg: any) {
+          if (idx === 0) {
+            // First worker stalls past the 15ms timeout, then tries to reply late at 35ms.
+            setTimeout(() => {
+              w.onmessage?.({ data: { type: "STALE", requestId: msg.requestId } } as MessageEvent);
+            }, 35);
+          } else {
+            // Replacement worker replies promptly with its own requestId.
+            setTimeout(() => {
+              w.onmessage?.({ data: { type: "FRESH", requestId: msg.requestId } } as MessageEvent);
+            }, 5);
+          }
+        },
+        terminate() {
+          w.terminated = true;
+        },
+      };
+      created.push(w);
+      return w;
+    }, 1, 15);
+
+    const buf = new ArrayBuffer(4);
+    await expect(pool.runTask(buf, "application/pdf", { type: "TASK_1" })).rejects.toThrow("Worker task timed out");
+    expect(created[0].terminated).toBe(true);
+
+    const nextResult = await pool.runTask(buf, "application/pdf", { type: "TASK_2" });
+    expect(nextResult.type).toBe("FRESH");
+    expect(created).toHaveLength(2);
+  });
+});

@@ -132,12 +132,11 @@ describe("Edit View Autosave and Dirty State", () => {
     Engine.pushHistory("Add shape");
     expect(saveBtn.classList.contains("is-dirty")).toBe(true);
 
-    // Navigate away to project
+    // Navigate away and destroy the view
     state.view = "project";
+    editView.destroy();
 
     await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
     expect(showToast).not.toHaveBeenCalled();
-
-    editView.destroy();
   });
 });

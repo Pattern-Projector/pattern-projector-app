@@ -407,6 +407,9 @@ export async function renderEditView(): Promise<ViewResult> {
   /** The edited pattern back into the library (it replaces the pattern's copy there). */
   const save = async (options?: { silent?: boolean }): Promise<boolean> => {
     const silent = Boolean(options?.silent);
+    const capturedFileName = state.currentFileName;
+    const capturedFileData = state.fileData;
+    const capturedHandle = state.fileHandle;
     try {
       const svg = Engine.exportSVG();
       if (!svg) return false;
@@ -414,12 +417,14 @@ export async function renderEditView(): Promise<ViewResult> {
       await Engine.saveSettings();
 
       const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
-      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || state.fileHandle)) {
-        if (!silent || state.fileHandle) {
+      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || capturedHandle)) {
+        if (!silent || capturedHandle) {
           const saved = await saveFileDirectly(svg, name, { silent });
           if (saved) {
-            const { resetSession } = await import("@/views/import/engine");
-            resetSession(state.currentFileName);
+            if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
+              const { resetSession } = await import("@/views/import/engine");
+              resetSession(state.currentFileName);
+            }
             markClean();
             return true;
           }
@@ -428,16 +433,18 @@ export async function renderEditView(): Promise<ViewResult> {
       }
 
       const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
-      const saved = await saveFileToIDB(file, svg, state.fileHandle || undefined);
-      state.fileData = saved.data;
-      state.currentFileName = saved.name;
-      state.currentSvg = svg;
-      state.thumbnail = svg;
+      const saved = await saveFileToIDB(file, svg, capturedHandle || undefined);
       const { invalidateLoadViewCache } = await import("@/views/load");
       invalidateLoadViewCache();
-      // The project view shows this version from now on, not what it had cached.
-      const { resetSession } = await import("@/views/import/engine");
-      resetSession(saved.name);
+      if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
+        state.fileData = saved.data;
+        state.currentFileName = saved.name;
+        state.currentSvg = svg;
+        state.thumbnail = svg;
+        // The project view shows this version from now on, not what it had cached.
+        const { resetSession } = await import("@/views/import/engine");
+        resetSession(saved.name);
+      }
       markClean();
       if (!silent) {
         showToast(t("Common.saved"));
@@ -507,16 +514,6 @@ export async function renderEditView(): Promise<ViewResult> {
     }
   };
   window.addEventListener("beforeunload", handleBeforeUnload);
-
-  const unsubViewChange = state.onViewChange((newView) => {
-    if (newView !== "edit" && isDirty) {
-      if (autosaveTimer) {
-        window.clearTimeout(autosaveTimer);
-        autosaveTimer = null;
-      }
-      void save({ silent: true });
-    }
-  });
 
   // ---- Drawing the rail, toolbar and drawer ----
   /** The tool's options along the top; hidden for a tool with none. */
@@ -611,7 +608,6 @@ export async function renderEditView(): Promise<ViewResult> {
       setBeforeLeavingEdit(null);
       window.removeEventListener("beforeunload", handleBeforeUnload);
       unplaceDrawer();
-      unsubViewChange();
       Engine.setHistoryHooks({ onChange: undefined });
       if (autosaveTimer) {
         window.clearTimeout(autosaveTimer);

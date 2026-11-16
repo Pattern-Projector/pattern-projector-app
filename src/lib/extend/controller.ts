@@ -59,8 +59,14 @@ let heartbeatTimer: number | null = null;
 let lastViewPoints: Point[] | null = null;
 let lastFrame: FrameTransform | null = null;
 let lastWasCalibrating = false;
-let lastSentState = "";
+let stateDirty = true;
+let lastSentMeta = "";
 let patternDirty = true;
+
+/** Marks extended-mode state as needing re-send on the next frame. */
+export function markExtendStateDirty() {
+  stateDirty = true;
+}
 let lastPatternSent = 0;
 let observedPatternLayer: Element | null = null;
 const patternObserver = typeof MutationObserver !== "undefined"
@@ -339,7 +345,8 @@ function handleMessage(msg: ToController) {
       else if (sizeChanged && pointsUntouched) pickPoints();
       if (msg.type === "hello") {
         patternDirty = true;
-        lastSentState = "";
+        stateDirty = true;
+        lastSentMeta = "";
         lastSentCursor = "";
       }
       if (firstContact || sizeChanged || contextChanged || msg.type === "hello") notify();
@@ -347,7 +354,8 @@ function handleMessage(msg: ToController) {
     }
     case "need-pattern":
       patternDirty = true;
-      lastSentState = "";
+      stateDirty = true;
+      lastSentMeta = "";
       break;
     case "key":
       // Keys pressed while the projector window has focus work here, as if typed in this one.
@@ -376,6 +384,8 @@ function begin() {
   lastViewPoints = null;
   lastFrame = null;
   lastWasCalibrating = true;
+  stateDirty = true;
+  lastSentMeta = "";
   if (rafId === null) rafId = requestAnimationFrame(tick);
   if (heartbeatTimer === null) heartbeatTimer = window.setInterval(() => post({ type: "heartbeat" }), 1000);
   for (const type of POINTER_EVENTS) window.addEventListener(type, trackPointer, true);
@@ -420,7 +430,8 @@ function teardown() {
   projectorWindow = null;
   projectorSize = null;
   projectorContext = null;
-  lastSentState = "";
+  stateDirty = true;
+  lastSentMeta = "";
   patternDirty = true;
   setCalibrationNudgeScale(1);
   resetViewState();
@@ -540,8 +551,11 @@ function getFlatView(ws: HTMLElement): { points: Point[]; unitScale: number; off
 }
 
 function tick() {
+  if (!connected) {
+    rafId = null;
+    return;
+  }
   rafId = requestAnimationFrame(tick);
-  if (!connected) return;
   const s = Engine.settings;
   const ws = getWorkspace();
 
@@ -549,6 +563,7 @@ function tick() {
   if (lastWasCalibrating && lastViewPoints && lastFrame && s.points.length >= 4 && !samePoints(s.points, lastViewPoints)) {
     projectorPoints = toProjector(s.points, lastFrame);
     pointsUntouched = false;
+    stateDirty = true;
     saveStoredCalibration();
   }
 
@@ -604,21 +619,23 @@ function sendCursor(ws: HTMLElement | null, frame: FrameTransform | null, flat: 
 function sendState(active: boolean) {
   const s = Engine.settings as unknown as Record<string, any>;
   const calibrationNode = document.querySelector(".view-project .calibrate-workspace") as any;
+  const theme = document.documentElement.dataset.theme || "light";
+  const calibrationFocus: number[] = calibrationNode?.getFocusIndices?.() ?? [];
+  const meta = `${active}|${theme}|${state.currentFileName}|${calibrationFocus.join(",")}`;
+  if (!stateDirty && meta === lastSentMeta) return;
+  stateDirty = false;
+  lastSentMeta = meta;
   const settings = snapshotSettings(s, projectorPoints);
   // The projection is always true to size: this window's zoom is its own.
   settings.zoom = 1;
-  const msg: ToProjector = {
+  post({
     type: "state",
     active,
     settings,
-    theme: document.documentElement.dataset.theme || "light",
+    theme,
     fileName: state.currentFileName,
-    calibrationFocus: calibrationNode?.getFocusIndices?.() ?? [],
-  };
-  const key = JSON.stringify(msg);
-  if (key === lastSentState) return;
-  lastSentState = key;
-  post(msg);
+    calibrationFocus,
+  });
 }
 
 function sendPatternIfChanged(ws: HTMLElement | null) {

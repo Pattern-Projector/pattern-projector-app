@@ -264,4 +264,25 @@ test.describe("Edit view", () => {
     const after = await actionsBox.boundingBox();
     expect(after!.x !== before!.x || after!.y !== before!.y).toBe(true);
   });
+
+  test("dirty edit save on leaving does not overwrite a newly opened file", async ({ page }) => {
+    await openInEditView(page);
+    await page.locator(".btn-edit-rectangle").click();
+    const ws = await page.locator(".edit-workspace").boundingBox();
+    expect(ws).not.toBeNull();
+    await page.mouse.move(ws!.x + 120, ws!.y + 120);
+    await page.mouse.down();
+    await page.mouse.move(ws!.x + 220, ws!.y + 200);
+    await page.mouse.up();
+
+    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".sidebar-overlay .btn-nav-patterns").click();
+    await expect(page.locator(".view-load")).toBeVisible();
+
+    await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg", "project");
+    await page.waitForTimeout(300);
+
+    const currentFile = await page.evaluate(() => (window as any).state.currentFileName);
+    expect(currentFile).toBe("1inch-grid-pattern.svg");
+  });
 });

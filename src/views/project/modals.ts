@@ -19,7 +19,7 @@ export const showAutoFullScreenModal = () => {
       el("button", { class: "btn-ghost", onclick: () => {
         state.autoFullScreen = false;
         Engine.saveSettings();
-        state.triggerNotify();
+        state.notifyChrome();
         if (isFullscreen()) {
           exitFullscreen();
         }

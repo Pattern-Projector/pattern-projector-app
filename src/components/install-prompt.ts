@@ -121,7 +121,7 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
           onclick: () => {
             localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
             close();
-            state.triggerNotify();
+            state.notifyChrome();
             showOpenInstructions("install");
           },
         },

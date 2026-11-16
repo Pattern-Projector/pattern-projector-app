@@ -7,6 +7,7 @@ import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRota
 import { type CalibrationContext } from "@/lib/calibration-context";
 import { getSessionCalibration } from "@/lib/calibration-session";
 import { fitCubic, fromLineFrame, nearestT, toLineFrame } from "@/lib/curve-fit";
+import { markExtendStateDirty } from "@/lib/extend/controller";
 
 export interface Line {
   points: [Point, Point];
@@ -752,6 +753,7 @@ function normalizeSavedSettings(saved: any) {
 }
 
 export async function saveSettings() {
+  markExtendStateDirty();
   // Create a copy to avoid side effects on the live settings object
   const toSave = JSON.parse(JSON.stringify(settings));
   if (persistPointsOverride) toSave.points = JSON.parse(JSON.stringify(persistPointsOverride()));
@@ -795,10 +797,7 @@ export async function saveSettings() {
   }
 }
 
-let loadedPatternFileName: string | null = null;
-
 export function resetPatternState() {
-  loadedPatternFileName = null;
   settings.rotation = 0;
   settings.flipH = false;
   settings.flipV = false;
@@ -825,13 +824,7 @@ export function resetPatternState() {
   settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
 }
 
-export async function ensurePatternSettingsLoaded(fileName: string) {
-  if (loadedPatternFileName === fileName) return;
-  await loadPatternSettings(fileName);
-}
-
 export async function loadPatternSettings(fileName: string) {
-  loadedPatternFileName = fileName;
   session.isScaleWarningDismissed = false;
   
   const defaultLineWeight = 1;

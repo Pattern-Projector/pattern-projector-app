@@ -139,7 +139,7 @@ export function renderLibraryActions(): HTMLElement[] {
               installState.prompt.prompt();
               const { outcome } = await installState.prompt.userChoice;
               if (outcome === "accepted") {
-                state.triggerNotify();
+                state.notifyChrome();
               }
             } else {
               // Show instructions on how to manually install the app

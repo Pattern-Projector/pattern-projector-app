@@ -106,7 +106,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   installState.prompt = e;
   localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
-  state.triggerNotify(); // Re-render to show install button
+  state.notifyChrome(); // Re-render header to show install button
 });
 
 (window as any).state = state;
@@ -114,7 +114,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 window.addEventListener("appinstalled", () => {
   installState.prompt = null;
   localStorage.setItem(STORAGE_KEYS.PWA_INSTALLED, "true");
-  state.triggerNotify(); // Re-render to update or hide button
+  state.notifyChrome(); // Re-render header to update or hide button
 });
 
 // The native apps bundle every file, so they don't need the offline service worker (and its
@@ -165,7 +165,7 @@ async function bootstrap() {
       if (Array.isArray(relatedApps) && relatedApps.length === 0) {
         if (localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED)) {
           localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
-          state.triggerNotify();
+          state.notifyChrome();
         }
       }
     }).catch(() => {});
@@ -196,8 +196,10 @@ async function bootstrap() {
 
   let activeViewDestroy: (() => void) | null = null;
   let currentActiveView: string = state.view;
+  let routeToken = 0;
 
   const route = async () => {
+    const token = ++routeToken;
     const enteringProject = state.view === "project" && currentActiveView !== "project";
     currentActiveView = state.view;
 
@@ -231,19 +233,33 @@ async function bootstrap() {
         break;
       case "import":
         // A photo has its own import (Calibrate, Enhance); PDFs the usual one.
-        viewResult = isRasterImageName(state.currentFileName)
-          ? (await import("@/views/import/image")).renderImageImportView()
-          : await renderImportView();
+        if (isRasterImageName(state.currentFileName)) {
+          const { renderImageImportView } = await import("@/views/import/image");
+          if (token !== routeToken) return;
+          viewResult = renderImageImportView();
+        } else {
+          viewResult = await renderImportView();
+        }
         break;
-      case "edit":
+      case "edit": {
         // paper.js is only loaded for editing.
-        viewResult = await (await import("@/views/edit")).renderEditView();
+        const { renderEditView } = await import("@/views/edit");
+        if (token !== routeToken) return;
+        viewResult = await renderEditView();
         break;
+      }
       case "project":
         viewResult = await renderProjectView();
         break;
       default:
         viewResult = await renderLoadView();
+    }
+
+    if (token !== routeToken) {
+      if (viewResult && typeof viewResult === "object" && "destroy" in viewResult) {
+        viewResult.destroy();
+      }
+      return;
     }
 
     // Extract element and destroy from ViewResult, or treat as plain element
@@ -273,6 +289,10 @@ async function bootstrap() {
 
   state.onViewChange(() => {
     route();
+  });
+
+  state.onChromeChange(() => {
+    headerContainer.replaceChildren(renderHeader());
   });
 
   // Initial Route

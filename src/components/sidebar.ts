@@ -106,7 +106,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               setAppTheme(th);
               applyTheme(state.view);
               currentSidebarSection = "main";
-              state.triggerNotify();
+              state.notifyChrome();
               updateSidebar();
             },
             ariaLabel: t("Header.theme"),

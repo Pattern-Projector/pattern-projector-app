@@ -6,6 +6,7 @@ import { renderDraftingOverlay } from "@/components/drafting/overlay";
 import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
+import { markExtendStateDirty } from "@/lib/extend/controller";
 
 function getMirrorClipPolygon(
   p0: Point,
@@ -162,6 +163,7 @@ function updateFilters(dom: ProjectContext["dom"]) {
 
 
 export function updateTransform(ctx: ProjectContext) {
+  markExtendStateDirty();
   const { vs, dom } = ctx;
   vs.currentUpdateTransform = ctx.updateTransform;
   const s = Engine.settings;

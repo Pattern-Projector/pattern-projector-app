@@ -15,6 +15,7 @@ export class AppState {
   private _view: ViewMode = "load";
   private _currentFileName: string = "";
   private listeners: Array<(view: ViewMode) => void> = [];
+  private chromeListeners: Array<() => void> = [];
   private unitListeners: Array<(unit: "in" | "cm") => void> = [];
 
   fileData: Blob | null = null;
@@ -125,7 +126,7 @@ export class AppState {
     try {
       localStorage.setItem(STORAGE_KEYS.AUTO_FULLSCREEN, val.toString());
     } catch (e) {}
-    this.triggerNotify();
+    this.notifyChrome();
   }
 
   /** Labels in effect: the person's choice, or the new-user intro while it runs. */
@@ -149,7 +150,7 @@ export class AppState {
     if (typeof document !== "undefined") {
       document.documentElement.dataset.showLabels = this.showButtonLabels ? "true" : "false";
     }
-    this.triggerNotify();
+    this.notifyChrome();
   }
 
   set showButtonLabels(val: boolean) {
@@ -166,7 +167,7 @@ export class AppState {
     if (typeof document !== "undefined") {
       document.documentElement.dataset.showLabels = val ? "true" : "false";
     }
-    this.triggerNotify();
+    this.notifyChrome();
   }
 
   get unit(): "in" | "cm" {
@@ -210,9 +211,19 @@ export class AppState {
     this.notifyListeners();
   }
 
-  // Explicitly trigger a re-render without changing the view mode
+  /** Re-render the current view in place (alias for notifyView). */
   triggerNotify() {
+    this.notifyView();
+  }
+
+  /** Re-render the active view without changing the view mode. */
+  notifyView() {
     this.notifyListeners();
+  }
+
+  /** Re-render only the header/chrome without tearing down the active view. */
+  notifyChrome() {
+    this.chromeListeners.forEach((fn) => fn());
   }
 
   private notifyListeners() {
@@ -223,6 +234,13 @@ export class AppState {
     this.listeners.push(callback);
     return () => {
       this.listeners = this.listeners.filter(cb => cb !== callback);
+    };
+  }
+
+  onChromeChange(callback: () => void) {
+    this.chromeListeners.push(callback);
+    return () => {
+      this.chromeListeners = this.chromeListeners.filter((cb) => cb !== callback);
     };
   }
 }
