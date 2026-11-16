@@ -1463,7 +1463,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(regularLine!.data?.isGrainline).toBeUndefined();
   });
 
-  it('renders only the line-end arrow buttons in the pen tool (no grainline toggle)', async () => {
+  it('renders arrow buttons and grainline toggle in both node and finished single-segment pen tool', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const actions = {
       setTool: vi.fn(),
@@ -1474,18 +1474,17 @@ describe('Edit Engine (Paper.js version)', () => {
       refreshCanvas: vi.fn(),
     };
 
-    // 1. Pen tool has no arrow or grainline buttons
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // 1. Pen tool with nothing active has no arrow or grainline buttons
     Engine.settings.activeTool = "trace";
     let toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
     expect(toolbar.querySelector('.btn-pen-arrow-start')).toBeNull();
     expect(toolbar.querySelector('.btn-node-arrow-start')).toBeNull();
-
-    // 2. In Node (Points) tool with an open line: arrow buttons and grainline toggle appear
-    const paper = require('paper');
-    const scope = new paper.PaperScope();
-    scope.setup(new paper.Size(800, 600));
-    Engine.setPaperScope(scope);
 
     const layer = new scope.Layer({ name: "Layer 1" });
 
@@ -1503,11 +1502,20 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.btn-node-arrow-end')).toBeNull();
     expect(toolbar.querySelector('.btn-grainline-toggle')).toBeNull();
 
-    // 2b. An open path with exactly 2 points: arrows and grainline toggle DO appear
+    // 2b. An open path with exactly 2 points: arrows and grainline toggle DO appear in both node and pen tools
     const line = new scope.Path();
     line.add(new scope.Point(100, 100));
     line.add(new scope.Point(200, 100));
     layer.addChild(line);
+
+    Engine.settings.activeTool = "trace";
+    Engine.updatePathHandles(line);
+    toolbar = renderEditToolbar(actions);
+    expect(toolbar.querySelector('.btn-node-arrow-start')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-node-arrow-end')).not.toBeNull();
+    expect(toolbar.querySelector('.btn-grainline-toggle')).not.toBeNull();
+
+    Engine.settings.activeTool = "node";
 
     Engine.settings.activeTool = "node";
     Engine.updatePathHandles(line);

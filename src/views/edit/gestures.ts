@@ -57,6 +57,7 @@ export function setupEditGestures(
   let didPushRotateHistory = false;
   let rotateCenter: paper.Point | null = null;
   let rotateStartAngle = 0;
+  let rotateRawAngle = 0;
   let rotateTargetItem: paper.Item | null = null;
   let isScalingSelection = false;
   let didPushScaleHistory = false;
@@ -914,6 +915,7 @@ export function setupEditGestures(
           rotateCenter = hitRotate.item.data.center;
           rotateStartAngle = pt.subtract(rotateCenter!).angle;
           rotateTargetItem = hitRotate.item.data.targetItem || null;
+          rotateRawAngle = rotateTargetItem?.className === "PointText" ? (rotateTargetItem.rotation || 0) : 0;
           applyRotateCursor();
           return;
         }
@@ -1906,6 +1908,34 @@ export function setupEditGestures(
         const pt = viewToProject(e.clientX, e.clientY);
         const currentAngle = pt.subtract(rotateCenter).angle;
         let deltaAngle = currentAngle - rotateStartAngle;
+        while (deltaAngle > 180) deltaAngle -= 360;
+        while (deltaAngle < -180) deltaAngle += 360;
+
+        if (rotateTargetItem?.className === "PointText") {
+          rotateRawAngle += deltaAngle;
+          rotateStartAngle = currentAngle;
+          let targetAngle = rotateRawAngle;
+          if (e.shiftKey) {
+            targetAngle = Math.round(rotateRawAngle / 15) * 15;
+          } else {
+            const nearest45 = Math.round(rotateRawAngle / 45) * 45;
+            if (Math.abs(rotateRawAngle - nearest45) <= 5) {
+              targetAngle = nearest45;
+            }
+          }
+          const applyDelta = targetAngle - (rotateTargetItem.rotation || 0);
+          if (Math.abs(applyDelta) >= 0.05) {
+            if (!didPushRotateHistory) {
+              Engine.pushHistory();
+              didPushRotateHistory = true;
+            }
+            rotateTargetItem.rotate(applyDelta, rotateCenter!);
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+          }
+          return;
+        }
+
         if (e.shiftKey) {
           deltaAngle = Math.round(deltaAngle / 15) * 15;
         }
@@ -2420,7 +2450,14 @@ export function setupEditGestures(
       if (isDrawingSelection && selectionPath) {
         selectionPath.closed = true;
         if (s.activeTool === "node") {
-          Engine.selectNodesInPath(selectionPath, e.shiftKey);
+          if (Engine.selectedPathForHandles) {
+            Engine.selectNodesInPath(selectionPath, e.shiftKey);
+          } else {
+            const matched = Engine.selectItemsInPath(selectionPath);
+            if (matched.length === 1 && matched[0].className === "Path") {
+              Engine.selectNodesInPath(selectionPath, e.shiftKey);
+            }
+          }
         } else {
           Engine.setPiecePicked(false);
           Engine.selectItemsInPath(selectionPath);

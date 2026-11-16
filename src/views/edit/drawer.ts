@@ -161,12 +161,12 @@ function smallButton(
   iconName: IconName,
   title: string,
   onclick: (e: Event) => void,
-  opts: { label?: string; className?: string; disabled?: boolean; plain?: boolean } = {},
+  opts: { label?: string; className?: string; disabled?: boolean; plain?: boolean; row?: boolean } = {},
 ) {
-  const { label, className = "", disabled = false, plain = false } = opts;
+  const { label, className = "", disabled = false, plain = false, row = true } = opts;
   return el("button", {
     type: "button",
-    class: `btn-ghost icon-only edit-row-btn ${className} ${disabled ? "disabled" : ""}`.trim(),
+    class: `btn-ghost icon-only ${row ? "edit-row-btn" : ""} ${className} ${disabled ? "disabled" : ""}`.trim(),
     ...(plain ? { "aria-label": title } : { title, ...(label ? { "data-label": label } : {}) }),
     disabled,
     onclick: (e: Event) => {
@@ -253,7 +253,7 @@ function menuButton(
   menuLabel: string,
   menuClass: string,
   items: (MenuItem | "divider")[],
-  opts: { label?: string; className?: string; plain?: boolean },
+  opts: { label?: string; className?: string; plain?: boolean; row?: boolean },
 ): HTMLElement {
   const btn = smallButton(iconName, title, () => {
     if (drawerMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
@@ -815,12 +815,17 @@ function renderLayers(
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
     Engine.markChanged();
+    actions.refresh();
     actions.refreshCanvas();
+  };
+  const allVisible = layers.every((l) => l.visible !== false);
+  const toggleAllLayers = () => {
+    Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
+    changed();
   };
   const list = createLayerList(
     () => Engine.settings.patternLayers || [],
     changed,
-    (visible) => Engine.setPatternLayersVisible(layers.map((l) => l.id), visible),
   );
   return renderCollapsibleSection(
     "layers",
@@ -828,6 +833,14 @@ function renderLayers(
     [el("div", { class: "edit-drawer-layers" }, [list.container])],
     isCollapsed,
     onToggle,
+    [
+      smallButton(
+        allVisible ? "visibility" : "visibility_off",
+        allVisible ? t("Common.hideAll") : t("Common.showAll"),
+        toggleAllLayers,
+        { label: allVisible ? t("Common.hideAll") : t("Common.showAll") },
+      ),
+    ],
   );
 }
 
@@ -870,7 +883,7 @@ function downloadMenuButton(): HTMLElement {
     { icon: "description", label: t("Edit.downloadSvg"), className: "edit-download-svg", run: () => download("svg") },
     { icon: "picture_as_pdf", label: t("Edit.downloadPdf"), className: "edit-download-pdf", run: () => download("pdf") },
     { icon: "bug_report", label: t("Edit.downloadScrambled"), title: t("Edit.downloadScrambledTitle"), className: "edit-download-scrambled", run: downloadScrambled },
-  ], { label: t("Common.download"), className: "edit-download" });
+  ], { label: t("Common.download"), className: "edit-download", row: false });
 }
 
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {

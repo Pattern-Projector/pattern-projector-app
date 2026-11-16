@@ -3,6 +3,7 @@ import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart } from "./bust";
 import { cloneBustTemplate, isPrincess } from "./bust/variants";
+import { resetPlacedBustHandles } from "./bust/adjust";
 import { princessMarksPlaced } from "./bust/princess-template";
 import { applySpread, defaultSlashLine, performSlash } from "./slash-spread";
 import { commitAddSeam, loadSeamPoints, startAddSeam } from "./add-seam";
@@ -162,6 +163,7 @@ export function cancelAlteration() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
+  resetPlacedBustHandles();
   alterState.upperSectionItems = [];
   alterState.lowerSectionItems = [];
   alterState.seamPoints = [];
@@ -548,6 +550,7 @@ export function commitBustAlteration() {
   alterState.waistCutEnd = null;
   alterState.bustTemplate = null;
   alterState.baseBustTemplate = null;
+  resetPlacedBustHandles();
   alterState.upperSectionItems = [];
   alterState.lowerSectionItems = [];
   alterState.originalLayerName = null;

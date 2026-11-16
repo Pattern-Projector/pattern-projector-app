@@ -224,6 +224,106 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
 /** Picked in the piece dropdown for a new piece (not a piece's name: those are paper-safe). */
 const NEW_PIECE = "\u0000new";
 
+/** Largest non-empty text in `picked`, to pre-fill a new piece's name. */
+function largestTextInSelection(picked: paper.Item[]): string | null {
+  type Candidate = { text: string; size: number; area: number };
+  let best: Candidate | null = null;
+  const consider = (c: Candidate) => {
+    if (!best || c.size > best.size || (c.size === best.size && c.area > best.area)) {
+      best = c;
+    }
+  };
+  const visit = (item: paper.Item) => {
+    if (item.className === "PointText") {
+      const pt = item as paper.PointText;
+      const text = (pt.content || "").trim().replace(/\s+/g, " ");
+      if (!text) return;
+      const fontSize = typeof pt.fontSize === "number" ? pt.fontSize : parseFloat(String(pt.fontSize)) || 0;
+      const size = fontSize * Math.abs(pt.scaling?.y ?? 1);
+      const area = pt.bounds?.area || 0;
+      consider({ text, size, area });
+      return;
+    }
+    if (item.children) {
+      for (const child of item.children) visit(child);
+    }
+  };
+  for (const item of picked) visit(item);
+  return (best as Candidate | null)?.text ?? null;
+}
+
+/** Start/end arrow and grainline controls for an open path. */
+function renderOpenPathControls(
+  openPath: NonNullable<ReturnType<typeof Engine.getActiveNodeOpenPath>>,
+  actions: EditActions,
+  content: HTMLElement[],
+): void {
+  const hasStart = openPath.arrowMode === "start" || openPath.arrowMode === "both";
+  const hasEnd = openPath.arrowMode === "end" || openPath.arrowMode === "both";
+  content.push(
+    iconButton({
+      icon: hasStart ? "arrow_back" : "horizontal_rule",
+      title: t("Edit.startArrow"),
+      label: t("Edit.startArrow"),
+      active: hasStart,
+      className: "btn-node-arrow-start",
+      onclick: () => {
+        const nextStart = !hasStart;
+        const nextMode = nextStart && hasEnd ? "both" : nextStart ? "start" : hasEnd ? "end" : "none";
+        if (openPath.isGrainline && openPath.grainlineGroup) {
+          Engine.setGrainlineArrowMode(openPath.grainlineGroup, nextMode);
+        } else {
+          Engine.setPathArrowMode(openPath.path, nextMode);
+        }
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }),
+    iconButton({
+      icon: hasEnd ? "arrow_forward" : "horizontal_rule",
+      title: t("Edit.endArrow"),
+      label: t("Edit.endArrow"),
+      active: hasEnd,
+      className: "btn-node-arrow-end",
+      onclick: () => {
+        const nextEnd = !hasEnd;
+        const nextMode = hasStart && nextEnd ? "both" : hasStart ? "start" : nextEnd ? "end" : "none";
+        if (openPath.isGrainline && openPath.grainlineGroup) {
+          Engine.setGrainlineArrowMode(openPath.grainlineGroup, nextMode);
+        } else {
+          Engine.setPathArrowMode(openPath.path, nextMode);
+        }
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }),
+    textButton({
+      text: t("Core.grainline"),
+      title: openPath.isGrainline ? t("Edit.removeGrainline") : t("Core.grainline"),
+      active: openPath.isGrainline,
+      className: "btn-grainline-toggle",
+      onclick: () => {
+        if (openPath.isGrainline && openPath.grainlineGroup) {
+          const newLine = Engine.setPathAsGrainline(openPath.grainlineGroup, false);
+          if (newLine && newLine.className === "Path") {
+            Engine.updatePathHandles(newLine as paper.Path);
+          }
+        } else {
+          const gl = Engine.setPathAsGrainline(openPath.path, true);
+          if (gl && gl.className === "Group") {
+            const mainLine = (gl as paper.Group).children.find(
+              (c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper
+            ) as paper.Path;
+            if (mainLine) Engine.updatePathHandles(mainLine);
+          }
+        }
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }),
+  );
+}
+
 /** Which piece what's picked is in, to move it to another or to a new one. */
 function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
   const pieces = Engine.getPatternLayers();
@@ -242,7 +342,7 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
     (val: string) => {
       if (val === current) return;
       if (val === NEW_PIECE) {
-        newPieceName = Engine.nextPieceName();
+        newPieceName = largestTextInSelection(picked) || Engine.nextPieceName();
         focusNewPieceName = true;
         actions.refresh();
         return;
@@ -261,7 +361,7 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
-  if (s.activeTool !== "select") newPieceName = null;
+  if (s.activeTool !== "select" && s.activeTool !== "node") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
   if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
@@ -336,70 +436,15 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
-      const hasStart = openPath.arrowMode === "start" || openPath.arrowMode === "both";
-      const hasEnd = openPath.arrowMode === "end" || openPath.arrowMode === "both";
-      content.push(
-        iconButton({
-          icon: hasStart ? "arrow_back" : "horizontal_rule",
-          title: t("Edit.startArrow"),
-          label: t("Edit.startArrow"),
-          active: hasStart,
-          className: "btn-node-arrow-start",
-          onclick: () => {
-            const nextStart = !hasStart;
-            const nextMode = nextStart && hasEnd ? "both" : nextStart ? "start" : hasEnd ? "end" : "none";
-            if (openPath.isGrainline && openPath.grainlineGroup) {
-              Engine.setGrainlineArrowMode(openPath.grainlineGroup, nextMode);
-            } else {
-              Engine.setPathArrowMode(openPath.path, nextMode);
-            }
-            actions.refresh();
-            actions.refreshCanvas();
-          },
-        }),
-        iconButton({
-          icon: hasEnd ? "arrow_forward" : "horizontal_rule",
-          title: t("Edit.endArrow"),
-          label: t("Edit.endArrow"),
-          active: hasEnd,
-          className: "btn-node-arrow-end",
-          onclick: () => {
-            const nextEnd = !hasEnd;
-            const nextMode = hasStart && nextEnd ? "both" : hasStart ? "start" : nextEnd ? "end" : "none";
-            if (openPath.isGrainline && openPath.grainlineGroup) {
-              Engine.setGrainlineArrowMode(openPath.grainlineGroup, nextMode);
-            } else {
-              Engine.setPathArrowMode(openPath.path, nextMode);
-            }
-            actions.refresh();
-            actions.refreshCanvas();
-          },
-        }),
-        textButton({
-          text: t("Core.grainline"),
-          title: openPath.isGrainline ? t("Edit.removeGrainline") : t("Core.grainline"),
-          active: openPath.isGrainline,
-          className: "btn-grainline-toggle",
-          onclick: () => {
-            if (openPath.isGrainline && openPath.grainlineGroup) {
-              const newLine = Engine.setPathAsGrainline(openPath.grainlineGroup, false);
-              if (newLine && newLine.className === "Path") {
-                Engine.updatePathHandles(newLine as paper.Path);
-              }
-            } else {
-              const gl = Engine.setPathAsGrainline(openPath.path, true);
-              if (gl && gl.className === "Group") {
-                const mainLine = (gl as paper.Group).children.find(
-                  (c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper
-                ) as paper.Path;
-                if (mainLine) Engine.updatePathHandles(mainLine);
-              }
-            }
-            actions.refresh();
-            actions.refreshCanvas();
-          },
-        }),
-      );
+      renderOpenPathControls(openPath, actions, content);
+    }
+
+    const picked = selectedItems();
+    if (newPieceName !== null && picked.length > 0) {
+      content.push(newPieceField(actions));
+    } else {
+      newPieceName = null;
+      if (picked.length > 0) content.push(pieceChoice(picked, actions));
     }
 
     // Where the selected point(s) are, to type an exact position.
@@ -437,6 +482,13 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           ),
         ]);
       content.push(position("x"), position("y"));
+    }
+  } else if (s.activeTool === "trace") {
+    if (!Engine.activeTracePath) {
+      const openPath = Engine.getActiveNodeOpenPath();
+      if (openPath && !openPath.path.closed && openPath.path.segments.length === 2) {
+        renderOpenPathControls(openPath, actions, content);
+      }
     }
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);

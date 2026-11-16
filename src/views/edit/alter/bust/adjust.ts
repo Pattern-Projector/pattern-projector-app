@@ -180,6 +180,102 @@ export function getBustSeamAllowanceValue(): number {
   return Number((px / 96).toFixed(3));
 }
 
+const placedBustHandles = new Set<string>();
+
+export function resetPlacedBustHandles() {
+  placedBustHandles.clear();
+}
+
+const BUST_LANDMARK_KEYS = [
+  "apex",
+  "neckPoint",
+  "shoulderPoint",
+  "armholePoint1",
+  "armholePoint2",
+  "armholePoint3",
+  "armholePoint4",
+  "armholePoint5",
+  "waistCenter",
+  "waistSide",
+] as const;
+
+function canonicalBustHandle(name: string): string {
+  if (name === "armscyeUpper") return "armholePoint4";
+  if (name === "armscyeMid" || name === "armscyeCentre") return "armholePoint5";
+  if (name === "armscyeSide") return "armholePoint1";
+  if (name === "waistSlashStart") return "waistCenter";
+  if (name === "waistSlashEnd") return "waistSide";
+  return name;
+}
+
+function getBustLandmark(t: BustTemplate, canonical: string): paper.Point | null {
+  if (t.extraPoints && canonical in t.extraPoints) return t.extraPoints[canonical] || null;
+  const val = (t as any)[canonical];
+  return val instanceof paper.Point || (val && typeof val.x === "number" && typeof val.y === "number") ? val : null;
+}
+
+function setBustLandmark(t: BustTemplate, canonical: string, pt: paper.Point) {
+  const clone = pt.clone();
+  if (t.extraPoints && canonical in t.extraPoints) {
+    t.extraPoints[canonical] = clone;
+    return;
+  }
+  const anyT = t as any;
+  if (anyT[canonical] !== undefined) anyT[canonical] = clone;
+  if (canonical === "armholePoint1") anyT.armscyeSide = clone.clone();
+  if (canonical === "waistCenter") anyT.waistSlashStart = clone.clone();
+  if (canonical === "waistSide") anyT.waistSlashEnd = clone.clone();
+}
+
+function fitAffineThrough(
+  from: [paper.Point, paper.Point, paper.Point],
+  to: [paper.Point, paper.Point, paper.Point],
+): paper.Matrix | null {
+  const scope = Engine.paperScope;
+  if (!scope) return null;
+  const a = from[1].subtract(from[0]);
+  const b = from[2].subtract(from[0]);
+  const den = a.x * b.y - a.y * b.x;
+  if (Math.abs(den) < 1e-3) return null;
+  const c = to[1].subtract(to[0]);
+  const d = to[2].subtract(to[0]);
+  const inv = [b.y / den, -b.x / den, -a.y / den, a.x / den];
+  const m = new scope.Matrix(
+    c.x * inv[0] + d.x * inv[2],
+    c.y * inv[0] + d.y * inv[2],
+    c.x * inv[1] + d.x * inv[3],
+    c.y * inv[1] + d.y * inv[3],
+    0,
+    0,
+  );
+  const det = m.a * m.d - m.b * m.c;
+  const sx = Math.hypot(m.a, m.b);
+  const sy = Math.hypot(m.c, m.d);
+  // Stop transforming the rest when the shape would flip, collapse, or stretch past reason.
+  if (det <= 0.15 || det >= 6 || sx < 0.25 || sx > 3.5 || sy < 0.25 || sy > 3.5) return null;
+  const shift = to[0].subtract(m.transform(from[0]));
+  return new scope.Matrix(m.a, m.b, m.c, m.d, shift.x, shift.y);
+}
+
+function transformUnplacedLandmarks(
+  t: BustTemplate,
+  skip: Set<string>,
+  mapPoint: (p: paper.Point) => paper.Point,
+) {
+  for (const key of BUST_LANDMARK_KEYS) {
+    if (skip.has(key)) continue;
+    const cur = getBustLandmark(t, key);
+    if (cur) setBustLandmark(t, key, mapPoint(cur));
+  }
+  if (t.extraPoints) {
+    for (const key of Object.keys(t.extraPoints)) {
+      if (skip.has(key)) continue;
+      const cur = t.extraPoints[key];
+      if (cur) t.extraPoints[key] = mapPoint(cur);
+    }
+  }
+}
+
 export function updateBustHandle(handleName: string, pt: paper.Point) {
   if (!alterState.bustTemplate) return;
   // A princess seam has only its own marks, on both pieces.
@@ -209,70 +305,92 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
     applyBustAdjust(alterState.spreadAmount);
     return;
   }
-  const extras = alterState.bustTemplate.extraPoints;
-  if (extras && handleName in extras) {
-    const t0 = alterState.bustTemplate;
-    const b = alterState.baseBustTemplate;
-    const def = getBustVariant(alterState.bustPatternType).extras.find((e) => e.key === handleName);
-    extras[handleName] = pt.clone();
-    if (b?.extraPoints) {
+
+  const canonical = canonicalBustHandle(handleName);
+  const t = alterState.bustTemplate;
+  const oldPt = getBustLandmark(t, canonical);
+  if (!oldPt) return;
+
+  // Keep already-placed nodes pinned and transform the unplaced ones to preserve the template's
+  // shape while it still makes sense (0 placed -> translate, 1 -> rotate+scale, 2 -> affine).
+  const others = [...placedBustHandles].filter((k) => k !== canonical && getBustLandmark(t, k) !== null);
+  placedBustHandles.add(canonical);
+
+  let mapUnplaced: ((p: paper.Point) => paper.Point) | null = null;
+  if (others.length === 0) {
+    const delta = pt.subtract(oldPt);
+    mapUnplaced = (p) => p.add(delta);
+  } else if (others.length === 1) {
+    const anchor = getBustLandmark(t, others[0])!;
+    const before = oldPt.subtract(anchor);
+    const after = pt.subtract(anchor);
+    const scale = before.length > 1e-3 ? after.length / before.length : 0;
+    if (before.length > 1e-3 && after.length > 12 && scale >= 0.2 && scale <= 5) {
+      const turn = after.angle - before.angle;
+      const origin = new Engine.paperScope!.Point(0, 0);
+      mapUnplaced = (p) => anchor.add(p.subtract(anchor).rotate(turn, origin).multiply(scale));
+    }
+  } else if (others.length === 2) {
+    const a = getBustLandmark(t, others[0])!;
+    const b = getBustLandmark(t, others[1])!;
+    const m = fitAffineThrough([a, b, oldPt], [a, b, pt]);
+    if (m) mapUnplaced = (p) => m.transform(p);
+  }
+
+  const pinned = new Set<string>(placedBustHandles);
+  if (mapUnplaced) {
+    transformUnplacedLandmarks(t, pinned, mapUnplaced);
+  }
+  setBustLandmark(t, canonical, pt);
+
+  const isExtra = !!(t.extraPoints && canonical in t.extraPoints);
+  if (!isExtra) {
+    alterState.customSideSeamControl = null;
+  }
+  alterState.waistCutStart = (t.waistCenter || t.waistSlashStart).clone();
+  alterState.waistCutEnd = (t.waistSide || t.waistSlashEnd).clone();
+
+  const wc = t.waistCenter || t.waistSlashStart;
+  const ws = t.waistSide || t.waistSlashEnd;
+  const cfNDrop = Math.max(28, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.65 + Math.abs(t.apex.y - t.neckPoint.y) * 0.16);
+  const cfNY = t.neckPoint.y + cfNDrop;
+  const cfn = new Engine.paperScope!.Point(wc.x, cfNY);
+  t.waistPoint = computeWaistPointFromCf(t.apex, cfn, wc, ws);
+
+  if (alterState.baseBustTemplate) {
+    const bt = alterState.baseBustTemplate;
+    if (mapUnplaced) {
+      transformUnplacedLandmarks(bt, pinned, mapUnplaced);
+    }
+    if (isExtra && bt.extraPoints) {
+      const def = getBustVariant(alterState.bustPatternType).extras.find((e) => e.key === canonical);
       if (def && alterState.spreadAmount > 1e-4) {
         const [a1, b1, a0, b0] = def.rides === "side"
-          ? [t0.armscyeSide || t0.armholePoint1, t0.waistSide, b.armscyeSide || b.armholePoint1, b.waistSide]
-          : [t0.waistCenter, t0.waistSide, b.waistCenter, b.waistSide];
+          ? [t.armscyeSide || t.armholePoint1, t.waistSide, bt.armscyeSide || bt.armholePoint1, bt.waistSide]
+          : [t.waistCenter, t.waistSide, bt.waistCenter, bt.waistSide];
         const edge = b1.subtract(a1);
         const r = edge.length > 1e-3 ? pt.subtract(a1).dot(edge) / (edge.length * edge.length) : 0;
-        b.extraPoints[handleName] = lerpAlong(a0, b0, r);
+        bt.extraPoints[canonical] = lerpAlong(a0, b0, r);
       } else {
-        b.extraPoints[handleName] = pt.clone();
+        bt.extraPoints[canonical] = pt.clone();
       }
+    } else {
+      setBustLandmark(bt, canonical, pt);
     }
+    bt.waistPoint = t.waistPoint.clone();
+  }
+
+  if (!isExtra && Math.abs(alterState.spreadAmount) < 1e-4) {
+    drawBustTemplateHelpers();
+    logBustLandmarkLocations();
+    return;
+  }
+  if (isExtra) {
     applyBustAdjust(alterState.spreadAmount);
     return;
   }
-  alterState.customSideSeamControl = null;
-  if (handleName === "armscyeUpper") handleName = "armholePoint4";
-  if (handleName === "armscyeMid" || handleName === "armscyeCentre") handleName = "armholePoint5";
-  const t = alterState.bustTemplate as any;
-  if (t[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
-    t[handleName] = pt.clone();
-    if (handleName === "armscyeSide") t.armholePoint1 = pt.clone();
-    if (handleName === "armholePoint1") t.armscyeSide = pt.clone();
-    if (handleName === "waistCenter") t.waistSlashStart = pt.clone();
-    if (handleName === "waistSide") t.waistSlashEnd = pt.clone();
-    if (handleName === "waistSlashStart") t.waistCenter = pt.clone();
-    if (handleName === "waistSlashEnd") t.waistSide = pt.clone();
-    if (handleName === "waistCenter" || handleName === "waistSide" || handleName === "waistSlashStart" || handleName === "waistSlashEnd") {
-      alterState.waistCutStart = (t.waistCenter || t.waistSlashStart).clone();
-      alterState.waistCutEnd = (t.waistSide || t.waistSlashEnd).clone();
-    }
-    const wc = t.waistCenter || t.waistSlashStart;
-    const ws = t.waistSide || t.waistSlashEnd;
-    const cfNDrop = Math.max(28, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.65 + Math.abs(t.apex.y - t.neckPoint.y) * 0.16);
-    const cfNY = t.neckPoint.y + cfNDrop;
-    const cfn = new Engine.paperScope!.Point(wc.x, cfNY);
-    t.waistPoint = computeWaistPointFromCf(t.apex, cfn, wc, ws);
-    if (alterState.baseBustTemplate) {
-      const bt = alterState.baseBustTemplate as any;
-      if (bt[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
-        bt[handleName] = pt.clone();
-        if (handleName === "armscyeSide") bt.armholePoint1 = pt.clone();
-        if (handleName === "armholePoint1") bt.armscyeSide = pt.clone();
-        if (handleName === "waistCenter") bt.waistSlashStart = pt.clone();
-        if (handleName === "waistSide") bt.waistSlashEnd = pt.clone();
-        if (handleName === "waistSlashStart") bt.waistCenter = pt.clone();
-        if (handleName === "waistSlashEnd") bt.waistSide = pt.clone();
-      }
-      bt.waistPoint = t.waistPoint.clone();
-    }
-    if (Math.abs(alterState.spreadAmount) < 1e-4) {
-      drawBustTemplateHelpers();
-      logBustLandmarkLocations();
-      return;
-    }
-    refreshBustWorkflow();
-    logBustLandmarkLocations();
-  }
+  refreshBustWorkflow();
+  logBustLandmarkLocations();
 }
 
 export function applyBustAdjust(
