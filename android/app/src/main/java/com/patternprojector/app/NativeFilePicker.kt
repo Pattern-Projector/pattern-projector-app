@@ -18,24 +18,28 @@ import java.io.IOException
 @CapacitorPlugin(name = "NativeFilePicker")
 class NativeFilePicker : Plugin() {
 
-    private var pendingSaveData: String? = null
+    private var pendingCreateData: String? = null
 
     @PluginMethod
-    fun pickFile(call: PluginCall) {
+    fun open(call: PluginCall) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
             type = "*/*"
             putExtra(
                 Intent.EXTRA_MIME_TYPES,
                 arrayOf("application/pdf", "image/svg+xml", "image/png", "image/jpeg", "image/webp"),
             )
         }
-        startActivityForResult(call, intent, "pickFileResult")
+        startActivityForResult(call, intent, "openResult")
     }
 
-    // Found by name by Capacitor (see startActivityForResult above).
     @ActivityCallback
-    private fun pickFileResult(call: PluginCall?, result: ActivityResult) {
+    private fun openResult(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) {
@@ -47,23 +51,154 @@ class NativeFilePicker : Plugin() {
             call.reject("No file chosen")
             return
         }
+        takePersistablePermission(uri, data.flags)
         try {
+            val res = readUri(uri)
+            res.put("ref", uri.toString())
+            call.resolve(res)
+        } catch (e: Exception) {
+            call.reject("Failed to read file: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun create(call: PluginCall) {
+        val name = call.getString("name", "pattern") ?: "pattern"
+        val mimeType = call.getString("mimeType", "application/octet-stream") ?: "application/octet-stream"
+        pendingCreateData = call.getString("data", "") ?: ""
+
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
+            type = mimeType
+            putExtra(Intent.EXTRA_TITLE, name)
+        }
+        startActivityForResult(call, intent, "createResult")
+    }
+
+    @ActivityCallback
+    private fun createResult(call: PluginCall?, result: ActivityResult) {
+        if (call == null) return
+        val data = result.data
+        if (result.resultCode != Activity.RESULT_OK || data == null) {
+            pendingCreateData = null
+            call.reject("User cancelled file save")
+            return
+        }
+        val uri = data.data
+        if (uri == null) {
+            pendingCreateData = null
+            call.reject("No destination selected")
+            return
+        }
+        takePersistablePermission(uri, data.flags)
+        try {
+            val bytes = Base64.decode(pendingCreateData ?: "", Base64.NO_WRAP)
+            pendingCreateData = null
+            writeUriBytes(uri, bytes)
+            val displayName = queryDisplayName(uri) ?: "pattern.svg"
+            call.resolve(JSObject().apply {
+                put("ref", uri.toString())
+                put("name", displayName)
+            })
+        } catch (e: Exception) {
+            pendingCreateData = null
+            call.reject("Failed to save file: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun read(call: PluginCall) {
+        val ref = call.getString("ref")
+        if (ref.isNullOrEmpty()) {
+            call.reject("Missing ref")
+            return
+        }
+        try {
+            val uri = Uri.parse(ref)
             call.resolve(readUri(uri))
         } catch (e: Exception) {
             call.reject("Failed to read file: ${e.message}")
         }
     }
 
+    @PluginMethod
+    fun write(call: PluginCall) {
+        val ref = call.getString("ref")
+        val base64Data = call.getString("data")
+        if (ref.isNullOrEmpty() || base64Data == null) {
+            call.reject("Missing ref or data")
+            return
+        }
+        try {
+            val uri = Uri.parse(ref)
+            val bytes = Base64.decode(base64Data, Base64.NO_WRAP)
+            writeUriBytes(uri, bytes)
+            call.resolve(JSObject().apply {
+                put("lastModified", System.currentTimeMillis())
+            })
+        } catch (e: Exception) {
+            call.reject("Failed to write file: ${e.message}")
+        }
+    }
+
+    @PluginMethod
+    fun release(call: PluginCall) {
+        val ref = call.getString("ref")
+        if (!ref.isNullOrEmpty()) {
+            try {
+                context.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(ref),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                )
+            } catch (e: Exception) {
+                Log.w("NativeFilePicker", "Could not release persistable URI permission: ${e.message}")
+            }
+        }
+        call.resolve()
+    }
+
+    private fun takePersistablePermission(uri: Uri, intentFlags: Int) {
+        val modeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val takeFlags = if (intentFlags != 0) (intentFlags and modeFlags) else modeFlags
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                if (takeFlags != 0) takeFlags else modeFlags,
+            )
+        } catch (e: Exception) {
+            Log.w("NativeFilePicker", "Could not take persistable URI permission: ${e.message}")
+        }
+    }
+
+    private fun writeUriBytes(uri: Uri, bytes: ByteArray) {
+        val os = context.contentResolver.openOutputStream(uri, "wt")
+            ?: context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Unable to open output stream")
+        os.use {
+            it.write(bytes)
+            it.flush()
+        }
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (nameIndex >= 0) return cursor.getString(nameIndex)
+            }
+        }
+        return null
+    }
+
     /** Reads a content URI as { name, mimeType, data (base64) }. */
     private fun readUri(uri: Uri): JSObject {
         val resolver = context.contentResolver
-        var displayName = "pattern"
-        resolver.query(uri, null, null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (nameIndex >= 0) cursor.getString(nameIndex)?.let { displayName = it }
-            }
-        }
+        val displayName = queryDisplayName(uri) ?: "pattern"
 
         val mimeType = resolver.getType(uri) ?: run {
             val lowerName = displayName.lowercase()
@@ -117,56 +252,5 @@ class NativeFilePicker : Plugin() {
         // Don't open the same file again if the activity is recreated.
         intent.action = null
         intent.data = null
-    }
-
-    @PluginMethod
-    fun saveFile(call: PluginCall) {
-        val name = call.getString("name", "pattern") ?: "pattern"
-        val mimeType = call.getString("mimeType", "application/octet-stream") ?: "application/octet-stream"
-        pendingSaveData = call.getString("data", "") ?: ""
-
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = mimeType
-            putExtra(Intent.EXTRA_TITLE, name)
-        }
-        startActivityForResult(call, intent, "saveFileResult")
-    }
-
-    @ActivityCallback
-    private fun saveFileResult(call: PluginCall?, result: ActivityResult) {
-        if (call == null) return
-        val data = result.data
-        if (result.resultCode != Activity.RESULT_OK || data == null) {
-            pendingSaveData = null
-            call.reject("User cancelled file save")
-            return
-        }
-        val uri = data.data
-        if (uri == null) {
-            pendingSaveData = null
-            call.reject("No destination selected")
-            return
-        }
-        try {
-            val bytes = Base64.decode(pendingSaveData ?: "", Base64.NO_WRAP)
-            pendingSaveData = null
-            val os = context.contentResolver.openOutputStream(uri)
-            if (os == null) {
-                call.reject("Unable to open output stream")
-                return
-            }
-            os.use {
-                it.write(bytes)
-                it.flush()
-            }
-            call.resolve(JSObject().apply {
-                put("success", true)
-                put("uri", uri.toString())
-            })
-        } catch (e: Exception) {
-            pendingSaveData = null
-            call.reject("Failed to save file: ${e.message}")
-        }
     }
 }

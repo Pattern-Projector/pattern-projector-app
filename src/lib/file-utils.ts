@@ -1,10 +1,19 @@
 import { state, type ViewMode } from "@/state";
-import { saveFileToIDB } from "@/lib/storage";
+import {
+  findProjectByHandle,
+  findProjectByNativeRef,
+  generateProjectId,
+  getProject,
+  getProjectWithContent,
+  saveProject,
+  type ProjectRecord,
+} from "@/lib/storage";
+import { readPatternBlock } from "@/lib/pattern-block";
 import { preRenderPDF, resetSession } from "@/views/import/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
   const bytes = new Uint8Array(buf.slice(0, 12));
-  const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  const sig = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
   if (sig.startsWith("25504446")) {
     return "application/pdf";
   } else {
@@ -19,45 +28,6 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
   return null;
 }
 
-
-async function getImageThumbnail(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      const MAX_SIZE = 200;
-      let width = img.naturalWidth; // also prefer naturalWidth/naturalHeight
-      let height = img.naturalHeight;
-
-      if (width > height) {
-        if (width > MAX_SIZE) {
-          height *= MAX_SIZE / width;
-          width = MAX_SIZE;
-        }
-      } else {
-        if (height > MAX_SIZE) {
-          width *= MAX_SIZE / height;
-          height = MAX_SIZE;
-        }
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      ctx?.drawImage(img, 0, 0, width, height);
-
-      URL.revokeObjectURL(url); // ✅ safe to revoke now — drawing is done
-      resolve(canvas.toDataURL("image/webp", 0.7));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      resolve("");
-    };
-    img.src = url;
-  });
-}
-
 /** Whether a file name is a photo (not a PDF or SVG): those are imported with Calibrate and Enhance. */
 export function isRasterImageName(name: string | undefined | null): boolean {
   return !!name && /\.(png|jpe?g|webp|gif)$/i.test(name);
@@ -66,7 +36,8 @@ export function isRasterImageName(name: string | undefined | null): boolean {
 export async function handleFileSelection(
   file: File,
   reRenderCallback: () => void,
-  switchView: boolean = true
+  switchView: boolean = true,
+  options?: { handle?: FileSystemFileHandle; nativeRef?: string; projectId?: string },
 ) {
   state.isLoading = true;
   state.currentSvg = "";
@@ -75,95 +46,186 @@ export async function handleFileSelection(
   // Reset the engine's session data for the previous file
   resetSession(file.name);
 
-  if (state.fileHandle && state.fileHandle.name !== file.name) {
-    state.fileHandle = null;
-  }
-
   // Read file into memory once so iPadOS clearing <input>.value or revoking file handles cannot invalidate later reads
   let fullBuf: ArrayBuffer | null = null;
   let headerBuf: ArrayBuffer | null = null;
   try {
     fullBuf = await file.arrayBuffer();
     headerBuf = fullBuf.slice(0, 2048);
-  } catch (err) {
+  } catch {
     try {
       headerBuf = await file.slice(0, 2048).arrayBuffer();
     } catch (e2) {
       console.warn("Could not read file header:", e2);
     }
   }
-  const realMimeType = (headerBuf ? sniffMimeType(headerBuf) : null) || file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "");
-  let trueFile = new File([fullBuf || file], file.name, { type: realMimeType, lastModified: file.lastModified });
+  const realMimeType =
+    (headerBuf ? sniffMimeType(headerBuf) : null) ||
+    file.type ||
+    (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "");
+  const trueFile = new File([fullBuf || file], file.name, {
+    type: realMimeType,
+    lastModified: file.lastModified,
+  });
   const isPdf = realMimeType === "application/pdf" || trueFile.type.includes("pdf");
-  const isImage = !isPdf && ((realMimeType.startsWith("image/") && !realMimeType.includes("svg")) || /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+  const isImage =
+    !isPdf &&
+    ((realMimeType.startsWith("image/") && !realMimeType.includes("svg")) ||
+      /\.(png|jpe?g|webp|gif)$/i.test(file.name));
 
-  // A photo stays a photo: it's straightened and sized in its own import (Calibrate, Enhance).
-
-  // 1. Save to IDB immediately (without waiting for thumbnail)
-  // Only save if it's not a PDF or photo, because PDFs and photos are imported to SVG
-  let savedFile;
   if (isPdf || isImage) {
-    savedFile = {
-      id: "temp",
-      name: trueFile.name,
-      mimeType: trueFile.type,
-      lastOpened: Date.now(),
-      data: trueFile
-    };
-  } else {
-    savedFile = await saveFileToIDB(trueFile, state.currentSvg || undefined);
+    state.currentProjectId = null;
+    state.fileData = trueFile;
+    state.currentFileName = trueFile.name;
+    state.thumbnail = "";
+    state.isLoading = false;
+
+    if (state.view === "info") {
+      state.view = "load";
+    }
+    if (isPdf) {
+      preRenderPDF(trueFile, fullBuf || undefined);
+    }
+    if (switchView) state.view = "import";
+    reRenderCallback();
+    return;
   }
 
-  // 2. Update state so buttons/tools are available right away
-  state.fileData = savedFile.data;
-  state.currentFileName = savedFile.name;
-  state.thumbnail = savedFile.thumbnail || state.currentSvg || "";
+  // SVG pattern: match existing project by explicit id or same FileSystemFileHandle, else create a new project.
+  const svgText = fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text().catch(() => "");
+  const encoded = fullBuf ?? new TextEncoder().encode(svgText).buffer;
+
+  let existing: ProjectRecord | undefined;
+  let keepActiveCopy = false;
+  if (options?.projectId) {
+    existing = await getProject(options.projectId);
+  } else if (options?.handle) {
+    existing = await findProjectByHandle(options.handle);
+  } else if (options?.nativeRef) {
+    existing = await findProjectByNativeRef(options.nativeRef);
+  }
+
+  const block = readPatternBlock(svgText);
+  if (!existing && block?.id) {
+    const byEmbeddedId = await getProject(block.id);
+    if (byEmbeddedId && !byEmbeddedId.home) {
+      // A downloaded copy coming back to its active project.
+      if (typeof block.revision === "number" && block.revision < byEmbeddedId.revision) {
+        const { createModal } = await import("@/components/modal");
+        const { el } = await import("@/lib/dom");
+        const { t } = await import("@/lib/i18n");
+        const choice = await new Promise<"active" | "file">((resolve) => {
+          let settled = false;
+          const finish = (c: "active" | "file") => {
+            if (settled) return;
+            settled = true;
+            modal.close();
+            resolve(c);
+          };
+          const modal = createModal({
+            title: t("Files.olderCopyTitle"),
+            body: t("Files.olderCopyBody").replace("{name}", byEmbeddedId.name),
+            onClose: () => {
+              if (!settled) {
+                settled = true;
+                resolve("active");
+              }
+            },
+            actions: [
+              el("button", { type: "button", class: "btn-ghost", onclick: () => finish("file") }, [
+                t("Files.openThisFile"),
+              ]),
+              el("button", { type: "button", class: "btn-primary", onclick: () => finish("active") }, [
+                t("Files.keepActiveCopy"),
+              ]),
+            ],
+          });
+        });
+        if (choice === "active") {
+          keepActiveCopy = true;
+        }
+      }
+      existing = byEmbeddedId;
+    }
+  }
+
+  const now = Date.now();
+  const id = existing?.id || generateProjectId();
+  if (!existing) {
+    const { makeRoomForProject } = await import("@/lib/save");
+    const hasRoom = await makeRoomForProject(id);
+    if (!hasRoom) {
+      state.isLoading = false;
+      reRenderCallback();
+      return;
+    }
+  }
+
+  let finalSvgText = svgText;
+  let finalEncoded = encoded;
+  // The card's preview is drawn when the cards are shown (see the load view).
+  const finalThumb = existing?.thumbnail || "";
+  if (keepActiveCopy && existing) {
+    const active = await getProjectWithContent(existing.id);
+    if (active) {
+      finalSvgText = new TextDecoder().decode(active.data);
+      finalEncoded = active.data;
+    }
+  }
+
+  const revision = existing ? existing.revision : 1;
+  const homeFromOpen = options?.handle
+    ? {
+        fileName: trueFile.name,
+        savedRevision: revision,
+        fileLastModified: trueFile.lastModified,
+        handle: options.handle,
+      }
+    : options?.nativeRef
+      ? {
+          fileName: trueFile.name,
+          savedRevision: revision,
+          fileLastModified: trueFile.lastModified,
+          nativeRef: options.nativeRef,
+        }
+      : undefined;
+
+  const record: ProjectRecord = existing
+    ? {
+        ...existing,
+        name: keepActiveCopy ? existing.name : trueFile.name,
+        lastOpenedAt: now,
+        bytes: finalEncoded.byteLength,
+        thumbnail: finalThumb,
+        // The file's own pattern may differ from the one the preview was drawn from.
+        thumbnailRevision: keepActiveCopy ? existing.thumbnailRevision : undefined,
+        home: homeFromOpen ?? existing.home,
+      }
+    : {
+        id,
+        name: trueFile.name,
+        lastOpenedAt: now,
+        revision,
+        bytes: finalEncoded.byteLength,
+        thumbnail: finalThumb,
+        home: homeFromOpen,
+      };
+
+  await saveProject(record, finalEncoded);
+
+  state.currentProjectId = id;
+  state.fileData = new File([finalEncoded], record.name, { type: "image/svg+xml", lastModified: now });
+  state.currentFileName = record.name;
+  state.currentSvg = finalSvgText;
+  state.thumbnail = finalThumb;
   state.isLoading = false;
 
   if (state.view === "info") {
     state.view = "load";
   }
 
-  // 3. Trigger background rendering for Import view immediately if it's a PDF
-  if (isPdf) {
-    preRenderPDF(trueFile, fullBuf || undefined);
-  }
-
-  // 4. Auto-route: if SVG, stay on load view with pattern active; otherwise (PDFs, photos) to import
-  if (!isImage && (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg"))) {
-    if (!state.currentSvg) {
-      try {
-        state.currentSvg = fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text();
-      } catch (err) {
-        console.warn("Failed to read SVG text:", err);
-      }
-    }
-    if (switchView) state.view = "load";
-  } else {
-    if (switchView) state.view = "import";
-  }
+  if (switchView) state.view = "load";
   reRenderCallback();
-
-  // 5. Kick off background thumbnail generation if missing (for non-PDF and non-image files saved to IDB)
-  if (!isPdf && !isImage && !state.thumbnail) {
-    state.isThumbnailLoading = true;
-    reRenderCallback();
-
-    let thumbnail = "";
-    if (trueFile.type.includes("svg")) {
-      thumbnail = state.currentSvg || (fullBuf ? new TextDecoder().decode(fullBuf) : await trueFile.text().catch(() => ""));
-    } else if (trueFile.type.startsWith("image/")) {
-      thumbnail = await getImageThumbnail(trueFile);
-    }
-
-    // Only update if the user hasn't switched files in the meantime
-    if (state.currentFileName === trueFile.name) {
-      state.thumbnail = thumbnail;
-      state.isThumbnailLoading = false;
-      await saveFileToIDB(trueFile, thumbnail);
-      reRenderCallback();
-    }
-  }
 }
 
 /**
@@ -171,15 +233,15 @@ export async function handleFileSelection(
  */
 export function isViewSupported(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): boolean {
   if (view === "load" || view === "info") return true;
-  
+
   if (!fileName && !mimeType) return false;
-  
+
   const lowerName = fileName?.toLowerCase() || "";
   const isPDF = mimeType ? mimeType.includes("pdf") : lowerName.endsWith(".pdf");
   const isSVG = mimeType ? mimeType.includes("svg") : lowerName.endsWith(".svg");
-  const isImage = mimeType 
-    ? (mimeType === "image/png" || mimeType === "image/jpeg" || mimeType === "image/jpg")
-    : (lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg"));
+  const isImage = mimeType
+    ? mimeType === "image/png" || mimeType === "image/jpeg" || mimeType === "image/jpg"
+    : lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
 
   switch (view) {
     case "import":
@@ -195,6 +257,3 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
       return false;
   }
 }
-
-
-

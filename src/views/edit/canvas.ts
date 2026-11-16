@@ -45,6 +45,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
   const scope = new paper.PaperScope();
   scope.setup(canvas);
+  (canvas as any).__paperView = scope.view;
   Engine.setPaperScope(scope);
   styleSelectionOutline(paper.Path);
   const panSnapshot = createPanSnapshot(scope.view);
@@ -128,6 +129,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   // While laying out, how long the fabric would need to be for the pieces past its end (worked
   // out when the pattern's drawn, not on every pan and zoom).
   let needed = { px: 0, more: 0 };
+  /** The page behind the pattern as last made, and what it was made from (see drawFabricBoundary). */
+  let backgroundGroup: paper.Group | null = null;
+  let backgroundKey: string | null = null;
   const drawFabricBoundary = () => {
     if (!scope.project) return;
     const s = Engine.settings;
@@ -154,12 +158,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     if (!bg) {
       bg = new scope.Layer({ name: "Background", locked: true });
     }
-    bg.sendToBack();
-    bg.removeChildren();
-
-    // Draw SVG background
-    const bgGroup = new scope.Group({ name: "svgBackgroundGroup" });
-    bgGroup.data = { isHelper: true };
+    // Only when it isn't there already: moving it counts as a change to the pattern.
+    if (bg.index !== 0) bg.sendToBack();
 
     let b: paper.Rectangle | null = null;
     if (s.svgBounds) {
@@ -175,11 +175,30 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       b = b ? b.unite(fabricRect) : fabricRect;
     }
 
-    if (b && b.width > 0 && b.height > 0) {
+    // The page behind the pattern is made again only when it would differ. Making it again
+    // every time counts as a change to the pattern, which is then all drawn again (see
+    // pan-snapshot): slow for a big pattern, and this runs on every pointer move with the pen.
+    const page = b as paper.Rectangle | null;
+    const key = showFabric
+      ? null
+      : `${page ? [page.x, page.y, page.width, page.height].join(",") : ""}|${s.svgBackgroundColor || "#ffffff"}`;
+    if (key !== null && key === backgroundKey && backgroundGroup?.parent === bg && fabricGroup.parent === bg && !fabricGroup.children.length) {
+      if (prevActive && prevActive !== bg && prevActive.project === scope.project) prevActive.activate();
+      return;
+    }
+    backgroundKey = key;
+    if (bg.children.length) bg.removeChildren();
+
+    // Draw SVG background
+    const bgGroup = new scope.Group({ name: "svgBackgroundGroup" });
+    bgGroup.data = { isHelper: true };
+    backgroundGroup = bgGroup;
+
+    if (page && page.width > 0 && page.height > 0) {
       const pad = 20;
       const bgRect = new scope.Path.Rectangle({
-        point: [b.x - pad, b.y - pad],
-        size: [b.width + pad * 2, b.height + pad * 2],
+        point: [page.x - pad, page.y - pad],
+        size: [page.width + pad * 2, page.height + pad * 2],
         name: "svgBackground",
         fillColor: new scope.Color(s.svgBackgroundColor || "#ffffff"),
       });
@@ -382,7 +401,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       resizeObserver.disconnect();
       panSnapshot.destroy();
       cleanupGestures();
-      Engine.setPaperScope(null as any);
+      delete (canvas as any).__paperView;
+      if (Engine.paperScope === scope) Engine.setPaperScope(null as any);
       scope.project.clear();
       scope.view.remove();
     }

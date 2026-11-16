@@ -727,23 +727,6 @@ export function setPersistPointsOverride(fn: (() => Point[]) | null) {
 /**
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
  */
-/** Opens the database that keeps the projector settings between visits. */
-function openConfigDB(): Promise<IDBDatabase> {
-  return new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open("pattern-projector", 2);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
-    };
-    req.onblocked = () => reject(new Error("IndexedDB blocked"));
-    req.onsuccess = () => {
-      const db = req.result;
-      db.onversionchange = () => db.close();
-      resolve(db);
-    };
-    req.onerror = () => reject(req.error);
-  });
-}
-
 /** Drops what belongs to one pattern and fills in settings added since they were saved. */
 function normalizeSavedSettings(saved: any) {
   stripPatternSpecificFields(saved);
@@ -766,34 +749,42 @@ export async function saveSettings() {
   stripPatternSpecificFields(toSave);
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
-  try {
-    const db = await openConfigDB();
-    const tx = db.transaction("config", "readwrite");
-    tx.objectStore("config").put(toSave, "projector-settings");
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => db.close();
-  } catch (e) {
-    console.error("Failed to save settings to IndexedDB", e);
-  }
+  const { setConfig, updateProjectView } = await import("@/lib/storage");
+  await setConfig("projector-settings", toSave);
 
-  if (state.currentFileName) {
-    import("@/lib/storage").then(({ updateFileMetadata }) => {
-      updateFileMetadata(state.currentFileName, {
-        projectSettings: {
-          rotation: settings.rotation,
-          flipH: settings.flipH,
-          flipV: settings.flipV,
-          zoom: settings.zoom,
-          panX: settings.panX,
-          panY: settings.panY,
+  if (state.currentProjectId) {
+    await updateProjectView(state.currentProjectId, {
+      rotation: settings.rotation,
+      flipH: settings.flipH,
+      flipV: settings.flipV,
+      zoom: 1,
+      panX: settings.panX,
+      panY: settings.panY,
+    });
+    if (state.currentSvg) {
+      const { writePatternBlock } = await import("@/lib/pattern-block");
+      const updatedSvg = writePatternBlock(state.currentSvg, {
+        id: state.currentProjectId,
+        project: {
           lines: settings.lines,
           rectangles: settings.rectangles,
           draftingLines: settings.draftingLines,
           draftingTexts: settings.draftingTexts,
           lineWeight: settings.lineWeight,
-        }
+        },
       });
-    });
+      if (updatedSvg !== state.currentSvg) {
+        state.currentSvg = updatedSvg;
+        const { savePattern } = await import("@/lib/save");
+        await savePattern({
+          projectId: state.currentProjectId,
+          svg: updatedSvg,
+          name: state.currentFileName || "pattern.svg",
+          silent: true,
+          workingCopyOnly: true,
+        });
+      }
+    }
   }
 }
 
@@ -824,68 +815,42 @@ export function resetPatternState() {
   settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
 }
 
-export async function loadPatternSettings(fileName: string) {
+export async function loadPatternSettings(_fileName: string) {
   session.isScaleWarningDismissed = false;
   
   const defaultLineWeight = 1;
 
-  const { getAllRecentFiles, getFileMetadata } = await import("@/lib/storage");
-  const files = await getAllRecentFiles();
-  const file = files.find(f => f.name === fileName);
-  const metadata = file?.metadata || (await getFileMetadata(fileName));
-  
-  if (metadata && (metadata as any).projectSettings) {
-    const ps = (metadata as any).projectSettings;
-    settings.rotation = ps.rotation ?? 0;
-    settings.flipH = ps.flipH ?? false;
-    settings.flipV = ps.flipV ?? false;
-    settings.zoom = ps.zoom ?? 1;
-    settings.panX = ps.panX ?? 0;
-    settings.panY = ps.panY ?? 0;
-    settings.lineWeight = ps.lineWeight ?? defaultLineWeight;
-    settings.lines = ps.lines ?? [];
-    settings.rectangles = ps.rectangles ?? [];
-    settings.draftingLines = normalizeDraftingLines(ps.draftingLines);
-    settings.draftingTexts = ps.draftingTexts ?? [];
-    settings.patternScale = 100;
-    // Calibration comes first once a session (see lib/calibration-session).
-    settings.isCalibrating = !getSessionCalibration();
-    settings.savedCalibrationContext = getSessionCalibration();
-    settings.selectedLineIndex = -1;
-    settings.selectedRectangleIndex = -1;
-    settings.selectedDraftingLineIndex = -1;
-    settings.penLineIndex = -1;
-    settings.selectedDraftingTextIndex = -1;
-    settings.showDraftingToolbar = false;
-    settings.draftingMode = "none";
-    settings.isWaitingToDrawNewRectangle = false;
-    settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
-  } else {
-    settings.rotation = 0;
-    settings.flipH = false;
-    settings.flipV = false;
-    settings.zoom = 1;
-    settings.panX = 0;
-    settings.panY = 0;
-    settings.lineWeight = defaultLineWeight;
-    settings.lines = [];
-    settings.rectangles = [];
-    settings.draftingLines = [];
-    settings.draftingTexts = [];
-    settings.patternScale = 100;
-    // Calibration comes first once a session (see lib/calibration-session).
-    settings.isCalibrating = !getSessionCalibration();
-    settings.savedCalibrationContext = getSessionCalibration();
-    settings.selectedLineIndex = -1;
-    settings.selectedRectangleIndex = -1;
-    settings.selectedDraftingLineIndex = -1;
-    settings.penLineIndex = -1;
-    settings.selectedDraftingTextIndex = -1;
-    settings.showDraftingToolbar = false;
-    settings.draftingMode = "none";
-    settings.isWaitingToDrawNewRectangle = false;
-    settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
-  }
+  const { getProject } = await import("@/lib/storage");
+  const { readPatternBlock } = await import("@/lib/pattern-block");
+  const project = state.currentProjectId ? await getProject(state.currentProjectId) : undefined;
+  const view = project?.view;
+  const blockProject = state.currentSvg ? readPatternBlock(state.currentSvg)?.project : undefined;
+
+  const hasLegacyEditCamera = view?.zoom !== undefined && view.zoom !== 1;
+  settings.rotation = view?.rotation ?? 0;
+  settings.flipH = view?.flipH ?? false;
+  settings.flipV = view?.flipV ?? false;
+  settings.zoom = 1;
+  settings.panX = hasLegacyEditCamera ? 0 : (view?.panX ?? 0);
+  settings.panY = hasLegacyEditCamera ? 0 : (view?.panY ?? 0);
+  settings.lineWeight = blockProject?.lineWeight ?? defaultLineWeight;
+  settings.lines = (blockProject?.lines as any[]) ?? [];
+  settings.rectangles = (blockProject?.rectangles as any[]) ?? [];
+  settings.draftingLines = normalizeDraftingLines(blockProject?.draftingLines);
+  settings.draftingTexts = (blockProject?.draftingTexts as any[]) ?? [];
+  settings.patternScale = 100;
+  settings.savedCalibrationContext = getSessionCalibration();
+  settings.selectedLineIndex = -1;
+  settings.selectedRectangleIndex = -1;
+  settings.selectedDraftingLineIndex = -1;
+  settings.penLineIndex = -1;
+  settings.selectedDraftingTextIndex = -1;
+  settings.showDraftingToolbar = false;
+  settings.draftingMode = "none";
+  settings.isWaitingToDrawNewRectangle = false;
+  settings.isWaitingToDrawNewLine = false;
+  settings.isDrawing = false;
+  settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
 }
 
 export let settingsLoaded = false;
@@ -905,25 +870,16 @@ export async function loadSettings() {
     }
 
     try {
-      const db = await openConfigDB();
-      try {
-        if (!db.objectStoreNames.contains("config")) return;
-        const res = await new Promise<any>((resolve, reject) => {
-          const getReq = db.transaction("config", "readonly").objectStore("config").get("projector-settings");
-          getReq.onsuccess = () => resolve(getReq.result);
-          getReq.onerror = () => reject(getReq.error);
-        });
-        if (res) {
-          normalizeSavedSettings(res);
-          delete res.isMirroring;
-          delete res.mirrorSide;
-          delete res.mirroredLineIndex;
-          Object.assign(settings, res);
-        }
-        settingsLoaded = true;
-      } finally {
-        db.close();
+      const { getConfig } = await import("@/lib/storage");
+      const res = await getConfig<any>("projector-settings");
+      if (res) {
+        normalizeSavedSettings(res);
+        delete res.isMirroring;
+        delete res.mirrorSide;
+        delete res.mirroredLineIndex;
+        Object.assign(settings, res);
       }
+      settingsLoaded = true;
     } catch {
       // No saved settings to load.
     }

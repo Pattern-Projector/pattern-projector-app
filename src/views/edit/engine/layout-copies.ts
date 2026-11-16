@@ -284,7 +284,7 @@ function addLayoutCopies() {
 
 // ---- The layout in the saved pattern ----
 
-const METADATA_ID = "pattern-projector-layout";
+import { readPatternBlock } from "@/lib/pattern-block";
 
 /**
  * Gets the pattern ready to save with its layout, once it has one (pieces on a fabric with a
@@ -320,23 +320,13 @@ export function addLayoutForSaving(): () => void {
 }
 
 /** The fabric's settings, in a metadata block of the saved SVG. */
-export function withLayoutMetadata(svg: string): string {
-  const fab = settings.fabricDimensions;
-  if (!(fab.width > 0 && fab.length > 0)) return svg;
-  const block = `<metadata id="${METADATA_ID}">${JSON.stringify({ fabric: fab }).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</metadata>`;
-  return svg.replace(/(<svg\b[^>]*>)/, `$1${block}`);
-}
-
-/** The fabric's settings saved in an SVG (see withLayoutMetadata), or null. */
+/** The fabric's settings saved in an SVG, or null. */
 export function readLayoutMetadata(svg: string): { fabric: Partial<typeof settings.fabricDimensions> } | null {
-  try {
-    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-    const text = doc.getElementById(METADATA_ID)?.textContent;
-    const parsed = text ? JSON.parse(text) : null;
-    return parsed && typeof parsed.fabric === "object" ? parsed : null;
-  } catch {
-    return null;
+  const block = readPatternBlock(svg);
+  if (block?.edit?.fabricDimensions) {
+    return { fabric: block.edit.fabricDimensions };
   }
+  return null;
 }
 
 /**

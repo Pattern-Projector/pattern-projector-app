@@ -1,0 +1,61 @@
+.save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.25));
+  background: var(--bg-surface, rgba(255, 255, 255, 0.85));
+  color: var(--text-secondary, inherit);
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.save-status--badge {
+  font-size: 0.72rem;
+  padding: 0.15rem 0.45rem;
+}
+
+.save-status--clean {
+  color: var(--text-secondary, inherit);
+}
+
+.save-status--warn {
+  border-color: rgba(217, 119, 6, 0.5);
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.save-status--danger {
+  border-color: rgba(220, 38, 38, 0.6);
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.save-status--banner {
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.75rem;
+  font-weight: 500;
+}
+
+.save-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.save-status-action {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.save-status-sep {
+  opacity: 0.6;
+}

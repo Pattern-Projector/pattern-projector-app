@@ -1,4 +1,4 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH } from "../state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, getTopVisibleLayer } from "../state";
 import { pushHistory } from "../history";
 import { styleGuideLine } from "../ink";
 
@@ -49,6 +49,11 @@ export function renderLiveRectanglePreview(start: paper.Point, current: paper.Po
   const to = new paperScope.Point(Math.max(start.x, current.x), Math.max(start.y, current.y));
   liveRectanglePreview = new paperScope.Path.Rectangle(from, to);
   styleGuideLine(liveRectanglePreview);
+  const topLayer = getTopVisibleLayer();
+  if (topLayer) {
+    topLayer.addChild(liveRectanglePreview);
+    liveRectanglePreview.bringToFront();
+  }
 }
 
 export function clearLiveRectanglePreview() {

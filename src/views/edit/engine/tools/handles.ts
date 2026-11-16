@@ -1,4 +1,4 @@
-import { paperScope, settings, activeTracePath, isLinesTool } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { holdWaypoints, splitLineAt, waypointMarkers } from "./waypoints";
@@ -42,7 +42,7 @@ export function updateTraceNodeMarkers() {
     traceNodeGroup!.addChild(dot);
   });
 
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  const topLayer = getTopVisibleLayer();
   if (topLayer) {
     topLayer.addChild(traceNodeGroup);
   }
@@ -56,7 +56,7 @@ export function clearTraceNodeMarkers() {
   }
 }
 
-let pathHandlesGroup: paper.Group | null = null;
+export let pathHandlesGroup: paper.Group | null = null;
 export let selectedPathForHandles: paper.Path | null = null;
 let selectedSegmentsForHandles: paper.Segment[] = [];
 export let layoutSelectionGroup: paper.Group | null = null;
@@ -480,8 +480,7 @@ function drawSelectionBox(
 
 /** Puts the selection's helpers over the pattern. */
 function bringSelectionToFront(group: paper.Group) {
-  if (!paperScope) return;
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(group);
   group.bringToFront();
 }
@@ -638,7 +637,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     pathHandlesGroup!.addChild(vertex);
   });
 
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  const topLayer = getTopVisibleLayer();
   if (topLayer) {
     topLayer.addChild(pathHandlesGroup);
   }

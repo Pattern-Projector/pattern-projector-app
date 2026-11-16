@@ -1,285 +1,223 @@
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import "fake-indexeddb/auto";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
-  saveFileToIDB,
-  getAllRecentFiles,
-  removeFileFromIDB,
-  clearAllRecentFiles,
-  getFileById,
-  getFileMetadata,
-  updateFileMetadata,
+  DB_NAME,
+  DB_VERSION,
+  STORE_PROJECTS,
+  STORE_CONTENT,
+  STORE_IMPORT_SETTINGS,
+  STORE_CONFIG,
+  STORE_INBOX,
+  getDB,
+  closeDB,
+  saveProject,
+  listProjects,
+  getProject,
+  getProjectWithContent,
+  updateProject,
+  updateProjectView,
+  deleteProject,
   saveImportSettings,
   loadImportSettings,
-  MAX_RECENT_FILES,
-} from "@/lib/storage";
+  getConfig,
+  setConfig,
+  addInboxItem,
+  drainInbox,
+  deleteAllData,
+  runOneOffCleanStart,
+  computeSourceFingerprint,
+  generateProjectId,
+  type ProjectRecord,
+} from "./storage";
+import { STORAGE_KEYS } from "./storage-keys";
 
-describe("Storage Logic", () => {
-  let currentTime = 10000;
+function bufFromString(s: string): ArrayBuffer {
+  const u8 = new TextEncoder().encode(s);
+  return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+}
 
+describe("storage core", () => {
   beforeEach(async () => {
-    // Clear the database before each test
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("PatternProjectorDB", 1);
-      request.onupgradeneeded = () =>
-        request.result.createObjectStore("files", { keyPath: "id" });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction("files", "readwrite");
-      const store = tx.objectStore("files");
-      const req = store.clear();
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
-    });
-    vi.spyOn(Date, "now").mockImplementation(() => currentTime);
+    await deleteAllData({ reload: false });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    closeDB();
   });
 
-  it("should save a file and retrieve it from the recent list", async () => {
-    const mockFile = new File(["dummy content"], "test-pattern.pdf", {
-      type: "application/pdf",
+  it("creates the five stores at version 3 and drops any legacy stores on upgrade", async () => {
+    // Seed a version 1 DB with an unrelated store
+    await new Promise<void>((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        req.result.createObjectStore("legacy_store");
+      };
+      req.onsuccess = () => {
+        req.result.close();
+        resolve();
+      };
+      req.onerror = () => reject(req.error);
     });
 
-    const saved = await saveFileToIDB(mockFile);
-    expect(saved.id).toBeDefined();
-    expect(saved.name).toBe("test-pattern.pdf");
-    expect(saved.data).toBe(mockFile);
-
-    const recents = await getAllRecentFiles();
-    expect(recents.length).toBe(1);
-    expect(recents[0].name).toBe("test-pattern.pdf");
-    expect(recents[0].id).toBe(saved.id);
+    const db = await getDB();
+    expect(db.version).toBe(DB_VERSION);
+    const names = Array.from(db.objectStoreNames);
+    expect(names).toContain(STORE_PROJECTS);
+    expect(names).toContain(STORE_CONTENT);
+    expect(names).toContain(STORE_IMPORT_SETTINGS);
+    expect(names).toContain(STORE_CONFIG);
+    expect(names).toContain(STORE_INBOX);
+    expect(names).not.toContain("legacy_store");
   });
 
-  it("should save and retrieve file handle when provided", async () => {
-    const mockFile = new File(["<svg></svg>"], "pattern.svg", {
-      type: "image/svg+xml",
-    });
-    const mockHandle = { name: "pattern.svg", kind: "file" } as any;
+  it("keeps two files with the same name as separate projects", async () => {
+    const id1 = generateProjectId();
+    const id2 = generateProjectId();
+    const data1 = bufFromString("<svg><rect id='a'/></svg>");
+    const data2 = bufFromString("<svg><rect id='b'/></svg>");
 
-    const saved = await saveFileToIDB(mockFile, "<svg></svg>", mockHandle);
-    expect(saved.handle).toBe(mockHandle);
-
-    const retrieved = await getFileById(saved.id);
-    expect(retrieved).toBeDefined();
-    expect(retrieved?.handle).toEqual(mockHandle);
-  });
-
-  it("should prevent duplicate files in the list by updating existing entries", async () => {
-    const fileName = "unique-pattern.pdf";
-    const file1 = new File(["content 1"], fileName, {
-      type: "application/pdf",
-    });
-    const file2 = new File(["content 2"], fileName, {
-      type: "application/pdf",
-    });
-
-    const saved1 = await saveFileToIDB(file1);
-
-    const saved2 = await saveFileToIDB(file2);
-    const updatedList = await getAllRecentFiles();
-
-    expect(updatedList.length).toBe(1);
-    expect(updatedList[0].name).toBe(fileName);
-    expect(updatedList[0].id).toBe(saved1.id);
-    expect(saved2.id).toBe(saved1.id);
-  });
-
-  it("should enforce MAX_RECENT_FILES limit by evicting oldest file data while preserving its metadata", async () => {
-    for (let i = 0; i < MAX_RECENT_FILES + 2; i++) {
-      currentTime += 100;
-      const file = new File([`content ${i}`], `file-${i}.pdf`, { type: "application/pdf" });
-      await saveFileToIDB(file);
-      if (i === 0) {
-        await updateFileMetadata("file-0.pdf", { projectSettings: { zoom: 1.75 } });
-      }
-    }
-
-    const recents = await getAllRecentFiles();
-    expect(recents.length).toBe(MAX_RECENT_FILES);
-    // The oldest files (file-0.pdf, file-1.pdf) should have been evicted from the recent list.
-    const fileNames = recents.map((r) => r.name);
-    expect(fileNames).not.toContain("file-0.pdf");
-    expect(fileNames).not.toContain("file-1.pdf");
-    expect(fileNames).toContain(`file-${MAX_RECENT_FILES + 1}.pdf`);
-
-    // Metadata for evicted file-0.pdf should still be preserved!
-    const preservedMeta = await getFileMetadata("file-0.pdf");
-    expect(preservedMeta).toEqual({ projectSettings: { zoom: 1.75 } });
-
-    // Re-importing file-0.pdf should restore its preserved metadata automatically
-    currentTime += 100;
-    const reimported = await saveFileToIDB(
-      new File(["new content 0"], "file-0.pdf", { type: "application/pdf" }),
+    await saveProject(
+      { id: id1, name: "bodice.svg", lastOpenedAt: 1000, revision: 1, bytes: data1.byteLength, thumbnail: "" },
+      data1,
     );
-    expect(reimported.metadata).toEqual({ projectSettings: { zoom: 1.75 } });
+    await saveProject(
+      { id: id2, name: "bodice.svg", lastOpenedAt: 2000, revision: 1, bytes: data2.byteLength, thumbnail: "" },
+      data2,
+    );
+
+    const list = await listProjects();
+    expect(list).toHaveLength(2);
+    expect(list.map((p) => p.id)).toEqual([id2, id1]);
+
+    const loaded1 = await getProjectWithContent(id1);
+    const loaded2 = await getProjectWithContent(id2);
+    expect(new TextDecoder().decode(loaded1!.data)).toContain("id='a'");
+    expect(new TextDecoder().decode(loaded2!.data)).toContain("id='b'");
   });
 
-  it("should handle QuotaExceededError by deleting oldest and retrying", async () => {
-    // Add two files
-    currentTime += 100;
-    const file1 = new File(["content 1"], "file-old.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file1);
+  it("updates project metadata and view state without touching content", async () => {
+    const id = generateProjectId();
+    const data = bufFromString("<svg/>");
+    const rec: ProjectRecord = {
+      id,
+      name: "skirt.svg",
+      lastOpenedAt: 1000,
+      revision: 1,
+      bytes: data.byteLength,
+      thumbnail: "",
+    };
+    await saveProject(rec, data);
 
-    currentTime += 100;
-    const file2 = new File(["content 2"], "file-mid.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file2);
+    await updateProject(id, { revision: 2 });
+    await updateProjectView(id, { zoom: 1.5, drawerOpen: false, dismissed: ["raster-hint"] });
 
-    currentTime += 100;
+    const updated = await getProject(id);
+    expect(updated?.revision).toBe(2);
+    expect(updated?.view).toEqual({ zoom: 1.5, drawerOpen: false, dismissed: ["raster-hint"] });
+  });
 
-    // Mock indexeddb put request to throw QuotaExceededError on the first call, then succeed
-    const originalPut = IDBObjectStore.prototype.put;
-    let putCallCount = 0;
-    vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (this: IDBObjectStore, value: any, key?: IDBValidKey) {
-      if (value && value.name === "file-new.pdf") {
-        putCallCount++;
-        if (putCallCount === 1) {
-          const error = new Error("QuotaExceededError");
-          error.name = "QuotaExceededError";
-          if (this.transaction) {
-            Object.defineProperty(this.transaction, 'error', { value: error, configurable: true });
-            // Simulate the error event being dispatched on the transaction
-            setTimeout(() => {
-              if (this.transaction && this.transaction.onerror) {
-                 this.transaction.onerror(new Event("error") as any);
-              }
-            }, 0);
+  it("deletes both project record and content", async () => {
+    const id = generateProjectId();
+    await saveProject(
+      { id, name: "sleeve.svg", lastOpenedAt: 1000, revision: 1, bytes: 6, thumbnail: "" },
+      bufFromString("<svg/>"),
+    );
+
+    await deleteProject(id);
+    expect(await getProject(id)).toBeUndefined();
+    expect(await getProjectWithContent(id)).toBeUndefined();
+    expect(await listProjects()).toHaveLength(0);
+  });
+
+  it("evicts least recently used importSettings beyond 100", async () => {
+    for (let i = 0; i < 105; i++) {
+      await saveImportSettings(`fp-${i}`, { i });
+    }
+    expect(await loadImportSettings("fp-0")).toBeUndefined();
+    expect(await loadImportSettings("fp-104")).toEqual({ i: 104 });
+  });
+
+  it("drains inbox items and clears them", async () => {
+    await addInboxItem({ name: "shared.svg", type: "image/svg+xml", data: bufFromString("<svg/>"), receivedAt: 1234 });
+    const first = await drainInbox();
+    expect(first).toHaveLength(1);
+    expect(first[0].name).toBe("shared.svg");
+    expect(new TextDecoder().decode(first[0].data)).toBe("<svg/>");
+
+    const second = await drainInbox();
+    expect(second).toHaveLength(0);
+  });
+
+  it("computes source fingerprints", async () => {
+    const f1 = new File(["hello"], "pattern.pdf", { type: "application/pdf" });
+    const f2 = new File(["world"], "pattern.pdf", { type: "application/pdf" });
+    const fp1 = await computeSourceFingerprint(f1);
+    const fp2 = await computeSourceFingerprint(f2);
+    expect(fp1).not.toBe(fp2);
+  });
+
+  it("deleteAllData removes every store, database, localStorage and sessionStorage key", async () => {
+    const id = generateProjectId();
+    await saveProject(
+      { id, name: "dress.svg", lastOpenedAt: 1000, revision: 1, bytes: 6, thumbnail: "" },
+      bufFromString("<svg/>"),
+    );
+    await saveImportSettings("fp-dress", { overlap: 10 });
+    await setConfig("projector-settings", { calibrated: true });
+    await setConfig("extended-calibration", { points: [] });
+    await addInboxItem({ name: "in.svg", type: "image/svg+xml", data: bufFromString("<svg/>") });
+    localStorage.setItem(STORAGE_KEYS.THEME, "dark");
+    sessionStorage.setItem(STORAGE_KEYS.EXTEND_SESSION, "sess-1");
+
+    await deleteAllData({ reload: false });
+
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(await listProjects()).toEqual([]);
+    expect(await getProjectWithContent(id)).toBeUndefined();
+    expect(await loadImportSettings("fp-dress")).toBeUndefined();
+    expect(await getConfig("projector-settings")).toBeUndefined();
+    expect(await getConfig("extended-calibration")).toBeUndefined();
+    expect(await drainInbox()).toEqual([]);
+  });
+
+  it("runOneOffCleanStart drops stray localStorage keys and keeps STORAGE_KEYS", async () => {
+    localStorage.setItem("image-import:old.jpg", "{}");
+    localStorage.setItem("edit-drawer-open:old.svg", "true");
+    localStorage.setItem(STORAGE_KEYS.UNIT, "cm");
+
+    await runOneOffCleanStart();
+
+    expect(localStorage.getItem("image-import:old.jpg")).toBeNull();
+    expect(localStorage.getItem("edit-drawer-open:old.svg")).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.UNIT)).toBe("cm");
+  });
+
+  it("never calls localStorage.setItem with a key built from a variable", () => {
+    const srcDir = path.resolve(process.cwd(), "src");
+    const violations: string[] = [];
+
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(full);
+        } else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && !entry.name.endsWith(".spec.ts")) {
+          const content = fs.readFileSync(full, "utf8");
+          const regex = /localStorage\.setItem\(\s*([^,)]+)/g;
+          let m: RegExpExecArray | null;
+          while ((m = regex.exec(content)) !== null) {
+            const arg = m[1].trim();
+            if (!arg.startsWith("STORAGE_KEYS.")) {
+              violations.push(`${path.relative(process.cwd(), full)}: ${arg}`);
+            }
           }
-          return { readyState: "done" } as IDBRequest;
         }
       }
-      return originalPut.call(this, value, key);
-    });
-
-    const file3 = new File(["content 3"], "file-new.pdf", { type: "application/pdf" });
-    const saved = await saveFileToIDB(file3);
-
-    expect(saved.name).toBe("file-new.pdf");
-    
-    // file-old.pdf should be deleted
-    const recents = await getAllRecentFiles();
-    expect(recents.length).toBe(2);
-    const fileNames = recents.map((r) => r.name);
-    expect(fileNames).not.toContain("file-old.pdf");
-    expect(fileNames).toContain("file-mid.pdf");
-    expect(fileNames).toContain("file-new.pdf");
-  });
-
-  it("takes a file off the recents with removeFileFromIDB", async () => {
-    const file = new File(["content"], "test.pdf", { type: "application/pdf" });
-    const saved = await saveFileToIDB(file);
-    
-    let recents = await getAllRecentFiles();
-    expect(recents.length).toBe(1);
-
-    await removeFileFromIDB(saved.id);
-
-    recents = await getAllRecentFiles();
-    expect(recents.length).toBe(0);
-  });
-
-  it("keeps a removed file's metadata", async () => {
-    const file = new File(["content"], "kept.svg", { type: "image/svg+xml" });
-    const saved = await saveFileToIDB(file);
-    await updateFileMetadata("kept.svg", { projectSettings: { zoom: 2 } });
-
-    await removeFileFromIDB(saved.id);
-
-    expect(await getAllRecentFiles()).toHaveLength(0);
-    expect(await getFileMetadata("kept.svg")).toEqual({ projectSettings: { zoom: 2 } });
-  });
-
-  it("should return files sorted by lastOpened descending from getAllRecentFiles", async () => {
-    currentTime += 100;
-    const file1 = new File(["1"], "1.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file1);
-    
-    currentTime += 100;
-    const file2 = new File(["2"], "2.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file2);
-
-    currentTime += 100;
-    const file3 = new File(["3"], "3.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file3);
-
-    const recents = await getAllRecentFiles();
-    expect(recents.length).toBe(3);
-    expect(recents[0].name).toBe("3.pdf");
-    expect(recents[1].name).toBe("2.pdf");
-    expect(recents[2].name).toBe("1.pdf");
-  });
-
-  it("should exclude the heavy data blob from getAllRecentFiles", async () => {
-    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
-    await saveFileToIDB(file);
-
-    const recents = await getAllRecentFiles();
-    expect(recents.length).toBe(1);
-    expect((recents[0] as any).data).toBeUndefined();
-  });
-
-  it("should return correct file from getFileById", async () => {
-    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
-    const saved = await saveFileToIDB(file);
-
-    const fetched = await getFileById(saved.id);
-    expect(fetched).toBeDefined();
-    expect(fetched?.id).toBe(saved.id);
-    expect(fetched?.name).toBe("test.pdf");
-    expect(fetched?.data).toBeDefined();
-  });
-
-  it("should return undefined for non-existent ID from getFileById", async () => {
-    const fetched = await getFileById("non-existent-id");
-    expect(fetched).toBeUndefined();
-  });
-
-  it("should update metadata for matching file name using updateFileMetadata", async () => {
-    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
-    const saved = await saveFileToIDB(file);
-
-    const newMetadata = { settings: { zoom: 2 } };
-    await updateFileMetadata("test.pdf", newMetadata);
-
-    const fetched = await getFileById(saved.id);
-    expect(fetched?.metadata).toEqual(newMetadata);
-  });
-
-  it("should do nothing for non-existent file name in updateFileMetadata", async () => {
-    const file = new File(["dummy content"], "test.pdf", { type: "application/pdf" });
-    const saved = await saveFileToIDB(file);
-
-    await updateFileMetadata("wrong-name.pdf", { settings: { zoom: 2 } });
-
-    const fetched = await getFileById(saved.id);
-    expect(fetched?.metadata).toBeUndefined();
-  });
-
-  it("should clear all files when clearAllRecentFiles is called", async () => {
-    const file1 = new File(["dummy 1"], "pattern1.svg", { type: "image/svg+xml" });
-    const file2 = new File(["dummy 2"], "pattern2.svg", { type: "image/svg+xml" });
-    await saveFileToIDB(file1);
-    await saveFileToIDB(file2);
-
-    expect((await getAllRecentFiles()).length).toBe(2);
-
-    await clearAllRecentFiles();
-
-    expect((await getAllRecentFiles()).length).toBe(0);
-  });
-
-  it("keeps a file's import settings without it being in the library", async () => {
-    // A PDF being imported isn't saved to the library, but its stitching is kept for next time.
-    await saveImportSettings("pattern.pdf", { importSettings: { currentLineCount: 3 } });
-    expect(await getAllRecentFiles()).toHaveLength(0);
-    expect(await loadImportSettings("pattern.pdf")).toEqual({ importSettings: { currentLineCount: 3 } });
-    expect(await loadImportSettings("other.pdf")).toBeUndefined();
-
-    await saveImportSettings("pattern.pdf", { importSettings: { currentLineCount: 4 } });
-    expect(await loadImportSettings("pattern.pdf")).toEqual({ importSettings: { currentLineCount: 4 } });
+    };
+    walk(srcDir);
+    expect(violations).toEqual([]);
   });
 });

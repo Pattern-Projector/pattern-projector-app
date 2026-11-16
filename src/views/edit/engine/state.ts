@@ -241,6 +241,16 @@ export function isLayoutCopy(item: paper.Item | null | undefined): boolean {
   return !!item?.data?.isLayoutCopy;
 }
 
+/** The highest visible pattern layer (so helpers sit above every visible piece). */
+export function getTopVisibleLayer(): paper.Layer | null {
+  const layers = paperScope?.project?.layers;
+  if (!layers) return null;
+  for (let i = layers.length - 1; i >= 0; i--) {
+    if (layers[i].visible && layers[i].name !== "Background") return layers[i];
+  }
+  return layers[layers.length - 1] || null;
+}
+
 /** Takes Lay out's copies out of the project, and returns what puts them back where they were. */
 export function detachLayoutCopies(): () => void {
   const project = paperScope?.project;
@@ -258,13 +268,46 @@ export function detachLayoutCopies(): () => void {
   };
 }
 
+/** Takes transient helpers (handles, previews, highlight paths) out of non-Background layers during
+ * export, and returns what puts them back where they were. */
+function detachHelpers(): () => void {
+  const project = paperScope?.project;
+  if (!project) return () => {};
+  const helperLayers = project.layers
+    .filter((l) => l.name !== "Background" && !isLayoutCopy(l) && !!l.data?.isHelper)
+    .map((layer) => ({ layer, index: layer.index }));
+  const helperLayerSet = new Set(helperLayers.map((h) => h.layer));
+  const items: { item: paper.Item; parent: paper.Item; index: number }[] = [];
+  for (const layer of project.layers) {
+    if (layer.name === "Background" || isLayoutCopy(layer) || helperLayerSet.has(layer)) continue;
+    const found = layer.getItems({
+      match: (i: paper.Item) => i !== layer && !!i.data?.isHelper && !isLayoutCopy(i),
+    });
+    if (found.length === 0) continue;
+    const topHelpers = getTopLevelItems(found);
+    topHelpers.sort((a, b) => a.index - b.index);
+    for (const item of topHelpers) {
+      if (item.parent) {
+        items.push({ item, parent: item.parent, index: item.index });
+      }
+    }
+  }
+  if (helperLayers.length === 0 && items.length === 0) return () => {};
+  items.forEach(({ item }) => item.remove());
+  helperLayers.forEach(({ layer }) => layer.remove());
+  return () => {
+    helperLayers.forEach(({ layer, index }) => project.insertLayer(Math.min(index, project.layers.length), layer));
+    items.forEach(({ item, parent, index }) => parent.insertChild(Math.min(index, parent.children.length), item));
+  };
+}
+
 /** Run first when the project is saved: Lay out records where its copies are (on their pieces). */
 let beforeSnapshot: (() => void) | null = null;
 export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
-/** Saves the project into settings.paperJSON, leaving out the background layer and Lay out's
+/** Saves the project into settings.paperJSON, leaving out the background layer, helpers, and Lay out's
  * copies. */
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
@@ -275,9 +318,11 @@ export function snapshotProject() {
   beforeSnapshot?.();
   const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
   bgLayers.forEach(l => l.remove());
-  const reattach = detachLayoutCopies();
+  const reattachCopies = detachLayoutCopies();
+  const reattachHelpers = detachHelpers();
   settings.paperJSON = paperScope.project.exportJSON({ asString: true });
-  reattach();
+  reattachHelpers();
+  reattachCopies();
   bgLayers.forEach(l => {
     paperScope!.project.insertLayer(0, l);
   });

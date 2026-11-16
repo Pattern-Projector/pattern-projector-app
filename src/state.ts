@@ -18,8 +18,8 @@ export class AppState {
   private chromeListeners: Array<() => void> = [];
   private unitListeners: Array<(unit: "in" | "cm") => void> = [];
 
+  currentProjectId: string | null = null;
   fileData: Blob | null = null;
-  fileHandle: FileSystemFileHandle | null = null;
   thumbnail: string = "";
   currentSvg: string | null = null;
   calibrationMatrix: number[] | null = null;

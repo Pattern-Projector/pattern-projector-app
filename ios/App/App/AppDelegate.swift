@@ -7,12 +7,16 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     public let identifier = "NativeFilePicker"
     public let jsName = "NativeFilePicker"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "pickFile", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "saveFile", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "create", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "release", returnType: CAPPluginReturnPromise)
     ]
 
     private var activeCall: CAPPluginCall?
     private var tempFileURL: URL?
+    private static let bookmarkPrefix = "pp-bookmark-"
 
     // MARK: Files opened from outside the app ("Open in Pattern Projector", share sheet)
 
@@ -48,7 +52,7 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         }
     }
 
-    /// Reads a picked or opened file as { name, mimeType, data (base64) }.
+    /// Reads a picked or opened file as { name, mimeType, data (base64) } using NSFileCoordinator.
     static func readFile(_ url: URL) throws -> [String: Any] {
         let isSecurityScoped = url.startAccessingSecurityScopedResource()
         defer {
@@ -56,7 +60,23 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        let fileData = try Data(contentsOf: url)
+        var coordinatorError: NSError?
+        var readError: Error?
+        var fileData: Data?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(readingItemAt: url, options: [], error: &coordinatorError) { coordinatedURL in
+            do {
+                fileData = try Data(contentsOf: coordinatedURL)
+            } catch {
+                readError = error
+            }
+        }
+        if let err = coordinatorError ?? readError {
+            throw err
+        }
+        guard let data = fileData else {
+            throw NSError(domain: "NativeFilePicker", code: -1, userInfo: [NSLocalizedDescriptionKey: "Unable to read file"])
+        }
         var mimeType = "application/octet-stream"
         if let utType = UTType(filenameExtension: url.pathExtension) {
             mimeType = utType.preferredMIMEType ?? "application/octet-stream"
@@ -64,11 +84,38 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         return [
             "name": url.lastPathComponent,
             "mimeType": mimeType,
-            "data": fileData.base64EncodedString()
+            "data": data.base64EncodedString()
         ]
     }
 
-    @objc func pickFile(_ call: CAPPluginCall) {
+    private static func saveBookmark(for url: URL) -> String? {
+        let isSecurityScoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if isSecurityScoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+        guard let bookmark = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else {
+            return nil
+        }
+        let token = bookmarkPrefix + UUID().uuidString
+        UserDefaults.standard.set(bookmark, forKey: token)
+        return token
+    }
+
+    private static func resolveBookmark(token: String) -> URL? {
+        guard let bookmark = UserDefaults.standard.data(forKey: token) else { return nil }
+        var isStale = false
+        guard let url = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+            return nil
+        }
+        if isStale, let refreshed = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            UserDefaults.standard.set(refreshed, forKey: token)
+        }
+        return url
+    }
+
+    @objc func open(_ call: CAPPluginCall) {
         activeCall = call
         tempFileURL = nil
 
@@ -84,14 +131,14 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                 types.append(webp)
             }
 
-            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: false)
             picker.delegate = self
             picker.allowsMultipleSelection = false
             self.bridge?.viewController?.present(picker, animated: true, completion: nil)
         }
     }
 
-    @objc func saveFile(_ call: CAPPluginCall) {
+    @objc func create(_ call: CAPPluginCall) {
         guard let name = call.getString("name"),
               let base64String = call.getString("data") else {
             call.reject("Missing file name or data")
@@ -113,7 +160,7 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
                 try data.write(to: fileURL)
                 self.tempFileURL = fileURL
 
-                let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+                let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: false)
                 picker.delegate = self
                 self.bridge?.viewController?.present(picker, animated: true, completion: nil)
             } catch {
@@ -123,6 +170,59 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         }
     }
 
+    @objc func read(_ call: CAPPluginCall) {
+        guard let ref = call.getString("ref"),
+              let url = NativeFilePicker.resolveBookmark(token: ref) else {
+            call.reject("Missing or invalid file ref")
+            return
+        }
+        do {
+            call.resolve(try NativeFilePicker.readFile(url))
+        } catch {
+            call.reject("Failed to read file: \(error.localizedDescription)")
+        }
+    }
+
+    @objc func write(_ call: CAPPluginCall) {
+        guard let ref = call.getString("ref"),
+              let url = NativeFilePicker.resolveBookmark(token: ref),
+              let base64String = call.getString("data"),
+              let data = Data(base64Encoded: base64String) else {
+            call.reject("Missing or invalid file ref or data")
+            return
+        }
+
+        let isSecurityScoped = url.startAccessingSecurityScopedResource()
+        defer {
+            if isSecurityScoped {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        var coordinatorError: NSError?
+        var writeError: Error?
+        let coordinator = NSFileCoordinator()
+        coordinator.coordinate(writingItemAt: url, options: .forReplacing, error: &coordinatorError) { coordinatedURL in
+            do {
+                try data.write(to: coordinatedURL, options: .atomic)
+            } catch {
+                writeError = error
+            }
+        }
+        if let err = coordinatorError ?? writeError {
+            call.reject("Failed to write file: \(err.localizedDescription)")
+            return
+        }
+        call.resolve(["lastModified": Int(Date().timeIntervalSince1970 * 1000)])
+    }
+
+    @objc func release(_ call: CAPPluginCall) {
+        if let ref = call.getString("ref") {
+            UserDefaults.standard.removeObject(forKey: ref)
+        }
+        call.resolve()
+    }
+
     public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let call = activeCall else { return }
         activeCall = nil
@@ -130,10 +230,15 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         if let temp = tempFileURL {
             try? FileManager.default.removeItem(at: temp)
             tempFileURL = nil
-            call.resolve([
-                "success": true,
-                "url": urls.first?.absoluteString ?? ""
-            ])
+            guard let destURL = urls.first else {
+                call.resolve(["name": temp.lastPathComponent])
+                return
+            }
+            var result: [String: Any] = ["name": destURL.lastPathComponent]
+            if let ref = NativeFilePicker.saveBookmark(for: destURL) {
+                result["ref"] = ref
+            }
+            call.resolve(result)
             return
         }
 
@@ -143,7 +248,11 @@ public class NativeFilePicker: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
         }
 
         do {
-            call.resolve(try NativeFilePicker.readFile(url))
+            var file = try NativeFilePicker.readFile(url)
+            if let ref = NativeFilePicker.saveBookmark(for: url) {
+                file["ref"] = ref
+            }
+            call.resolve(file)
         } catch {
             call.reject("Failed to read file: \(error.localizedDescription)")
         }

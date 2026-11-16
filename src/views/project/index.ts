@@ -191,13 +191,13 @@ export function renderProjectView(): ViewResult {
     recalibrate: () => {
       Engine.settings.isCalibrating = true;
       Engine.settings.isZoomedOut = false;
-      state.triggerNotify();
+      ctx.refreshView();
     },
     resetScale: () => {
       Engine.settings.patternScale = 100;
       Engine.saveSettings();
       updateTransform(ctx);
-      state.triggerNotify();
+      ctx.refreshView();
     },
     // Opens the scale toolbar.
     editScale: () => {
@@ -334,9 +334,13 @@ export function renderProjectView(): ViewResult {
       movementPad.style.display = s.showMovement ? "grid" : "none";
       (movementPad as any).updatePadState?.();
     }
+    if (patternLayer.style.display !== (s.isCalibrating ? "none" : "block")) {
+      patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    }
     mirrorChip.style.display = Engine.getActiveMirror(s) ? "flex" : "none";
     (dom.calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform(ctx);
+    updateWarningBanner();
     updateLoaderVisibility();
   };
 
@@ -677,9 +681,18 @@ export function renderProjectView(): ViewResult {
     const svgContent = getProjectSvgWithAnnotations();
     if (!svgContent) return;
     state.currentSvg = svgContent;
-    const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
-    const saved = await saveFileDirectly(svgContent);
-    if (saved) {
+    const { savePattern, isFileSystemAccessSupported } = await import("@/lib/save");
+    const res = await savePattern({
+      projectId: state.currentProjectId,
+      svg: svgContent,
+      name: state.currentFileName || "pattern.svg",
+      silent: false,
+    });
+    if (res.workingCopySaved) {
+      state.currentProjectId = res.projectId;
+      state.thumbnail = res.record?.thumbnail || state.thumbnail;
+    }
+    if (res.fileSaved) {
       Engine.saveSettings();
       ctx.refreshView();
     } else if (!isFileSystemAccessSupported()) {
@@ -829,7 +842,7 @@ export function renderProjectView(): ViewResult {
       }
       ctx.refreshView();
     },
-    resetSession: () => { Engine.resetSession(); state.triggerNotify(); }, 
+    resetSession: () => { Engine.resetSession(); ctx.refreshView(); }, 
     recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
@@ -964,7 +977,60 @@ export function renderProjectView(): ViewResult {
     { bar: () => guidelineToolbarElement, button: ".btn-guideline" },
     { bar: () => draftingToolbarElement, button: ".btn-drafting" },
   ]);
+  const projectStatusSlot = el("div", {
+    class: "edit-status-slot project-status-slot",
+  });
+  let projectDestroyed = false;
+  const refreshProjectStatusChip = async () => {
+    if (projectDestroyed || !state.currentProjectId) {
+      projectStatusSlot.replaceChildren();
+      return;
+    }
+    const [{ getProject }, { getRuntimeSaveState, handleSaveStatusAction, isFileSystemAccessSupported }, { getProjectSaveStatus, isSaveProblem }, { renderSaveStatus }] =
+      await Promise.all([
+        import("@/lib/storage"),
+        import("@/lib/save"),
+        import("@/lib/save-status"),
+        import("@/components/save-status"),
+      ]);
+    const record = await getProject(state.currentProjectId);
+    if (projectDestroyed || !record) return;
+    const rt = getRuntimeSaveState(record.id);
+    const status = getProjectSaveStatus({
+      record,
+      permission: rt.permission,
+      isSaving: rt.isSaving,
+      workingCopyFailed: rt.workingCopyFailed,
+      homeWriteFailed: rt.homeWriteFailed,
+      fileChangedOutside: rt.fileChangedOutside,
+      supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
+    });
+    // Shown only when saving has gone wrong.
+    if (!isSaveProblem(status.kind)) {
+      projectStatusSlot.replaceChildren();
+      return;
+    }
+    projectStatusSlot.replaceChildren(
+      renderSaveStatus({
+        status,
+        variant: "chip",
+        onAction: async (action) => {
+          if (!state.currentProjectId) return;
+          await handleSaveStatusAction(state.currentProjectId, action, state.currentSvg || undefined);
+          void refreshProjectStatusChip();
+        },
+      }),
+    );
+  };
+  let unsubSaveState: (() => void) | null = null;
+  void import("@/lib/save").then(({ subscribeSaveState }) => {
+    if (projectDestroyed) return;
+    unsubSaveState = subscribeSaveState(() => void refreshProjectStatusChip());
+    void refreshProjectStatusChip();
+  });
+
   container.append(draftingToolbarElement);
+  container.append(projectStatusSlot);
   container.append(mainArea);
 
   // A double tap (or double click) on the pattern or grid brings the nudge pad there, out from
@@ -1086,6 +1152,8 @@ export function renderProjectView(): ViewResult {
   return {
     element: container,
     destroy: () => {
+      projectDestroyed = true;
+      unsubSaveState?.();
       unsubUnit();
       unsubExtend();
       railPins?.stop();

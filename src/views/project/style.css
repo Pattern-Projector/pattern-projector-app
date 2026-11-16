@@ -605,14 +605,6 @@ html.dragging-handle-active *,
   line-height: 1;
 }
 
-/* The pen's "Tap to add points" hint in the drafting toolbar. */
-.drafting-hint {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  padding: 0 0.25rem;
-}
-
 /* Extended mode (src/lib/extend/controller.ts). */
 /* On the controller: the projector's window (calibrating) or the part of the mat it lights
    (projecting), with everything outside it dimmed. */

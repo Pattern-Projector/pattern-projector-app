@@ -624,17 +624,97 @@
 .recent-card .name-area .btn-remove-card {
   flex-shrink: 0;
   margin-left: auto;
-  width: 32px;
+  width: auto;
+  min-width: 32px;
   height: 32px;
-  min-width: 0;
   min-height: 0;
-  padding: 0;
+  padding: 0 !important;
+  gap: 0;
+  border-radius: 999px;
   color: var(--text-muted);
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease,
+    padding 0.22s ease,
+    gap 0.22s ease;
 }
 
 .recent-card .name-area .btn-remove-card .icon {
   font-size: 1.25rem;
   color: inherit;
+}
+
+.recent-card .name-area .btn-remove-card .btn-remove-label {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    max-width 0.22s ease,
+    opacity 0.18s ease;
+}
+
+.recent-card .name-area .btn-remove-card.is-finished {
+  padding: 0 0.625rem !important;
+  gap: 0.25rem;
+  background: #15803d;
+  color: #fffdf8;
+  pointer-events: none;
+}
+
+html[data-theme="dark"] .recent-card .name-area .btn-remove-card.is-finished,
+html[data-theme="green"] .recent-card .name-area .btn-remove-card.is-finished {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.recent-card .name-area .btn-remove-card.is-finished .icon {
+  animation: finish-check-pop 0.22s ease;
+}
+
+.recent-card .name-area .btn-remove-card.is-finished .btn-remove-label {
+  max-width: 5rem;
+  opacity: 1;
+}
+
+@keyframes finish-check-pop {
+  0% {
+    transform: scale(0.7);
+  }
+  70% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.recent-card.is-finishing {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+  transition:
+    opacity 0.24s ease,
+    transform 0.24s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-card .name-area .btn-remove-card,
+  .recent-card .name-area .btn-remove-card .btn-remove-label {
+    transition: none;
+  }
+
+  .recent-card .name-area .btn-remove-card.is-finished .icon {
+    animation: none;
+  }
+
+  .recent-card.is-finishing {
+    transform: none;
+    transition: opacity 0.1s ease;
+  }
 }
 
 /* Each card's name sits on a strip of the page colour; in the dark theme, with a hint of

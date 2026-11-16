@@ -29,18 +29,26 @@ test.describe("Image import", () => {
     // can't import the app's storage module).
     const size = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open("PatternProjectorDB");
+        const req = indexedDB.open("pattern-projector");
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
-      const records = await new Promise<any[]>((resolve, reject) => {
-        const req = db.transaction("files").objectStore("files").getAll();
+      const projects = await new Promise<any[]>((resolve, reject) => {
+        const req = db.transaction("projects").objectStore("projects").getAll();
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
+      const saved = projects.find((f) => f.name.endsWith(".svg"));
+      const buf = saved
+        ? await new Promise<ArrayBuffer>((resolve, reject) => {
+            const req = db.transaction("content").objectStore("content").get(saved.id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          })
+        : null;
       db.close();
-      const saved = records.find((f) => f.name.endsWith(".svg"));
-      const m = (saved?.thumbnail || "").match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
+      const svg = buf ? new TextDecoder().decode(buf) : "";
+      const m = svg.match(/<svg[^>]*width="([^"]+)" height="([^"]+)"/);
       return m ? [m[1], m[2]] : null;
     });
     expect(size).toEqual(["24in", "18in"]);
@@ -59,18 +67,26 @@ test.describe("Image import", () => {
     await expect(page.locator(".toast")).toHaveText(/Saved/);
     const size = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const req = indexedDB.open("PatternProjectorDB");
+        const req = indexedDB.open("pattern-projector");
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
-      const records = await new Promise<any[]>((resolve, reject) => {
-        const req = db.transaction("files").objectStore("files").getAll();
+      const projects = await new Promise<any[]>((resolve, reject) => {
+        const req = db.transaction("projects").objectStore("projects").getAll();
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
+      const saved = projects.find((f) => f.name.endsWith(".svg"));
+      const buf = saved
+        ? await new Promise<ArrayBuffer>((resolve, reject) => {
+            const req = db.transaction("content").objectStore("content").get(saved.id);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          })
+        : null;
       db.close();
-      const saved = records.find((f) => f.name.endsWith(".svg"));
-      const m = (saved?.thumbnail || "").match(/<svg[^>]*width="([^"]+)in" height="([^"]+)in"/);
+      const svg = buf ? new TextDecoder().decode(buf) : "";
+      const m = svg.match(/<svg[^>]*width="([^"]+)in" height="([^"]+)in"/);
       return m ? [Number(m[1]), Number(m[2])] : null;
     });
     expect(size?.[0]).toBeCloseTo(8.333, 2);

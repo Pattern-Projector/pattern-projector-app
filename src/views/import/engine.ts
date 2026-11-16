@@ -4,7 +4,7 @@ export { stitchSVGs } from "@/lib/svg-stitching";
 import { state } from "@/state";
 import PdfWorker from "@/worker/pdf-worker.ts?worker";
 import { ToolbarState } from "@/views/import/toolbar";
-import { getAllRecentFiles, getFileById, getFileMetadata, loadImportSettings, saveImportSettings, updateFileMetadata } from "@/lib/storage";
+import { computeSourceFingerprint, loadImportSettings, saveImportSettings } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
 import type { StitchGuess } from "@/lib/auto-stitch";
 
@@ -118,6 +118,7 @@ async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): 
 export let currentSessionId = 0;
 interface ImportCache {
   fileName: string;
+  fingerprint?: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
   /** The pieces of a pattern saved by the edit view (by name), shown or hidden when projecting. */
@@ -383,11 +384,7 @@ export async function persistState() {
     importSettings: metadata.settings,
     pageSizes: metadata.pageSizes,
   };
-  // For the file being imported, whether or not it's in the library (a PDF isn't).
-  await Promise.all([
-    saveImportSettings(cachedPrepData.fileName, toSave),
-    updateFileMetadata(state.currentFileName, toSave),
-  ]);
+  await saveImportSettings(cachedPrepData.fingerprint || cachedPrepData.fileName, toSave);
 }
 
 let saveTimeout: number | null = null;
@@ -415,6 +412,9 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
     if (!cachedPrepData || cachedPrepData.fileName !== file.name) return;
     cachedPrepData.pdfBuffer = buf;
     if (state.currentFileName === file.name) currentPdfBuffer = buf;
+    const fingerprint = await computeSourceFingerprint(file);
+    if (!cachedPrepData || cachedPrepData.fileName !== file.name) return;
+    cachedPrepData.fingerprint = fingerprint;
 
     const mime = file.type || "application/pdf";
     if (mime === "image/svg+xml") {
@@ -425,7 +425,7 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
       mainWorker?.postMessage({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime, sessionId: currentSessionId });
     }
 
-    await restoreImportSettings(file.name);
+    await restoreImportSettings(file.name, fingerprint);
   };
 
   if (existingBuffer) {
@@ -438,13 +438,8 @@ export function preRenderPDF(file: File, existingBuffer?: ArrayBuffer) {
 }
 
 /** Puts back the import settings the file had last time (stitching, layers, line styles). */
-export async function restoreImportSettings(fileName: string) {
-  // This file's last import; else (saved before import settings were kept apart) the library's.
-  const recents = await getAllRecentFiles();
-  const match = recents.find(f => f.name === fileName);
-  const savedMetadata = (await loadImportSettings(fileName)) ?? (match
-    ? (await getFileById(match.id))?.metadata
-    : await getFileMetadata(fileName));
+export async function restoreImportSettings(fileName: string, fingerprint?: string) {
+  const savedMetadata = await loadImportSettings(fingerprint || fileName) as any;
   if (savedMetadata && cachedPrepData && cachedPrepData.fileName === fileName) {
     const fullFile = { metadata: savedMetadata };
     if (fullFile.metadata) {

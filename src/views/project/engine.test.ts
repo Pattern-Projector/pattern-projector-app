@@ -215,3 +215,113 @@ describe("drafted text box", () => {
     expect(t.rotation).toBe(330);
   });
 });
+
+describe("loadPatternSettings & view state separation", () => {
+  it("keeps edit camera separate from project mat pan/zoom and resets legacy edit zoom/pan", async () => {
+    const { state } = await import("@/state");
+    const { generateProjectId, saveProject, updateProjectView } = await import("@/lib/storage");
+    const EditEngine = await import("@/views/edit/engine");
+    const ProjectEngine = await import("./engine");
+
+    const id = generateProjectId();
+    const svg = "<svg viewBox='0 0 100 100'></svg>";
+    const buf = new TextEncoder().encode(svg).buffer;
+    await saveProject(
+      { id, name: "sep-test.svg", lastOpenedAt: Date.now(), revision: 1, bytes: buf.byteLength, thumbnail: "" },
+      buf,
+    );
+
+    state.currentProjectId = id;
+    state.currentFileName = "sep-test.svg";
+    state.currentSvg = svg;
+
+    // 1. Edit view saves canvas fit zoom/pan -> Project view stays at zoom=1, pan=(0,0).
+    EditEngine.settings.zoom = 0.08;
+    EditEngine.settings.panX = -1500;
+    EditEngine.settings.panY = -1200;
+    await EditEngine.saveSettings();
+
+    await ProjectEngine.loadPatternSettings("sep-test.svg");
+    expect(ProjectEngine.settings.zoom).toBe(1);
+    expect(ProjectEngine.settings.panX).toBe(0);
+    expect(ProjectEngine.settings.panY).toBe(0);
+
+    // 2. Project view saves mat pan/rotation -> Edit view retains its own zoom/pan.
+    ProjectEngine.settings.panX = 4;
+    ProjectEngine.settings.panY = -3;
+    ProjectEngine.settings.rotation = 90;
+    await ProjectEngine.saveSettings();
+
+    await EditEngine.loadSettings("sep-test.svg");
+    expect(EditEngine.settings.zoom).toBe(0.08);
+    expect(EditEngine.settings.panX).toBe(-1500);
+    expect(EditEngine.settings.panY).toBe(-1200);
+
+    await ProjectEngine.loadPatternSettings("sep-test.svg");
+    expect(ProjectEngine.settings.zoom).toBe(1);
+    expect(ProjectEngine.settings.panX).toBe(4);
+    expect(ProjectEngine.settings.panY).toBe(-3);
+    expect(ProjectEngine.settings.rotation).toBe(90);
+
+    // 3. Existing records with legacy Edit zoom/pan in view.{zoom, panX, panY} reset to 1:1 centered.
+    await updateProjectView(id, { zoom: 0.12, panX: -800, panY: -600 });
+    await ProjectEngine.loadPatternSettings("sep-test.svg");
+    expect(ProjectEngine.settings.zoom).toBe(1);
+    expect(ProjectEngine.settings.panX).toBe(0);
+    expect(ProjectEngine.settings.panY).toBe(0);
+
+    ProjectEngine.resetPatternState();
+    state.currentProjectId = null;
+    state.currentFileName = "";
+    state.currentSvg = null;
+  });
+
+  it("recalibrate returns from projection mode to calibration view even when session calibration is set", async () => {
+    const { state } = await import("@/state");
+    const { setSessionCalibration } = await import("@/lib/calibration-session");
+    const { getCalibrationContext } = await import("@/lib/calibration-context");
+    const { renderProjectView } = await import("./index");
+    const ProjectEngine = await import("./engine");
+
+    const rail = document.createElement("aside");
+    rail.className = "app-rail";
+    const railTools = document.createElement("div");
+    railTools.className = "rail-tools";
+    const railActions = document.createElement("div");
+    railActions.className = "rail-actions";
+    rail.append(railTools, railActions);
+    document.body.appendChild(rail);
+
+    setSessionCalibration(getCalibrationContext(false));
+    state.currentFileName = "pattern.svg";
+    state.currentSvg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'></svg>";
+
+    const view = renderProjectView();
+    document.body.appendChild(view.element);
+
+    try {
+      await new Promise((r) => setTimeout(r, 20));
+      if (state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
+
+      expect(ProjectEngine.settings.isCalibrating).toBe(false);
+      const patternLayer = view.element.querySelector(".pattern-layer") as HTMLElement;
+      expect(patternLayer.style.display).toBe("block");
+
+      const recalibrateBtn = railTools.querySelector(".btn-recalibrate") as HTMLButtonElement;
+      expect(recalibrateBtn).toBeTruthy();
+      recalibrateBtn.click();
+
+      expect(ProjectEngine.settings.isCalibrating).toBe(true);
+      expect(railTools.querySelector(".btn-save-project-calibrate")).toBeTruthy();
+      expect(patternLayer.style.display).toBe("none");
+    } finally {
+      view.destroy();
+      view.element.remove();
+      rail.remove();
+      setSessionCalibration(null);
+      ProjectEngine.resetPatternState();
+      state.currentFileName = "";
+      state.currentSvg = null;
+    }
+  });
+});

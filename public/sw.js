@@ -39,27 +39,59 @@ self.addEventListener("fetch", (event) => {
           const file = formData.get("pattern");
           if (!file) return Response.redirect("/", 303);
 
-          const db = await new Promise((resolve, reject) => {
-            const req = indexedDB.open("PatternProjectorDB", 1);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
+          const buf = await file.arrayBuffer();
+          const item = {
+            name: file.name || "pattern.svg",
+            type: file.type || "application/octet-stream",
+            data: buf,
+            receivedAt: Date.now(),
+          };
 
-          const id = crypto.randomUUID();
-          const tx = db.transaction("files", "readwrite");
-          tx.objectStore("files").put({
-            id,
-            name: file.name,
-            type: file.type.includes("pdf") ? "pdf" : "img",
-            lastOpened: Date.now(),
-            data: file,
-          });
+          let writtenToInbox = false;
+          try {
+            const db = await new Promise((resolve, reject) => {
+              const req = indexedDB.open("pattern-projector");
+              req.onupgradeneeded = (ev) => {
+                // Never create the database or stores from the service worker.
+                try { ev.target.transaction.abort(); } catch {}
+                reject(new Error("Database not initialized"));
+              };
+              req.onsuccess = () => resolve(req.result);
+              req.onerror = () => reject(req.error);
+            });
+            try {
+              if (db.objectStoreNames.contains("inbox")) {
+                await new Promise((resolve, reject) => {
+                  const tx = db.transaction("inbox", "readwrite");
+                  tx.objectStore("inbox").add(item);
+                  tx.oncomplete = () => resolve();
+                  tx.onerror = () => reject(tx.error);
+                });
+                writtenToInbox = true;
+              }
+            } finally {
+              db.close();
+            }
+          } catch {
+            writtenToInbox = false;
+          }
 
-          return new Promise((resolve) => {
-            tx.oncomplete = () =>
-              resolve(Response.redirect(`/?shareId=${id}`, 303));
-            tx.onerror = () => resolve(Response.redirect("/", 303));
-          });
+          if (!writtenToInbox) {
+            const id = crypto.randomUUID();
+            const cache = await caches.open("pattern-projector-inbox");
+            await cache.put(
+              `/__inbox__/${id}`,
+              new Response(buf, {
+                headers: {
+                  "Content-Type": item.type,
+                  "X-File-Name": encodeURIComponent(item.name),
+                },
+              }),
+            );
+            return Response.redirect(`/?shareId=${id}`, 303);
+          }
+
+          return Response.redirect("/?shareId=inbox", 303);
         } catch (err) {
           return Response.redirect("/", 303);
         }

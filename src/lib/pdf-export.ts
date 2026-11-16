@@ -304,7 +304,7 @@ export async function downloadBlob(blob: Blob, fileName: string) {
   if (isNativePlatform()) {
     try {
       const base64 = await blobToBase64(blob);
-      await NativeFilePicker.saveFile({
+      await NativeFilePicker.create({
         name: fileName,
         mimeType: blob.type || "application/octet-stream",
         data: base64,
@@ -315,6 +315,22 @@ export async function downloadBlob(blob: Blob, fileName: string) {
         return;
       }
       console.warn("Native file save failed, falling back to download link:", err);
+    }
+  }
+
+  const isMobile =
+    typeof navigator !== "undefined" &&
+    (/iPad|iPhone|iPod|Android/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  if (isMobile && typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+    try {
+      const shareFile = new File([blob], fileName, { type: blob.type || "application/octet-stream" });
+      if (navigator.canShare({ files: [shareFile] })) {
+        await navigator.share({ files: [shareFile] });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === "AbortError") return;
     }
   }
 
@@ -374,7 +390,7 @@ export async function exportSvgContent(
 
   const ext = format === "pdf" ? ".pdf" : ".svg";
   const fullFileName = fileName + ext;
-  downloadBlob(blob, fullFileName);
+  await downloadBlob(blob, fullFileName);
 
   const file = new File([blob], fullFileName, { type: blob.type });
 
@@ -382,16 +398,23 @@ export async function exportSvgContent(
     const { state } = await import("@/state");
     const { invalidateLoadViewCache } = await import("@/views/load");
     if (format === "svg" && state.view === "project") {
-      const { saveFileToIDB } = await import("@/lib/storage");
+      const { savePattern } = await import("@/lib/save");
       const PrepEngine = await import("@/views/import/engine");
       const Engine = await import("@/views/project/engine");
-      const savedFile = await saveFileToIDB(file, svgContent);
-      state.fileData = savedFile.data;
-      state.currentFileName = savedFile.name;
-      state.thumbnail = svgContent;
+      const res = await savePattern({
+        projectId: state.currentProjectId,
+        svg: svgContent,
+        name: fullFileName,
+        silent: true,
+        workingCopyOnly: true,
+      });
+      state.currentProjectId = res.projectId;
+      state.fileData = file;
+      state.currentFileName = fullFileName;
+      state.thumbnail = res.record?.thumbnail || "";
       state.currentSvg = svgContent;
       if (PrepEngine.cachedPrepData) {
-        PrepEngine.cachedPrepData.fileName = savedFile.name;
+        PrepEngine.cachedPrepData.fileName = fullFileName;
       }
       await Engine.saveSettings();
       invalidateLoadViewCache();
@@ -402,9 +425,15 @@ export async function exportSvgContent(
         state.triggerNotify();
       });
     }
-  } else {
-    const { saveFileToIDB } = await import("@/lib/storage");
+  } else if (format === "svg") {
+    const { savePattern } = await import("@/lib/save");
     const { invalidateLoadViewCache } = await import("@/views/load");
-    saveFileToIDB(file, format === "svg" ? svgContent : undefined).then(() => invalidateLoadViewCache());
+    await savePattern({
+      svg: svgContent,
+      name: fullFileName,
+      silent: true,
+      workingCopyOnly: true,
+    });
+    invalidateLoadViewCache();
   }
 }

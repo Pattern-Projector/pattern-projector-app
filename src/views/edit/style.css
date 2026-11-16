@@ -810,7 +810,7 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   padding: 0.25rem 0.5rem 0.4rem;
 }
 
-/* Unsaved changes indicator on the save button */
+/* Changes that aren't in a file yet: a dot on the save button */
 .btn-edit-save {
   position: relative;
 }
@@ -826,6 +826,15 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   border: 1.5px solid var(--bg-header, #fff);
   border-radius: 50%;
   pointer-events: none;
+}
+
+/* Shown only when saving has gone wrong. */
+.edit-status-slot {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.75rem;
+  z-index: 25;
+  pointer-events: auto;
 }
 
 /* The pen's loupe with arrows: its callout under it, in the pen's colour. */
@@ -883,12 +892,4 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   background: var(--bg-header);
   color: var(--text-main);
   box-sizing: border-box;
-}
-
-/* A princess seam: how much the centre front is lengthened, beside the choice of piece. */
-.view-edit .edit-alter-hint {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  white-space: nowrap;
-  padding: 0 0.5rem;
 }

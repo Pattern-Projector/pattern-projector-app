@@ -285,4 +285,45 @@ test.describe("Edit view", () => {
     const currentFile = await page.evaluate(() => (window as any).state.currentFileName);
     expect(currentFile).toBe("1inch-grid-pattern.svg");
   });
+
+  test("pen drawing fast path matches a full redraw", async ({ page }) => {
+    await openInEditView(page);
+    await linesMode(page, "trace");
+
+    await page.mouse.click(250, 580);
+    await page.waitForTimeout(450);
+    await page.mouse.click(360, 540);
+    await page.waitForTimeout(450);
+    await page.mouse.move(430, 590, { steps: 4 });
+
+    const compareWithFullRedraw = async () =>
+      page.evaluate(() => {
+        const canvas = document.querySelector("#edit-canvas") as HTMLCanvasElement;
+        const ctx = canvas.getContext("2d")!;
+        const view = (canvas as any).__paperView;
+        const fastData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        view._needsUpdate = true;
+        Object.getPrototypeOf(view).update.call(view);
+        const fullData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let maxChannelDiff = 0;
+        for (let i = 0; i < fastData.length; i++) {
+          const diff = Math.abs(fastData[i] - fullData[i]);
+          if (diff > maxChannelDiff) maxChannelDiff = diff;
+        }
+        view._project._changed(1);
+        view._needsUpdate = true;
+        view.update();
+        return maxChannelDiff;
+      });
+
+    expect(await compareWithFullRedraw()).toBeLessThanOrEqual(2);
+
+    // Finish the line so vertex and waypoint handles are shown on top, then compare again.
+    await page.mouse.click(430, 590);
+    await page.waitForTimeout(450);
+    await page.mouse.click(430, 590);
+    await page.mouse.move(200, 500, { steps: 3 });
+
+    expect(await compareWithFullRedraw()).toBeLessThanOrEqual(2);
+  });
 });

@@ -6,7 +6,8 @@ import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme
 import { closePattern, openPatternMode, type PatternMode } from "@/lib/navigation";
 import { isViewSupported } from "@/lib/file-utils";
 import { confirm } from "@/components/modal";
-import { clearAllRecentFiles } from "@/lib/storage";
+import { deleteAllData } from "@/lib/storage";
+import { isNativePlatform } from "@/lib/native-file-picker";
 import { invalidateLoadViewCache } from "@/views/load";
 
 import docsSections from "@/docs.md";
@@ -319,29 +320,17 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
       class: "menu-item btn-clear-cache",
       onclick: async () => {
         const confirmed = await confirm(
-          t("Core.deleteAllWarning"),
+          t(isNativePlatform() ? "Core.deleteAllWarningNative" : "Core.deleteAllWarning"),
           t("Core.deleteAllTitle"),
           { confirmLabel: t("Core.deleteAll"), danger: true }
         );
         if (confirmed) {
-          await clearAllRecentFiles();
-          if (typeof caches !== "undefined") {
-            try {
-              const keys = await caches.keys();
-              await Promise.all(keys.map((k) => caches.delete(k)));
-            } catch (e) {}
-          }
-          // Calibration, settings and everything else kept in local storage.
-          try {
-            localStorage.clear();
-            sessionStorage.clear();
-          } catch (e) {}
           invalidateLoadViewCache();
+          state.currentProjectId = null;
           state.currentFileName = "";
           state.fileData = null as any;
           state.thumbnail = "";
-          // Start fresh: settings already loaded into memory would otherwise be saved back.
-          location.reload();
+          await deleteAllData();
         }
       }
       }, [

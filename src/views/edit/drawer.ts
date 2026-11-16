@@ -34,45 +34,50 @@ const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   history: true,
 };
 
-export function getPatternDrawerStorageKey(patternId?: string): string {
-  const name = patternId || state.currentFileName || (state.fileData as File)?.name || "default";
-  return `edit-drawer-collapsed:${name}`;
+const drawerOpenByPattern = new Map<string, boolean>();
+const collapsedByPattern = new Map<string, Record<DrawerSectionId, boolean>>();
+
+function resolvePatternKey(patternId?: string): string {
+  return patternId || state.currentProjectId || state.currentFileName || (state.fileData as File)?.name || "default";
 }
 
-export function getPatternDrawerOpenStorageKey(patternId?: string): string {
-  const name = patternId || state.currentFileName || (state.fileData as File)?.name || "default";
-  return `edit-drawer-open:${name}`;
+export function hydrateDrawerViewState(patternId: string, view?: { drawerOpen?: boolean; collapsed?: string[] }): void {
+  if (!view) return;
+  if (typeof view.drawerOpen === "boolean") {
+    drawerOpenByPattern.set(patternId, view.drawerOpen);
+  }
+  if (Array.isArray(view.collapsed)) {
+    const sections = { ...DEFAULT_COLLAPSED_SECTIONS };
+    (Object.keys(sections) as DrawerSectionId[]).forEach((k) => {
+      sections[k] = view.collapsed!.includes(k);
+    });
+    collapsedByPattern.set(patternId, sections);
+  }
 }
 
 export function loadPatternDrawerOpen(patternId?: string): boolean {
-  const key = getPatternDrawerOpenStorageKey(patternId);
-  try {
-    const val = localStorage.getItem(key);
-    if (val !== null) {
-      return val === "true";
-    }
-  } catch {}
+  const key = resolvePatternKey(patternId);
+  const cached = drawerOpenByPattern.get(key);
+  if (cached !== undefined) return cached;
   // First time visiting edit view: open by default
   return true;
 }
 
 export function savePatternDrawerOpen(open: boolean, patternId?: string): void {
-  const key = getPatternDrawerOpenStorageKey(patternId);
-  try {
-    localStorage.setItem(key, String(open));
-  } catch {}
+  const key = resolvePatternKey(patternId);
+  drawerOpenByPattern.set(key, open);
+  if (state.currentProjectId) {
+    void import("@/lib/storage").then(({ updateProjectView }) =>
+      updateProjectView(state.currentProjectId!, { drawerOpen: open }),
+    );
+  }
 }
 
 export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
   const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
-  const key = getPatternDrawerStorageKey(patternId);
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return { ...defaults, ...parsed };
-    }
-  } catch {}
+  const key = resolvePatternKey(patternId);
+  const cached = collapsedByPattern.get(key);
+  if (cached) return { ...defaults, ...cached };
 
   if (Engine.settings?.drawerCollapsedSections) {
     return { ...defaults, ...Engine.settings.drawerCollapsedSections };
@@ -82,10 +87,15 @@ export function loadCollapsedSections(patternId?: string): Record<DrawerSectionI
 }
 
 function saveCollapsedSections(sections: Record<DrawerSectionId, boolean>, patternId?: string): void {
-  const key = getPatternDrawerStorageKey(patternId);
-  try {
-    localStorage.setItem(key, JSON.stringify(sections));
-  } catch {}
+  const key = resolvePatternKey(patternId);
+  collapsedByPattern.set(key, { ...sections });
+
+  if (state.currentProjectId) {
+    const collapsed = (Object.keys(sections) as DrawerSectionId[]).filter((k) => sections[k]);
+    void import("@/lib/storage").then(({ updateProjectView }) =>
+      updateProjectView(state.currentProjectId!, { collapsed }),
+    );
+  }
 
   if (Engine.settings) {
     Engine.settings.drawerCollapsedSections = { ...sections };

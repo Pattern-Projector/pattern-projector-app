@@ -1,24 +1,29 @@
 import { state, type ViewResult } from "@/state";
 import {
-  getAllRecentFiles,
-  getFileById,
-  removeFileFromIDB,
+  listProjects,
+  getProjectWithContent,
+  updateProject,
   isIndexedDBDisabled,
   MAX_RECENT_FILES,
-  type RecentFile,
+  type ProjectRecord,
 } from "@/lib/storage";
-import { handleFileSelection, isViewSupported, isRasterImageName } from "@/lib/file-utils";
+import { confirmRemoveProject, getRuntimeSaveState, isFileSystemAccessSupported } from "@/lib/save";
+import { getProjectSaveStatus } from "@/lib/save-status";
+import { renderSaveStatus } from "@/components/save-status";
+import { isNativePlatform } from "@/lib/native-file-picker";
+import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
 import { t, tCount } from "@/lib/i18n";
-import { el } from "@/lib/dom";
+import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
-import { icon, spinner } from "@/lib/icons";
+import { icon, setIcon, spinner } from "@/lib/icons";
 import { renderLibraryActions } from "@/components/header";
 import { toggleSidebar } from "@/components/sidebar";
 import { LOGO_SVG } from "@/components/icons";
 import { openPatternMode } from "@/lib/navigation";
+import { renderSvgThumbnail } from "@/lib/thumbnail";
 
-let cachedRecentFiles: Omit<RecentFile, "data">[] | null = null;
+let cachedRecentFiles: ProjectRecord[] | null = null;
 let isRecentCacheStale = true;
 let isFetchingRecents = false;
 let loadingRecentId: string | null = null;
@@ -38,13 +43,18 @@ async function handleOpenFile() {
   const { isNativePlatform, NativeFilePicker, base64ToFile } = await import("@/lib/native-file-picker");
   if (isNativePlatform()) {
     try {
-      const result = await NativeFilePicker.pickFile();
+      const result = await NativeFilePicker.open();
       if (result && result.data) {
         const file = base64ToFile(result.data, result.name, result.mimeType);
-        await handleFileSelection(file, () => {
-          invalidateLoadViewCache();
-          state.triggerNotify();
-        });
+        await handleFileSelection(
+          file,
+          () => {
+            invalidateLoadViewCache();
+            if (state.view === "load") state.triggerNotify();
+          },
+          true,
+          { nativeRef: result.ref },
+        );
         return;
       }
     } catch (err: any) {
@@ -70,12 +80,16 @@ async function handleOpenFile() {
         ]
       });
       if (handle) {
-        state.fileHandle = handle;
         const file = await handle.getFile();
-        await handleFileSelection(file, () => {
-          invalidateLoadViewCache();
-          state.triggerNotify();
-        });
+        await handleFileSelection(
+          file,
+          () => {
+            invalidateLoadViewCache();
+            if (state.view === "load") state.triggerNotify();
+          },
+          true,
+          { handle },
+        );
         return;
       }
     } catch (err: any) {
@@ -90,10 +104,8 @@ async function handleOpenFile() {
  * file anywhere on the page. With no patterns yet it's the only card, larger and centred.
  * The drop hint is hidden on touch-only screens, where there's nothing to drop.
  */
-function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
-  const hintText = oldestPatternName
-    ? (t("Core.replacesOldest")).replace("{name}", oldestPatternName)
-    : (t("Core.fileTypes"));
+function renderAddPatternCard(hero: boolean) {
+  const hintText = t("Core.fileTypes");
 
   return el("button", {
     type: "button",
@@ -114,8 +126,7 @@ function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
         el(
           "span",
           {
-            class: `open-card-filetypes ${oldestPatternName ? "is-eviction-hint" : ""}`.trim(),
-            title: oldestPatternName ? hintText : "",
+            class: "open-card-filetypes",
           },
           [hintText],
         ),
@@ -127,41 +138,19 @@ function renderAddPatternCard(hero: boolean, oldestPatternName?: string) {
 /**
  * Helper to render a card in the grid.
  */
-function renderCard(file: Omit<RecentFile, "data">) {
+function renderCard(file: ProjectRecord) {
 
-  const isSelected = file.name === state.currentFileName;
+  const isSelected = file.id === state.currentProjectId;
   const isFetching = loadingRecentId === file.id;
   const cardThumb = el("div", { class: "thumbnail-preview" });
-  const isImg =
-    typeof file.mimeType === "string" &&
-    file.mimeType.startsWith("image/") &&
-    !file.mimeType.includes("svg");
 
-  if (file.thumbnail && isImg && !isFetching) {
-    const img = document.createElement("img");
-    img.src = file.thumbnail;
-    img.alt = file.name;
-    cardThumb.appendChild(img);
-  } else if (file.thumbnail) {
-    const img = document.createElement("img");
-    let svgThumbnail = file.thumbnail;
-    
-    // Inject vector styles for crisp, thicker lines without raster blurriness
-    if (svgThumbnail.includes("<svg")) {
-      svgThumbnail = svgThumbnail.replace(
-        /<svg([^>]*)>/i,
-        `<svg$1><style>path, line, polyline, polygon, rect, circle, ellipse { stroke-width: 2px !important; stroke: black !important; vector-effect: non-scaling-stroke !important; }</style>`
-      );
-    }
-    
-    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(svgThumbnail)}`;
-    img.alt = file.name;
-    cardThumb.appendChild(img);
+  if (file.thumbnail && !isFetching) {
+    cardThumb.appendChild(thumbnailImage(file));
   } else {
     cardThumb.textContent = file.name.split(".").pop()?.toUpperCase() || "???";
   }
 
-  const canEdit = isViewSupported("edit", file.name, file.mimeType);
+  const canEdit = isViewSupported("edit", file.name, "image/svg+xml");
 
   const selectCard = async (): Promise<boolean> => {
     if (isSelected) {
@@ -176,39 +165,25 @@ function renderCard(file: Omit<RecentFile, "data">) {
     loadingRecentId = file.id;
     state.triggerNotify();
 
-    const fullFile = await getFileById(file.id);
-    if (!fullFile || !fullFile.data) {
+    const loaded = await getProjectWithContent(file.id);
+    if (!loaded) {
       loadingRecentId = null;
       state.triggerNotify();
       return false;
     }
 
-    if (fullFile.handle) {
-      state.fileHandle = fullFile.handle;
-    }
-
-    if ((fullFile.name.endsWith(".svg") || fullFile.mimeType.includes("svg")) && fullFile.thumbnail && fullFile.thumbnail.includes("<svg")) {
-      state.currentSvg = fullFile.thumbnail;
-    }
-
-    // Update state atomically to prevent global flashing
-    state.fileData = fullFile.data;
-    state.currentFileName = fullFile.name;
-    state.thumbnail = fullFile.thumbnail || "";
-
-    const fileToProcess = fullFile.data instanceof File
-      ? fullFile.data
-      : new File([fullFile.data], fullFile.name, {
-          type: fullFile.mimeType,
-          lastModified: new Date(fullFile.lastOpened).getTime(),
-        });
+    const fileToProcess = new File([loaded.data], loaded.record.name, {
+      type: "image/svg+xml",
+      lastModified: loaded.record.lastOpenedAt,
+    });
 
     await handleFileSelection(
       fileToProcess, 
       () => {
         state.triggerNotify();
       },
-      false
+      false,
+      { projectId: loaded.record.id },
     );
     loadingRecentId = null;
     state.triggerNotify();
@@ -243,15 +218,43 @@ function renderCard(file: Omit<RecentFile, "data">) {
   };
 
   // Takes the pattern off the active projects. Its settings stay, and the file on disk isn't touched.
+  const removeIcon = icon("close");
+  const finishLabel = el("span", { class: "btn-remove-label", "aria-hidden": "true" }, [
+    t("Core.doneExclaim"),
+  ]);
+  let isRemoving = false;
+  let cardEl: HTMLElement;
+
   const handleRemove = async (e: Event) => {
     e.stopPropagation();
-    await removeFileFromIDB(file.id);
-    if (state.currentFileName === file.name) {
+    if (isRemoving) return;
+    isRemoving = true;
+
+    const removed = await confirmRemoveProject(file);
+    if (!removed) {
+      isRemoving = false;
+      return;
+    }
+
+    setIcon(removeIcon, "check");
+    removeBtn.classList.add("is-finished");
+
+    if (state.currentProjectId === file.id) {
+      state.currentProjectId = null;
       state.currentFileName = "";
       state.fileData = null as any;
       state.thumbnail = "";
     }
     invalidateLoadViewCache();
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!prefersReducedMotion) {
+      await new Promise((r) => setTimeout(r, 350));
+      cardEl.classList.add("is-finishing");
+      await new Promise((r) => setTimeout(r, 240));
+    }
     state.triggerNotify();
   };
 
@@ -260,11 +263,11 @@ function renderCard(file: Omit<RecentFile, "data">) {
     {
       type: "button",
       class: "btn-ghost icon-only btn-remove-card",
-      title: t("Common.remove"),
-      "aria-label": t("Common.remove"),
+      title: t("Core.finishAndRemove"),
+      "aria-label": t("Core.finishAndRemove"),
       onclick: handleRemove,
     },
-    [icon("close")],
+    [removeIcon, finishLabel],
   );
 
   const loadingOverlay = isFetching 
@@ -305,7 +308,21 @@ function renderCard(file: Omit<RecentFile, "data">) {
   // With a mouse they show on hover (and with a keyboard on focus).
   const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
-  return el(
+  const rt = getRuntimeSaveState(file.id);
+  const cardStatus = getProjectSaveStatus({
+    record: file,
+    permission: rt.permission,
+    isSaving: rt.isSaving,
+    workingCopyFailed: rt.workingCopyFailed,
+    homeWriteFailed: rt.homeWriteFailed,
+    fileChangedOutside: rt.fileChangedOutside,
+    supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
+  });
+  // Nothing on a pattern that's in a file: only the ones that would be lost say so.
+  const isInFile = cardStatus.kind === "saved" || cardStatus.kind === "copy-downloaded" || cardStatus.kind === "saving";
+  const cardBadge = isInFile ? null : renderSaveStatus({ status: cardStatus, variant: "badge" });
+
+  cardEl = el(
     "div",
     {
       class: `recent-card ${isFetching ? "loading-card" : ""}`,
@@ -327,11 +344,62 @@ function renderCard(file: Omit<RecentFile, "data">) {
       loadingOverlay,
       el("div", { class: "thumbnail" }, [cardThumb, cardActions]),
       el("div", { class: "name-area" }, [
-        el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
+        el("div", { class: "name-stack" }, [
+          el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
+          cardBadge,
+        ]),
         removeBtn,
       ]),
     ].filter(Boolean) as (Node | string)[],
   );
+
+  return cardEl;
+}
+
+/** The card's preview picture. One kept as SVG text (before previews were pictures) still shows. */
+function thumbnailImage(file: ProjectRecord): HTMLImageElement {
+  const img = document.createElement("img");
+  img.src = file.thumbnail.includes("<svg")
+    ? `data:image/svg+xml;utf8,${encodeURIComponent(file.thumbnail)}`
+    : file.thumbnail;
+  img.alt = file.name;
+  return img;
+}
+
+/** Previews tried this visit (by pattern and revision), so one that can't be drawn isn't retried. */
+const triedThumbnails = new Set<string>();
+let isDrawingThumbnails = false;
+
+/**
+ * Draws the previews that are missing or behind their pattern, one at a time, and puts each on
+ * its card as it's ready. Saving doesn't draw them: a big pattern takes a moment.
+ */
+export async function drawStaleThumbnails(projects: ProjectRecord[]) {
+  if (isDrawingThumbnails) return;
+  isDrawingThumbnails = true;
+  try {
+    for (const project of projects) {
+      const upToDate = project.thumbnail.startsWith("data:") && project.thumbnailRevision === project.revision;
+      const tried = `${project.id}:${project.revision}`;
+      if (upToDate || triedThumbnails.has(tried)) continue;
+      triedThumbnails.add(tried);
+      const loaded = await getProjectWithContent(project.id);
+      if (!loaded) continue;
+      const thumbnail = await renderSvgThumbnail(new TextDecoder().decode(loaded.data));
+      if (!thumbnail) continue;
+      const thumbnailRevision = loaded.record.revision;
+      await updateProject(project.id, { thumbnail, thumbnailRevision });
+      project.thumbnail = thumbnail;
+      project.thumbnailRevision = thumbnailRevision;
+      document
+        .querySelector(`.recent-card[data-id="${project.id}"] .thumbnail-preview`)
+        ?.replaceChildren(thumbnailImage(project));
+    }
+  } catch (err) {
+    console.warn("Couldn't draw a pattern's preview", err);
+  } finally {
+    isDrawingThumbnails = false;
+  }
 }
 
 /**
@@ -342,11 +410,11 @@ async function loadRecentsLazy() {
   isFetchingRecents = true;
 
   try {
-    // Patterns (SVG), and photos (they open in their import, to calibrate).
-    const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg") || isRasterImageName(f.name));
+    const allRecents = await listProjects();
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, MAX_RECENT_FILES);
     state.triggerNotify();
+    void drawStaleThumbnails(cachedRecentFiles);
   } finally {
     isFetchingRecents = false;
   }
@@ -382,20 +450,26 @@ export function renderLoadView(): ViewResult {
     const item = e.dataTransfer?.items?.[0];
     const handlePromise: Promise<FileSystemHandle | null> | null =
       item && "getAsFileSystemHandle" in item ? (item as any).getAsFileSystemHandle() : null;
+    let droppedHandle: FileSystemFileHandle | undefined;
     if (handlePromise) {
       try {
         const handle = await handlePromise;
         if (handle && handle.kind === "file") {
-          state.fileHandle = handle as FileSystemFileHandle;
+          droppedHandle = handle as FileSystemFileHandle;
         }
       } catch (err) {}
     }
     if (file) {
       invalidateLoadViewCache();
-      await handleFileSelection(file, () => {
-        invalidateLoadViewCache();
-        state.triggerNotify();
-      });
+      await handleFileSelection(
+        file,
+        () => {
+          invalidateLoadViewCache();
+          if (state.view === "load") state.triggerNotify();
+        },
+        true,
+        { handle: droppedHandle },
+      );
     }
   };
 
@@ -467,7 +541,7 @@ export function renderLoadView(): ViewResult {
     }
   });
 
-  const buildGrid = (files: Omit<RecentFile, "data">[]) => {
+  const buildGrid = (files: ProjectRecord[]) => {
     const nodes: HTMLElement[] = [];
 
     // Show a loading spot for new patterns being opened
@@ -483,23 +557,31 @@ export function renderLoadView(): ViewResult {
       ? files.slice(0, MAX_RECENT_FILES - 1)
       : files.slice(0, MAX_RECENT_FILES);
     nodes.push(...filesToRender.map((f) => renderCard(f)));
-    const oldestPatternName =
-      files.length >= MAX_RECENT_FILES
-        ? formatPatternName(files[MAX_RECENT_FILES - 1].name)
-        : undefined;
     // "Add pattern" always comes first.
-    nodes.unshift(renderAddPatternCard(false, oldestPatternName));
+    nodes.unshift(renderAddPatternCard(false));
 
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
   };
 
   // A quiet line saying what the cards are: recent patterns, kept on this device for a while.
   // Once closed, it stays closed.
+  const isSafariTab =
+    typeof navigator !== "undefined" &&
+    /Safari/.test(navigator.userAgent) &&
+    !/Chrome|Chromium|Edg|Firefox|FxiOS|CriOS/.test(navigator.userAgent) &&
+    !isStandalonePWA() &&
+    !isNativePlatform();
+
   let recentNoteHidden = false;
   try { recentNoteHidden = !!localStorage.getItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED); } catch (e) {}
   const renderRecentHeading = () => {
     const title = el("h2", { class: "recent-title" }, [t("Core.recentTitle")]);
-    if (recentNoteHidden) return el("div", { class: "recent-heading" }, [title]);
+    const safariLine = isSafariTab
+      ? el("p", { class: "safari-tab-warning" }, [t("Files.safariTabWarning")])
+      : null;
+    if (recentNoteHidden) {
+      return el("div", { class: "recent-heading" }, [title, safariLine].filter(Boolean) as HTMLElement[]);
+    }
     const note = el("div", { class: "recent-note" }, [
       el("p", { class: "recent-heading-text" }, [tCount("Core.recentNote", MAX_RECENT_FILES)]),
       el(
@@ -517,7 +599,7 @@ export function renderLoadView(): ViewResult {
         [icon("close")],
       ),
     ]);
-    return el("div", { class: "recent-heading" }, [title, note]);
+    return el("div", { class: "recent-heading" }, [title, safariLine, note].filter(Boolean) as HTMLElement[]);
   };
 
   if (cachedRecentFiles) {

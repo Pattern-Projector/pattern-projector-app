@@ -1998,7 +1998,7 @@ describe('Edit Engine (Paper.js version)', () => {
     localStorage.clear();
 
     try {
-      const { renderEditDrawer, getPatternDrawerStorageKey, loadCollapsedSections } = await import('./drawer');
+      const { renderEditDrawer, loadCollapsedSections } = await import('./drawer');
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
@@ -2021,11 +2021,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(historySection.classList.contains('is-collapsed')).toBe(false);
       expect(historyToggle.getAttribute('aria-expanded')).toBe('true');
 
-      // Saved to local storage for test-pattern.svg
-      const storageKey = getPatternDrawerStorageKey("test-pattern.svg");
-      const raw = localStorage.getItem(storageKey);
-      expect(raw).not.toBeNull();
-      const stored = JSON.parse(raw!);
+      const stored = loadCollapsedSections("test-pattern.svg");
       expect(stored.history).toBe(false); // expanded
       expect(stored.pieces).toBe(false);
       expect(stored.fabric).toBe(true);
@@ -2035,7 +2031,7 @@ describe('Edit Engine (Paper.js version)', () => {
       piecesToggle.click();
       expect(piecesSection.classList.contains('is-collapsed')).toBe(true);
 
-      const stored2 = JSON.parse(localStorage.getItem(storageKey)!);
+      const stored2 = loadCollapsedSections("test-pattern.svg");
       expect(stored2.pieces).toBe(true);
 
       // Re-rendering drawer respects saved local storage states
@@ -2147,9 +2143,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(content.scrollTop).toBe(180);
 
       // Pattern drawer open/close persistence
-      const { getPatternDrawerOpenStorageKey, loadPatternDrawerOpen, savePatternDrawerOpen } = await import('./drawer');
-      localStorage.removeItem(getPatternDrawerOpenStorageKey("pattern-a.svg"));
-      localStorage.removeItem(getPatternDrawerOpenStorageKey("pattern-b.svg"));
+      const { loadPatternDrawerOpen, savePatternDrawerOpen } = await import('./drawer');
 
       // 1. First visit defaults to open (true)
       expect(loadPatternDrawerOpen("pattern-a.svg")).toBe(true);
@@ -2783,10 +2777,13 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     });
   });
 
-  it('saves directly to state.fileHandle when save button is clicked in edit view', async () => {
+  it('saves directly to home handle when save button is clicked in edit view', async () => {
     (window as any).showSaveFilePicker = vi.fn();
+    await import("@/views/load");
+    await import("@/views/import/engine");
     const { renderEditView } = await import("./index");
     const { state } = await import("@/state");
+    const storage = await import("@/lib/storage");
 
     const mockWritable = {
       write: vi.fn().mockResolvedValue(undefined),
@@ -2798,9 +2795,25 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       createWritable: vi.fn().mockResolvedValue(mockWritable),
     };
 
+    const svg = "<svg width='100' height='100'><path d='M0 0 L10 10' stroke='black'/></svg>";
+    const buf = new TextEncoder().encode(svg).buffer;
+    const id = storage.generateProjectId();
+    const record = {
+      id,
+      name: "my-pattern.svg",
+      lastOpenedAt: Date.now(),
+      revision: 1,
+      bytes: buf.byteLength,
+      thumbnail: "",
+      home: { fileName: "my-pattern.svg", savedRevision: 1, fileLastModified: 0, handle: mockHandle as any },
+    };
+    await storage.saveProject(record, buf);
+    const spy = vi.spyOn(storage, "getProject").mockResolvedValue(record);
+
+    state.currentProjectId = id;
     state.currentFileName = "my-pattern.svg";
-    state.currentSvg = "<svg width='100' height='100'><path d='M0 0 L10 10' stroke='black'/></svg>";
-    state.fileHandle = mockHandle as any;
+    state.currentSvg = svg;
+    state.fileData = null as any;
 
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
@@ -2811,14 +2824,16 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
     saveBtn.click();
     await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
+    await vi.waitFor(() => expect(state.fileData).toBeInstanceOf(File));
 
     expect(mockWritable.write).toHaveBeenCalled();
     expect(mockWritable.close).toHaveBeenCalled();
 
+    spy.mockRestore();
     editView.destroy();
   });
 
-  it("keeps width 2 and denim on pen lines and rectangles across save and load, and recolours saved #7341a8 lines", async () => {
+  it("keeps width 2 and denim on pen lines and rectangles across SVG export and import", async () => {
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
@@ -2831,21 +2846,22 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     pen.strokeScaling = false;
 
     Engine.createRectangle(96, 96);
-    const oldPurple = new scope.Path.Line({ from: [10, 50], to: [100, 50] });
-    oldPurple.strokeColor = new scope.Color("#7341a8");
-    oldPurple.strokeWidth = 1;
 
-    state.currentFileName = "drawn-lines-test.svg";
-    state.fileData = new Blob(["<svg width='100' height='100'></svg>"], { type: "image/svg+xml" }) as any;
-    await Engine.saveSettings();
-    const saved = Engine.settings.paperJSON;
-    expect(saved).toBeTruthy();
+    const exportedSvg = Engine.exportSVG();
+    expect(exportedSvg).toBeTruthy();
 
     scope.project.clear();
-    await Engine.loadSettings("drawn-lines-test.svg");
+    await new Promise<void>((resolve) => {
+      scope.project.importSVG(exportedSvg, {
+        onLoad: (item: paper.Item) => {
+          Engine.normalizeImportedStrokes(item, scope);
+          resolve();
+        },
+      });
+    });
 
     const paths = scope.project.getItems({ class: scope.Path }) as paper.Path[];
-    expect(paths).toHaveLength(3);
+    expect(paths).toHaveLength(2);
     for (const p of paths) {
       expect(p.strokeWidth).toBe(Engine.DRAWN_LINE_WIDTH);
       expect(p.strokeColor?.toCSS(true).toLowerCase()).toBe(Engine.EDIT_ANNOTATION_COLOR);
@@ -2941,5 +2957,109 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     expect(Engine.settings.selectTool).toBe("pointer");
     expect(Engine.settings.nodeSelectTool).toBe("pointer");
     expect((Engine.settings as any).linesMode).toBeUndefined();
+  });
+
+  describe("history steps (capture & samePattern)", () => {
+    it("stores paperJSON separately from rest and patternRest, keeping only pattern keys in patternRest", () => {
+      const samplePaperJson = JSON.stringify([["Layer", { name: "Piece 1", children: [["Path", { segments: [[0, 0], [10, 10]] }]] }]]);
+      Engine.settings.paperJSON = samplePaperJson;
+      Engine.settings.zoom = 2.5;
+      Engine.settings.panX = 120;
+      Engine.settings.activeTool = "trace";
+      Engine.settings.guidelines = [{ id: "g1", p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 } }] as any;
+      Engine.settings.hiddenPieceNames = ["Pocket"];
+      Engine.settings.fabricDimensions = { width: 45, length: 60, unit: "in" };
+      Engine.settings.groups = [{ id: "grp1", name: "Group 1" }] as any;
+
+      const step = Engine.capture("Step 1");
+      expect(step.label).toBe("Step 1");
+      expect(step.paperJSON).toBe(samplePaperJson);
+      expect(step.rest).not.toContain("paperJSON");
+      expect(step.patternRest).not.toContain("paperJSON");
+
+      const parsedPatternRest = JSON.parse(step.patternRest);
+      expect(Object.keys(parsedPatternRest).sort()).toEqual([
+        "fabricDimensions",
+        "groups",
+        "guidelines",
+        "hiddenPieceNames",
+      ]);
+      expect(parsedPatternRest.hiddenPieceNames).toEqual(["Pocket"]);
+      expect(parsedPatternRest.fabricDimensions).toEqual({ width: 45, length: 60, unit: "in" });
+    });
+
+    it("compares identical paperJSON without parsing key, ignoring non-pattern settings", () => {
+      const samplePaperJson = JSON.stringify([["Layer", { name: "Piece 1", children: [["Path", { segments: [[0, 0], [10, 10]] }]] }]]);
+      Engine.settings.paperJSON = samplePaperJson;
+      Engine.settings.zoom = 1;
+      Engine.settings.panX = 0;
+      Engine.settings.activeTool = "select";
+      const a = Engine.capture("A");
+
+      Engine.settings.zoom = 3;
+      Engine.settings.panX = -200;
+      Engine.settings.activeTool = "trace";
+      const b = Engine.capture("B");
+
+      expect(Engine.samePattern(a, b)).toBe(true);
+      expect(a.key).toBeUndefined();
+      expect(b.key).toBeUndefined();
+    });
+
+    it("returns false when patternRest differs even if paperJSON is identical", () => {
+      const samplePaperJson = JSON.stringify([["Layer", { name: "Piece 1", children: [] }]]);
+      Engine.settings.paperJSON = samplePaperJson;
+      Engine.settings.hiddenPieceNames = [];
+      const a = Engine.capture("A");
+
+      Engine.settings.hiddenPieceNames = ["Sleeve"];
+      const b = Engine.capture("B");
+
+      expect(Engine.samePattern(a, b)).toBe(false);
+    });
+
+    it("ignores helpers and selection flags when comparing differing paperJSON, and detects real geometry changes", () => {
+      const baseLayer = [
+        "Layer",
+        {
+          name: "Piece 1",
+          children: [
+            ["Path", { segments: [[0, 0], [50, 50]] }],
+          ],
+        },
+      ];
+      Engine.settings.paperJSON = JSON.stringify([baseLayer]);
+      const a = Engine.capture("A");
+
+      const withHelperAndSelection = [
+        "Layer",
+        {
+          name: "Piece 1",
+          selected: true,
+          children: [
+            ["Path", { segments: [[0, 0], [50, 50]], selected: true, fullySelected: true }],
+            ["Path", { segments: [[10, 10], [20, 20]], data: { isHelper: true } }],
+          ],
+        },
+      ];
+      Engine.settings.paperJSON = JSON.stringify([withHelperAndSelection]);
+      const b = Engine.capture("B");
+
+      expect(Engine.samePattern(a, b)).toBe(true);
+
+      const movedGeometry = [
+        "Layer",
+        {
+          name: "Piece 1",
+          children: [
+            ["Path", { segments: [[0, 0], [80, 50]] }],
+          ],
+        },
+      ];
+      Engine.settings.paperJSON = JSON.stringify([movedGeometry]);
+      const c = Engine.capture("C");
+
+      expect(Engine.samePattern(a, c)).toBe(false);
+    });
   });
 });

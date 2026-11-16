@@ -71,23 +71,31 @@ function getPatternKey(patternId?: string): string {
 /** The cards closed for a pattern: offering to split it, and the hint to trace an image. */
 type PatternCard = "find-pieces" | "raster-hint";
 
-function getDismissStorageKey(card: PatternCard, patternId?: string): string {
-  return `edit-${card}-dismissed:${getPatternKey(patternId)}`;
+const dismissedByPattern = new Map<string, Set<PatternCard>>();
+
+export function hydrateDismissedCards(patternId: string, dismissed?: string[]): void {
+  if (!Array.isArray(dismissed)) return;
+  dismissedByPattern.set(patternId, new Set(dismissed as PatternCard[]));
 }
 
 function isCardDismissed(card: PatternCard, patternId?: string): boolean {
-  try {
-    return localStorage.getItem(getDismissStorageKey(card, patternId)) === "true";
-  } catch {
-    return false;
-  }
+  const key = getPatternKey(patternId);
+  return dismissedByPattern.get(key)?.has(card) ?? false;
 }
 
 function dismissCard(card: PatternCard, patternId?: string): void {
-  try {
-    localStorage.setItem(getDismissStorageKey(card, patternId), "true");
-  } catch {
-    // ignore storage errors
+  const key = getPatternKey(patternId);
+  let set = dismissedByPattern.get(key);
+  if (!set) {
+    set = new Set<PatternCard>();
+    dismissedByPattern.set(key, set);
+  }
+  set.add(card);
+  if (state.currentProjectId) {
+    const dismissed = Array.from(set);
+    void import("@/lib/storage").then(({ updateProjectView }) =>
+      updateProjectView(state.currentProjectId!, { dismissed }),
+    );
   }
 }
 
@@ -108,6 +116,7 @@ export function resetDiscoveryCache(patternId?: string): void {
     discoveryCountCache.delete(getPatternKey(patternId));
   } else {
     discoveryCountCache.clear();
+    dismissedByPattern.clear();
   }
 }
 

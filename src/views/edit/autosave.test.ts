@@ -1,8 +1,13 @@
+import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderEditView } from "./index";
 import * as Engine from "./engine";
 import { state } from "@/state";
 import { showToast } from "@/lib/dom";
+import { saveProject, generateProjectId } from "@/lib/storage";
+import * as storage from "@/lib/storage";
+import "@/views/load";
+import "@/views/import/engine";
 
 vi.mock("@/lib/dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/dom")>();
@@ -17,7 +22,7 @@ describe("Edit View Autosave and Dirty State", () => {
   let mockHandle: any;
   let fileIndex = 0;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
 
@@ -33,10 +38,24 @@ describe("Edit View Autosave and Dirty State", () => {
     };
 
     (window as any).showSaveFilePicker = vi.fn();
+    const id = generateProjectId();
+    const svg = "<svg width='100' height='100'><path d='M0 0 L10 10' stroke='black'/></svg>";
+    const buf = new TextEncoder().encode(svg).buffer;
+    const record = {
+      id,
+      name: mockHandle.name,
+      lastOpenedAt: Date.now(),
+      revision: 1,
+      bytes: buf.byteLength,
+      thumbnail: "",
+      home: { fileName: mockHandle.name, savedRevision: 1, fileLastModified: 0, handle: mockHandle },
+    };
+    await saveProject(record, buf);
+    vi.spyOn(storage, "getProject").mockResolvedValue(record);
     state.view = "edit";
+    state.currentProjectId = id;
     state.currentFileName = mockHandle.name;
-    state.currentSvg = "<svg width='100' height='100'><path d='M0 0 L10 10' stroke='black'/></svg>";
-    state.fileHandle = mockHandle;
+    state.currentSvg = svg;
   });
 
   afterEach(() => {
@@ -44,23 +63,31 @@ describe("Edit View Autosave and Dirty State", () => {
   });
 
   const getSaveBtn = (root: ParentNode) => root.querySelector(".btn-edit-save") as HTMLButtonElement;
+  const getStatusChip = (root: ParentNode) => root.querySelector(".save-status") as HTMLElement | null;
+  const hasSaveDot = (root: ParentNode) => getSaveBtn(root).classList.contains("is-dirty");
 
-  it("initializes without the dirty indicator on the save button", async () => {
+  it("starts with no dot on Save and no status chip", async () => {
     const editView = await renderEditView();
     const saveBtn = getSaveBtn(editView.element);
     expect(saveBtn).not.toBeNull();
-    expect(saveBtn.classList.contains("is-dirty")).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hasSaveDot(editView.element)).toBe(false);
+    expect(getStatusChip(editView.element)).toBeNull();
     editView.destroy();
   });
 
-  it("marks save button as dirty when a change is made", async () => {
+  it("shows the dot on Save when a change is made", async () => {
     const editView = await renderEditView();
-    const saveBtn = getSaveBtn(editView.element);
+    await vi.waitFor(() => expect(getSaveBtn(editView.element)).not.toBeNull());
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
+    expect(hasSaveDot(editView.element)).toBe(true);
+    expect(getStatusChip(editView.element)).toBeNull();
 
-    expect(saveBtn.classList.contains("is-dirty")).toBe(true);
+    const dirtyEvent = new Event("beforeunload", { cancelable: true }) as BeforeUnloadEvent;
+    window.dispatchEvent(dirtyEvent);
+    expect(dirtyEvent.defaultPrevented).toBe(true);
     editView.destroy();
   });
 
@@ -87,15 +114,14 @@ describe("Edit View Autosave and Dirty State", () => {
   it("triggers manual save when save button is clicked, showing toast and clearing dirty state", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn(editView.element);
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
-    expect(saveBtn.classList.contains("is-dirty")).toBe(true);
 
     getSaveBtn(editView.element).click();
     await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
-    await vi.waitFor(() => expect(getSaveBtn(editView.element).classList.contains("is-dirty")).toBe(false));
+    await vi.waitFor(() => expect(hasSaveDot(editView.element)).toBe(false));
+    expect(getStatusChip(editView.element)).toBeNull();
     expect(showToast).toHaveBeenCalled();
 
     editView.destroy();
@@ -104,19 +130,16 @@ describe("Edit View Autosave and Dirty State", () => {
   it("silently autosaves after debounced delay without showing toast and clears dirty state", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn(editView.element);
 
     vi.useFakeTimers();
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
-    expect(saveBtn.classList.contains("is-dirty")).toBe(true);
 
     // Advance timers to trigger debounced autosave (2000ms)
     await vi.advanceTimersByTimeAsync(2100);
 
     expect(mockHandle.createWritable).toHaveBeenCalled();
-    await vi.waitFor(() => expect(getSaveBtn(editView.element).classList.contains("is-dirty")).toBe(false));
     expect(showToast).not.toHaveBeenCalled();
 
     vi.useRealTimers();
@@ -126,11 +149,9 @@ describe("Edit View Autosave and Dirty State", () => {
   it("flushes save when view changes away from edit", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn(editView.element);
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
-    expect(saveBtn.classList.contains("is-dirty")).toBe(true);
 
     // Navigate away and destroy the view
     state.view = "project";

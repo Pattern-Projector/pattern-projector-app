@@ -110,19 +110,18 @@ export function handleGlobalError(error: any) {
 
 async function downloadScrambledPattern() {
   let blob = state.fileData;
-  if (!blob && state.currentFileName) {
+  if (!blob && state.currentProjectId) {
     try {
-        const { getAllRecentFiles, getFileById } = await import("@/lib/storage");
-        const files = await getAllRecentFiles();
-        const matched = files.find(f => f.name === state.currentFileName);
-        if (matched) {
-          const file = await getFileById(matched.id);
-          if (file) {
-            blob = file.data;
-          }
-        }
+      const { getProjectWithContent } = await import("@/lib/storage");
+      const found = await getProjectWithContent(state.currentProjectId);
+      if (found) {
+        blob = new File([found.data], found.record.name, {
+          type: "image/svg+xml",
+          lastModified: found.record.lastOpenedAt,
+        });
+      }
     } catch (e) {
-        console.error("Failed to fetch recent file", e);
+      console.error("Failed to fetch recent file", e);
     }
   }
 

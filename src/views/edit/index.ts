@@ -19,11 +19,25 @@ import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pi
 import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
-import { getFileById, saveFileToIDB } from "@/lib/storage";
+import { getProject, getProjectWithContent } from "@/lib/storage";
+import {
+  acquireProjectLock,
+  getRuntimeSaveState,
+  handleSaveStatusAction,
+  isFileSystemAccessSupported,
+  savePattern,
+  subscribeSaveState,
+} from "@/lib/save";
+import { getProjectSaveStatus, isProjectInFile, isSaveProblem } from "@/lib/save-status";
+import { renderSaveStatus } from "@/components/save-status";
+import { isNativePlatform } from "@/lib/native-file-picker";
 import { spinner } from "@/lib/icons";
 
 /** The pattern the history is for; it starts again for another pattern. */
 let historyFile: string | null = null;
+let backupNudgeShownThisSession = false;
+const NUDGE_CHANGES = 25;
+const NUDGE_MS = 15 * 60 * 1000;
 
 export async function renderEditView(): Promise<ViewResult> {
   let destroyed = false;
@@ -43,20 +57,76 @@ export async function renderEditView(): Promise<ViewResult> {
   let actions!: EditActions;
   let isDirty = false;
   let autosaveTimer: number | null = null;
+  let nativeHomeTimer: number | null = null;
   let isSaving = false;
   let saveQueued = false;
+  let changesSinceFile = 0;
+  let firstUnsavedEditAt: number | null = null;
+  /** The pattern's latest changes aren't in a file: the Save button shows its dot. */
+  let notInFile = false;
+  const releaseProjectLock = acquireProjectLock(state.currentProjectId);
+  const statusSlot = el("div", { class: "edit-status-slot" });
+
+  /** The dot on Save: there are changes that aren't in a file yet. */
+  const syncSaveDot = () => {
+    const show = isDirty || notInFile;
+    if (actions) actions.isDirty = show;
+    // Save is on the rail and in the drawer.
+    [document, container].forEach((root) =>
+      root.querySelectorAll(".btn-edit-save").forEach((btn) => btn.classList.toggle("is-dirty", show)),
+    );
+  };
+
+  /** Shown only when saving has gone wrong. Otherwise the dot on Save says enough. */
+  const refreshSaveStatusChip = async () => {
+    if (destroyed) return;
+    const projectId = state.currentProjectId;
+    const record = projectId ? await getProject(projectId) : undefined;
+    if (destroyed) return;
+    notInFile = !isProjectInFile(record);
+    syncSaveDot();
+    const rt = getRuntimeSaveState(projectId);
+    const status = getProjectSaveStatus({
+      record: record ?? { name: state.currentFileName || "pattern.svg", revision: 1 },
+      permission: rt.permission,
+      isSaving: rt.isSaving,
+      workingCopyFailed: rt.workingCopyFailed,
+      homeWriteFailed: rt.homeWriteFailed,
+      fileChangedOutside: rt.fileChangedOutside,
+      supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
+    });
+    if (!isSaveProblem(status.kind)) {
+      statusSlot.replaceChildren();
+      return;
+    }
+    statusSlot.replaceChildren(
+      renderSaveStatus({
+        status,
+        variant: "chip",
+        onAction: async (action) => {
+          if (!state.currentProjectId) return;
+          const svg = Engine.exportSVG();
+          const saved = await handleSaveStatusAction(state.currentProjectId, action, svg || undefined);
+          if (saved) markClean();
+          void refreshSaveStatusChip();
+        },
+      }),
+    );
+  };
+
+  const unsubscribeSaveState = subscribeSaveState(() => {
+    void refreshSaveStatusChip();
+  });
 
   const updateDirtyIndicator = () => {
-    if (actions) actions.isDirty = isDirty;
-    const saveBtn = container.querySelector(".btn-edit-save") || document.querySelector(".btn-edit-save");
-    if (saveBtn) {
-      saveBtn.classList.toggle("is-dirty", isDirty);
-    }
+    syncSaveDot();
+    void refreshSaveStatusChip();
   };
 
   const markClean = () => {
     isDirty = false;
-    if (actions) actions.isDirty = false;
+    changesSinceFile = 0;
+    firstUnsavedEditAt = null;
     if (autosaveTimer) {
       window.clearTimeout(autosaveTimer);
       autosaveTimer = null;
@@ -72,6 +142,18 @@ export async function renderEditView(): Promise<ViewResult> {
       autosaveTimer = null;
       void triggerAutosave();
     }, 2000);
+
+    if (isNativePlatform()) {
+      if (nativeHomeTimer) {
+        window.clearTimeout(nativeHomeTimer);
+      }
+      nativeHomeTimer = window.setTimeout(() => {
+        nativeHomeTimer = null;
+        if (!destroyed && isDirty) {
+          void save({ silent: true });
+        }
+      }, 10000);
+    }
   };
 
   const triggerAutosave = async () => {
@@ -82,7 +164,7 @@ export async function renderEditView(): Promise<ViewResult> {
     }
     isSaving = true;
     try {
-      await save({ silent: true });
+      await save({ silent: true, workingCopyOnly: isNativePlatform() });
     } finally {
       isSaving = false;
       if (saveQueued) {
@@ -95,8 +177,20 @@ export async function renderEditView(): Promise<ViewResult> {
   const markDirty = () => {
     if (!isDirty) {
       isDirty = true;
-      if (actions) actions.isDirty = true;
       updateDirtyIndicator();
+    }
+    changesSinceFile++;
+    if (firstUnsavedEditAt === null) {
+      firstUnsavedEditAt = Date.now();
+    }
+    // One reminder a session, after a good stretch of work that isn't in a file.
+    if (
+      !backupNudgeShownThisSession &&
+      notInFile &&
+      (changesSinceFile >= NUDGE_CHANGES || Date.now() - firstUnsavedEditAt >= NUDGE_MS)
+    ) {
+      backupNudgeShownThisSession = true;
+      showToast(t("Files.backupNudge"));
     }
     scheduleAutosave();
   };
@@ -347,9 +441,9 @@ export async function renderEditView(): Promise<ViewResult> {
   if (!Engine.settings.paperJSON || !hasRenderableContent) {
     Engine.settings.paperJSON = undefined;
     let svg = state.currentSvg;
-    if (!svg && fileName) {
-      const stored = await getFileById(fileName);
-      const text = stored?.data ? await stored.data.text() : "";
+    if (!svg && state.currentProjectId) {
+      const stored = await getProjectWithContent(state.currentProjectId);
+      const text = stored?.data ? new TextDecoder().decode(stored.data) : "";
       if (text.includes("<svg")) svg = text;
     }
     if (!svg && state.fileData && (state.fileData.type?.includes("svg") || fileName.toLowerCase().endsWith(".svg"))) {
@@ -405,55 +499,58 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
 
-  /** The edited pattern back into the library (it replaces the pattern's copy there). */
-  const save = async (options?: { silent?: boolean }): Promise<boolean> => {
+  /** Whether the last save got as far as the app's own copy (the file may still be behind). */
+  let lastSaveKept = false;
+
+  /** Saves the edited pattern: the app's copy first, then its file. True once the file is written. */
+  const save = async (options?: { silent?: boolean; workingCopyOnly?: boolean }): Promise<boolean> => {
+    lastSaveKept = false;
     const silent = Boolean(options?.silent);
+    const capturedProjectId = state.currentProjectId;
     const capturedFileName = state.currentFileName;
     const capturedFileData = state.fileData;
-    const capturedHandle = state.fileHandle;
     try {
       const svg = Engine.exportSVG();
       if (!svg) return false;
       const name = /\.svg$/i.test(fileName) ? fileName : `${fileName.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
       await Engine.saveSettings();
 
-      const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
-      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || capturedHandle)) {
-        if (!silent || capturedHandle) {
-          const saved = await saveFileDirectly(svg, name, { silent });
-          if (saved) {
-            if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
-              const { resetSession } = await import("@/views/import/engine");
-              resetSession(state.currentFileName);
-            }
-            markClean();
-            return true;
-          }
-          if (!silent) return false;
+      const res = await savePattern({
+        projectId: capturedProjectId,
+        svg,
+        name,
+        silent,
+        workingCopyOnly: options?.workingCopyOnly,
+      });
+
+      lastSaveKept = res.workingCopySaved;
+      if (res.workingCopySaved) {
+        const { invalidateLoadViewCache } = await import("@/views/load");
+        invalidateLoadViewCache();
+        if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
+          state.currentProjectId = res.projectId;
+          state.currentSvg = svg;
+          state.thumbnail = res.record?.thumbnail || state.thumbnail;
+          state.fileData = new File([svg], res.record?.name || name, {
+            type: "image/svg+xml",
+            lastModified: res.record?.lastOpenedAt || Date.now(),
+          });
+          state.currentFileName = res.record?.name || name;
+          // The project view shows this version from now on, not what it had cached.
+          const { resetSession } = await import("@/views/import/engine");
+          resetSession(state.currentFileName);
         }
       }
 
-      const file = new File([svg], name, { type: "image/svg+xml", lastModified: Date.now() });
-      const saved = await saveFileToIDB(file, svg, capturedHandle || undefined);
-      const { invalidateLoadViewCache } = await import("@/views/load");
-      invalidateLoadViewCache();
-      if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
-        state.fileData = saved.data;
-        state.currentFileName = saved.name;
-        state.currentSvg = svg;
-        state.thumbnail = svg;
-        // The project view shows this version from now on, not what it had cached.
-        const { resetSession } = await import("@/views/import/engine");
-        resetSession(saved.name);
+      // Never report clean from the working-copy write alone; only when the file itself was written.
+      if (destroyed) return res.fileSaved;
+      if (res.fileSaved) {
+        markClean();
       }
-      markClean();
-      if (!silent) {
-        showToast(t("Common.saved"));
-      }
-      return true;
+      return res.fileSaved;
     } catch (err) {
       console.error("Couldn't save the edited pattern", err);
-      if (!silent) {
+      if (!silent && !destroyed) {
         showToast(t("Edit.saveFailed"));
       }
       return false;
@@ -505,8 +602,16 @@ export async function renderEditView(): Promise<ViewResult> {
     isDirty,
   };
 
-  // Switching to Project from the rail saves first.
-  setBeforeLeavingEdit(handleManualSave);
+  // Switching to Project from the rail keeps the changes first, without asking for a file.
+  setBeforeLeavingEdit(async () => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    if (!isDirty) return true;
+    await save({ silent: true });
+    return lastSaveKept;
+  });
 
   const handleBeforeUnload = (e: BeforeUnloadEvent) => {
     if (isDirty) {
@@ -515,6 +620,25 @@ export async function renderEditView(): Promise<ViewResult> {
     }
   };
   window.addEventListener("beforeunload", handleBeforeUnload);
+
+  const handleVisibilityOrHide = () => {
+    if (document.visibilityState === "hidden" && isDirty) {
+      void save({ silent: true, workingCopyOnly: isNativePlatform() });
+    }
+  };
+  const handlePageHide = () => {
+    if (isDirty) {
+      void save({ silent: true, workingCopyOnly: isNativePlatform() });
+    }
+  };
+  const handleNativePause = () => {
+    if (isDirty) {
+      void save({ silent: true });
+    }
+  };
+  document.addEventListener("visibilitychange", handleVisibilityOrHide);
+  window.addEventListener("pagehide", handlePageHide);
+  document.addEventListener("pause", handleNativePause);
 
   // ---- Drawing the rail, toolbar and drawer ----
   /** The tool's options along the top; hidden for a tool with none. */
@@ -584,7 +708,8 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
-  container.append(canvas.workspace, strip, drawerToggleSlot, drawerSlot, status);
+  container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
+  void refreshSaveStatusChip();
   renderEditRail(actions, drawerOpen, isDirty);
   showEditToolbar();
   syncDrawer(true);
@@ -608,15 +733,24 @@ export async function renderEditView(): Promise<ViewResult> {
       destroyed = true;
       setBeforeLeavingEdit(null);
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("visibilitychange", handleVisibilityOrHide);
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("pause", handleNativePause);
       unplaceDrawer();
       Engine.setHistoryHooks({ onChange: undefined });
       if (autosaveTimer) {
         window.clearTimeout(autosaveTimer);
         autosaveTimer = null;
       }
-      if (isDirty) {
-        void save({ silent: true });
+      if (nativeHomeTimer) {
+        window.clearTimeout(nativeHomeTimer);
+        nativeHomeTimer = null;
       }
+      if (isDirty) {
+        void save({ silent: true, workingCopyOnly: isNativePlatform() });
+      }
+      releaseProjectLock();
+      unsubscribeSaveState();
       closeFindPiecesWizard();
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
       state.headerToolbar = null;

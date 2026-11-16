@@ -17,7 +17,9 @@ import { planKeep } from "@/components/selection-bar";
 import { ElementsHistory, type ElementsHistoryEntry } from "./history";
 import { sniffMimeType } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
-import { saveFileToIDB } from "@/lib/storage";
+import { askSaveBeforeExit, savePattern } from "@/lib/save";
+import { isProjectInFile } from "@/lib/save-status";
+import { getProject } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid, pageChipSize, PAGE_CHIP_PX } from "@/components/page-grid";
@@ -63,6 +65,9 @@ let stepIndex = 0;
 let outputMode: "svg" | "pdf" = "svg";
 const elementsHistory = new ElementsHistory();
 let historyFileName = "";
+/** The active project this import was saved as, so saving again updates it. */
+let savedProjectId: string | null = null;
+let savedProjectSource = "";
 
 let previousView = state.view;
 state.onViewChange((newView) => {
@@ -88,6 +93,11 @@ let currentUpdateLayerList: (() => void) | null = null;
 let currentUpdateLineStyleList: (() => void) | null = null;
 
 export function renderImportView(): ViewResult {
+  if (savedProjectSource !== state.currentFileName) {
+    // Another pattern: an SVG that's already an active project keeps saving to that project.
+    savedProjectSource = state.currentFileName;
+    savedProjectId = state.currentProjectId;
+  }
   const isSameCachedFile = Boolean(Engine.cachedPrepData && Engine.cachedPrepData.fileName === state.currentFileName);
   const transform = (isSameCachedFile && Engine.cachedPrepData?.viewTransform) || { zoom: 1, x: 0, y: 0 };
   const vs: ImportViewState = {
@@ -1086,98 +1096,58 @@ export function renderImportView(): ViewResult {
       }
       exportData = await convertSvgsToPdf(svgInput, data.dimensions.width, data.dimensions.height, data.fileName);
     }
-    let fileName = `${data.fileName || "pattern"}.${data.format}`;
-    let savedViaHandle = false;
+    const fileName = `${data.fileName || "pattern"}.${data.format}`;
 
-    if (data.format === "svg" && !navigator.webdriver) {
-      const { isDesktopWithFileSystemAccess, promptForSaveHandle } = await import("@/lib/file-system");
-      if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
-        state.fileHandle = null;
-      }
-      if (isDesktopWithFileSystemAccess() && !state.fileHandle) {
-        try {
-          await promptForSaveHandle(data.fileName || state.currentFileName.replace(/\.[^/.]+$/, ""));
-        } catch (err: any) {
-          if (err?.name === "AbortError") {
-            status.style.display = "none";
-            return;
-          }
-        }
-      }
-    }
-
-    if (data.format === "svg" && state.fileHandle && (state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
-      try {
-        if ((state.fileHandle as any).name) {
-          fileName = (state.fileHandle as any).name;
-        }
-        if ((state.fileHandle as any).queryPermission) {
-          let statusMode = await (state.fileHandle as any).queryPermission({ mode: "readwrite" });
-          if (statusMode !== "granted" && (state.fileHandle as any).requestPermission) {
-            statusMode = await (state.fileHandle as any).requestPermission({ mode: "readwrite" });
-          }
-        } else if ((state.fileHandle as any).requestPermission) {
-          await (state.fileHandle as any).requestPermission({ mode: "readwrite" });
-        }
-        const writable = await (state.fileHandle as any).createWritable();
-        await writable.write(exportData);
-        await writable.close();
-        savedViaHandle = true;
-      } catch (err) {
-        console.warn("Could not write to save handle, falling back to download:", err);
-      }
-    }
-
-    const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
-
-    if (!savedViaHandle) {
+    if (data.format === "pdf") {
+      const blob = new Blob([exportData], { type: "application/pdf" });
       const { downloadBlob } = await import("@/lib/pdf-export");
       await downloadBlob(blob, fileName);
-    }
-
-    const file = new File([exportData], fileName, { type: blob.type });
-
-    // Save stays in the import view: the file is written and added to the library, but the
-    // pattern being edited is left as it is so you can keep working. Exit leaves separately.
-    if (!vs.exitAfterSave) {
-      if (data.format === "pdf") {
-        // Print: the download above is all. Saving it to the library would replace the original
-        // pattern (or clutter the library with print copies).
+      if (!vs.exitAfterSave) {
         status.style.display = "none";
         showToast(t("Files.downloaded").replace("{name}", fileName));
         return;
       }
-      if (data.format === "svg") {
-        state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
-        state.fileData = file;
-        state.currentFileName = fileName;
-        state.thumbnail = state.currentSvg;
-      }
-      await saveFileToIDB(file, decodedSvgString ?? undefined, state.fileHandle || undefined);
+      vs.exitAfterSave = false;
       invalidateLoadViewCache();
+      state.view = "load";
+      state.triggerNotify();
       status.style.display = "none";
-      showToast(t("Files.saved").replace("{name}", fileName));
+      return;
+    }
+
+    const svgText = decodedSvgString ?? new TextDecoder().decode(exportData);
+    // Save writes the pattern's file: it asks where the first time, then saves there. Without a
+    // file picker (Safari, Firefox) it downloads a copy.
+    const res = await savePattern({
+      projectId: savedProjectId,
+      svg: svgText,
+      name: fileName,
+      silent: false,
+    });
+    if (res.workingCopySaved) {
+      const savedName = res.record?.name || fileName;
+      savedProjectId = res.projectId;
+      savedProjectSource = savedName;
+      state.currentProjectId = res.projectId;
+      state.currentSvg = svgText;
+      state.fileData = new File([exportData], savedName, { type: "image/svg+xml" });
+      state.currentFileName = savedName;
+      state.thumbnail = res.record?.thumbnail || "";
+      invalidateLoadViewCache();
+    }
+
+    // Stay here unless the pattern reached a file (the picker may have been closed).
+    if (!vs.exitAfterSave || !res.fileSaved) {
+      vs.exitAfterSave = false;
+      status.style.display = "none";
       return;
     }
     vs.exitAfterSave = false;
-
-    if (data.format === "svg") {
-      state.currentSvg = decodedSvgString ?? new TextDecoder().decode(exportData);
-      state.fileData = file;
-      state.currentFileName = file.name;
-      state.thumbnail = state.currentSvg;
-      Engine.setPdfBuffer(undefined as any);
-      Engine.updateCurrentSVGs([]);
-      await saveFileToIDB(file, state.currentSvg, state.fileHandle || undefined);
-      invalidateLoadViewCache();
-      state.view = "load";
-      state.triggerNotify();
-    } else {
-      await saveFileToIDB(file);
-      invalidateLoadViewCache();
-      state.view = "load";
-      state.triggerNotify();
-    }
+    Engine.setPdfBuffer(undefined as any);
+    Engine.updateCurrentSVGs([]);
+    invalidateLoadViewCache();
+    state.view = "load";
+    state.triggerNotify();
     
     status.style.display = "none";
   };
@@ -1482,6 +1452,22 @@ export function renderImportView(): ViewResult {
         Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
       }
   };
+  // Leaving with a pattern that isn't in a file yet: offer to save it first.
+  const askBeforeLeaving = (_newView: unknown, proceed: () => void) => {
+    void (async () => {
+      const hasPattern = Engine.currentPageSVGs.length > 0 && !isReadingFile;
+      const record = savedProjectId ? await getProject(savedProjectId) : undefined;
+      if (!hasPattern || isProjectInFile(record)) {
+        proceed();
+        return;
+      }
+      const choice = await askSaveBeforeExit();
+      if (choice === "discard") proceed();
+      else if (choice === "save") void doImport(true);
+    })();
+  };
+  state.onNavigateRequest = askBeforeLeaving;
+
   const toolbar = renderImportToolbar(
     settings as any,
     actions,
@@ -1535,6 +1521,7 @@ export function renderImportView(): ViewResult {
   return {
     element: viewContainer,
     destroy: () => {
+      if (state.onNavigateRequest === askBeforeLeaving) state.onNavigateRequest = null;
       cleanupGestures();
       webglRenderer.destroy();
       webglPatternLayer.remove();

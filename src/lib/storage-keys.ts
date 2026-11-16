@@ -8,10 +8,6 @@ export const STORAGE_KEYS = {
   LINE_COLOUR: "line-colour",
   PWA_INSTALLED: "pwa-installed",
   PROJECT_SETTINGS: "project-settings",
-  SPREAD_AMOUNT: "spreadAmount",
-  SPREAD_UNIT: "spreadUnit",
-  SPREAD_DIRECTION: "spreadDirection",
-  SPREAD_TYPE: "spread_type",
   AUTO_FULLSCREEN: "auto-fullscreen",
   HAS_SEEN_AUTO_FULLSCREEN_MODAL: "has-seen-auto-fullscreen-modal",
   SHOW_BUTTON_LABELS: "show-button-labels",
@@ -30,4 +26,8 @@ export const STORAGE_KEYS = {
   EXTEND_PROMPT_OFF: "extend-prompt-off",
   /** When the page last reloaded to get a new version (sessionStorage), so it can't reload in a loop. */
   RELOADED_FOR_UPDATE: "reloaded-for-update",
+  /** Set right before opening the installed app from a browser tab (sessionStorage). */
+  PWA_OPEN_ATTEMPT: "pwa_open_attempt",
+  /** Active extended-mode session id (sessionStorage). */
+  EXTEND_SESSION: "extend-session",
 } as const;

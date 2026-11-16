@@ -1,4 +1,4 @@
-import { paperScope, settings } from "../state";
+import { paperScope, settings, getTopVisibleLayer } from "../state";
 import { pushHistory } from "../history";
 import { inkLabel, styleGuideLine } from "../ink";
 
@@ -60,7 +60,7 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   drawMeasurement(liveGuidelineGroup, startPt, endPt, settings.fabricDimensions.unit || "in", zoom);
 
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(liveGuidelineGroup);
   liveGuidelineGroup.bringToFront();
 }
@@ -84,7 +84,7 @@ export function updateGuidelinesOverlay() {
     gl.distance = drawMeasurement(guidelinesGroup!, p0, p1, gl.unit, zoom);
   });
 
-  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(guidelinesGroup);
   guidelinesGroup.bringToFront();
 }

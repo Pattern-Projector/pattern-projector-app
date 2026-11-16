@@ -283,6 +283,19 @@ export function setupEditGestures(
   let isDrawingSelection = false;
 
   /**
+   * Puts a helper that follows the pointer at the very top, with the pen's points. There it's
+   * drawn apart from the pattern, which isn't drawn again each time it moves (see pan-snapshot).
+   */
+  const putOnTop = <T extends paper.Item>(item: T): T => {
+    const top = Engine.getTopVisibleLayer();
+    if (top && top.visible && item !== top.lastChild) {
+      if (item.parent !== top) top.addChild(item);
+      else item.bringToFront();
+    }
+    return item;
+  };
+
+  /**
    * Starts drawing round things to choose them. Choosing isn't a change, so there's nothing for
    * the history. The pointer is captured so letting go over a toolbar still finishes the lasso.
    */
@@ -290,6 +303,7 @@ export function setupEditGestures(
     if (!Engine.paperScope) return;
     selectionPath = styleGuideLine(new Engine.paperScope.Path());
     selectionPath.fillColor = inkKey(0.06);
+    putOnTop(selectionPath);
     selectionPath.add(pt);
     isDrawingSelection = true;
     try {
@@ -543,19 +557,81 @@ export function setupEditGestures(
     if (deps.refreshUI) deps.refreshUI();
   };
 
+  /** Collects bendable paths whose cached bounds come within `pad` of `pt`, recursing into
+   * visible unlocked containers whose bounds also pass so transformed groups work too. */
+  const collectBendablePaths = (
+    container: paper.Item,
+    localPt: paper.Point,
+    localTol: number,
+    localPad: number,
+    out: { path: paper.Path; hitPt: paper.Point; hitTol: number; parent: paper.Item }[],
+  ) => {
+    const children = container.children;
+    if (!children) return;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (!child.visible || child.locked) continue;
+      if (child.name === "fabricBoundary" || child.data?.isHelper) continue;
+      if (child.data?.isGrainline || child.data?.isArrowGroup || child.data?.isStamp) continue;
+      const b = child.bounds;
+      if (
+        !b ||
+        localPt.x < b.left - localPad ||
+        localPt.x > b.right + localPad ||
+        localPt.y < b.top - localPad ||
+        localPt.y > b.bottom + localPad
+      ) {
+        continue;
+      }
+      if (child.className === "Group" || child.className === "CompoundPath") {
+        const m = child.matrix;
+        let childPt = localPt;
+        let childTol = localTol;
+        let childPad = localPad;
+        if (!m.isIdentity()) {
+          childPt = m.inverseTransform(localPt);
+          const det = Math.abs(m.a * m.d - m.b * m.c);
+          if (det > 1e-9) {
+            const invScale = Math.max(Math.hypot(m.d, -m.b), Math.hypot(-m.c, m.a)) / det;
+            childTol *= invScale;
+            childPad *= invScale;
+          }
+        }
+        collectBendablePaths(child, childPt, childTol, childPad, out);
+      } else if (child.className === "Path" && isBendable(child)) {
+        out.push({ path: child as paper.Path, hitPt: localPt, hitTol: localTol, parent: container });
+      }
+    }
+  };
+
   /** The line (between two points of a path) under pt, or null; near a point, the point is what's grabbed. */
   const bendableCurveAt = (pt: paper.Point, tolerance: number): Bend | null => {
     const project = Engine.paperScope?.project;
     if (!project) return null;
     const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+    const pad = tolerance * 1.5 + 4;
+    const candidates: { path: paper.Path; hitPt: paper.Point; hitTol: number; parent: paper.Item }[] = [];
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const ly = layers[i];
+      const lyM = ly.matrix;
+      if (lyM.isIdentity()) {
+        collectBendablePaths(ly, pt, tolerance, pad, candidates);
+      } else {
+        const det = Math.abs(lyM.a * lyM.d - lyM.b * lyM.c);
+        const invScale = det > 1e-9 ? Math.max(Math.hypot(lyM.d, -lyM.b), Math.hypot(-lyM.c, lyM.a)) / det : 1;
+        collectBendablePaths(ly, lyM.inverseTransform(pt), tolerance * invScale, pad * invScale, candidates);
+      }
+    }
     // The nearest line within reach, not the one drawn on top (see pathAt).
     let best: { bend: Bend; dist: number } | null = null;
-    for (let i = layers.length - 1; i >= 0; i--) {
-      for (const hit of layers[i].hitTestAll(pt, { stroke: true, tolerance, match: (h: paper.HitResult) => isBendable(h.item) })) {
+    for (const c of candidates) {
+      const parentIdentity = c.parent.className === "Layer" && c.parent.matrix.isIdentity();
+      for (const hit of c.path.hitTestAll(c.hitPt, { stroke: true, tolerance: c.hitTol })) {
         const curve = hit.location?.curve;
         if (!curve) continue;
-        const dist = hit.point.getDistance(pt);
-        if (!best || dist < best.dist) best = { bend: { curve, path: hit.item as paper.Path }, dist };
+        const globalPt = parentIdentity ? hit.point : c.parent.localToGlobal(hit.point);
+        const dist = globalPt.getDistance(pt);
+        if (dist <= tolerance && (!best || dist < best.dist)) best = { bend: { curve, path: c.path }, dist };
       }
     }
     if (!best) return null;
@@ -580,6 +656,7 @@ export function setupEditGestures(
     line.strokeCap = "round";
     line.strokeScaling = false;
     line.data = { isHelper: true };
+    putOnTop(line);
     bendHighlight = line;
   };
 
@@ -598,13 +675,13 @@ export function setupEditGestures(
     const s = Engine.settings;
     let bend: Bend | null = null;
     const canBend = !isSpacePressed && (s.activeTool === "node" || (s.activeTool === "trace" && !Engine.activeTracePath));
-    const onHandle = canBend && !!Engine.paperScope?.project.hitTest(pt, {
+    const onHandle = canBend && !!Engine.pathHandlesGroup?.hitTest(pt, {
       fill: true,
       stroke: true,
       tolerance: 14 / s.zoom,
       match: (h: paper.HitResult) => !!h.item?.data?.isHandle,
     });
-    if (canBend && !onHandle) {
+    if (canBend && !onHandle && !(s.activeTool === "node" && s.nodeSelectTool === "lasso" && !Engine.selectedPathForHandles)) {
       bend = bendableCurveAt(pt, lineTolerance(e));
       // With the lasso, only the line already picked can be bent: elsewhere a drag draws round things.
       if (bend && s.activeTool === "node" && s.nodeSelectTool === "lasso" && bend.path !== Engine.selectedPathForHandles) bend = null;
@@ -621,8 +698,6 @@ export function setupEditGestures(
     showBendHighlight(null);
     setBendCursor(null);
   };
-
-
 
   /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select
    * would close the shape; on the last point (with a ring, and no line) when it would finish it. */
@@ -645,6 +720,7 @@ export function setupEditGestures(
     if (!tracePreviewLine || !tracePreviewLine.parent) {
       tracePreviewLine = styleGuideLine(new scope.Path.Line(path.lastSegment.point, end));
       tracePreviewLine.data = { isHelper: true, isTracePreview: true };
+      putOnTop(tracePreviewLine);
     } else {
       tracePreviewLine.firstSegment.point = path.lastSegment.point;
       tracePreviewLine.lastSegment.point = end;
@@ -657,6 +733,7 @@ export function setupEditGestures(
       closeRing.strokeWidth = 2;
       closeRing.strokeScaling = false;
       closeRing.data = { isHelper: true, isTracePreview: true };
+      putOnTop(closeRing);
     }
     if (closes || finishes) {
       wrapper.style.cursor = "pointer";
@@ -726,7 +803,7 @@ export function setupEditGestures(
    * and no line's shown). */
   const shownPointAt = (pt: paper.Point, e: PointerEvent, anyPath = false): { segment: paper.Segment; path: paper.Path } | null => {
     const tolerance = (e.pointerType === "touch" ? 22 : 14) / Engine.settings.zoom;
-    const hit = Engine.paperScope?.project.hitTest(pt, {
+    const hit = Engine.pathHandlesGroup?.hitTest(pt, {
       fill: true,
       stroke: true,
       tolerance,

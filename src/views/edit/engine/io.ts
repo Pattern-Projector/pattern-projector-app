@@ -1,7 +1,9 @@
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
-import { addLayoutForSaving, withLayoutMetadata } from "./layout-copies";
+import { addLayoutForSaving } from "./layout-copies";
+import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
+import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 
@@ -27,7 +29,36 @@ export function setIOHooks(hooks: IOHooks) {
 export function exportSVG(): string {
   const undoLayout = addLayoutForSaving();
   try {
-    return withLayoutMetadata(exportPatternSvg());
+    const rawSvg = exportPatternSvg();
+    if (!rawSvg) return "";
+    const existing = state.currentSvg ? readPatternBlock(state.currentSvg) : null;
+    return writePatternBlock(rawSvg, (cur) => ({
+      ...(existing ?? {}),
+      ...(cur ?? {}),
+      version: existing?.version ?? cur?.version ?? PATTERN_BLOCK_VERSION,
+      id: state.currentProjectId || existing?.id,
+      layers: settings.patternLayers,
+      edit: {
+        fabricDimensions:
+          settings.fabricDimensions.width > 0 && settings.fabricDimensions.length > 0
+            ? settings.fabricDimensions
+            : undefined,
+        hiddenPieceNames: settings.hiddenPieceNames,
+        activeLayerName: settings.activeLayerName,
+        svgBackgroundColor: settings.svgBackgroundColor,
+        guidelines: settings.guidelines,
+        seamAllowanceDistance: settings.seamAllowanceDistance,
+        seamAllowanceUnit: settings.seamAllowanceUnit,
+        rectangleWidth: settings.rectangleWidth,
+        rectangleHeight: settings.rectangleHeight,
+        rectangleUnit: settings.rectangleUnit,
+        textSize: settings.textSize,
+        notchType: settings.notchType,
+        grainlineArrows: settings.grainlineArrows,
+        traceArrowMode: settings.traceArrowMode,
+      },
+      project: existing?.project ?? cur?.project,
+    }));
   } finally {
     undoLayout();
   }

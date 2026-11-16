@@ -1,8 +1,19 @@
 import { paperScope, settings, setActiveTracePath, snapshotProject } from "./state";
 import { t } from "@/lib/i18n";
 
+/**
+ * A step: the settings as they were. The pattern itself (paper.js's JSON, megabytes for a big
+ * pattern) is kept as the string it already is, apart from the rest, so recording and comparing
+ * steps doesn't copy or re-read it.
+ */
 interface HistoryEntry {
-  stateStr: string;
+  paperJSON: string | undefined;
+  /** The settings without the pattern, as JSON. */
+  rest: string;
+  /** The settings that are part of the pattern (PATTERN_KEYS, without the pattern), as JSON. */
+  patternRest: string;
+  /** The pattern without helpers or selection (see patternKey), worked out when first compared. */
+  key?: string;
   label: string;
 }
 
@@ -11,7 +22,7 @@ interface HistoryHooks {
   onPostRestore?: () => void;
   /** After going back or forward to another state (not after recording one). */
   onRestored?: () => void;
-  saveSettings?: () => void;
+  saveSettings?: (alreadySnapshotted?: boolean) => void;
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
   onChange?: () => void;
@@ -25,7 +36,7 @@ export function setHistoryHooks(newHooks: HistoryHooks) {
   hooks = { ...hooks, ...newHooks };
 }
 
-export function purgeHelperAndBackgroundItems() {
+function purgeHelperAndBackgroundItems() {
   if (!paperScope || !paperScope.project) return;
   const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
   bgLayers.forEach(l => l.remove());
@@ -77,31 +88,54 @@ function withoutHelpers(node: unknown): unknown {
   return node;
 }
 
-function patternKey(stateStr: string): string {
+/** The settings as they are now, as a step. */
+export function capture(label: string): HistoryEntry {
+  const { paperJSON, ...rest } = settings as unknown as Record<string, unknown>;
+  const patternRest: Record<string, unknown> = {};
+  for (const k of PATTERN_KEYS) if (k !== "paperJSON") patternRest[k] = rest[k];
+  return {
+    paperJSON: typeof paperJSON === "string" ? paperJSON : undefined,
+    rest: JSON.stringify(rest),
+    patternRest: JSON.stringify(patternRest),
+    label,
+  };
+}
+
+/** The last pattern compared that wasn't recorded, so comparing it again costs nothing. */
+let lastCompared: { paperJSON: string; key: string } | null = null;
+
+/** The step's pattern as text without helpers or selection. Slow for a big pattern, so kept. */
+function patternKey(entry: HistoryEntry): string {
+  if (entry.key !== undefined) return entry.key;
+  const paper = entry.paperJSON;
+  if (paper === undefined) return (entry.key = "");
+  if (lastCompared && lastCompared.paperJSON === paper) return (entry.key = lastCompared.key);
+  let key = paper;
   try {
-    const obj = JSON.parse(stateStr);
-    const key: Record<string, unknown> = {};
-    for (const k of PATTERN_KEYS) key[k] = obj[k];
-    if (typeof key.paperJSON === "string") {
-      try {
-        key.paperJSON = withoutHelpers(JSON.parse(key.paperJSON));
-      } catch {}
-    }
-    return JSON.stringify(key);
-  } catch {
-    return stateStr;
-  }
+    key = JSON.stringify(withoutHelpers(JSON.parse(paper)));
+  } catch {}
+  lastCompared = { paperJSON: paper, key };
+  return (entry.key = key);
+}
+
+/** Whether two steps hold the same pattern (the tools' settings and the view aside). */
+export function samePattern(a: HistoryEntry, b: HistoryEntry): boolean {
+  if (a.patternRest !== b.patternRest) return false;
+  // The usual case when nothing changed: the very same text, with nothing to work out.
+  if (a.paperJSON === b.paperJSON) return true;
+  return patternKey(a) === patternKey(b);
 }
 
 /** The label of a change that's been started (pushHistory, called before most changes) but not
  * yet recorded. */
 let pendingLabel: string | null = null;
 
-function append(stateStr: string, label: string): boolean {
+function append(label: string): boolean {
+  const next = capture(label);
   const top = historyStack[historyIndex];
-  if (historyIndex >= 0 && top && patternKey(top.stateStr) === patternKey(stateStr)) return false;
+  if (historyIndex >= 0 && top && samePattern(top, next)) return false;
   historyStack = historyStack.slice(0, historyIndex + 1);
-  historyStack.push({ stateStr, label });
+  historyStack.push(next);
   if (historyStack.length > 50) historyStack.shift();
   historyIndex = historyStack.length - 1;
   hooks.onChange?.();
@@ -123,11 +157,11 @@ export function pushHistory(actionLabel?: string) {
   snapshotProject();
 
   const label = actionLabel || pendingLabel || getDefaultActionLabel(settings.activeTool);
-  if (append(JSON.stringify(settings), label)) pendingLabel = null;
+  if (append(label)) pendingLabel = null;
   pendingLabel = actionLabel || getDefaultActionLabel(settings.activeTool);
 
   hooks.onPostRestore?.();
-  hooks.saveSettings?.();
+  hooks.saveSettings?.(true);
 }
 
 /**
@@ -137,7 +171,7 @@ export function pushHistory(actionLabel?: string) {
  */
 export function commitHistory(): boolean {
   if (historyIndex < 0) return false;
-  const added = append(JSON.stringify(settings), pendingLabel || getDefaultActionLabel(settings.activeTool));
+  const added = append(pendingLabel || getDefaultActionLabel(settings.activeTool));
   // Either way the gesture's over: a label kept for a change that never came is dropped.
   pendingLabel = null;
   return added;
@@ -148,8 +182,9 @@ export function setPendingHistoryLabel(label: string) {
   pendingLabel = label;
 }
 
-function restoreFromSnapshot(snapshotStr: string) {
-  const snapshot = JSON.parse(snapshotStr);
+function restoreFromSnapshot(entry: HistoryEntry) {
+  const snapshot = JSON.parse(entry.rest);
+  if (entry.paperJSON !== undefined) snapshot.paperJSON = entry.paperJSON;
   for (const k of KEPT_ON_RESTORE) delete snapshot[k];
   Object.assign(settings, snapshot);
   // A line being drawn was in the pattern that's replaced: start the next one afresh.
@@ -175,7 +210,7 @@ export function undo(): boolean {
   pendingLabel = null;
   if (historyIndex > 0) {
     historyIndex--;
-    restoreFromSnapshot(historyStack[historyIndex].stateStr);
+    restoreFromSnapshot(historyStack[historyIndex]);
     return true;
   }
   return false;
@@ -194,7 +229,7 @@ export function redo(): boolean {
   pendingLabel = null;
   if (historyIndex < historyStack.length - 1) {
     historyIndex++;
-    restoreFromSnapshot(historyStack[historyIndex].stateStr);
+    restoreFromSnapshot(historyStack[historyIndex]);
     return true;
   }
   return false;
@@ -207,13 +242,14 @@ export function goToHistoryIndex(targetIndex: number): boolean {
     return false;
   }
   historyIndex = targetIndex;
-  restoreFromSnapshot(historyStack[historyIndex].stateStr);
+  restoreFromSnapshot(historyStack[historyIndex]);
   return true;
 }
 
 export function resetHistory(initialLabel = "Initial") {
   pendingLabel = null;
-  historyStack = [{ stateStr: JSON.stringify(settings), label: initialLabel }];
+  historyStack = [capture(initialLabel)];
+  lastCompared = null;
   historyIndex = 0;
 }
 

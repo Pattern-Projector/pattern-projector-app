@@ -1,5 +1,6 @@
 import { NativeFilePicker, base64ToFile, type NativeFile } from "@/lib/native-file-picker";
 import { handleFileSelection } from "@/lib/file-utils";
+import { addInboxItem, drainInbox } from "@/lib/storage";
 import { invalidateLoadViewCache } from "@/views/load";
 import { state } from "@/state";
 
@@ -7,10 +8,21 @@ import { state } from "@/state";
 export async function openNativeFile(file: NativeFile) {
   if (!file?.data) return;
   const pattern = base64ToFile(file.data, file.name, file.mimeType);
-  await handleFileSelection(pattern, () => {
-    invalidateLoadViewCache();
-    state.triggerNotify();
+  const data = await pattern.arrayBuffer();
+  await addInboxItem({
+    name: pattern.name,
+    type: pattern.type,
+    data,
+    receivedAt: Date.now(),
   });
+  const items = await drainInbox();
+  for (const item of items) {
+    const f = new File([item.data], item.name, { type: item.type, lastModified: item.receivedAt });
+    await handleFileSelection(f, () => {
+      invalidateLoadViewCache();
+      state.triggerNotify();
+    });
+  }
 }
 
 /** Native apps only: listen for patterns opened from outside the app. */

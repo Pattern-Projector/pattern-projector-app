@@ -14,7 +14,10 @@ import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canv
 import type { CalibrationContext } from "@/lib/calibration-context";
 import { setCalibrationNudgeScale } from "@/components/movement-pad";
 import { exitFullscreen, isFullscreen, showToast } from "@/lib/dom";
+import { setSessionCalibration } from "@/lib/calibration-session";
 import { t } from "@/lib/i18n";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { getConfig, setConfig } from "@/lib/storage";
 import {
   channelName, fitFrame, toController, toProjector, samePoints, snapshotSettings, pickStoredCalibration, cursorOnProjector,
   PROJECTOR_PARAM, PROJECTOR_WINDOW_NAME, NATIVE_SESSION_ID, PROJECTOR_SILENCE_MS,
@@ -22,7 +25,11 @@ import {
 } from "./protocol";
 
 const STORED_CALIBRATION_KEY = "extended-calibration";
-const SESSION_KEY = "extend-session";
+const SESSION_KEY = STORAGE_KEYS.EXTEND_SESSION;
+let cachedExtendedCalibration: StoredExtendedCalibration | null = null;
+void getConfig<StoredExtendedCalibration>(STORED_CALIBRATION_KEY).then((val) => {
+  if (val) cachedExtendedCalibration = val;
+});
 /** How long to wait for the window to stop changing size after leaving full screen. */
 const LEAVE_FULL_SCREEN_SETTLE_MS = 150;
 /** The most to wait after leaving full screen: the browser forgets the click after a few seconds. */
@@ -379,6 +386,7 @@ function begin() {
   Engine.setPersistPointsOverride(() => singleWindowPoints ?? Engine.settings.points);
   pickPoints();
   // A new screen to project on: check the calibration there before projecting.
+  setSessionCalibration(null);
   Engine.settings.isCalibrating = true;
   Engine.settings.savedCalibrationContext = null;
   lastViewPoints = null;
@@ -440,6 +448,7 @@ function teardown() {
     Engine.setPersistPointsOverride(null);
     if (singleWindowPoints) Engine.settings.points = singleWindowPoints;
     singleWindowPoints = null;
+    setSessionCalibration(null);
     Engine.settings.isCalibrating = true;
     Engine.settings.savedCalibrationContext = null;
     state.triggerNotify();
@@ -466,20 +475,14 @@ function randomId(): string {
 }
 
 function loadStoredCalibration(): StoredExtendedCalibration | null {
-  try {
-    const raw = localStorage.getItem(STORED_CALIBRATION_KEY);
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
+  return cachedExtendedCalibration;
 }
 
 function saveStoredCalibration() {
   if (!projectorSize) return;
   const stored: StoredExtendedCalibration = { points: projectorPoints, width: projectorSize.width, height: projectorSize.height };
-  try {
-    localStorage.setItem(STORED_CALIBRATION_KEY, JSON.stringify(stored));
-  } catch {}
+  cachedExtendedCalibration = stored;
+  void setConfig(STORED_CALIBRATION_KEY, stored);
 }
 
 function getWorkspace(): HTMLElement | null {

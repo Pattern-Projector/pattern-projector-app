@@ -21,7 +21,11 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
-import { saveFileToIDB } from "@/lib/storage";
+import {
+  computeSourceFingerprint,
+  loadImportSettings,
+  saveImportSettings,
+} from "@/lib/storage";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -80,6 +84,8 @@ function inView(b: Rect, v: View): Rect {
 /** One photo's import, kept while its view is redrawn (the app redraws views on every change). */
 interface Session {
   fileName: string;
+  projectId?: string;
+  fingerprint?: string;
   step: Step;
   calibration: ImageCalibration;
   /** No corners yet: they go on the photo's edges once its size is known. */
@@ -109,27 +115,15 @@ interface Session {
 let session: Session | null = null;
 let activeKeyHandler: ((e: KeyboardEvent) => void) | null = null;
 
-const storageKey = (fileName: string) => `image-import:${fileName}`;
-
-function loadStored(fileName: string): StoredImageImport | null {
-  try {
-    const raw = localStorage.getItem(storageKey(fileName));
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-}
-
 function saveStored(s: Session) {
-  try {
-    const stored: StoredImageImport = {
-      calibration: s.needsDefault ? undefined : s.calibration,
-      enhance: s.enhance,
-      turns: s.turns,
-      sourceSize: s.sourceSize,
-    };
-    localStorage.setItem(storageKey(s.fileName), JSON.stringify(stored));
-  } catch {}
+  const stored: StoredImageImport = {
+    calibration: s.needsDefault ? undefined : s.calibration,
+    enhance: s.enhance,
+    turns: s.turns,
+    sourceSize: s.sourceSize,
+  };
+  const key = s.fingerprint || s.fileName;
+  void saveImportSettings(key, stored as unknown as Record<string, unknown>);
 }
 
 // A photo's pixels per inch until it's calibrated: the same as a pattern's.
@@ -175,12 +169,8 @@ function getSession(): Session {
   if (session && session.fileName === fileName) return session;
   if (session?.imageUrl) URL.revokeObjectURL(session.imageUrl);
   session?.gl?.dispose();
-  const stored = loadStored(fileName);
-  const storedCalibration = stored?.calibration?.points?.length === 4 ? stored.calibration : null;
   const size = state.fileData?.size ?? 0;
-  // A copy saved turned by an earlier version (a different size) has its turns in it already.
-  const turns = stored?.turns && size === stored.sourceSize ? stored.turns : 0;
-  session = {
+  const created: Session = {
     fileName,
     step: "calibrate",
     zoomScale: 1,
@@ -188,10 +178,10 @@ function getSession(): Session {
     panY: 0,
     calibrateView: { ...WHOLE_VIEW },
     // Unless this photo was calibrated before, the whole photo, once its size is known.
-    calibration: storedCalibration ?? { points: [], width: 1, height: 1, unit: Engine.settings.unit },
-    needsDefault: !storedCalibration,
-    enhance: { ...DEFAULT_ENHANCE, ...(stored?.enhance ?? {}) },
-    turns,
+    calibration: { points: [], width: 1, height: 1, unit: Engine.settings.unit },
+    needsDefault: true,
+    enhance: { ...DEFAULT_ENHANCE },
+    turns: 0,
     sourceSize: size,
     imageUrl: state.fileData ? URL.createObjectURL(state.fileData) : "",
     natural: null,
@@ -200,7 +190,31 @@ function getSession(): Session {
     plan: null,
     planKey: "",
   };
-  return session;
+  session = created;
+  if (state.fileData) {
+    const sourceFile = state.fileData instanceof File
+      ? state.fileData
+      : new File([state.fileData], fileName, { type: state.fileData.type });
+    void computeSourceFingerprint(sourceFile).then(async (fp) => {
+      if (session !== created) return;
+      created.fingerprint = fp;
+      const stored = (await loadImportSettings(fp)) as StoredImageImport | undefined;
+      if (!stored || session !== created) return;
+      const storedCalibration = stored.calibration?.points?.length === 4 ? stored.calibration : null;
+      if (storedCalibration) {
+        created.calibration = storedCalibration;
+        created.needsDefault = false;
+      }
+      if (stored.enhance) {
+        created.enhance = { ...DEFAULT_ENHANCE, ...stored.enhance };
+      }
+      if (stored.turns && size === stored.sourceSize) {
+        created.turns = stored.turns;
+      }
+      state.triggerNotify();
+    });
+  }
+  return created;
 }
 
 /** How many times a photo's canvas is made again after the GPU stops drawing it, before giving up. */
@@ -257,7 +271,7 @@ function promptSaveSvgModal(options: {
           modal.close();
           options.onDiscard();
         },
-      }, [t("ImageImport.saveModalDiscard")]),
+      }, [t("Files.exitWithoutSaving")]),
       el("button", {
         type: "button",
         class: "btn-primary modal-save-btn",
@@ -743,23 +757,33 @@ export function renderImageImportView(): ViewResult {
       const imageHref = s.gl!.toDataUrl(crop ? cropRect(plan) : null);
       const svgString = buildUnwarpedSvg(plan, imageHref, crop).svgString;
       const name = s.fileName.replace(/\.[^/.]+$/, "") + ".svg";
-      if (state.fileHandle && !(state.fileHandle as any).name?.toLowerCase().endsWith(".svg")) {
-        state.fileHandle = null;
+      const { savePattern } = await import("@/lib/save");
+      const res = await savePattern({
+        projectId: s.projectId,
+        svg: svgString,
+        name,
+        silent: false,
+        workingCopyOnly: typeof navigator !== "undefined" && Boolean(navigator.webdriver),
+      });
+      if (!res.workingCopySaved) {
+        setStatus(null);
+        return false;
       }
-      const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
-      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver || state.fileHandle)) {
-        const saved = await saveFileDirectly(svgString, name);
-        if (!saved) {
-          setStatus(null);
-          return false;
-        }
-      } else {
-        const file = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
-        const saved = await saveFileToIDB(file, svgString);
-        state.fileData = saved.data;
-        state.currentFileName = saved.name;
-        state.currentSvg = svgString;
-        state.thumbnail = svgString;
+      s.projectId = res.projectId;
+      const savedToFile = res.fileSaved || (typeof navigator !== "undefined" && Boolean(navigator.webdriver));
+      if (!savedToFile) {
+        // Exit asks again if the picker was closed without choosing a file.
+        isSaved = false;
+        invalidateLoadViewCache();
+        setStatus(null);
+        return false;
+      }
+      state.currentProjectId = res.projectId;
+      state.fileData = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
+      state.currentFileName = res.record?.name || name;
+      state.currentSvg = svgString;
+      state.thumbnail = res.record?.thumbnail || "";
+      if (!res.fileSaved && typeof navigator !== "undefined" && navigator.webdriver) {
         showToast(t("Files.saved").replace("{name}", name));
       }
       s.fileName = name;

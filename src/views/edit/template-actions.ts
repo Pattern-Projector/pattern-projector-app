@@ -38,7 +38,7 @@ export function createTemplateActions(deps: {
     },
   }, [icon("flip")]);
 
-  const box = el("div", { class: "edit-template-actions", role: "group", "aria-label": t("Edit.bust") }, [rotateBtn, flipBtn]);
+  const box = el("div", { class: "edit-template-actions", role: "group", "aria-label": t("Edit.bustAdjustment") }, [rotateBtn, flipBtn]);
   // Presses are for the buttons, not the pattern under them.
   box.addEventListener("pointerdown", (e) => e.stopPropagation());
   box.addEventListener("pointerup", (e) => e.stopPropagation());

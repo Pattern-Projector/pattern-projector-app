@@ -26,7 +26,7 @@ export function undoRedoButtons(undo: () => void, redo: () => void): HTMLElement
   return [button("undo", Engine.canUndo(), undo), button("redo", Engine.canRedo(), redo)];
 }
 
-/** Save button, with a dot when there are unsaved edits. */
+/** Save button, with a dot when there are changes that aren't in a file. */
 export function saveButton(save: () => void, dirty: boolean): HTMLElement {
   const label = t("Common.save");
   return el("button", {

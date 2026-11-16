@@ -64,13 +64,14 @@ function renderFileInput(): HTMLElement {
         state.thumbnail = "";
         state.fileData = null as any;
         state.triggerNotify();
+        const prevView = state.view;
         await handleFileSelection(file, () => {
           invalidateLoadViewCache();
           // Reset loading only when data is ready to prevent UI flickering
           if (state.currentFileName) {
             state.isLoading = false;
           }
-          state.triggerNotify();
+          if (state.view === prevView) state.triggerNotify();
         });
       } else {
         state.isLoading = false;
@@ -124,7 +125,7 @@ export function renderLibraryActions(): HTMLElement[] {
             if (isChromeAndroid) {
               // On Android Chrome, navigating to scope triggers the intent if installed.
               // We set a flag to detect if it fails and just reloads the page.
-              sessionStorage.setItem("pwa_open_attempt", "true");
+              sessionStorage.setItem(STORAGE_KEYS.PWA_OPEN_ATTEMPT, "true");
               window.location.href = "/";
             } else {
               showOpenInstructions("open");

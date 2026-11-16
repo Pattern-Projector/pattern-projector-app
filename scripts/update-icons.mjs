@@ -111,7 +111,6 @@ const ICONS = {
   rotate_right: "arrow-clockwise:regular",
   save: "floppy-disk",
   select_all: "selection-all",
-  settings: "gear-six",
   south: "arrow-down:regular",
   star: "star",
   straighten: "ruler",

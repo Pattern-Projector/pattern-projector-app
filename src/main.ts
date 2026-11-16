@@ -5,7 +5,7 @@ import { renderImportView } from "@/views/import";
 import { renderHeader } from "@/components/header";
 import { openDocs } from "@/components/sidebar";
 import { handleFileSelection, isRasterImageName } from "@/lib/file-utils";
-import { getFileById } from "@/lib/storage";
+import { drainInbox, runOneOffCleanStart } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { showAutoFullScreenModal } from "@/views/project/modals";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
@@ -150,8 +150,8 @@ async function bootstrap() {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
 
-  if (sessionStorage.getItem("pwa_open_attempt") === "true") {
-    sessionStorage.removeItem("pwa_open_attempt");
+  if (sessionStorage.getItem(STORAGE_KEYS.PWA_OPEN_ATTEMPT) === "true") {
+    sessionStorage.removeItem(STORAGE_KEYS.PWA_OPEN_ATTEMPT);
     // If the browser tab reloaded instead of opening the standalone app, the intent failed.
     const isStandalone = isStandalonePWA();
 
@@ -197,9 +197,14 @@ async function bootstrap() {
   let activeViewDestroy: (() => void) | null = null;
   let currentActiveView: string = state.view;
   let routeToken = 0;
+  let inFlightAsyncRoute: Promise<void> | null = null;
 
   const route = async () => {
     const token = ++routeToken;
+    if (inFlightAsyncRoute) {
+      await inFlightAsyncRoute;
+      if (token !== routeToken) return;
+    }
     const enteringProject = state.view === "project" && currentActiveView !== "project";
     currentActiveView = state.view;
 
@@ -225,41 +230,56 @@ async function bootstrap() {
     // Green lines (the projection's line colour) only show while projecting.
     applyTheme(state.view);
 
+    // Only the edit view and the photo import load anything first. The rest are drawn at once,
+    // so two redraws in a row can't overlap and have the older one clear what the newer one set.
+    const isAsyncRoute =
+      (state.view === "import" && isRasterImageName(state.currentFileName)) ||
+      state.view === "edit";
+
     let viewResult: HTMLElement | ViewResult;
 
-    switch (state.view) {
-      case "load":
-        viewResult = await renderLoadView();
-        break;
-      case "import":
-        // A photo has its own import (Calibrate, Enhance); PDFs the usual one.
-        if (isRasterImageName(state.currentFileName)) {
+    if (isAsyncRoute) {
+      const targetView = state.view;
+      const runAsync = (async (): Promise<HTMLElement | ViewResult | null> => {
+        if (targetView === "import") {
+          // A photo has its own import (Calibrate, Enhance); PDFs the usual one.
           const { renderImageImportView } = await import("@/views/import/image");
-          if (token !== routeToken) return;
-          viewResult = renderImageImportView();
-        } else {
-          viewResult = await renderImportView();
+          if (token !== routeToken) return null;
+          return renderImageImportView();
         }
-        break;
-      case "edit": {
         // paper.js is only loaded for editing.
         const { renderEditView } = await import("@/views/edit");
-        if (token !== routeToken) return;
-        viewResult = await renderEditView();
-        break;
+        if (token !== routeToken) return null;
+        return await renderEditView();
+      })();
+      const tracked = runAsync.then(() => undefined, () => undefined);
+      inFlightAsyncRoute = tracked;
+      try {
+        const result = await runAsync;
+        if (!result || token !== routeToken) {
+          if (result && typeof result === "object" && "destroy" in result) {
+            result.destroy();
+          }
+          return;
+        }
+        viewResult = result;
+      } finally {
+        if (inFlightAsyncRoute === tracked) inFlightAsyncRoute = null;
       }
-      case "project":
-        viewResult = await renderProjectView();
-        break;
-      default:
-        viewResult = await renderLoadView();
-    }
-
-    if (token !== routeToken) {
-      if (viewResult && typeof viewResult === "object" && "destroy" in viewResult) {
-        viewResult.destroy();
+    } else {
+      switch (state.view) {
+        case "load":
+          viewResult = renderLoadView();
+          break;
+        case "import":
+          viewResult = renderImportView();
+          break;
+        case "project":
+          viewResult = renderProjectView();
+          break;
+        default:
+          viewResult = renderLoadView();
       }
-      return;
     }
 
     // Extract element and destroy from ViewResult, or treat as plain element
@@ -295,18 +315,22 @@ async function bootstrap() {
     headerContainer.replaceChildren(renderHeader());
   });
 
+  await runOneOffCleanStart();
+
   // Initial Route
   route();
 
   const urlParams = new URLSearchParams(window.location.search);
   const shareId = urlParams.get("shareId");
-  if (shareId) {
-    const shared = await getFileById(shareId);
-    if (shared && shared.data instanceof File) {
-      // Use existing logic to process the shared file (generates thumbnails, etc.)
-      await handleFileSelection(shared.data, () => state.triggerNotify());
-      window.history.replaceState({}, "", "/");
+  const inboxItems = await drainInbox();
+  if (inboxItems.length > 0) {
+    for (const item of inboxItems) {
+      const f = new File([item.data], item.name, { type: item.type, lastModified: item.receivedAt });
+      await handleFileSelection(f, () => state.triggerNotify());
     }
+  }
+  if (shareId) {
+    window.history.replaceState({}, "", "/");
   }
 
   const docsParam = urlParams.get("docs");

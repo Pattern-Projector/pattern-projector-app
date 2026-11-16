@@ -266,7 +266,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(copyLayers()).toHaveLength(0);
     expect(scope.project.layers.some((l) => l.data?.isLayoutFabric)).toBe(false);
     expect(svg).toContain("Back (2)");
-    expect(svg).toContain("pattern-projector-layout");
+    expect(svg).toContain("https://patternprojector.com/ns/1");
 
     // Opened again
     const saved = Engine.readLayoutMetadata(svg)!;

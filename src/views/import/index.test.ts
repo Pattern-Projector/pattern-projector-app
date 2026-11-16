@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
 import { createPathList, renderSelectionDetails } from "./toolbar";
 import { ElementsHistory } from "./history";
@@ -1123,6 +1123,184 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(Engine.settings.currentPageRange).toBe("2-4");
       expect(Engine.settings.pageWidth).toBe(600);
       expect(Engine.settings.pageHeight).toBe(800);
+    });
+  });
+
+  describe("Import Save and Exit prompt", () => {
+    let activeView: { element: HTMLElement; destroy: () => void } | null = null;
+    const spies: Array<{ mockRestore: () => void }> = [];
+    const track = <T extends { mockRestore: () => void }>(spy: T): T => {
+      spies.push(spy);
+      return spy;
+    };
+
+    afterEach(() => {
+      activeView?.destroy();
+      activeView = null;
+      while (spies.length) spies.pop()!.mockRestore();
+      document.body.innerHTML = "";
+    });
+
+    async function mountUnsavedPdfImport(fileName: string) {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      let workerHandler: ((data: any) => void) | undefined;
+      track(vi.spyOn(Engine, "initEngine").mockImplementation((onMessage) => {
+        if (onMessage) workerHandler = onMessage;
+      }));
+      const triggerExportSpy = track(vi.spyOn(Engine, "triggerExport").mockImplementation((_layers, _styles, format, _stitch, outName) => {
+        workerHandler?.({
+          type: "EXPORT_RESULT",
+          format: format || "svg",
+          fileName: outName || fileName.replace(/\.[^/.]+$/, ""),
+          data: new TextEncoder().encode('<svg viewBox="0 0 100 100"><path d="M0 0 L10 10"/></svg>'),
+        });
+      }));
+
+      state.onNavigateRequest = null;
+      state.view = "import";
+      state.currentProjectId = null;
+      state.currentFileName = fileName;
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setPdfBuffer(new ArrayBuffer(8));
+      Engine.setCachedPrepData({
+        fileName,
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [],
+        dimensions: { width: 500, height: 500 },
+        svgs: ['<svg viewBox="0 0 100 100"><path d="M0 0 L10 10"/></svg>'],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs(['<svg viewBox="0 0 100 100"><path d="M0 0 L10 10"/></svg>']);
+
+      activeView = renderImportView();
+      document.body.appendChild(activeView.element);
+      return { state, triggerExportSpy };
+    }
+
+    it("saves to a file via Save button without leaving import, then exits without prompting", async () => {
+      const saveModule = await import("@/lib/save");
+      const storageModule = await import("@/lib/storage");
+      const fileName = `save-to-file-${Math.random()}.pdf`;
+      const svgName = fileName.replace(/\.pdf$/, ".svg");
+      const savedRecord = {
+        id: "proj-import-saved",
+        name: svgName,
+        lastOpenedAt: Date.now(),
+        revision: 1,
+        bytes: 64,
+        thumbnail: "",
+        home: { fileName: svgName, savedRevision: 1, fileLastModified: 100 },
+      };
+      const saveSpy = track(vi.spyOn(saveModule, "savePattern").mockResolvedValue({
+        projectId: "proj-import-saved",
+        record: savedRecord as any,
+        workingCopySaved: true,
+        fileSaved: true,
+      }));
+      track(vi.spyOn(storageModule, "getProject").mockResolvedValue(savedRecord as any));
+
+      const { state, triggerExportSpy } = await mountUnsavedPdfImport(fileName);
+
+      const saveBtn = state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement;
+      const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
+      expect(saveBtn).toBeTruthy();
+      expect(exitBtn).toBeTruthy();
+
+      saveBtn.click();
+      await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      expect(triggerExportSpy).toHaveBeenCalledTimes(1);
+      expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
+        name: svgName,
+        silent: false,
+      }));
+      await vi.waitFor(() => expect(state.currentProjectId).toBe("proj-import-saved"));
+      expect(state.view).toBe("import");
+
+      // Already in a file: Exit goes straight to load without prompting.
+      exitBtn.click();
+      await vi.waitFor(() => expect(state.view).toBe("load"));
+      expect(document.querySelector(".modal-overlay")).toBeNull();
+    });
+
+    it("prompts Save this pattern? on Exit when unsaved, supporting Cancel, Exit without saving, and Save", async () => {
+      const saveModule = await import("@/lib/save");
+      const storageModule = await import("@/lib/storage");
+      const getProjSpy = track(vi.spyOn(storageModule, "getProject").mockResolvedValue(undefined));
+
+      const { state } = await mountUnsavedPdfImport(`unsaved-exit-${Math.random()}.pdf`);
+      const exitBtn = () => state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
+
+      // 1. Cancel closes the modal and keeps the user in import.
+      exitBtn().click();
+      await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
+      const modal1 = document.querySelector(".modal-overlay")!;
+      expect(modal1.textContent).toContain("Save this pattern?");
+      expect(modal1.textContent).toContain("Exit without saving");
+      (modal1.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement).click();
+      expect(document.querySelector(".modal-overlay")).toBeNull();
+      expect(state.view).toBe("import");
+
+      // 2. Exit without saving leaves immediately to load.
+      exitBtn().click();
+      await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
+      (document.querySelector(".modal-discard-btn") as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(state.view).toBe("load"));
+
+      // 3. Save in modal when picker is cancelled (fileSaved: false) keeps the user in import;
+      //    when fileSaved: true, navigates to load.
+      activeView?.destroy();
+      const fileName2 = `unsaved-save-modal-${Math.random()}.pdf`;
+      const svgName2 = fileName2.replace(/\.pdf$/, ".svg");
+      const { state: state2 } = await mountUnsavedPdfImport(fileName2);
+
+      const unsavedRecord = {
+        id: "proj-unsaved-modal",
+        name: svgName2,
+        lastOpenedAt: Date.now(),
+        revision: 1,
+        bytes: 64,
+        thumbnail: "",
+      };
+      const savedRecord = {
+        ...unsavedRecord,
+        revision: 2,
+        home: { fileName: svgName2, savedRevision: 2, fileLastModified: 100 },
+      };
+
+      const saveSpy = track(vi.spyOn(saveModule, "savePattern")
+        .mockResolvedValueOnce({
+          projectId: "proj-unsaved-modal",
+          record: unsavedRecord as any,
+          workingCopySaved: true,
+          fileSaved: false,
+        })
+        .mockResolvedValueOnce({
+          projectId: "proj-unsaved-modal",
+          record: savedRecord as any,
+          workingCopySaved: true,
+          fileSaved: true,
+        }));
+
+      // Cancelled picker: stays in import.
+      exitBtn().click();
+      await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
+      (document.querySelector(".modal-save-btn") as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(state2.view).toBe("import");
+
+      // Second attempt succeeds (fileSaved: true): exits to load.
+      getProjSpy.mockResolvedValueOnce(unsavedRecord as any).mockResolvedValueOnce(savedRecord as any);
+      exitBtn().click();
+      await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
+      (document.querySelector(".modal-save-btn") as HTMLButtonElement).click();
+      await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(state2.view).toBe("load"));
     });
   });
 });

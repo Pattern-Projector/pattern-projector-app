@@ -429,8 +429,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     buildSamplePattern();
     const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
     expect(renderFindPiecesDiscoveryBanner(actions)).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(actions.refresh).toHaveBeenCalled();
+    await vi.waitFor(() => expect(actions.refresh).toHaveBeenCalled());
     expect(renderFindPiecesDiscoveryBanner(actions)?.textContent).toContain("2");
   });
 

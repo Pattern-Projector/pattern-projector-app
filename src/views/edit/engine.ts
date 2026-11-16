@@ -1,6 +1,7 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
-import { updateFileMetadata, getFileById, getFileMetadata, getAllRecentFiles } from "@/lib/storage";
+import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
+import { readPatternBlock } from "@/lib/pattern-block";
 
 export * from "./engine/state";
 export * from "./engine/history";
@@ -22,14 +23,11 @@ import {
   setBeforeSnapshot,
   isLayoutCopy,
   activeTracePath,
-  EDIT_ANNOTATION_COLOR,
-  DRAWN_LINE_WIDTH,
 } from "./engine/state";
 import { getCutChoice, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
 import {
   pushHistory,
   resetHistory,
-  purgeHelperAndBackgroundItems,
   setHistoryHooks,
 } from "./engine/history";
 import {
@@ -145,9 +143,15 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
       settings.hiddenPieceNames = settings.hiddenPieceNames.filter(n => n !== layer.name);
     }
   }
-  if (!visible) clearPathHandles();
+  if (selectedPathForHandles && isLayerVisible(selectedPathForHandles.layer)) {
+    updatePathHandles(selectedPathForHandles);
+  } else if (!visible) {
+    clearPathHandles();
+  }
+  if (activeTracePath) updateTraceNodeMarkers();
   // A hidden piece isn't laid out: nor are its copies.
   if (settings.activeTool === "layout") syncLayoutCopies();
+  updateLayoutSelectionBoxes();
   saveSettings();
 }
 
@@ -250,8 +254,8 @@ setHistoryHooks({
     showPatternLayers();
     syncLayoutCopies();
   },
-  saveSettings: () => {
-    saveSettings();
+  saveSettings: (alreadySnapshotted?: boolean) => {
+    saveSettings(alreadySnapshotted);
   },
   isLayerLocked,
   isLayerVisible,
@@ -352,16 +356,18 @@ export function deleteSelected() {
   saveSettings();
 }
 
-export async function saveSettings() {
+export async function saveSettings(alreadySnapshotted = false) {
   const fileName = state.currentFileName || (state.fileData as File)?.name;
   if (!fileName) return;
   if (paperScope && paperScope.project) {
     const prevHandlesPath = selectedPathForHandles;
-    clearTraceNodeMarkers();
-    clearPathHandles();
-    clearSeamSegmentHighlight();
-    clearLayoutSelectionBoxes();
-    snapshotProject();
+    if (!alreadySnapshotted) {
+      clearTraceNodeMarkers();
+      clearPathHandles();
+      clearSeamSegmentHighlight();
+      clearLayoutSelectionBoxes();
+      snapshotProject();
+    }
     if (prevHandlesPath && !prevHandlesPath.isDestroyed) {
       updatePathHandles(prevHandlesPath);
     }
@@ -369,93 +375,62 @@ export async function saveSettings() {
     updateLayoutSelectionBoxes();
   }
 
-  // Ensure file is present in IndexedDB so metadata updates persist reliably
-  const recents = await getAllRecentFiles();
-  const exists = recents.some(f => f.name.trim() === fileName.trim() || f.id === fileName.trim());
-  if (!exists && state.fileData) {
-    const { saveFileToIDB } = await import("@/lib/storage");
-    const fileObj = state.fileData instanceof File ? state.fileData : new File([state.fileData], fileName, { type: state.fileData.type || "image/svg+xml" });
-    await saveFileToIDB(fileObj);
+  if (state.currentProjectId) {
+    await updateProjectView(state.currentProjectId, {
+      editZoom: settings.zoom,
+      editPanX: settings.panX,
+      editPanY: settings.panY,
+    });
   }
-
-  const persistedSettings = JSON.parse(JSON.stringify(settings));
-  delete persistedSettings.selectTool;
-  delete persistedSettings.nodeSelectTool;
-  delete persistedSettings.linesMode;
-
-  await updateFileMetadata(fileName, {
-    editSettings: persistedSettings
-  });
 }
 
 export async function loadSettings(fileName: string) {
-  console.log("[loadSettings] Loading settings for file:", fileName);
-  let file = await getFileById(fileName);
-  if (!file) {
-    const recents = await getAllRecentFiles();
-    const match = recents.find(f => f.name.trim() === fileName.trim() || f.id === fileName);
-    if (match) {
-      file = await getFileById(match.id);
+  Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
+  delete (settings as any).linesMode;
+  let svgText = state.currentSvg || "";
+  if (state.currentProjectId) {
+    const project = await getProject(state.currentProjectId);
+    if (project?.view) {
+      if (typeof project.view.editZoom === "number") settings.zoom = project.view.editZoom;
+      if (typeof project.view.editPanX === "number") settings.panX = project.view.editPanX;
+      if (typeof project.view.editPanY === "number") settings.panY = project.view.editPanY;
+      const { hydrateDrawerViewState } = await import("@/views/edit/drawer");
+      hydrateDrawerViewState(fileName, project.view);
+      const { hydrateDismissedCards } = await import("@/views/edit/find-pieces");
+      hydrateDismissedCards(fileName, project.view.dismissed);
+    }
+    if (!svgText) {
+      const loaded = await getProjectWithContent(state.currentProjectId);
+      if (loaded) {
+        svgText = new TextDecoder().decode(loaded.data);
+      }
     }
   }
-  const metadata = file?.metadata || (await getFileMetadata(fileName));
-  if (metadata && metadata.editSettings) {
-    const editSettings = metadata.editSettings;
-    const parsed = typeof editSettings === "string" ? JSON.parse(editSettings) : editSettings;
-    Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
-    Object.assign(settings, parsed);
-    // A pattern always opens with Select (Pick) and never restores lasso or lines sub-mode.
-    settings.activeTool = "select";
-    settings.selectTool = "pointer";
-    settings.nodeSelectTool = "pointer";
-    delete (settings as any).linesMode;
-    if (paperScope && settings.paperJSON) {
-      console.log("[loadSettings] Found paperJSON. Clearing project and importing length:", settings.paperJSON.length);
-      paperScope.project.clear();
-      paperScope.project.importJSON(settings.paperJSON);
-      purgeHelperAndBackgroundItems();
-      
-      // Retroactively fix missing strokes from older saves
-      let pathCount = 0;
-      let fixedCount = 0;
-      paperScope.project.getItems({ match: (i: paper.Item) => true }).forEach((p: paper.Item) => {
-        if (p.name !== 'fabricBoundary' && (p.className === 'Path' || p.className === 'CompoundPath' || p.className === 'Shape')) {
-          pathCount++;
-          if (!p.strokeColor && !p.fillColor) {
-            p.strokeColor = new paperScope!.Color('black');
-            fixedCount++;
-          }
-          if (p.strokeColor && p.strokeColor.toCSS?.(true)?.toLowerCase() === "#7341a8") {
-            p.strokeColor = new paperScope!.Color(EDIT_ANNOTATION_COLOR);
-            p.strokeWidth = DRAWN_LINE_WIDTH;
-          } else if (p.strokeColor && !p.strokeWidth) {
-            p.strokeWidth = 1;
-          }
-          p.strokeScaling = false;
-        }
-      });
-      console.log(`[loadSettings] Restored project. Total paths: ${pathCount}, Fixed strokes: ${fixedCount}`);
-
-      if (settings.activeLayerName) {
-         const layer = paperScope.project.layers.find(l => l.name === settings.activeLayerName);
-         if (layer) layer.activate();
-      }
-      for (const l of paperScope.project.layers) {
-        l.locked = isLayerLocked(l);
-        l.visible = isLayerVisible(l);
-      }
-    } else {
-      console.warn("[loadSettings] Missing paperScope or paperJSON in settings.");
+  const block = svgText ? readPatternBlock(svgText) : null;
+  if (block) {
+    if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
+    if (block.edit) {
+      if (block.edit.fabricDimensions) Object.assign(settings.fabricDimensions, block.edit.fabricDimensions);
+      if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
+      if (block.edit.activeLayerName !== undefined) settings.activeLayerName = block.edit.activeLayerName;
+      if (block.edit.svgBackgroundColor !== undefined) settings.svgBackgroundColor = block.edit.svgBackgroundColor;
+      if (Array.isArray(block.edit.guidelines)) settings.guidelines = block.edit.guidelines;
+      if (block.edit.seamAllowanceDistance !== undefined) settings.seamAllowanceDistance = block.edit.seamAllowanceDistance;
+      if (block.edit.seamAllowanceUnit !== undefined) settings.seamAllowanceUnit = block.edit.seamAllowanceUnit;
+      if (block.edit.rectangleWidth !== undefined) settings.rectangleWidth = block.edit.rectangleWidth;
+      if (block.edit.rectangleHeight !== undefined) settings.rectangleHeight = block.edit.rectangleHeight;
+      if (block.edit.rectangleUnit !== undefined) settings.rectangleUnit = block.edit.rectangleUnit;
+      if (typeof block.edit.textSize === "number") settings.textSize = block.edit.textSize;
+      if (typeof block.edit.notchType === "number") settings.notchType = block.edit.notchType;
+      if (block.edit.grainlineArrows !== undefined) settings.grainlineArrows = block.edit.grainlineArrows;
+      if (block.edit.traceArrowMode !== undefined) settings.traceArrowMode = block.edit.traceArrowMode;
     }
-  } else {
-    console.log("[loadSettings] No saved editSettings found, using defaults.");
-    Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
-    if (paperScope) paperScope.project.clear();
   }
+  if (paperScope) paperScope.project.clear();
   resetHistory("Initial");
 }
 
-export function isPatternPieceLayer(layer: paper.Layer): boolean {
+function isPatternPieceLayer(layer: paper.Layer): boolean {
   const name = layer.name;
   if (!name) return false;
   if (name === "Base Pattern" || name === "Pattern" || name === t("Edit.pattern")) return true;
@@ -463,7 +438,7 @@ export function isPatternPieceLayer(layer: paper.Layer): boolean {
   return false;
 }
 
-export function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
+function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
   if (!layer || layer.name === "Background") return false;
   if (isLayoutCopy(layer) || layer.data?.isLayoutFabric) return false;
   if (isLayerLocked(layer) || !isLayerVisible(layer)) return false;

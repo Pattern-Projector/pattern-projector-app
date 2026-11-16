@@ -1,10 +1,13 @@
+import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { renderImageImportView } from "./index";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import { PhotoGL } from "@/lib/photo-gl";
+import * as saveModule from "@/lib/save";
 
 let createSpy: { mockRestore: () => void } | null = null;
+let saveSpy: { mockRestore: () => void } | null = null;
 
 /** Stands in for WebGL, which jsdom hasn't got. */
 function fakeGl() {
@@ -46,6 +49,8 @@ describe("Image Import View", () => {
     view?.destroy();
     createSpy?.mockRestore();
     createSpy = null;
+    saveSpy?.mockRestore();
+    saveSpy = null;
     view = null;
     document.body.innerHTML = "";
     localStorage.clear();
@@ -496,13 +501,25 @@ describe("Image Import View", () => {
     expect(inputs.map((i) => i.value)).toEqual(["25.4", "12.7"]);
   });
 
-  it("keeps the corners a photo had last time", () => {
-    localStorage.setItem(`image-import:${state.currentFileName}`, JSON.stringify({
+  it("keeps the corners a photo had last time", async () => {
+    const { computeSourceFingerprint, saveImportSettings } = await import("@/lib/storage");
+    const sourceFile = state.fileData instanceof File
+      ? state.fileData
+      : new File([state.fileData!], state.currentFileName, { type: state.fileData!.type });
+    const fp = await computeSourceFingerprint(sourceFile);
+    await saveImportSettings(fp, {
       calibration: { points: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }], width: 24, height: 18, unit: "in" },
       enhance: { cropToGrid: true },
-    }));
+    });
+    const unsub = state.onViewChange(() => {
+      view?.destroy();
+      view = renderImageImportView();
+      document.body.replaceChildren(view.element);
+    });
     view = renderImageImportView();
     document.body.appendChild(view.element);
+    await new Promise((r) => setTimeout(r, 50));
+    unsub();
     loadPhoto(view.element, 1200, 900);
 
     const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
@@ -530,5 +547,88 @@ describe("Image Import View", () => {
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(loupe.style.display).toBe("block");
     expect({ left: loupe.style.left, top: loupe.style.top }).toEqual(before);
+  });
+
+  it("keeps isSaved false when the save picker is cancelled, and exits without prompting once saved to a file", async () => {
+    fakeGl();
+    state.view = "import";
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+
+    const localSaveSpy = vi.spyOn(saveModule, "savePattern").mockResolvedValueOnce({
+      projectId: "img-proj-1",
+      workingCopySaved: true,
+      fileSaved: false,
+    });
+    saveSpy = localSaveSpy;
+
+    const saveBtn = state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement;
+    const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
+    expect(saveBtn).toBeTruthy();
+    expect(exitBtn).toBeTruthy();
+
+    // Picker cancelled: workingCopySaved is true, fileSaved is false -> stays unsaved & still a photo.
+    saveBtn.click();
+    await vi.waitFor(() => expect(localSaveSpy).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(state.view).toBe("import");
+    expect(state.currentFileName.endsWith(".jpg")).toBe(true);
+
+    // Clicking Exit still opens the "Save as SVG?" prompt because the picker was cancelled.
+    exitBtn.click();
+    const modal = document.querySelector(".modal-overlay");
+    expect(modal).toBeTruthy();
+    expect(modal?.textContent).toContain("Save as SVG?");
+
+    // Now simulate saving to a file inside the prompt's Save button, reusing the created projectId.
+    localSaveSpy.mockResolvedValueOnce({
+      projectId: "img-proj-1",
+      record: {
+        id: "img-proj-1",
+        name: state.currentFileName.replace(/\.[^/.]+$/, "") + ".svg",
+        lastOpenedAt: Date.now(),
+        revision: 2,
+        bytes: 100,
+        thumbnail: "",
+        home: { fileName: "pattern.svg", savedRevision: 2, fileLastModified: 1 },
+      },
+      workingCopySaved: true,
+      fileSaved: true,
+    });
+    (modal?.querySelector(".modal-save-btn") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(state.view).toBe("load"));
+    expect(localSaveSpy).toHaveBeenNthCalledWith(2, expect.objectContaining({ projectId: "img-proj-1" }));
+    expect(state.currentFileName.endsWith(".svg")).toBe(true);
+
+    // When saved directly via Save button with fileSaved: true, Exit leaves without prompting.
+    state.view = "import";
+    state.currentFileName = `saved-photo-${Math.random()}.jpg`;
+    state.fileData = new Blob(["fake-image-bytes"], { type: "image/jpeg" });
+    view.destroy();
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+
+    localSaveSpy.mockResolvedValueOnce({
+      projectId: "img-proj-2",
+      record: {
+        id: "img-proj-2",
+        name: state.currentFileName.replace(/\.[^/.]+$/, "") + ".svg",
+        lastOpenedAt: Date.now(),
+        revision: 1,
+        bytes: 100,
+        thumbnail: "",
+        home: { fileName: "saved-photo.svg", savedRevision: 1, fileLastModified: 1 },
+      },
+      workingCopySaved: true,
+      fileSaved: true,
+    });
+    (state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(state.currentFileName.endsWith(".svg")).toBe(true));
+
+    (state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement).click();
+    expect(document.querySelector(".modal-overlay")).toBeNull();
+    expect(state.view).toBe("load");
   });
 });

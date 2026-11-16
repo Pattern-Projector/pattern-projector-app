@@ -13,7 +13,7 @@ const CULL_MARGIN = 20;
 interface ViewInternals {
   _matrix: paper.Matrix;
   _pixelRatio: number;
-  _context: CanvasRenderingContext2D;
+  _context: CanvasRenderingContext2D | null | undefined;
   _needsUpdate: boolean;
   _project: paper.Project;
   update: () => boolean;
@@ -33,6 +33,109 @@ type ItemDraw = (this: paper.Item, ctx: CanvasRenderingContext2D, param: DrawPar
 let drawArea: paper.Rectangle | null = null;
 let skipInstalled = false;
 
+// The helpers on top of the pattern (the pen's points and dashed line, a line's handles) change
+// far more often than the pattern, and paper.js draws everything again for any change: slow for
+// a big pattern. So the pattern is drawn without them and kept as a picture; while only they
+// change, that picture is put back and just they are drawn over it.
+/** Left out of this drawing (the helpers on top, while the pattern's picture is taken). */
+let leaveOut: Set<paper.Item> | null = null;
+/** The only things drawn in this drawing (the helpers on top, over the pattern's picture). */
+let drawOnly: Set<paper.Item> | null = null;
+/** The layer the helpers on top are in: gone through to reach them. */
+let drawOnlyThrough: paper.Item | null = null;
+let insideDrawOnly = 0;
+
+/** The parts of an item this needs (not in paper.js's types). */
+interface ItemInternals {
+  _data?: { isHelper?: boolean };
+  _parent: paper.Item | null;
+  _project: paper.Project;
+  isInserted: () => boolean;
+}
+const internals = (item: paper.Item) => item as unknown as ItemInternals;
+const isHelper = (item: paper.Item) => !!internals(item)._data?.isHelper;
+
+/** What's changed in a project since its pattern's picture was taken. */
+interface ChangeTracker {
+  /** Something in the picture changed: it has to be taken again. */
+  stale: boolean;
+  /** Added since the last drawing, so not in any picture yet. */
+  added: Set<paper.Item>;
+  /** Changed since the last drawing. */
+  changed: Set<paper.Item>;
+  /** The helpers drawn on top in the last drawing, so not in the picture. */
+  onTop: Set<paper.Item>;
+}
+const trackers = new Map<paper.Project, ChangeTracker>();
+/** More changes than this between two drawings aren't looked through: the picture is retaken. */
+const MAX_TRACKED = 2000;
+
+/** Whether the item, or something it's in, is one of these. */
+function isWithin(item: paper.Item, set: Set<paper.Item>): boolean {
+  for (let i: paper.Item | null = item; i; i = internals(i)._parent) {
+    if (set.has(i)) return true;
+  }
+  return false;
+}
+
+let trackingInstalled = false;
+/** Notes what's added to and removed from a tracked project (paper.js only says where). */
+function installChangeTracking() {
+  if (trackingInstalled) return;
+  trackingInstalled = true;
+  const proto = paper.Item.prototype as unknown as {
+    insertChildren: (this: paper.Item, index: number, items: paper.Item[]) => paper.Item[] | null;
+    _remove: (this: paper.Item, notifySelf: boolean, notifyParent: boolean) => boolean;
+  };
+  const insertChildren = proto.insertChildren;
+  proto.insertChildren = function (index, items) {
+    const inserted = insertChildren.call(this, index, items);
+    const tracker = trackers.get(internals(this)._project);
+    if (tracker && !tracker.stale && inserted) {
+      for (const item of inserted) tracker.added.add(item);
+      if (tracker.added.size > MAX_TRACKED) tracker.stale = true;
+    }
+    return inserted;
+  };
+  const remove = proto._remove;
+  proto._remove = function (notifySelf, notifyParent) {
+    const tracker = trackers.get(internals(this)._project);
+    // Taken out of the picture, unless it was never in it: a helper on top, or not drawn yet.
+    if (tracker && !tracker.stale && internals(this).isInserted() && !isWithin(this, tracker.onTop) && !isWithin(this, tracker.added)) {
+      tracker.stale = true;
+    }
+    return remove.call(this, notifySelf, notifyParent);
+  };
+}
+
+/**
+ * The helpers drawn after everything else: whole helper layers on top, and the helpers at the
+ * end of the top layer of the pattern. Drawn apart, they look the same as drawn in turn.
+ */
+function helpersOnTop(project: paper.Project): { items: Set<paper.Item>; through: paper.Item | null } {
+  const items = new Set<paper.Item>();
+  let through: paper.Item | null = null;
+  const layers = project.layers;
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i];
+    if (!layer.visible) continue;
+    if (isHelper(layer)) {
+      items.add(layer);
+      continue;
+    }
+    // A see-through, blended or clipped layer is drawn as one: its helpers can't be drawn apart.
+    if (layer.opacity === 1 && layer.blendMode === "normal" && !layer.clipped) {
+      const children = layer.children;
+      for (let j = children.length - 1; j >= 0 && isHelper(children[j]); j--) {
+        items.add(children[j]);
+        through = layer;
+      }
+    }
+    break;
+  }
+  return { items, through };
+}
+
 /** Makes paper.js skip lines outside drawArea, which it otherwise draws every time. */
 function installSkipOffscreen() {
   if (skipInstalled) return;
@@ -40,6 +143,19 @@ function installSkipOffscreen() {
   const proto = paper.Item.prototype as unknown as { draw: ItemDraw };
   const draw = proto.draw;
   proto.draw = function (ctx, param, parentStrokeMatrix) {
+    if (leaveOut && leaveOut.has(this)) return;
+    if (drawOnly && insideDrawOnly === 0) {
+      if (drawOnly.has(this)) {
+        insideDrawOnly++;
+        try {
+          draw.call(this, ctx, param, parentStrokeMatrix);
+        } finally {
+          insideDrawOnly--;
+        }
+        return;
+      }
+      if (this !== drawOnlyThrough) return;
+    }
     if (drawArea && !param.clip && this.parent && this.parent.className !== "CompoundPath") {
       // Only where the item's bounds are in the pattern's own coordinates.
       const parentMatrix = param.matrices[param.matrices.length - 1];
@@ -118,7 +234,7 @@ interface Picture {
   ratio: number;
 }
 
-export interface PanSnapshot {
+interface PanSnapshot {
   /** Call just before the view pans or zooms: shows a picture of the canvas moved along. */
   beforeMove: () => void;
   /** Draws the pattern properly now, e.g. when it's changed. */
@@ -134,8 +250,25 @@ export interface PanSnapshot {
  */
 export function createPanSnapshot(view: paper.View): PanSnapshot {
   installSkipOffscreen();
+  installChangeTracking();
   const v = view as unknown as ViewInternals;
   const paperUpdate = v.update;
+
+  // The pattern without the helpers on top, as last drawn (see leaveOut).
+  const pattern: Picture = { canvas: document.createElement("canvas"), matrix: new paper.Matrix(), ratio: 0 };
+  const tracker: ChangeTracker = { stale: true, added: new Set(), changed: new Set(), onTop: new Set() };
+  const project = v._project as unknown as { _changed: (flags: number, item?: paper.Item) => void } | undefined;
+  const projectChanged = project?._changed;
+  if (project && projectChanged) {
+    trackers.set(v._project, tracker);
+    project._changed = function (flags, item) {
+      projectChanged.call(this, flags, item);
+      // 1: how it looks. 2: what's in it, which is noted as things are added and removed.
+      if (!(flags & 1) || tracker.stale || flags & 2) return;
+      if (!item || tracker.changed.size >= MAX_TRACKED) tracker.stale = true;
+      else tracker.changed.add(item);
+    };
+  }
 
   const sharp: Picture = { canvas: document.createElement("canvas"), matrix: new paper.Matrix(), ratio: 1 };
   // The wider picture, and the one being drawn (swapped in when it's done).
@@ -157,6 +290,7 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
   const drawMoving = (): boolean => {
     if (!v._needsUpdate) return false;
     const ctx = v._context;
+    if (!ctx) return false;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -171,13 +305,93 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     return true;
   };
 
-  /** paper.js's drawing, with off-screen lines skipped. */
+  /** Whether the pattern's picture is still right: only helpers on top have changed. */
+  const patternUnchanged = (top: Set<paper.Item>, canvas: HTMLCanvasElement): boolean => {
+    if (tracker.stale || !pattern.ratio) return false;
+    if (pattern.canvas.width !== canvas.width || pattern.canvas.height !== canvas.height) return false;
+    if (pattern.ratio !== v._pixelRatio || !pattern.matrix.equals(v._matrix)) return false;
+    // A helper on top that's in the picture (it wasn't on top, or a helper, when it was taken).
+    for (const item of top) {
+      if (!tracker.onTop.has(item) && !tracker.added.has(item)) return false;
+    }
+    for (const set of [tracker.added, tracker.changed]) {
+      for (const item of set) {
+        if (internals(item).isInserted() && !isWithin(item, top)) return false;
+      }
+    }
+    return true;
+  };
+
+  /** Draws just the helpers on top, over what's on the canvas. */
+  const drawOnTop = (top: { items: Set<paper.Item>; through: paper.Item | null }, area: paper.Rectangle) => {
+    if (top.items.size === 0) return;
+    drawOnly = top.items;
+    drawOnlyThrough = top.through;
+    try {
+      withDrawArea(area, () => {
+        (v._project as unknown as { draw: ProjectDraw }).draw(v._context!, v._matrix, v._pixelRatio);
+      });
+    } finally {
+      drawOnly = null;
+      drawOnlyThrough = null;
+    }
+  };
+
+  /** Whether the last drawing drew the pattern itself (not just the helpers over its picture). */
+  let drewPattern = false;
+
+  /** paper.js's drawing, with off-screen lines skipped and the pattern drawn only when it's changed. */
   const drawProperly = (): boolean => {
     if (!v._needsUpdate) return false;
+    drewPattern = true;
+    const area = view.bounds.expand(CULL_MARGIN / view.zoom);
+    const ctx = v._context;
+    const canvas = ctx?.canvas;
     let drew = false;
-    withDrawArea(view.bounds.expand(CULL_MARGIN / view.zoom), () => {
-      drew = paperUpdate.call(v);
-    });
+    if (!canvas || !canvas.width || !canvas.height || !v._project || !projectChanged) {
+      withDrawArea(area, () => {
+        drew = paperUpdate.call(v);
+      });
+      return drew;
+    }
+
+    const top = helpersOnTop(v._project);
+    if (patternUnchanged(top.items, canvas)) {
+      ctx!.save();
+      ctx!.setTransform(1, 0, 0, 1, 0, 0);
+      ctx!.globalCompositeOperation = "copy";
+      ctx!.drawImage(pattern.canvas, 0, 0);
+      ctx!.restore();
+      v._needsUpdate = false;
+      drewPattern = false;
+      drew = true;
+    } else {
+      leaveOut = top.items.size ? top.items : null;
+      try {
+        withDrawArea(area, () => {
+          drew = paperUpdate.call(v);
+        });
+      } finally {
+        leaveOut = null;
+      }
+      if (!drew) return false;
+      if (pattern.canvas.width !== canvas.width) pattern.canvas.width = canvas.width;
+      if (pattern.canvas.height !== canvas.height) pattern.canvas.height = canvas.height;
+      const pctx = pattern.canvas.getContext("2d");
+      if (pctx) {
+        pctx.globalCompositeOperation = "copy";
+        pctx.drawImage(canvas, 0, 0);
+        pattern.matrix = v._matrix.clone();
+        pattern.ratio = v._pixelRatio;
+      } else {
+        pattern.ratio = 0;
+      }
+    }
+    drawOnTop(top, area);
+    tracker.stale = false;
+    tracker.added.clear();
+    tracker.changed.clear();
+    tracker.onTop = top.items;
     return drew;
   };
 
@@ -192,7 +406,7 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     cancelBuild();
     const ctx = v._context;
     const size = view.viewSize;
-    if (!size.width || !size.height || !ctx.canvas.width) return;
+    if (!size.width || !size.height || !ctx?.canvas?.width) return;
     // Half a screen past each edge.
     const mx = size.width / 2;
     const my = size.height / 2;
@@ -262,7 +476,7 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
   v.update = () => {
     if (moving) return drawMoving();
     const drew = drawProperly();
-    if (drew) contentChanged();
+    if (drew && drewPattern) contentChanged();
     return drew;
   };
 
@@ -279,8 +493,8 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
 
   const beforeMove = () => {
     if (!moving) {
-      const canvas = v._context.canvas;
-      if (!canvas.width || !canvas.height) return;
+      const canvas = v._context?.canvas;
+      if (!canvas?.width || !canvas?.height) return;
       // Brought up to date first, so the picture is of the pattern as it is.
       if (v._needsUpdate) v.update();
       cancelBuild();
@@ -301,6 +515,9 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     moving = false;
     wide = null;
     sharp.canvas.width = 0;
+    pattern.canvas.width = 0;
+    trackers.delete(v._project);
+    if (project) delete (project as Partial<typeof project>)._changed;
     // Back to paper.js's own drawing.
     delete (v as Partial<ViewInternals>).update;
   };

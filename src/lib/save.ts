@@ -1,0 +1,618 @@
+import { state } from "@/state";
+import {
+  MAX_RECENT_FILES,
+  deleteProject,
+  generateProjectId,
+  getProject,
+  getProjectWithContent,
+  listProjects,
+  saveProject,
+  updateProject,
+  type ProjectRecord,
+} from "@/lib/storage";
+import { isProjectInFile } from "@/lib/save-status";
+import { writePatternBlock } from "@/lib/pattern-block";
+import { el, showToast } from "@/lib/dom";
+import { createModal } from "@/components/modal";
+import { isNativePlatform, NativeFilePicker, blobToBase64 } from "@/lib/native-file-picker";
+import { t } from "@/lib/i18n";
+
+interface RuntimeSaveState {
+  isSaving: boolean;
+  workingCopyFailed: boolean;
+  homeWriteFailed: boolean;
+  fileChangedOutside: boolean;
+  permission: "granted" | "prompt" | "denied" | "unknown";
+}
+
+interface SavePatternOptions {
+  projectId?: string | null;
+  svg: string;
+  name: string;
+  silent?: boolean;
+  forceSaveAs?: boolean;
+  replaceChanged?: boolean;
+  /** When true, skips prompting/writing a home file or downloading (only writes working copy). */
+  workingCopyOnly?: boolean;
+}
+
+interface SavePatternResult {
+  projectId: string;
+  record?: ProjectRecord;
+  workingCopySaved: boolean;
+  fileSaved: boolean;
+}
+
+const runtimeStates = new Map<string, RuntimeSaveState>();
+const listeners = new Set<() => void>();
+let persistRequested = false;
+
+function notifyListeners() {
+  listeners.forEach((fn) => fn());
+}
+
+export function getRuntimeSaveState(projectId: string | null | undefined): RuntimeSaveState {
+  if (!projectId) {
+    return {
+      isSaving: false,
+      workingCopyFailed: false,
+      homeWriteFailed: false,
+      fileChangedOutside: false,
+      permission: "unknown",
+    };
+  }
+  return (
+    runtimeStates.get(projectId) || {
+      isSaving: false,
+      workingCopyFailed: false,
+      homeWriteFailed: false,
+      fileChangedOutside: false,
+      permission: "unknown",
+    }
+  );
+}
+
+function setRuntimeSaveState(projectId: string, patch: Partial<RuntimeSaveState>) {
+  const current = getRuntimeSaveState(projectId);
+  runtimeStates.set(projectId, { ...current, ...patch });
+  notifyListeners();
+}
+
+export function subscribeSaveState(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+export function isFileSystemAccessSupported(): boolean {
+  if (isNativePlatform()) return true;
+  return typeof window !== "undefined" && "showSaveFilePicker" in window;
+}
+
+/** Requests durable storage once per session from a user action. */
+function requestPersistentStorage(): void {
+  if (persistRequested) return;
+  persistRequested = true;
+  try {
+    if (typeof navigator !== "undefined" && navigator.storage?.persist) {
+      void navigator.storage.persist();
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+async function promptForSaveHandle(suggestedName?: string): Promise<FileSystemFileHandle | null> {
+  if (isNativePlatform() || !isFileSystemAccessSupported()) return null;
+  try {
+    const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
+    return await (window as any).showSaveFilePicker({
+      suggestedName: `${baseName}.svg`,
+      types: [
+        {
+          description: t("Files.svgFiles"),
+          accept: { "image/svg+xml": [".svg"] },
+        },
+      ],
+    });
+  } catch (err: any) {
+    if (err?.name === "AbortError") throw err;
+    console.error("Save picker failed:", err);
+    return null;
+  }
+}
+
+async function askFileChangedAction(fileName: string): Promise<"replace" | "copy" | "cancel"> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (choice: "replace" | "copy" | "cancel") => {
+      if (settled) return;
+      settled = true;
+      modal.close();
+      resolve(choice);
+    };
+    const modal = createModal({
+      title: t("Files.fileChangedTitle"),
+      body: t("Files.fileChangedBody").replace("{name}", fileName),
+      onClose: () => {
+        if (!settled) {
+          settled = true;
+          resolve("cancel");
+        }
+      },
+      actions: [
+        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("cancel") }, [
+          t("Common.cancel"),
+        ]),
+        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("copy") }, [
+          t("Files.saveAsCopy"),
+        ]),
+        el("button", { type: "button", class: "btn-primary", onclick: () => finish("replace") }, [
+          t("Files.replaceIt"),
+        ]),
+      ],
+    });
+  });
+}
+
+type SaveOrDiscard = "save" | "discard" | "cancel";
+
+/** Asks whether to save a pattern that isn't in a file (or download it, where there's no picker). */
+function askSaveOrDiscard(text: { title: string; body: string; discardLabel: string }): Promise<SaveOrDiscard> {
+  const saveLabel = isFileSystemAccessSupported() ? t("Common.save") : t("Files.downloadCopy");
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (choice: SaveOrDiscard) => {
+      if (settled) return;
+      settled = true;
+      modal.close();
+      resolve(choice);
+    };
+    const modal = createModal({
+      title: text.title,
+      body: text.body,
+      onClose: () => {
+        if (!settled) {
+          settled = true;
+          resolve("cancel");
+        }
+      },
+      actions: [
+        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("cancel") }, [
+          t("Common.cancel"),
+        ]),
+        el("button", { type: "button", class: "btn-ghost btn-danger modal-discard-btn", onclick: () => finish("discard") }, [
+          text.discardLabel,
+        ]),
+        el("button", { type: "button", class: "btn-primary modal-save-btn", onclick: () => finish("save") }, [
+          saveLabel,
+        ]),
+      ],
+    });
+  });
+}
+
+function askUnsavedLeaveAction(project: ProjectRecord): Promise<SaveOrDiscard> {
+  return askSaveOrDiscard({
+    title: t("Files.unsavedLeaveTitle"),
+    body: t("Files.unsavedLeaveBody").replace("{name}", project.name),
+    discardLabel: t("Files.removeAnyway"),
+  });
+}
+
+/** Leaving a pattern that isn't in a file: save it, leave without saving, or stay. */
+export function askSaveBeforeExit(): Promise<SaveOrDiscard> {
+  return askSaveOrDiscard({
+    title: t("Files.exitUnsavedTitle"),
+    body: t("Files.exitUnsavedBody"),
+    discardLabel: t("Files.exitWithoutSaving"),
+  });
+}
+
+async function saveOrDownloadExistingProject(project: ProjectRecord): Promise<boolean> {
+  const loaded = await getProjectWithContent(project.id);
+  if (!loaded) return false;
+  const svg = new TextDecoder().decode(loaded.data);
+  const res = await savePattern({
+    projectId: project.id,
+    svg,
+    name: project.name,
+    silent: false,
+  });
+  return res.fileSaved;
+}
+
+/**
+ * Ensures there is room for a new project (up to `MAX_RECENT_FILES`), removing the oldest
+ * projects quietly when they are already in a file or prompting when they have unsaved changes.
+ */
+export async function makeRoomForProject(excludeId?: string): Promise<boolean> {
+  const projects = await listProjects();
+  const candidates = projects
+    .filter((p) => p.id !== excludeId)
+    .sort((a, b) => a.lastOpenedAt - b.lastOpenedAt);
+
+  let remaining = projects.length;
+  for (const oldest of candidates) {
+    if (remaining < MAX_RECENT_FILES) break;
+    if (isProjectInFile(oldest)) {
+      await deleteProject(oldest.id);
+      remaining--;
+      continue;
+    }
+    const choice = await askUnsavedLeaveAction(oldest);
+    if (choice === "cancel") return false;
+    if (choice === "save") {
+      const saved = await saveOrDownloadExistingProject(oldest);
+      if (!saved) return false;
+    }
+    await deleteProject(oldest.id);
+    remaining--;
+  }
+  return true;
+}
+
+/**
+ * Removes a project card by hand, prompting first if it has changes that aren't in a file.
+ */
+export async function confirmRemoveProject(project: ProjectRecord): Promise<boolean> {
+  if (!isProjectInFile(project)) {
+    const choice = await askUnsavedLeaveAction(project);
+    if (choice === "cancel") return false;
+    if (choice === "save") {
+      const saved = await saveOrDownloadExistingProject(project);
+      if (!saved) return false;
+    }
+  }
+  await deleteProject(project.id);
+  return true;
+}
+
+async function triggerDownload(svg: string, fileName: string): Promise<void> {
+  const blob = new Blob([svg], { type: "image/svg+xml" });
+  const { downloadBlob } = await import("@/lib/pdf-export");
+  await downloadBlob(blob, fileName);
+}
+
+/**
+ * Unified save pipeline:
+ * 1. Writes the working copy (`projects` + `content`) first, bumping `revision`.
+ * 2. Writes the home file (or prompts/downloads on manual save), updating `savedRevision` or
+ *    `exportedRevision` only when the file was genuinely written.
+ */
+export async function savePattern(options: SavePatternOptions): Promise<SavePatternResult> {
+  const silent = Boolean(options.silent);
+  const existing = !options.forceSaveAs && options.projectId ? await getProject(options.projectId) : undefined;
+  const id = options.forceSaveAs ? generateProjectId() : existing?.id || options.projectId || generateProjectId();
+  const svgName = /\.svg$/i.test(options.name)
+    ? options.name
+    : `${options.name.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
+
+  const now = Date.now();
+  const nextRevision = (existing?.revision ?? 0) + 1;
+  const svgWithBlock = writePatternBlock(options.svg, { id, revision: nextRevision });
+  const encoded = new TextEncoder().encode(svgWithBlock);
+  const buffer = encoded.buffer.slice(encoded.byteOffset, encoded.byteOffset + encoded.byteLength);
+
+  if (!silent) {
+    requestPersistentStorage();
+  }
+
+  setRuntimeSaveState(id, { isSaving: true });
+
+  // Step 1: Working copy first.
+  let record: ProjectRecord = {
+    ...existing,
+    id,
+    name: svgName,
+    lastOpenedAt: now,
+    revision: nextRevision,
+    bytes: buffer.byteLength,
+    thumbnail: existing?.thumbnail ?? "",
+  };
+
+  try {
+    if (!existing) {
+      const hasRoom = await makeRoomForProject(id);
+      if (!hasRoom) {
+        setRuntimeSaveState(id, { isSaving: false });
+        return { projectId: id, workingCopySaved: false, fileSaved: false };
+      }
+    }
+    try {
+      record = await saveProject(record, buffer);
+    } catch (err: any) {
+      if (err?.name === "QuotaExceededError" || err?.message === "QuotaExceededError") {
+        const freed = await makeRoomForProject(id);
+        if (freed) {
+          record = await saveProject(record, buffer);
+        } else {
+          throw err;
+        }
+      } else {
+        throw err;
+      }
+    }
+    setRuntimeSaveState(id, { workingCopyFailed: false });
+  } catch (err) {
+    console.error("Working copy save failed:", err);
+    setRuntimeSaveState(id, { isSaving: false, workingCopyFailed: true });
+    if (!silent) {
+      showToast(t("Files.saveFailed"));
+    }
+    return { projectId: id, workingCopySaved: false, fileSaved: false };
+  }
+
+  if (options.workingCopyOnly) {
+    setRuntimeSaveState(id, { isSaving: false });
+    return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+  }
+
+  // Step 2: Home file (or picker / download when manual).
+  try {
+    if (isNativePlatform()) {
+      const existingRef = options.forceSaveAs ? undefined : existing?.home?.nativeRef;
+      const base64 = await blobToBase64(new Blob([svgWithBlock], { type: "image/svg+xml" }));
+
+      if (existingRef) {
+        const res = await NativeFilePicker.write({ ref: existingRef, data: base64 });
+        const updated = await updateProject(id, (cur) => ({
+          ...cur,
+          home: {
+            fileName: cur.home?.fileName || svgName,
+            savedRevision: cur.revision,
+            fileLastModified: res?.lastModified ?? Date.now(),
+            nativeRef: existingRef,
+          },
+        }));
+        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
+        if (!silent) {
+          showToast(t("Files.savedTo").replace("{name}", updated?.home?.fileName || svgName));
+        }
+        return { projectId: id, record: updated || record, workingCopySaved: true, fileSaved: true };
+      }
+
+      if (!silent || options.forceSaveAs) {
+        const created = await NativeFilePicker.create({
+          name: svgName,
+          mimeType: "image/svg+xml",
+          data: base64,
+        });
+        const finalName = created?.name || svgName;
+        const updated = await updateProject(id, (cur) => ({
+          ...cur,
+          name: finalName,
+          home: {
+            fileName: finalName,
+            savedRevision: cur.revision,
+            fileLastModified: Date.now(),
+            nativeRef: created?.ref,
+          },
+        }));
+        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false, permission: "granted" });
+        showToast(t("Files.savedTo").replace("{name}", finalName));
+        return { projectId: id, record: updated || record, workingCopySaved: true, fileSaved: true };
+      }
+      setRuntimeSaveState(id, { isSaving: false });
+      return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+    }
+
+    const homeHandle = options.forceSaveAs
+      ? null
+      : (existing?.home?.handle ?? record.home?.handle ?? null);
+    let handle: FileSystemFileHandle | null = homeHandle;
+    if (handle && !(handle as any).name?.toLowerCase().endsWith(".svg")) {
+      handle = null;
+    }
+
+    if (!handle) {
+      if (silent) {
+        setRuntimeSaveState(id, { isSaving: false });
+        return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+      }
+      if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver)) {
+        try {
+          handle = await promptForSaveHandle(svgName);
+        } catch (err: any) {
+          if (err?.name === "AbortError") {
+            setRuntimeSaveState(id, { isSaving: false });
+            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+          }
+          showToast(t("Files.pickerFailed"));
+          setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: true });
+          return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+        }
+      } else {
+        // Safari, Firefox, or webdriver fallback: download a copy and mark exportedRevision.
+        await triggerDownload(svgWithBlock, svgName);
+        const exportedAt = Date.now();
+        const updated = await updateProject(id, {
+          exportedRevision: record.revision,
+          exportedAt,
+        });
+        setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: false });
+        showToast(t("Files.downloaded").replace("{name}", svgName));
+        return { projectId: id, record: updated || record, workingCopySaved: true, fileSaved: true };
+      }
+    }
+
+    if (!handle) {
+      setRuntimeSaveState(id, { isSaving: false });
+      return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+    }
+
+    // Permission check
+    if ((handle as any).queryPermission) {
+      let perm = (await (handle as any).queryPermission({ mode: "readwrite" })) as
+        | "granted"
+        | "prompt"
+        | "denied";
+      if (perm !== "granted") {
+        if (silent) {
+          setRuntimeSaveState(id, { isSaving: false, permission: perm });
+          return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+        }
+        if ((handle as any).requestPermission) {
+          perm = await (handle as any).requestPermission({ mode: "readwrite" });
+        }
+      }
+      if (perm !== "granted") {
+        setRuntimeSaveState(id, { isSaving: false, permission: perm });
+        if (!silent) showToast(t("Files.permissionDenied"));
+        return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+      }
+      setRuntimeSaveState(id, { permission: "granted" });
+    } else if ((handle as any).requestPermission) {
+      if (silent) {
+        setRuntimeSaveState(id, { isSaving: false, permission: "prompt" });
+        return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+      }
+      const perm = await (handle as any).requestPermission({ mode: "readwrite" });
+      if (perm !== "granted") {
+        setRuntimeSaveState(id, { isSaving: false, permission: perm });
+        showToast(t("Files.permissionDenied"));
+        return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+      }
+      setRuntimeSaveState(id, { permission: "granted" });
+    }
+
+    // Check if the file on disk changed outside the app since we last read/wrote it.
+    if (
+      !options.forceSaveAs &&
+      !options.replaceChanged &&
+      record.home?.fileLastModified &&
+      typeof (handle as any).getFile === "function"
+    ) {
+      try {
+        const diskFile = await (handle as any).getFile();
+        if (diskFile.lastModified && diskFile.lastModified !== record.home.fileLastModified) {
+          setRuntimeSaveState(id, { fileChangedOutside: true });
+          if (silent) {
+            setRuntimeSaveState(id, { isSaving: false });
+            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+          }
+          const choice = await askFileChangedAction(handle.name || svgName);
+          if (choice === "cancel") {
+            setRuntimeSaveState(id, { isSaving: false });
+            return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+          }
+          if (choice === "copy") {
+            setRuntimeSaveState(id, { isSaving: false });
+            return savePattern({ ...options, forceSaveAs: true, replaceChanged: true });
+          }
+        }
+      } catch {
+        // Proceed if getFile() is unavailable on a mock handle
+      }
+    }
+
+    const writable = await (handle as any).createWritable();
+    await writable.write(svgWithBlock);
+    await writable.close();
+
+    const finalName = handle.name || svgName;
+    let fileLastModified = Date.now();
+    if (typeof (handle as any).getFile === "function") {
+      try {
+        const written = await (handle as any).getFile();
+        if (written.lastModified) fileLastModified = written.lastModified;
+      } catch {
+        // Ignore
+      }
+    }
+
+    const updated = await updateProject(id, (cur) => ({
+      ...cur,
+      name: finalName,
+      home: {
+        fileName: finalName,
+        savedRevision: cur.revision,
+        fileLastModified,
+        handle,
+      },
+    }));
+
+    setRuntimeSaveState(id, {
+      isSaving: false,
+      homeWriteFailed: false,
+      fileChangedOutside: false,
+      permission: "granted",
+    });
+
+    if (!silent) {
+      showToast(t("Files.savedTo").replace("{name}", finalName));
+    }
+    return {
+      projectId: id,
+      record: updated || record,
+      workingCopySaved: true,
+      fileSaved: true,
+    };
+  } catch (err: any) {
+    if (err?.name === "AbortError") {
+      setRuntimeSaveState(id, { isSaving: false });
+      return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+    }
+    console.error("Failed to write home file:", err);
+    setRuntimeSaveState(id, { isSaving: false, homeWriteFailed: true });
+    if (!silent) {
+      showToast(t("Files.saveFailed"));
+    }
+    return { projectId: id, record, workingCopySaved: true, fileSaved: false };
+  }
+}
+
+export async function handleSaveStatusAction(
+  projectId: string,
+  action: "allow" | "save-as" | "replace" | "save-copy" | "save" | "download",
+  svgOverride?: string,
+): Promise<boolean> {
+  const loaded = await getProjectWithContent(projectId);
+  const svg = svgOverride || (loaded ? new TextDecoder().decode(loaded.data) : "");
+  const name = loaded?.record.name || state.currentFileName || "pattern.svg";
+  if (!svg) return false;
+
+  if (action === "download") {
+    await triggerDownload(svg, name);
+    const rev = loaded?.record.revision ?? 1;
+    await updateProject(projectId, { exportedRevision: rev, exportedAt: Date.now() });
+    setRuntimeSaveState(projectId, { workingCopyFailed: false });
+    showToast(t("Files.downloaded").replace("{name}", name));
+    return true;
+  }
+
+  const res = await savePattern({
+    projectId,
+    svg,
+    name,
+    silent: false,
+    forceSaveAs: action === "save-as" || action === "save-copy",
+    replaceChanged: action === "replace",
+  });
+  return res.fileSaved;
+}
+
+/**
+ * Acquires a Web Lock for the project while it is open in Edit, preventing two tabs from
+ * editing the same project at once. Returns a release function.
+ */
+export function acquireProjectLock(projectId: string | null | undefined): () => void {
+  if (!projectId || typeof navigator === "undefined" || !navigator.locks?.request) {
+    return () => {};
+  }
+  let releaseFn: (() => void) | null = null;
+  let releasedBeforeAcquire = false;
+  void navigator.locks
+    .request(`pattern-projector-edit-${projectId}`, { ifAvailable: true }, (lock) => {
+      if (!lock || releasedBeforeAcquire) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        releaseFn = resolve;
+      });
+    })
+    .catch(() => {});
+
+  return () => {
+    releasedBeforeAcquire = true;
+    releaseFn?.();
+    releaseFn = null;
+  };
+}
