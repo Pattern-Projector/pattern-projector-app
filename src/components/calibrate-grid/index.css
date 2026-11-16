@@ -119,39 +119,15 @@
   cursor: text;
 }
 
-/* The app's ghost icon button (src/style.css .btn-ghost), with a solid background in every
-   state: the pad sits over the pattern, which mustn't show through the buttons. */
+/* The app's standard ghost button (src/style.css .btn-ghost), sized to a 44px pad tile. */
 .movement-pad .move-btn {
   width: 44px;
   height: 44px;
   padding: 0;
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  border: 1px solid var(--primary-contrast);
-  background: var(--bg-header);
-  color: var(--primary-contrast);
-  cursor: pointer;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-/* Like the rail's buttons: a small lift and offset outline (the pad's buttons are close together). */
-@media (hover: hover) {
-  .movement-pad .move-btn:hover {
-    background: var(--bg-header);
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
-  }
-}
-
-.movement-pad .move-btn:active {
-  background: var(--primary-contrast);
-  color: var(--btn-text);
-  transform: none;
-  box-shadow: none;
 }
 
 .movement-pad .move-amount-input {
@@ -159,23 +135,11 @@
   height: 44px;
   padding: 0 2px;
   box-sizing: border-box;
-  font-family: inherit;
   font-size: 0.85rem;
-  font-weight: 600;
   text-align: center;
-  color: var(--text-main, #0f172a);
-  border: 1px solid var(--primary-contrast);
-  border-radius: 8px;
-  background: var(--bg-header);
   cursor: text;
   user-select: text;
   -webkit-user-select: text;
-}
-
-.movement-pad .move-amount-input:focus {
-  outline: none;
-  border-color: var(--highlight, #00ff00);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
 }
 
 .movement-pad .move-up {

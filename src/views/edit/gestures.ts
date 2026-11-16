@@ -218,6 +218,8 @@ export function setupEditGestures(
   /** Points tool: pressed off the lines, so a tap (not a pan) lets go of what's picked. */
   let nodeTapOnEmpty = false;
   let isDraggingActiveGroup = false;
+  /** Select tool: clicked an already-picked piece, so a release without dragging deselects it. */
+  let pendingDeselectPiece = false;
   /** The piece or copy being dragged while laying out. */
   let layoutDragLayer: paper.Layer | null = null;
   let didPushDragGroupHistory = false;
@@ -250,7 +252,7 @@ export function setupEditGestures(
     magnifier.style.height = `${magSize}px`;
 
     const magPos = deps.callout
-      ? deps.callout.place(e.clientX, e.clientY, magSize, { pointerType: e.pointerType })
+      ? deps.callout.place(e.clientX, e.clientY, magSize, { pointerType: e.pointerType, zoom: 2.5 })
       : getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: magSize, magHeight: magSize });
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
@@ -808,6 +810,7 @@ export function setupEditGestures(
 
     if (pointers.size === 2) {
       isDraggingActiveGroup = false;
+      pendingDeselectPiece = false;
       isDraggingItems = false;
       dragHandle = null;
       pendingBend = null;
@@ -1079,6 +1082,35 @@ export function setupEditGestures(
         if (Engine.isLayerLocked(activeLayer)) {
           isDraggingCanvas = true;
           return;
+        }
+        const isDoubleTap = isSecondTap(e);
+        if (isDoubleTap && !shownPointAt(pt, e)) {
+          // A double-click on a selected/active line adds a point there, like in Points.
+          // If the first click just started a 1-point trace on that spot, discard it first.
+          const justStartedAtSpot =
+            Engine.activeTracePath &&
+            Engine.activeTracePath.segments.length === 1 &&
+            pt.getDistance(Engine.activeTracePath.firstSegment.point) < 20 / Engine.settings.zoom;
+          if (!Engine.activeTracePath || justStartedAtSpot) {
+            if (justStartedAtSpot && Engine.activeTracePath) {
+              Engine.activeTracePath.remove();
+              Engine.setActiveTracePath(null);
+              s.currentTracePoints = [];
+              Engine.clearTraceNodeMarkers();
+              Engine.paperScope?.project.getItems({ match: (i: paper.Item) => !!i.data?.isTracePreview }).forEach((i) => i.remove());
+              hideMagnifier();
+            }
+            const path = pathAt(pt, lineTolerance(e));
+            if (path && !Engine.isLayerLocked(path.layer)) {
+              Engine.paperScope.project.deselectAll();
+              Engine.setSelectedWaypoint(null);
+              if (Engine.addPointAt(path, pt)) {
+                deps.renderDrawings();
+                if (deps.refreshUI) deps.refreshUI();
+                return;
+              }
+            }
+          }
         }
         // Not drawing a line: the points and waypoints of the line shown can be moved.
         if (!Engine.activeTracePath && grabShownPoint(pt, e, false)) return;
@@ -1663,11 +1695,14 @@ export function setupEditGestures(
               return;
             }
 
+            const wasPiecePicked = Engine.isPiecePicked() && hitLayer === Engine.paperScope.project.activeLayer;
+
             hitLayer.activate();
             s.activeLayerName = hitLayer.name;
 
             isDraggingActiveGroup = true;
             didPushDragGroupHistory = false;
+            pendingDeselectPiece = false;
 
             if (hitItem) {
               let target = hitItem;
@@ -1704,11 +1739,13 @@ export function setupEditGestures(
               } else {
                 // Anything else of the piece's (its seam allowance, a notch): the piece.
                 pickPiece(hitLayer);
+                pendingDeselectPiece = wasPiecePicked && !isDoubleTap;
                 return;
               }
             } else {
               // Inside a piece, off its lines: the piece.
               pickPiece(hitLayer);
+              pendingDeselectPiece = wasPiecePicked && !isDoubleTap;
               return;
             }
             Engine.clearPathHandles();
@@ -2288,11 +2325,24 @@ export function setupEditGestures(
     if (isDraggingActiveGroup) {
       isDraggingActiveGroup = false;
       if (didPushDragGroupHistory) {
+        pendingDeselectPiece = false;
         Engine.saveSettings();
         // Laying out: the drawer's fabric used and left follows the piece moved.
         if (s.activeTool === "layout" && deps.refreshUI) deps.refreshUI();
+      } else if (pendingDeselectPiece) {
+        pendingDeselectPiece = false;
+        Engine.setPiecePicked(false);
+        Engine.paperScope?.project.deselectAll();
+        Engine.clearPathHandles();
+        Engine.clearLayoutSelectionBoxes();
+        Engine.setActiveGrainlineItem(null);
+        Engine.setActiveStampItem(null);
+        Engine.setActiveSeamAllowancePath(null, -1);
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
       }
     }
+    pendingDeselectPiece = false;
 
     // Measure / Guideline drag-to-draw or handle drag completion
     if (draggingMeasureEnd) {
@@ -2613,6 +2663,7 @@ export function setupEditGestures(
 
     isDraggingCanvas = false;
     isDraggingActiveGroup = false;
+    pendingDeselectPiece = false;
     isDraggingItems = false;
     isDragThresholdExceeded = false;
     pointers.clear();

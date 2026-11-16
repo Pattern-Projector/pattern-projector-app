@@ -583,6 +583,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       const clamped = Math.max(1, Math.min(1000, Math.round(nextScale * 10) / 10));
       if (clamped === s.patternScale) return true;
 
+      if (!s.isCalibrating && !s.isZoomedOut && s.points.length >= 4 && Number.isFinite(x) && Number.isFinite(y)) {
+        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const matPt = Engine.transformPoint({ x, y }, vs.invCal);
+        const k = clamped / currentScale;
+        s.panX += (1 - k) * (matPt.x - s.width / 2 - s.panX);
+        s.panY += (1 - k) * (matPt.y - s.height / 2 - s.panY);
+      }
+
       s.patternScale = clamped;
       Engine.session.isScaleWarningDismissed = false;
 

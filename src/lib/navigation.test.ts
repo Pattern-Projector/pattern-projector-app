@@ -65,4 +65,17 @@ describe("navigation", () => {
     expect(state.view).toBe("load");
     expect(history.state?.view).toBe("load");
   });
+
+  it("falls back to replacing view with load if history.back() does not leave the open view", () => {
+    vi.useFakeTimers();
+    state.silentSetView("project");
+    history.replaceState({ view: "project", fromLoad: true }, "", "");
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    closePattern();
+    vi.advanceTimersByTime(150);
+    expect(state.view).toBe("load");
+    expect(history.state?.view).toBe("load");
+    back.mockRestore();
+    vi.useRealTimers();
+  });
 });

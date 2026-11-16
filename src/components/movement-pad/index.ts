@@ -212,7 +212,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   }, [icon("sync")]);
 
   const amountInput = el("input", {
-    class: "move-amount-input move-cycle",
+    class: "technical-input move-amount-input move-cycle",
     type: "text",
     inputmode: "decimal",
     title: t("MovementPad.amount"),

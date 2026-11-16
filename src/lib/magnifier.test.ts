@@ -246,4 +246,18 @@ describe("the loupe trailing the pointer", () => {
     expect(c.x).toBeCloseTo(500);
     expect(c.y).toBeLessThan(400);
   });
+
+  it("places the loupe so its edge touches the sample circle when zoom is given", () => {
+    const zoom = 2.5;
+    const size = 100;
+    const sampleRadius = size / 2 / zoom; // 20
+    const expectedDist = size / 2 + sampleRadius; // 70
+
+    for (const pointerType of ["mouse", "touch"]) {
+      const trail = createLoupeTrail();
+      const p = trail.place(500, 400, size, { ...view, pointerType, zoom });
+      const c = centre(p);
+      expect(Math.hypot(c.x - 500, c.y - 400)).toBeCloseTo(expectedDist, 1);
+    }
+  });
 });

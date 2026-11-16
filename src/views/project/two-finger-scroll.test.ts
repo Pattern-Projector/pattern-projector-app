@@ -233,4 +233,30 @@ describe("two finger scrolling in project view", () => {
     // Any accidental line started by finger 1 should be cancelled
     expect(Engine.settings.draftingLines.length).toBe(0);
   });
+
+  it("pinch / Ctrl+wheel zoom keeps the point under the cursor fixed", () => {
+    Engine.settings.showScaleMenu = true;
+    Engine.settings.isCalibrating = false;
+    Engine.settings.patternScale = 100;
+    Engine.settings.panX = 0;
+    Engine.settings.panY = 0;
+
+    // Cursor at (600, 450), which is (+200, +150) from mat center (400, 300).
+    // Wheel zoom in by ~2x: deltaY = -100 -> zoomDelta = 1 - (-100) * 0.01 = 2.
+    workspace.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -100,
+        ctrlKey: true,
+        clientX: 600,
+        clientY: 450,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+
+    expect(Engine.settings.patternScale).toBe(110);
+    // Pattern center shifts by (1 - 1.1) * (200, 150) = (-20, -15) so (600, 450) stays fixed.
+    expect(Engine.settings.panX).toBeCloseTo(-20, 3);
+    expect(Engine.settings.panY).toBeCloseTo(-15, 3);
+  });
 });

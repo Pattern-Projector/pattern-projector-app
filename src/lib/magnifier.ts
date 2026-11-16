@@ -92,6 +92,8 @@ interface LoupeTrailOptions {
   margin?: number;
   /** Space between the cursor and the loupe's edge. */
   gap?: number;
+  /** Magnification factor: when set (and no separate `pointer`), places the loupe so its edge touches the sample circle. */
+  zoom?: number;
 }
 
 // The loupe starts above the pointer.
@@ -142,12 +144,15 @@ export function createLoupeTrail() {
         viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080,
         margin = 12,
         gap = 16,
+        zoom,
       } = options;
+      const half = size / 2;
+      const touchGap = zoom !== undefined ? Math.max(8, half / Math.max(1, zoom)) : gap;
       const handInTheWay = pointerType
         ? pointerType === "touch" || pointerType === "pen"
         : typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
       if (handInTheWay) {
-        return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap });
+        return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap: touchGap });
       }
 
       if (!anchor) anchor = { x: cursorX, y: cursorY };
@@ -173,12 +178,15 @@ export function createLoupeTrail() {
             bottom: Math.max(here.bottom, bottom),
           }))(cursorBox(pointer.x, pointer.y))
         : here;
-      const half = size / 2;
 
-      // The loupe's middle in direction `a`: out from the spot until it's clear of the cursor.
+      // The loupe's middle in direction `a`: touching the sample circle when `zoom` is given, or clear of the cursor.
       const spot = (a: number) => {
         const ux = Math.cos(a);
         const uy = Math.sin(a);
+        if (zoom !== undefined && !pointer) {
+          const reach = half + Math.max(8, half / Math.max(1, zoom));
+          return { x: cursorX + reach * ux, y: cursorY + reach * uy };
+        }
         const lead = Math.min(MAX_LEAD, Math.max(0, step.x * ux + step.y * uy) * LEAD_STEPS);
         let reach = half;
         while (distanceToBox(cursorX + reach * ux, cursorY + reach * uy, clear) < half + gap + lead) reach += 2;

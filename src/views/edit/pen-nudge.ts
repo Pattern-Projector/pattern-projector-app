@@ -155,7 +155,7 @@ export function createPenNudge(deps: {
     }
     const d = pos ? Math.hypot(at.x - (pos.left + SIZE / 2), at.y - (pos.top + SIZE / 2)) : 0;
     if (!pos || d < SIZE / 2 + 16 || d > SIZE * 1.5) {
-      pos = callout.place(at.x, at.y, SIZE, { pointerType: "touch", margin: 24 });
+      pos = callout.place(at.x, at.y, SIZE, { pointerType: "touch", margin: 24, zoom: ZOOM });
       container.style.left = `${pos.left}px`;
       container.style.top = `${pos.top}px`;
     }

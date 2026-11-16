@@ -42,6 +42,12 @@ export async function openPatternMode(mode: PatternMode, options: { replace?: bo
 /** Closes the open pattern and goes back to the library. */
 export function closePattern() {
   if (state.view === "load") return;
-  if (history.state?.fromLoad) history.back();
-  else state.replaceView("load");
+  if (history.state?.fromLoad && history.length > 1) {
+    history.back();
+    setTimeout(() => {
+      if (state.view !== "load") state.replaceView("load");
+    }, 100);
+  } else {
+    state.replaceView("load");
+  }
 }

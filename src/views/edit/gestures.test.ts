@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { createPenNudge } from "./pen-nudge";
@@ -20,6 +20,7 @@ describe("edit view gestures", () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
     Engine.setActiveTracePath(null);
+    Engine.setPiecePicked(false);
     Engine.settings.currentTracePoints = [];
     Engine.settings.zoom = 1;
     Engine.resetHistory("Opened");
@@ -626,5 +627,46 @@ describe("edit view gestures", () => {
     wrapper.dispatchEvent(touch("pointerup", 2, 110, 10));
     wrapper.dispatchEvent(touch("pointerleave", 2, 110, 10));
     expect(Engine.settings.zoom).toBeGreaterThan(1);
+  });
+
+  it("pen: a double-click on a selected line adds a point there", () => {
+    const layer = new scope.Layer({ name: "Piece 1" });
+    layer.activate();
+    const path = new scope.Path.Line({ from: [100, 200], to: [300, 200], strokeColor: "black" });
+    Engine.settings.activeTool = "trace";
+    Engine.updatePathHandles(path);
+
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+
+    expect(Engine.activeTracePath).toBeNull();
+    expect(path.segments).toHaveLength(3);
+    expect(path.segments[1].point.x).toBeCloseTo(200);
+    expect(path.segments[1].point.y).toBeCloseTo(200);
+  });
+
+  it("select: clicking an already-picked piece without dragging deselects it", () => {
+    vi.useFakeTimers();
+    try {
+      const layer = new scope.Layer({ name: "Front" });
+      layer.activate();
+      new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+      Engine.settings.activeTool = "select";
+
+      // First click picks the piece
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+      expect(Engine.isPiecePicked()).toBe(true);
+
+      // Second click (after double-tap window) without dragging deselects it
+      vi.advanceTimersByTime(500);
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+      expect(Engine.isPiecePicked()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
