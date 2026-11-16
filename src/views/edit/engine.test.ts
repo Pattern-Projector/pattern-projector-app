@@ -1557,7 +1557,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(rail.querySelector('.btn-edit-lines')?.classList.contains('active')).toBe(true);
     expect(rail.querySelector('.btn-edit-stamp')).not.toBeNull();
     const modes = toolbar.querySelector('.edit-lines-mode')!;
-    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["node", "trace", "notch", "seam_allowance"]);
+    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["trace", "node", "notch", "seam_allowance"]);
     expect(modes.querySelector('.active')?.getAttribute('data-value')).toBe("notch");
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
     expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
@@ -2850,5 +2850,96 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(p.strokeWidth).toBe(Engine.DRAWN_LINE_WIDTH);
       expect(p.strokeColor?.toCSS(true).toLowerCase()).toBe(Engine.EDIT_ANNOTATION_COLOR);
     }
+  });
+
+  it("lasso selects across all visible pieces except the pattern piece unless it is active", () => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const basePattern = new scope.Layer({ name: "Base Pattern" });
+    const basePath = new scope.Path.Rectangle(new scope.Rectangle(0, 0, 50, 50));
+    basePath.strokeColor = new scope.Color("black");
+    basePattern.addChild(basePath);
+
+    const piece1 = new scope.Layer({ name: "Piece 1" });
+    const path1 = new scope.Path.Rectangle(new scope.Rectangle(60, 0, 50, 50));
+    path1.strokeColor = new scope.Color("black");
+    piece1.addChild(path1);
+
+    const piece2 = new scope.Layer({ name: "Piece 2" });
+    const path2 = new scope.Path.Rectangle(new scope.Rectangle(120, 0, 50, 50));
+    path2.strokeColor = new scope.Color("black");
+    piece2.addChild(path2);
+
+    const hiddenPiece = new scope.Layer({ name: "Piece 3" });
+    hiddenPiece.visible = false;
+    const hiddenPath = new scope.Path.Rectangle(new scope.Rectangle(180, 0, 50, 50));
+    hiddenPath.strokeColor = new scope.Color("black");
+    hiddenPiece.addChild(hiddenPath);
+
+    // Piece 1 is active: lasso should select Piece 1 and Piece 2, but not Base Pattern or hidden Piece 3
+    piece1.activate();
+    Engine.settings.activeLayerName = "Piece 1";
+    Engine.clearPathHandles();
+    scope.project.deselectAll();
+    const lasso = new scope.Path.Rectangle(new scope.Rectangle(-10, -10, 260, 80));
+    lasso.data = { isHelper: true };
+    const matched = Engine.selectItemsInPath(lasso);
+    expect(matched).toContain(path1);
+    expect(matched).toContain(path2);
+    expect(matched).not.toContain(basePath);
+    expect(matched).not.toContain(hiddenPath);
+
+    // Node lasso also spans Piece 1 and Piece 2, excluding Base Pattern
+    Engine.settings.activeTool = "node";
+    const matchedNodes = Engine.selectNodesInPath(lasso);
+    expect(matchedNodes.length).toBeGreaterThan(0);
+    expect(matchedNodes.some((s) => s.path === basePath)).toBe(false);
+
+    // When Base Pattern itself is active, lasso includes it
+    basePattern.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    const matchedWithBase = Engine.selectItemsInPath(lasso);
+    expect(matchedWithBase).toContain(basePath);
+    expect(matchedWithBase).toContain(path1);
+    lasso.remove();
+  });
+
+  it("sizes grainline arrows compactly and shrinks grainline label to fit between arrows", () => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Piece 1" });
+    layer.activate();
+    Engine.settings.textSize = 72;
+    const gl = new scope.Group();
+    layer.addChild(gl);
+    Engine.renderGrainlineContent(gl, new scope.Point(0, 0), new scope.Point(160, 0), "both", "GRAINLINE");
+
+    const arrowHeads = gl.children.filter((c) => c.data?.isArrowHead);
+    expect(arrowHeads).toHaveLength(2);
+    for (const head of arrowHeads) {
+      expect(head.bounds.width).toBeLessThanOrEqual(40);
+    }
+    const label = gl.children.find((c) => c.className === "PointText") as paper.PointText;
+    expect(label).toBeTruthy();
+    expect(Number(label.fontSize)).toBeLessThan(72);
+  });
+
+  it("does not persist selectTool, nodeSelectTool, or linesMode across save and load", async () => {
+    Engine.settings.selectTool = "lasso";
+    Engine.settings.nodeSelectTool = "lasso";
+    (Engine.settings as any).linesMode = "notch";
+    state.currentFileName = "no-persist-tools.svg";
+    state.fileData = new Blob(["<svg width='100' height='100'></svg>"], { type: "image/svg+xml" }) as any;
+    await Engine.saveSettings();
+
+    await Engine.loadSettings("no-persist-tools.svg");
+    expect(Engine.settings.activeTool).toBe("select");
+    expect(Engine.settings.selectTool).toBe("pointer");
+    expect(Engine.settings.nodeSelectTool).toBe("pointer");
+    expect((Engine.settings as any).linesMode).toBeUndefined();
   });
 });

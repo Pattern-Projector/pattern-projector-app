@@ -73,8 +73,8 @@ export interface EditGuideline {
   arrowEndIndex: 0 | 1;
 }
 
-/** The Lines tool's modes, each a tool of its own underneath: Points, Pen, Notch and Seam. */
-export const LINES_MODES = ["node", "trace", "notch", "seam_allowance"] as const;
+/** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */
+export const LINES_MODES = ["trace", "node", "notch", "seam_allowance"] as const;
 export type LinesMode = (typeof LINES_MODES)[number];
 
 /** Whether a tool is one of the Lines tool's modes. */
@@ -94,8 +94,6 @@ export interface EditSettings {
   patternLayers?: PatternLayer[];
 
   activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
-  /** The Lines tool's mode last used: Points, Pen, Notch or Seam. */
-  linesMode?: LinesMode;
   selectTool?: "pointer" | "lasso";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";

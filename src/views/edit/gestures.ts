@@ -10,7 +10,7 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
-import { getRotateCursor } from "./rotate-cursor";
+import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
 import { inkKey, styleGuideLine } from "./engine/ink";
 import type { PenNudge } from "./pen-nudge";
 import { editTextOnPattern, finishTextEditing } from "./text-editor";
@@ -66,7 +66,7 @@ export function setupEditGestures(
   let scaleTargetItem: paper.Item | null = null;
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
-  let isHoveringRotate = false;
+  let hoveringHandleCursor: "move" | "rotate" | "resize" | null = null;
   let pendingTemplateTap: boolean | null = null;
   let isTwisting = false;
   let twistLayer: paper.Layer | null = null;
@@ -83,16 +83,17 @@ export function setupEditGestures(
     if (deps.refreshUI) deps.refreshUI();
   };
 
-  const applyRotateCursor = () => {
-    wrapper.dataset.cursor = "rotate";
-    const rotateCursor = getRotateCursor();
-    if (wrapper.style.cursor !== rotateCursor) {
-      wrapper.style.cursor = rotateCursor;
+  const applyHandleCursor = (kind: "move" | "rotate" | "resize") => {
+    wrapper.dataset.cursor = kind;
+    const cursor = kind === "move" ? getMoveCursor() : kind === "resize" ? getResizeCursor() : getRotateCursor();
+    if (wrapper.style.cursor !== cursor) {
+      wrapper.style.cursor = cursor;
     }
-    if (deps.canvas && deps.canvas.style.cursor !== rotateCursor) {
-      deps.canvas.style.cursor = rotateCursor;
+    if (deps.canvas && deps.canvas.style.cursor !== cursor) {
+      deps.canvas.style.cursor = cursor;
     }
   };
+  const applyRotateCursor = () => applyHandleCursor("rotate");
 
   const restoreCursor = () => {
     delete wrapper.dataset.cursor;
@@ -900,6 +901,7 @@ export function setupEditGestures(
           didPushDragGroupHistory = false;
           if (hitMove.item.data.moveItems) isDraggingItems = true;
           else isDraggingActiveGroup = true;
+          applyHandleCursor("move");
           return;
         }
 
@@ -932,6 +934,7 @@ export function setupEditGestures(
           scaleCenter = hitScale.item.data.center || hitScale.item.data.scaleOrigin || hitScale.item.data.targetItem?.bounds?.center;
           scaleStartDistance = Math.max(5, pt.getDistance(scaleCenter!));
           scaleTargetItem = hitScale.item.data.targetItem || null;
+          applyHandleCursor("resize");
           return;
         }
       }
@@ -1762,21 +1765,30 @@ export function setupEditGestures(
       }
 
       if (!isSpacePressed && (s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
-        const hitRotate = Engine.layoutSelectionGroup.hitTest(pt, {
+        const tol = 14 / s.zoom;
+        const hitHandle = Engine.layoutSelectionGroup.hitTest(pt, {
           fill: true,
           stroke: true,
-          tolerance: 14 / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isRotateHandle,
+          tolerance: tol,
+          match: (h: paper.HitResult) => !!(h.item?.data?.isMoveHandle || h.item?.data?.isRotateHandle || h.item?.data?.isScaleHandle),
         });
-        if (hitRotate && hitRotate.item?.data?.isRotateHandle) {
-          isHoveringRotate = true;
-          applyRotateCursor();
-        } else if (isHoveringRotate) {
-          isHoveringRotate = false;
+        const d = hitHandle?.item?.data;
+        const nextKind: "move" | "rotate" | "resize" | null = d?.isMoveHandle
+          ? "move"
+          : d?.isRotateHandle
+          ? "rotate"
+          : d?.isScaleHandle
+          ? "resize"
+          : null;
+        if (nextKind) {
+          hoveringHandleCursor = nextKind;
+          applyHandleCursor(nextKind);
+        } else if (hoveringHandleCursor) {
+          hoveringHandleCursor = null;
           restoreCursor();
         }
-      } else if (isHoveringRotate) {
-        isHoveringRotate = false;
+      } else if (hoveringHandleCursor) {
+        hoveringHandleCursor = null;
         restoreCursor();
       }
 
@@ -2268,8 +2280,8 @@ export function setupEditGestures(
       restoreCursor();
     }
 
-    if (isHoveringRotate) {
-      isHoveringRotate = false;
+    if (hoveringHandleCursor) {
+      hoveringHandleCursor = null;
       restoreCursor();
     }
 
@@ -2555,8 +2567,8 @@ export function setupEditGestures(
       restoreCursor();
     }
 
-    if (isHoveringRotate) {
-      isHoveringRotate = false;
+    if (hoveringHandleCursor) {
+      hoveringHandleCursor = null;
       restoreCursor();
     }
 

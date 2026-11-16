@@ -6,6 +6,7 @@ import { inkKey, inkPoint, inkSurface } from "../ink";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
+  isLassoLayerEligible?: (layer: paper.Layer | null | undefined) => boolean;
   getSelectedStampItem?: () => paper.Item | null;
   getSelectedTextItem?: () => paper.PointText | null;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
@@ -259,12 +260,16 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
     if (selected.length > 0) {
       candidatePaths = selected;
     } else {
-      const activeLayer = paperScope.project.activeLayer;
-      if (activeLayer && activeLayer.name !== 'Background' && (!handlesHooks.isLayerLocked || !handlesHooks.isLayerLocked(activeLayer))) {
-        candidatePaths = activeLayer.getItems({
-          match: (item: paper.Item) => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
-        }) as paper.Path[];
-      }
+      const eligibleLayers = paperScope.project.layers.filter((layer) =>
+        handlesHooks.isLassoLayerEligible
+          ? handlesHooks.isLassoLayerEligible(layer)
+          : layer.name !== 'Background' && layer.visible !== false && (!handlesHooks.isLayerLocked || !handlesHooks.isLayerLocked(layer))
+      );
+      candidatePaths = eligibleLayers.flatMap((layer) =>
+        layer.getItems({
+          match: (item: paper.Item) => item !== selectionPath && item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
+        }) as paper.Path[]
+      );
     }
   }
 
@@ -402,8 +407,7 @@ function arrowHead(tip: paper.Point, dir: paper.Point, size: number): paper.Path
 
 /**
  * The box round what's picked: a soft rounded outline, with round buttons to drag: above it to
- * turn it, below it to move it (when it's moved by a button), and at its bottom-right corner to
- * resize it (when it can be).
+ * move (left) and turn (right) it, and at its top-right corner to resize it (when it can be).
  */
 function drawSelectionBox(
   group: paper.Group,
@@ -434,9 +438,24 @@ function drawSelectionBox(
   group.addChild(outline);
 
   const r = px(11);
+  const topY = bounds.top - (px(20) + r);
+  const pairSpacing = r + px(4);
 
-  // Turn: above the box, with a curved arrow in it.
-  const center = bounds.topCenter.subtract(new scope.Point(0, px(20) + r));
+  // Move (left) and Turn (right): side by side above the box.
+  if (moveData) {
+    const moveCenter = new scope.Point(bounds.center.x - pairSpacing, topY);
+    selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
+    const arm = r * 0.55;
+    for (const angle of [0, 90, 180, 270]) {
+      const dir = new scope.Point({ length: 1, angle });
+      const tip = moveCenter.add(dir.multiply(arm));
+      buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
+      buttonMark(group, arrowHead(tip, dir, px(3)), true);
+    }
+  }
+
+  // Turn: above the box (to the right of Move when Move is present, or centered).
+  const center = new scope.Point(moveData ? bounds.center.x + pairSpacing : bounds.center.x, topY);
   selectionButton(group, center, r, { ...rotateData, isRotateHandle: true });
   const arcR = r * 0.5;
   const from = center.add(new scope.Point({ length: arcR, angle: -150 }));
@@ -448,24 +467,11 @@ function drawSelectionBox(
   const side = to.subtract(center).normalize(px(3));
   buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
 
-  // Move: below the box, with arrows out four ways.
-  if (moveData) {
-    const moveCenter = bounds.bottomCenter.add(new scope.Point(0, px(20) + r));
-    selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
-    const arm = r * 0.55;
-    for (const angle of [0, 90, 180, 270]) {
-      const dir = new scope.Point({ length: 1, angle });
-      const tip = moveCenter.add(dir.multiply(arm));
-      buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
-      buttonMark(group, arrowHead(tip, dir, px(3)), true);
-    }
-  }
-
-  // Resize: on the bottom-right corner, with a two-way arrow across it.
+  // Resize: on the top-right corner, with a two-way "/" arrow across it.
   if (!scaleData) return;
-  const corner = bounds.bottomRight;
-  selectionButton(group, corner, 9 / zoom, scaleData(corner, bounds.topLeft));
-  const diag = new scope.Point(1, 1).normalize();
+  const corner = bounds.topRight;
+  selectionButton(group, corner, 9 / zoom, scaleData(corner, bounds.bottomLeft));
+  const diag = new scope.Point(1, -1).normalize();
   const reach = px(9) * 0.5;
   buttonMark(group, new scope.Path.Line(corner.subtract(diag.multiply(reach - px(2))), corner.add(diag.multiply(reach - px(2)))));
   buttonMark(group, arrowHead(corner.add(diag.multiply(reach)), diag, px(2.5)), true);
@@ -528,7 +534,7 @@ export function updateLayoutSelectionBoxes() {
         isScaleHandle: true,
         isItemScaleHandle: true,
         targetItem: item,
-        scaleCorner: "br",
+        scaleCorner: "tr",
         scaleOrigin: origin,
         center: bounds.center,
         startBounds: box.clone(),

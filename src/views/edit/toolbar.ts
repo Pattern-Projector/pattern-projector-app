@@ -79,8 +79,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       },
     });
 
-  // Lines: points, pen, notches and seam allowance in one tool (its modes along the top), back in
-  // the mode last used.
+  // Lines: pen, points, notches and seam allowance in one tool (always opens to pen).
   const linesOn = Engine.isLinesTool(active);
   const linesButton = railButton({
     icon: "line",
@@ -88,7 +87,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     label: t("Edit.lines"),
     active: linesOn,
     className: "btn-edit-tool btn-edit-lines",
-    onclick: () => actions.setTool(linesOn ? "select" : Engine.settings.linesMode ?? "node"),
+    onclick: () => actions.setTool(linesOn ? "select" : "trace"),
   });
   const tools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
     toolButton("select", "near_me", withShortcut(t("Edit.select"), "editSelect"), t("Edit.select"), "btn-edit-select"),
@@ -209,8 +208,8 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
   });
   return renderSegmentedControl<Engine.LinesMode>({
     options: [
-      option("node", "polyline", "Edit.node", "editPoints"),
       option("trace", "pen", "Edit.pen", "line"),
+      option("node", "polyline", "Edit.node", "editPoints"),
       option("notch", "notch", "Edit.notch", "editNotch"),
       option("seam_allowance", "select_all", "Edit.seamAllowance", "editSeamAllowance", "Edit.seamShort"),
     ],

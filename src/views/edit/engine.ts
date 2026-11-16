@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { t } from "@/lib/i18n";
 import { updateFileMetadata, getFileById, getFileMetadata, getAllRecentFiles } from "@/lib/storage";
 
 export * from "./engine/state";
@@ -298,6 +299,7 @@ setIOHooks({
 
 setHandlesHooks({
   isLayerLocked,
+  isLassoLayerEligible,
   getSelectedStampItem,
   getSelectedTextItem,
   syncGrainlineDataInItem,
@@ -376,8 +378,13 @@ export async function saveSettings() {
     await saveFileToIDB(fileObj);
   }
 
+  const persistedSettings = JSON.parse(JSON.stringify(settings));
+  delete persistedSettings.selectTool;
+  delete persistedSettings.nodeSelectTool;
+  delete persistedSettings.linesMode;
+
   await updateFileMetadata(fileName, {
-    editSettings: JSON.parse(JSON.stringify(settings))
+    editSettings: persistedSettings
   });
 }
 
@@ -397,8 +404,11 @@ export async function loadSettings(fileName: string) {
     const parsed = typeof editSettings === "string" ? JSON.parse(editSettings) : editSettings;
     Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
     Object.assign(settings, parsed);
-    // A pattern always opens with Select, whatever tool it was saved with.
+    // A pattern always opens with Select (Pick) and never restores lasso or lines sub-mode.
     settings.activeTool = "select";
+    settings.selectTool = "pointer";
+    settings.nodeSelectTool = "pointer";
+    delete (settings as any).linesMode;
     if (paperScope && settings.paperJSON) {
       console.log("[loadSettings] Found paperJSON. Clearing project and importing length:", settings.paperJSON.length);
       paperScope.project.clear();
@@ -445,11 +455,26 @@ export async function loadSettings(fileName: string) {
   resetHistory("Initial");
 }
 
+export function isPatternPieceLayer(layer: paper.Layer): boolean {
+  const name = layer.name;
+  if (!name) return false;
+  if (name === "Base Pattern" || name === "Pattern" || name === t("Edit.pattern")) return true;
+  if (typeof layer.data?.splitFrom === "string" && name === paperSafeName(t("Edit.leftovers"))) return true;
+  return false;
+}
+
+export function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
+  if (!layer || layer.name === "Background") return false;
+  if (isLayoutCopy(layer) || layer.data?.isLayoutFabric) return false;
+  if (isLayerLocked(layer) || !isLayerVisible(layer)) return false;
+  const activeLayer = getActiveLayer();
+  if (isPatternPieceLayer(layer) && layer !== activeLayer) return false;
+  return true;
+}
+
 export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
   if (!paperScope || !paperScope.project) return [];
 
-  const targetLayers = getSelectedLayers();
-  const activeLayer = getActiveLayer();
   const inLasso = lassoContains(selectionPath);
   const lassoBounds = selectionPath.bounds;
 
@@ -462,17 +487,7 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
       curr = curr.parent;
     }
 
-    if (!item.layer || isLayerLocked(item.layer) || !isLayerVisible(item.layer) || item.layer.name === 'Background') {
-      return false;
-    }
-
-    if (targetLayers.length > 0) {
-      if (!targetLayers.includes(item.layer)) return false;
-    } else if (activeLayer && item.layer !== activeLayer) {
-      return false;
-    }
-
-    return true;
+    return isLassoLayerEligible(item.layer);
   };
 
   const isItemWithinSelection = (item: paper.Item): boolean => {

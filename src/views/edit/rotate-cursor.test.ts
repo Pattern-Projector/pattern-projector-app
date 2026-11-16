@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getRotateCursor, getRotateCursorSvg } from "./rotate-cursor";
+import { getMoveCursor, getMoveCursorSvg, getResizeCursor, getResizeCursorSvg, getRotateCursor, getRotateCursorSvg } from "./rotate-cursor";
 import { setupEditGestures } from "./gestures";
 import { createEditCanvas } from "./canvas";
 import * as Engine from "./engine";
@@ -200,6 +200,41 @@ describe("rotate-cursor", () => {
       expect(editCanvas.workspace.style.cursor).toBe("default");
 
       editCanvas.cleanup();
+    });
+
+    it("generates move and resize cursors and applies them when hovering move and resize handles", () => {
+      expect(getMoveCursorSvg().svg).toContain("<svg");
+      expect(getMoveCursor()).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\)\s+12\s+12,\s*move$/);
+      expect(getResizeCursorSvg().svg).toContain("<svg");
+      expect(getResizeCursor()).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\)\s+12\s+12,\s*nesw-resize$/);
+
+      setupTestGestures();
+      createSelectionWithRotateHandle();
+
+      const moveHandle = Engine.layoutSelectionGroup!.children.find((c: any) => c.data?.isMoveHandle) as paper.Path;
+      const scaleHandle = Engine.layoutSelectionGroup!.children.find((c: any) => c.data?.isScaleHandle) as paper.Path;
+      const rotateHandle = Engine.layoutSelectionGroup!.children.find((c: any) => c.data?.isRotateHandle) as paper.Path;
+
+      // Move and Rotate are side by side at the top (move on left, rotate on right); Resize is at top-right
+      expect(moveHandle.bounds.center.y).toBeCloseTo(rotateHandle.bounds.center.y, 1);
+      expect(moveHandle.bounds.center.x).toBeLessThan(rotateHandle.bounds.center.x);
+      expect(scaleHandle.bounds.center.y).toBeGreaterThan(rotateHandle.bounds.center.y);
+
+      wrapper.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: 1,
+        clientX: moveHandle.bounds.center.x,
+        clientY: moveHandle.bounds.center.y,
+        bubbles: true,
+      }));
+      expect(wrapper.style.cursor).toBe(getMoveCursor());
+
+      wrapper.dispatchEvent(new PointerEvent("pointermove", {
+        pointerId: 1,
+        clientX: scaleHandle.bounds.center.x,
+        clientY: scaleHandle.bounds.center.y,
+        bubbles: true,
+      }));
+      expect(wrapper.style.cursor).toBe(getResizeCursor());
     });
   });
 });

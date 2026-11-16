@@ -13,6 +13,17 @@ export function setGrainlineHooks(hooks: GrainlineHooks) {
   grainlineHooks = { ...grainlineHooks, ...hooks };
 }
 
+const ARROW_ANGLE_DEG = 28;
+
+/** Proportional arrowhead length for grainlines and open-path arrows. */
+function computeArrowLength(lineLen: number, zoom: number): number {
+  const minVisibleLen = 12 / zoom;
+  const baseLen = Math.max(16, Math.min(lineLen * 0.08, 36));
+  let arrowLen = Math.max(baseLen, minVisibleLen);
+  if (lineLen > 0) arrowLen = Math.min(arrowLen, lineLen * 0.25);
+  return arrowLen;
+}
+
 export function renderGrainlineContent(
   glGroup: paper.Group,
   startPt: paper.Point,
@@ -52,19 +63,15 @@ export function renderGrainlineContent(
   const dir = lineLen > 0 ? endPt.subtract(startPt).normalize() : new paperScope.Point(1, 0);
   const angle = dir.angle;
   const zoom = paperScope.view?.zoom || settings.zoom || 1;
-  const minVisibleLen = 40 / zoom;
-  const baseLen = Math.max(60, Math.min(lineLen * 0.2, 140));
-  let arrowLen = Math.max(baseLen, minVisibleLen);
-  if (lineLen > 0) arrowLen = Math.min(arrowLen, lineLen * 0.45);
-  const arrowAngle = 28;
+  const arrowLen = computeArrowLength(lineLen, zoom);
 
   const drawArrowAt = (pos: paper.Point, vector: paper.Point) => {
     const d = vector.normalize();
-    const left = d.rotate(180 - arrowAngle).multiply(arrowLen);
-    const right = d.rotate(180 + arrowAngle).multiply(arrowLen);
+    const left = d.rotate(180 - ARROW_ANGLE_DEG).multiply(arrowLen);
+    const right = d.rotate(180 + ARROW_ANGLE_DEG).multiply(arrowLen);
     const head = new paperScope!.Path([pos.add(left), pos, pos.add(right)]);
     head.strokeColor = new paperScope!.Color(EDIT_ANNOTATION_COLOR);
-    head.strokeWidth = Math.max(mainLine!.strokeWidth || 1, 3);
+    head.strokeWidth = Math.max(mainLine!.strokeWidth || 1, 2);
     head.strokeScaling = false;
     head.strokeCap = "round";
     head.strokeJoin = "round";
@@ -83,18 +90,38 @@ export function renderGrainlineContent(
   const minScreenFontSize = 16;
   const minProjectFontSize = minScreenFontSize / zoom;
   const targetFontSize = Math.max(settings.textSize || 72, minProjectFontSize);
-  const maxFontForLine = lineLen > 0 ? Math.max(20, lineLen * 0.15) : 72;
-  const fontSize = Math.max(24, Math.min(targetFontSize, maxFontForLine));
-  const offset = -(fontSize * 0.4 + 8);
+  const maxFontForLine = lineLen > 0 ? Math.max(16, lineLen * 0.15) : 72;
+  let fontSize = Math.max(12, Math.min(targetFontSize, maxFontForLine));
+
+  const arrowCount = arrows === "both" ? 2 : arrows === "start" || arrows === "end" ? 1 : 0;
+  const arrowProjection = arrowLen * Math.cos((ARROW_ANGLE_DEG * Math.PI) / 180);
+  const arrowGap = Math.max(8, arrowLen * 0.4);
+  const availableWidth =
+    lineLen > 0
+      ? arrowCount > 0
+        ? Math.max(0, lineLen - arrowCount * (arrowProjection + arrowGap))
+        : lineLen * 0.85
+      : 0;
 
   const label = new paperScope.PointText({
-    point: mid.add(dir.rotate(90).multiply(offset)),
+    point: mid,
     content: labelStr,
     fillColor: new paperScope.Color(EDIT_ANNOTATION_COLOR),
     fontSize,
     fontFamily: 'sans-serif',
     justification: 'center'
   });
+
+  if (availableWidth > 0) {
+    const measuredWidth = label.bounds.width > 0 ? label.bounds.width : labelStr.length * fontSize * 0.58;
+    if (measuredWidth > availableWidth) {
+      fontSize = Math.max(8, fontSize * (availableWidth / measuredWidth));
+      label.fontSize = fontSize;
+    }
+  }
+
+  const offset = -(fontSize * 0.4 + Math.max(4, fontSize * 0.12));
+  label.point = mid.add(dir.rotate(90).multiply(offset));
   label.rotate(angle, mid);
   glGroup.addChild(label);
 }
@@ -223,18 +250,14 @@ export function setPathArrowMode(path: paper.Path, arrowMode: "none" | "start" |
 
   const zoom = paperScope.view?.zoom || settings.zoom || 1;
   const lineLen = targetPath.length || targetPath.firstSegment.point.getDistance(targetPath.lastSegment.point);
-  const minVisibleLen = 40 / zoom;
-  const baseLen = Math.max(60, Math.min(lineLen * 0.2, 140));
-  let arrowLen = Math.max(baseLen, minVisibleLen);
-  if (lineLen > 0) arrowLen = Math.min(arrowLen, lineLen * 0.45);
-  const arrowAngle = 28;
+  const arrowLen = computeArrowLength(lineLen, zoom);
   const drawHead = (pos: paper.Point, vector: paper.Point) => {
     const dir = vector.normalize();
-    const left = dir.rotate(180 - arrowAngle).multiply(arrowLen);
-    const right = dir.rotate(180 + arrowAngle).multiply(arrowLen);
+    const left = dir.rotate(180 - ARROW_ANGLE_DEG).multiply(arrowLen);
+    const right = dir.rotate(180 + ARROW_ANGLE_DEG).multiply(arrowLen);
     const head = new paperScope!.Path([pos.add(left), pos, pos.add(right)]);
     head.strokeColor = targetPath.strokeColor || new paperScope!.Color(EDIT_ANNOTATION_COLOR);
-    head.strokeWidth = Math.max(targetPath.strokeWidth || 1, 3);
+    head.strokeWidth = Math.max(targetPath.strokeWidth || 1, 2);
     head.strokeScaling = false;
     head.strokeCap = "round";
     head.strokeJoin = "round";

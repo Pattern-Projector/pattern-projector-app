@@ -393,7 +393,8 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool !== "trace") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     s.activeTool = tool;
-    if (Engine.isLinesTool(tool)) s.linesMode = tool;
+    if (tool === "select") s.selectTool = "pointer";
+    if (tool === "node") s.nodeSelectTool = "pointer";
     Engine.setPiecePicked(false);
     s.currentTracePoints = [];
     // Lay out's copies show only while laying out.
