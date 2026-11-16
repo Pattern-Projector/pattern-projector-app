@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { clearViewArea, joinBoundaryPaths, renderOriginalGhost, resetAlteredLayer } from "../utils";
 import { resetCentreFront } from "../centre-front";
-import { addMark, GUIDE_PURPLE } from "../draw";
+import { addMark, guideTint, PIECE_TINTS } from "../draw";
 
 /** A point of a template's outline, in inches, and whether the outline curves through it. */
 type Corner = readonly [number, number];
@@ -224,16 +224,16 @@ function centreFrontFit(shape: Shape, waist: paper.Point, top: paper.Point): pap
   return fitThrough([w, t0, lThird], [waist, top, third]);
 }
 
-function drawShape(group: paper.Group, outline: OutlinePoint[], fit: paper.Matrix | null) {
+function drawShape(group: paper.Group, outline: OutlinePoint[], fit: paper.Matrix | null, color: string) {
   if (!fit) return;
   const scope = Engine.paperScope!;
   const path = outlinePath(outline);
   path.transform(fit);
-  path.strokeColor = new scope.Color(GUIDE_PURPLE);
+  path.strokeColor = new scope.Color(color);
   path.dashArray = [6, 4];
   path.strokeWidth = 1.2;
   path.strokeScaling = false;
-  path.fillColor = new scope.Color(0.45, 0.25, 0.66, 0.08);
+  path.fillColor = guideTint(0.08, color);
   path.data = { isHelper: true };
   group.addChild(path);
 }
@@ -251,16 +251,16 @@ export function drawPrincessTemplates(adjusted: boolean) {
   const sf = SIDE_FRONT[kind()];
   const cf = CENTRE_FRONT[kind()];
   if (!adjusted) {
-    drawShape(group, sf.outline, fitThrough([point(sf.waist), point(sf.top), point(sf.side)], [tpl.waistCenter, tpl.armholePoint5, tpl.waistSide]));
-    if (alterState.cfSeamWaist && alterState.cfSeamTop) drawShape(group, cf.outline, centreFrontFit(cf, alterState.cfSeamWaist, alterState.cfSeamTop));
+    drawShape(group, sf.outline, fitThrough([point(sf.waist), point(sf.top), point(sf.side)], [tpl.waistCenter, tpl.armholePoint5, tpl.waistSide]), PIECE_TINTS[0]);
+    if (alterState.cfSeamWaist && alterState.cfSeamTop) drawShape(group, cf.outline, centreFrontFit(cf, alterState.cfSeamWaist, alterState.cfSeamTop), PIECE_TINTS[1]);
   }
   const label = (key: string) => (adjusted ? "" : t(key));
-  addMark(group, tpl.apex, "apex", label("Bust.marks.apex"));
-  addMark(group, tpl.waistCenter, "waistCenter", label("Bust.marks.waistPanel"));
-  addMark(group, tpl.armholePoint5, "armholePoint5", label("Bust.marks.panelTop"));
-  addMark(group, tpl.waistSide, "waistSide", label("Bust.marks.waistSide"));
-  if (alterState.cfSeamWaist) addMark(group, alterState.cfSeamWaist, "cfSeamWaist", label("Bust.marks.waistPanel"));
-  if (alterState.cfSeamTop) addMark(group, alterState.cfSeamTop, "cfSeamTop", label("Bust.marks.panelTop"));
+  addMark(group, tpl.apex, "apex", label("Bust.marks.apex"), PIECE_TINTS[0]);
+  addMark(group, tpl.waistCenter, "waistCenter", label("Bust.marks.waistPanel"), PIECE_TINTS[0]);
+  addMark(group, tpl.armholePoint5, "armholePoint5", label("Bust.marks.panelTop"), PIECE_TINTS[0]);
+  addMark(group, tpl.waistSide, "waistSide", label("Bust.marks.waistSide"), PIECE_TINTS[0]);
+  if (alterState.cfSeamWaist) addMark(group, alterState.cfSeamWaist, "cfSeamWaist", label("Bust.marks.waistPanel"), PIECE_TINTS[1]);
+  if (alterState.cfSeamTop) addMark(group, alterState.cfSeamTop, "cfSeamTop", label("Bust.marks.panelTop"), PIECE_TINTS[1]);
 }
 
 /** How near the piece's edge a panel seam's marks are to count as put on it (an inch). */

@@ -29,7 +29,7 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { alterState, getHelperGroup } from "../state";
 import { formatFractionOrDecimal, joinBoundaryPaths, resetAlteredLayer } from "../utils";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "../draw";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, PIECE_TINTS } from "../draw";
 import { centreFrontWaistDepth, dropNear, princessDown, resetCentreFront, shiftAbove } from "../centre-front";
 import { drawPrincessTemplates, onEdge } from "./princess-template";
 import { alongSeam, alongToLevel, shaveSeam, stitchedSeam, type StitchedSeam } from "./seam-length";
@@ -215,12 +215,11 @@ function taperSideSeam(outline: paper.Path, from: paper.Point, waist: paper.Poin
 }
 
 /** Shades a part that was opened, on the pattern. */
-function shade(shape: paper.PathItem) {
+function shade(shape: paper.PathItem, color: string = GUIDE_BLUE) {
   guides.push(() => {
-    const scope = Engine.paperScope!;
     const fill = shape.clone({ insert: false }) as paper.PathItem;
-    fill.fillColor = new scope.Color(0.45, 0.25, 0.66, 0.25);
-    fill.strokeColor = new scope.Color(GUIDE_PURPLE);
+    fill.fillColor = guideTint(0.25, color);
+    fill.strokeColor = new Engine.paperScope!.Color(color);
     fill.strokeWidth = 1;
     fill.strokeScaling = false;
     fill.data = { isHelper: true };
@@ -373,18 +372,18 @@ function fullBustSideFront(alteredLayer: paper.Layer, outline: paper.Path, amoun
   const along2 = placed(sideEdge[Math.floor(sideEdge.length / 3)].add(strip[strip.length - 1 - Math.floor(sideEdge.length / 3)]).divide(2));
   labelAt(along2.add(side.multiply(28)), t("Bust.spreadBy").replace("{amount}", formatLength(amountPx)));
   if (gapA && line4Panel) {
-    shade(placedShape(gapA));
+    shade(placedShape(gapA), PIECE_TINTS[0]);
     labelAt(placed(line4Panel.add(shift1.divide(2))).add(out.multiply(48)), t("Bust.gapA").replace("{amount}", formatLength(gap1)));
   }
   if (gapB && panelAt2) {
-    shade(gapB);
+    shade(gapB, PIECE_TINTS[0]);
     labelAt(panelAt2.add(out.multiply(48)), t("Bust.gapB").replace("{amount}", formatLength(gap2)));
   }
   guides.push(() => {
     const group = getHelperGroup();
     addHingeMarker(group, hinge, corner, pivot);
     const dot = new scope.Path.Circle(pivot, 3 / (Engine.settings?.zoom || 1));
-    dot.fillColor = new scope.Color(GUIDE_PURPLE);
+    dot.fillColor = new scope.Color(PIECE_TINTS[0]);
     dot.data = { isHelper: true };
     group.addChild(dot);
   });
@@ -672,12 +671,12 @@ export function applyPrincessAdjust(amountPx: number, remove: boolean) {
 }
 
 /** A dashed line on the pattern with a label at its middle, a little to one side. */
-function labelledLine(points: paper.Point[], label: string, dash = [4, 4]) {
+function labelledLine(points: paper.Point[], label: string, dash = [4, 4], color: string = GUIDE_BLUE) {
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
   const line = new scope.Path({ segments: points, insert: false });
-  line.strokeColor = new scope.Color(GUIDE_PURPLE);
+  line.strokeColor = new scope.Color(color);
   line.dashArray = dash;
   line.strokeWidth = 1.5;
   line.strokeScaling = false;
@@ -685,7 +684,7 @@ function labelledLine(points: paper.Point[], label: string, dash = [4, 4]) {
   group.addChild(line);
   const mid = line.getPointAt(line.length / 2);
   const normal = line.getNormalAt(line.length / 2).normalize(16 / zoom);
-  addHaloText(group, mid.add(normal), label, 10);
+  addHaloText(group, mid.add(normal), label, 10, color === GUIDE_BLUE ? undefined : color);
 }
 
 /** A length in the units the adjustment's in. */
@@ -698,12 +697,12 @@ function formatLength(px: number): string {
 function gapGuide(ends: readonly [paper.Point, paper.Point], amount: number, down: paper.Point, label: string) {
   const half = down.multiply(amount / 2);
   // Where the gap starts and ends, across the piece, with what's added between shaded.
-  shade(polygon([ends[0].subtract(half), ends[1].subtract(half), ends[1].add(half), ends[0].add(half)]));
+  shade(polygon([ends[0].subtract(half), ends[1].subtract(half), ends[1].add(half), ends[0].add(half)]), PIECE_TINTS[1]);
   guides.push(() => {
     const scope = Engine.paperScope!;
     for (const edge of [half.multiply(-1), half]) {
       const line = new scope.Path.Line(ends[0].add(edge), ends[1].add(edge));
-      line.strokeColor = new scope.Color(GUIDE_PURPLE);
+      line.strokeColor = new scope.Color(PIECE_TINTS[1]);
       line.strokeWidth = 1.5;
       line.strokeScaling = false;
       line.data = { isHelper: true };
@@ -735,12 +734,15 @@ function takenInGuide(at: paper.Point, amount: number) {
 /** The stitching lines, measured, and the centre front's panel seam marks. */
 function drawPrincessGuides() {
   for (const draw of guides) draw();
-  for (const [seam, was] of [[measured.side, lengthsBefore.side], [measured.centre, lengthsBefore.centre]] as const) {
+  for (const [seam, was, color] of [
+    [measured.side, lengthsBefore.side, PIECE_TINTS[0]],
+    [measured.centre, lengthsBefore.centre, PIECE_TINTS[1]],
+  ] as const) {
     if (!seam || seam.points.length < 2) continue;
     const changed = was !== null && Math.abs(seam.length - was) > 0.5;
     const label = changed
       ? t("Bust.seamLength").replace("{now}", formatLength(seam.length)).replace("{was}", formatLength(was))
       : t("Bust.stitched").replace("{now}", formatLength(seam.length));
-    labelledLine(seam.points, label, [6, 3]);
+    labelledLine(seam.points, label, [6, 3], color);
   }
 }

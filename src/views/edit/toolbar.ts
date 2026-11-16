@@ -18,7 +18,7 @@ import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
-import { undoRedoButtons } from "@/views/edit/undo-redo";
+import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
@@ -62,9 +62,8 @@ function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); t
 }
 
 
-/** The rail: the tools (filled while on), Delete, then Save. */
-export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDirty?: boolean) {
-  const dirty = isDirty ?? actions.isDirty ?? false;
+/** The rail: the tools (filled while on), then Delete. */
+export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isDirty?: boolean) {
   const active = Engine.settings.activeTool;
 
   const toolButton = (value: Tool, icon: IconName | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
@@ -84,7 +83,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
   // the mode last used.
   const linesOn = Engine.isLinesTool(active);
   const linesButton = railButton({
-    icon: "polyline",
+    icon: "line",
     title: t("Edit.lines"),
     label: t("Edit.lines"),
     active: linesOn,
@@ -96,9 +95,6 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     linesButton,
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
-  ]);
-  // Stamps and measuring, set apart from the drawing tools.
-  const markTools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
     toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
   ]);
@@ -120,17 +116,7 @@ export function renderEditRail(actions: EditActions, drawerOpen?: boolean, isDir
     }),
   ]);
 
-  const saveActions = el("div", { class: "toolbar-group" }, [
-    railButton({
-      icon: "save",
-      title: withShortcut(t("Common.save"), "save"),
-      label: t("Common.save"),
-      className: `btn-edit-save ${dirty ? "is-dirty" : ""}`.trim(),
-      onclick: actions.save,
-    }),
-  ]);
-
-  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, markTools, deleteAction, saveActions]);
+  state.headerToolbar = el("div", { class: "rail-toolbar edit-rail" }, [tools, deleteAction]);
   state.headerActions = [];
 }
 
@@ -245,12 +231,12 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
   const current = inPieces.size === 1 ? [...inPieces][0] : "";
   const choice = renderDropdown(
     [
-      ...(current ? [] : [{ value: "", label: t("Edit.severalPieces"), disabled: true }]),
-      ...pieces.map((l) => ({ value: l.name, label: l.name })),
       {
         value: NEW_PIECE,
         label: () => el("span", { class: "edit-new-piece-option" }, [icon("piece"), t("Edit.newPiece")]),
       },
+      ...(current ? [] : [{ value: "", label: t("Edit.severalPieces"), disabled: true }]),
+      ...pieces.map((l) => ({ value: l.name, label: l.name })),
     ],
     current,
     (val: string) => {
@@ -474,12 +460,13 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   ]);
 }
 
-/** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo and
- * Redo above it while the drawer's closed. It has grab handles above and below, to move it out of
- * the way. */
+/** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo,
+ * Redo and Save above it while the drawer's closed. It has grab handles above and below, to move it
+ * out of the way. */
 export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [
     ...undoRedoButtons(actions.undo, actions.redo),
+    saveButton(actions.save, !!actions.isDirty),
     iconButton({
       icon: "view_sidebar",
       title: t("Edit.pattern"),
@@ -871,29 +858,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
           actions.refresh();
         },
       ),
-      // A princess seam's templates follow their marks: nothing to flip or turn.
-      ...(princess ? [] : [
-        iconButton({
-          icon: "flip",
-          title: t("Edit.flipTemplateH"),
-          label: t("Common.flipH"),
-          className: "edit-bust-flip",
-          onclick: () => {
-            AlterEngine.flipBustTemplate();
-            actions.refreshCanvas();
-          },
-        }),
-        iconButton({
-          icon: "rotate_right",
-          title: t("Edit.rotateTemplate"),
-          label: t("Common.rotate"),
-          className: "edit-bust-rotate",
-          onclick: () => {
-            AlterEngine.rotateBustTemplate(90);
-            actions.refreshCanvas();
-          },
-        }),
-      ]),
       sa,
     );
   }

@@ -96,6 +96,8 @@ export interface AlterState {
   bustSeamAllowanceUnit: SpreadUnit;
   /** A point of the bust template has been moved (so changing style keeps where it is). */
   bustTemplateMoved: boolean;
+  /** Whether the bust template itself is tapped/selected (to show Rotate and Flip by it). */
+  templateSelected: boolean;
   /**
    * A princess seam's centre front, altered with the side front: the piece, its copy being
    * altered, and its panel seam's ends.

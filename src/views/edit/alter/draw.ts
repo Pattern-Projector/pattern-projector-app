@@ -1,12 +1,22 @@
 import * as Engine from "@/views/edit/engine";
+import { INK_KEY } from "@/views/edit/engine/ink";
 import { t } from "@/lib/i18n";
 import { alterState } from "./state";
 import { formatFractionOrDecimal } from "./utils";
 
 /** The alteration guides' colours: lines and handles, and the text on them. */
-export const GUIDE_PURPLE = "#7341a8";
-const LABEL_INK = "#4c1d95";
+export const GUIDE_BLUE = INK_KEY;
+export const LABEL_INK = "#1f3f60";
+/** Two pieces made from one, told apart: the first in the key colour, the second in amber. */
+export const PIECE_TINTS = [INK_KEY, "#d97706"] as const;
 const FONT = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
+
+/** A see-through fill from one of the alteration guide colours. */
+export function guideTint(alpha: number, hex = GUIDE_BLUE): paper.Color {
+  const c = new Engine.paperScope!.Color(hex);
+  c.alpha = alpha;
+  return c;
+}
 
 /** Text on the pattern with a white halo behind it, so it reads over the lines. Its size is in screen pixels. */
 export function addHaloText(
@@ -60,7 +70,7 @@ export function addHingeMarker(group: paper.Group, hinge: paper.Point, edge: pap
   const tick = new scope.Path.Line(hinge.subtract(norm), hinge.add(norm));
   const dot = new scope.Path.Circle(hinge, 3.5 / zoom);
   for (const mark of [tick, dot]) {
-    mark.strokeColor = new scope.Color(GUIDE_PURPLE);
+    mark.strokeColor = new scope.Color(GUIDE_BLUE);
     mark.strokeWidth = 1.5;
     mark.strokeScaling = false;
     mark.data = { isHelper: true };
@@ -71,15 +81,15 @@ export function addHingeMarker(group: paper.Group, hinge: paper.Point, edge: pap
 
 /**
  * The gap a spread opens (or the overlap it takes in), shaded, with how much on it: white for a
- * spread, purple for an overlap.
+ * spread, shaded blue for an overlap.
  */
 export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remove: boolean, labelled = true): paper.Path {
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const wedge = new scope.Path(corners);
   wedge.closed = true;
-  wedge.fillColor = new scope.Color(remove ? "rgba(109, 40, 217, 0.45)" : "#ffffff");
-  wedge.strokeColor = new scope.Color(GUIDE_PURPLE);
+  wedge.fillColor = remove ? guideTint(0.45) : new scope.Color("#ffffff");
+  wedge.strokeColor = new scope.Color(GUIDE_BLUE);
   wedge.strokeWidth = 1;
   wedge.strokeScaling = false;
   wedge.dashArray = [2, 2];
@@ -90,7 +100,7 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
   const unit = alterState.spreadUnit;
   const label = new scope.PointText(wedge.bounds.center);
   label.content = `${formatFractionOrDecimal(alterState.spreadAmount, unit)} ${unit} ${remove ? t("Common.overlap") : t("Edit.spread")}`;
-  label.fillColor = new scope.Color(remove ? "#ffffff" : GUIDE_PURPLE);
+  label.fillColor = new scope.Color(remove ? "#ffffff" : GUIDE_BLUE);
   label.fontSize = 11 / zoom;
   label.fontFamily = FONT;
   label.fontWeight = "bold";
@@ -102,15 +112,15 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
 }
 
 /** A mark to drag, a ring with its name above it. */
-export function addMark(group: paper.Group, at: paper.Point, name: string, label: string) {
+export function addMark(group: paper.Group, at: paper.Point, name: string, label: string, color = GUIDE_BLUE) {
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const ring = new scope.Path.Circle(at, 6.5 / zoom);
-  ring.strokeColor = new scope.Color(GUIDE_PURPLE);
+  ring.strokeColor = new scope.Color(color);
   ring.strokeWidth = 2;
   ring.strokeScaling = false;
   ring.fillColor = new scope.Color(1, 1, 1, 0.01);
   ring.data = { isHelper: true, isBustHandle: name };
   group.addChild(ring);
-  addHaloText(group, at.add(new scope.Point(0, -14 / zoom)), label, 10);
+  addHaloText(group, at.add(new scope.Point(0, -14 / zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
 }

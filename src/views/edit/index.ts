@@ -48,7 +48,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const updateDirtyIndicator = () => {
     if (actions) actions.isDirty = isDirty;
-    const saveBtn = document.querySelector(".btn-edit-save") || state.headerToolbar?.querySelector(".btn-edit-save");
+    const saveBtn = container.querySelector(".btn-edit-save") || document.querySelector(".btn-edit-save");
     if (saveBtn) {
       saveBtn.classList.toggle("is-dirty", isDirty);
     }
@@ -527,6 +527,28 @@ export async function renderEditView(): Promise<ViewResult> {
     makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
   }
 
+  function syncDrawer(animate: boolean) {
+    container.classList.toggle("drawer-open", drawerOpen);
+    drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
+    drawerSlot.replaceChildren(
+      ...(drawerOpen
+        ? [renderEditDrawer({
+            close: () => actions.toggleDrawer(),
+            refresh: () => refreshUI(),
+            refreshCanvas: () => canvas.renderDrawings(),
+            undo: () => actions.undo(),
+            redo: () => actions.redo(),
+            save: () => actions.save(),
+            isDirty,
+            layOut: () => {
+              setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
+            },
+            selectPenTool: () => setTool("trace"),
+          }, { animate })]
+        : []),
+    );
+  }
+
   function refreshUI() {
     if (destroyed) return;
     // A change made since the last redraw goes in the history (not an alteration being set
@@ -541,23 +563,7 @@ export async function renderEditView(): Promise<ViewResult> {
     const railTools = document.querySelector(".app-rail .rail-tools");
     if (railTools && state.headerToolbar) railTools.replaceChildren(state.headerToolbar);
     showEditToolbar();
-    container.classList.toggle("drawer-open", drawerOpen);
-    drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
-    drawerSlot.replaceChildren(
-      ...(drawerOpen
-        ? [renderEditDrawer({
-            close: () => actions.toggleDrawer(),
-            refresh: () => refreshUI(),
-            refreshCanvas: () => canvas.renderDrawings(),
-            undo: () => actions.undo(),
-            redo: () => actions.redo(),
-            layOut: () => {
-              setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
-            },
-            selectPenTool: () => setTool("trace"),
-          }, { animate: !wasAlreadyOpen })]
-        : []),
-    );
+    syncDrawer(!wasAlreadyOpen);
     if (drawerOpen) {
       const newContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
       if (newContent) {
@@ -583,8 +589,7 @@ export async function renderEditView(): Promise<ViewResult> {
   container.append(canvas.workspace, strip, drawerToggleSlot, drawerSlot, status);
   renderEditRail(actions, drawerOpen, isDirty);
   showEditToolbar();
-  drawerToggleSlot.replaceChildren(...(drawerOpen ? [] : [renderDrawerToggle(actions)]));
-  container.classList.toggle("drawer-open", drawerOpen);
+  syncDrawer(true);
 
   requestAnimationFrame(() => {
     if (destroyed) return;

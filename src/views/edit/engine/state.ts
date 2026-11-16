@@ -1,4 +1,8 @@
 
+import type { EditLine } from "@/lib/math/geometry";
+import type { PatternLayer } from "@/lib/pattern-layers";
+import { INK_KEY } from "./ink";
+
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
 
@@ -10,15 +14,15 @@ export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
 }
 
-export const EDIT_ANNOTATION_COLOR = '#7341a8';
+export const EDIT_ANNOTATION_COLOR = INK_KEY;
+/** How wide lines drawn in the edit view are, on screen: wide enough to see over the pattern. */
+export const DRAWN_LINE_WIDTH = 2;
 /** Text added in the edit view: black, like the pattern's own. */
 export const EDIT_TEXT_COLOR = '#000000';
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
 
 export type { EditLine } from "@/lib/math/geometry";
-import type { EditLine } from "@/lib/math/geometry";
-import type { PatternLayer } from "@/lib/pattern-layers";
 
 interface EditText {
   x: number;

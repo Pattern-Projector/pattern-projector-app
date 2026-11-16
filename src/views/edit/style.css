@@ -43,9 +43,10 @@
   background: rgb(37 99 235 / 25%);
 }
 
-/* Notch tool: − and + just above the picked notch, for fewer or more notches there. In the light
-   theme's colours whatever the theme, as it sits on the pattern's white paper. */
-.view-edit .edit-notch-count {
+/* Floating action pills on the canvas (notch count and bust template Rotate / Flip). In the light
+   theme's colours whatever the theme, as they sit on the pattern's white paper. */
+.view-edit .edit-notch-count,
+.view-edit .edit-template-actions {
   --primary: #2f5d8a;
   --primary-contrast: #2f5d8a;
   --bg-header: #fffdf8;
@@ -69,7 +70,8 @@
   touch-action: manipulation;
 }
 
-.view-edit .edit-notch-count .btn-ghost {
+.view-edit .edit-notch-count .btn-ghost,
+.view-edit .edit-template-actions .btn-ghost {
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -251,7 +253,7 @@
   cursor: grabbing;
 }
 
-/* Download, Undo, Redo and Close, at the right; the rest of the header is where it's dragged. */
+/* Undo, Redo, Save, Download and Collapse, at the right; the rest of the header is where it's dragged. */
 .view-edit .edit-drawer-header-actions {
   display: flex;
   align-items: center;
@@ -376,6 +378,11 @@
 }
 
 .view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-body {
+  display: none;
+}
+
+/* A collapsed section's buttons go with its contents. */
+.view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-actions {
   display: none;
 }
 
@@ -798,7 +805,7 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   padding: 0.25rem 0.5rem 0.4rem;
 }
 
-/* Unsaved changes indicator on the save rail button */
+/* Unsaved changes indicator on the save button */
 .btn-edit-save {
   position: relative;
 }
@@ -822,15 +829,15 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 .edit-pen-nudge-callout .magnifier-reticle {
-  stroke: #7341a8;
+  stroke: var(--primary);
 }
 
 .edit-pen-nudge-callout .magnifier-beam-line {
-  stroke: color-mix(in srgb, #7341a8 45%, transparent);
+  stroke: color-mix(in srgb, var(--primary) 45%, transparent);
 }
 
 .edit-pen-nudge-callout .magnifier-cone {
-  fill: color-mix(in srgb, #7341a8 12%, transparent);
+  fill: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
 /* With button labels on, a piece row's buttons put their name beside the icon, so the row keeps

@@ -4,6 +4,7 @@ import { setupEditGestures } from "./gestures";
 import { createPenNudge } from "./pen-nudge";
 import { finishTextEditing } from "./text-editor";
 import * as Engine from "./engine";
+import * as AlterEngine from "./alter";
 import { deleteForTool } from "./delete";
 
 const pointer = (type: string, x: number, y: number, pointerType = "mouse") =>
@@ -520,5 +521,110 @@ describe("edit view gestures", () => {
     tap([1, 2, 3]);
     expect(Engine.canRedo()).toBe(false);
     expect(Engine.canUndo()).toBe(true);
+  });
+
+  it("bust template: tapping inside selects it, tapping outside deselects it, and dragging inside pans without selecting", () => {
+    const layer = new scope.Layer({ name: "Bodice" });
+    layer.activate();
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
+    AlterEngine.startAlteration("bust_adjustment");
+    const area = AlterEngine.bustTemplateArea()!;
+    expect(area).not.toBeNull();
+    const inside = area.bounds.center;
+    const outside = new scope.Point(20, 20);
+
+    // Tap inside selects the template.
+    wrapper.dispatchEvent(pointer("pointerdown", inside.x, inside.y));
+    wrapper.dispatchEvent(pointer("pointerup", inside.x, inside.y));
+    expect(AlterEngine.alterState.templateSelected).toBe(true);
+
+    // Tap outside deselects it.
+    wrapper.dispatchEvent(pointer("pointerdown", outside.x, outside.y));
+    wrapper.dispatchEvent(pointer("pointerup", outside.x, outside.y));
+    expect(AlterEngine.alterState.templateSelected).toBe(false);
+
+    // Drag inside pans without selecting.
+    const panXBefore = Engine.settings.panX;
+    wrapper.dispatchEvent(pointer("pointerdown", inside.x, inside.y));
+    wrapper.dispatchEvent(pointer("pointermove", inside.x + 30, inside.y + 20));
+    wrapper.dispatchEvent(pointer("pointerup", inside.x + 30, inside.y + 20));
+    expect(AlterEngine.alterState.templateSelected).toBe(false);
+    expect(Engine.settings.panX).not.toBe(panXBefore);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it("select: two fingers on a picked piece turn it without zooming, and one undo puts it back", () => {
+    const layer = new scope.Layer({ name: "Front" });
+    layer.activate();
+    const rect = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+    Engine.resetHistory("Opened");
+
+    // Pick the whole piece by tapping inside it.
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+    expect(Engine.isPiecePicked()).toBe(true);
+
+    const touch = (type: string, id: number, x: number, y: number) =>
+      new PointerEvent(type, { clientX: x, clientY: y, pointerId: id, pointerType: "touch", bubbles: true });
+
+    // Two fingers inside the piece at (150, 200) and (250, 200), twisted +45 deg around (200, 200).
+    wrapper.dispatchEvent(touch("pointerdown", 1, 150, 200));
+    wrapper.dispatchEvent(touch("pointerdown", 2, 250, 200));
+    wrapper.dispatchEvent(touch("pointermove", 1, 165, 165));
+    wrapper.dispatchEvent(touch("pointermove", 2, 235, 235));
+    wrapper.dispatchEvent(touch("pointerup", 1, 165, 165));
+    wrapper.dispatchEvent(touch("pointerleave", 1, 165, 165));
+    wrapper.dispatchEvent(touch("pointerup", 2, 235, 235));
+    wrapper.dispatchEvent(touch("pointerleave", 2, 235, 235));
+
+    expect(Engine.settings.zoom).toBe(1);
+    const turnedRect = layer.children.find((c) => c.className === "Path") as paper.Path;
+    const edgeAngle = turnedRect.segments[1].point.subtract(turnedRect.segments[0].point).angle;
+    expect(Math.abs(edgeAngle)).toBeGreaterThan(30);
+
+    // One undo puts the piece back where it was before the twist.
+    expect(Engine.canUndo()).toBe(true);
+    Engine.undo();
+    const restored = layer.children.find((c) => c.className === "Path") as paper.Path;
+    expect(restored.bounds.left).toBeCloseTo(rect.bounds.left, 1);
+  });
+
+  it("select: two fingers outside the picked piece still zoom, and a two-finger tap on it still undoes", () => {
+    const layer = new scope.Layer({ name: "Front" });
+    layer.activate();
+    new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    Engine.resetHistory("Opened");
+    Engine.pushHistory("Added line");
+    new scope.Path.Line({ from: [120, 120], to: [180, 120], strokeColor: "black" });
+    Engine.commitHistory();
+    Engine.settings.activeTool = "select";
+
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+    expect(Engine.isPiecePicked()).toBe(true);
+
+    const touch = (type: string, id: number, x: number, y: number) =>
+      new PointerEvent(type, { clientX: x, clientY: y, pointerId: id, pointerType: "touch", bubbles: true });
+
+    // Two-finger tap inside the piece still undoes.
+    wrapper.dispatchEvent(touch("pointerdown", 1, 180, 200));
+    wrapper.dispatchEvent(touch("pointerdown", 2, 220, 200));
+    wrapper.dispatchEvent(touch("pointerup", 1, 180, 200));
+    wrapper.dispatchEvent(touch("pointerleave", 1, 180, 200));
+    wrapper.dispatchEvent(touch("pointerup", 2, 220, 200));
+    wrapper.dispatchEvent(touch("pointerleave", 2, 220, 200));
+    expect(Engine.canRedo()).toBe(true);
+
+    // Two fingers outside the piece still pinch-zoom.
+    wrapper.dispatchEvent(touch("pointerdown", 1, 10, 10));
+    wrapper.dispatchEvent(touch("pointerdown", 2, 60, 10));
+    wrapper.dispatchEvent(touch("pointermove", 2, 110, 10));
+    wrapper.dispatchEvent(touch("pointerup", 1, 10, 10));
+    wrapper.dispatchEvent(touch("pointerleave", 1, 10, 10));
+    wrapper.dispatchEvent(touch("pointerup", 2, 110, 10));
+    wrapper.dispatchEvent(touch("pointerleave", 2, 110, 10));
+    expect(Engine.settings.zoom).toBeGreaterThan(1);
   });
 });

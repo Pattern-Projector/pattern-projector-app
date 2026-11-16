@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
+import { createTemplateActions, type TemplateActions } from "./template-actions";
 import { styleSelectionOutline } from "./engine/ink";
 
 interface EditCanvasContext {
@@ -94,6 +95,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.updateLayoutSelectionBoxes();
     Engine.updateNotchRing();
     notchCount?.sync();
+    templateActions?.sync();
     if (Engine.settings.activeTool === "guideline") {
       Engine.updateGuidelinesOverlay();
     } else {
@@ -307,6 +309,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   let penNudge: PenNudge | null = null;
   // The notch tool's − and + by the picked notch: moved with the pattern (made just below).
   let notchCount: NotchCount | null = null;
+  let templateActions: TemplateActions | null = null;
   const renderDrawings = () => {
     const summary = Engine.settings.activeTool === "layout" ? Engine.getLayoutSummary() : null;
     needed = { px: summary?.neededPx ?? 0, more: summary?.moreLength ?? 0 };
@@ -321,9 +324,11 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     penNudge?.sync();
     notchCount?.sync();
+    templateActions?.sync();
   };
   penNudge = createPenNudge({ workspace, canvas, renderDrawings });
   notchCount = createNotchCount({ workspace, renderDrawings, refreshUI: opts?.onUIUpdate });
+  templateActions = createTemplateActions({ workspace, renderDrawings });
 
   const magCanvas = el("canvas", {
     class: "trace-background-canvas",
@@ -366,6 +371,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       callout.destroy();
       penNudge?.destroy();
       notchCount?.destroy();
+      templateActions?.destroy();
       resizeObserver.disconnect();
       cleanupGestures();
       Engine.setPaperScope(null as any);

@@ -122,6 +122,7 @@ export function refreshBustWorkflow() {
 
 export function setBustPatternType(type: BustPatternType) {
   if (!alterState.bustTemplate || alterState.bustPatternType === type) return;
+  alterState.templateSelected = false;
   // Only a princess seam has a centre front to alter with it.
   if (!isPrincess(type)) clearPrincessCentreFront();
   // Not moved yet: the new style's own template (a princess seam's is the side front).

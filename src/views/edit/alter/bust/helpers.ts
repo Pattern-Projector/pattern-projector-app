@@ -6,7 +6,28 @@ import { renderOriginalGhost } from "../utils";
 import { getBustVariant, hasBustCut, trueDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "../draw";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
+
+/** The bust template's area on the canvas (null when not a non-princess bust alteration). */
+export function bustTemplateArea(): paper.Path | null {
+  const scope = Engine.paperScope;
+  const t = alterState.bustTemplate;
+  if (!scope || alterState.mode !== "bust_adjustment" || !t) return null;
+  const variant = getBustVariant(alterState.bustPatternType);
+  if (variant.id === "princess" || variant.id === "princess_shoulder") return null;
+  const overlay = alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
+  if (overlay && overlay.className === "Path") return overlay as paper.Path;
+  const pts = [
+    t.waistCenter || t.waistSlashStart,
+    t.waistSide || t.waistSlashEnd,
+    t.armscyeSide || t.armholePoint1,
+    t.armholePoint4,
+    t.shoulderPoint,
+    t.neckPoint,
+  ].filter((p): p is paper.Point => Boolean(p));
+  if (pts.length < 3) return null;
+  return new scope.Path({ segments: pts, closed: true, insert: false });
+}
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (!Engine.paperScope || !Engine.paperScope.project || !alterState.bustTemplate) return;
@@ -18,11 +39,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const hGroup = getHelperGroup();
   renderOriginalGhost();
 
-  const purple = GUIDE_PURPLE;
+  const blue = GUIDE_BLUE;
 
-  const addLine = (pA: paper.Point, pB: paper.Point, col = purple, dash: number[] = [4, 4]) => {
+  const addLine = (pA: paper.Point, pB: paper.Point, col: string | paper.Color = blue, dash: number[] = [4, 4]) => {
     const l = new scope.Path.Line(pA, pB);
-    l.strokeColor = new scope.Color(col);
+    l.strokeColor = typeof col === "string" ? new scope.Color(col) : col;
     l.dashArray = dash;
     l.strokeWidth = 1.2;
     l.strokeScaling = false;
@@ -84,7 +105,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const addLineWithInfo = (
     p1: paper.Point,
     p2: paper.Point,
-    col = purple,
+    col = blue,
     dash: number[] = [4, 4],
     showInfo = true,
     tParam = 0.5
@@ -126,10 +147,10 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   /** The template's outline, shaded, under its guides. */
   const addOverlay = (overlay: paper.Path) => {
-    overlay.fillColor = new scope.Color("rgba(115, 65, 168, 0.38)");
-    overlay.strokeColor = new scope.Color(purple);
-    overlay.strokeWidth = 1.2;
-    overlay.dashArray = [4, 4];
+    overlay.fillColor = guideTint(0.38);
+    overlay.strokeColor = new scope.Color(blue);
+    overlay.strokeWidth = alterState.templateSelected ? 2 : 1.2;
+    overlay.dashArray = alterState.templateSelected ? [] : [4, 4];
     overlay.strokeScaling = false;
     hGroup.addChild(overlay);
   };
@@ -235,12 +256,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       upperLine.add(armscyePt);
       if (alterState.customSideSeamControlUpper) {
         upperLine.quadraticCurveTo(upperCtrl, uLeg);
-        addLine(armscyePt, upperCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
-        addLine(uLeg, upperCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(armscyePt, upperCtrl, guideTint(0.4), [2, 2]);
+        addLine(uLeg, upperCtrl, guideTint(0.4), [2, 2]);
       } else {
         upperLine.lineTo(uLeg);
       }
-      upperLine.strokeColor = new scope.Color(purple);
+      upperLine.strokeColor = new scope.Color(blue);
       upperLine.strokeWidth = 1.2;
       upperLine.dashArray = [4, 4];
       upperLine.strokeScaling = false;
@@ -251,12 +272,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       lowerLine.add(lLeg);
       if (alterState.customSideSeamControlLower) {
         lowerLine.quadraticCurveTo(lowerCtrl, wSide);
-        addLine(lLeg, lowerCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
-        addLine(wSide, lowerCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(lLeg, lowerCtrl, guideTint(0.4), [2, 2]);
+        addLine(wSide, lowerCtrl, guideTint(0.4), [2, 2]);
       } else {
         lowerLine.lineTo(wSide);
       }
-      lowerLine.strokeColor = new scope.Color(purple);
+      lowerLine.strokeColor = new scope.Color(blue);
       lowerLine.strokeWidth = 1.2;
       lowerLine.dashArray = [4, 4];
       lowerLine.strokeScaling = false;
@@ -267,12 +288,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       sideSeamLine.add(armscyePt);
       if (alterState.customSideSeamControl) {
         sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
-        addLine(armscyePt, sideSeamCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
-        addLine(wSide, sideSeamCtrl, "rgba(115, 65, 168, 0.4)", [2, 2]);
+        addLine(armscyePt, sideSeamCtrl, guideTint(0.4), [2, 2]);
+        addLine(wSide, sideSeamCtrl, guideTint(0.4), [2, 2]);
       } else {
         sideSeamLine.lineTo(wSide);
       }
-      sideSeamLine.strokeColor = new scope.Color(purple);
+      sideSeamLine.strokeColor = new scope.Color(blue);
       sideSeamLine.strokeWidth = 1.2;
       sideSeamLine.dashArray = [4, 4];
       sideSeamLine.strokeScaling = false;
@@ -281,11 +302,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
   }
 
-  addLineWithInfo(wCenter, wSide, purple, [4, 4], true);
+  addLineWithInfo(wCenter, wSide, blue, [4, 4], true);
 
   if (panelSeam) {
     // The panel seam, as the centre front is on the others.
-    panelSeam.strokeColor = new scope.Color(purple);
+    panelSeam.strokeColor = new scope.Color(blue);
     panelSeam.strokeWidth = 1.5;
     panelSeam.dashArray = [8, 4];
     panelSeam.strokeScaling = false;
@@ -293,7 +314,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     hGroup.addChild(panelSeam);
   } else {
     const cfLine = new scope.Path.Line(cfNeck, wCenter);
-    cfLine.strokeColor = new scope.Color(purple);
+    cfLine.strokeColor = new scope.Color(blue);
     cfLine.strokeWidth = 1.5;
     cfLine.dashArray = [8, 4];
     cfLine.strokeScaling = false;
@@ -318,7 +339,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     if (hit) cfApexPt = hit.point.clone();
   }
 
-  addLineWithInfo(t.apex, cfApexPt, purple, [3, 3], true);
+  addLineWithInfo(t.apex, cfApexPt, blue, [3, 3], true);
   // A princess seam's Line 1 carries on to the side seam: it's cut from there to the bust point.
   if (panelSeam) {
     const along = wSide.subtract(armscyePt);
@@ -327,7 +348,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       const diff = armscyePt.subtract(t.apex);
       const k = (diff.x * along.y - diff.y * along.x) / denom;
       const r = (diff.x * uSide.y - diff.y * uSide.x) / denom;
-      if (k > 0 && r >= 0 && r <= 1) addLineWithInfo(t.apex, t.apex.add(uSide.multiply(k)), purple, [4, 4], true);
+      if (k > 0 && r >= 0 && r <= 1) addLineWithInfo(t.apex, t.apex.add(uSide.multiply(k)), blue, [4, 4], true);
     }
   }
 
@@ -340,20 +361,20 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     sqCorner,
     cfApexPt.add(dirAlongCf)
   ]);
-  rightAnglePath.strokeColor = new scope.Color(purple);
+  rightAnglePath.strokeColor = new scope.Color(blue);
   rightAnglePath.strokeWidth = 1;
   rightAnglePath.strokeScaling = false;
   rightAnglePath.data = { isHelper: true };
   hGroup.addChild(rightAnglePath);
 
-  addLineWithInfo(t.apex, t.waistPoint, purple, [4, 4], true, isAdjusted ? 0.75 : 0.5);
-  if (hasBustCut(variant, "shoulderPoint")) addLineWithInfo(t.apex, t.shoulderPoint, purple, [4, 4], true, isAdjusted ? 0.65 : 0.5);
-  if (hasBustCut(variant, "neckPoint")) addLineWithInfo(t.apex, t.neckPoint, purple, [4, 4], true, isAdjusted ? 0.65 : 0.5);
+  addLineWithInfo(t.apex, t.waistPoint, blue, [4, 4], true, isAdjusted ? 0.75 : 0.5);
+  if (hasBustCut(variant, "shoulderPoint")) addLineWithInfo(t.apex, t.shoulderPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
+  if (hasBustCut(variant, "neckPoint")) addLineWithInfo(t.apex, t.neckPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
   const slice4Start = t.apex.add(t.shoulderPoint).multiply(0.5);
-  if (hasBustCut(variant, "armholePoint4")) addLineWithInfo(slice4Start, t.armholePoint4, purple, [4, 4], true, isAdjusted ? 0.65 : 0.5);
+  if (hasBustCut(variant, "armholePoint4")) addLineWithInfo(slice4Start, t.armholePoint4, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
-  addLineWithInfo(t.apex, t.armholePoint5, purple, [4, 4], true, isAdjusted ? 0.65 : 0.5);
+  addLineWithInfo(t.apex, t.armholePoint5, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
   const saPx = alterState.bustSeamAllowancePx;
 
@@ -402,7 +423,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const measuredDistPx = Math.max(0, totalDist - saPx);
 
     const shoulderLine = new scope.Path.Line(bestShoulderPt, t.apex);
-    shoulderLine.strokeColor = new scope.Color("#4c1d95");
+    shoulderLine.strokeColor = new scope.Color(LABEL_INK);
     shoulderLine.strokeWidth = 1.5;
     shoulderLine.dashArray = [5, 3];
     shoulderLine.strokeScaling = false;
@@ -414,7 +435,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       const saPt = bestShoulderPt.add(dirDown.multiply(saPx));
       const perpTick = new scope.Point(-dirDown.y, dirDown.x).normalize(6 / zoom);
       const saTick = new scope.Path.Line(saPt.subtract(perpTick), saPt.add(perpTick));
-      saTick.strokeColor = new scope.Color("#4c1d95");
+      saTick.strokeColor = new scope.Color(LABEL_INK);
       saTick.strokeWidth = 1.5;
       saTick.strokeScaling = false;
       saTick.data = { isHelper: true };
@@ -422,7 +443,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     const shDot = new scope.Path.Circle(bestShoulderPt, 3.5 / zoom);
-    shDot.strokeColor = new scope.Color("#4c1d95");
+    shDot.strokeColor = new scope.Color(LABEL_INK);
     shDot.strokeWidth = 1.5;
     shDot.strokeScaling = false;
     shDot.data = { isHelper: true };
@@ -432,7 +453,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const labelPos = midPt.add(new scope.Point(10 / zoom, 0));
     const labelText = `Shoulder: ${formatLength(measuredDistPx)}${saPx > 0 ? " (-SA)" : ""}`;
 
-    addHaloText(hGroup, labelPos, labelText, 9, "#4c1d95", "left");
+    addHaloText(hGroup, labelPos, labelText, 9, LABEL_INK, "left");
   }
   const getHingeInfo = (pt: paper.Point, targetPt: paper.Point) => {
     let edgePt = pt.clone();
@@ -529,7 +550,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     pt: paper.Point,
     name: string,
     labelText: string,
-    col = purple,
+    col = blue,
     radius = 6.5,
     offset = new scope.Point(0, -14 / zoom)
   ) => {
@@ -601,7 +622,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
       const label = new scope.PointText(pt.add(offset));
       label.content = labelText;
-      label.fillColor = new scope.Color("#1e1b4b");
+      label.fillColor = new scope.Color(LABEL_INK);
       label.fontSize = 10 / zoom;
       label.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       label.fontWeight = "bold";
@@ -613,18 +634,18 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     return c;
   };
 
-  addHandle(t.apex, "apex", i18n("Bust.marks.apex"), purple, 8.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", i18n("Bust.marks.shoulderPoint"), purple, 6.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", i18n("Bust.marks.neckPoint"), purple, 6.5, new scope.Point(0, -14 / zoom));
-  if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", i18n("Bust.marks.armholePoint4"), purple, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? i18n("Bust.marks.armscyeCentre") : i18n("Bust.marks.armholePoint5"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.apex, "apex", i18n("Bust.marks.apex"), blue, 8.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", i18n("Bust.marks.shoulderPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", i18n("Bust.marks.neckPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", i18n("Bust.marks.armholePoint4"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? i18n("Bust.marks.armscyeCentre") : i18n("Bust.marks.armholePoint5"), blue, 6.5, new scope.Point(0, -14 / zoom));
 
   // Measurement between dart point and bust point
   if (extras.sideDartPoint && t.apex && t.apex.getDistance(extras.sideDartPoint) > 5) {
-    addLineWithInfo(t.apex, extras.sideDartPoint, purple, [3, 3], true, 0.5);
+    addLineWithInfo(t.apex, extras.sideDartPoint, blue, [3, 3], true, 0.5);
   }
   if (extras.waistDartPoint && t.apex && t.apex.getDistance(extras.waistDartPoint) > 5) {
-    addLineWithInfo(t.apex, extras.waistDartPoint, purple, [3, 3], true, 0.5);
+    addLineWithInfo(t.apex, extras.waistDartPoint, blue, [3, 3], true, 0.5);
   }
 
   // Draw side dart legs & auto-trued cap if present
@@ -644,21 +665,21 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       lLeg = trued.lowerLeg;
 
       const cap1 = new scope.Path.Line(trued.upperLeg, trued.capPoint);
-      cap1.strokeColor = new scope.Color("#4c1d95");
+      cap1.strokeColor = new scope.Color(LABEL_INK);
       cap1.strokeWidth = 1.5;
       cap1.strokeScaling = false;
       cap1.data = { isHelper: true };
       hGroup.addChild(cap1);
 
       const cap2 = new scope.Path.Line(trued.capPoint, trued.lowerLeg);
-      cap2.strokeColor = new scope.Color("#4c1d95");
+      cap2.strokeColor = new scope.Color(LABEL_INK);
       cap2.strokeWidth = 1.5;
       cap2.strokeScaling = false;
       cap2.data = { isHelper: true };
       hGroup.addChild(cap2);
 
       const foldL = new scope.Path.Line(dPt, trued.capPoint);
-      foldL.strokeColor = new scope.Color(purple);
+      foldL.strokeColor = new scope.Color(blue);
       foldL.strokeWidth = 1;
       foldL.dashArray = [2, 2];
       foldL.strokeScaling = false;
@@ -666,7 +687,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       hGroup.addChild(foldL);
 
       const capMark = new scope.Path.RegularPolygon(trued.capPoint, 4, 4 / zoom);
-      capMark.fillColor = new scope.Color("#4c1d95");
+      capMark.fillColor = new scope.Color(LABEL_INK);
       capMark.strokeColor = new scope.Color("#ffffff");
       capMark.strokeWidth = 1;
       capMark.strokeScaling = false;
@@ -675,14 +696,14 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     const legU = new scope.Path.Line(dPt, uLeg);
-    legU.strokeColor = new scope.Color(purple);
+    legU.strokeColor = new scope.Color(blue);
     legU.strokeWidth = 1.5;
     legU.strokeScaling = false;
     legU.data = { isHelper: true };
     hGroup.addChild(legU);
 
     const legL = new scope.Path.Line(dPt, lLeg);
-    legL.strokeColor = new scope.Color(purple);
+    legL.strokeColor = new scope.Color(blue);
     legL.strokeWidth = 1.5;
     legL.strokeScaling = false;
     legL.data = { isHelper: true };
@@ -701,21 +722,21 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       rLeg = truedW.lowerLeg;
 
       const capW1 = new scope.Path.Line(truedW.upperLeg, truedW.capPoint);
-      capW1.strokeColor = new scope.Color("#4c1d95");
+      capW1.strokeColor = new scope.Color(LABEL_INK);
       capW1.strokeWidth = 1.5;
       capW1.strokeScaling = false;
       capW1.data = { isHelper: true };
       hGroup.addChild(capW1);
 
       const capW2 = new scope.Path.Line(truedW.capPoint, truedW.lowerLeg);
-      capW2.strokeColor = new scope.Color("#4c1d95");
+      capW2.strokeColor = new scope.Color(LABEL_INK);
       capW2.strokeWidth = 1.5;
       capW2.strokeScaling = false;
       capW2.data = { isHelper: true };
       hGroup.addChild(capW2);
 
       const foldL = new scope.Path.Line(dPt, truedW.capPoint);
-      foldL.strokeColor = new scope.Color(purple);
+      foldL.strokeColor = new scope.Color(blue);
       foldL.strokeWidth = 1;
       foldL.dashArray = [2, 2];
       foldL.strokeScaling = false;
@@ -723,7 +744,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       hGroup.addChild(foldL);
 
       const capMark = new scope.Path.RegularPolygon(truedW.capPoint, 4, 4 / zoom);
-      capMark.fillColor = new scope.Color("#4c1d95");
+      capMark.fillColor = new scope.Color(LABEL_INK);
       capMark.strokeColor = new scope.Color("#ffffff");
       capMark.strokeWidth = 1;
       capMark.strokeScaling = false;
@@ -732,14 +753,14 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     const wLeg1 = new scope.Path.Line(dPt, lLeg);
-    wLeg1.strokeColor = new scope.Color(purple);
+    wLeg1.strokeColor = new scope.Color(blue);
     wLeg1.strokeWidth = 1.5;
     wLeg1.strokeScaling = false;
     wLeg1.data = { isHelper: true };
     hGroup.addChild(wLeg1);
 
     const wLeg2 = new scope.Path.Line(dPt, rLeg);
-    wLeg2.strokeColor = new scope.Color(purple);
+    wLeg2.strokeColor = new scope.Color(blue);
     wLeg2.strokeWidth = 1.5;
     wLeg2.strokeScaling = false;
     wLeg2.data = { isHelper: true };
@@ -750,29 +771,41 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
     if (def.key === "sideDartCentre" || def.key === "waistDartCentre" || def.key === "sideSeamCut") {
-      addLineWithInfo(pt, t.apex, purple, [4, 4], false);
+      addLineWithInfo(pt, t.apex, blue, [4, 4], false);
     } else if (def.rides !== "side" && def.rides !== "waist" && def.rides !== "centreline" && def.rides !== "centreline_waist") {
-      addLineWithInfo(pt, t.apex, purple, [6, 3], false);
+      addLineWithInfo(pt, t.apex, blue, [6, 3], false);
     }
     const r = def.key.toLowerCase().includes("point") ? 6 : 5;
-    addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), purple, r, new scope.Point(0, -14 / zoom));
+    addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), blue, r, new scope.Point(0, -14 / zoom));
   }
 
-  addHandle(armscyePt, "armscyeSide", i18n("Bust.marks.armscyeSide"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(armscyePt, "armscyeSide", i18n("Bust.marks.armscyeSide"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (isAdjusted) {
     if (hasSideDart && extras.sideDartUpper && extras.sideDartLower) {
       const uLeg = extras.sideDartUpper;
       const lLeg = extras.sideDartLower;
       const upperCtrl = t.sideSeamControlUpper || armscyePt.add(uLeg).multiply(0.5);
       const lowerCtrl = t.sideSeamControlLower || lLeg.add(wSide).multiply(0.5);
-      addHandle(upperCtrl, "sideSeamControlUpper", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
-      addHandle(lowerCtrl, "sideSeamControlLower", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(upperCtrl, "sideSeamControlUpper", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(lowerCtrl, "sideSeamControlLower", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
     } else {
-      addHandle(sideSeamCtrl, "sideSeamControl", i18n("Bust.marks.sideSeamControl"), purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(sideSeamCtrl, "sideSeamControl", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
     }
   }
-  addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), purple, 6.5, new scope.Point(0, -14 / zoom));
-  addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), blue, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), blue, 6.5, new scope.Point(0, -14 / zoom));
+
+  if (isAdjusted && alterState.templateSelected && !isPrincess) {
+    const area = bustTemplateArea();
+    if (area) {
+      area.strokeColor = new scope.Color(blue);
+      area.strokeWidth = 2;
+      area.dashArray = [];
+      area.strokeScaling = false;
+      area.data = { isHelper: true };
+      hGroup.addChild(area);
+    }
+  }
 
   const textItems = hGroup.children.filter((c): c is paper.PointText => c instanceof scope.PointText);
   for (const item of textItems) {

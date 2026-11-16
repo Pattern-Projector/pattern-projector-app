@@ -21,6 +21,8 @@ import {
   setBeforeSnapshot,
   isLayoutCopy,
   activeTracePath,
+  EDIT_ANNOTATION_COLOR,
+  DRAWN_LINE_WIDTH,
 } from "./engine/state";
 import { getCutChoice, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
 import {
@@ -413,7 +415,10 @@ export async function loadSettings(fileName: string) {
             p.strokeColor = new paperScope!.Color('black');
             fixedCount++;
           }
-          if (p.strokeColor) {
+          if (p.strokeColor && p.strokeColor.toCSS?.(true)?.toLowerCase() === "#7341a8") {
+            p.strokeColor = new paperScope!.Color(EDIT_ANNOTATION_COLOR);
+            p.strokeWidth = DRAWN_LINE_WIDTH;
+          } else if (p.strokeColor && !p.strokeWidth) {
             p.strokeWidth = 1;
           }
           p.strokeScaling = false;

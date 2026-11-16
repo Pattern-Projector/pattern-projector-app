@@ -10,7 +10,7 @@ import { paperScope } from "./state";
  * The light theme's colours, whatever the theme: what's drawn sits on the pattern's white paper,
  * so the dark themes' pale colours wouldn't show up on it. The edit view's denim and the cards.
  */
-const KEY = "#2f5d8a";
+export const INK_KEY = "#2f5d8a";
 const SURFACE = "#fffdf8";
 
 /** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
@@ -21,7 +21,7 @@ const INK_FONT = "'Atkinson Hyperlegible Next', system-ui, sans-serif";
 
 /** The key colour, optionally see-through. */
 export function inkKey(alpha = 1): paper.Color {
-  const c = new paperScope!.Color(KEY);
+  const c = new paperScope!.Color(INK_KEY);
   c.alpha = alpha;
   return c;
 }
@@ -111,7 +111,7 @@ export function styleSelectionOutline(Path: typeof paper.Path): void {
   proto._drawSelected = function (this: typeof proto, ctx, matrix) {
     const segments = this._segments;
     if (!segments.length) return;
-    const key = KEY;
+    const key = INK_KEY;
     ctx.save();
     ctx.beginPath();
     let prev: { x: number; y: number; out: { x: number; y: number } } | null = null;

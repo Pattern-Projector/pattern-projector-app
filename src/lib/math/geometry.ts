@@ -60,6 +60,9 @@ export function parseDistanceToPixels(
   return physicalInches * CSS_PPI;
 }
 
+/** How far a corner's point can reach (in multiples of the allowance) before it's cut square. */
+const MITER_LIMIT = 2.5;
+
 export function offsetPath(path: EditLine[], distancesPx: number | number[], isClosed: boolean): EditLine[] {
   if (path.length === 0) return [];
   
@@ -108,89 +111,101 @@ export function offsetPath(path: EditLine[], distancesPx: number | number[], isC
   };
 
   const offsetLines: EditLine[] = [];
-  const miters: Point[] = [];
-  
+  const corners: Array<{ in: Point; out: Point }> = [];
+
   for (let i = 0; i < path.length + (isClosed ? 0 : 1); i++) {
     if (i === 0 && !isClosed) {
       const curr = path[0];
       const d = dist(0);
       const n = getBezierNormal(curr, 0);
-      miters.push({ x: curr.x1 + n.x * d, y: curr.y1 + n.y * d });
+      const p = { x: curr.x1 + n.x * d, y: curr.y1 + n.y * d };
+      corners.push({ in: p, out: p });
       continue;
     }
     if (i === path.length && !isClosed) {
       const prev = path[path.length - 1];
       const d = dist(path.length - 1);
       const n = getBezierNormal(prev, 1);
-      miters.push({ x: prev.x2 + n.x * d, y: prev.y2 + n.y * d });
+      const p = { x: prev.x2 + n.x * d, y: prev.y2 + n.y * d };
+      corners.push({ in: p, out: p });
       continue;
     }
-    
+
     const currIdx = i % path.length;
     const prevIdx = (i - 1 + path.length) % path.length;
-    
+
     const curr = path[currIdx];
     const prev = path[prevIdx];
-    
+
     const currStartNormal = getBezierNormal(curr, 0);
     const prevEndNormal = getBezierNormal(prev, 1);
-    
+
     const dCurr = dist(currIdx);
     const dPrev = dist(prevIdx);
-    
+
     // Offset points
     const pPrev = { x: prev.x2 + prevEndNormal.x * dPrev, y: prev.y2 + prevEndNormal.y * dPrev };
     const pCurr = { x: curr.x1 + currStartNormal.x * dCurr, y: curr.y1 + currStartNormal.y * dCurr };
-    
+
     // Tangents
     const tPrev = { x: prevEndNormal.y, y: -prevEndNormal.x };
     const tCurr = { x: currStartNormal.y, y: -currStartNormal.x };
-    
-    // Intersect the two offset lines, with a miter limit to prevent extreme spikes
+
+    // Intersect the two offset lines, cutting sharp convex corners square at the miter limit.
     const rawMiter = intersect(pPrev, tPrev, pCurr, tCurr);
     const cornerPt = { x: curr.x1, y: curr.y1 };
-    const maxMiterDist = Math.max(Math.abs(dCurr), Math.abs(dPrev)) * 2.5;
+    const maxMiterDist = Math.max(Math.abs(dPrev), Math.abs(dCurr)) * MITER_LIMIT;
     const miterDist = Math.hypot(rawMiter.x - cornerPt.x, rawMiter.y - cornerPt.y);
-    if (miterDist > maxMiterDist && maxMiterDist > 0) {
-      const avgX = (pPrev.x + pCurr.x) / 2;
-      const avgY = (pPrev.y + pCurr.y) / 2;
-      const dirX = avgX - cornerPt.x;
-      const dirY = avgY - cornerPt.y;
-      const dirLen = Math.hypot(dirX, dirY);
-      const targetLen = Math.max(Math.abs(dCurr), Math.abs(dPrev));
-      if (dirLen > 1e-4) {
-        miters.push({
-          x: cornerPt.x + (dirX / dirLen) * targetLen,
-          y: cornerPt.y + (dirY / dirLen) * targetLen
-        });
+    const signPrev = dPrev >= 0 ? 1 : -1;
+    const nPrev = { x: prevEndNormal.x * signPrev, y: prevEndNormal.y * signPrev };
+    const isConvex = tCurr.x * nPrev.x + tCurr.y * nPrev.y < 0;
+
+    if (isConvex && miterDist > maxMiterDist && maxMiterDist > 0) {
+      const bx = (rawMiter.x - cornerPt.x) / miterDist;
+      const by = (rawMiter.y - cornerPt.y) / miterDist;
+      const dotPrev = tPrev.x * bx + tPrev.y * by;
+      const dotCurr = tCurr.x * bx + tCurr.y * by;
+      if (Math.abs(dotPrev) < 1e-6 || Math.abs(dotCurr) < 1e-6) {
+        corners.push({ in: pPrev, out: pCurr });
       } else {
-        miters.push({ x: avgX, y: avgY });
+        const kPrev = (maxMiterDist - ((pPrev.x - cornerPt.x) * bx + (pPrev.y - cornerPt.y) * by)) / dotPrev;
+        const kCurr = (maxMiterDist - ((pCurr.x - cornerPt.x) * bx + (pCurr.y - cornerPt.y) * by)) / dotCurr;
+        corners.push({
+          in: { x: pPrev.x + tPrev.x * kPrev, y: pPrev.y + tPrev.y * kPrev },
+          out: { x: pCurr.x + tCurr.x * kCurr, y: pCurr.y + tCurr.y * kCurr },
+        });
       }
     } else {
-      miters.push(rawMiter);
+      corners.push({ in: rawMiter, out: rawMiter });
     }
   }
-  
+
   for (let i = 0; i < path.length; i++) {
     const curr = path[i];
     const d = dist(i);
-    const startMiter = miters[i];
-    const endMiter = miters[i + 1] || miters[0];
-    
+    const startCorner = corners[i];
+    const endCorner = isClosed ? corners[(i + 1) % corners.length] : corners[i + 1];
+
     const isBezier = curr.cx1 !== undefined && curr.cy1 !== undefined && curr.cx2 !== undefined && curr.cy2 !== undefined;
     if (isBezier) {
       const n1 = getBezierNormal(curr, 0.33);
       const n2 = getBezierNormal(curr, 0.66);
       offsetLines.push({
-        x1: startMiter.x, y1: startMiter.y,
-        x2: endMiter.x, y2: endMiter.y,
+        x1: startCorner.out.x, y1: startCorner.out.y,
+        x2: endCorner.in.x, y2: endCorner.in.y,
         cx1: curr.cx1! + n1.x * d, cy1: curr.cy1! + n1.y * d,
         cx2: curr.cx2! + n2.x * d, cy2: curr.cy2! + n2.y * d
       });
     } else {
       offsetLines.push({
-        x1: startMiter.x, y1: startMiter.y,
-        x2: endMiter.x, y2: endMiter.y
+        x1: startCorner.out.x, y1: startCorner.out.y,
+        x2: endCorner.in.x, y2: endCorner.in.y
+      });
+    }
+    if (endCorner.in !== endCorner.out) {
+      offsetLines.push({
+        x1: endCorner.in.x, y1: endCorner.in.y,
+        x2: endCorner.out.x, y2: endCorner.out.y
       });
     }
   }

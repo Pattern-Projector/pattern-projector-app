@@ -42,6 +42,7 @@ export function startAlteration(mode: AlterMode) {
   Engine.pushHistory();
 
   alterState.mode = mode;
+  alterState.templateSelected = false;
   alterState.originalLayerName = activeLayer.name;
   alterState.hiddenPieceNames = [];
 
@@ -143,6 +144,7 @@ export function cancelAlteration() {
   }
 
   alterState.mode = "none";
+  alterState.templateSelected = false;
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -225,6 +227,7 @@ export function commitAlteration() {
   Engine.saveSettings();
 
   alterState.mode = "none";
+  alterState.templateSelected = false;
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -539,6 +542,7 @@ export function commitBustAlteration() {
   Engine.saveSettings();
 
   alterState.mode = "none";
+  alterState.templateSelected = false;
   alterState.bustStep = "select_type";
   alterState.waistCutStart = null;
   alterState.waistCutEnd = null;
@@ -630,6 +634,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   const mode = record?.type || "bust_adjustment";
   alterState.mode = mode;
+  alterState.templateSelected = false;
 
   if (mode === "bust_adjustment") {
     alterState.bustPatternType = record?.bustPatternType ?? "dartless";

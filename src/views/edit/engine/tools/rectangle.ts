@@ -1,4 +1,4 @@
-import { paperScope, settings } from "../state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH } from "../state";
 import { pushHistory } from "../history";
 import { styleGuideLine } from "../ink";
 
@@ -79,8 +79,8 @@ export function createRectangle(
   const to = new paperScope.Point(center.x + wPx / 2, center.y + hPx / 2);
 
   const rect = new paperScope.Path.Rectangle(from, to);
-  rect.strokeColor = new paperScope.Color(0, 0, 0);
-  rect.strokeWidth = 1;
+  rect.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  rect.strokeWidth = DRAWN_LINE_WIDTH;
   rect.strokeScaling = false;
   rect.data = { isRectangle: true };
   rect.name = "Rectangle";

@@ -4,10 +4,7 @@ import { AlterNodeBackup, SlashMethod, SpreadDirection, SpreadType, SpreadUnit }
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_PURPLE, insetHinge } from "./draw";
-
-/** The ends' names: darker than the other labels on the cut. */
-const LABEL_DARK = "#1e1b4b";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, insetHinge, LABEL_INK } from "./draw";
 
 /**
  * The cut: a dashed line with a handle at each end to drag. With `labelled`, a pivot's ends are
@@ -23,7 +20,7 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   if (labelled) renderOriginalGhost();
 
   const line = new scope.Path.Line(p1, p2);
-  line.strokeColor = new scope.Color(GUIDE_PURPLE);
+  line.strokeColor = new scope.Color(GUIDE_BLUE);
   line.dashArray = [4, 4];
   line.strokeWidth = 1.5;
   line.strokeScaling = false;
@@ -41,7 +38,7 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   for (const [name, at, other] of handles) {
     const handle = new scope.Path.Circle(at, handleRadius / zoom);
     handle.fillColor = new scope.Color("#ffffff");
-    handle.strokeColor = new scope.Color(GUIDE_PURPLE);
+    handle.strokeColor = new scope.Color(GUIDE_BLUE);
     handle.strokeWidth = 2;
     handle.strokeScaling = false;
     handle.data = { isHelper: true, isSlashHandle: name };
@@ -69,10 +66,10 @@ function labelBeyond(group: paper.Group, at: paper.Point, other: paper.Point, la
   const anchor = at.add(dir.multiply((handleRadius + 6) / zoom));
   if (Math.abs(dir.x) >= 0.5) {
     // Beside the handle, reading away from it, centred on it.
-    addHaloText(group, anchor.add(new paper.Point(0, (size * 0.35) / zoom)), label, size, LABEL_DARK, dir.x > 0 ? "left" : "right");
+    addHaloText(group, anchor.add(new paper.Point(0, (size * 0.35) / zoom)), label, size, LABEL_INK, dir.x > 0 ? "left" : "right");
   } else {
     // Above or below it.
-    addHaloText(group, anchor.add(new paper.Point(0, dir.y > 0 ? (size * 0.8) / zoom : 0)), label, size, LABEL_DARK);
+    addHaloText(group, anchor.add(new paper.Point(0, dir.y > 0 ? (size * 0.8) / zoom : 0)), label, size, LABEL_INK);
   }
 }
 

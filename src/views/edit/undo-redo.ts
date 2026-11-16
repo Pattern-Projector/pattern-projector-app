@@ -5,8 +5,8 @@ import { withShortcut } from "@/lib/shortcuts";
 import * as Engine from "@/views/edit/engine";
 
 /**
- * Undo and Redo, in the drawer's header and beside the button that opens the drawer, so they're
- * in view whether the drawer's open or not.
+ * Undo, Redo and Save, in the drawer's header and beside the button that opens the drawer, so
+ * they're in view whether the drawer's open or not.
  */
 export function undoRedoButtons(undo: () => void, redo: () => void): HTMLElement[] {
   const button = (name: "undo" | "redo", canDo: boolean, run: () => void) => {
@@ -24,4 +24,19 @@ export function undoRedoButtons(undo: () => void, redo: () => void): HTMLElement
     }, [icon(name)]);
   };
   return [button("undo", Engine.canUndo(), undo), button("redo", Engine.canRedo(), redo)];
+}
+
+/** Save button, with a dot when there are unsaved edits. */
+export function saveButton(save: () => void, dirty: boolean): HTMLElement {
+  const label = t("Common.save");
+  return el("button", {
+    type: "button",
+    class: `btn-ghost icon-only btn-edit-save ${dirty ? "is-dirty" : ""}`.trim(),
+    title: withShortcut(label, "save"),
+    "data-label": label,
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      save();
+    },
+  }, [icon("save")]);
 }

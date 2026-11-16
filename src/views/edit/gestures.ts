@@ -66,6 +66,21 @@ export function setupEditGestures(
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
   let isHoveringRotate = false;
+  let pendingTemplateTap: boolean | null = null;
+  let isTwisting = false;
+  let twistLayer: paper.Layer | null = null;
+  let twistAngle = 0;
+  let twistRawTurn = 0;
+  let twistAppliedTurn = 0;
+  let twistMid: paper.Point | null = null;
+  let didPushTwistHistory = false;
+
+  const normalizeAngleDelta = (deg: number) => ((deg + 540) % 360) - 180;
+  const finishTransform = (didPushHistory: boolean) => {
+    if (didPushHistory) Engine.saveSettings();
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
 
   const applyRotateCursor = () => {
     wrapper.dataset.cursor = "rotate";
@@ -133,7 +148,7 @@ export function setupEditGestures(
       );
       [line, capLeft, capRight].forEach(p => {
         p.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-        p.strokeWidth = 1;
+        p.strokeWidth = Engine.DRAWN_LINE_WIDTH;
         p.strokeScaling = false;
         stampGroup.addChild(p);
       });
@@ -672,7 +687,7 @@ export function setupEditGestures(
       Engine.clearPathHandles();
       const newPath = new Engine.paperScope.Path();
       newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-      newPath.strokeWidth = 1;
+      newPath.strokeWidth = Engine.DRAWN_LINE_WIDTH;
       newPath.strokeScaling = false;
       newPath.add(pt);
       Engine.setActiveTracePath(newPath);
@@ -812,8 +827,26 @@ export function setupEditGestures(
         selectionPath.remove();
         selectionPath = null;
       }
-      isDraggingCanvas = true;
+      pendingTemplateTap = null;
       const pts = Array.from(pointers.values());
+      const s = Engine.settings;
+      const activeLayer = Engine.paperScope?.project?.activeLayer ?? null;
+      if (s.activeTool === "select" && Engine.isPiecePicked() && activeLayer && !Engine.isLayerLocked(activeLayer)) {
+        const bounds = Engine.getLayerContentBounds(activeLayer)?.expand(24 / s.zoom);
+        const p1 = viewToProject(pts[0].clientX, pts[0].clientY);
+        const p2 = viewToProject(pts[1].clientX, pts[1].clientY);
+        if (bounds && bounds.contains(p1) && bounds.contains(p2)) {
+          isTwisting = true;
+          twistLayer = activeLayer;
+          twistAngle = p2.subtract(p1).angle;
+          twistRawTurn = 0;
+          twistAppliedTurn = 0;
+          twistMid = p1.add(p2).divide(2);
+          didPushTwistHistory = false;
+          return;
+        }
+      }
+      isDraggingCanvas = true;
       initialPinchDist = getPinchDist(pts[0], pts[1]);
       initialPinchCenter = getPinchCenter(pts[0], pts[1]);
       initialZoom = Engine.settings.zoom;
@@ -824,6 +857,13 @@ export function setupEditGestures(
     if (pointers.size > 2) {
       isDraggingCanvas = false;
       isDraggingActiveGroup = false;
+      if (isTwisting) {
+        isTwisting = false;
+        twistLayer = null;
+        twistMid = null;
+        finishTransform(didPushTwistHistory);
+        didPushTwistHistory = false;
+      }
       return;
     }
 
@@ -1020,6 +1060,8 @@ export function setupEditGestures(
               }
             }
           }
+          const area = AlterEngine.bustTemplateArea();
+          pendingTemplateTap = area ? area.contains(pt) : false;
           isDraggingCanvas = true;
           return;
         }
@@ -1748,6 +1790,32 @@ export function setupEditGestures(
 
     if (pointers.size === 2) {
       const pts = Array.from(pointers.values());
+      if (isTwisting && twistLayer && twistMid) {
+        if (!isDragThresholdExceeded) return;
+        const p1 = viewToProject(pts[0].clientX, pts[0].clientY);
+        const p2 = viewToProject(pts[1].clientX, pts[1].clientY);
+        const newAngle = p2.subtract(p1).angle;
+        const newMid = p1.add(p2).divide(2);
+        if (!didPushTwistHistory) {
+          Engine.pushHistory();
+          didPushTwistHistory = true;
+        }
+        twistRawTurn += normalizeAngleDelta(newAngle - twistAngle);
+        const nearest90 = Math.round(twistRawTurn / 90) * 90;
+        const targetTurn = Math.abs(twistRawTurn - nearest90) <= 3 ? nearest90 : twistRawTurn;
+        const delta = targetTurn - twistAppliedTurn;
+        if (Math.abs(delta) > 1e-6) {
+          Engine.rotateLayerItems(twistLayer, delta, newMid);
+          twistAppliedTurn = targetTurn;
+        }
+        const move = newMid.subtract(twistMid);
+        if (move.length > 1e-6) Engine.translateLayerItems(twistLayer, move);
+        twistAngle = newAngle;
+        twistMid = newMid;
+        Engine.updateLayoutSelectionBoxes();
+        deps.renderDrawings();
+        return;
+      }
       const dist = getPinchDist(pts[0], pts[1]);
       const center = getPinchCenter(pts[0], pts[1]);
 
@@ -2159,22 +2227,14 @@ export function setupEditGestures(
       }
       scaleCenter = null;
       scaleTargetItem = null;
-      if (didPushScaleHistory) {
-        Engine.saveSettings();
-      }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      finishTransform(didPushScaleHistory);
     }
 
     if (isRotatingSelection) {
       isRotatingSelection = false;
       rotateCenter = null;
       rotateTargetItem = null;
-      if (didPushRotateHistory) {
-        Engine.saveSettings();
-      }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      finishTransform(didPushRotateHistory);
       restoreCursor();
     }
 
@@ -2228,8 +2288,8 @@ export function setupEditGestures(
           const from = new Engine.paperScope!.Point(Math.min(rectangleStart.x, pt.x), Math.min(rectangleStart.y, pt.y));
           const to = new Engine.paperScope!.Point(Math.max(rectangleStart.x, pt.x), Math.max(rectangleStart.y, pt.y));
           const rect = new Engine.paperScope!.Path.Rectangle(from, to);
-          rect.strokeColor = new Engine.paperScope!.Color(0, 0, 0);
-          rect.strokeWidth = 1;
+          rect.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
+          rect.strokeWidth = Engine.DRAWN_LINE_WIDTH;
           rect.strokeScaling = false;
           rect.data = { isRectangle: true };
           rect.name = "Rectangle";
@@ -2290,8 +2350,27 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
+    if (pendingTemplateTap !== null) {
+      const inside = pendingTemplateTap;
+      pendingTemplateTap = null;
+      if (!hadMultiplePointers && !isDragThresholdExceeded && AlterEngine.alterState.templateSelected !== inside) {
+        AlterEngine.alterState.templateSelected = inside;
+        AlterEngine.drawBustTemplateHelpers();
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
+    }
+
     pointers.delete(e.pointerId);
     pointerStartPos.delete(e.pointerId);
+
+    if (isTwisting && pointers.size < 2) {
+      isTwisting = false;
+      twistLayer = null;
+      twistMid = null;
+      finishTransform(didPushTwistHistory);
+      didPushTwistHistory = false;
+    }
 
     if (pointers.size === 1) {
       const remaining = Array.from(pointers.values())[0];
@@ -2428,22 +2507,14 @@ export function setupEditGestures(
       }
       scaleCenter = null;
       scaleTargetItem = null;
-      if (didPushScaleHistory) {
-        Engine.saveSettings();
-      }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      finishTransform(didPushScaleHistory);
     }
 
     if (isRotatingSelection) {
       isRotatingSelection = false;
       rotateCenter = null;
       rotateTargetItem = null;
-      if (didPushRotateHistory) {
-        Engine.saveSettings();
-      }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      finishTransform(didPushRotateHistory);
       restoreCursor();
     }
 

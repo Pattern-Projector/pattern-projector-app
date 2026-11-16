@@ -23,7 +23,7 @@ import { warningIcon } from "@/components/icons";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
-import { undoRedoButtons } from "@/views/edit/undo-redo";
+import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
 type DrawerSectionId = "pieces" | "layers" | "fabric" | "history";
 
@@ -105,6 +105,8 @@ export interface DrawerActions {
   refreshCanvas: () => void;
   undo?: () => void;
   redo?: () => void;
+  save?: () => void;
+  isDirty?: boolean;
   /** Laying the pieces out on the fabric is a tool on the canvas. */
   layOut?: () => void;
   selectPenTool?: () => void;
@@ -902,9 +904,9 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     {
       type: "button",
       class: "btn-ghost icon-only btn-edit-drawer edit-drawer-close active",
-      title: t("Common.close"),
-      "aria-label": t("Common.close"),
-      "data-label": t("Common.close"),
+      title: t("Common.collapse"),
+      "aria-label": t("Common.collapse"),
+      "data-label": t("Common.collapse"),
       onclick: actions.close,
     },
     [icon("view_sidebar")],
@@ -920,11 +922,12 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
         el("span", { class: "floating-drag-pill" }),
       ]),
       el("div", { class: "edit-drawer-header-actions" }, [
-        downloadMenuButton(),
         ...undoRedoButtons(
           () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
           () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
         ),
+        saveButton(() => actions.save?.(), !!actions.isDirty),
+        downloadMenuButton(),
         drawerToggle,
       ]),
     ]),

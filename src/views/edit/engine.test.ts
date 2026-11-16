@@ -1,6 +1,7 @@
 // @ts-nocheck: ported from the old app (pattern-projector-core). It reaches into paper.js items
 // in ways its typings don't describe (segments on an Item, and so on); the engine itself is checked.
 import { describe, it, expect, beforeEach } from 'vitest';
+import paper from 'paper';
 import * as Engine from './engine';
 import { state } from '@/state';
 import { canDeleteForTool, deleteForTool } from "./delete";
@@ -2796,8 +2797,8 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
 
-    // In edit view, railButton is added to state.headerToolbar
-    const saveBtn = state.headerToolbar?.querySelector(".btn-edit-save") as HTMLButtonElement;
+    // Save lives in the drawer header (or the floating stack when closed).
+    const saveBtn = editView.element.querySelector(".btn-edit-save") as HTMLButtonElement;
     expect(saveBtn).not.toBeNull();
 
     saveBtn.click();
@@ -2807,5 +2808,39 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     expect(mockWritable.close).toHaveBeenCalled();
 
     editView.destroy();
+  });
+
+  it("keeps width 2 and denim on pen lines and rectangles across save and load, and recolours saved #7341a8 lines", async () => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    const layer = new scope.Layer({ name: "Piece 1" });
+    layer.activate();
+
+    const pen = new scope.Path.Line({ from: [10, 10], to: [100, 10] });
+    pen.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+    pen.strokeWidth = Engine.DRAWN_LINE_WIDTH;
+    pen.strokeScaling = false;
+
+    Engine.createRectangle(96, 96);
+    const oldPurple = new scope.Path.Line({ from: [10, 50], to: [100, 50] });
+    oldPurple.strokeColor = new scope.Color("#7341a8");
+    oldPurple.strokeWidth = 1;
+
+    state.currentFileName = "drawn-lines-test.svg";
+    state.fileData = new Blob(["<svg width='100' height='100'></svg>"], { type: "image/svg+xml" }) as any;
+    await Engine.saveSettings();
+    const saved = Engine.settings.paperJSON;
+    expect(saved).toBeTruthy();
+
+    scope.project.clear();
+    await Engine.loadSettings("drawn-lines-test.svg");
+
+    const paths = scope.project.getItems({ class: scope.Path }) as paper.Path[];
+    expect(paths).toHaveLength(3);
+    for (const p of paths) {
+      expect(p.strokeWidth).toBe(Engine.DRAWN_LINE_WIDTH);
+      expect(p.strokeColor?.toCSS(true).toLowerCase()).toBe(Engine.EDIT_ANNOTATION_COLOR);
+    }
   });
 });

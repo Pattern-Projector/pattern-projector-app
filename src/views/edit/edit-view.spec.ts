@@ -72,6 +72,14 @@ test.describe("Edit view", () => {
 
     // The history in the drawer, newest first, with undo/redo in its header.
     await openDrawer(page);
+    const headerButtons = page.locator(".edit-drawer-header-actions button");
+    await expect(headerButtons).toHaveCount(5);
+    await expect(headerButtons.nth(0)).toHaveAttribute("title", /^Undo/);
+    await expect(headerButtons.nth(1)).toHaveAttribute("title", /^Redo/);
+    await expect(headerButtons.nth(2)).toHaveClass(/btn-edit-save/);
+    await expect(headerButtons.nth(3)).toHaveAttribute("title", "Download");
+    await expect(headerButtons.nth(4)).toHaveAttribute("title", "Collapse");
+
     const undo = page.locator(".edit-drawer-header button[title^='Undo']");
     const redo = page.locator(".edit-drawer-header button[title^='Redo']");
     await expect(undo).toBeEnabled();
@@ -82,8 +90,7 @@ test.describe("Edit view", () => {
     await expect(redo).toBeEnabled();
     await expect(page.locator(".edit-drawer .edit-history-item").last()).toHaveClass(/active/);
 
-    await scrollRailTo(page, ".btn-edit-save");
-    await page.locator(".btn-edit-save").click();
+    await page.locator(".edit-drawer-header .btn-edit-save").click();
     await expect(page.locator(".toast")).toContainText("Saved");
   });
 
@@ -231,5 +238,30 @@ test.describe("Edit view", () => {
     await expect(steps).toHaveCount(3);
     await page.locator(".edit-drawer .edit-piece.active .edit-piece-more").click();
     await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
+  });
+
+  test("bust template: tapping inside shows Rotate and Flip, and Rotate turns the template", async ({ page }) => {
+    await openInEditView(page);
+    await openDrawer(page);
+
+    const piece = page.locator(".edit-drawer .edit-piece").first();
+    await piece.hover();
+    await piece.locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-start-bust").click();
+    await expect(page.locator('.edit-toolbar[data-alter="bust_adjustment"]')).toBeVisible();
+
+    const ws = await page.locator(".edit-workspace").boundingBox();
+    expect(ws).not.toBeNull();
+    const cx = ws!.x + ws!.width / 2;
+    const cy = ws!.y + ws!.height / 2;
+    await page.mouse.click(cx, cy);
+
+    const actionsBox = page.locator(".edit-template-actions");
+    await expect(actionsBox).toBeVisible();
+    const before = await actionsBox.boundingBox();
+    await actionsBox.locator(".edit-template-rotate").click();
+    await expect(actionsBox).toBeVisible();
+    const after = await actionsBox.boundingBox();
+    expect(after!.x !== before!.x || after!.y !== before!.y).toBe(true);
   });
 });

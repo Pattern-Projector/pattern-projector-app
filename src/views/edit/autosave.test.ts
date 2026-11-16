@@ -43,11 +43,11 @@ describe("Edit View Autosave and Dirty State", () => {
     vi.useRealTimers();
   });
 
-  const getSaveBtn = () => state.headerToolbar?.querySelector(".btn-edit-save") as HTMLButtonElement;
+  const getSaveBtn = (root: ParentNode) => root.querySelector(".btn-edit-save") as HTMLButtonElement;
 
   it("initializes without the dirty indicator on the save button", async () => {
     const editView = await renderEditView();
-    const saveBtn = getSaveBtn();
+    const saveBtn = getSaveBtn(editView.element);
     expect(saveBtn).not.toBeNull();
     expect(saveBtn.classList.contains("is-dirty")).toBe(false);
     editView.destroy();
@@ -55,7 +55,7 @@ describe("Edit View Autosave and Dirty State", () => {
 
   it("marks save button as dirty when a change is made", async () => {
     const editView = await renderEditView();
-    const saveBtn = getSaveBtn();
+    const saveBtn = getSaveBtn(editView.element);
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
@@ -87,15 +87,15 @@ describe("Edit View Autosave and Dirty State", () => {
   it("triggers manual save when save button is clicked, showing toast and clearing dirty state", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn();
+    const saveBtn = getSaveBtn(editView.element);
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");
     expect(saveBtn.classList.contains("is-dirty")).toBe(true);
 
-    getSaveBtn().click();
+    getSaveBtn(editView.element).click();
     await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
-    await vi.waitFor(() => expect(getSaveBtn().classList.contains("is-dirty")).toBe(false));
+    await vi.waitFor(() => expect(getSaveBtn(editView.element).classList.contains("is-dirty")).toBe(false));
     expect(showToast).toHaveBeenCalled();
 
     editView.destroy();
@@ -104,7 +104,7 @@ describe("Edit View Autosave and Dirty State", () => {
   it("silently autosaves after debounced delay without showing toast and clears dirty state", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn();
+    const saveBtn = getSaveBtn(editView.element);
 
     vi.useFakeTimers();
 
@@ -116,7 +116,7 @@ describe("Edit View Autosave and Dirty State", () => {
     await vi.advanceTimersByTimeAsync(2100);
 
     expect(mockHandle.createWritable).toHaveBeenCalled();
-    await vi.waitFor(() => expect(getSaveBtn().classList.contains("is-dirty")).toBe(false));
+    await vi.waitFor(() => expect(getSaveBtn(editView.element).classList.contains("is-dirty")).toBe(false));
     expect(showToast).not.toHaveBeenCalled();
 
     vi.useRealTimers();
@@ -126,7 +126,7 @@ describe("Edit View Autosave and Dirty State", () => {
   it("flushes save when view changes away from edit", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
-    const saveBtn = getSaveBtn();
+    const saveBtn = getSaveBtn(editView.element);
 
     new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
     Engine.pushHistory("Add shape");

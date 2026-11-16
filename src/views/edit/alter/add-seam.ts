@@ -10,14 +10,12 @@ import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { resetAlteredLayer, splitPathAtCrossings } from "./utils";
-import { addHaloText, GUIDE_PURPLE } from "./draw";
+import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { defaultSlashLine } from "./slash-spread";
 
 /** Which of the two new pieces something goes to. */
 type Side = 1 | 2;
 
-/** The two new pieces' tints while the seam's being placed. */
-const PART_TINTS: Record<Side, string> = { 1: "#2563eb", 2: "#d97706" };
 /** The seam's points on screen, in screen pixels. */
 const POINT_RADIUS = 6.5;
 /** A seam longer than this (4 in) gets two notches, a single and a double, so the pieces only go one way round. */
@@ -237,9 +235,7 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tin
       for (const side of [1, 2] as Side[]) {
         const part = clipTo(item, (item === outline ? areas.withAllowance : areas.plain)[side], side);
         if (part && tint && item === outline) {
-          const fill = new scope.Color(PART_TINTS[side]);
-          fill.alpha = 0.12;
-          part.fillColor = fill;
+          part.fillColor = guideTint(0.12, PIECE_TINTS[side - 1]);
           part.data.seamTint = true;
         }
       }
@@ -299,7 +295,7 @@ function drawSeamHelpers() {
   clearHelpers();
   const group = getHelperGroup();
   const line = seamPath();
-  line.strokeColor = new scope.Color(GUIDE_PURPLE);
+  line.strokeColor = new scope.Color(GUIDE_BLUE);
   line.strokeWidth = 2;
   line.dashArray = [6, 4];
   line.strokeScaling = false;
@@ -313,8 +309,8 @@ function drawSeamHelpers() {
   }
   alterState.seamPoints.forEach((p, i) => {
     const handle = new scope.Path.Circle(p.point, POINT_RADIUS / zoom);
-    handle.fillColor = new scope.Color(i === alterState.selectedSeamPoint ? GUIDE_PURPLE : "#ffffff");
-    handle.strokeColor = new scope.Color(GUIDE_PURPLE);
+    handle.fillColor = new scope.Color(i === alterState.selectedSeamPoint ? GUIDE_BLUE : "#ffffff");
+    handle.strokeColor = new scope.Color(GUIDE_BLUE);
     handle.strokeWidth = 2;
     handle.strokeScaling = false;
     handle.data = { isHelper: true, isSeamPoint: i };
