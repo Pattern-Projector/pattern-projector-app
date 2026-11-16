@@ -418,6 +418,33 @@ describe("Import Wizard Steps & Path Deletion", () => {
       handlePageAction(deps, 1, "setFirstPage");
       expect(Engine.settings.currentPageRange).toBe("5-10");
     });
+
+    it("moves the selected page and subsequent pages to the next row when fillLine is triggered", async () => {
+      const Engine = await import("./engine");
+      const { handlePageAction } = await import("./actions");
+      const { getFlatRangeArray } = await import("@/lib/pagination");
+
+      Engine.settings.pageCount = 6;
+      Engine.settings.currentPageRange = "1-6";
+      Engine.settings.currentLineCount = 3;
+      Engine.settings.currentLineDirection = "column";
+
+      const deps: any = {
+        vs: { panX: 0, panY: 0, zoomScale: 1 },
+        actions: { triggerRender: vi.fn(), updateGridLayout: vi.fn() },
+        updateTransform: vi.fn(),
+      };
+
+      // Trigger "Start new row here" on page 2 (index 1)
+      handlePageAction(deps, 1, "fillLine");
+      expect(Engine.settings.currentPageRange).toBe("1,>,2-6");
+      expect(getFlatRangeArray(Engine.settings.currentPageRange, 6, 3)).toEqual([
+        "1", "0", "0",
+        "2", "3", "4",
+        "5", "6",
+      ]);
+      expect(deps.actions.triggerRender).toHaveBeenCalled();
+    });
   });
 
   describe("renderImportView wizard flow", () => {
@@ -992,13 +1019,50 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const zoomWrapper = view.element.querySelector(".zoom-wrapper") as HTMLElement;
       expect(zoomWrapper).not.toBeNull();
 
-      // Trigger zoom gesture
+      // Trigger zoom gesture (pinch / Ctrl+wheel)
       const preview = view.element.querySelector(".output-preview") as HTMLElement;
-      preview.dispatchEvent(new WheelEvent("wheel", { deltaY: 200, clientX: 250, clientY: 250, bubbles: true }));
+      preview.dispatchEvent(new WheelEvent("wheel", { deltaY: 200, clientX: 250, clientY: 250, ctrlKey: true, bubbles: true }));
 
       const zoomScaleStr = zoomWrapper.style.getPropertyValue("--zoom-scale");
       expect(zoomScaleStr).toBeTruthy();
       expect(parseFloat(zoomScaleStr)).toBeLessThan(1.0);
+
+      view.destroy();
+    });
+
+    it("pans instead of zooming on two-finger trackpad scroll (wheel without ctrlKey)", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-pan-wheel.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-pan-wheel.pdf",
+        pdfBuffer: new ArrayBuffer(0),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [],
+        dimensions: { width: 500, height: 500 },
+        svgs: [`<svg viewBox="0 0 500 500"><path d="M0 0 L500 500"/></svg>`],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([`<svg viewBox="0 0 500 500"><path d="M0 0 L500 500"/></svg>`]);
+
+      const view = renderImportView();
+      const zoomWrapper = view.element.querySelector(".zoom-wrapper") as HTMLElement;
+      expect(zoomWrapper).not.toBeNull();
+      const initialZoom = zoomWrapper.style.getPropertyValue("--zoom-scale");
+      const initialTransform = zoomWrapper.style.transform;
+
+      const preview = view.element.querySelector(".output-preview") as HTMLElement;
+      preview.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, deltaY: 120, clientX: 250, clientY: 250, ctrlKey: false, bubbles: true }));
+
+      expect(zoomWrapper.style.getPropertyValue("--zoom-scale")).toBe(initialZoom);
+      expect(zoomWrapper.style.transform).not.toBe(initialTransform);
+      expect(Engine.cachedPrepData?.viewTransform?.x).toBe(-40);
+      expect(Engine.cachedPrepData?.viewTransform?.y).toBe(-120);
 
       view.destroy();
     });

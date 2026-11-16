@@ -78,7 +78,7 @@ export function handlePageAction(deps: PrepInteractionDeps, index: number, actio
     return;
   } else {
     if (action === "fillLine") {
-      flat.splice(index + 1, 0, ">");
+      flat.splice(index, 0, ">");
     } else { // "insert" action
       const insertPos = Math.max(0, Math.min(flat.length, index + offset));
       flat.splice(insertPos, 0, "0");

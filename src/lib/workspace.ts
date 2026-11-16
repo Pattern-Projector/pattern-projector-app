@@ -45,6 +45,21 @@ export function setupWorkspaceGestures(deps: WorkspaceInteractionDeps, customGes
   
   return setupGestures({
     element: deps.workspace,
+    onWheel: (e) => {
+      if (customGestures.onWheel && customGestures.onWheel(e) === false) {
+        return false;
+      }
+      if (e.ctrlKey) {
+        return true;
+      }
+      const rect = deps.workspace.getBoundingClientRect();
+      const multiplier = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? rect.height : 1;
+      const s = deps.getState();
+      s.panX -= e.deltaX * multiplier;
+      s.panY -= e.deltaY * multiplier;
+      deps.updateTransform(true);
+      return false;
+    },
     onZoom: (zoomDelta, midX, midY) => {
       if (deps.disableZoom) return;
       let preventDefault = false;
