@@ -791,8 +791,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const lineIndex = parseInt(dLineIndexAttr);
         if (lineIndex >= 0) {
           if (s.showDraftingToolbar && s.selectedDraftingLineIndex === lineIndex) {
-            // Selected: drag a segment to bend it through a waymark there (a double tap
-            // straightens it).
+            // Selected: double-tap adds a point; drag bends the segment through a waymark there.
             vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
             const line = s.draftingLines[lineIndex];
             const near = Engine.nearestOnDraftingLine(line, clientToPattern(e.clientX, e.clientY));
@@ -802,7 +801,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
               lastSegmentTap = { line: lineIndex, segment: near.segment, time: now, x: e.clientX, y: e.clientY };
               if (last && last.line === lineIndex && last.segment === near.segment && now - last.time < 450 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
                 lastSegmentTap = null;
-                Engine.straightenDraftingSegment(line, near.segment);
+                Engine.addDraftingNodeAt(line, near.segment, near.t);
+                Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
                 Engine.saveSettings();
                 refreshView();
                 return false;

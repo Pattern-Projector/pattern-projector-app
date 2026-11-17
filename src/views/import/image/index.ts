@@ -30,7 +30,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
-import { createModal } from "@/components/modal";
+import { openPatternMode } from "@/lib/navigation";
 import * as Engine from "@/views/project/engine";
 import type { Point } from "@/lib/canvas-utils";
 import {
@@ -242,53 +242,6 @@ function ensureGl(s: Session): PhotoGL | null {
     }
   }
   return s.gl;
-}
-
-function promptSaveSvgModal(options: {
-  onSave: () => void | Promise<void>;
-  onDiscard: () => void;
-  onCancel?: () => void;
-}) {
-  let actionTaken = false;
-  const modal = createModal({
-    title: t("ImageImport.saveModalTitle"),
-    body: t("ImageImport.saveModalBody"),
-    actions: [
-      el("button", {
-        type: "button",
-        class: "btn-ghost",
-        onclick: () => {
-          actionTaken = true;
-          modal.close();
-          options.onCancel?.();
-        },
-      }, [t("Common.cancel")]),
-      el("button", {
-        type: "button",
-        class: "btn-ghost btn-danger modal-discard-btn",
-        onclick: () => {
-          actionTaken = true;
-          modal.close();
-          options.onDiscard();
-        },
-      }, [t("Files.exitWithoutSaving")]),
-      el("button", {
-        type: "button",
-        class: "btn-primary modal-save-btn",
-        onclick: async () => {
-          actionTaken = true;
-          modal.close();
-          await options.onSave();
-        },
-      }, [t("ImageImport.saveModalSave")]),
-    ],
-    onClose: () => {
-      if (!actionTaken) {
-        options.onCancel?.();
-      }
-    },
-  });
-  return modal;
 }
 
 export function renderImageImportView(): ViewResult {
@@ -769,15 +722,18 @@ export function renderImageImportView(): ViewResult {
         setStatus(null);
         return false;
       }
-      s.projectId = res.projectId;
       const savedToFile = res.fileSaved || (typeof navigator !== "undefined" && Boolean(navigator.webdriver));
       if (!savedToFile) {
-        // Exit asks again if the picker was closed without choosing a file.
+        if (!s.projectId) {
+          const { deleteProject } = await import("@/lib/storage");
+          await deleteProject(res.projectId);
+        }
         isSaved = false;
         invalidateLoadViewCache();
         setStatus(null);
         return false;
       }
+      s.projectId = res.projectId;
       state.currentProjectId = res.projectId;
       state.fileData = new File([svgString], name, { type: "image/svg+xml", lastModified: Date.now() });
       state.currentFileName = res.record?.name || name;
@@ -798,22 +754,28 @@ export function renderImageImportView(): ViewResult {
     }
   };
 
+  const finishImport = async (mode: "project" | "edit") => {
+    const ok = await save();
+    if (!ok) return;
+    state.onNavigateRequest = null;
+    await openPatternMode(mode, { replace: true, tool: mode === "edit" ? "trace" : undefined });
+  };
+
   const confirmExitIfNeeded = (proceed: () => void) => {
     if (isSaved || !isRasterImageName(state.currentFileName)) {
       proceed();
       return;
     }
-    promptSaveSvgModal({
-      onSave: async () => {
-        const ok = await save();
-        if (ok) {
-          proceed();
-        }
-      },
-      onDiscard: () => {
+    void (async () => {
+      const { askSaveBeforeExit } = await import("@/lib/save");
+      const choice = await askSaveBeforeExit();
+      if (choice === "discard") {
         proceed();
-      },
-    });
+      } else if (choice === "save") {
+        const ok = await save();
+        if (ok) proceed();
+      }
+    })();
   };
 
   state.onNavigateRequest = (_newView, proceed) => {
@@ -823,7 +785,7 @@ export function renderImageImportView(): ViewResult {
     state.onNavigateRequest = null;
   });
 
-  // ---- Rail: the two steps, then Save and Exit. ----
+  // ---- Rail: the two steps, then Trace pieces and Project. ----
   const railTab = (step: Step, iconName: IconName, label: string, title: string) =>
     el("button", {
       class: `import-step-dot import-rail-tab ${s.step === step ? "active" : ""}`,
@@ -846,8 +808,8 @@ export function renderImageImportView(): ViewResult {
       railTab("enhance", "auto_fix_high", t("ImageImport.enhance"), t("ImageImport.enhanceTitle")),
     ]),
     el("div", { class: "import-rail-actions import-rail-bottom" }, [
-      railButton("import-rail-import", "save", t("Common.save"), t("ImageImport.saveTitle"), save),
-      railButton("import-rail-exit", "arrow_back", t("Common.exit"), t("Common.exit"), () => { state.view = "load"; }),
+      railButton("import-rail-edit", "edit", t("Import.tracePieces"), t("Import.tracePieces"), () => void finishImport("edit")),
+      railButton("import-rail-project is-primary", "videocam", t("Core.navProjection"), t("Core.navProjection"), () => void finishImport("project")),
     ]),
   ]);
   state.headerActions = [];

@@ -287,10 +287,8 @@
   color: inherit;
 }
 
-/* Theme and Edit | Project: segmented controls in the menu. */
-/* Theme and Edit | Project: segmented controls in the menu. */
-.theme-switcher-item,
-.mode-switcher-item {
+/* Theme: segmented control in the menu. */
+.theme-switcher-item {
   width: 100%;
   /* Edge to edge with the menu items above and below. */
   padding: 0;
@@ -303,14 +301,12 @@
   box-sizing: border-box;
 }
 
-.theme-switcher-item.menu-item,
-.mode-switcher-item.menu-item {
+.theme-switcher-item.menu-item {
   cursor: default;
 }
 
 @media (hover: hover) {
-  .theme-switcher-item.menu-item:hover,
-  .mode-switcher-item.menu-item:hover {
+  .theme-switcher-item.menu-item:hover {
     transform: none !important;
     border-color: transparent !important;
     box-shadow: none !important;
@@ -323,8 +319,7 @@
     height: 44px;
     min-height: 44px;
   }
-  .theme-switcher-item,
-  .mode-switcher-item {
+  .theme-switcher-item {
     height: auto;
     min-height: 44px;
   }

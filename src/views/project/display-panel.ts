@@ -90,11 +90,6 @@ function fillDisplayPanel(panel: HTMLElement) {
     ...rest,
   );}
 
-/** Opens the Display panel from its rail button (for the scale warning's link). */
-export function openDisplayPanel() {
-  if (!displayPanel.isOpen()) document.querySelector<HTMLElement>(".btn-display")?.click();
-}
-
 /** The rail button that opens the Display panel. It shows a scale that isn't 100%. */
 export function renderDisplayButton(patternScale = 100): HTMLElement {
   const open = displayPanel.isOpen();

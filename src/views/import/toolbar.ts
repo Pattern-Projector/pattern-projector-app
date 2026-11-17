@@ -261,16 +261,16 @@ export function renderImportToolbar(
   s: ToolbarState,
   actions: ToolbarActions,
   stepIndex: number,
-  outputMode: "svg" | "pdf",
+  isImagePdf: boolean,
   layerList: HTMLElement,
   showHideBar: HTMLElement,
   hasLayers: boolean,
   onNavigate: (index: number) => void,
-  onImport: () => void,
+  onProject: () => void,
+  onEdit: () => void,
   onPrint?: () => void,
-  onExit?: () => void,
 ) {
-  const steps = getWizardSteps(outputMode, hasLayers);
+  const steps = getWizardSteps(hasLayers);
   const stepName = steps[stepIndex];
 
   const globalActions: HTMLElement[] = [];
@@ -292,31 +292,30 @@ export function renderImportToolbar(
     );
   }
 
+  const editLabel = isImagePdf ? t("Import.tracePieces") : t("Import.editPieces");
   bottomItems.push(
     el("button", {
-      class: "import-step-dot import-rail-import",
-      title: t("Import.saveTitle"),
-      "aria-label": t("Common.save"),
-      onclick: onImport,
+      class: "import-step-dot import-rail-edit",
+      title: editLabel,
+      "aria-label": editLabel,
+      onclick: onEdit,
     }, [
-      icon("save", { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [t("Common.save")]),
+      icon("edit", { class: "import-rail-icon", style: "font-size: 20px;" }),
+      el("span", {}, [editLabel]),
     ])
   );
 
-  if (onExit) {
-    bottomItems.push(
-      el("button", {
-        class: "import-step-dot import-rail-exit",
-        title: t("Common.exit"),
-        "aria-label": t("Common.exit"),
-        onclick: onExit,
-      }, [
-        icon("arrow_back", { class: "import-rail-icon", style: "font-size: 20px;" }),
-        el("span", {}, [t("Common.exit")]),
-      ])
-    );
-  }
+  bottomItems.push(
+    el("button", {
+      class: "import-step-dot import-rail-project is-primary",
+      title: t("Core.navProjection"),
+      "aria-label": t("Core.navProjection"),
+      onclick: onProject,
+    }, [
+      icon("videocam", { class: "import-rail-icon", style: "font-size: 20px;" }),
+      el("span", {}, [t("Core.navProjection")]),
+    ])
+  );
 
   let content: HTMLElement[] = [];
   if (stepName === "Layout") {

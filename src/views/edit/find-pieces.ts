@@ -124,15 +124,19 @@ export function resetDiscoveryCache(patternId?: string): void {
  * Computes the likely number of pieces in the background when a single-layer pattern is opened,
  * calling `onDetected` if 2 or more pieces are found so the drawer can show the prompt card.
  */
+function patternPieceLayers(): paper.Layer[] {
+  return Engine.getPatternLayers().filter((l) => !l.data?.isMarkings && l.name !== "Markings");
+}
+
 function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string): void {
   const key = getPatternKey(patternId);
   if (findPiecesState.active || isFindPiecesDiscoveryDismissed(key)) return;
-  if (Engine.getPatternLayers().length !== 1) return;
+  if (patternPieceLayers().length !== 1) return;
   if (discoveryCountCache.has(key) || discoveryInFlight.has(key)) return;
 
   discoveryInFlight.add(key);
   const run = () => {
-    if (!Engine.paperScope?.project || Engine.getPatternLayers().length !== 1) {
+    if (!Engine.paperScope?.project || patternPieceLayers().length !== 1) {
       discoveryInFlight.delete(key);
       return;
     }
@@ -575,7 +579,7 @@ export function renderFindPiecesDiscoveryBanner(
   onSelectPenTool?: () => void,
 ): HTMLElement | null {
   if (findPiecesState.active) return null;
-  const layers = Engine.getPatternLayers();
+  const layers = patternPieceLayers();
   if (layers.length !== 1) return null;
 
   const hasVectors = Engine.hasVectorLineWork();

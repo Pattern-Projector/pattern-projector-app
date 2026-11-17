@@ -9,6 +9,8 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { makeFloatingDraggable, forgetFloatingPosition } from "@/components/toolbar/floating-drag";
 import { settings as projectSettings } from "@/views/project/engine";
 import { LOGO_SVG } from "@/components/icons";
+import { renderSegmentedControl } from "@/components/segmented-control";
+import { openPatternMode, type PatternMode } from "@/lib/navigation";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icons";
@@ -167,6 +169,7 @@ export function renderHeader() {
 
   const actions: HTMLElement[] = state.headerActions ? [...state.headerActions] : [];
 
+  const horizontal = isRailHorizontal();
   const logoSpan = el("span", { class: "logo" });
   logoSpan.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
 
@@ -183,6 +186,25 @@ export function renderHeader() {
     ),
   ];
 
+  // Edit | Project switch lives under the logo on the rail in both Edit and Project views.
+  if (state.view === "edit" || state.view === "project") {
+    headerLeftContent.push(
+      renderSegmentedControl<PatternMode>({
+        options: [
+          { value: "edit", icon: "edit", label: t("Core.navEdit"), text: t("Core.navEdit") },
+          { value: "project", icon: "videocam", label: t("Core.navProjection"), text: t("Core.navProjection") },
+        ],
+        value: state.view,
+        onChange: (mode) => {
+          void openPatternMode(mode, { replace: true });
+        },
+        ariaLabel: t("Core.mode"),
+        orientation: horizontal ? "horizontal" : "vertical",
+        className: "mode-toggle",
+      }),
+    );
+  }
+
   const toolbarContainer = el(
     "div",
     { class: "rail-tools" },
@@ -195,7 +217,6 @@ export function renderHeader() {
     el("div", { class: "rail-actions" }, actions),
     toolbarContainer,
   ]);
-  const horizontal = isRailHorizontal();
   const header = el("header", {
     class: `app-rail ${isCalibrating ? "is-calibrating" : ""} ${horizontal ? "rail-horizontal" : ""}`,
     "data-view": state.view,

@@ -13,11 +13,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
     document.body.innerHTML = "";
   });
   describe("getWizardSteps", () => {
-    it("should include Elements step for SVG and PDF modes", () => {
-      expect(getWizardSteps("svg", false)).toEqual(["Layout", "Styles", "Paths"]);
-      expect(getWizardSteps("svg", true)).toEqual(["Layout", "Layers", "Styles", "Paths"]);
-      expect(getWizardSteps("pdf", false)).toEqual(["Styles", "Paths"]);
-      expect(getWizardSteps("pdf", true)).toEqual(["Layers", "Styles", "Paths"]);
+    it("should return Layout, optional Layers, Styles, and Paths", () => {
+      expect(getWizardSteps(false)).toEqual(["Layout", "Styles", "Paths"]);
+      expect(getWizardSteps(true)).toEqual(["Layout", "Layers", "Styles", "Paths"]);
     });
   });
 
@@ -476,15 +474,17 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save to your patterns");
-      expect(rail().querySelector(".import-rail-import .import-rail-icon")?.getAttribute("data-icon")).toBe("save");
+      expect(rail().querySelector(".import-rail-edit")?.getAttribute("title")).toBe("Edit pieces");
+      expect(rail().querySelector(".import-rail-project")?.getAttribute("title")).toBe("Project");
+      expect(rail().querySelector(".import-rail-project")?.classList.contains("is-primary")).toBe(true);
+      expect(rail().querySelector(".import-rail-project .import-rail-icon")?.getAttribute("data-icon")).toBe("videocam");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
-      expect(rail().querySelector(".import-rail-import")?.getAttribute("title")).toBe("Save to your patterns");
+      expect(rail().querySelector(".import-rail-project")?.getAttribute("title")).toBe("Project");
       expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();
@@ -1182,9 +1182,9 @@ describe("Import Wizard Steps & Path Deletion", () => {
       return { state, triggerExportSpy };
     }
 
-    it("saves to a file via Save button without leaving import, then exits without prompting", async () => {
+    it("finishes import via Project or Edit pieces (Trace pieces for image PDFs), saving first", async () => {
       const saveModule = await import("@/lib/save");
-      const storageModule = await import("@/lib/storage");
+      const navModule = await import("@/lib/navigation");
       const fileName = `save-to-file-${Math.random()}.pdf`;
       const svgName = fileName.replace(/\.pdf$/, ".svg");
       const savedRecord = {
@@ -1202,41 +1202,67 @@ describe("Import Wizard Steps & Path Deletion", () => {
         workingCopySaved: true,
         fileSaved: true,
       }));
-      track(vi.spyOn(storageModule, "getProject").mockResolvedValue(savedRecord as any));
+      localStorage.setItem("extend-prompt-off", "true");
 
       const { state, triggerExportSpy } = await mountUnsavedPdfImport(fileName);
 
-      const saveBtn = state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement;
-      const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
-      expect(saveBtn).toBeTruthy();
-      expect(exitBtn).toBeTruthy();
+      const projectBtn = state.headerToolbar?.querySelector(".import-rail-project") as HTMLButtonElement;
+      const editBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
+      expect(projectBtn).toBeTruthy();
+      expect(editBtn).toBeTruthy();
+      expect(editBtn.textContent).toContain("Edit pieces");
 
-      saveBtn.click();
+      projectBtn.click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
       expect(triggerExportSpy).toHaveBeenCalledTimes(1);
       expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
         name: svgName,
         silent: false,
       }));
-      await vi.waitFor(() => expect(state.currentProjectId).toBe("proj-import-saved"));
-      expect(state.view).toBe("import");
+      await vi.waitFor(() => expect(state.view).toBe("project"));
+      expect(state.currentProjectId).toBe("proj-import-saved");
 
-      // Already in a file: Exit goes straight to load without prompting.
-      exitBtn.click();
-      await vi.waitFor(() => expect(state.view).toBe("load"));
-      expect(document.querySelector(".modal-overlay")).toBeNull();
+      // Image-only PDF shows "Trace pieces" and opens Edit in trace mode.
+      activeView?.destroy();
+      const Engine = await import("./engine");
+      const { renderImportView } = await import("./index");
+      const imgPdf = `scan-${Math.random()}.pdf`;
+      state.view = "import";
+      state.currentProjectId = null;
+      state.currentFileName = imgPdf;
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setPdfBuffer(new ArrayBuffer(8));
+      Engine.setCachedPrepData({
+        fileName: imgPdf,
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 1,
+        lineStyles: [{ id: "images", type: "image", visible: true }],
+        dimensions: { width: 500, height: 500 },
+        svgs: ['<svg viewBox="0 0 100 100"><image href="x.png" width="100" height="100"/></svg>'],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs(['<svg viewBox="0 0 100 100"><image href="x.png" width="100" height="100"/></svg>']);
+      activeView = renderImportView();
+      document.body.appendChild(activeView.element);
+      const traceBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
+      expect(traceBtn.textContent).toContain("Trace pieces");
+      traceBtn.click();
+      await vi.waitFor(() => expect(state.view).toBe("edit"));
+      expect(navModule.consumePendingEditTool()).toBe("trace");
+      localStorage.removeItem("extend-prompt-off");
     });
 
-    it("prompts Save this pattern? on Exit when unsaved, supporting Cancel, Exit without saving, and Save", async () => {
+    it("prompts Save this pattern? when leaving import unfinished, supporting Cancel, Exit without saving, and Save", async () => {
       const saveModule = await import("@/lib/save");
       const storageModule = await import("@/lib/storage");
       const getProjSpy = track(vi.spyOn(storageModule, "getProject").mockResolvedValue(undefined));
+      const delProjSpy = track(vi.spyOn(storageModule, "deleteProject").mockResolvedValue(undefined));
 
       const { state } = await mountUnsavedPdfImport(`unsaved-exit-${Math.random()}.pdf`);
-      const exitBtn = () => state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
 
       // 1. Cancel closes the modal and keeps the user in import.
-      exitBtn().click();
+      state.view = "load";
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       const modal1 = document.querySelector(".modal-overlay")!;
       expect(modal1.textContent).toContain("Save this pattern?");
@@ -1246,12 +1272,12 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(state.view).toBe("import");
 
       // 2. Exit without saving leaves immediately to load.
-      exitBtn().click();
+      state.view = "load";
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       (document.querySelector(".modal-discard-btn") as HTMLButtonElement).click();
       await vi.waitFor(() => expect(state.view).toBe("load"));
 
-      // 3. Save in modal when picker is cancelled (fileSaved: false) keeps the user in import;
+      // 3. Save in modal when picker is cancelled (fileSaved: false) deletes temporary working copy and stays in import;
       //    when fileSaved: true, navigates to load.
       activeView?.destroy();
       const fileName2 = `unsaved-save-modal-${Math.random()}.pdf`;
@@ -1286,17 +1312,18 @@ describe("Import Wizard Steps & Path Deletion", () => {
           fileSaved: true,
         }));
 
-      // Cancelled picker: stays in import.
-      exitBtn().click();
+      // Cancelled picker: stays in import and cleans up temporary project.
+      state2.view = "load";
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       (document.querySelector(".modal-save-btn") as HTMLButtonElement).click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(delProjSpy).toHaveBeenCalledWith("proj-unsaved-modal"));
       await new Promise((r) => setTimeout(r, 20));
       expect(state2.view).toBe("import");
 
       // Second attempt succeeds (fileSaved: true): exits to load.
-      getProjSpy.mockResolvedValueOnce(unsavedRecord as any).mockResolvedValueOnce(savedRecord as any);
-      exitBtn().click();
+      getProjSpy.mockResolvedValueOnce(undefined);
+      state2.view = "load";
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       (document.querySelector(".modal-save-btn") as HTMLButtonElement).click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(2));

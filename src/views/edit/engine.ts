@@ -191,12 +191,16 @@ export function setAllLayersVisible(visible: boolean) {
 export function moveSelectionToGroup(targetGroupName: string, newName?: string): paper.Layer | null {
   if (!paperScope || !paperScope.project) return null;
 
-  const selectedItems = paperScope.project.selectedItems.filter(
+  let selectedItems = paperScope.project.selectedItems.filter(
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
+  if (selectedItems.length === 0 && settings.activeTool === "node" && selectedPathForHandles && selectedPathForHandles.isInserted()) {
+    selectedItems = [selectedPathForHandles];
+  }
   if (selectedItems.length === 0) return null;
 
   pushHistory();
+  const sourceLayers = new Set(selectedItems.map((i) => i.layer).filter((l): l is paper.Layer => !!l));
 
   let targetLayer: paper.Layer | undefined;
   if (targetGroupName === "new") {
@@ -218,6 +222,14 @@ export function moveSelectionToGroup(targetGroupName: string, newName?: string):
   // Get top-level items among selection so we move whole hierarchies without breaking children
   getTopLevelItems(selectedItems).forEach(item => {
     targetLayer!.addChild(item);
+  });
+
+  // Remove Markings if its last item was moved to a real piece.
+  sourceLayers.forEach((src) => {
+    if (src !== targetLayer && (src.data?.isMarkings || src.name === "Markings")) {
+      const remaining = src.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper);
+      if (remaining.length === 0) src.remove();
+    }
   });
 
   targetLayer.activate();

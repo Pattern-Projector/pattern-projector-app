@@ -19,7 +19,8 @@ import { sniffMimeType } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
 import { askSaveBeforeExit, savePattern } from "@/lib/save";
 import { isProjectInFile } from "@/lib/save-status";
-import { getProject } from "@/lib/storage";
+import { deleteProject, getProject } from "@/lib/storage";
+import { openPatternMode } from "@/lib/navigation";
 import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid, pageChipSize, PAGE_CHIP_PX } from "@/components/page-grid";
@@ -45,8 +46,8 @@ export interface ImportViewState {
   connectedPathGroups: Map<string, string[]>;
   showStylesAsGrid: boolean;
   loadPendingExport: boolean;
-  /** Leave the import view once the pending save finishes (the old Save behaviour). */
-  exitAfterSave: boolean;
+  /** Where to open the saved pattern once the pending export finishes. */
+  afterSaveTarget: "project" | "edit" | "load" | null;
   mime: string;
   zoomScale: number;
   panX: number;
@@ -62,7 +63,6 @@ export interface ImportViewState {
 
 let isReadingFile = false;
 let stepIndex = 0;
-let outputMode: "svg" | "pdf" = "svg";
 const elementsHistory = new ElementsHistory();
 let historyFileName = "";
 /** The active project this import was saved as, so saving again updates it. */
@@ -80,7 +80,6 @@ state.onViewChange((newView) => {
   previousView = newView;
   if (newView !== "import") {
     stepIndex = 0;
-    outputMode = "svg";
   }
 });
 
@@ -112,7 +111,7 @@ export function renderImportView(): ViewResult {
     connectedPathGroups: new Map(),
     showStylesAsGrid: false,
     loadPendingExport: false,
-    exitAfterSave: false,
+    afterSaveTarget: null,
     mime: (state.fileData && (state.fileData as any).type) ? (state.fileData as any).type : "",
     zoomScale: transform.zoom || 1,
     panX: transform.x || 0,
@@ -135,8 +134,8 @@ export function renderImportView(): ViewResult {
   }
 
   const initialHasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-  const initialSteps = getWizardSteps(outputMode, initialHasLayers);
-  if (Engine.cachedPrepData?.pageCount === 1 && initialSteps[stepIndex] === "Layout" && outputMode === "svg") {
+  const initialSteps = getWizardSteps(initialHasLayers);
+  if (Engine.cachedPrepData?.pageCount === 1 && initialSteps[stepIndex] === "Layout") {
     const layersIdx = initialSteps.indexOf("Layers");
     stepIndex = layersIdx !== -1 ? layersIdx : (initialSteps.indexOf("Styles") !== -1 ? initialSteps.indexOf("Styles") : 0);
   }
@@ -566,7 +565,7 @@ export function renderImportView(): ViewResult {
   const hasLayersNow = () => (Engine.cachedPrepData?.layers?.length || 0) > 0;
   /** Opens the wizard step for a show/hide tab. */
   const goToAppearanceTab = (tab: AppearanceTab) => {
-    const target = stepIndexForTab(getWizardSteps(outputMode, hasLayersNow()), tab);
+    const target = stepIndexForTab(getWizardSteps(hasLayersNow()), tab);
     if (target !== -1 && target !== stepIndex) navigateTo(target);
   };
 
@@ -764,7 +763,7 @@ export function renderImportView(): ViewResult {
 
   const applyHighlightToSVGs = () => {
     const hasLayersForStyles = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles);
+    const currentStepsForStyles = getWizardSteps(hasLayersForStyles);
     const stepNameForStyles = currentStepsForStyles[stepIndex];
     const isElementsStep = stepNameForStyles === "Elements";
     const isStylesStep = stepNameForStyles === "Styles" || (isElementsStep && vs.elementsMode === "style");
@@ -921,7 +920,7 @@ export function renderImportView(): ViewResult {
     preview.classList.toggle("is-dragging-overlap", Boolean(settings.isDraggingOverlap));
     Engine.updateRangeDimensions();
     const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const _steps = getWizardSteps(outputMode, _hasLayers);
+    const _steps = getWizardSteps(_hasLayers);
     const currentStepName = _steps[stepIndex];
     vs.activeTab = currentStepName === "Layout" ? "stitch" : currentStepName === "Elements" ? (vs.elementsMode === "path" ? "paths" : "styles") : currentStepName === "Paths" ? "paths" : "styles";
     pageGridComponent.update({
@@ -979,8 +978,8 @@ export function renderImportView(): ViewResult {
     }
     Engine.updateRangeDimensions();
     let stepChanged = false;
-    const currentSteps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0);
-    if (currentSteps[stepIndex] === "Layout" && data.pageCount === 1 && outputMode === "svg") {
+    const currentSteps = getWizardSteps((Engine.cachedPrepData?.layers?.length || 0) > 0);
+    if (currentSteps[stepIndex] === "Layout" && data.pageCount === 1) {
       const layersIdx = currentSteps.indexOf("Layers");
       const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Styles") !== -1 ? currentSteps.indexOf("Styles") : 0);
       if (nextStep !== stepIndex) {
@@ -996,8 +995,8 @@ export function renderImportView(): ViewResult {
     if (stepIndex >= 0 && currentSetStatus) currentSetStatus(t("Import.layersLoaded").replace("{n}", String(data.layers.length)));
     if (currentUpdateLayerList) currentUpdateLayerList();
     let stepChanged = false;
-    const currentSteps = getWizardSteps(outputMode, data.layers.length > 0);
-    if (currentSteps[stepIndex] === "Layout" && Engine.cachedPrepData?.pageCount === 1 && outputMode === "svg") {
+    const currentSteps = getWizardSteps(data.layers.length > 0);
+    if (currentSteps[stepIndex] === "Layout" && Engine.cachedPrepData?.pageCount === 1) {
       const layersIdx = currentSteps.indexOf("Layers");
       const nextStep = layersIdx !== -1 ? layersIdx : (currentSteps.indexOf("Styles") !== -1 ? currentSteps.indexOf("Styles") : 0);
       if (nextStep !== stepIndex) {
@@ -1041,11 +1040,19 @@ export function renderImportView(): ViewResult {
       if (currentUpdateTransform) currentUpdateTransform();
     }
     
-    const steps = getWizardSteps(outputMode, (Engine.cachedPrepData?.layers?.length || 0) > 0);
-    const isStitchStep = outputMode === "svg" && steps[stepIndex] === "Layout";
+    const steps = getWizardSteps((Engine.cachedPrepData?.layers?.length || 0) > 0);
+    const isStitchStep = steps[stepIndex] === "Layout";
     const isElementsOrStyles = steps[stepIndex] === "Styles" || steps[stepIndex] === "Paths";
     if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       Engine.populateStylesFromCurrentSVGs();
+    }
+    const editBtn = state.headerToolbar?.querySelector<HTMLButtonElement>(".import-rail-edit");
+    if (editBtn) {
+      const editLabel = Engine.isImagePdf() ? t("Import.tracePieces") : t("Import.editPieces");
+      editBtn.title = editLabel;
+      editBtn.setAttribute("aria-label", editLabel);
+      const span = editBtn.querySelector("span:not(.import-rail-icon)");
+      if (span) span.textContent = editLabel;
     }
     if ((isStitchStep || isElementsOrStyles) && Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       setTimeout(() => {
@@ -1102,16 +1109,9 @@ export function renderImportView(): ViewResult {
       const blob = new Blob([exportData], { type: "application/pdf" });
       const { downloadBlob } = await import("@/lib/pdf-export");
       await downloadBlob(blob, fileName);
-      if (!vs.exitAfterSave) {
-        status.style.display = "none";
-        showToast(t("Files.downloaded").replace("{name}", fileName));
-        return;
-      }
-      vs.exitAfterSave = false;
-      invalidateLoadViewCache();
-      state.view = "load";
-      state.triggerNotify();
+      vs.afterSaveTarget = null;
       status.style.display = "none";
+      showToast(t("Files.downloaded").replace("{name}", fileName));
       return;
     }
 
@@ -1124,32 +1124,42 @@ export function renderImportView(): ViewResult {
       name: fileName,
       silent: false,
     });
-    if (res.workingCopySaved) {
-      const savedName = res.record?.name || fileName;
-      savedProjectId = res.projectId;
-      savedProjectSource = savedName;
-      state.currentProjectId = res.projectId;
-      state.currentSvg = svgText;
-      state.fileData = new File([exportData], savedName, { type: "image/svg+xml" });
-      state.currentFileName = savedName;
-      state.thumbnail = res.record?.thumbnail || "";
-      invalidateLoadViewCache();
-    }
-
-    // Stay here unless the pattern reached a file (the picker may have been closed).
-    if (!vs.exitAfterSave || !res.fileSaved) {
-      vs.exitAfterSave = false;
+    if (!res.workingCopySaved || !res.fileSaved) {
+      if (res.workingCopySaved && !savedProjectId) {
+        await deleteProject(res.projectId);
+        invalidateLoadViewCache();
+      }
+      vs.afterSaveTarget = null;
       status.style.display = "none";
       return;
     }
-    vs.exitAfterSave = false;
+
+    const savedName = res.record?.name || fileName;
+    savedProjectId = res.projectId;
+    savedProjectSource = savedName;
+    state.currentProjectId = res.projectId;
+    state.currentSvg = svgText;
+    state.fileData = new File([exportData], savedName, { type: "image/svg+xml" });
+    state.currentFileName = savedName;
+    state.thumbnail = res.record?.thumbnail || "";
+    invalidateLoadViewCache();
+
+    const target = vs.afterSaveTarget ?? "load";
+    vs.afterSaveTarget = null;
+    const imagePdf = Engine.isImagePdf();
+    state.onNavigateRequest = null;
     Engine.setPdfBuffer(undefined as any);
     Engine.updateCurrentSVGs([]);
-    invalidateLoadViewCache();
-    state.view = "load";
-    state.triggerNotify();
-    
     status.style.display = "none";
+
+    if (target === "project") {
+      await openPatternMode("project", { replace: true });
+    } else if (target === "edit") {
+      await openPatternMode("edit", { replace: true, tool: imagePdf ? "trace" : undefined });
+    } else {
+      state.view = "load";
+      state.triggerNotify();
+    }
   };
 
   const handleError = (data: any) => {
@@ -1228,7 +1238,7 @@ export function renderImportView(): ViewResult {
     if (!id) return;
 
     const hasLayersSteps = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-    const currentSteps = getWizardSteps(outputMode, hasLayersSteps);
+    const currentSteps = getWizardSteps(hasLayersSteps);
     const currentStepName = currentSteps[stepIndex];
     const isElementsOrPaths =
       currentStepName === "Elements" ||
@@ -1408,7 +1418,7 @@ export function renderImportView(): ViewResult {
 
   const hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
   const navigateTo = (index: number) => {
-      const steps = getWizardSteps(outputMode, hasLayers);
+      const steps = getWizardSteps(hasLayers);
       if (index >= steps.length) return;
       stepIndex = index;
       const currentStepName = steps[stepIndex];
@@ -1429,28 +1439,26 @@ export function renderImportView(): ViewResult {
       const layers = Engine.cachedPrepData?.layers || [];
       const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
       const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
-      vs.exitAfterSave = false;
+      vs.afterSaveTarget = null;
       status.style.display = "flex";
       loadingText.textContent = t("Import.preparing");
       const baseName = state.currentFileName.replace(/\.[^/.]+$/, "") || "pattern";
       Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, `${baseName}-print`);
   };
-  const doImport = async (exitAfter = false) => {
-      vs.exitAfterSave = exitAfter;
+  const doImport = async (target: "project" | "edit" | "load") => {
+      vs.afterSaveTarget = target;
 
-      {
-        // Render every layer and style into the project SVG. Ones hidden here are marked
-        // hidden in the file (see handleExportResult) so they can be toggled when projecting.
-        const layers = Engine.cachedPrepData?.layers || [];
-        const enabledLayers = layers.length > 0 ? layers.flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
-        // Hidden embedded images are still dropped: they can be very large.
-        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
-        vs.loadPendingExport = true;
-        status.style.display = "flex";
-        loadingText.textContent = t("Common.saving");
-        // Hidden paths are kept in the file too (marked hidden by handleExportResult).
-        Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
-      }
+      // Render every layer and style into the project SVG. Ones hidden here are marked
+      // hidden in the file (see handleExportResult) so they can be toggled when projecting.
+      const layers = Engine.cachedPrepData?.layers || [];
+      const enabledLayers = layers.length > 0 ? layers.flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id]) : null;
+      // Hidden embedded images are still dropped: they can be very large.
+      const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
+      vs.loadPendingExport = true;
+      status.style.display = "flex";
+      loadingText.textContent = t("Common.saving");
+      // Hidden paths are kept in the file too (marked hidden by handleExportResult).
+      Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
   };
   // Leaving with a pattern that isn't in a file yet: offer to save it first.
   const askBeforeLeaving = (_newView: unknown, proceed: () => void) => {
@@ -1463,7 +1471,7 @@ export function renderImportView(): ViewResult {
       }
       const choice = await askSaveBeforeExit();
       if (choice === "discard") proceed();
-      else if (choice === "save") void doImport(true);
+      else if (choice === "save") void doImport("load");
     })();
   };
   state.onNavigateRequest = askBeforeLeaving;
@@ -1472,21 +1480,21 @@ export function renderImportView(): ViewResult {
     settings as any,
     actions,
     stepIndex,
-    outputMode,
+    Engine.isImagePdf(),
     layerList,
     elementsComponent.container,
     hasLayers,
     navigateTo,
-    // Save: saves the pattern to the library and stays here.
-    () => doImport(false),
+    // Project (main button): saves the pattern to the library and opens Project.
+    () => doImport("project"),
+    // Edit pieces / Trace pieces: saves the pattern to the library and opens Edit.
+    () => doImport("edit"),
     printPdf,
-    // Exit: back to the library. Edits are kept with the pattern (saved on leaving, see above).
-    () => { state.view = "load"; },
   );
 
   const body = el("div", { class: "import-wizard-body" }, []);
   const hasLayersBody = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-  const bodySteps = getWizardSteps(outputMode, hasLayersBody);
+  const bodySteps = getWizardSteps(hasLayersBody);
   const stepName = bodySteps[stepIndex];
 
   if (Engine.currentPageSVGs.length > 0) {

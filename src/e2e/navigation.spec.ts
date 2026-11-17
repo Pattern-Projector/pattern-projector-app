@@ -50,20 +50,20 @@ test.describe("Navigation & Sidebar", () => {
     await expect(page.locator('.menu-item:has-text("About")')).toBeVisible();
   });
 
-  test("An open pattern switches between Edit and Project in the menu, and the menu's Patterns goes back to the library", async ({ page }) => {
+  test("An open pattern switches between Edit and Project on the rail, and the menu's Patterns goes back to the library", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
 
-    // Projecting starts with calibration; the toggle shows Project.
+    // Projecting starts with calibration; the rail toggle shows Project.
     await page.waitForSelector(".calibrate-grid-svg");
+    await expect(page.locator('.app-rail .mode-toggle .segmented-option[data-value="project"]')).toHaveClass(/active/);
 
-
-    // The menu has Patterns (back to the library) and Edit | Project, with Project picked.
+    // The menu has Patterns (back to the library) and settings, without Edit | Project.
     await page.locator(".app-rail .btn-menu").click();
     await page.waitForSelector(".sidebar-overlay");
     await expect(page.locator(".sidebar-overlay .btn-nav-patterns")).toBeVisible();
-    await expect(page.locator('.sidebar-overlay .mode-toggle .segmented-option[data-value="project"]')).toHaveClass(/active/);
+    await expect(page.locator(".sidebar-overlay .mode-toggle")).toHaveCount(0);
     await expect(page.locator('.sidebar-overlay .menu-item:has-text("Calibrat")')).toHaveCount(0);
     await page.locator(".sidebar-overlay").click({ position: { x: 1200, y: 400 } });
     await expect(page.locator(".sidebar-overlay")).toHaveCount(0);

@@ -24,10 +24,11 @@ interface PatternBlockEdit {
 
 interface PatternBlockProject {
   lines?: unknown[];
+  lineWeight?: number;
+  /** Legacy fields kept optional for reading older SVGs; new saves use the Markings piece. */
   rectangles?: unknown[];
   draftingLines?: unknown[];
   draftingTexts?: unknown[];
-  lineWeight?: number;
 }
 
 interface PatternBlock {

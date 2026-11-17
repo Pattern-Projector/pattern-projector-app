@@ -346,11 +346,14 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.draftingMode).toBe("none");
     expect(Engine.settings.selectedDraftingLineIndex).toBe(0);
 
-    // A second line with a single point doesn't stay.
+    // Esc cancels a line in progress, removing it.
     sendKey("p");
     penAddPoint(ctx, { x: 10, y: 10 });
+    penAddPoint(ctx, { x: 30, y: 30 });
     sendKey("Escape");
     expect(Engine.settings.draftingLines).toHaveLength(1);
+    expect(Engine.settings.penLineIndex).toBe(-1);
+    expect(Engine.settings.draftingMode).toBe("none");
 
     // Closing makes a shape: one more segment, back to the start.
     sendKey("p");

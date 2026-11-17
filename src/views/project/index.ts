@@ -1,5 +1,5 @@
 import * as PrepEngine from "@/views/import/engine";
-import { openDisplayPanel, setDisplaySteppers } from "@/views/project/display-panel";
+import { setDisplaySteppers } from "@/views/project/display-panel";
 import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
@@ -22,10 +22,11 @@ import { MeasureInputs, getMeasureGroups } from "@/components/measure-inputs";
 import { DraftingTextEditor } from "@/components/drafting/text-editor";
 import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
-import { showAutoFullScreenModal, showOnePageModal } from "./modals";
+import { showAutoFullScreenModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
 import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
+import { writeMarkingsToSvgEl } from "./edits";
 import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
@@ -56,7 +57,7 @@ if (!filtersSvg) {
 
 export function renderProjectView(): ViewResult {
   const vs: ProjectViewState = {
-    renderingFile: "", warnedFile: "", isPanning: false, startPan: { x: 0, y: 0 },
+    renderingFile: "", isPanning: false, startPan: { x: 0, y: 0 },
     invCal: [1, 0, 0, 0, 1, 0, 0, 0, 1], resizeObserver: null, currentUpdateTransform: null,
     lastObservedRect: { w: 0, h: 0 }, resizeDebounceTimer: null, panRequestRef: null, drawRequestRef: null,
     cachedPages: [], dragLineIndex: -1, dragHandleIndex: -1, dragRectIndex: -1, dragRectHandleIndex: -1,
@@ -199,10 +200,6 @@ export function renderProjectView(): ViewResult {
       updateTransform(ctx);
       ctx.refreshView();
     },
-    // Opens the scale toolbar.
-    editScale: () => {
-      openDisplayPanel();
-    },
     // Back to where the pattern was before zooming, at this screen's normal zoom.
     goBackFromZoom: () => {
       if (Extend.resetView(true)) {
@@ -225,10 +222,9 @@ export function renderProjectView(): ViewResult {
         ? wasInvalidated
         : s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
     wasInvalidated = isInvalidated;
-    const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
     const isScaleChanged = s.patternScale !== 100;
     const isZoomed = Extend.isViewZoomed();
-    const shouldShowWarning = !s.isCalibrating && (isInvalidated || isZoomed || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
+    const shouldShowWarning = !s.isCalibrating && (isInvalidated || isZoomed || (!Engine.session.isScaleWarningDismissed && isScaleChanged));
 
     const existingBanner = mainArea.querySelector(".warning-banner-container") as HTMLElement | null;
     if (!shouldShowWarning) {
@@ -239,9 +235,7 @@ export function renderProjectView(): ViewResult {
       ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, currentCalibrationContext()) }
       : isZoomed
         ? { kind: "zoomed" }
-        : isImage
-          ? { kind: "image" }
-          : { kind: "scale", percent: s.patternScale };
+        : { kind: "scale", percent: s.patternScale };
     const parts = getWarningParts(warning, warningActions);
     // Rebuilt only when the message changes (it's redrawn on every resize).
     if (existingBanner?.dataset.message === warningText(parts)) return;
@@ -404,103 +398,12 @@ export function renderProjectView(): ViewResult {
 
     const scaleX = totalW > 0 ? vbW / totalW : 1;
     const scaleY = totalH > 0 ? vbH / totalH : 1;
-    const toSvgX = (px: number) => vbMinX + px * scaleX;
-    const toSvgY = (py: number) => vbMinY + py * scaleY;
-    const toSvgW = (pw: number) => pw * scaleX;
-    const toSvgH = (ph: number) => ph * scaleY;
 
-    let minX = vbMinX;
-    let minY = vbMinY;
-    let maxX = vbMinX + vbW;
-    let maxY = vbMinY + vbH;
-
-    const expandBounds = (x: number, y: number, pad = 0) => {
-      if (x - pad < minX) minX = x - pad;
-      if (y - pad < minY) minY = y - pad;
-      if (x + pad > maxX) maxX = x + pad;
-      if (y + pad > maxY) maxY = y + pad;
-    };
-
-    if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
-      const annotationsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      annotationsGroup.setAttribute("class", "drafting-annotations");
-      annotationsGroup.setAttribute("data-drafting-json", JSON.stringify({
-        rectangles: Engine.settings.rectangles,
-        draftingLines: Engine.settings.draftingLines,
-        draftingTexts: Engine.settings.draftingTexts,
-      }));
-
-      Engine.settings.rectangles.forEach((rect) => {
-        const rx = toSvgX(rect.x);
-        const ry = toSvgY(rect.y);
-        const rw = toSvgW(rect.w);
-        const rh = toSvgH(rect.h);
-        const pad = 4 * Math.max(scaleX, scaleY);
-        expandBounds(rx, ry, pad);
-        expandBounds(rx + rw, ry + rh, pad);
-
-        const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-        rectEl.setAttribute("x", rx.toString());
-        rectEl.setAttribute("y", ry.toString());
-        rectEl.setAttribute("width", rw.toString());
-        rectEl.setAttribute("height", rh.toString());
-        rectEl.setAttribute("fill", "none");
-        rectEl.setAttribute("stroke", "#000");
-        rectEl.setAttribute("stroke-width", "4");
-        rectEl.setAttribute("vector-effect", "non-scaling-stroke");
-        annotationsGroup.appendChild(rectEl);
-      });
-      Engine.settings.draftingLines.forEach((line) => {
-        const toSvg = (p: { x: number; y: number }) => ({ x: toSvgX(p.x), y: toSvgY(p.y) });
-        const d = Engine.draftingLinePathD(line, toSvg);
-        if (!d) return;
-        const pad = (line.lineWeight || 2) * Math.max(scaleX, scaleY);
-        Engine.draftingLineExtent(line).forEach((p) => {
-          const q = toSvg(p);
-          expandBounds(q.x, q.y, pad);
-        });
-
-        const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        pathEl.setAttribute("d", d);
-        pathEl.setAttribute("fill", "none");
-        pathEl.setAttribute("stroke", "#000");
-        pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
-        pathEl.setAttribute("stroke-linejoin", "round");
-        pathEl.setAttribute("vector-effect", "non-scaling-stroke");
-        annotationsGroup.appendChild(pathEl);
-      });
-      Engine.settings.draftingTexts.forEach((textObj) => {
-        const tx = toSvgX(textObj.x);
-        const ty = toSvgY(textObj.y);
-        const fs = toSvgH(textObj.fontSize);
-        const box = Engine.draftingTextBox(textObj);
-        const lines = box.lines;
-        for (const [bx, by] of [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]) {
-          const p = Engine.draftingTextToPattern(textObj, { x: bx, y: by });
-          expandBounds(toSvgX(p.x), toSvgY(p.y), 0);
-        }
-
-        const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-        textEl.setAttribute("x", tx.toString());
-        textEl.setAttribute("y", ty.toString());
-        textEl.setAttribute("font-size", fs.toString());
-        textEl.setAttribute("font-family", Engine.DRAFTING_TEXT_FONT);
-        if (textObj.rotation) textEl.setAttribute("transform", `rotate(${textObj.rotation} ${tx} ${ty})`);
-        textEl.setAttribute("fill", "#000");
-        textEl.setAttribute("text-anchor", "middle");
-        textEl.setAttribute("dominant-baseline", "middle");
-        lines.forEach((l, i) => {
-          const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-          tspan.setAttribute("x", tx.toString());
-          if (i > 0) tspan.setAttribute("dy", `${Engine.DRAFTING_TEXT_LINE_HEIGHT}em`);
-          tspan.textContent = l;
-          textEl.appendChild(tspan);
-        });
-        annotationsGroup.appendChild(textEl);
-      });
-
-      svgEl.appendChild(annotationsGroup);
-    }
+    const { minX, minY, maxX, maxY } = writeMarkingsToSvgEl(document, svgEl, {
+      rectangles: Engine.settings.rectangles,
+      draftingLines: Engine.settings.draftingLines,
+      draftingTexts: Engine.settings.draftingTexts,
+    }, { totalW, totalH });
 
     const newVbW = maxX - minX;
     const newVbH = maxY - minY;
@@ -811,13 +714,7 @@ export function renderProjectView(): ViewResult {
   };
 
   const proceed = () => {
-    const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-    if (isMultiPage && vs.warnedFile !== state.currentFileName) {
-      vs.warnedFile = state.currentFileName;
-      showOnePageModal(ctx, () => proceedToProject());
-    } else {
-      proceedToProject();
-    }
+    proceedToProject();
   };
 
   const toolbarCallbacks = {
@@ -880,6 +777,7 @@ export function renderProjectView(): ViewResult {
     onAddDraftingTextAtCenter: interactions.addDraftingTextAtCenter,
     onEditDraftingText: interactions.editSelectedDraftingText,
     onDeleteSelected: interactions.deleteSelected,
+    onStraightenSelected: interactions.straightenSelected,
     onUpdateRectangleDimensions: (w: string, h: string) => interactions.updateRectangleDimensions(w, h),
     onUpdateRectangleUnit: interactions.updateRectangleUnit,
     onTurnOffMirror: () => interactions.turnOffMirror(),
@@ -904,22 +802,8 @@ export function renderProjectView(): ViewResult {
   };
   const onLayerChange = () => {
     const layers = PrepEngine.cachedPrepData?.layers || [];
-    if (PrepEngine.currentPdfBuffer) {
-      const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-      const range = isMultiPage ? "1" : "1-";
-      const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-      PrepEngine.postToWorker({
-        type: "RENDER",
-        pageRange: range,
-        renderIndividual: true,
-        pdfBuffer: PrepEngine.currentPdfBuffer,
-        mimeType: mime,
-        ...PrepEngine.getRenderFilters(),
-      });
-    } else {
-      applyLayerVisibility(patternLayer, layers);
-      afterShowChange();
-    }
+    applyLayerVisibility(patternLayer, layers);
+    afterShowChange();
     PrepEngine.debouncedPersist();
   };
   const onPieceChange = () => {

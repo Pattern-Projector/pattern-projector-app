@@ -32,9 +32,7 @@ export async function scrollRailTo(page: Page, selector: string) {
   }
 }
 
-/** Switches the open pattern between Edit and Project, from the menu. */
+/** Switches the open pattern between Edit and Project, from the rail. */
 export async function switchMode(page: Page, mode: "edit" | "project") {
-  await page.locator(".app-rail .btn-menu").click();
-  await page.locator(`.sidebar-overlay .mode-toggle .segmented-option[data-value="${mode}"]`).click();
-  await expect(page.locator(".sidebar-overlay")).toHaveCount(0);
+  await page.locator(`.app-rail .mode-toggle .segmented-option[data-value="${mode}"]`).click();
 }

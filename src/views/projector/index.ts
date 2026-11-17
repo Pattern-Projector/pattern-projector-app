@@ -48,7 +48,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
 
   // ---- The picture: the project view's layers, without its controls. ----
   const vs: ProjectViewState = {
-    renderingFile: "", warnedFile: "", isPanning: false, startPan: { x: 0, y: 0 },
+    renderingFile: "", isPanning: false, startPan: { x: 0, y: 0 },
     invCal: [1, 0, 0, 0, 1, 0, 0, 0, 1], resizeObserver: null, currentUpdateTransform: null,
     lastObservedRect: { w: 0, h: 0 }, resizeDebounceTimer: null, panRequestRef: null, drawRequestRef: null,
     cachedPages: [], dragLineIndex: -1, dragHandleIndex: -1, dragRectIndex: -1, dragRectHandleIndex: -1,

@@ -31,6 +31,8 @@ function getVisiblePatternLayers(): paper.Layer[] {
     (l) =>
       l.name !== "Background" &&
       !l.data?.isHelper &&
+      !l.data?.isMarkings &&
+      l.name !== "Markings" &&
       !isLayoutCopy(l) &&
       l.visible !== false &&
       !settings.hiddenPieceNames?.includes(l.name),

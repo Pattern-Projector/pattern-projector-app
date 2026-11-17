@@ -522,6 +522,20 @@ export function populateStylesFromCurrentSVGs(): boolean {
   return false;
 }
 
+export function isImagePdf(): boolean {
+  const styles = cachedPrepData?.lineStyles;
+  if (styles && styles.length > 0) {
+    const hasImage = styles.some((s: any) => s.type === "image");
+    const hasVectorStrokes = styles.some((s: any) => s.type === "path" && Boolean(s.stroke));
+    return hasImage && !hasVectorStrokes;
+  }
+  const svgs = currentPageSVGs.filter((s) => s && !s.includes("Loading..."));
+  if (svgs.length === 0) return false;
+  const hasImage = svgs.some((s) => /<image[\s>]/i.test(s));
+  if (!hasImage) return false;
+  return !svgs.some((s) => extractElementStyles(s).some((st) => st.type === "path" && Boolean((st as any).stroke)));
+}
+
 export function fetchStyles(refresh: () => void) {
   if (isFetchingStyles || !cachedPrepData) return;
   if (cachedPrepData.lineStyles && cachedPrepData.lineStyles.length > 0) {
@@ -613,7 +627,7 @@ export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
 export function setCachedPrepData(data: ImportCache | null) { cachedPrepData = data; }
 
 /** The layers to show, the line styles to hide and the size overrides for a render of the current pattern. */
-export function getRenderFilters() {
+function getRenderFilters() {
   const layers = cachedPrepData?.layers || [];
   const enabledLayers: number[] | null = layers.length > 0
     ? layers.filter((l: any) => l.visible !== false).flatMap((l: any) => Array.isArray(l.indices) ? l.indices : [l.id])

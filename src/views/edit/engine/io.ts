@@ -1,4 +1,4 @@
-import { isLayoutCopy, paperScope, settings } from "./state";
+import { EDIT_TEXT_COLOR, isLayoutCopy, paperScope, settings } from "./state";
 import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
@@ -195,7 +195,7 @@ function exportPatternSvg(): string {
  * fabric layout; and which layers are the saved layout's copies and fabric (taken out on opening,
  * see takeLayoutFromImport).
  */
-const KEPT_LAYER_DATA = ["cutInfo", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric"];
+const KEPT_LAYER_DATA = ["cutInfo", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -232,6 +232,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       const groupName = rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1));
       const layer = new paperScope!.Layer({ name: groupName });
       const kept = keptLayerData(group.data);
+      if (groupName === "Markings") kept.isMarkings = true;
       if (Object.keys(kept).length > 0) layer.data = kept;
       const groupMatrix = group.matrix ? group.matrix.clone() : new paperScope!.Matrix();
       const combinedMatrix = rootMatrix.isIdentity() ? groupMatrix : rootMatrix.appended(groupMatrix);
@@ -378,6 +379,56 @@ export function nextPieceName(): string {
   let n = 1;
   while (taken.has(t("Edit.pieceName").replace("{n}", String(n)))) n++;
   return t("Edit.pieceName").replace("{n}", String(n));
+}
+
+/** The inside label PointText of `layer` (`data.isPieceLabel`), if any. */
+function getPieceLabel(layer: paper.Layer | null | undefined): paper.PointText | null {
+  if (!layer) return null;
+  const found = layer.getItem({
+    match: (i: paper.Item) => i.className === "PointText" && !!i.data?.isPieceLabel,
+  });
+  return found ? (found as paper.PointText) : null;
+}
+
+/** Ensures `layer` has an inside PointText label with `layer.name`, returning it. */
+export function ensurePieceLabel(layer: paper.Layer, at?: paper.Point): paper.PointText | null {
+  if (!paperScope) return null;
+  const existing = getPieceLabel(layer);
+  if (existing) {
+    if (existing.content !== layer.name) existing.content = layer.name;
+    return existing;
+  }
+  const center = at ?? layer.bounds?.center ?? new paperScope.Point(0, 0);
+  const text = new paperScope.PointText({
+    point: center,
+    content: layer.name,
+    fillColor: new paperScope.Color(EDIT_TEXT_COLOR),
+    fontSize: settings.textSize || 36,
+    fontFamily: "sans-serif",
+    justification: "center",
+  });
+  text.data = { isPieceLabel: true };
+  layer.addChild(text);
+  return text;
+}
+
+/** Renames `layer` and keeps its inside label and active/hidden piece state in sync. */
+export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLabel?: boolean } = {}): string | null {
+  const next = paperSafeName(rawName.trim());
+  if (!next) return null;
+  const old = layer.name;
+  if (next !== old) {
+    layer.name = next;
+    if (settings.activeLayerName === old) settings.activeLayerName = next;
+    if (settings.hiddenPieceNames) {
+      settings.hiddenPieceNames = settings.hiddenPieceNames.map((n) => (n === old ? next : n));
+    }
+  }
+  if (opts.syncLabel !== false) {
+    const label = getPieceLabel(layer);
+    if (label && label.content !== next) label.content = next;
+  }
+  return next;
 }
 
 export function prepareSvgForPaperImport(

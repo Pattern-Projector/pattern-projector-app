@@ -3,7 +3,7 @@
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
  * drawer floating in the bottom right. Save puts the edited pattern back in the library.
  */
-import { openPatternMode, setBeforeLeavingEdit } from "@/lib/navigation";
+import { consumePendingEditTool, openPatternMode, setBeforeLeavingEdit } from "@/lib/navigation";
 import "./style.css";
 import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
@@ -248,6 +248,10 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
   if (fileName) await Engine.loadSettings(fileName);
+  const requestedTool = consumePendingEditTool();
+  if (requestedTool) {
+    Engine.settings.activeTool = requestedTool;
+  }
 
   /** The whole pattern (and the fabric, when set) in view. */
   const fitToScreen = () => {

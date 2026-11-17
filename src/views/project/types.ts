@@ -3,7 +3,6 @@ import type { WebGLPatternRenderer } from "./webgl-renderer";
 
 export interface ProjectViewState {
   renderingFile: string;
-  warnedFile: string;
   isPanning: boolean;
   startPan: { x: number, y: number };
   invCal: Matrix3x3;

@@ -30,13 +30,11 @@ export interface WarningActions {
   exitFullScreen: () => void;
   recalibrate: () => void;
   resetScale: () => void;
-  editScale: () => void;
   goBackFromZoom: () => void;
 }
 
 export type ProjectWarning =
   | { kind: "calibration"; mismatch: CalibrationMismatch }
-  | { kind: "image" }
   | { kind: "scale"; percent: number }
   | { kind: "zoomed" };
 
@@ -81,14 +79,6 @@ export function getWarningParts(warning: ProjectWarning, actions: WarningActions
     return [
       `${t("Warning.zoomedHere")}: `,
       { text: t("Warning.goBackFromZoom"), onClick: actions.goBackFromZoom },
-    ];
-  }
-  if (warning.kind === "image") {
-    // An image has no size of its own (unlike a PDF or SVG), so it may not come out the right
-    // size: say why, and offer the scale menu in case it needs changing.
-    return [
-      `${t("Warning.imageNoSize")}: `,
-      { text: t("Warning.adjustScale"), onClick: actions.editScale },
     ];
   }
   return [

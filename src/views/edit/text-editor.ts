@@ -71,6 +71,9 @@ export function editTextOnPattern(
     changed = true;
     text.content = input.value;
     Engine.settings.currentText = input.value;
+    if (text.data?.isPieceLabel && text.layer && input.value.trim()) {
+      Engine.renamePiece(text.layer, input.value, { syncLabel: false });
+    }
     Engine.updateLayoutSelectionBoxes();
     deps.renderDrawings();
   });

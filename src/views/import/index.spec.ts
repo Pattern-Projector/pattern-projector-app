@@ -64,7 +64,10 @@ test.describe("Import View", () => {
     await expect(page.locator(".show-hide-mode-control .segmented-option[data-value='path']")).toHaveClass(/active/);
   });
 
-  test("should save pattern, then exit to patterns view", async ({ page }) => {
+  test("finishes import via Project, and leaves unfinished import via Patterns with save prompt", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem("extend-prompt-off", "true");
+    });
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.pdf");
 
@@ -72,15 +75,28 @@ test.describe("Import View", () => {
     await page.waitForSelector(".page-item");
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
-    // Save saves the pattern and stays here; Exit goes back to the library, where it's waiting.
-    const saveBtn = page.locator(".import-rail-import");
-    await expect(saveBtn).toBeVisible();
-    await expect(page.locator(".import-rail-exit")).toBeVisible();
-    await saveBtn.click();
-    await expect(page.locator(".view-import .full-page-loader")).toBeHidden({ timeout: 15000 });
-    await expect(page.locator(".view-import")).toBeVisible();
+    // Leaving via Patterns in the menu prompts to save; Exit without saving leaves the library empty.
+    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".sidebar-overlay .btn-nav-patterns").click();
+    await expect(page.locator(".modal-overlay")).toContainText("Save this pattern?");
+    await page.locator(".modal-discard-btn").click();
+    await page.waitForSelector(".view-load", { timeout: 15000 });
+    await expect(page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)")).toHaveCount(0);
 
-    await page.locator(".import-rail-exit").click();
+    // Import again and finish with Project (main button).
+    await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.pdf");
+    await page.waitForSelector(".view-import");
+    await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
+
+    const projectBtn = page.locator(".import-rail-project");
+    await expect(projectBtn).toBeVisible();
+    await expect(projectBtn).toHaveClass(/is-primary/);
+    await expect(page.locator(".import-rail-edit")).toBeVisible();
+    await projectBtn.click();
+    await page.waitForSelector(".view-project", { timeout: 15000 });
+
+    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await page.waitForSelector(".view-load", { timeout: 15000 });
     await expect(page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)")).toHaveCount(1, { timeout: 15000 });
   });

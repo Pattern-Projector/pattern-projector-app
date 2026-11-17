@@ -355,20 +355,34 @@ describe("edit view gestures", () => {
     front.activate();
     Engine.settings.activeTool = "select";
 
+    // Dragging an unselected line pans instead of moving it.
+    const panBefore = Engine.settings.panX;
+    wrapper.dispatchEvent(pointer("pointerdown", 401, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 421, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 441, 250));
+    wrapper.dispatchEvent(pointer("pointerup", 441, 250));
+    expect(back.bounds.center.x).toBeCloseTo(400);
+    expect(Engine.settings.panX).not.toBe(panBefore);
+    Engine.settings.panX = panBefore;
+
+    // Tapping picks it on its own; dragging it once picked moves just it.
     wrapper.dispatchEvent(pointer("pointerdown", 401, 200));
-    wrapper.dispatchEvent(pointer("pointermove", 421, 200));
-    wrapper.dispatchEvent(pointer("pointermove", 441, 200));
-    wrapper.dispatchEvent(pointer("pointerup", 441, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 401, 200));
     expect(Engine.getPickedPath()).toBe(back);
     expect(scope.project.selectedItems).toEqual([back]);
     expect(scope.project.activeLayer.name).toBe("Back");
     expect(Engine.isPiecePicked()).toBe(false);
-    // Just it moved, not the rest of its piece.
-    expect(back.bounds.center.x).toBeCloseTo(440);
-    expect(other.bounds.center.x).toBeCloseTo(350);
     // Its own box, with the button to turn it.
     const turn = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isRotateHandle);
     expect(turn?.data.targetItem).toBe(back);
+
+    wrapper.dispatchEvent(pointer("pointerdown", 401, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 421, 250));
+    wrapper.dispatchEvent(pointer("pointermove", 441, 250));
+    wrapper.dispatchEvent(pointer("pointerup", 441, 250));
+    // Just it moved, not the rest of its piece.
+    expect(back.bounds.center.x).toBeCloseTo(440);
+    expect(other.bounds.center.x).toBeCloseTo(350);
 
     // With Shift, another is added to what's picked, and a drag moves both.
     wrapper.dispatchEvent(new PointerEvent("pointerdown", { clientX: 351, clientY: 200, pointerId: 1, pointerType: "mouse", shiftKey: true, bubbles: true }));
@@ -390,13 +404,16 @@ describe("edit view gestures", () => {
     const dart = new scope.Path.Line({ from: [150, 150], to: [150, 250], strokeColor: "black" });
     Engine.settings.activeTool = "select";
 
-    // Inside, off its lines: the piece, and a drag moves all of it.
+    // Inside, off its lines: tap picks the whole piece, and dragging once picked moves all of it.
+    wrapper.dispatchEvent(pointer("pointerdown", 250, 200));
+    wrapper.dispatchEvent(pointer("pointerup", 250, 200));
+    expect(Engine.isPiecePicked()).toBe(true);
+    expect(scope.project.selectedItems).toHaveLength(0);
+
     wrapper.dispatchEvent(pointer("pointerdown", 250, 200));
     wrapper.dispatchEvent(pointer("pointermove", 260, 200));
     wrapper.dispatchEvent(pointer("pointermove", 270, 200));
     wrapper.dispatchEvent(pointer("pointerup", 270, 200));
-    expect(Engine.isPiecePicked()).toBe(true);
-    expect(scope.project.selectedItems).toHaveLength(0);
     expect(square.bounds.center.x).toBeCloseTo(220);
     expect(dart.bounds.center.x).toBeCloseTo(170);
 
@@ -483,9 +500,10 @@ describe("edit view gestures", () => {
     expect(Engine.getHistoryList().map((h) => h.label)).toHaveLength(2);
   });
 
-  it("text: a drag moves it without writing in it", () => {
+  it("text: a drag moves selected text without writing in it", () => {
     new scope.Layer({ name: "Piece 1" });
     const text = new scope.PointText({ point: [200, 200], content: "Front", fontSize: 30, justification: "center" });
+    text.selected = true;
     Engine.settings.activeTool = "text";
     const at = text.bounds.center;
 

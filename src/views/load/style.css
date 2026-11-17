@@ -395,7 +395,7 @@
 }
 
 @media (hover: hover) {
-  .recent-card .card-actions .card-btn-edit:not(:disabled):hover {
+  .recent-card .card-actions .card-btn-edit:hover {
     background: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
     transform: translate(-2px, -2px);
     box-shadow: 2px 2px 0 var(--primary-contrast);
@@ -408,18 +408,6 @@
 }
 
 .recent-card .card-actions .card-action-btn:active {
-  transform: none;
-  box-shadow: none;
-}
-
-.recent-card .card-actions .card-btn-edit:disabled,
-.recent-card .card-actions .card-btn-edit.disabled {
-  opacity: 1 !important;
-  background: var(--card-bg) !important;
-  color: var(--disabled-fg) !important;
-  border-color: var(--border-main) !important;
-  cursor: not-allowed;
-  pointer-events: none;
   transform: none;
   box-shadow: none;
 }

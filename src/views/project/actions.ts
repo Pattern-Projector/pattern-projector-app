@@ -370,9 +370,9 @@ export function cancelOrDeselect(ctx: ProjectInteractionContext) {
     changed = true;
   }
 
-  // Esc while drawing with the pen just finishes the line (keeping it), like Done.
+  // Esc while drawing with the pen cancels the line in progress.
   if (getPenLine(s)) {
-    finishPen(ctx);
+    cancelPen(ctx);
     return;
   }
 
@@ -530,6 +530,36 @@ export function finishPen(ctx: ProjectInteractionContext, options: { close?: boo
   }
   Engine.saveSettings();
   if (options.refresh !== false) ctx.callbacks.refreshView();
+}
+
+/** Pen: cancels the line in progress, removing it. */
+function cancelPen(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  const index = s.penLineIndex;
+  s.penLineIndex = -1;
+  if (s.draftingMode === "line") s.draftingMode = "none";
+  if (index >= 0 && index < s.draftingLines.length) {
+    s.draftingLines.splice(index, 1);
+    if (s.selectedDraftingLineIndex === index) s.selectedDraftingLineIndex = -1;
+    else if (s.selectedDraftingLineIndex > index) s.selectedDraftingLineIndex--;
+  }
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+/** Straightens the picked segment (if a waymark is selected) or every segment on the selected line. */
+export function straightenSelected(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  const line = s.selectedDraftingLineIndex >= 0 ? s.draftingLines[s.selectedDraftingLineIndex] : null;
+  if (!line) return;
+  if (draftingWaymarkState.line === s.selectedDraftingLineIndex && draftingWaymarkState.segment >= 0) {
+    Engine.straightenDraftingSegment(line, draftingWaymarkState.segment);
+    Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
+  } else {
+    Engine.straightenDraftingLine(line);
+  }
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
 }
 
 export function deleteSelected(ctx: ProjectInteractionContext) {

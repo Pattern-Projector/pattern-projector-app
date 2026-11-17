@@ -473,7 +473,7 @@ function renderPieces(
       rawName = rawName.replace(/^layer\s*(\d+)$/i, (_m, num) => `${t("Edit.piece")} ${num}`);
       layer.name = rawName;
     }
-    const name = rawName || `${t("Edit.piece")} ${layers.length - i}`;
+    const name = layer.data?.isMarkings ? t("Edit.markings") : (rawName || `${t("Edit.piece")} ${layers.length - i}`);
     const nameEl = el("span", { class: "edit-piece-name" }, [name]);
 
     const rename = () => {
@@ -486,13 +486,9 @@ function renderPieces(
         const next = Engine.paperSafeName(input.value.trim());
         if (keep && next && next !== layer.name) {
           Engine.pushHistory(t("Edit.historyRename"));
-          const old = layer.name;
-          layer.name = next;
-          if (layer === Engine.getActiveLayer()) Engine.settings.activeLayerName = next;
-          if (Engine.settings.hiddenPieceNames) {
-            Engine.settings.hiddenPieceNames = Engine.settings.hiddenPieceNames.map((n) => (n === old ? next : n));
-          }
+          Engine.renamePiece(layer, input.value);
           Engine.saveSettings();
+          actions.refreshCanvas();
         }
         actions.refresh();
       };

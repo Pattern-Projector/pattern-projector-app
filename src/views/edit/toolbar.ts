@@ -145,7 +145,12 @@ function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; l
 }
 
 function selectedItems(): paper.Item[] {
-  return Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
+  const items = Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
+  if (items.length > 0) return items;
+  if (Engine.settings.activeTool === "node" && Engine.selectedPathForHandles && Engine.selectedPathForHandles.isInserted()) {
+    return [Engine.selectedPathForHandles];
+  }
+  return [];
 }
 
 /** The name being typed for a new piece made from what's picked, or null when not naming one. */
@@ -335,7 +340,7 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
         label: () => el("span", { class: "edit-new-piece-option" }, [icon("piece"), t("Edit.newPiece")]),
       },
       ...(current ? [] : [{ value: "", label: t("Edit.severalPieces"), disabled: true }]),
-      ...pieces.map((l) => ({ value: l.name, label: l.name })),
+      ...pieces.map((l) => ({ value: l.name, label: l.data?.isMarkings ? t("Edit.markings") : l.name })),
     ],
     current,
     (val: string) => {
@@ -390,7 +395,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         title: withShortcut(t("Common.duplicate"), "duplicate"),
         label: t("Common.duplicate"),
         className: "edit-duplicate",
-        disabled: !hasSelection,
+        disabled: count === 0,
         onclick: () => {
           Engine.duplicateSelection();
           actions.refresh();
@@ -427,6 +432,20 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         className: "edit-close-line",
         onclick: () => {
           Engine.closeLine(shown);
+          actions.refresh();
+          actions.refreshCanvas();
+        },
+      }));
+    }
+    if (shown) {
+      content.push(iconButton({
+        icon: "horizontal_rule",
+        title: t("Common.straighten"),
+        label: t("Common.straighten"),
+        className: "edit-straighten",
+        disabled: !Engine.canStraightenLine(shown),
+        onclick: () => {
+          Engine.straightenLine(shown);
           actions.refresh();
           actions.refreshCanvas();
         },
@@ -484,6 +503,23 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     }
   } else if (s.activeTool === "trace") {
     if (!Engine.activeTracePath) {
+      const pendingGrain = Engine.getPendingGrainlineLayerName();
+      if (pendingGrain) {
+        content.push(
+          el("span", { class: "edit-grainline-prompt" }, [
+            t("Edit.addGrainlinePrompt").replace("{name}", pendingGrain),
+          ]),
+          iconButton({
+            icon: "close",
+            title: t("Common.notNow"),
+            className: "edit-grainline-prompt-dismiss",
+            onclick: () => {
+              Engine.setPendingGrainlineLayerName(null);
+              actions.refresh();
+            },
+          }),
+        );
+      }
       const openPath = Engine.getActiveNodeOpenPath();
       if (openPath && !openPath.path.closed && openPath.path.segments.length === 2) {
         renderOpenPathControls(openPath, actions, content);

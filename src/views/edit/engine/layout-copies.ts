@@ -40,6 +40,7 @@ export function getLayoutPieces(): paper.Layer[] {
 export function getCutChoice(layer: paper.Layer): CutChoice {
   const chosen = layoutData(layer).cut;
   if (chosen) return chosen;
+  if (layer.data?.isMarkings || layer.name === "Markings") return "skip";
   const info = layer.data?.cutInfo as CutInfo | undefined;
   const two = (info?.count ?? 1) >= 2;
   if (info?.onFold) return two ? "pairFold" : "fold";

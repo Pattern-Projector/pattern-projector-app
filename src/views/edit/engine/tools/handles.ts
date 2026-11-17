@@ -1,7 +1,7 @@
 import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { holdWaypoints, splitLineAt, waypointMarkers } from "./waypoints";
+import { canStraightenPath, getSelectedWaypoint, holdWaypoints, setSelectedWaypoint, splitLineAt, straightenPath, waypointMarkers } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 
 interface HandlesHooks {
@@ -204,6 +204,23 @@ export function closeLine(path: paper.Path, record = true): boolean {
     last.remove();
   }
   path.closed = true;
+  updatePathHandles(path);
+  handlesHooks.saveSettings?.();
+  return true;
+}
+
+export function canStraightenLine(path: paper.Path | null): boolean {
+  return canStraightenPath(path);
+}
+
+/** Straightens the picked waypoint's curve, or all curves on `path` if no waypoint is picked. */
+export function straightenLine(path: paper.Path | null): boolean {
+  if (!path || !canStraightenPath(path)) return false;
+  handlesHooks.pushHistory?.(t("Edit.historyStraightened"));
+  const wp = getSelectedWaypoint();
+  const curveIndex = wp?.path === path ? wp.curve : undefined;
+  straightenPath(path, curveIndex);
+  setSelectedWaypoint(null);
   updatePathHandles(path);
   handlesHooks.saveSettings?.();
   return true;

@@ -5,7 +5,7 @@ import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
 import { readLayers, readPieces, applyLayerVisibility, applyPieceVisibility, type PatternLayer } from "@/lib/pattern-layers";
-import { tagSvgForEditing, loadStylesFromSvg, applyStyleEdits } from "./edits";
+import { tagSvgForEditing, loadStylesFromSvg, applyStyleEdits, readMarkingsFromSvgEl } from "./edits";
 
 const hasRealContent = () => 
   PrepEngine.cachedPrepData?.fileName === state.currentFileName && 
@@ -24,13 +24,9 @@ export const initPattern = async (
     vs.pendingProjection = false;
     toolbarCallbacks.startProjecting();
   };
-  const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
 
-  PrepEngine.initEngine((data: any) => {
-    if (data.type === "RESULT") { 
-      PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); 
-      vs.renderingFile = ""; 
-      
+  if (hasRealContent() || vs.renderingFile === state.currentFileName) {
+    if (hasRealContent()) {
       const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
       const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
       const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
@@ -38,65 +34,20 @@ export const initPattern = async (
       updateCachedPages();
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
       if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
-      
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-
-      updateTransform(); 
-      projectIfAsked();
-    }
-    else if (data.type === "METADATA") { 
-      refreshView(); 
-      const isMultiPage = data.pageCount > 1;
-      const range = isMultiPage ? "1" : "1-";
-      PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() }); 
-      PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, sessionId: PrepEngine.currentSessionId });
-    }
-    else if (data.type === "LAYERS") {
-      if (PrepEngine.cachedPrepData && data.layers) {
-        if (PrepEngine.cachedPrepData.layers) {
-          PrepEngine.cachedPrepData.layers = data.layers.map((l: any) => {
-            const existing = (PrepEngine.cachedPrepData!.layers as any[]).find((ex: any) => ex.id === l.id);
-            return existing ? { ...l, visible: existing.visible } : l;
-          });
-        } else {
-          PrepEngine.cachedPrepData.layers = data.layers;
-        }
-      }
-      refreshView();
-    }
-  });
-  
-  if (hasRealContent() || vs.renderingFile === state.currentFileName) {
-    if (hasRealContent()) {
-      const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-      if (isMultiPage) {
-        vs.renderingFile = state.currentFileName;
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() });
-      } else {
-        const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
-        const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
-        dom.patternLayer.innerHTML = stitchedSvg;
-        updateCachedPages();
-        dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
-        if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
-        adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-        applyStyleEdits(dom.patternLayer, [dom.magContent]);
-        if (!PrepEngine.currentPdfBuffer) {
-          applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
-          applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
-        }
-        updateTransform();
-      }
+      applyStyleEdits(dom.patternLayer, [dom.magContent]);
+      applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
+      applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
+      updateTransform();
     }
     return;
   }
   vs.renderingFile = state.currentFileName;
 
   try {
-    if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
-      let text = state.currentSvg;
-      if (!text) {
+    if (state.currentSvg || (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg"))) {
+      let text = state.currentSvg ?? "";
+      if (!text && state.fileData) {
         try {
           text = await state.fileData.text();
         } catch (e) {
@@ -118,29 +69,8 @@ export const initPattern = async (
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
       let extractedLayers: PatternLayer[] = [];
+      let hadMarkings = false;
       if (svgEl && PrepEngine.cachedPrepData) {
-        const annotationsGroup = svgEl.querySelector(".drafting-annotations");
-        if (annotationsGroup) {
-          const draftingJson = annotationsGroup.getAttribute("data-drafting-json");
-          if (draftingJson) {
-            svgEl.setAttribute("data-drafting-json", draftingJson);
-            try {
-              const parsed = JSON.parse(draftingJson);
-              if (Engine.settings.rectangles.length === 0 && Array.isArray(parsed.rectangles)) {
-                Engine.settings.rectangles = parsed.rectangles;
-              }
-              if (Engine.settings.draftingLines.length === 0 && Array.isArray(parsed.draftingLines)) {
-                Engine.settings.draftingLines = Engine.normalizeDraftingLines(parsed.draftingLines);
-              }
-              if (Engine.settings.draftingTexts.length === 0 && Array.isArray(parsed.draftingTexts)) {
-                Engine.settings.draftingTexts = parsed.draftingTexts;
-              }
-            } catch {
-              // ignore malformed JSON
-            }
-          }
-          svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
-        }
         const vb = svgEl.viewBox.baseVal;
         let w = vb.width || 1000;
         let h = vb.height || 800;
@@ -148,13 +78,30 @@ export const initPattern = async (
         h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h);
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
 
+        const markings = readMarkingsFromSvgEl(svgEl, state.unit, { totalW: w, totalH: h });
+        if (markings) {
+          if (Engine.settings.rectangles.length === 0 && markings.rectangles.length > 0) {
+            Engine.settings.rectangles = markings.rectangles;
+          }
+          if (Engine.settings.draftingLines.length === 0 && markings.draftingLines.length > 0) {
+            Engine.settings.draftingLines = Engine.normalizeDraftingLines(markings.draftingLines);
+          }
+          if (Engine.settings.draftingTexts.length === 0 && markings.draftingTexts.length > 0) {
+            Engine.settings.draftingTexts = markings.draftingTexts;
+          }
+          svgEl.querySelectorAll('g[data-piece="Markings"], g#Markings, .drafting-annotations').forEach((el) => {
+            hadMarkings = true;
+            el.remove();
+          });
+        }
+
         extractedLayers = readLayers(svgEl);
         if (extractedLayers.length > 0) {
           PrepEngine.cachedPrepData.layers = extractedLayers;
         }
         PrepEngine.cachedPrepData.pieces = readPieces(svgEl);
       }
-      const isMutated = (extractedLayers.length > 0) || text.includes("drafting-annotations");
+      const isMutated = (extractedLayers.length > 0) || hadMarkings;
       const serialized = isMutated && svgEl ? new XMLSerializer().serializeToString(svgEl) : text;
       const finalText = tagSvgForEditing(serialized.replace(/<svg\s/, '<svg class="pattern-page" '));
       PrepEngine.updateCurrentSVGs([finalText]);
@@ -165,50 +112,8 @@ export const initPattern = async (
       adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       loadStylesFromSvg(finalText);
       vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
-    } else if (state.fileData && state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i)) {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result as string);
-        reader.onerror = reject;
-        reader.readAsDataURL(state.fileData as File);
-      });
-      const img = new Image();
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-        img.src = dataUrl;
-      });
-      const w = img.width * (72 / 96);
-      const h = img.height * (72 / 96);
-      const svg = `<svg class="pattern-page" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><image href="${dataUrl}" width="${w}" height="${h}" /></svg>`;
-      
-      PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [svg], viewTransform: null });
-      PrepEngine.updateCurrentSVGs([svg]);
-      dom.patternLayer.innerHTML = svg;
-      dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
-      if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
-      updateCachedPages();
-      vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
-    } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
-      const buf = await state.fileData.arrayBuffer(); 
-      PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setPdfBuffer(buf); 
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
-      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
-      PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
-    } else if (PrepEngine.currentPdfBuffer && PrepEngine.cachedPrepData?.fileName === state.currentFileName) {
-      if (!PrepEngine.cachedPrepData?.pageCount) {
-        PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-        PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-      } else {
-        const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
-        const range = isMultiPage ? "1" : "1-";
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, ...PrepEngine.getRenderFilters() });
-        if (!PrepEngine.cachedPrepData.layers) {
-          PrepEngine.postToWorker({ type: "GET_LAYERS", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-        }
-      }
+    } else {
+      vs.renderingFile = "";
     }
   } catch (e: any) {
     if (e instanceof DOMException && e.name === "AbortError" || e?.message?.includes("aborted")) {

@@ -23,8 +23,9 @@ test.describe("Image import", () => {
 
     await page.locator(".import-rail-tab").nth(1).click();
 
-    await page.locator(".import-rail-import").click();
+    await page.locator(".import-rail-project").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
+    await page.waitForSelector(".view-project", { timeout: 15000 });
     // The saved SVG's size, read from the app's IndexedDB (tests run against the build, so they
     // can't import the app's storage module).
     const size = await page.evaluate(async () => {
@@ -63,8 +64,9 @@ test.describe("Image import", () => {
     await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("8.333");
     await expect(page.locator(".calibrate-stepper.height-stepper input")).toHaveValue("6.25");
 
-    await page.locator(".import-rail-import").click();
+    await page.locator(".import-rail-project").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
+    await page.waitForSelector(".view-project", { timeout: 15000 });
     const size = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open("pattern-projector");

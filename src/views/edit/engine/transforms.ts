@@ -1,5 +1,7 @@
 import { paperScope, settings, getTopLevelItems } from "./state";
 import { pushHistory } from "./history";
+import { isPiecePicked, setPiecePicked } from "./tools/handles";
+import { renamePiece } from "./io";
 
 interface TransformHooks {
   getActiveLayer?: () => paper.Layer | null;
@@ -196,10 +198,41 @@ export function pasteClipboard(): paper.Item[] {
 /** How far a duplicate is put from what it copies, so both can be seen. */
 const DUPLICATE_OFFSET = 24;
 
-/** Duplicates what's selected, a little below and to the right in the same piece, and selects the
- * copies (to move them where they go). */
+/** Duplicates what's selected (either a whole picked piece into a new piece, or selected items
+ * in the same piece), a little below and to the right, and selects the copies. */
 export function duplicateSelection(): paper.Item[] {
   if (!paperScope || !paperScope.project) return [];
+  if (isPiecePicked()) {
+    const activeLayer = (transformHooks.getActiveLayer ? transformHooks.getActiveLayer() : null) || paperScope.project.activeLayer;
+    if (!activeLayer || activeLayer.name === "Background") return [];
+    const items = activeLayer.children.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper);
+    if (items.length === 0) return [];
+    const taken = new Set(paperScope.project.layers.map((l) => l.name));
+    let n = 2;
+    let copyName = `${activeLayer.name} ${n}`;
+    while (taken.has(copyName)) {
+      n++;
+      copyName = `${activeLayer.name} ${n}`;
+    }
+    pushHistory();
+    paperScope.project.deselectAll();
+    const newLayer = new paperScope.Layer({ name: copyName });
+    const duplicated = items.map((item) => {
+      const clone = item.clone();
+      clone.translate(new paperScope!.Point(DUPLICATE_OFFSET, DUPLICATE_OFFSET));
+      syncGrainlineDataInItem(clone);
+      newLayer.addChild(clone);
+      return clone;
+    });
+    newLayer.activate();
+    settings.activeLayerName = newLayer.name;
+    renamePiece(newLayer, copyName);
+    setPiecePicked(true);
+    transformHooks.clearPathHandles?.();
+    transformHooks.updatePathHandles?.();
+    transformHooks.saveSettings?.();
+    return duplicated;
+  }
   const items = getTopLevelItems(paperScope.project.selectedItems.filter(
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper && !(transformHooks.isLayerLocked ? transformHooks.isLayerLocked(item.layer) : item.layer.locked)
   ));

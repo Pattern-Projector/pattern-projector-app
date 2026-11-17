@@ -1,4 +1,4 @@
-import { state, type ViewMode } from "@/state";
+import { state } from "@/state";
 import {
   findProjectByHandle,
   findProjectByNativeRef,
@@ -226,34 +226,4 @@ export async function handleFileSelection(
 
   if (switchView) state.view = "load";
   reRenderCallback();
-}
-
-/**
- * Determines whether a given view is supported for a specific file name.
- */
-export function isViewSupported(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): boolean {
-  if (view === "load" || view === "info") return true;
-
-  if (!fileName && !mimeType) return false;
-
-  const lowerName = fileName?.toLowerCase() || "";
-  const isPDF = mimeType ? mimeType.includes("pdf") : lowerName.endsWith(".pdf");
-  const isSVG = mimeType ? mimeType.includes("svg") : lowerName.endsWith(".svg");
-  const isImage = mimeType
-    ? mimeType === "image/png" || mimeType === "image/jpeg" || mimeType === "image/jpg"
-    : lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg");
-
-  switch (view) {
-    case "import":
-      return isPDF || isImage;
-    case "edit":
-      // Patterns (SVG): a PDF or photo is imported to one first.
-      return isSVG;
-    case "project":
-    case "calibrate":
-      // A photo can be projected as it is, without a size (see the image import's "Use without a size").
-      return isSVG || isImage;
-    default:
-      return false;
-  }
 }

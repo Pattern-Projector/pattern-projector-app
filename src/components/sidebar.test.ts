@@ -14,7 +14,7 @@ describe("Sidebar Component", () => {
     if (overlay) overlay.remove();
   });
 
-  it("offers Patterns, then Edit | Project, on an open pattern (not in the library); Patterns goes back to the library", () => {
+  it("offers Patterns (and settings, no Edit | Project) on an open pattern; Patterns goes back to the library", () => {
     const labelsIn = (view: "load" | "edit" | "project") => {
       state.silentSetView(view);
       toggleSidebar();
@@ -27,20 +27,10 @@ describe("Sidebar Component", () => {
     for (const view of ["edit", "project"] as const) {
       const labels = labelsIn(view);
       expect(labels[0]).toBe("Patterns");
-      // Then Edit | Project, with the one that's on picked, and a line under them.
-      const options = Array.from(document.querySelectorAll(".mode-toggle .segmented-option"));
-      expect(options.map((o) => o.textContent?.trim())).toEqual(["Edit", "Project"]);
-      expect(document.querySelector(".mode-toggle .segmented-option.active")?.getAttribute("data-value")).toBe(view);
-      expect(document.querySelector(".mode-switcher-item + .menu-divider")).not.toBeNull();
+      expect(document.querySelector(".sidebar-overlay .mode-toggle")).toBeNull();
+      expect(document.querySelector(".btn-nav-patterns + .menu-divider")).not.toBeNull();
       document.querySelector(".sidebar-overlay")?.remove();
     }
-    // Not for a photo, which is only projected.
-    state.currentFileName = "photo.jpg";
-    state.fileData = null;
-    labelsIn("project");
-    expect(document.querySelector(".mode-switcher-item")).toBeNull();
-    document.querySelector(".sidebar-overlay")?.remove();
-    state.currentFileName = "dress.svg";
 
     history.replaceState({ view: "project" }, "", "");
     labelsIn("project");

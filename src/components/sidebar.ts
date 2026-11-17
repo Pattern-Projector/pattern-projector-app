@@ -3,8 +3,7 @@ import { t } from "@/lib/i18n";
 import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
-import { closePattern, openPatternMode, type PatternMode } from "@/lib/navigation";
-import { isViewSupported } from "@/lib/file-utils";
+import { closePattern } from "@/lib/navigation";
 import { confirm } from "@/components/modal";
 import { deleteAllData } from "@/lib/storage";
 import { isNativePlatform } from "@/lib/native-file-picker";
@@ -152,38 +151,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             }, [icon("apparel"), t("Core.navPatterns")])
           : null;
 
-        // Edit | Project: switches the open pattern between editing and projecting. Only for a
-        // pattern that can do both (a photo is only projected, after its own import).
-        const mimeType = state.fileData?.type;
-        const canSwitch =
-          !!patternsItem &&
-          isViewSupported("edit", state.currentFileName, mimeType) &&
-          isViewSupported("project", state.currentFileName, mimeType);
-        const modeToggle = canSwitch
-          ? el("div", { class: "menu-item menu-item-static mode-switcher-item" }, [
-              renderSegmentedControl<PatternMode>({
-                options: [
-                  { value: "edit", icon: "edit", label: t("Core.navEdit"), text: t("Core.navEdit") },
-                  { value: "project", icon: "videocam", label: t("Core.navProjection"), text: t("Core.navProjection") },
-                ],
-                value: state.view === "edit" ? "edit" : "project",
-                onChange: (mode) => {
-                  document.querySelector(".sidebar-overlay")?.remove();
-                  void openPatternMode(mode, { replace: true });
-                },
-                ariaLabel: t("Core.mode"),
-                labels: "always",
-                size: "md",
-                fill: true,
-                className: "mode-toggle",
-              }),
-            ])
-          : null;
-
         // Every setting is here in the first panel, so it's one tap from the menu.
         return [
           ...(patternsItem ? [patternsItem] : []),
-          ...(modeToggle ? [modeToggle] : []),
           ...(patternsItem ? [el("hr", { class: "menu-divider" })] : []),
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),

@@ -35,13 +35,25 @@ describe("Header Component", () => {
     expect(header.querySelector(".rail-tools .rail-toolbar")).not.toBeNull();
   });
 
-  it("starts an open pattern's rail with the menu: no Close or Edit | Project on it", () => {
+  it("shows Edit | Project under the logo on the rail in Edit and Project, and not in Import", () => {
     state.currentFileName = "pattern.svg";
     state.fileData = null;
-    state.view = "edit";
-    const top = renderHeader().querySelector(".rail-top") as HTMLElement;
-    expect(top.children).toHaveLength(1);
-    expect(top.querySelector(".logo")).not.toBeNull();
+
+    for (const view of ["edit", "project"] as const) {
+      state.view = view;
+      const top = renderHeader().querySelector(".rail-top") as HTMLElement;
+      expect(top.children).toHaveLength(2);
+      expect(top.children[0].querySelector(".logo")).not.toBeNull();
+      const toggle = top.children[1] as HTMLElement;
+      expect(toggle.classList.contains("mode-toggle")).toBe(true);
+      expect(toggle.classList.contains("segmented-vertical")).toBe(true);
+      expect(toggle.querySelector('.segmented-option.active')?.getAttribute("data-value")).toBe(view);
+    }
+
+    state.view = "import";
+    const importTop = renderHeader().querySelector(".rail-top") as HTMLElement;
+    expect(importTop.children).toHaveLength(1);
+    expect(importTop.querySelector(".mode-toggle")).toBeNull();
   });
 
   it("has no rail on the load view: Install and Settings are in the library's header", () => {

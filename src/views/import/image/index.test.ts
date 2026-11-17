@@ -312,22 +312,19 @@ describe("Image Import View", () => {
     expect(document.querySelector(".magnifier-callout")).toBeNull();
   });
 
-  it("prompts save modal when attempting to exit before saving as SVG", async () => {
+  it("prompts Save this pattern? when leaving before finishing import", async () => {
     state.view = "import";
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
-    expect(exitBtn).toBeTruthy();
-
-    // Click exit
-    exitBtn.click();
+    // Attempt to navigate back to Patterns
+    state.view = "load";
 
     // Modal is opened
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal = document.querySelector(".modal-overlay");
-    expect(modal).toBeTruthy();
-    expect(modal?.textContent).toContain("Save as SVG?");
-    expect(modal?.textContent).toContain("Photos are saved as SVG before they can be projected.");
+    expect(modal?.textContent).toContain("Save this pattern?");
+    expect(modal?.textContent).toContain("Exit without saving");
 
     // Clicking cancel keeps the user on the import view
     const cancelBtn = modal?.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement;
@@ -335,16 +332,15 @@ describe("Image Import View", () => {
     expect(document.querySelector(".modal-overlay")).toBeNull();
     expect(state.view).toBe("import");
 
-    // Click exit again and choose Discard (Exit without saving)
-    exitBtn.click();
+    // Attempt again and choose Discard (Exit without saving)
+    state.view = "load";
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal2 = document.querySelector(".modal-overlay");
-    expect(modal2).toBeTruthy();
-
     const discardBtn = modal2?.querySelector(".modal-discard-btn") as HTMLButtonElement;
     expect(discardBtn).toBeTruthy();
     discardBtn.click();
 
-    expect(state.view).toBe("load");
+    await vi.waitFor(() => expect(state.view).toBe("load"));
   });
 
   it("prompts save modal and allows saving SVG on exit", async () => {
@@ -362,9 +358,8 @@ describe("Image Import View", () => {
     // Attempt to navigate to load (like clicking Patterns in sidebar)
     state.view = "load";
 
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal = document.querySelector(".modal-overlay");
-    expect(modal).toBeTruthy();
-
     const saveModalBtn = modal?.querySelector(".modal-save-btn") as HTMLButtonElement;
     expect(saveModalBtn).toBeTruthy();
 
@@ -549,8 +544,12 @@ describe("Image Import View", () => {
     expect({ left: loupe.style.left, top: loupe.style.top }).toEqual(before);
   });
 
-  it("keeps isSaved false when the save picker is cancelled, and exits without prompting once saved to a file", async () => {
+  it("does not add pattern to library when save picker is cancelled, and finishes to Project or Trace pieces", async () => {
     fakeGl();
+    const storageModule = await import("@/lib/storage");
+    const navModule = await import("@/lib/navigation");
+    const delSpy = vi.spyOn(storageModule, "deleteProject").mockResolvedValue(undefined);
+    localStorage.setItem("extend-prompt-off", "true");
     state.view = "import";
     view = renderImageImportView();
     document.body.appendChild(view.element);
@@ -563,45 +562,46 @@ describe("Image Import View", () => {
     });
     saveSpy = localSaveSpy;
 
-    const saveBtn = state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement;
-    const exitBtn = state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement;
-    expect(saveBtn).toBeTruthy();
-    expect(exitBtn).toBeTruthy();
+    const projectBtn = state.headerToolbar?.querySelector(".import-rail-project") as HTMLButtonElement;
+    const traceBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
+    expect(projectBtn).toBeTruthy();
+    expect(projectBtn.classList.contains("is-primary")).toBe(true);
+    expect(traceBtn).toBeTruthy();
+    expect(traceBtn.textContent).toContain("Trace pieces");
 
-    // Picker cancelled: workingCopySaved is true, fileSaved is false -> stays unsaved & still a photo.
-    saveBtn.click();
+    // Picker cancelled: workingCopySaved is true, fileSaved is false -> deletes temporary working copy, stays unsaved.
+    projectBtn.click();
     await vi.waitFor(() => expect(localSaveSpy).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(delSpy).toHaveBeenCalledWith("img-proj-1"));
     await new Promise((r) => setTimeout(r, 20));
     expect(state.view).toBe("import");
     expect(state.currentFileName.endsWith(".jpg")).toBe(true);
 
-    // Clicking Exit still opens the "Save as SVG?" prompt because the picker was cancelled.
-    exitBtn.click();
+    // Leaving to load still opens "Save this pattern?" because the picker was cancelled.
+    state.view = "load";
+    await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal = document.querySelector(".modal-overlay");
-    expect(modal).toBeTruthy();
-    expect(modal?.textContent).toContain("Save as SVG?");
+    expect(modal?.textContent).toContain("Save this pattern?");
 
-    // Now simulate saving to a file inside the prompt's Save button, reusing the created projectId.
     localSaveSpy.mockResolvedValueOnce({
       projectId: "img-proj-1",
       record: {
         id: "img-proj-1",
         name: state.currentFileName.replace(/\.[^/.]+$/, "") + ".svg",
         lastOpenedAt: Date.now(),
-        revision: 2,
+        revision: 1,
         bytes: 100,
         thumbnail: "",
-        home: { fileName: "pattern.svg", savedRevision: 2, fileLastModified: 1 },
+        home: { fileName: "pattern.svg", savedRevision: 1, fileLastModified: 1 },
       },
       workingCopySaved: true,
       fileSaved: true,
     });
     (modal?.querySelector(".modal-save-btn") as HTMLButtonElement).click();
     await vi.waitFor(() => expect(state.view).toBe("load"));
-    expect(localSaveSpy).toHaveBeenNthCalledWith(2, expect.objectContaining({ projectId: "img-proj-1" }));
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
 
-    // When saved directly via Save button with fileSaved: true, Exit leaves without prompting.
+    // Trace pieces saves and opens Edit in trace mode.
     state.view = "import";
     state.currentFileName = `saved-photo-${Math.random()}.jpg`;
     state.fileData = new Blob(["fake-image-bytes"], { type: "image/jpeg" });
@@ -624,11 +624,12 @@ describe("Image Import View", () => {
       workingCopySaved: true,
       fileSaved: true,
     });
-    (state.headerToolbar?.querySelector(".import-rail-import") as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(state.currentFileName.endsWith(".svg")).toBe(true));
+    (state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(state.view).toBe("edit"));
+    expect(state.currentFileName.endsWith(".svg")).toBe(true);
+    expect(navModule.consumePendingEditTool()).toBe("trace");
 
-    (state.headerToolbar?.querySelector(".import-rail-exit") as HTMLButtonElement).click();
-    expect(document.querySelector(".modal-overlay")).toBeNull();
-    expect(state.view).toBe("load");
+    delSpy.mockRestore();
+    localStorage.removeItem("extend-prompt-off");
   });
 });

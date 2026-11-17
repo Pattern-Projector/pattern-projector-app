@@ -11,7 +11,7 @@ import { confirmRemoveProject, getRuntimeSaveState, isFileSystemAccessSupported 
 import { getProjectSaveStatus } from "@/lib/save-status";
 import { renderSaveStatus } from "@/components/save-status";
 import { isNativePlatform } from "@/lib/native-file-picker";
-import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
+import { handleFileSelection } from "@/lib/file-utils";
 import { t, tCount } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
@@ -150,8 +150,6 @@ function renderCard(file: ProjectRecord) {
     cardThumb.textContent = file.name.split(".").pop()?.toUpperCase() || "???";
   }
 
-  const canEdit = isViewSupported("edit", file.name, "image/svg+xml");
-
   const selectCard = async (): Promise<boolean> => {
     if (isSelected) {
       return true;
@@ -192,7 +190,6 @@ function renderCard(file: ProjectRecord) {
 
   const handleEdit = async (e: Event) => {
     e.stopPropagation();
-    if (!canEdit) return;
     const currentViewLoad = document.querySelector(".view-load");
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;
@@ -282,8 +279,7 @@ function renderCard(file: ProjectRecord) {
     "button",
     {
       type: "button",
-      class: `btn-ghost card-action-btn card-btn-edit ${!canEdit ? "disabled" : ""}`,
-      disabled: !canEdit,
+      class: "btn-ghost card-action-btn card-btn-edit",
       onclick: handleEdit,
     },
     [

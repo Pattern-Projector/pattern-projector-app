@@ -217,6 +217,8 @@ export function setupEditGestures(
   let isDraggingCanvas = false;
   /** Points tool: pressed off the lines, so a tap (not a pan) lets go of what's picked. */
   let nodeTapOnEmpty = false;
+  /** Pressed on an unselected item: a drag pans; a tap (on release) selects it. */
+  let pendingTapAction: (() => void) | null = null;
   let isDraggingActiveGroup = false;
   /** Select tool: clicked an already-picked piece, so a release without dragging deselects it. */
   let pendingDeselectPiece = false;
@@ -782,9 +784,52 @@ export function setupEditGestures(
         const finished = Engine.finishActiveTrace();
         Engine.clearTraceNodeMarkers();
         updateTracePreview(pt);
-        // Still the pen, for the next line; the one finished shows its points, to move.
         if (finished) {
-          Engine.updatePathHandles(finished);
+          if (closes) {
+            const prevLayer = finished.layer;
+            const pieceName = Engine.nextPieceName();
+            const pieceLayer = new Engine.paperScope.Layer({ name: pieceName });
+            pieceLayer.addChild(finished);
+            if (
+              prevLayer &&
+              prevLayer !== pieceLayer &&
+              prevLayer.name !== "Background" &&
+              prevLayer.children.filter((c) => !c.data?.isHelper && c.name !== "fabricBoundary").length === 0
+            ) {
+              prevLayer.remove();
+            }
+            pieceLayer.activate();
+            s.activeLayerName = pieceName;
+            const label = Engine.ensurePieceLabel(pieceLayer, finished.bounds.center);
+            Engine.setPendingGrainlineLayerName(pieceName);
+            Engine.updatePathHandles(finished);
+            Engine.saveSettings();
+            if (e.pointerType === "mouse" && label) {
+              editTextOnPattern(label, wrapper, {
+                renderDrawings: deps.renderDrawings,
+                onDone: () => deps.refreshUI?.(),
+              });
+            }
+          } else {
+            const grainPieceName = Engine.getPendingGrainlineLayerName();
+            if (grainPieceName && !finished.closed && finished.segments.length === 2) {
+              const targetLayer = Engine.paperScope.project.layers.find((l) => l.name === grainPieceName);
+              if (targetLayer) {
+                targetLayer.addChild(finished);
+                targetLayer.activate();
+                s.activeLayerName = grainPieceName;
+              }
+              Engine.setPendingGrainlineLayerName(null);
+              const gl = Engine.setPathAsGrainline(finished, true);
+              const mainLine = gl?.className === "Group"
+                ? (gl as paper.Group).children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path | undefined
+                : undefined;
+              Engine.updatePathHandles(mainLine ?? finished);
+              Engine.saveSettings();
+            } else {
+              Engine.updatePathHandles(finished);
+            }
+          }
         }
         hideMagnifier();
       } else {
@@ -960,6 +1005,7 @@ export function setupEditGestures(
       
       const s = Engine.settings;
       if (!Engine.paperScope) return;
+      pendingTapAction = null;
       const pt = viewToProject(e.clientX, e.clientY);
 
       // --- FIND PIECES WIZARD / PICKER ---
@@ -1191,6 +1237,24 @@ export function setupEditGestures(
         }
         // Not drawing a line: the points and waypoints of the line shown can be moved.
         if (!Engine.activeTracePath && grabShownPoint(pt, e, false)) return;
+        // Tapping a piece label renames it (and its piece) without starting a line.
+        if (!Engine.activeTracePath) {
+          const hitLabel = Engine.paperScope.project.hitTest(pt, {
+            fill: true,
+            tolerance: 12 / s.zoom,
+            match: (h: paper.HitResult) => h.item?.className === "PointText" && !!h.item?.data?.isPieceLabel && !Engine.isLayerLocked(h.item?.layer),
+          });
+          if (hitLabel?.item) {
+            isDraggingCanvas = true;
+            pendingTapAction = () => {
+              editTextOnPattern(hitLabel.item as paper.PointText, wrapper, {
+                renderDrawings: deps.renderDrawings,
+                onDone: () => deps.refreshUI?.(),
+              });
+            };
+            return;
+          }
+        }
         // On a line, between lines: a drag bends it, a select (on pointer up) starts a line there.
         const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
         if (bend) {
@@ -1294,17 +1358,25 @@ export function setupEditGestures(
           match: (h: paper.HitResult) => !!h.item?.data?.isRectangle && !h.item?.data?.isHelper
         });
         if (hit && hit.item) {
-          Engine.paperScope.project.deselectAll();
-          hit.item.selected = true;
-          Engine.setActiveRectangleItem(hit.item as paper.Path);
-          const u = s.rectangleUnit || "in";
-          const ppi = u === "in" ? 96 : 96 / 2.54;
-          s.rectangleWidth = (hit.item.bounds.width / ppi).toFixed(2);
-          s.rectangleHeight = (hit.item.bounds.height / ppi).toFixed(2);
-          isDraggingItems = true;
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          const selectRect = () => {
+            Engine.paperScope!.project.deselectAll();
+            hit.item.selected = true;
+            Engine.setActiveRectangleItem(hit.item as paper.Path);
+            const u = s.rectangleUnit || "in";
+            const ppi = u === "in" ? 96 : 96 / 2.54;
+            s.rectangleWidth = (hit.item.bounds.width / ppi).toFixed(2);
+            s.rectangleHeight = (hit.item.bounds.height / ppi).toFixed(2);
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          };
+          if (hit.item.selected) {
+            selectRect();
+            isDraggingItems = true;
+          } else {
+            isDraggingCanvas = true;
+            pendingTapAction = selectRect;
+          }
           return;
         }
 
@@ -1350,15 +1422,23 @@ export function setupEditGestures(
 
         // Picked to move, or (let go where it was) to write in on the pattern.
         if (existingText) {
-          Engine.paperScope.project.deselectAll();
-          existingText.selected = true;
-          s.currentText = existingText.content;
-          s.textSize = textSizeOf(existingText);
-          isDraggingItems = true;
-          pendingTextEdit = existingText;
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          const selectText = () => {
+            Engine.paperScope!.project.deselectAll();
+            existingText!.selected = true;
+            s.currentText = existingText!.content;
+            s.textSize = textSizeOf(existingText!);
+            pendingTextEdit = existingText;
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          };
+          if (existingText.selected) {
+            selectText();
+            isDraggingItems = true;
+          } else {
+            isDraggingCanvas = true;
+            pendingTapAction = selectText;
+          }
           return;
         }
 
@@ -1407,14 +1487,22 @@ export function setupEditGestures(
         const stampTolerance = (e.pointerType === "touch" ? 22 : 14) / s.zoom;
         const existingStamp = findStampAtPoint(pt, stampTolerance);
         if (existingStamp) {
-          Engine.paperScope.project.deselectAll();
-          existingStamp.selected = true;
-          Engine.setActiveStampItem(existingStamp);
-          isDraggingItems = true;
-          didPushDragGroupHistory = false;
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          const selectStamp = () => {
+            Engine.paperScope!.project.deselectAll();
+            existingStamp.selected = true;
+            Engine.setActiveStampItem(existingStamp);
+            Engine.updateLayoutSelectionBoxes();
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          };
+          if (existingStamp.selected) {
+            selectStamp();
+            isDraggingItems = true;
+            didPushDragGroupHistory = false;
+          } else {
+            isDraggingCanvas = true;
+            pendingTapAction = selectStamp;
+          }
           return;
         }
 
@@ -1609,18 +1697,11 @@ export function setupEditGestures(
         // A waypoint or point: picked, and moved if dragged.
         if (grabShownPoint(pt, e, true)) return;
 
-        // 4. A line between two points: a drag from it adds a waypoint where it's let go, bending
-        // the line through it (picking its path, if it isn't yet).
+        // 4. A line between two points on the selected path: a drag from it adds a waypoint where it's let go.
         const strokeTolerance = lineTolerance(e);
         const bend = bendableCurveAt(pt, strokeTolerance);
-        if (bend && (s.nodeSelectTool !== "lasso" || bend.path === Engine.selectedPathForHandles)) {
+        if (bend && bend.path === Engine.selectedPathForHandles) {
           Engine.setSelectedWaypoint(null);
-          if (bend.path !== Engine.selectedPathForHandles) {
-            bend.path.layer.activate();
-            s.activeLayerName = bend.path.layer.name;
-            Engine.paperScope.project.deselectAll();
-            Engine.clearSelectedSegmentsForHandles();
-          }
           Engine.updatePathHandles(bend.path);
           // Where the line's grabbed puts the new waypoint in among the others.
           pendingWaypoint = { path: bend.path, curve: bend.path.curves.indexOf(bend.curve), ref: null, grabbed: bend.path.globalToLocal(pt) };
@@ -1640,15 +1721,18 @@ export function setupEditGestures(
           return;
         }
 
-        // 6. Hit-test path to select it and show its nodes
+        // 6. Hit-test path to select it on tap (or pan on drag if unselected)
         const hitPath = pathAt(pt, strokeTolerance);
         if (hitPath) {
-          Engine.paperScope.project.deselectAll();
-          hitPath.selected = false;
-          Engine.clearSelectedSegmentsForHandles();
-          Engine.updatePathHandles(hitPath);
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          isDraggingCanvas = true;
+          pendingTapAction = () => {
+            Engine.paperScope!.project.deselectAll();
+            hitPath.selected = false;
+            Engine.clearSelectedSegmentsForHandles();
+            Engine.updatePathHandles(hitPath);
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          };
           return;
         } else {
           // Off the lines: drag to pan, staying on points. A tap lets go of the points, then the line.
@@ -1687,15 +1771,23 @@ export function setupEditGestures(
 
           const clickedStamp = findStampAtPoint(pt, selectTolerance);
           if (clickedStamp) {
-            Engine.paperScope.project.deselectAll();
-            clickedStamp.selected = true;
-            Engine.setActiveStampItem(clickedStamp);
-            isDraggingItems = true;
-            didPushDragGroupHistory = false;
-            Engine.clearPathHandles();
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
+            const selectStamp = () => {
+              Engine.paperScope!.project.deselectAll();
+              clickedStamp.selected = true;
+              Engine.setActiveStampItem(clickedStamp);
+              Engine.clearPathHandles();
+              Engine.updateLayoutSelectionBoxes();
+              deps.renderDrawings();
+              if (deps.refreshUI) deps.refreshUI();
+            };
+            if (clickedStamp.selected) {
+              selectStamp();
+              isDraggingItems = true;
+              didPushDragGroupHistory = false;
+            } else {
+              isDraggingCanvas = true;
+              pendingTapAction = selectStamp;
+            }
             return;
           }
 
@@ -1742,9 +1834,12 @@ export function setupEditGestures(
             // Double-click (or double-tap) on a piece: all of it, to move or turn.
             if (isDoubleTap) {
               const layer = pathAt(pt, lineTolerance(e))?.layer || hitLayer;
+              const alreadyPicked = Engine.isPiecePicked() && layer === Engine.paperScope.project.activeLayer;
               pickPiece(layer as paper.Layer);
-              isDraggingActiveGroup = true;
-              didPushDragGroupHistory = false;
+              if (alreadyPicked) {
+                isDraggingActiveGroup = true;
+                didPushDragGroupHistory = false;
+              }
               return;
             }
 
@@ -1752,32 +1847,37 @@ export function setupEditGestures(
             // whichever piece it's in). With Shift, it's added to what's picked, or taken out.
             const line = pathAt(pt, lineTolerance(e));
             if (line && isBendable(line) && distanceTo(line, pt) <= lineTolerance(e)) {
-              Engine.setPiecePicked(false);
-              Engine.setActiveGrainlineItem(null);
-              Engine.setActiveStampItem(null);
-              if (e.shiftKey) {
-                line.selected = !line.selected;
-              } else if (!line.selected) {
-                Engine.paperScope.project.deselectAll();
-                line.selected = true;
+              const selectLine = () => {
+                hitLayer!.activate();
+                s.activeLayerName = hitLayer!.name;
+                Engine.setPiecePicked(false);
+                Engine.setActiveGrainlineItem(null);
+                Engine.setActiveStampItem(null);
+                if (e.shiftKey) {
+                  line.selected = !line.selected;
+                } else if (!line.selected) {
+                  Engine.paperScope!.project.deselectAll();
+                  line.selected = true;
+                }
+                const lines = Engine.paperScope!.project.selectedItems.filter((i) => i.className === "Path" && !i.data?.isHelper);
+                Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
+                Engine.clearPathHandles();
+                Engine.updateLayoutSelectionBoxes();
+                deps.renderDrawings();
+                if (deps.refreshUI) deps.refreshUI();
+              };
+              if (line.selected && !e.shiftKey) {
+                selectLine();
+                isDraggingItems = true;
+                didPushDragGroupHistory = false;
+              } else {
+                isDraggingCanvas = true;
+                pendingTapAction = selectLine;
               }
-              const lines = Engine.paperScope.project.selectedItems.filter((i) => i.className === "Path" && !i.data?.isHelper);
-              Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
-              isDraggingItems = line.selected;
-              didPushDragGroupHistory = false;
-              Engine.clearPathHandles();
-              Engine.updateLayoutSelectionBoxes();
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
               return;
             }
 
             const wasPiecePicked = Engine.isPiecePicked() && hitLayer === Engine.paperScope.project.activeLayer;
-
-            hitLayer.activate();
-            s.activeLayerName = hitLayer.name;
-
-            isDraggingActiveGroup = true;
             didPushDragGroupHistory = false;
             pendingDeselectPiece = false;
 
@@ -1787,48 +1887,79 @@ export function setupEditGestures(
               while (gl && !gl.data?.isGrainline && !gl.data?.isStamp && gl.parent && gl.parent.className !== 'Layer') {
                 gl = gl.parent;
               }
+              let pickSingleItem = false;
               if (gl && gl.data?.isGrainline) {
                 target = gl;
-                Engine.setActiveGrainlineItem(gl as paper.Group);
-                if (target.data.grainlineArrows) {
-                  Engine.settings.grainlineArrows = target.data.grainlineArrows;
-                }
-                isDraggingActiveGroup = false;
-                isDraggingItems = true;
+                pickSingleItem = true;
               } else if (gl && gl.data?.isStamp) {
                 target = gl;
-                Engine.setActiveStampItem(gl);
-                isDraggingActiveGroup = false;
-                isDraggingItems = true;
+                pickSingleItem = true;
               } else if (target.className === 'PointText') {
-                isDraggingActiveGroup = false;
-                isDraggingItems = true;
+                pickSingleItem = true;
               }
 
-              if (isDraggingItems) {
-                Engine.setPiecePicked(false);
-                if (e.shiftKey) {
-                  target.selected = !target.selected;
-                } else if (!target.selected) {
-                  Engine.paperScope.project.deselectAll();
-                  target.selected = true;
+              if (pickSingleItem) {
+                const selectTarget = () => {
+                  hitLayer!.activate();
+                  s.activeLayerName = hitLayer!.name;
+                  if (target.data?.isGrainline) {
+                    Engine.setActiveGrainlineItem(target as paper.Group);
+                    if (target.data.grainlineArrows) {
+                      Engine.settings.grainlineArrows = target.data.grainlineArrows;
+                    }
+                  } else if (target.data?.isStamp) {
+                    Engine.setActiveStampItem(target);
+                  }
+                  Engine.setPiecePicked(false);
+                  if (e.shiftKey) {
+                    target.selected = !target.selected;
+                  } else if (!target.selected) {
+                    Engine.paperScope!.project.deselectAll();
+                    target.selected = true;
+                  }
+                  Engine.clearPathHandles();
+                  Engine.updateLayoutSelectionBoxes();
+                  deps.renderDrawings();
+                  if (deps.refreshUI) deps.refreshUI();
+                };
+                if (target.selected && !e.shiftKey) {
+                  selectTarget();
+                  isDraggingItems = true;
+                } else {
+                  isDraggingCanvas = true;
+                  pendingTapAction = selectTarget;
                 }
+                return;
               } else {
                 // Anything else of the piece's (its seam allowance, a notch): the piece.
-                pickPiece(hitLayer);
-                pendingDeselectPiece = wasPiecePicked && !isDoubleTap;
+                if (wasPiecePicked) {
+                  isDraggingActiveGroup = true;
+                  pendingDeselectPiece = !isDoubleTap;
+                } else {
+                  isDraggingCanvas = true;
+                  pendingTapAction = () => {
+                    hitLayer!.activate();
+                    s.activeLayerName = hitLayer!.name;
+                    pickPiece(hitLayer!);
+                  };
+                }
                 return;
               }
             } else {
               // Inside a piece, off its lines: the piece.
-              pickPiece(hitLayer);
-              pendingDeselectPiece = wasPiecePicked && !isDoubleTap;
+              if (wasPiecePicked) {
+                isDraggingActiveGroup = true;
+                pendingDeselectPiece = !isDoubleTap;
+              } else {
+                isDraggingCanvas = true;
+                pendingTapAction = () => {
+                  hitLayer!.activate();
+                  s.activeLayerName = hitLayer!.name;
+                  pickPiece(hitLayer!);
+                };
+              }
               return;
             }
-            Engine.clearPathHandles();
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
           } else {
             // Clicked empty canvas: deselect and pan canvas
             isDraggingCanvas = true;
@@ -1913,7 +2044,10 @@ export function setupEditGestures(
     if (pointers.size >= 2) {
       // Fingers always shift a little: a tap with two or three stays a tap (undo, redo) until one moves.
       const start = pointerStartPos.get(e.pointerId);
-      if (!start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= 12) isDragThresholdExceeded = true;
+      if (!start || Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) >= 12) {
+        isDragThresholdExceeded = true;
+        lastTapTime = -Infinity;
+      }
     }
 
     if (pointers.size === 2) {
@@ -1985,6 +2119,7 @@ export function setupEditGestures(
       if (!isDragThresholdExceeded) {
         if (distFromStart >= threshold) {
           isDragThresholdExceeded = true;
+          lastTapTime = -Infinity;
         } else {
           if (s.activeTool === "trace") {
             updateMagnifier(e);
@@ -2327,6 +2462,14 @@ export function setupEditGestures(
       hideMagnifier();
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
+    }
+
+    if (pendingTapAction) {
+      const act = pendingTapAction;
+      pendingTapAction = null;
+      if (!hadMultiplePointers && !isDragThresholdExceeded) {
+        act();
+      }
     }
 
     if (pendingTextEdit) {

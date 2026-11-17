@@ -377,6 +377,59 @@ export function straightenDraftingSegment(line: DraftingLine, i: number): void {
   setDraftingWaymarks(line, i, []);
 }
 
+/** Straightens every segment on `line`. */
+export function straightenDraftingLine(line: DraftingLine): void {
+  for (let i = 0; i < draftingSegmentCount(line); i++) {
+    straightenDraftingSegment(line, i);
+  }
+}
+
+/** Whether any segment on `line` is curved (has handles or waymarks). */
+export function draftingLineHasCurves(line: DraftingLine): boolean {
+  for (let i = 0; i < draftingSegmentCount(line); i++) {
+    if (!draftingSegment(line, i).straight) return true;
+  }
+  return false;
+}
+
+/** Splits segment `i` at `t` (0–1), inserting a new node and returning its index. */
+export function addDraftingNodeAt(line: DraftingLine, i: number, t: number): number {
+  const count = draftingSegmentCount(line);
+  if (i < 0 || i >= count) return -1;
+  const A = line.nodes[i];
+  const B = line.nodes[(i + 1) % line.nodes.length];
+  if (!A || !B) return -1;
+  const clamped = Math.max(0.01, Math.min(0.99, t));
+  const lerp = (p: Point, q: Point, u: number): Point => ({
+    x: p.x + (q.x - p.x) * u,
+    y: p.y + (q.y - p.y) * u,
+  });
+  const seg = draftingSegment(line, i);
+  let newNode: DraftingLine["nodes"][number];
+  if (seg.straight) {
+    newNode = lerp(seg.a, seg.b, clamped);
+  } else {
+    const q0 = lerp(seg.a, seg.c1, clamped);
+    const q1 = lerp(seg.c1, seg.c2, clamped);
+    const q2 = lerp(seg.c2, seg.b, clamped);
+    const r0 = lerp(q0, q1, clamped);
+    const r1 = lerp(q1, q2, clamped);
+    const mid = lerp(r0, r1, clamped);
+    A.out = q0;
+    B.in = q2;
+    newNode = { x: mid.x, y: mid.y, in: r0, out: r1, smooth: true };
+  }
+  if (line.waymarks) {
+    const shifted = line.waymarks
+      .filter((w) => w.i !== i)
+      .map((w) => (w.i > i ? { ...w, i: w.i + 1 } : w));
+    if (shifted.length) line.waymarks = shifted;
+    else delete line.waymarks;
+  }
+  line.nodes.splice(i + 1, 0, newNode);
+  return i + 1;
+}
+
 /** Every point that bounds the line: its nodes and their handles. */
 export function draftingLineExtent(line: DraftingLine): Point[] {
   const pts: Point[] = [];
@@ -763,15 +816,18 @@ export async function saveSettings() {
     });
     if (state.currentSvg) {
       const { writePatternBlock } = await import("@/lib/pattern-block");
-      const updatedSvg = writePatternBlock(state.currentSvg, {
+      const { syncMarkingsInSvg } = await import("./edits");
+      let updatedSvg = writePatternBlock(state.currentSvg, {
         id: state.currentProjectId,
         project: {
           lines: settings.lines,
-          rectangles: settings.rectangles,
-          draftingLines: settings.draftingLines,
-          draftingTexts: settings.draftingTexts,
           lineWeight: settings.lineWeight,
         },
+      });
+      updatedSvg = syncMarkingsInSvg(updatedSvg, {
+        rectangles: settings.rectangles,
+        draftingLines: settings.draftingLines,
+        draftingTexts: settings.draftingTexts,
       });
       if (updatedSvg !== state.currentSvg) {
         state.currentSvg = updatedSvg;
@@ -822,9 +878,18 @@ export async function loadPatternSettings(_fileName: string) {
 
   const { getProject } = await import("@/lib/storage");
   const { readPatternBlock } = await import("@/lib/pattern-block");
+  const { readMarkingsFromSvgEl } = await import("./edits");
   const project = state.currentProjectId ? await getProject(state.currentProjectId) : undefined;
   const view = project?.view;
   const blockProject = state.currentSvg ? readPatternBlock(state.currentSvg)?.project : undefined;
+  let markings: ReturnType<typeof readMarkingsFromSvgEl> = null;
+  if (state.currentSvg && typeof DOMParser !== "undefined") {
+    const doc = new DOMParser().parseFromString(state.currentSvg, "image/svg+xml");
+    const svgEl = doc.documentElement as unknown as SVGSVGElement | null;
+    if (svgEl && svgEl.tagName.toLowerCase() === "svg") {
+      markings = readMarkingsFromSvgEl(svgEl, state.unit);
+    }
+  }
 
   const hasLegacyEditCamera = view?.zoom !== undefined && view.zoom !== 1;
   settings.rotation = view?.rotation ?? 0;
@@ -835,9 +900,9 @@ export async function loadPatternSettings(_fileName: string) {
   settings.panY = hasLegacyEditCamera ? 0 : (view?.panY ?? 0);
   settings.lineWeight = blockProject?.lineWeight ?? defaultLineWeight;
   settings.lines = (blockProject?.lines as any[]) ?? [];
-  settings.rectangles = (blockProject?.rectangles as any[]) ?? [];
-  settings.draftingLines = normalizeDraftingLines(blockProject?.draftingLines);
-  settings.draftingTexts = (blockProject?.draftingTexts as any[]) ?? [];
+  settings.rectangles = markings?.rectangles ?? (blockProject?.rectangles as any[]) ?? [];
+  settings.draftingLines = normalizeDraftingLines(markings?.draftingLines ?? blockProject?.draftingLines);
+  settings.draftingTexts = markings?.draftingTexts ?? (blockProject?.draftingTexts as any[]) ?? [];
   settings.patternScale = 100;
   settings.savedCalibrationContext = getSessionCalibration();
   settings.selectedLineIndex = -1;
