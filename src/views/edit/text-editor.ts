@@ -19,7 +19,7 @@ export function finishTextEditing() {
 export function editTextOnPattern(
   text: paper.PointText,
   workspace: HTMLElement,
-  deps: { renderDrawings: () => void; onDone: () => void },
+  deps: { renderDrawings: () => void; updateTransform?: () => void; onDone: () => void },
   opts: { isNew?: boolean } = {},
 ) {
   finishTextEditing();
@@ -101,9 +101,34 @@ export function editTextOnPattern(
     frame = requestAnimationFrame(follow);
   };
 
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  const ensureVisible = () => {
+    if (!vv || !text.parent || !input.isConnected) return;
+    const wsRect = workspace.getBoundingClientRect();
+    const m = text.globalMatrix;
+    const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+    const zoom = scope.view.zoom || 1;
+    const fontSize = (Number(text.fontSize) || 72) * scale * zoom;
+    const middle = scope.view.projectToView(m.transform(text.internalBounds.center));
+    const halfH = Math.max(16, fontSize) * 1.25 * 0.5;
+    const screenBottom = wsRect.top + middle.y + halfH + 16;
+    const visibleBottom = Math.min(wsRect.bottom, vv.offsetTop + vv.height);
+    if (screenBottom > visibleBottom) {
+      Engine.settings.panY -= screenBottom - visibleBottom;
+      deps.updateTransform?.();
+      place();
+    }
+  };
+  const ensureVisibleSoon = window.setTimeout(ensureVisible, 50);
+  vv?.addEventListener("resize", ensureVisible);
+  vv?.addEventListener("scroll", ensureVisible);
+
   const finish = () => {
     if (open?.text !== text) return;
     open = null;
+    window.clearTimeout(ensureVisibleSoon);
+    vv?.removeEventListener("resize", ensureVisible);
+    vv?.removeEventListener("scroll", ensureVisible);
     cancelAnimationFrame(frame);
     input.remove();
     if (!text.content.trim() && text.parent) {

@@ -46,7 +46,9 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
-  const unplaceDrawer = placeEditDrawer(drawerSlot);
+  const unplaceDrawer = placeEditDrawer(drawerSlot, () => {
+    if (drawerOpen) actions.toggleDrawer();
+  });
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),
@@ -321,7 +323,7 @@ export async function renderEditView(): Promise<ViewResult> {
     // A pattern saved with its layout: the fabric it was laid out on.
     const saved = Engine.readLayoutMetadata(svg);
     if (saved) Object.assign(Engine.settings.fabricDimensions, saved.fabric);
-    const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces } = Engine.prepareSvgForPaperImport(svg);
+    const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces } = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
     Engine.settings.patternLayers = layers;
     const detectedBg = Engine.detectSvgBackground(svg);
     Engine.settings.svgBackgroundColor = detectedBg || "#ffffff";
@@ -665,7 +667,13 @@ export async function renderEditView(): Promise<ViewResult> {
     const toolbar = renderEditToolbar(actions);
     strip.replaceChildren(toolbar);
     strip.classList.toggle("is-empty", toolbar.dataset.empty === "true");
-    makeFloatingDraggable(strip, { id: "edit-toolbar", orientation: "horizontal" });
+    makeFloatingDraggable(strip, {
+      id: "edit-toolbar",
+      orientation: "horizontal",
+      gripOnly: true,
+      snapToEdge: true,
+      swipeToHide: { label: t("Edit.options") },
+    });
   }
 
   function syncDrawer(animate: boolean) {

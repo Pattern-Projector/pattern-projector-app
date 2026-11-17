@@ -246,8 +246,12 @@ export function setupEditGestures(
   const getPinchDist = (p1: PointerEvent, p2: PointerEvent) =>
     Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
 
-  const updateMagnifier = (e: PointerEvent) => {
+  /** Where the loupe last looked, to draw it again when the view pans under a still pointer. */
+  let loupeAt: Pick<PointerEvent, "clientX" | "clientY" | "pointerType"> | null = null;
+
+  const updateMagnifier = (e: Pick<PointerEvent, "clientX" | "clientY" | "pointerType">) => {
     if (!deps.magnifier || !deps.magCanvas || !deps.canvas) return;
+    loupeAt = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
     const { magnifier, magCanvas, canvas } = deps;
     const magSize = LOUPE_SIZE;
     magnifier.style.display = "block";
@@ -267,7 +271,15 @@ export function setupEditGestures(
     }
   };
 
+  /** The view panned or zoomed: what the loupe shows moved with it. */
+  const refreshMagnifier = () => {
+    if (!loupeAt || deps.magnifier?.style.display !== "block") return;
+    Engine.paperScope?.view.update();
+    updateMagnifier(loupeAt);
+  };
+
   const hideMagnifier = () => {
+    loupeAt = null;
     if (deps.magnifier) {
       deps.magnifier.style.display = "none";
     }
@@ -771,8 +783,10 @@ export function setupEditGestures(
       Engine.clearPathHandles();
       const newPath = new Engine.paperScope.Path();
       newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
-      newPath.strokeWidth = Engine.DRAWN_LINE_WIDTH;
       newPath.strokeScaling = false;
+      Engine.markDrawnLine(newPath);
+      // See-through while it's drawn, to trace the printed line under it.
+      newPath.strokeColor.alpha = Engine.TRACE_LINE_ALPHA;
       newPath.add(pt);
       Engine.setActiveTracePath(newPath);
       s.currentTracePoints = [{ x: pt.x, y: pt.y }];
@@ -808,6 +822,7 @@ export function setupEditGestures(
             if (e.pointerType === "mouse" && label) {
               editTextOnPattern(label, wrapper, {
                 renderDrawings: deps.renderDrawings,
+                updateTransform: deps.updateTransform,
                 onDone: () => deps.refreshUI?.(),
               });
             }
@@ -934,6 +949,7 @@ export function setupEditGestures(
     }
 
     if (pointers.size === 2) {
+      hideMagnifier();
       isDraggingActiveGroup = false;
       pendingDeselectPiece = false;
       isDraggingItems = false;
@@ -1252,6 +1268,7 @@ export function setupEditGestures(
             pendingTapAction = () => {
               editTextOnPattern(hitLabel.item as paper.PointText, wrapper, {
                 renderDrawings: deps.renderDrawings,
+                updateTransform: deps.updateTransform,
                 onDone: () => deps.refreshUI?.(),
               });
             };
@@ -2109,6 +2126,7 @@ export function setupEditGestures(
       Engine.settings.panY = newPanY;
 
       deps.updateTransform();
+      refreshMagnifier();
       return;
     }
 
@@ -2129,7 +2147,7 @@ export function setupEditGestures(
           isDragThresholdExceeded = true;
           lastTapTime = -Infinity;
         } else {
-          if (s.activeTool === "trace") {
+          if (s.activeTool === "trace" && !hadMultiplePointers && !isDraggingCanvas) {
             updateMagnifier(e);
           }
           return;
@@ -2215,6 +2233,8 @@ export function setupEditGestures(
           }
           if (rotateTargetItem) {
             rotateTargetItem.rotate(deltaAngle, rotateCenter!);
+            // A grainline remembers where its ends are: turned with it.
+            Engine.syncGrainlineDataInItem(rotateTargetItem);
           } else {
             const targetLayers = Engine.getSelectedLayers();
             targetLayers.forEach(layer => {
@@ -2259,6 +2279,7 @@ export function setupEditGestures(
         Engine.settings.panX += dxScreen;
         Engine.settings.panY += dyScreen;
         deps.updateTransform();
+        refreshMagnifier();
         return;
       }
 
@@ -2487,6 +2508,7 @@ export function setupEditGestures(
       if ((!isDragThresholdExceeded || !text.content) && text.parent) {
         editTextOnPattern(text, wrapper, {
           renderDrawings: deps.renderDrawings,
+          updateTransform: deps.updateTransform,
           onDone: () => deps.refreshUI?.(),
         }, { isNew: !text.content });
       }
@@ -2609,9 +2631,9 @@ export function setupEditGestures(
           const to = new Engine.paperScope!.Point(Math.max(rectangleStart.x, pt.x), Math.max(rectangleStart.y, pt.y));
           const rect = new Engine.paperScope!.Path.Rectangle(from, to);
           rect.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-          rect.strokeWidth = Engine.DRAWN_LINE_WIDTH;
           rect.strokeScaling = false;
-          rect.data = { isRectangle: true };
+          rect.data = { isRectangle: true, drawn: true };
+          rect.strokeWidth = Engine.drawnLineWidth(s.zoom);
           rect.name = "Rectangle";
 
           const activeLayer = Engine.getActiveLayer();
@@ -3051,6 +3073,7 @@ export function setupEditGestures(
     }
     
     deps.updateTransform();
+    refreshMagnifier();
   };
 
   const onKeyUp = (e: KeyboardEvent) => {

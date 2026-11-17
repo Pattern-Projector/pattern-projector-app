@@ -1,4 +1,5 @@
-import { EDIT_TEXT_COLOR, isLayoutCopy, paperScope, settings } from "./state";
+import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
+import { INK_KEY } from "./ink";
 import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
@@ -89,6 +90,8 @@ function exportPatternSvg(): string {
     }
   });
 
+  // Drawn lines are saved at their width for a fitted view, not the zoom they were drawn at.
+  restyleDrawnLines(1);
   // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
   // (putLayersOutside).
   const exported = withEverythingShown(() => {
@@ -113,6 +116,7 @@ function exportPatternSvg(): string {
     // Export using Paper.js SVG exporter
     return { bounds, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
   });
+  restyleDrawnLines(settings.zoom || 1);
   const bounds = exported.bounds;
   let svg = exported.svg;
 
@@ -431,9 +435,70 @@ export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLab
   return next;
 }
 
+/** Turn this off to bring patterns in with every path they came with. */
+const CLEAN_UP_IMPORTED_PATHS = true;
+
+/** Attributes that change how a path looks when what's above it is the same. */
+const LOOK_ATTRIBUTES = [
+  "transform", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
+  "stroke-linejoin", "stroke-miterlimit", "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "style", "class",
+];
+
+/** A path's drawing with its numbers rounded to a hundredth, so copies a hair apart match. */
+function roundedPathData(d: string): string {
+  return d.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, (n) => String(Math.round(parseFloat(n) * 100) / 100)).replace(/\s+/g, " ").trim();
+}
+
+/** Whether a path is see-through, so that drawing it twice isn't the same as once. */
+function isSeeThrough(el: Element): boolean {
+  for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
+    for (const name of ["opacity", "fill-opacity", "stroke-opacity"]) {
+      const v = e.getAttribute(name);
+      if (v !== null && parseFloat(v) < 1) return true;
+    }
+    if (/opacity\s*:\s*0?\.\d+|mix-blend-mode\s*:\s*(?!normal)\S/i.test(e.getAttribute("style") || "")) return true;
+  }
+  return false;
+}
+
+/**
+ * Takes out the paths that add nothing: ones that draw nothing, and ones drawn again, the same,
+ * in the same place and piece, further up. Of those drawn again, the last stays, as it's the one on
+ * top. PDFs often draw a line several times over. Returns how many were taken out.
+ */
+function removeRedundantPaths(doc: Document): number {
+  const paths = Array.from(doc.querySelectorAll("path"));
+  const lastOf = new Map<string, Element>();
+  const removals: Element[] = [];
+  for (const path of paths) {
+    const d = roundedPathData(path.getAttribute("d") || "");
+    // A move and nothing after it draws nothing.
+    if (!/[lhvcsqta]/i.test(d)) {
+      removals.push(path);
+      continue;
+    }
+    if (isSeeThrough(path)) continue;
+    const parts: string[] = [d];
+    for (const attr of Array.from(path.attributes).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (attr.name !== "d" && attr.name !== "id") parts.push(`${attr.name}=${attr.value}`);
+    }
+    for (let e = path.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+      parts.push(LOOK_ATTRIBUTES.map((name) => e.getAttribute(name) ?? "").join(","));
+      if (e.hasAttribute("data-piece") || e.getAttribute("data-groupmode") === "layer") parts.push(`piece=${e.getAttribute("id")}`);
+    }
+    const key = parts.join("|");
+    const earlier = lastOf.get(key);
+    if (earlier) removals.push(earlier);
+    lastOf.set(key, path);
+  }
+  removals.forEach((el) => el.remove());
+  return removals.length;
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],
+  opts: { cleanUp?: boolean } = {},
 ): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null; layers: PatternLayer[]; hiddenPieces: string[] } {
   const parser = new DOMParser();
   const doc = parser.parseFromString(svgText, "image/svg+xml");
@@ -691,6 +756,9 @@ export function prepareSvgForPaperImport(
     nestedSvg.parentNode?.replaceChild(g, nestedSvg);
   });
 
+  // 10b. Paths that draw nothing, or draw what's drawn again above.
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) removeRedundantPaths(doc);
+
   // 11. Preserve data-style-group-id in data-paper-data so Paper.js retains it on item.data
   Array.from(doc.querySelectorAll("[data-style-group-id]")).forEach((el) => {
     const styleGroupId = el.getAttribute("data-style-group-id")?.replace(/^#/, "");
@@ -805,6 +873,10 @@ export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperSco
       }
       p.strokeScaling = false;
       if (p.strokeColor && !p.strokeWidth) p.strokeWidth = 1;
+      // Lines drawn here in an earlier visit: widened with the zoom again.
+      if (p.strokeWidth === DRAWN_LINE_WIDTH && p.strokeColor && [EDIT_ANNOTATION_COLOR, INK_KEY].includes(p.strokeColor.toCSS(true).toLowerCase())) {
+        p.data = { ...(p.data || {}), drawn: true };
+      }
     }
   });
 }

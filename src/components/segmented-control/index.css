@@ -166,8 +166,8 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
 
   .segmented .segmented-option,
   .segmented.segmented-sm .segmented-option {
-    height: 40px;
-    min-width: 40px;
+    height: 44px;
+    min-width: 44px;
   }
 
   .segmented .segmented-icon,
@@ -177,12 +177,12 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
 
   .segmented.segmented-vertical {
     min-height: auto;
-    width: 44px;
+    width: 50px;
     padding: 3px;
   }
 
   .segmented.segmented-vertical .segmented-option {
-    height: 40px;
+    height: 44px;
     min-width: 0;
     width: 100%;
   }

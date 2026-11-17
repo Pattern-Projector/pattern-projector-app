@@ -1,7 +1,7 @@
 
 import type { EditLine } from "@/lib/math/geometry";
 import type { PatternLayer } from "@/lib/pattern-layers";
-import { INK_KEY } from "./ink";
+import { PATH_COLOR } from "./ink";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -14,9 +14,33 @@ export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
 }
 
-export const EDIT_ANNOTATION_COLOR = INK_KEY;
-/** How wide lines drawn in the edit view are, on screen: wide enough to see over the pattern. */
+export const EDIT_ANNOTATION_COLOR = PATH_COLOR;
+/** How wide lines drawn in the edit view are, on screen, when the view is fitted: wide enough to see over the pattern. */
 export const DRAWN_LINE_WIDTH = 2;
+const MAX_DRAWN_LINE_WIDTH = 8;
+/** How see-through the line being drawn with the pen is, so the printed line shows through it. */
+export const TRACE_LINE_ALPHA = 0.6;
+
+/** Drawn lines get wider as the view zooms in, so they keep up with the printed line being traced. */
+export function drawnLineWidth(zoom: number): number {
+  return Math.min(MAX_DRAWN_LINE_WIDTH, DRAWN_LINE_WIDTH * Math.max(1, Math.sqrt(zoom || 1)));
+}
+
+/** Marks a line as drawn here, so it's widened with the zoom (see `restyleDrawnLines`). */
+export function markDrawnLine<T extends paper.Item>(item: T): T {
+  item.data = { ...(item.data || {}), drawn: true };
+  item.strokeWidth = drawnLineWidth(settings.zoom);
+  return item;
+}
+
+/** Sets the width of every drawn line for the zoom. Saving uses zoom 1, so a file's lines are the same however far in it was saved. */
+export function restyleDrawnLines(zoom: number): void {
+  if (!paperScope?.project) return;
+  const width = drawnLineWidth(zoom);
+  paperScope.project.getItems({ match: (i: paper.Item) => !!i.data?.drawn }).forEach((i) => {
+    i.strokeWidth = width;
+  });
+}
 /** Text added in the edit view: black, like the pattern's own. */
 export const EDIT_TEXT_COLOR = '#000000';
 

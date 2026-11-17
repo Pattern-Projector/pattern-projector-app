@@ -400,9 +400,6 @@ function selectionButton(group: paper.Group, center: paper.Point, radius: number
     strokeColor: inkSurface(),
     strokeWidth: 2,
     strokeScaling: false,
-    shadowColor: new scope.Color(0, 0, 0, 0.25),
-    shadowBlur: 4,
-    shadowOffset: new scope.Point(0, 1),
   });
   button.data = { ...data, isHelper: true };
   group.addChild(button);
@@ -437,6 +434,13 @@ function arrowHead(tip: paper.Point, dir: paper.Point, size: number): paper.Path
  * The box round what's picked: a soft rounded outline, with round buttons to drag: above it to
  * move (left) and turn (right) it, and at its top-right corner to resize it (when it can be).
  */
+function isCoarsePointer(): boolean {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    if (window.matchMedia("(pointer: coarse)").matches) return true;
+  }
+  return typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0;
+}
+
 function drawSelectionBox(
   group: paper.Group,
   bounds: paper.Rectangle,
@@ -465,9 +469,10 @@ function drawSelectionBox(
   outline.strokeScaling = false;
   group.addChild(outline);
 
-  const r = px(11);
+  const touch = isCoarsePointer();
+  const r = px(touch ? 17 : 11);
   const topY = bounds.top - (px(20) + r);
-  const pairSpacing = r + px(4);
+  const pairSpacing = r + px(touch ? 6 : 4);
 
   // Move (left) and Turn (right): side by side above the box.
   if (moveData) {
@@ -498,9 +503,10 @@ function drawSelectionBox(
   // Resize: on the top-right corner, with a two-way "/" arrow across it.
   if (!scaleData) return;
   const corner = bounds.topRight;
-  selectionButton(group, corner, 9 / zoom, scaleData(corner, bounds.bottomLeft));
+  const scaleSize = touch ? 15 : 9;
+  selectionButton(group, corner, scaleSize / zoom, scaleData(corner, bounds.bottomLeft));
   const diag = new scope.Point(1, -1).normalize();
-  const reach = px(9) * 0.5;
+  const reach = px(scaleSize) * 0.5;
   buttonMark(group, new scope.Path.Line(corner.subtract(diag.multiply(reach - px(2))), corner.add(diag.multiply(reach - px(2)))));
   buttonMark(group, arrowHead(corner.add(diag.multiply(reach)), diag, px(2.5)), true);
   buttonMark(group, arrowHead(corner.subtract(diag.multiply(reach)), diag.multiply(-1), px(2.5)), true);
@@ -511,6 +517,16 @@ function bringSelectionToFront(group: paper.Group) {
   const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(group);
   group.bringToFront();
+}
+
+/** The grainline that's picked, whether its line or its label was what was tapped. */
+function selectedGrainlineGroup(): paper.Group | null {
+  for (const item of paperScope!.project.selectedItems) {
+    for (let curr: paper.Item | null = item; curr; curr = curr.parent) {
+      if (curr.data?.isGrainline && curr.className === "Group") return curr as paper.Group;
+    }
+  }
+  return null;
 }
 
 export function updateLayoutSelectionBoxes() {
@@ -524,6 +540,23 @@ export function updateLayoutSelectionBoxes() {
   const zoom = paperScope.view.zoom || settings.zoom || 1;
   const selectedStamp = handlesHooks.getSelectedStampItem?.();
   const selectedText = handlesHooks.getSelectedTextItem?.();
+
+  // A grainline picked: one box round the line, its arrows and its label, to turn them together
+  // (its label is picked with it, but is not what's turned).
+  const grain = selectedStamp ? null : selectedGrainlineGroup();
+  if (grain) {
+    const line = grain.children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper);
+    drawSelectionBox(
+      group,
+      grain.bounds.expand(Math.max(6 / zoom, 3)),
+      zoom,
+      { isItemRotateHandle: true, targetItem: grain, center: (line ?? grain).bounds.center },
+      { moveItems: true },
+      null,
+    );
+    bringSelectionToFront(group);
+    return;
+  }
 
   // A line picked on its own: its own box, to turn it. No corners: resizing one line of a pattern
   // at its true size isn't wanted.
@@ -657,10 +690,12 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   // Waypoints, under the points.
   for (const marker of waypointMarkers(path, zoom)) pathHandlesGroup.addChild(marker);
 
+  const touch = isCoarsePointer();
   // The points: round, as the Points icon draws them, filled with the key colour when picked.
   path.segments.forEach((seg, index) => {
     const isSelected = selectedSegmentsForHandles.includes(seg);
-    const vertex = inkPoint(path.localToGlobal(seg.point), isSelected ? 7 : 6, zoom, { filled: isSelected });
+    const radius = isSelected ? (touch ? 11 : 7) : (touch ? 10 : 6);
+    const vertex = inkPoint(path.localToGlobal(seg.point), radius, zoom, { filled: isSelected });
     vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };
     pathHandlesGroup!.addChild(vertex);
   });

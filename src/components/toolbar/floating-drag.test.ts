@@ -260,4 +260,47 @@ describe("makeFloatingDraggable", () => {
     expect(onHandleDoubleTap).toHaveBeenCalledTimes(1);
     expect(handle.title).toBe("Drag to move. Double-tap to turn.");
   });
+
+  it("gripOnly prevents dragging a panel by its buttons, snapToEdge settles at the nearest edge, and swipeToHide leaves a non-overlapping edge tab", () => {
+    const btn = el("button", {}, ["Action"]);
+    const panel = el("div", {}, [btn]);
+    panel.style.left = "100px";
+    panel.style.top = "100px";
+    Object.defineProperty(panel, "offsetWidth", { value: 120, configurable: true });
+    Object.defineProperty(panel, "offsetHeight", { value: 48, configurable: true });
+    document.body.appendChild(panel);
+
+    const handle = makeFloatingDraggable(panel, {
+      id: "grip-snap-hide",
+      orientation: "horizontal",
+      gripOnly: true,
+      snapToEdge: true,
+      swipeToHide: { label: "Options" },
+    });
+
+    // Dragging on the button inside the panel must not move it (A1)
+    btn.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 140, clientY: 120, pointerType: "touch" }));
+    btn.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 240, clientY: 120, pointerType: "touch" }));
+    btn.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 240, clientY: 120, pointerType: "touch" }));
+    expect(panel.style.left).toBe("100px");
+
+    // Dragging by the handle into the middle of the screen snaps to the nearest edge on release (A2)
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 2, clientX: 100, clientY: 100, pointerType: "touch" }));
+    handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: 150, clientY: 50, pointerType: "touch" }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 150, clientY: 50, pointerType: "touch" }));
+    expect(panel.style.top).toBe("8px");
+
+    // Swiping past the left edge hides the panel and leaves a tab at the left dock (A3)
+    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 3, clientX: 150, clientY: 8, pointerType: "touch" }));
+    handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 3, clientX: -120, clientY: 8, pointerType: "touch" }));
+    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, clientX: -120, clientY: 8, pointerType: "touch" }));
+    expect(panel.classList.contains("is-floating-hidden")).toBe(true);
+    const tab = document.querySelector<HTMLButtonElement>(".floating-edge-dock-left .floating-edge-tab[data-floating-tab='grip-snap-hide']");
+    expect(tab).not.toBeNull();
+
+    // Tapping the tab restores the panel and removes the tab (A3)
+    tab!.click();
+    expect(panel.classList.contains("is-floating-hidden")).toBe(false);
+    expect(document.querySelector(".floating-edge-tab[data-floating-tab='grip-snap-hide']")).toBeNull();
+  });
 });

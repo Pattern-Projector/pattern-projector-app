@@ -1,6 +1,6 @@
 /**
  * Delete, for whatever tool is on: the rail's trash button and the Delete key. It deletes the
- * points or waypoint picked (Points), the last point of the line being drawn (Pen), the
+ * points or waypoint picked (Points), the last point of the line being drawn, or the line just finished (Pen), the
  * measurement (Measure), the piece (Lay out, or picked whole in Select), the picked grainline, rectangle, notch, seam
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
@@ -80,11 +80,20 @@ function deletion(): (() => void) | null {
       // While drawing a line: its last point.
       if (Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
       const grainline = Engine.getActiveOrSelectedGrainline();
-      if (!grainline) break;
+      if (grainline) {
+        return () => {
+          Engine.pushHistory(t("Edit.historyGrain"));
+          grainline.remove();
+          Engine.setActiveGrainlineItem(null);
+        };
+      }
+      // A line just finished, still showing its points.
+      const shown = Engine.selectedPathForHandles;
+      if (!shown || shown.isDestroyed || !shown.parent || shown.name === "fabricBoundary" || shown.data?.isHelper) break;
       return () => {
-        Engine.pushHistory(t("Edit.historyGrain"));
-        grainline.remove();
-        Engine.setActiveGrainlineItem(null);
+        Engine.pushHistory();
+        shown.remove();
+        Engine.clearPathHandles();
       };
     }
   }

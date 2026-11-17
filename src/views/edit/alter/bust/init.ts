@@ -1,4 +1,5 @@
 import paper from "paper";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/edit/engine";
 import type { BustTemplate } from "../types";
 import { alterState } from "../state";
@@ -64,18 +65,67 @@ const LAYOUTS: Record<"bodice" | "princess", { points: Layout; size: [number, nu
   princess: { points: PRINCESS, size: [6.5, 12.5] },
 };
 
+function layoutKind(): "bodice" | "princess" {
+  return isPrincess(alterState.bustPatternType) ? "princess" : "bodice";
+}
+
 function layoutFor(): (typeof LAYOUTS)["bodice"] {
-  return isPrincess(alterState.bustPatternType) ? LAYOUTS.princess : LAYOUTS.bodice;
+  return LAYOUTS[layoutKind()];
+}
+
+const PX_PER_INCH = 96;
+
+/** How wide the template's waist is, in its own units (inches). */
+function waistWidthOf(layout: Layout): number {
+  return Math.abs(layout.waistSide[0] - layout.waistCenter[0]);
+}
+
+/** Widths the template's waist can be remembered at, in inches: anything else is a slip. */
+const SANE_WAIST_INCHES = [2, 30] as const;
+
+function readRememberedWaists(): Partial<Record<"bodice" | "princess", number>> {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.BUST_TEMPLATE_SIZE) || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * How big the template is, as a multiple of its own units (inches): 1 at true size, or what the
+ * last one was dragged onto a piece at, for this style.
+ */
+function templateScale(): number {
+  const waist = readRememberedWaists()[layoutKind()];
+  if (!waist || waist < SANE_WAIST_INCHES[0] || waist > SANE_WAIST_INCHES[1]) return 1;
+  return waist / waistWidthOf(layoutFor().points);
+}
+
+/**
+ * Keeps how wide the template's waist is now (once it's been put on a piece), so the next one for
+ * this style starts at that size. Kept for every pattern, not just this one.
+ */
+export function rememberBustTemplateSize() {
+  const t = alterState.baseBustTemplate ?? alterState.bustTemplate;
+  if (!t) return;
+  const inches = t.waistCenter.getDistance(t.waistSide) / PX_PER_INCH;
+  if (!isFinite(inches) || inches < SANE_WAIST_INCHES[0] || inches > SANE_WAIST_INCHES[1]) return;
+  try {
+    localStorage.setItem(STORAGE_KEYS.BUST_TEMPLATE_SIZE, JSON.stringify({ ...readRememberedWaists(), [layoutKind()]: Math.round(inches * 100) / 100 }));
+  } catch {
+    // Can't be kept: the next one starts at true size.
+  }
 }
 
 /** The box the last template was put in (for tests), to put the next style's there too. */
 let lastBox: paper.Rectangle | undefined;
-/** How much of the clear part of the screen the template takes up. */
+/** How much of the clear part of the screen the template can take up. */
 const TEMPLATE_FILL = 0.9;
 
 /**
- * Where the template goes, standing upright (shoulder to waist): as big as fits in the clear part
- * of the screen, in the middle of it. Sideways, its height goes across the screen.
+ * Where the template goes, standing upright (shoulder to waist): its true size in inches (or the
+ * size it was last), in the middle of the clear part of the screen. Smaller only when it wouldn't
+ * fit there. Sideways, its height goes across the screen.
  */
 function defaultTemplateBox(sideways: boolean): paper.Rectangle {
   const scope = Engine.paperScope!;
@@ -84,7 +134,8 @@ function defaultTemplateBox(sideways: boolean): paper.Rectangle {
   const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
   const [width, height] = layoutFor().size;
   const ratio = width / height;
-  const h = Math.min(down, across / ratio);
+  const trueHeight = height * templateScale() * PX_PER_INCH;
+  const h = Math.min(trueHeight, down, across / ratio);
   const w = h * ratio;
   return new scope.Rectangle(area.center.x - w / 2, area.center.y - h / 2, w, h);
 }
@@ -167,7 +218,7 @@ export function initBustTemplate(box?: paper.Rectangle) {
   }
 
   // A princess seam has its own templates, the side front's and the centre front's.
-  if (isPrincess(alterState.bustPatternType)) placePrincessTemplates(box);
+  if (isPrincess(alterState.bustPatternType)) placePrincessTemplates(box, box ? undefined : templateScale());
 
   refreshBustWorkflow();
 }

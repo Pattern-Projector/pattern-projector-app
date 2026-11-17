@@ -11,6 +11,13 @@ export interface ViewResult {
   destroy: () => void;
 }
 
+function isTouchDevice(): boolean {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    if (window.matchMedia("(pointer: coarse)").matches) return true;
+  }
+  return typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0;
+}
+
 export class AppState {
   private _view: ViewMode = "load";
   private _currentFileName: string = "";
@@ -129,9 +136,9 @@ export class AppState {
     this.notifyChrome();
   }
 
-  /** Labels in effect: the person's choice, or the new-user intro while it runs. */
+  /** Labels in effect: the person's choice, or on by default on touch / during the new-user intro. */
   get showButtonLabels() {
-    return this._showButtonLabels ?? this._labelIntroActive;
+    return this._showButtonLabels ?? (this._labelIntroActive || isTouchDevice());
   }
 
   /** True once the person has set "Show Button Labels" either way. */

@@ -10,7 +10,7 @@ import { getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
 import { createTemplateActions, type TemplateActions } from "./template-actions";
-import { styleSelectionOutline } from "./engine/ink";
+import { styleSelectedImage, styleSelectionOutline } from "./engine/ink";
 import { createPanSnapshot } from "./pan-snapshot";
 
 interface EditCanvasContext {
@@ -48,6 +48,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   (canvas as any).__paperView = scope.view;
   Engine.setPaperScope(scope);
   styleSelectionOutline(paper.Path);
+  styleSelectedImage(paper.Raster);
   const panSnapshot = createPanSnapshot(scope.view);
 
   // Background layer for fabric boundary
@@ -68,6 +69,42 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   });
   resizeObserver.observe(workspace);
 
+  /** What the pan keeps in view: the pattern's pieces (and the fabric, while laying out). */
+  let panBounds: { at: number; rect: paper.Rectangle | null } = { at: 0, rect: null };
+  const currentPanBounds = (wPx: number, lPx: number): paper.Rectangle | null => {
+    const now = performance.now();
+    if (now - panBounds.at < 400) return panBounds.rect;
+    let rect: paper.Rectangle | null =
+      Engine.settings.activeTool === "layout" && wPx > 0 && lPx > 0 ? new paper.Rectangle(0, 0, wPx, lPx) : null;
+    scope.project?.layers.forEach((layer) => {
+      if (layer.name === "Background" || !layer.visible) return;
+      const lb = Engine.getLayerContentBounds(layer);
+      if (lb && lb.width > 0 && lb.height > 0) rect = rect ? rect.unite(lb) : lb.clone();
+    });
+    panBounds = { at: now, rect };
+    return rect;
+  };
+
+  /**
+   * Stops the pan taking the pattern out of view: some of it, at least this many screen pixels
+   * across, stays on screen however far you pan.
+   */
+  const KEEP_IN_VIEW = 120;
+  const clampPan = (wPx: number, lPx: number, zoom: number) => {
+    const s = Engine.settings;
+    const bounds = scope.view ? currentPanBounds(wPx, lPx) : null;
+    if (!bounds) return;
+    const keep = Math.min(KEEP_IN_VIEW, scope.view.viewSize.width / 2 - 1, scope.view.viewSize.height / 2 - 1);
+    if (keep <= 0) return;
+    const reachX = (scope.view.viewSize.width / 2 - keep) / zoom;
+    const reachY = (scope.view.viewSize.height / 2 - keep) / zoom;
+    // The pattern point at the middle of the screen has to stay within reach of the pattern.
+    const cx = Math.min(Math.max(wPx / 2 - s.panX / zoom, bounds.left - reachX), bounds.right + reachX);
+    const cy = Math.min(Math.max(lPx / 2 - s.panY / zoom, bounds.top - reachY), bounds.bottom + reachY);
+    s.panX = (wPx / 2 - cx) * zoom;
+    s.panY = (lPx / 2 - cy) * zoom;
+  };
+
   const updateTransform = () => {
     const s = Engine.settings;
     
@@ -77,6 +114,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
     const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
     const zoom = s.zoom || 1;
+    clampPan(wPx, lPx, zoom);
 
     if (scope.view) {
       const center = new paper.Point(wPx / 2 - s.panX / zoom, lPx / 2 - s.panY / zoom);
@@ -87,6 +125,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       scope.view.center = center;
     }
     
+    Engine.restyleDrawnLines(zoom);
+
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
 

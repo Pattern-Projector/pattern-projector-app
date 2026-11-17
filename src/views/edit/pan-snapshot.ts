@@ -3,9 +3,15 @@ import paper from "paper";
 /** How long after the last pan or zoom the pattern is drawn properly again. */
 const SETTLE_MS = 150;
 /** How long things stay still before the wider picture is drawn. */
-const IDLE_MS = 300;
+const IDLE_MS = 100;
 /** Most pixels the wider picture may have (memory is tight on phones and tablets). */
-const MAX_WIDE_PIXELS = 4_000_000;
+const MAX_WIDE_PIXELS = 6_000_000;
+/** How far the wider picture reaches past each edge of the view, in screens. */
+const WIDE_MARGIN = 1;
+/** Once the view is this far (in screens) from the middle of the wider picture, a new one is drawn round it. */
+const RECENTRE_AT = 0.4;
+/** While panning past what the pictures show, the pattern is drawn properly at most this often. */
+const REDRAW_WHILE_MOVING_MS = 80;
 /** Off-screen lines this close (in screen pixels) are still drawn, for their stroke. */
 const CULL_MARGIN = 20;
 
@@ -287,10 +293,51 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     ctx.drawImage(pic.canvas, x, y, w, h);
   };
 
+  /** Whether a picture covers the whole view where it is now. */
+  const covers = (pic: Picture): boolean => {
+    const size = view.viewSize;
+    // The view's corners go back to the pattern, then into the picture.
+    const back = v._matrix.inverted();
+    const w = pic.canvas.width / pic.ratio;
+    const h = pic.canvas.height / pic.ratio;
+    return [
+      [0, 0],
+      [size.width, 0],
+      [0, size.height],
+      [size.width, size.height],
+    ].every(([x, y]) => {
+      const p = pic.matrix.transform(back.transform(new paper.Point(x, y)));
+      return p.x >= -1 && p.y >= -1 && p.x <= w + 1 && p.y <= h + 1;
+    });
+  };
+
+  let lastRedrawAt = 0;
+
+  /** Draws the pattern properly while still moving, and takes that as the picture to move along. */
+  const redrawWhileMoving = (): boolean => {
+    v._needsUpdate = true;
+    const drew = drawProperly();
+    lastRedrawAt = performance.now();
+    const canvas = v._context?.canvas;
+    if (drew && canvas?.width && canvas?.height) {
+      sharp.canvas.width = canvas.width;
+      sharp.canvas.height = canvas.height;
+      sharp.canvas.getContext("2d")?.drawImage(canvas, 0, 0);
+      sharp.matrix = v._matrix.clone();
+      sharp.ratio = v._pixelRatio;
+    }
+    return drew;
+  };
+
   const drawMoving = (): boolean => {
     if (!v._needsUpdate) return false;
     const ctx = v._context;
     if (!ctx) return false;
+    // Panned further than the pictures reach: blank where they end. Draw the pattern for real
+    // now and then, so it's there while you pan, not only after you stop.
+    if (!covers(sharp) && !(wide && covers(wide)) && performance.now() - lastRedrawAt > REDRAW_WHILE_MOVING_MS) {
+      return redrawWhileMoving();
+    }
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -302,6 +349,8 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     drawPicture(ctx, sharp, 0, 0, sharp.canvas.width / sharp.ratio, sharp.canvas.height / sharp.ratio);
     ctx.restore();
     v._needsUpdate = false;
+    // Keep a wider picture ahead of the view, drawn between frames.
+    refillWide();
     return true;
   };
 
@@ -401,17 +450,21 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     building = null;
   };
 
-  /** Draws the wider picture around the view, a strip at a time between frames. */
+  /**
+   * Draws the wider picture around the view, a tile at a time between frames. It's drawn from the
+   * pattern itself, not from the screen, so it carries on while the view pans; only when the view
+   * is still is the middle copied from the screen, which is quicker.
+   */
   const buildWide = () => {
     cancelBuild();
     const ctx = v._context;
     const size = view.viewSize;
     if (!size.width || !size.height || !ctx?.canvas?.width) return;
-    // Half a screen past each edge.
-    const mx = size.width / 2;
-    const my = size.height / 2;
-    const w = size.width * 2;
-    const h = size.height * 2;
+    const copyMiddle = !moving && !v._needsUpdate;
+    const mx = size.width * WIDE_MARGIN;
+    const my = size.height * WIDE_MARGIN;
+    const w = size.width + mx * 2;
+    const h = size.height + my * 2;
     const ratio = Math.min(1, v._pixelRatio, Math.sqrt(MAX_WIDE_PIXELS / (w * h)));
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(w * ratio);
@@ -419,28 +472,23 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     const pic: Picture = { canvas, matrix: new paper.Matrix().translate(mx, my).append(v._matrix), ratio };
     const bctx = canvas.getContext("2d");
     if (!bctx) return;
-    // The middle is what's on screen now.
-    bctx.drawImage(ctx.canvas, mx * ratio, my * ratio, size.width * ratio, size.height * ratio);
-    // The rest in strips: above, below, left and right, each in two.
-    const strips: paper.Rectangle[] = [];
-    for (const [x, y, sw, sh] of [
-      [0, 0, w, my],
-      [0, my + size.height, w, my],
-      [0, my, mx, size.height],
-      [mx + size.width, my, mx, size.height],
-    ]) {
-      if (sw >= sh) {
-        strips.push(new paper.Rectangle(x, y, sw / 2, sh), new paper.Rectangle(x + sw / 2, y, sw / 2, sh));
-      } else {
-        strips.push(new paper.Rectangle(x, y, sw, sh / 2), new paper.Rectangle(x, y + sh / 2, sw, sh / 2));
-      }
+    // Tiles the size of the view, the middle one first, then the ones touching it.
+    const across = WIDE_MARGIN * 2 + 1;
+    const tiles: paper.Rectangle[] = [];
+    const order: [number, number][] = [];
+    for (let row = 0; row < across; row++) for (let col = 0; col < across; col++) order.push([col, row]);
+    order.sort(([c1, r1], [c2, r2]) => Math.abs(c1 - WIDE_MARGIN) + Math.abs(r1 - WIDE_MARGIN) - (Math.abs(c2 - WIDE_MARGIN) + Math.abs(r2 - WIDE_MARGIN)));
+    for (const [col, row] of order) {
+      if (copyMiddle && col === WIDE_MARGIN && row === WIDE_MARGIN) continue;
+      tiles.push(new paper.Rectangle(col * size.width, row * size.height, size.width, size.height));
     }
+    if (copyMiddle) bctx.drawImage(ctx.canvas, mx * ratio, my * ratio, size.width * ratio, size.height * ratio);
     building = pic;
     const toPattern = pic.matrix.inverted();
     const next = () => {
       if (building !== pic) return;
-      const strip = strips.shift();
-      if (!strip) {
+      const tile = tiles.shift();
+      if (!tile) {
         wide = pic;
         building = null;
         return;
@@ -450,19 +498,34 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
         bctx.save();
         bctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         bctx.beginPath();
-        bctx.rect(strip.x, strip.y, strip.width, strip.height);
+        bctx.rect(tile.x, tile.y, tile.width, tile.height);
         bctx.clip();
-        const area = strip.expand(CULL_MARGIN);
+        const area = tile.expand(CULL_MARGIN);
         const corners = [area.topLeft, area.topRight, area.bottomLeft, area.bottomRight].map((p) => toPattern.transform(p));
         withDrawArea(new paper.Rectangle(corners[0], corners[3]).include(corners[1]).include(corners[2]), () => {
           (project as unknown as { draw: ProjectDraw }).draw(bctx, pic.matrix, ratio);
         });
         bctx.restore();
       }
-      // The next strip after the browser's had a frame.
+      // The next tile after the browser's had a frame.
       buildTimer = window.setTimeout(next, 0);
     };
     next();
+  };
+
+  /** How far the view is from the middle of the wider picture, in screens (the larger way). */
+  const offCentre = (pic: Picture): number => {
+    const size = view.viewSize;
+    const middle = pic.matrix.transform(v._matrix.inverted().transform(new paper.Point(size.width / 2, size.height / 2)));
+    const w = pic.canvas.width / pic.ratio;
+    const h = pic.canvas.height / pic.ratio;
+    return Math.max(Math.abs(middle.x - w / 2) / size.width, Math.abs(middle.y - h / 2) / size.height);
+  };
+
+  /** Draws a new wider picture round the view if there's none, or the view's well away from its middle. */
+  const refillWide = () => {
+    if (building) return;
+    if (!wide || offCentre(wide) > RECENTRE_AT) buildWide();
   };
 
   /** The pattern's changed (or was drawn again): the wider picture is out of date. */
@@ -486,9 +549,9 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     moving = false;
     v._needsUpdate = true;
     drawProperly();
-    // Same pattern, so the wider picture is still right; a new one around where the view is now.
-    cancelBuild();
-    idleTimer = window.setTimeout(buildWide, IDLE_MS);
+    // Same pattern, so the wider picture is still right; a new one round where the view is now, if it's off.
+    clearTimeout(idleTimer);
+    idleTimer = window.setTimeout(refillWide, IDLE_MS);
   };
 
   const beforeMove = () => {
@@ -497,7 +560,8 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
       if (!canvas?.width || !canvas?.height) return;
       // Brought up to date first, so the picture is of the pattern as it is.
       if (v._needsUpdate) v.update();
-      cancelBuild();
+      // A wider picture being drawn carries on: it's drawn from the pattern, not the screen.
+      clearTimeout(idleTimer);
       sharp.canvas.width = canvas.width;
       sharp.canvas.height = canvas.height;
       sharp.canvas.getContext("2d")?.drawImage(canvas, 0, 0);

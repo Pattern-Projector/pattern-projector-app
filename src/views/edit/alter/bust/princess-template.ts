@@ -92,9 +92,10 @@ const point = ([x, y]: readonly [number, number]) => new Engine.paperScope!.Poin
 
 /**
  * Puts both templates in the clear part of the screen (or `box`), side by side with their panel
- * seams facing, the side front's side seam the way the bust template's was.
+ * seams facing, the side front's side seam the way the bust template's was. With a `scale` they're
+ * true size in inches (times it), smaller only when that wouldn't fit; without, as big as fits.
  */
-export function placePrincessTemplates(box?: paper.Rectangle) {
+export function placePrincessTemplates(box?: paper.Rectangle, scale?: number) {
   const scope = Engine.paperScope!;
   const tpl = alterState.bustTemplate;
   if (!tpl) return;
@@ -104,7 +105,8 @@ export function placePrincessTemplates(box?: paper.Rectangle) {
   let down = new scope.Point(-side.y, side.x);
   if (down.dot(tpl.waistCenter.subtract(tpl.apex)) < 0) down = down.multiply(-1);
   const span = (dir: paper.Point) => Math.abs(dir.x) * area.width + Math.abs(dir.y) * area.height;
-  const k = 0.9 * Math.min(span(down) / HEIGHT, span(side) / 17.5);
+  const fit = 0.9 * Math.min(span(down) / HEIGHT, span(side) / 17.5);
+  const k = scale === undefined ? fit : Math.min(96 * scale, fit);
   const sf = SIDE_FRONT[kind()];
   const cf = CENTRE_FRONT[kind()];
   // Across from the middle: the side front one way, the centre front the other, a little apart.

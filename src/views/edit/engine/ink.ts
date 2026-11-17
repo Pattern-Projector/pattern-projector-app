@@ -11,6 +11,11 @@ import { paperScope } from "./state";
  * so the dark themes' pale colours wouldn't show up on it. The edit view's denim and the cards.
  */
 export const INK_KEY = "#2f5d8a";
+/**
+ * The colour of what's drawn onto the pattern (lines, notches, grainlines), apart from the key
+ * colour the selection and points use, so a drawn line never reads as picked.
+ */
+export const PATH_COLOR = "#d6246e";
 const SURFACE = "#fffdf8";
 
 /** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
@@ -65,9 +70,6 @@ export function inkPoint(
   shape.strokeColor = opts.filled ? inkSurface() : inkKey();
   shape.strokeWidth = 2;
   shape.strokeScaling = false;
-  shape.shadowColor = new scope.Color(0, 0, 0, 0.2);
-  shape.shadowBlur = 3;
-  shape.shadowOffset = new scope.Point(0, 1);
   return shape;
 }
 
@@ -136,6 +138,42 @@ export function styleSelectionOutline(Path: typeof paper.Path): void {
     ctx.stroke();
     ctx.globalAlpha = 0.9;
     ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  };
+}
+
+let imageStyled = false;
+
+/**
+ * A picked photo is tinted all over in the key colour, with its edge in a firm line. Paper.js
+ * draws nothing for it, and a frame round the photo is off the screen once the view is zoomed in.
+ */
+export function styleSelectedImage(Raster: typeof paper.Raster): void {
+  if (imageStyled) return;
+  imageStyled = true;
+  const proto = Raster.prototype as unknown as {
+    _drawSelected: (ctx: CanvasRenderingContext2D, matrix: paper.Matrix) => void;
+    getSize: () => paper.Size;
+  };
+  proto._drawSelected = function (this: typeof proto, ctx, matrix) {
+    const size = this.getSize();
+    const corners = [
+      [-size.width / 2, -size.height / 2],
+      [size.width / 2, -size.height / 2],
+      [size.width / 2, size.height / 2],
+      [-size.width / 2, size.height / 2],
+    ].map(([x, y]) => matrix.transform(new paperScope!.Point(x, y)));
+    ctx.save();
+    ctx.beginPath();
+    corners.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
+    ctx.closePath();
+    ctx.fillStyle = INK_KEY;
+    ctx.globalAlpha = 0.16;
+    ctx.fill();
+    ctx.strokeStyle = INK_KEY;
+    ctx.globalAlpha = 0.9;
+    ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();
   };

@@ -687,4 +687,30 @@ describe("edit view gestures", () => {
       vi.useRealTimers();
     }
   });
+
+  it("pen: two-finger pan and pinch mid-way through drawing a line does not place a point or end the line", () => {
+    Engine.settings.activeTool = "trace";
+    const panBefore = { x: Engine.settings.panX, y: Engine.settings.panY };
+    const zoomBefore = Engine.settings.zoom;
+
+    // Place the first point with one finger
+    wrapper.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, pointerId: 1, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 100, clientY: 100, pointerId: 1, pointerType: "touch" }));
+    expect(Engine.activeTracePath).not.toBeNull();
+    expect(Engine.activeTracePath!.segments.length).toBe(1);
+
+    // Start drawing with finger 1, then put finger 2 down to pinch/pan
+    wrapper.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 150, clientY: 150, pointerId: 1, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 250, clientY: 150, pointerId: 2, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 160, clientY: 180, pointerId: 1, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 300, clientY: 180, pointerId: 2, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 300, clientY: 180, pointerId: 2, pointerType: "touch" }));
+    wrapper.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 160, clientY: 180, pointerId: 1, pointerType: "touch" }));
+
+    // View panned/zoomed, but no extra point was placed and the line is still active
+    expect(Engine.settings.zoom).not.toBe(zoomBefore);
+    expect(Engine.settings.panY).not.toBe(panBefore.y);
+    expect(Engine.activeTracePath).not.toBeNull();
+    expect(Engine.activeTracePath!.segments.length).toBe(1);
+  });
 });

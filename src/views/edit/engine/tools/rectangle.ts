@@ -1,4 +1,4 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, getTopVisibleLayer } from "../state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, drawnLineWidth, getTopVisibleLayer } from "../state";
 import { pushHistory } from "../history";
 import { styleGuideLine } from "../ink";
 
@@ -85,9 +85,9 @@ export function createRectangle(
 
   const rect = new paperScope.Path.Rectangle(from, to);
   rect.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
-  rect.strokeWidth = DRAWN_LINE_WIDTH;
   rect.strokeScaling = false;
-  rect.data = { isRectangle: true };
+  rect.data = { isRectangle: true, drawn: true };
+  rect.strokeWidth = drawnLineWidth(settings.zoom);
   rect.name = "Rectangle";
 
   const activeLayer = rectangleHooks.getActiveLayer ? rectangleHooks.getActiveLayer() : paperScope.project.activeLayer;

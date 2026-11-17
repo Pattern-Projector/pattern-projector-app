@@ -278,3 +278,44 @@ describe("renderStepper commits", () => {
     stepper.remove();
   });
 });
+
+describe("renderStepper relative entry", () => {
+  const typeAndLeave = (input: HTMLInputElement, text: string) => {
+    input.value = text;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("blur"));
+  };
+
+  it("adds a number typed with a + to the value, and takes away one typed with a −", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, null, null, oninput, 1, false, undefined, { relativeEntry: true });
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    typeAndLeave(input, "+11");
+    expect(oninput).toHaveBeenLastCalledWith(21, false);
+    expect(input.value).toBe("21");
+
+    typeAndLeave(input, "-1");
+    expect(oninput).toHaveBeenLastCalledWith(20, false);
+  });
+
+  it("adds to the value as it was, not to what the last keystroke made of it", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, null, null, oninput, 1, false, undefined, { relativeEntry: true });
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    for (const partial of ["+1", "+11"]) {
+      input.value = partial;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    input.dispatchEvent(new Event("blur"));
+    expect(oninput).toHaveBeenLastCalledWith(21, false);
+  });
+
+  it("takes a number with no sign as the new value", () => {
+    const oninput = vi.fn();
+    const stepper = renderStepper(10, null, null, oninput, 1, false, undefined, { relativeEntry: true });
+    typeAndLeave(stepper.querySelector("input") as HTMLInputElement, "3");
+    expect(oninput).toHaveBeenLastCalledWith(3, false);
+  });
+});

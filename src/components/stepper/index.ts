@@ -144,6 +144,8 @@ interface StepperUnitOptions {
   unitLabel?: string;
   title?: string;
   prefix?: string | Node;
+  /** A number typed with a leading + or − is added to the value, not taken as the new one ("+11" moves it on by 11). */
+  relativeEntry?: boolean;
 }
 
 /**
@@ -163,6 +165,8 @@ export function renderStepper(
   unitOptions?: StepperUnitOptions
 ) {
   let lastValidValue = value;
+  // The value as last set, not as typed: what a relative entry ("+11") is added to.
+  let committedValue = value;
   // Typed in since the last commit: Enter and the blur after it commit only once.
   let typed = false;
 
@@ -186,19 +190,30 @@ export function renderStepper(
     // Fix floating point math precision issues
     val = Math.round(val * 100000) / 100000;
     lastValidValue = val;
-    if (!fromInput) show(val);
+    if (!fromInput) {
+      committedValue = val;
+      show(val);
+    }
     oninput(val, fromInput);
+  };
+
+  /** What's in the field as a number: with relative entry, a leading + or − is added to the value. */
+  const readInput = (allowTrailingDot: boolean): number | null => {
+    const raw = input.value.trim();
+    const num = evaluateMath(raw, allowTrailingDot);
+    if (num !== null && unitOptions?.relativeEntry && /^[+-]/.test(raw)) return committedValue + num;
+    return num;
   };
 
   const evaluateInput = () => {
     if (!typed) return;
     typed = false;
-    update(evaluateMath(input.value, true) ?? lastValidValue, false);
+    update(readInput(true) ?? lastValidValue, false);
   };
 
   input.oninput = () => {
     typed = true;
-    const evaluated = evaluateMath(input.value, false);
+    const evaluated = readInput(false);
     if (evaluated !== null) {
       update(evaluated, true);
     }
@@ -258,7 +273,8 @@ export function renderStepper(
 
     const step = () => {
       if (!input.isConnected) return stopHold();
-      const current = evaluateMath(input.value, true) ?? lastValidValue;
+      const current = typed ? committedValue : (evaluateMath(input.value, true) ?? lastValidValue);
+      typed = false;
       update(current + delta);
     };
 
@@ -371,6 +387,7 @@ export function renderStepper(
 
   (container as any).setValue = (newVal: number) => {
     lastValidValue = newVal;
+    committedValue = newVal;
     show(newVal);
   };
 

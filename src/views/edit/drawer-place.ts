@@ -7,10 +7,15 @@ import { makeDraggable } from "@/lib/dom";
 /** Where it was dragged to, from the bottom right of the view. Kept while the app is open. */
 let place: { right: number; bottom: number } | null = null;
 
-/** Makes the drawer's slot draggable and keeps it on screen. Returns what undoes it. */
-export function placeEditDrawer(slot: HTMLElement): () => void {
+function isPhoneSheetMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.innerWidth < 720 && !(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
+}
+
+/** Makes the drawer's slot draggable by its grip, snaps to the nearest edge, or swipes down to close on phones. */
+export function placeEditDrawer(slot: HTMLElement, onClose?: () => void): () => void {
   const apply = () => {
-    if (place) {
+    if (place && !isPhoneSheetMode()) {
       slot.style.setProperty("--drawer-right", `${place.right}px`);
       slot.style.setProperty("--drawer-bottom", `${place.bottom}px`);
     } else {
@@ -20,17 +25,69 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   };
   apply();
 
+  let sheetStartY = 0;
+  let sheetDragging = false;
+  const onSheetDown = (e: PointerEvent) => {
+    if (!isPhoneSheetMode() || !(e.target as HTMLElement | null)?.closest(".edit-drawer-grip")) return;
+    sheetDragging = true;
+    sheetStartY = e.clientY;
+    slot.classList.add("is-dragging");
+    try {
+      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  const onSheetMove = (e: PointerEvent) => {
+    if (!sheetDragging) return;
+    const dy = Math.max(0, e.clientY - sheetStartY);
+    slot.style.transform = `translateY(${Math.round(dy)}px)`;
+  };
+  const onSheetUp = (e: PointerEvent) => {
+    if (!sheetDragging) return;
+    sheetDragging = false;
+    slot.classList.remove("is-dragging");
+    const dy = e.clientY - sheetStartY;
+    slot.style.removeProperty("transform");
+    if (dy > 60) onClose?.();
+  };
+  slot.addEventListener("pointerdown", onSheetDown);
+  slot.addEventListener("pointermove", onSheetMove);
+  slot.addEventListener("pointerup", onSheetUp);
+  slot.addEventListener("pointercancel", onSheetUp);
+
   const stopDragging = makeDraggable(slot, slot, {
     threshold: 4,
-    // Only the header drags; its buttons are still buttons.
-    ignore: (target) => !target.closest(".edit-drawer-header") || !!target.closest("button, input, a"),
+    // Only the grip drags (A1); on phone sheet mode, the sheet swipe handler above handles it.
+    ignore: (target) => isPhoneSheetMode() || !target.closest(".edit-drawer-grip"),
     onDragEnd: () => {
-      // Kept by its bottom right corner, so opening a section grows it upwards.
       const r = slot.getBoundingClientRect();
       const view = (slot.offsetParent as HTMLElement | null)?.getBoundingClientRect();
-      const right = view ? view.right : window.innerWidth;
-      const bottom = view ? view.bottom : window.innerHeight;
-      place = { right: Math.round(right - r.right), bottom: Math.round(bottom - r.bottom) };
+      const vw = view ? view.width : window.innerWidth;
+      const vh = view ? view.height : window.innerHeight;
+      const vLeft = view ? view.left : 0;
+      const vTop = view ? view.top : 0;
+      const vRight = view ? view.right : vw;
+      const vBottom = view ? view.bottom : vh;
+      const margin = 8;
+
+      // Snap to nearest edge (A2)
+      const dLeft = Math.max(0, r.left - (vLeft + margin));
+      const dRight = Math.max(0, vRight - margin - r.right);
+      const dTop = Math.max(0, r.top - (vTop + margin));
+      const dBottom = Math.max(0, vBottom - margin - r.bottom);
+      const min = Math.min(dLeft, dRight, dTop, dBottom);
+
+      let rightOffset = Math.max(margin, Math.min(vw - margin - r.width, vRight - r.right));
+      let bottomOffset = Math.max(margin, Math.min(vh - margin - r.height, vBottom - r.bottom));
+      if (min === dLeft) rightOffset = Math.max(margin, vw - margin - r.width);
+      else if (min === dRight) rightOffset = margin;
+      else if (min === dTop) bottomOffset = Math.max(margin, vh - margin - r.height);
+      else bottomOffset = margin;
+
+      place = { right: Math.round(rightOffset), bottom: Math.round(bottomOffset) };
       for (const prop of ["left", "top", "right", "bottom", "transform"]) slot.style.removeProperty(prop);
       apply();
     },
@@ -61,6 +118,10 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
 
   return () => {
     stopDragging();
+    slot.removeEventListener("pointerdown", onSheetDown);
+    slot.removeEventListener("pointermove", onSheetMove);
+    slot.removeEventListener("pointerup", onSheetUp);
+    slot.removeEventListener("pointercancel", onSheetUp);
     vv?.removeEventListener("resize", fit);
     vv?.removeEventListener("scroll", fit);
     window.removeEventListener("resize", fit);

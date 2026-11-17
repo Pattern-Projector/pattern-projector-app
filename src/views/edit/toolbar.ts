@@ -196,12 +196,12 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       },
     });
 
-  // Lines: pen, points, notches and seam allowance in one tool (always opens to pen).
+  // Paths (the Lines tool in the code): pen, points, notches and seam allowance in one tool (always opens to pen).
   const linesOn = Engine.isLinesTool(active);
   const linesButton = railButton({
-    icon: "line",
-    title: t("Edit.lines"),
-    label: t("Edit.lines"),
+    icon: "polygon",
+    title: t("Edit.paths"),
+    label: t("Edit.paths"),
     active: linesOn,
     className: "btn-edit-tool btn-edit-lines",
     onclick: () => actions.setTool(linesOn ? "select" : "trace"),
@@ -337,7 +337,7 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
     ],
     value: mode,
     onChange: (value) => actions.setTool(value),
-    ariaLabel: t("Edit.lines"),
+    ariaLabel: t("Edit.paths"),
     className: "edit-lines-mode",
   });
 }
@@ -649,7 +649,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
             Number(Engine.projectToUnit(avg[axis], unit).toFixed(2)),
             null,
             null,
-            (val) => {
+            (val, typing) => {
+              // A number being typed isn't final: the point moves when it's entered, not on each digit.
+              if (typing) return;
               const target = Engine.unitToProject(val, unit);
               const delta = target - avg[axis];
               if (Math.abs(delta) < 1e-6) return;
@@ -660,7 +662,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
             step,
             false,
             undefined,
-            { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y" },
+            { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
           ),
         ]);
       content.push(position("x"), position("y"));
@@ -688,6 +690,21 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       if (openPath && !openPath.path.closed && openPath.path.segments.length === 2) {
         renderOpenPathControls(openPath, actions, content);
       }
+      // A line just finished: Delete it from here too.
+      if (canDeleteForTool()) {
+        content.push(iconButton({
+          icon: "delete",
+          title: withShortcut(t("Common.delete"), "delete"),
+          label: t("Common.delete"),
+          className: "edit-pen-delete",
+          onclick: () => {
+            if (deleteForTool()) {
+              actions.refresh();
+              actions.refreshCanvas();
+            }
+          },
+        }));
+      }
     }
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
@@ -712,8 +729,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 }
 
 /** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo,
- * Redo and Save above it while the drawer's closed. It has grab handles above and below, to move it
- * out of the way. */
+ * Redo and Save beside it, in a row along the bottom, while the drawer's closed. It has grab
+ * handles at each end, to move it out of the way. */
 export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [
     ...undoRedoButtons(actions.undo, actions.redo),
@@ -726,7 +743,13 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
       onclick: actions.toggleDrawer,
     }),
   ]);
-  makeFloatingDraggable(toggle, { id: "edit-drawer-toggle", orientation: "vertical" });
+  makeFloatingDraggable(toggle, {
+    id: "edit-drawer-toggle",
+    orientation: "horizontal",
+    gripOnly: true,
+    snapToEdge: true,
+    swipeToHide: { label: t("Edit.pattern") },
+  });
   return toggle;
 }
 

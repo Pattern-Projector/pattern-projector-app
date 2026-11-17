@@ -1,4 +1,4 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, type EditLine } from "./state";
+import { paperScope, settings, EDIT_ANNOTATION_COLOR, drawnLineWidth, type EditLine } from "./state";
 import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
 import { keepLayer } from "./layers";
@@ -240,9 +240,9 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   const saPath = editLinesToPath(newEditLines, isClosed, localPt);
 
   saPath.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
-  saPath.strokeWidth = DRAWN_LINE_WIDTH;
   saPath.strokeScaling = false;
-  saPath.data = { isSeamAllowance: true, sourcePathId: actualPath.id, seamLinkId };
+  saPath.data = { isSeamAllowance: true, sourcePathId: actualPath.id, seamLinkId, drawn: true };
+  saPath.strokeWidth = drawnLineWidth(settings.zoom);
   keepLayer(actualPath, saPath);
 
   const pathGroup = getOrCreateGroupForPath(actualPath);

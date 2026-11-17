@@ -3,7 +3,6 @@ import { state, type ViewResult } from "@/state";
 import { renderLoadView } from "@/views/load";
 import { renderImportView } from "@/views/import";
 import { renderHeader } from "@/components/header";
-import { openDocs } from "@/components/sidebar";
 import { handleFileSelection, isRasterImageName } from "@/lib/file-utils";
 import { drainInbox, runOneOffCleanStart } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
@@ -331,14 +330,6 @@ async function bootstrap() {
   }
   if (shareId) {
     window.history.replaceState({}, "", "/");
-  }
-
-  const docsParam = urlParams.get("docs");
-  if (docsParam) {
-    openDocs(docsParam);
-  } else if (window.location.hash.startsWith("#docs-")) {
-    const section = window.location.hash.replace("#docs-", "");
-    openDocs(section);
   }
 }
 

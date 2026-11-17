@@ -40,6 +40,7 @@ export function finishActiveTrace(): paper.Path | null {
       activeTracePath.remove();
     } else {
       result = activeTracePath;
+      if (result.strokeColor) result.strokeColor.alpha = 1;
       if (settings.traceArrowMode && settings.traceArrowMode !== "none") {
         setPathArrowMode(activeTracePath, settings.traceArrowMode);
       }

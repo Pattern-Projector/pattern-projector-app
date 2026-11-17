@@ -1,7 +1,7 @@
 import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
-import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart } from "./bust";
+import { initBustTemplate, rememberBustTemplateSize, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart } from "./bust";
 import { cloneBustTemplate, isPrincess } from "./bust/variants";
 import { resetPlacedBustHandles } from "./bust/adjust";
 import { princessMarksPlaced } from "./bust/princess-template";
@@ -266,6 +266,7 @@ function alteredPieces(layer: paper.Layer): paper.Layer[] {
 
 export function commitBustAlteration() {
   if (alterState.mode !== "bust_adjustment") return;
+  rememberBustTemplateSize();
   clearHelpers();
 
   const scope = Engine.paperScope;

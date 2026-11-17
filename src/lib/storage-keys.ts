@@ -19,6 +19,8 @@ export const STORAGE_KEYS = {
   /** Set once the note above the recent patterns has been closed. */
   RECENT_NOTE_DISMISSED: "recent-note-dismissed",
   EDIT_PANEL_SECTIONS: "edit-panel-sections",
+  /** How wide the bust adjustment's template was last, in inches, for each style (it starts that size). */
+  BUST_TEMPLATE_SIZE: "bust-template-size",
   UNIT: "app-unit",
   /** "horizontal" when the rail has been turned sideways (a double tap on its handle). */
   RAIL_ORIENTATION: "rail-orientation",

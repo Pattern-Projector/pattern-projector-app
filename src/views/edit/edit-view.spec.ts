@@ -14,7 +14,7 @@ async function openSection(page: Page, id: "pieces" | "fabric" | "history") {
   await expect(section).not.toHaveClass(/is-collapsed/);
 }
 
-/** The Lines tool, in one of its modes: Points (node), Pen (trace), Notch or Seam. */
+/** The Paths tool, in one of its modes: Points (node), Pen (trace), Notch or Seam. */
 async function linesMode(page: Page, mode: "node" | "trace" | "notch" | "seam_allowance") {
   if (!(await page.locator(".btn-edit-lines.active").count())) await page.locator(".btn-edit-lines").click();
   await page.locator(`.edit-lines-mode [data-value="${mode}"]`).click();

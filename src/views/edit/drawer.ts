@@ -58,7 +58,8 @@ export function loadPatternDrawerOpen(patternId?: string): boolean {
   const key = resolvePatternKey(patternId);
   const cached = drawerOpenByPattern.get(key);
   if (cached !== undefined) return cached;
-  // First time visiting edit view: open by default
+  // First time visiting edit view: closed on phones so the full canvas is shown, open on wider screens.
+  if (typeof window !== "undefined" && window.innerWidth < 720) return false;
   return true;
 }
 
@@ -937,7 +938,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   const svgText = await file.text();
-  const { svg: prepared, wPx, hPx, viewBoxStr, layers } = Engine.prepareSvgForPaperImport(svgText, Engine.settings.patternLayers);
+  const { svg: prepared, wPx, hPx, viewBoxStr, layers } = Engine.prepareSvgForPaperImport(svgText, Engine.settings.patternLayers, { cleanUp: true });
   Engine.settings.patternLayers = layers;
   const { inlineStyles } = await import("@/worker/svg-processor");
   const finalSvg = inlineStyles(prepared);

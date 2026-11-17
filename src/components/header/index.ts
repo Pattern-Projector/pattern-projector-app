@@ -17,6 +17,9 @@ import { icon } from "@/lib/icons";
 /** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
 function isRailHorizontal(): boolean {
   if (state.view === "load") return false;
+  if (state.view === "edit" && typeof window !== "undefined" && window.innerHeight < 500 && window.innerWidth > window.innerHeight) {
+    return false;
+  }
   try {
     return localStorage.getItem(STORAGE_KEYS.RAIL_ORIENTATION) === "horizontal";
   } catch {
@@ -234,6 +237,10 @@ export function renderHeader() {
     orientation: horizontal ? "horizontal" : "vertical",
     handleContainer: railContent,
     onHandleDoubleTap: toggleRailOrientation,
+    gripOnly: state.view === "edit",
+    snapToEdge: state.view === "edit",
+    swipeToHide: state.view === "edit" ? { label: t("Edit.tools") } : undefined,
+    peekUnderDrawer: state.view === "edit",
   });
 
   return header;

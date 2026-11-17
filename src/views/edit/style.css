@@ -7,6 +7,31 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@supports (height: 100dvh) {
+  .view-edit {
+    height: 100dvh;
+  }
+}
+
+.app-rail[data-view="edit"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.view-edit input,
+.view-edit textarea,
+.view-edit select,
+.view-edit [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .view-edit .edit-workspace {
@@ -91,7 +116,7 @@
   display: none;
 }
 
-/* The top toolbar: floating, content-sized with rounded corners, overflowing the screen rather than shrinking. */
+/* The top toolbar: floating, single-row, scrolling sideways when its controls don't fit. */
 .view-edit .edit-panel-strip {
   --floating-left: var(--rail-offset, 76px);
   --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
@@ -103,7 +128,7 @@
   right: var(--floating-left);
   margin-inline: auto;
   width: max-content;
-  max-width: none;
+  max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   z-index: 20;
   display: flex;
   align-items: center;
@@ -118,13 +143,30 @@
   overflow: visible;
 }
 
+.view-edit .edit-panel-strip:not([style*="left"]) {
+  max-width: calc(100% - var(--rail-offset, 76px) - 8px - env(safe-area-inset-right, 0px));
+}
+
 .view-edit .edit-panel-strip > .app-toolbar {
-  flex: 0 0 auto;
-  width: max-content;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
   border: none;
   background: transparent;
   box-shadow: none;
   padding: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.view-edit .edit-panel-strip > .app-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.view-edit .edit-panel-strip .toolbar-group {
+  flex-wrap: nowrap;
 }
 
 .view-edit .edit-toolbar {
@@ -153,10 +195,10 @@
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   z-index: 21;
   display: flex;
-  /* Grab handles above and below the button, to move it out of the way. */
-  flex-direction: column;
+  /* In a row, with grab handles at each end, to move it out of the way. */
+  flex-direction: row;
   align-items: center;
-  padding: 0.2rem 0.4rem;
+  padding: 0.4rem 0.2rem;
   background: var(--bg-header);
   border: 2px solid var(--border-main);
   border-radius: 12px;
@@ -187,14 +229,15 @@
    touch screen it sits above the keyboard (--keyboard-inset). */
 .view-edit .edit-drawer-slot {
   --drawer-margin: 8px;
+  /* Room left above it for the toolbar along the top: only on screens narrow enough for the two to meet. */
+  --drawer-top-clear: var(--drawer-margin);
   position: absolute;
   right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
   bottom: calc(var(--drawer-bottom, calc(var(--drawer-margin) + env(safe-area-inset-bottom, 0px))) + var(--keyboard-inset, 0px));
   z-index: 30;
   display: flex;
   width: min(280px, calc(100% - 2 * var(--drawer-margin)));
-  /* Room left above it for the toolbar along the top. */
-  max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - 72px - env(safe-area-inset-top, 0px));
+  max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - var(--drawer-top-clear) - env(safe-area-inset-top, 0px));
   min-height: 120px;
   pointer-events: none;
 }
@@ -223,6 +266,12 @@
   animation: none;
 }
 
+@media (max-width: 1100px) {
+  .view-edit .edit-drawer-slot {
+    --drawer-top-clear: 72px;
+  }
+}
+
 @keyframes editDrawerIn {
   from {
     opacity: 0;
@@ -243,17 +292,14 @@
   box-sizing: border-box;
   gap: 0.25rem;
   background: transparent;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  cursor: default;
 }
 
-.view-edit .edit-drawer-slot.is-dragging .edit-drawer-header {
+.view-edit .edit-drawer-slot.is-dragging .edit-drawer-grip {
   cursor: grabbing;
 }
 
-/* Undo, Redo, Save, Download and Collapse, at the right; the rest of the header is where it's dragged. */
+/* Undo, Redo, Save, Download and Collapse, at the right. */
 .view-edit .edit-drawer-header-actions {
   display: flex;
   align-items: center;
@@ -265,10 +311,16 @@
   cursor: pointer;
 }
 
-/* The grip only shows where to take hold: the whole header drags. */
+/* Only the grip moves or swipes away the drawer. */
 .view-edit .edit-drawer-grip {
   margin: 0;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .view-edit .edit-drawer-header .btn-ghost:not(.active) {
@@ -869,6 +921,111 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
 
 html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::before {
   margin-bottom: 0;
+}
+
+@media (pointer: coarse) {
+  .view-edit .edit-notch-count .btn-ghost,
+  .view-edit .edit-template-actions .btn-ghost {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .view-edit .edit-find-pieces-style-bar .btn-ghost,
+  .view-edit .edit-find-pieces-undo-split .btn-ghost {
+    min-height: 44px;
+    height: auto;
+  }
+
+  .view-edit .edit-remove-nested-check.menu-item {
+    min-height: 44px;
+  }
+
+  .view-edit .edit-drawer-layers .layer-chip {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
+    min-width: 44px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+  }
+}
+
+/* Phone portrait (A5): drawer opens as a full-width bottom sheet, up to half the screen height. */
+@media (max-width: 719px) {
+  .view-edit .edit-drawer-slot {
+    left: 0;
+    right: 0;
+    bottom: var(--keyboard-inset, 0px);
+    width: 100%;
+    max-width: 100%;
+    max-height: min(50dvh, calc(100% - var(--keyboard-inset, 0px) - 56px - env(safe-area-inset-top, 0px)));
+    min-height: 0;
+  }
+
+  .view-edit .edit-drawer {
+    border-radius: 16px 16px 0 0;
+    border-bottom: none;
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform-origin: bottom center;
+  }
+}
+
+/* Phone portrait: the top toolbar wraps onto more rows, so every control shows without sideways scrolling. */
+@media (max-width: 719px) {
+  .view-edit .edit-panel-strip > .app-toolbar {
+    overflow: visible;
+  }
+
+  .view-edit .edit-toolbar,
+  .view-edit .edit-toolbar-tools,
+  .view-edit .edit-panel-strip .toolbar-menu-content {
+    width: auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.25rem;
+  }
+
+  .view-edit .edit-panel-strip .toolbar-group {
+    flex-wrap: wrap;
+  }
+}
+
+/* Phone landscape (A7): keep rail on the short (left) edge and drawer narrow. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .app-rail[data-view="edit"]:not(.rail-horizontal) {
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-rail[data-view="edit"]:not(.rail-horizontal) .rail-content {
+    overflow-y: auto;
+    max-height: 100%;
+  }
+
+  .view-edit .edit-drawer-slot {
+    left: auto;
+    right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
+    bottom: calc(var(--drawer-bottom, calc(var(--drawer-margin) + env(safe-area-inset-bottom, 0px))) + var(--keyboard-inset, 0px));
+    width: min(280px, 45vw);
+    max-width: 45vw;
+    max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - var(--drawer-top-clear) - env(safe-area-inset-top, 0px));
+  }
+
+  .view-edit .edit-drawer {
+    border-radius: 12px;
+    border-bottom: 2px solid var(--border-main);
+    padding-left: 0;
+    padding-right: 0;
+    padding-bottom: 0;
+    transform-origin: bottom right;
+  }
 }
 
 /* Naming a new piece made from what's picked, in the move tool's toolbar. */

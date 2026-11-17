@@ -9,16 +9,14 @@ import { deleteAllData } from "@/lib/storage";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { invalidateLoadViewCache } from "@/views/load";
 
-import docsSections from "@/docs.md";
 import { icon, type IconName } from "@/lib/icons";
 
-type SidebarSection = "main" | "about" | "docs";
+type SidebarSection = "main" | "about";
 
 /** Each section's title, at the top of its drawer. */
 const SECTION_TITLES: Record<SidebarSection, string> = {
   main: "Core.brand",
   about: "Core.about",
-  docs: "Core.docs",
 };
 let currentSidebarSection: SidebarSection = "main";
 
@@ -26,25 +24,6 @@ const MULTI_SIDEBAR_MIN_WIDTH = 720;
 
 function isMultiSidebarMode(): boolean {
   return window.innerWidth >= MULTI_SIDEBAR_MIN_WIDTH;
-}
-
-export function openDocs(section?: string) {
-  const existing = document.querySelector(".sidebar-overlay");
-  if (existing) {
-    existing.remove();
-  }
-  toggleSidebar("docs");
-  if (section) {
-    setTimeout(() => {
-      const el = document.getElementById(`docs-${section}`);
-      if (el) {
-        if (el.tagName === 'DETAILS') {
-          (el as HTMLDetailsElement).open = true;
-        }
-        el.scrollIntoView({ behavior: 'smooth' });
-      }
-    }, 100);
-  }
 }
 
 export function toggleSidebar(initialSection: SidebarSection = "main") {
@@ -158,22 +137,9 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),
           ...renderSettingsItems(),
-          menuItem("description", "docs"),
           menuItem("info", "about"),
           el("hr", { class: "menu-divider" }),
           renderDeleteAllItem(),
-        ];
-      }
-      case "docs": {
-        const docElements = docsSections.map((section: { title: string, id: string, html: string }) => {
-          return el("details", { id: `docs-${section.id}`, class: "docs-section", style: "background: var(--bg-alt); padding: 0.5rem; border-radius: var(--radius); border: 1px solid var(--border);" }, [
-            el("summary", { style: "font-weight: 600; color: var(--primary); cursor: pointer; user-select: none; padding: 0.25rem;" }, [section.title]),
-            el("div", { class: "docs-inner-content", style: "padding: 0.75rem 0.5rem; line-height: 1.5; font-size: 0.95rem; color: var(--text-main);", innerHTML: section.html })
-          ]);
-        });
-        
-        return [
-          el("div", { class: "docs-content", style: "padding: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem;" }, docElements)
         ];
       }
       case "about": {

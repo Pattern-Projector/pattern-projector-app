@@ -3,29 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import { createRequire } from "module";
-import { marked } from "marked";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-function markdownDocsPlugin(): Plugin {
-  return {
-    name: "markdown-docs",
-    transform(code, id) {
-      if (id.endsWith(".md")) {
-        const sections = code.split(/^##\s+/m).filter(Boolean);
-        const parsedSections = sections.map(section => {
-          const lines = section.split("\n");
-          const title = lines.shift()?.trim() || "";
-          const sectionId = title.toLowerCase().split(" ")[0];
-          const contentMarkdown = lines.join("\n").trim();
-          const html = marked.parse(contentMarkdown);
-          return { title, id: sectionId, html };
-        });
-        return `export default ${JSON.stringify(parsedSections)};`;
-      }
-    }
-  };
-}
 
 /**
  * Serves pdf.js's data files at /pdfjs/ (dev) and copies them into the build (and so into the
@@ -68,7 +47,7 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  plugins: [markdownDocsPlugin(), pdfjsAssetsPlugin()],
+  plugins: [pdfjsAssetsPlugin()],
   worker: {
     format: "es",
   },
