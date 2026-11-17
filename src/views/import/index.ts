@@ -1200,6 +1200,13 @@ export function renderImportView(): ViewResult {
       refreshView();
       Engine.debouncedPersist();
     },
+    resetStitch: () => {
+      Engine.resetStitch();
+      refreshView();
+      triggerRender();
+      Engine.debouncedPersist();
+      Interaction.fitToScreen(deps);
+    },
     autoStitch: async () => {
       if (autoStitching || !Engine.currentPdfBuffer) return;
       autoStitching = true;

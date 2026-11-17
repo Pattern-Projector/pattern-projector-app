@@ -816,7 +816,6 @@ export function setupEditGestures(
             pieceLayer.activate();
             s.activeLayerName = pieceName;
             const label = Engine.ensurePieceLabel(pieceLayer, finished.bounds.center);
-            Engine.setPendingGrainlineLayerName(pieceName);
             Engine.updatePathHandles(finished);
             Engine.saveSettings();
             if (e.pointerType === "mouse" && label) {
@@ -827,24 +826,7 @@ export function setupEditGestures(
               });
             }
           } else {
-            const grainPieceName = Engine.getPendingGrainlineLayerName();
-            if (grainPieceName && !finished.closed && finished.segments.length === 2) {
-              const targetLayer = Engine.paperScope.project.layers.find((l) => l.name === grainPieceName);
-              if (targetLayer) {
-                targetLayer.addChild(finished);
-                targetLayer.activate();
-                s.activeLayerName = grainPieceName;
-              }
-              Engine.setPendingGrainlineLayerName(null);
-              const gl = Engine.setPathAsGrainline(finished, true);
-              const mainLine = gl?.className === "Group"
-                ? (gl as paper.Group).children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path | undefined
-                : undefined;
-              Engine.updatePathHandles(mainLine ?? finished);
-              Engine.saveSettings();
-            } else {
-              Engine.updatePathHandles(finished);
-            }
+            Engine.updatePathHandles(finished);
           }
         }
         hideMagnifier();

@@ -669,23 +669,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     }
   } else if (s.activeTool === "trace") {
     if (!Engine.activeTracePath) {
-      const pendingGrain = Engine.getPendingGrainlineLayerName();
-      if (pendingGrain) {
-        content.push(
-          el("span", { class: "edit-grainline-prompt" }, [
-            t("Edit.addGrainlinePrompt").replace("{name}", pendingGrain),
-          ]),
-          iconButton({
-            icon: "close",
-            title: t("Common.notNow"),
-            className: "edit-grainline-prompt-dismiss",
-            onclick: () => {
-              Engine.setPendingGrainlineLayerName(null);
-              actions.refresh();
-            },
-          }),
-        );
-      }
       const openPath = Engine.getActiveNodeOpenPath();
       if (openPath && !openPath.path.closed && openPath.path.segments.length === 2) {
         renderOpenPathControls(openPath, actions, content);

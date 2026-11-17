@@ -19,7 +19,6 @@ describe("edit view UX decisions", () => {
     Engine.setPaperScope(scope);
     Engine.setActiveTracePath(null);
     Engine.setPiecePicked(false);
-    Engine.setPendingGrainlineLayerName(null);
     Engine.settings.currentTracePoints = [];
     Engine.settings.zoom = 1;
     Engine.resetHistory("Opened");
@@ -34,10 +33,9 @@ describe("edit view UX decisions", () => {
     cleanup = null;
     wrapper.remove();
     Engine.setActiveTracePath(null);
-    Engine.setPendingGrainlineLayerName(null);
   });
 
-  it("closing a shape with Pen on touch creates a new piece with inside label and grainline prompt without opening keyboard", () => {
+  it("closing a shape with Pen on touch creates a new piece with an inside label without opening keyboard", () => {
     Engine.settings.activeTool = "trace";
     const initialLayers = scope.project.layers.length;
     for (const [x, y] of [[100, 100], [300, 100], [300, 300], [100, 300], [100, 100]]) {
@@ -52,16 +50,14 @@ describe("edit view UX decisions", () => {
     const label = created.getItem({ match: (i: paper.Item) => i.className === "PointText" && !!i.data?.isPieceLabel }) as paper.PointText | null;
     expect(label).not.toBeNull();
     expect(label!.content).toBe("Piece 1");
-    expect(Engine.getPendingGrainlineLayerName()).toBe("Piece 1");
 
-    // Drawing a 2-point line while prompted turns it into a grainline on that piece.
+    // A line drawn after that is just a line: no grainline is made unless it's asked for.
     for (const [x, y] of [[130, 130], [130, 270], [130, 270]]) {
       wrapper.dispatchEvent(pointer("pointerdown", x, y, "touch"));
       wrapper.dispatchEvent(pointer("pointerup", x, y, "touch"));
     }
-    expect(Engine.getPendingGrainlineLayerName()).toBeNull();
-    const grainline = created.getItem({ match: (i: paper.Item) => !!i.data?.isGrainline });
-    expect(grainline).not.toBeNull();
+    expect(created.getItem({ match: (i: paper.Item) => !!i.data?.isGrainline })).toBeNull();
+    expect(Engine.getActiveNodeOpenPath()?.isGrainline).toBe(false);
   });
 
   it("closing a shape with Pen on mouse prompts to name the piece and syncs label + piece name", () => {

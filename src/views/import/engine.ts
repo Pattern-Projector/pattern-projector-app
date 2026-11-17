@@ -291,6 +291,19 @@ export function applyStitchGuess(guess: StitchGuess) {
   }
 }
 
+/** Put the layout back to the defaults: every page, one column, no overlap, no rotation. */
+export function resetStitch() {
+  settings.currentPageRange = `1-${settings.pageCount || 1}`;
+  settings.currentLineCount = initialSettings.currentLineCount;
+  settings.currentLineDirection = initialSettings.currentLineDirection;
+  settings.currentVerticalAlignment = initialSettings.currentVerticalAlignment;
+  settings.currentHorizontalMargin = initialSettings.currentHorizontalMargin;
+  settings.currentVerticalMargin = initialSettings.currentVerticalMargin;
+  settings.currentOverlap = initialSettings.currentOverlap;
+  settings.pageRotation = initialSettings.pageRotation;
+  settings.lineOffsets = {};
+}
+
 function prefetchPdfLibs() {
   const load = () => {
     import("jspdf").catch(() => {});

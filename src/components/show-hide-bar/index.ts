@@ -73,16 +73,16 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
     const modeControl = renderSegmentedControl<ShowHideMode>({
       options: [
         {
-          value: "path",
-          icon: "select_paths",
-          label: t("ShowHide.path"),
-          title: withShortcut(t("ShowHide.path"), "paths"),
-        },
-        {
           value: "style",
           icon: "select_styles",
           label: t("ShowHide.style"),
           title: withShortcut(t("ShowHide.style"), "styles"),
+        },
+        {
+          value: "path",
+          icon: "select_paths",
+          label: t("ShowHide.path"),
+          title: withShortcut(t("ShowHide.path"), "paths"),
         },
       ],
       value: mode,

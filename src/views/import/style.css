@@ -451,16 +451,10 @@ button.import-step-dot {
   font-family: inherit;
 }
 
+/* Projecting is the main next step: key-colour text and icon, with the outline always showing. */
 .import-step-dot.is-primary {
-  background: var(--primary-contrast);
   border-color: var(--primary-contrast);
-  color: var(--btn-text);
-}
-
-@media (hover: hover) {
-  .import-step-dot.is-primary:hover {
-    color: var(--btn-text);
-  }
+  color: var(--primary-contrast);
 }
 
 button.import-step-dot.disabled,

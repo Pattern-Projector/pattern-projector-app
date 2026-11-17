@@ -9,16 +9,6 @@ interface TraceHooks {
 
 let traceHooks: TraceHooks = {};
 
-let pendingGrainlineLayerName: string | null = null;
-
-export function getPendingGrainlineLayerName(): string | null {
-  return pendingGrainlineLayerName;
-}
-
-export function setPendingGrainlineLayerName(name: string | null) {
-  pendingGrainlineLayerName = name;
-}
-
 export function setTraceHooks(hooks: TraceHooks) {
   traceHooks = { ...traceHooks, ...hooks };
 }

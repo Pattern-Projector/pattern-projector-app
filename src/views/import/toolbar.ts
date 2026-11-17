@@ -22,6 +22,7 @@ export interface ToolbarActions {
   fitToScreen: () => void;
   refreshView: () => void;
   autoStitch: () => void;
+  resetStitch: () => void;
 }
 
 export interface ToolbarState {
@@ -371,6 +372,15 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ]),
         ]
       : []),
+    el("div", { class: "control-group stitch-icon-group" }, [
+      el("label", {}, [t("Common.reset")]),
+      el("button", {
+        class: "btn-ghost icon-only stitch-reset-btn",
+        title: t("Common.reset"),
+        "aria-label": t("Common.reset"),
+        onclick: () => actions.resetStitch(),
+      }, [icon("restart_alt")]),
+    ]),
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),
       el("input", {
