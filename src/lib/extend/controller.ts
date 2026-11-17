@@ -109,13 +109,10 @@ export function isExtended(): boolean {
   return connected;
 }
 
-/** Whether this browser can open a projector window: desktop browsers, not the mobile apps. */
+/** Whether this browser can open a projector window: any browser or PWA, not the Capacitor apps. */
 export function canExtend(): boolean {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return false;
   if ((window as any).Capacitor?.isNativePlatform?.()) return false;
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad|iPod|Android/i.test(ua)) return false;
-  if (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) return false; // iPadOS
   return true;
 }
 

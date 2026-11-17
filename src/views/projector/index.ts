@@ -106,7 +106,6 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     isOverlay: () => !Engine.settings.isCalibrating,
     isLoaded: () => false, // never makes corners of its own
     hideWarning: true,
-    insetPoint: true,
   });
   dom.calibrateGridNode = calibrateGrid;
   calWrapper.appendChild(calibrateGrid);

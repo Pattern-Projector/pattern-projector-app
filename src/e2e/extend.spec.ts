@@ -115,7 +115,7 @@ test.describe("Extended mode", () => {
     const projector = await context.newPage();
     await projector.goto("/index.html?display=extended");
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
-    await expect(projector.locator(".calibrate-grid-svg circle")).toHaveCount(5);
+    await expect(projector.locator(".calibrate-grid-svg circle")).toHaveCount(4);
     // Already full screen on its display: no picker.
     await expect(projector.locator(".projector-picker")).toBeHidden();
 

@@ -55,9 +55,9 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
 
-    // Projecting starts with calibration; the rail toggle shows Project.
+    // Projecting starts with calibration; the rail toggle is hidden while calibrating.
     await page.waitForSelector(".calibrate-grid-svg");
-    await expect(page.locator('.app-rail .mode-toggle .segmented-option[data-value="project"]')).toHaveClass(/active/);
+    await expect(page.locator(".app-rail .mode-toggle")).toBeHidden();
 
     // The menu has Patterns (back to the library) and settings, without Edit | Project.
     await page.locator(".app-rail .btn-menu").click();
@@ -68,15 +68,10 @@ test.describe("Navigation & Sidebar", () => {
     await page.locator(".sidebar-overlay").click({ position: { x: 1200, y: 400 } });
     await expect(page.locator(".sidebar-overlay")).toHaveCount(0);
 
-    // To Edit and back to Project.
-    await switchMode(page, "edit");
-    await page.waitForSelector(".view-edit");
-    await switchMode(page, "project");
-    await page.waitForSelector(".calibrate-grid-svg");
-
-    // Once calibration's been checked, Project goes straight to projecting.
+    // Once calibration's been checked, the rail toggle shows Edit and switches between Edit and Project.
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
+    await expect(page.locator('.app-rail .mode-toggle[data-target="edit"]')).toBeVisible();
     await switchMode(page, "edit");
     await page.waitForSelector(".view-edit");
     await switchMode(page, "project");
@@ -125,6 +120,8 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
     await page.waitForSelector(".calibrate-grid-svg");
+    await page.locator(".btn-save-project-calibrate").click();
+    await page.waitForSelector(".pattern-layer svg", { state: "attached" });
     // Enter edit once cleanly so one-time lazy module listeners (e.g. paper.js) are already registered.
     await switchMode(page, "edit");
     await page.waitForSelector(".view-edit");

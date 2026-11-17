@@ -359,7 +359,6 @@ export function renderProjectView(): ViewResult {
     // Extended: the default corners for the projector window, not this one.
     onResetPoints: (w, h, s) => (Extend.isExtended() ? Extend.resetCalibrationPoints(s) : Engine.resetPoints(w, h, s as any)),
     onSaveAndProject: () => toolbarCallbacks.startProjecting(),
-    insetPoint: true,
   });
   dom.calibrateGridNode = calibrateGridNode;
   calWrapper.appendChild(calibrateGridNode);

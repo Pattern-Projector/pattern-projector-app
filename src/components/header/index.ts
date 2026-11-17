@@ -9,7 +9,6 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { makeFloatingDraggable, forgetFloatingPosition } from "@/components/toolbar/floating-drag";
 import { settings as projectSettings } from "@/views/project/engine";
 import { LOGO_SVG } from "@/components/icons";
-import { renderSegmentedControl } from "@/components/segmented-control";
 import { openPatternMode, type PatternMode } from "@/lib/navigation";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
@@ -186,22 +185,26 @@ export function renderHeader() {
     ),
   ];
 
-  // Edit | Project switch lives under the logo on the rail in both Edit and Project views.
+  // Edit / Project switch button lives under the logo on the rail in both Edit and Project views.
   if (state.view === "edit" || state.view === "project") {
+    const targetMode: PatternMode = state.view === "edit" ? "project" : "edit";
+    const targetLabel = targetMode === "project" ? t("Core.navProjection") : t("Core.navEdit");
+    const targetIcon = targetMode === "project" ? "videocam" : "edit";
     headerLeftContent.push(
-      renderSegmentedControl<PatternMode>({
-        options: [
-          { value: "edit", icon: "edit", label: t("Core.navEdit"), text: t("Core.navEdit") },
-          { value: "project", icon: "videocam", label: t("Core.navProjection"), text: t("Core.navProjection") },
-        ],
-        value: state.view,
-        onChange: (mode) => {
-          void openPatternMode(mode, { replace: true });
+      el(
+        "button",
+        {
+          class: "btn-ghost icon-only mode-toggle",
+          "data-icon-only": "true",
+          "data-target": targetMode,
+          title: targetLabel,
+          "aria-label": targetLabel,
+          onclick: () => {
+            void openPatternMode(targetMode, { replace: true });
+          },
         },
-        ariaLabel: t("Core.mode"),
-        orientation: horizontal ? "horizontal" : "vertical",
-        className: "mode-toggle",
-      }),
+        [icon(targetIcon)],
+      ),
     );
   }
 

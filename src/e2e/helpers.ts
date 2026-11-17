@@ -34,5 +34,5 @@ export async function scrollRailTo(page: Page, selector: string) {
 
 /** Switches the open pattern between Edit and Project, from the rail. */
 export async function switchMode(page: Page, mode: "edit" | "project") {
-  await page.locator(`.app-rail .mode-toggle .segmented-option[data-value="${mode}"]`).click();
+  await page.locator(`.app-rail .mode-toggle[data-target="${mode}"]`).click();
 }

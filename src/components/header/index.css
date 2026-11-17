@@ -47,8 +47,33 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 0.5rem;
   flex-shrink: 0;
+}
+
+.app-rail.is-calibrating .mode-toggle {
+  display: none;
+}
+
+.app-rail .mode-toggle[data-target="project"] {
+  --primary-contrast: var(--color-purple);
+}
+
+.app-rail .mode-toggle[data-target="edit"] {
+  --primary-contrast: var(--color-denim);
+}
+
+.app-rail .mode-toggle {
+  color: var(--primary-contrast);
+  border-color: var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .app-rail .mode-toggle:hover {
+    border-color: var(--primary-contrast);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+    color: var(--primary-contrast) !important;
+  }
 }
 
 .app-rail.rail-horizontal .rail-top {
@@ -74,6 +99,7 @@
 
 /* Short screens (phones in landscape): tighter spacing so fewer tools need scrolling. */
 @media (max-height: 500px) {
+  .app-rail:not([data-view="load"]) .rail-top,
   .app-rail:not([data-view="load"]) .rail-toolbar {
     gap: 0.2rem;
   }
