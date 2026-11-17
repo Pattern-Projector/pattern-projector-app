@@ -1783,28 +1783,22 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(names).toContain("Piece 1");
     piece2.remove();
 
-    // History, newest first, with undo/redo in the drawer's header.
+    // Undo/redo in the drawer's header, and no History list section.
     const undoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .btn-edit-undo");
     const redoBtn = drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .btn-edit-redo");
     expect(undoBtn).not.toBeNull();
     expect(redoBtn).not.toBeNull();
     expect(undoBtn?.disabled).toBe(false);
     expect(redoBtn?.disabled).toBe(true);
+    expect(drawer.querySelectorAll(".edit-history-item").length).toBe(0);
 
-    const rows = drawer.querySelectorAll(".edit-history-item");
-    expect(rows.length).toBe(2);
-    expect(rows[0].textContent).toContain("Step 2");
-    expect(rows[0].classList.contains("active")).toBe(true);
-    (rows[1] as HTMLElement).click();
-    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
-    expect(refreshed).toBeGreaterThan(0);
-
-    // Downloads: SVG and PDF, from the header's menu.
+    // Downloads: SVG and PDF only, from the header's menu.
     drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click();
     const downloads = document.querySelector<HTMLElement>(".edit-download-menu")!;
     expect(downloads.textContent).toContain("SVG");
     expect(downloads.textContent).toContain("PDF");
-    downloads.querySelector<HTMLElement>(".edit-download-scrambled")!.click(); // closes it
+    expect(downloads.querySelector(".edit-download-scrambled")).toBeNull();
+    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click(); // closes it
     expect(document.querySelector(".edit-download-menu")).toBeNull();
   });
 
@@ -2002,29 +1996,26 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect(sections.length).toBe(3);
+      expect(sections.length).toBe(2);
 
       const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
       const fabricSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-fabric')!;
-      const historySection = drawer.querySelector<HTMLElement>('.edit-drawer-section-history')!;
 
-      // Initial state: pieces is expanded, all others collapsed
+      // Initial state: pieces is expanded, fabric collapsed when there are no non-Markings pieces
       expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
       expect(fabricSection.classList.contains('is-collapsed')).toBe(true);
-      expect(historySection.classList.contains('is-collapsed')).toBe(true);
 
-      // Toggle history to expanded
-      const historyToggle = historySection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
-      expect(historyToggle.getAttribute('aria-expanded')).toBe('false');
-      historyToggle.click();
+      // Toggle fabric to expanded
+      const fabricToggle = fabricSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
+      expect(fabricToggle.getAttribute('aria-expanded')).toBe('false');
+      fabricToggle.click();
 
-      expect(historySection.classList.contains('is-collapsed')).toBe(false);
-      expect(historyToggle.getAttribute('aria-expanded')).toBe('true');
+      expect(fabricSection.classList.contains('is-collapsed')).toBe(false);
+      expect(fabricToggle.getAttribute('aria-expanded')).toBe('true');
 
       const stored = loadCollapsedSections("test-pattern.svg");
-      expect(stored.history).toBe(false); // expanded
+      expect(stored.fabric).toBe(false); // expanded
       expect(stored.pieces).toBe(false);
-      expect(stored.fabric).toBe(true);
 
       // Toggle pieces to collapsed
       const piecesToggle = piecesSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
@@ -2037,28 +2028,29 @@ describe('Edit Engine (Paper.js version)', () => {
       // Re-rendering drawer respects saved local storage states
       const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-pieces')!.classList.contains('is-collapsed')).toBe(true);
-      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-history')!.classList.contains('is-collapsed')).toBe(false);
+      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-fabric')!.classList.contains('is-collapsed')).toBe(false);
     } finally {
       state.currentFileName = origFileName;
     }
   });
 
-  it('downloads a scrambled SVG copy of the pattern when clicking scrambled copy in drawer', async () => {
-    const { renderEditDrawer } = await import('./drawer');
+  it('downloads a scrambled SVG copy of the pattern when clicking scrambled copy in sidebar About', async () => {
+    const { toggleSidebar } = await import('@/components/sidebar');
     const { state } = await import('@/state');
     const pdfExport = await import('@/lib/pdf-export');
     const downloadBlobSpy = vi.spyOn(pdfExport, 'downloadBlob').mockImplementation(async () => {});
 
     const origFileName = state.currentFileName;
     const origSvg = state.currentSvg;
+    const origView = state.view;
 
     try {
+      state.silentSetView("edit");
       state.currentFileName = "my-test-pattern.svg";
       state.currentSvg = "<svg><path d='M 10 10 L 20 20'/></svg>";
 
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      drawer.querySelector<HTMLButtonElement>('.edit-download')!.click();
-      const scrambledBtn = document.querySelector<HTMLElement>('.edit-download-menu .edit-download-scrambled')!;
+      toggleSidebar("about");
+      const scrambledBtn = document.querySelector<HTMLElement>('.sidebar-overlay .btn-scrambled-copy')!;
       expect(scrambledBtn).not.toBeNull();
       expect(scrambledBtn.textContent).toContain('Scrambled copy');
       expect(scrambledBtn.querySelector('.icon')?.getAttribute("data-icon")).toBe('bug_report');
@@ -2071,9 +2063,11 @@ describe('Edit Engine (Paper.js version)', () => {
         );
       });
     } finally {
+      document.querySelector(".sidebar-overlay")?.remove();
       downloadBlobSpy.mockRestore();
       state.currentFileName = origFileName;
       state.currentSvg = origSvg;
+      state.silentSetView(origView);
     }
   });
 
@@ -3060,6 +3054,85 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const c = Engine.capture("C");
 
       expect(Engine.samePattern(a, c)).toBe(false);
+    });
+  });
+
+  describe("UX to-do behaviours (D1, D2, E3, E4)", () => {
+    it("D2: opens Layout automatically when the pattern has a non-Markings piece, and remembers when collapsed", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      Engine.settings.drawerCollapsedSections = undefined;
+
+      const markings = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
+      markings.activate();
+      const { renderEditDrawer } = await import("./drawer");
+      const drawer1 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      expect(drawer1.querySelector(".edit-drawer-section-fabric")!.classList.contains("is-collapsed")).toBe(true);
+
+      const front = new scope.Layer({ name: "Front" });
+      front.activate();
+      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const fabric = drawer2.querySelector(".edit-drawer-section-fabric")!;
+      expect(fabric.classList.contains("is-collapsed")).toBe(false);
+
+      (fabric.querySelector(".edit-drawer-section-toggle") as HTMLButtonElement).click();
+      expect(fabric.classList.contains("is-collapsed")).toBe(true);
+      const drawer3 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      expect(drawer3.querySelector(".edit-drawer-section-fabric")!.classList.contains("is-collapsed")).toBe(true);
+    });
+
+    it("D1 & E3: Select toolbar shows Select more toggle and Alter button when a whole piece is picked", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      Engine.settings.activeTool = "select";
+      const front = new scope.Layer({ name: "Front" });
+      front.activate();
+      new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
+
+      const { renderEditToolbar } = await import("./toolbar");
+      const actions = {
+        setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(),
+        toggleDrawer: vi.fn(), save: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(),
+      };
+
+      Engine.setPiecePicked(false);
+      const tb1 = renderEditToolbar(actions);
+      expect(tb1.querySelector(".edit-select-more")).not.toBeNull();
+      expect(tb1.querySelector(".edit-select-alter")).toBeNull();
+
+      Engine.setPiecePicked(true);
+      const tb2 = renderEditToolbar(actions);
+      const alterBtn = tb2.querySelector<HTMLButtonElement>(".edit-select-alter")!;
+      expect(alterBtn).not.toBeNull();
+      alterBtn.click();
+      expect(document.querySelector(".edit-select-alter-menu .edit-start-slash")).not.toBeNull();
+      document.body.click();
+    });
+
+    it("E4: piece ⋮ menu has Show only this piece when multiple pieces exist", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      const front = new scope.Layer({ name: "Front" });
+      const back = new scope.Layer({ name: "Back" });
+      front.activate();
+      expect(Engine.isLayerVisible(front)).toBe(true);
+      expect(Engine.isLayerVisible(back)).toBe(true);
+
+      const { renderEditDrawer } = await import("./drawer");
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const moreBtns = drawer.querySelectorAll<HTMLButtonElement>(".edit-piece-more");
+      moreBtns[moreBtns.length - 1].click(); // Front (since list is reversed)
+      const solo = document.querySelector<HTMLElement>(".edit-piece-menu .edit-piece-show-only")!;
+      expect(solo).not.toBeNull();
+      solo.click();
+      expect(Engine.isLayerVisible(front)).toBe(true);
+      expect(Engine.isLayerVisible(back)).toBe(false);
     });
   });
 });

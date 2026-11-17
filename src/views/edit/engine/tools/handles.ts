@@ -348,6 +348,17 @@ let pickedPath: paper.Path | null = null;
 /** Select tool: whether the whole of the active piece is picked (a double-click, or a press inside it). */
 let piecePicked = false;
 
+/** Select / Points tool: whether taps add to or remove from the selection (like Shift+click). */
+let selectMore = false;
+
+export function isSelectMore(): boolean {
+  return selectMore;
+}
+
+export function setSelectMore(on: boolean) {
+  selectMore = on;
+}
+
 export function setPiecePicked(picked: boolean) {
   piecePicked = picked;
 }

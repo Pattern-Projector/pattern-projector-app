@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
 import { renderEditRail } from "./toolbar";
+import { canDeleteForTool, deleteForTool } from "./delete";
 import { state } from "@/state";
 
 describe("Edit view: one Delete on the rail", () => {
@@ -65,17 +66,22 @@ describe("Edit view: one Delete on the rail", () => {
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
 
-    // A copy picked: nothing to delete
-    // (as tapping a piece in Lay out picks it)
+    // In Lay out, the rail shows Done rather than drawing tools or Delete.
+    renderEditRail(actions);
+    expect(state.headerToolbar!.querySelector(".btn-edit-delete")).toBeNull();
+    expect(state.headerToolbar!.querySelector(".edit-lay-out-done")).not.toBeNull();
+
+    // A copy picked: nothing to delete; the piece itself: deletes it and its copies.
     const pick = (layer: paper.Layer) => {
       layer.activate();
       Engine.settings.activeLayerName = layer.name;
     };
     pick(scope.project.layers.find((l) => Engine.isLayoutCopy(l))!);
-    expect(railDelete().disabled).toBe(true);
+    expect(canDeleteForTool()).toBe(false);
 
     pick(front);
-    railDelete().click();
+    expect(canDeleteForTool()).toBe(true);
+    expect(deleteForTool()).toBe(true);
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Back"]);
     // Its mirrored copy went with it
     expect(scope.project.layers.some((l) => Engine.isLayoutCopy(l))).toBe(false);

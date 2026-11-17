@@ -585,6 +585,11 @@ export function renderImportView(): ViewResult {
     onRedo,
     hasLayers: hasLayersNow,
     onSelectLayers: () => goToAppearanceTab("layers"),
+    getMergeConnected: () => vs.mergeConnectedPaths,
+    onToggleMergeConnected: () => {
+      vs.mergeConnectedPaths = !vs.mergeConnectedPaths;
+      elementsComponent.update();
+    },
     getSelectionDetails: () => renderSelectionDetails({
       getMode: () => vs.elementsMode,
       getSelectedCount: () => vs.selectedElementIds.size,
@@ -1155,7 +1160,7 @@ export function renderImportView(): ViewResult {
     if (target === "project") {
       await openPatternMode("project", { replace: true });
     } else if (target === "edit") {
-      await openPatternMode("edit", { replace: true, tool: imagePdf ? "trace" : undefined });
+      await openPatternMode("edit", { replace: true, tool: imagePdf ? "trace" : "split" });
     } else {
       state.view = "load";
       state.triggerNotify();

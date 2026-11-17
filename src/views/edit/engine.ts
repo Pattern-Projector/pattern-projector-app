@@ -58,6 +58,7 @@ import {
   clearLayoutSelectionBoxes,
   setPickedPath,
   setPiecePicked,
+  setSelectMore,
   updateLayoutSelectionBoxes,
   setHandlesHooks,
   setGuidelineHooks,
@@ -161,6 +162,7 @@ export function deselectEverything() {
   paperScope.project.deselectAll();
   setPickedPath(null);
   setPiecePicked(false);
+  setSelectMore(false);
   setActiveGrainlineItem(null);
   setActiveStampItem(null);
   clearPathHandles();

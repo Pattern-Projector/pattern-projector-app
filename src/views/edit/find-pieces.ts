@@ -427,6 +427,32 @@ export function isFindPiecesWizardActive(): boolean {
   return findPiecesState.active;
 }
 
+export function canApplyFindPiecesWizard(): boolean {
+  return Boolean(!searching && findPiecesState.plan && findPiecesState.plan.pieces.some((p) => p.enabled));
+}
+
+/** Opens the Split wizard directly if the pattern meets the split card's conditions. */
+export function autoOpenFindPiecesWizardIfEligible(
+  actions: Pick<DrawerActions, "refresh" | "refreshCanvas">,
+  isStillActive: () => boolean,
+): void {
+  if (findPiecesState.active || isFindPiecesDiscoveryDismissed()) return;
+  if (patternPieceLayers().length !== 1 || !Engine.hasVectorLineWork()) return;
+  const cached = getCachedDiscoveryPieceCount();
+  if (cached !== undefined) {
+    if (cached >= 2 && cached <= MAX_OFFERED_PIECES) {
+      openFindPiecesWizard(actions);
+      actions.refresh();
+    }
+    return;
+  }
+  scheduleFindPiecesDiscovery(() => {
+    if (!isStillActive() || findPiecesState.active || isFindPiecesDiscoveryDismissed()) return;
+    openFindPiecesWizard(actions);
+    actions.refresh();
+  });
+}
+
 
 /**
  * Handles a canvas tap when the Find Pieces wizard is open: tapping a line toggles its stroke style
@@ -678,17 +704,6 @@ export function renderFindPiecesDiscoveryBanner(
 export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
   wizardActions = actions;
   const plan = findPiecesState.plan;
-  const cancel = el(
-    "button",
-    {
-      type: "button",
-      class: "btn-ghost icon-only edit-find-pieces-cancel",
-      "aria-label": t("Common.cancel"),
-      title: t("Common.cancel"),
-      onclick: () => closeFindPiecesWizard(actions),
-    },
-    [icon("close")],
-  );
   // Nothing to show yet: still looking, or found too many (or it failed).
   if (!plan) {
     const note = searching
@@ -698,11 +713,9 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
         : t("Edit.findPiecesFailed");
     return el("div", { class: "edit-find-pieces-wizard" }, [
       el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note]),
-      el("div", { class: "edit-find-pieces-footer" }, [cancel]),
     ]);
   }
 
-  const enabledCount = plan.pieces.filter((p) => p.enabled).length;
   const selectedCutCount = plan.selectedCutStyleKeys.length;
 
   const isPickingGrain = findPiecesState.pickMode === "grain";
@@ -771,11 +784,6 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
       ? el("p", { class: "edit-drawer-note edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
       : tapHint;
 
-  const applyLabel = (t("Edit.splitIntoPieces")).replace(
-    "{n}",
-    String(enabledCount),
-  );
-
   // Pieces split before (in this visit or an earlier one) can be put back together, keeping
   // any changes made since, to find them again with other choices.
   const undoSplit = Engine.getSplitPieceLayers().length > 0
@@ -803,18 +811,5 @@ export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
     topNotice,
     styleSelectionBar,
     removeNestedToggle,
-    el("div", { class: "edit-find-pieces-footer" }, [
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-primary edit-find-pieces-apply",
-          disabled: enabledCount === 0 || searching,
-          onclick: () => applyFindPiecesWizard(actions),
-        },
-        [applyLabel],
-      ),
-      cancel,
-    ]),
   ]);
 }

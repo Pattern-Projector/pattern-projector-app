@@ -84,6 +84,8 @@ describe("setupKeyboard", () => {
 
     expect(Engine.settings.flipV).toBe(false);
     sendKey("v");
+    expect(Engine.settings.flipV).toBe(false);
+    sendKey("V", true);
     expect(Engine.settings.flipV).toBe(true);
 
     sendKey("c");

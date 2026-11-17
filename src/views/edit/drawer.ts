@@ -25,13 +25,12 @@ import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
-type DrawerSectionId = "pieces" | "layers" | "fabric" | "history";
+type DrawerSectionId = "pieces" | "layers" | "fabric";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
   layers: false,
   fabric: true,
-  history: true,
 };
 
 const drawerOpenByPattern = new Map<string, boolean>();
@@ -73,6 +72,14 @@ export function savePatternDrawerOpen(open: boolean, patternId?: string): void {
   }
 }
 
+function hasNonMarkingsPiece(): boolean {
+  try {
+    return pieceLayers().some((l) => !l.data?.isMarkings);
+  } catch {
+    return false;
+  }
+}
+
 export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
   const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
   const key = resolvePatternKey(patternId);
@@ -83,6 +90,7 @@ export function loadCollapsedSections(patternId?: string): Record<DrawerSectionI
     return { ...defaults, ...Engine.settings.drawerCollapsedSections };
   }
 
+  defaults.fabric = !hasNonMarkingsPiece();
   return defaults;
 }
 
@@ -254,7 +262,55 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
 /** The menus that open from the drawer's buttons (a piece's ⋮, Download): one open at a time. */
 const drawerMenu = anchoredPopover();
 
-type MenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
+type DrawerMenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
+
+/** Opens a menu of `items` anchored to `btn` using the given popover controller. */
+export function openMenuPopover(
+  popover: ReturnType<typeof anchoredPopover>,
+  btn: HTMLElement,
+  menuLabel: string,
+  menuClass: string,
+  items: (DrawerMenuItem | "divider")[],
+): void {
+  if (popover.isOpen() && btn.getAttribute("aria-expanded") === "true") {
+    popover.close();
+    return;
+  }
+  popover.close();
+  const rows = items.map((item) => {
+    if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
+    const choose = () => {
+      if (item.disabled) return;
+      popover.close();
+      void item.run();
+    };
+    return el("div", {
+      class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
+      role: "menuitem",
+      tabindex: "0",
+      ...(item.disabled ? { "aria-disabled": "true" } : {}),
+      title: item.title ?? "",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        choose();
+      },
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          choose();
+        }
+      },
+    }, [icon(item.icon), item.label]);
+  });
+  const menu = el("div", { class: `dropdown-menu ${menuClass}`, role: "menu", "aria-label": menuLabel }, rows);
+  btn.setAttribute("aria-expanded", "true");
+  btn.classList.add("is-open");
+  popover.show(menu, btn, () => {
+    btn.setAttribute("aria-expanded", "false");
+    btn.classList.remove("is-open");
+  });
+  rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
+}
 
 /** A button that opens a menu of `items` under it. */
 function menuButton(
@@ -262,60 +318,17 @@ function menuButton(
   title: string,
   menuLabel: string,
   menuClass: string,
-  items: (MenuItem | "divider")[],
+  items: (DrawerMenuItem | "divider")[],
   opts: { label?: string; className?: string; plain?: boolean; row?: boolean },
 ): HTMLElement {
-  const btn = smallButton(iconName, title, () => {
-    if (drawerMenu.isOpen() && btn.getAttribute("aria-expanded") === "true") {
-      drawerMenu.close();
-      return;
-    }
-    drawerMenu.close();
-    const rows = items.map((item) => {
-      if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
-      const choose = () => {
-        if (item.disabled) return;
-        drawerMenu.close();
-        void item.run();
-      };
-      return el("div", {
-        class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
-        role: "menuitem",
-        tabindex: "0",
-        ...(item.disabled ? { "aria-disabled": "true" } : {}),
-        title: item.title ?? "",
-        onclick: (e: Event) => {
-          e.stopPropagation();
-          choose();
-        },
-        onkeydown: (e: KeyboardEvent) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            choose();
-          }
-        },
-      }, [icon(item.icon), item.label]);
-    });
-    const menu = el("div", { class: `dropdown-menu ${menuClass}`, role: "menu", "aria-label": menuLabel }, rows);
-    btn.setAttribute("aria-expanded", "true");
-    btn.classList.add("is-open");
-    drawerMenu.show(menu, btn, () => {
-      btn.setAttribute("aria-expanded", "false");
-      btn.classList.remove("is-open");
-    });
-    rows.find((r) => r.getAttribute("role") === "menuitem")?.focus();
-  }, opts);
+  const btn = smallButton(iconName, title, () => openMenuPopover(drawerMenu, btn, menuLabel, menuClass, items), opts);
   btn.setAttribute("aria-haspopup", "menu");
   btn.setAttribute("aria-expanded", "false");
   return btn;
 }
 
-function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, actions: DrawerActions): HTMLElement {
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  // Alterations are made on the picked piece.
+/** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
+export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, redraw: () => void): DrawerMenuItem[] {
   const pick = () => {
     if (layer === Engine.getActiveLayer()) return;
     layer.activate();
@@ -325,7 +338,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   const altered = !!(layer.data?.isAlteredLayer || record);
   const locked = Engine.isLayerLocked(layer);
 
-  const items: (MenuItem | "divider")[] = [
+  return [
     {
       icon: "call_split",
       label: t("Edit.slashSpread"),
@@ -378,7 +391,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
               Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
               redraw();
             },
-          } satisfies MenuItem,
+          } satisfies DrawerMenuItem,
           {
             icon: "undo",
             label: t("Edit.revertAlteration"),
@@ -389,10 +402,29 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
               AlterEngine.revertAlteration(layer);
               redraw();
             },
-          } satisfies MenuItem,
+          } satisfies DrawerMenuItem,
         ]
       : []),
+  ];
+}
+
+function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, actions: DrawerActions): HTMLElement {
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const showOnly = () => {
+    Engine.setLayersVisible(pieceLayers().filter((l) => l !== layer && Engine.isLayerVisible(l)), false);
+    if (!Engine.isLayerVisible(layer)) Engine.setLayerVisible(layer, true);
+    redraw();
+  };
+
+  const items: (DrawerMenuItem | "divider")[] = [
+    ...buildPieceAlterationMenuItems(layer, name, redraw),
     "divider",
+    ...(pieceLayers().length > 1
+      ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
+      : []),
     { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     {
       icon: "delete",
@@ -611,36 +643,6 @@ function renderPieces(
   );
 }
 
-/** History: every change, newest first; pick one to go back (or forward) to it. */
-function renderHistory(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
-  const entries = Engine.getHistoryList().slice().reverse();
-  return renderCollapsibleSection(
-    "history",
-    t("Edit.history"),
-    [
-      el("div", { class: "edit-history" }, entries.map((entry) =>
-        el("button", {
-          type: "button",
-          class: `menu-item edit-history-item ${entry.isCurrent ? "active" : ""}`.trim(),
-          "aria-current": entry.isCurrent ? "step" : undefined,
-          onclick: () => {
-            if (Engine.goToHistoryIndex(entry.index)) {
-              actions.refresh();
-              actions.refreshCanvas();
-            }
-          },
-        }, [icon(entry.isCurrent ? "check" : "history"), entry.label]),
-      )),
-    ],
-    isCollapsed,
-    onToggle,
-  );
-}
-
 /** How much fabric the layout needs, and how much more than there is. */
 function fabricShort(summary: { moreLength: number }): string {
   const needed = Engine.settings.fabricDimensions.length + summary.moreLength;
@@ -688,7 +690,6 @@ function renderLayOut(actions: DrawerActions): HTMLElement[] {
         icon("auto_awesome_mosaic"),
         t("Edit.autofit"),
       ]),
-      el("button", { type: "button", class: "btn-ghost edit-lay-out", onclick: () => actions.layOut?.() }, [t("Common.done")]),
     ]),
     ...(summary
       ? [
@@ -850,8 +851,7 @@ function renderLayers(
   );
 }
 
-/** Download: the edited pattern as an SVG, or a PDF to print, or a scrambled copy for bug reports. */
-/** Download, in the drawer's header: the edited pattern as an SVG or a PDF, or a scrambled copy. */
+/** Download, in the drawer's header: the edited pattern as an SVG or a PDF. */
 function downloadMenuButton(): HTMLElement {
   const download = (format: "svg" | "pdf") =>
     showExportModal({
@@ -865,30 +865,9 @@ function downloadMenuButton(): HTMLElement {
       },
     });
 
-  const downloadScrambled = async () => {
-    let svg = Engine.exportSVG();
-    if (!svg) {
-      svg = state.currentSvg || "";
-    }
-    if (!svg && state.fileData) {
-      try {
-        svg = await state.fileData.text();
-      } catch {}
-    }
-    if (!svg) return;
-    const { scrambleSvg } = await import("@/lib/obfuscate");
-    const { downloadBlob } = await import("@/lib/pdf-export");
-    const scrambled = scrambleSvg(svg);
-    const blob = new Blob([scrambled], { type: "image/svg+xml" });
-    const baseName = (state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
-    await downloadBlob(blob, `${baseName}-scrambled.svg`);
-    showToast(t("Edit.downloadScrambledToast"));
-  };
-
   return menuButton("download", t("Common.download"), t("Common.download"), "edit-download-menu", [
     { icon: "description", label: t("Edit.downloadSvg"), className: "edit-download-svg", run: () => download("svg") },
     { icon: "picture_as_pdf", label: t("Edit.downloadPdf"), className: "edit-download-pdf", run: () => download("pdf") },
-    { icon: "bug_report", label: t("Edit.downloadScrambled"), title: t("Edit.downloadScrambledTitle"), className: "edit-download-scrambled", run: downloadScrambled },
   ], { label: t("Common.download"), className: "edit-download", row: false });
 }
 
@@ -905,9 +884,8 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
   const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
   const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
-  const historySection = renderHistory(actions, !!collapsed.history, onToggle);
 
-  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection, historySection];
+  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");

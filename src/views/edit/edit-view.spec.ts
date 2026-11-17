@@ -83,27 +83,21 @@ test.describe("Edit view", () => {
     const undo = page.locator(".edit-drawer-header button[title^='Undo']");
     const redo = page.locator(".edit-drawer-header button[title^='Redo']");
     await expect(undo).toBeEnabled();
-    await expect(page.locator(".edit-drawer .edit-history-item")).toHaveCount(2);
-    await expect(page.locator(".edit-drawer .edit-history-item").first()).toHaveClass(/active/);
 
     await undo.click();
     await expect(redo).toBeEnabled();
-    await expect(page.locator(".edit-drawer .edit-history-item").last()).toHaveClass(/active/);
 
     await page.locator(".edit-drawer-header .btn-edit-save").click();
     await expect(page.locator(".toast")).toContainText("Saved");
   });
 
-  test("draws a rectangle, a line, text and a measurement, each one step in the history", async ({ page }) => {
+  test("draws a rectangle, a line, text and a measurement", async ({ page }) => {
     await openInEditView(page);
-    const steps = page.locator(".edit-drawer .edit-history-item");
     await openDrawer(page);
-    await expect(steps).toHaveCount(1);
 
     // The drawing tools are on the rail. Rectangle: a tap places one at the size in the toolbar.
     await page.locator(".btn-edit-rectangle").click();
     await page.mouse.click(350, 450);
-    await expect(steps).toHaveCount(2);
 
     // Pen (a Lines mode): a click on the last point finishes the line there, and it stays the pen.
     await linesMode(page, "trace");
@@ -111,20 +105,17 @@ test.describe("Edit view", () => {
       await page.mouse.click(x, y);
       await page.waitForTimeout(450); // not a double-click
     }
-    await expect(steps).toHaveCount(3);
     await expect(page.locator('.edit-lines-mode [data-value="trace"]')).toHaveClass(/active/);
 
     // Notch: the one dropped is picked, with − and + by it for fewer or more.
     await linesMode(page, "notch");
     await page.mouse.click(300, 580);
-    await expect(steps).toHaveCount(4);
     const notchCount = page.locator(".edit-notch-count");
     await expect(notchCount).toBeVisible();
     await expect(notchCount).toContainText("1");
     await expect(page.locator(".edit-notch-count-fewer")).toBeDisabled();
     await page.locator(".edit-notch-count-more").click();
     await expect(notchCount).toContainText("2");
-    await expect(steps).toHaveCount(5);
 
     // Text: no toolbar; a click drops a box to write in, right there.
     await page.locator(".btn-edit-text").click();
@@ -137,11 +128,10 @@ test.describe("Edit view", () => {
     // Esc puts the words down: adding the text and writing in it are one step.
     await page.keyboard.press("Escape");
     await expect(page.locator(".edit-text-on-pattern")).toHaveCount(0);
-    await expect(steps).toHaveCount(6);
 
-    // G: Measure; drag to measure (its length shows on the line). The rail's Delete takes it away.
+    // M: Measure; drag to measure (its length shows on the line). The rail's Delete takes it away.
     await page.mouse.move(600, 500);
-    await page.keyboard.press("g");
+    await page.keyboard.press("m");
     await expect(page.locator(".btn-edit-guideline")).toHaveClass(/active/);
     await scrollRailTo(page, ".btn-edit-delete");
     const railDelete = page.locator(".btn-edit-delete");
@@ -150,10 +140,8 @@ test.describe("Edit view", () => {
     await page.mouse.down();
     await page.mouse.move(550, 660, { steps: 8 });
     await page.mouse.up();
-    await expect(steps).toHaveCount(7);
     await expect(railDelete).toBeEnabled();
     await railDelete.click();
-    await expect(steps).toHaveCount(8);
     await expect(railDelete).toBeDisabled();
 
     // V: back to Select.
@@ -163,14 +151,11 @@ test.describe("Edit view", () => {
 
   test("pattern tools: a symbol and a grainline, then the pieces laid out on fabric", async ({ page }) => {
     await openInEditView(page);
-    const steps = page.locator(".edit-drawer .edit-history-item");
     await openDrawer(page);
-    await expect(steps).toHaveCount(1);
 
     // A symbol, tapped onto the pattern.
     await page.locator(".btn-edit-stamp").click();
     await page.mouse.click(400, 400);
-    await expect(steps).toHaveCount(2);
 
     // A grainline: a line drawn with the pen, then made a grainline in Points.
     await linesMode(page, "trace");
@@ -179,10 +164,8 @@ test.describe("Edit view", () => {
     await page.mouse.click(300, 500);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
-    await expect(steps).toHaveCount(3);
     await linesMode(page, "node");
     await page.locator(".btn-grainline-toggle").click();
-    await expect(steps).toHaveCount(4);
     await expect(page.locator(".btn-grainline-toggle")).toHaveClass(/active/);
     await expect(page.locator(".btn-node-arrow-start")).toBeVisible();
 
@@ -209,9 +192,7 @@ test.describe("Edit view", () => {
 
   test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {
     await openInEditView(page);
-    const steps = page.locator(".edit-drawer .edit-history-item");
     await openDrawer(page);
-    await expect(steps).toHaveCount(1);
 
     // The piece's ⋮ button shows on hover and opens its menu.
     const piece = page.locator(".edit-drawer .edit-piece").first();
@@ -224,18 +205,14 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-alter-apply")).toBeEnabled();
     await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
     await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");
-    await expect(steps).toHaveCount(1); // still being set up: not a step yet
 
     await page.locator(".edit-alter-apply").click();
-    await expect(steps).toHaveCount(2);
-    await expect(steps.first()).toContainText("Slash and spread");
 
     // Applied: the piece's menu can take it back.
     const altered = page.locator(".edit-drawer .edit-piece.active");
     await altered.hover();
     await altered.locator(".edit-piece-more").click();
     await page.locator(".edit-piece-menu .edit-alteration-revert").click();
-    await expect(steps).toHaveCount(3);
     await page.locator(".edit-drawer .edit-piece.active .edit-piece-more").click();
     await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
   });

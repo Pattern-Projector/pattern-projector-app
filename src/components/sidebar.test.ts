@@ -230,10 +230,10 @@ describe("Sidebar Component", () => {
     }
   });
 
-  it("does not include documentation or support/donations in the sidebar menu", () => {
+  it("includes documentation and excludes support/donations in the main sidebar menu", () => {
     toggleSidebar();
     const items = Array.from(document.querySelectorAll(".menu-item")).map((el) => el.textContent);
-    expect(items.some((t) => t?.includes("Documentation"))).toBe(false);
+    expect(items.some((t) => t?.includes("Documentation"))).toBe(true);
     expect(items.some((t) => t?.includes("Support"))).toBe(false);
   });
 

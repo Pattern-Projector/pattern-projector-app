@@ -91,8 +91,7 @@ export const SHORTCUTS = [
   { id: "editNotch", labelKey: "Edit.notch", group: "tools", scopes: EDIT, keys: [k("n")] },
   { id: "editStamps", labelKey: "Edit.stamps", group: "tools", scopes: EDIT, keys: [k("i")] },
   { id: "editSeamAllowance", labelKey: "Edit.seamAllowance", group: "tools", scopes: EDIT, keys: [k("s")] },
-  // G, as the guideline is in the project view; M, as in Inkscape.
-  { id: "editMeasure", labelKey: "Core.measure", group: "tools", scopes: EDIT, keys: [k("g"), k("m")] },
+  { id: "editMeasure", labelKey: "Core.measure", group: "tools", scopes: EDIT, keys: [k("m")] },
   { id: "movement", labelKey: "Core.nudge", group: "tools", scopes: PROJECT, keys: [k("n")] },
 
   // Show & hide
@@ -107,7 +106,7 @@ export const SHORTCUTS = [
   // Importing a photo: the same key as turning the pattern.
   { id: "rotatePhoto", labelKey: "Common.rotateRight", group: "pattern", scopes: IMPORT, keys: [k("]", { mod: true })] },
   { id: "flipH", labelKey: "Common.flipHorizontal", group: "pattern", scopes: PROJECT_EDIT, keys: [k("h")] },
-  { id: "flipV", labelKey: "Common.flipVertical", group: "pattern", scopes: PROJECT, keys: [k("v")] },
+  { id: "flipV", labelKey: "Common.flipVertical", group: "pattern", scopes: PROJECT, keys: [k("v", { shift: true })] },
   // V is Move in the edit view.
   { id: "editFlipV", labelKey: "Common.flipVertical", group: "pattern", scopes: EDIT, keys: [k("v", { shift: true })] },
   { id: "recenter", group: "pattern", scopes: PROJECT, keys: [k("c")] },

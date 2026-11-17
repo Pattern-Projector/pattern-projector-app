@@ -264,6 +264,7 @@ export function renderImageImportView(): ViewResult {
 
   let zoomAtCenter: ((factor: number) => void) | null = null;
   let fitView: (() => void) | null = null;
+  let actualSize: (() => void) | null = null;
 
   // ---- The workspace: the photo with the corners, or the straightened result. ----
   // The app's loader, over the workspace (it's slow to straighten a large photo).
@@ -291,6 +292,7 @@ export function renderImageImportView(): ViewResult {
       Object.assign(wsState, WHOLE_VIEW);
       updateTransform();
     };
+    actualSize = () => zoomAtCenter?.(1 / wsState.zoomScale);
   };
 
   /** Where the photo (or the result) sits: clear of the rail and toolbar, kept to its shape. */
@@ -886,9 +888,12 @@ export function renderImageImportView(): ViewResult {
       } else if (shortcut === "zoomOut") {
         e.preventDefault();
         zoomAtCenter?.(0.8);
-      } else if (shortcut === "fit" || shortcut === "actualSize") {
+      } else if (shortcut === "fit") {
         e.preventDefault();
         fitView?.();
+      } else if (shortcut === "actualSize") {
+        e.preventDefault();
+        actualSize?.();
       }
     }
   };

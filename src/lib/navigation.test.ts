@@ -6,7 +6,6 @@ import { setSessionCalibration } from "@/lib/calibration-session";
 
 describe("navigation", () => {
   it("switches Edit and Project in place, so Back and Close go to the library", async () => {
-    localStorage.setItem("extend-prompt-off", "true");
     state.currentFileName = "dress.svg";
     state.silentSetView("load");
     history.replaceState({ view: "load" }, "", "");
@@ -33,11 +32,9 @@ describe("navigation", () => {
     closePattern();
     expect(back).toHaveBeenCalled();
     back.mockRestore();
-    localStorage.removeItem("extend-prompt-off");
   });
 
   it("calibrates once a session: after that, Project goes straight to projecting, with no questions", async () => {
-    localStorage.removeItem("extend-prompt-off");
     setSessionCalibration({ width: 1280, height: 720, fullScreen: false } as any);
     state.currentFileName = "dress.svg";
     state.silentSetView("edit");

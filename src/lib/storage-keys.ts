@@ -22,8 +22,6 @@ export const STORAGE_KEYS = {
   UNIT: "app-unit",
   /** "horizontal" when the rail has been turned sideways (a double tap on its handle). */
   RAIL_ORIENTATION: "rail-orientation",
-  /** Set once "Don't ask again" is chosen on the extended mode suggestion before calibrating. */
-  EXTEND_PROMPT_OFF: "extend-prompt-off",
   /** When the page last reloaded to get a new version (sessionStorage), so it can't reload in a loop. */
   RELOADED_FOR_UPDATE: "reloaded-for-update",
   /** Set right before opening the installed app from a browser tab (sessionStorage). */

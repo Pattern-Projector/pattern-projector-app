@@ -1,6 +1,6 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
-import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp } from "@/lib/dom";
+import { el, isFullscreen, canUseFullscreen, requestFullscreen, exitFullscreen, isNativeApp, showToast } from "@/lib/dom";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { applyTheme, getAppTheme, setAppTheme, type AppTheme } from "@/lib/theme";
 import { closePattern } from "@/lib/navigation";
@@ -158,6 +158,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           themeSwitcher,
           ...(fullscreenButton ? [fullscreenButton] : []),
           ...renderSettingsItems(),
+          menuItem("description", "docs"),
           menuItem("info", "about"),
           el("hr", { class: "menu-divider" }),
           renderDeleteAllItem(),
@@ -233,9 +234,40 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             ...(link.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {}),
           }, [icon(link.icon), el("span", {}, [link.label])]);
 
+        const hasOpenPattern = state.view !== "load" && (!!state.currentSvg || !!state.fileData || state.view === "edit");
+        const scrambledItem = hasOpenPattern
+          ? el("button", {
+              type: "button",
+              class: "menu-item btn-scrambled-copy",
+              title: t("Edit.downloadScrambledTitle"),
+              onclick: async () => {
+                let svg = "";
+                if (state.view === "edit") {
+                  const Engine = await import("@/views/edit/engine");
+                  svg = Engine.exportSVG();
+                }
+                if (!svg) svg = state.currentSvg || "";
+                if (!svg && state.fileData) {
+                  try {
+                    svg = await state.fileData.text();
+                  } catch {}
+                }
+                if (!svg) return;
+                const { scrambleSvg } = await import("@/lib/obfuscate");
+                const { downloadBlob } = await import("@/lib/pdf-export");
+                const scrambled = scrambleSvg(svg);
+                const blob = new Blob([scrambled], { type: "image/svg+xml" });
+                const baseName = (state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
+                await downloadBlob(blob, `${baseName}-scrambled.svg`);
+                showToast(t("Edit.downloadScrambledToast"));
+              },
+            }, [icon("bug_report"), el("span", {}, [t("Edit.downloadScrambled")])])
+          : null;
+
         return [
           blurb,
           ...groups.flatMap((group) => [sectionTitle(group.heading), ...group.links.map(renderLink)]),
+          ...(scrambledItem ? [el("hr", { class: "menu-divider" }), scrambledItem] : []),
         ];
       }
     }

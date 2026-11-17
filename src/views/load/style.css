@@ -354,6 +354,14 @@
   }
 }
 
+@media (any-hover: none) {
+  .recent-card .card-actions {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
+
 .recent-card .thumbnail .icon {
   margin: auto;
 }
@@ -744,15 +752,6 @@ html[data-theme="green"] .recent-card {
   line-height: 1.25;
   color: var(--text-color);
   text-transform: capitalize;
-}
-
-/* The extended mode suggestion: wide enough for its three buttons on one line. */
-.modal-content.extend-prompt {
-  max-width: 520px;
-}
-
-.modal-content.extend-prompt .modal-actions button {
-  white-space: nowrap;
 }
 
 /* The library's header: the menu and the title on the left; Tidy up and Install on the right. */

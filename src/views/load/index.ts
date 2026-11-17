@@ -299,7 +299,7 @@ function renderCard(file: ProjectRecord) {
     ],
   );
 
-  // With a mouse they show on hover (and with a keyboard on focus, or when selected).
+  // With a mouse they show on hover (and with a keyboard on focus, when selected, or on touch).
   const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
   cardEl = el(

@@ -60,7 +60,6 @@ const ICONS = {
   guideline: "pencil-ruler",
   grid_on: "grid-four",
   grid_view: "squares-four",
-  history: "clock-counter-clockwise",
   horizontal_rule: "minus:regular",
   image: "image",
   instagram: "instagram-logo",

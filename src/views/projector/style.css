@@ -139,3 +139,11 @@ html.projector-window body {
   color: var(--color-red, #c62828);
   font-weight: 600;
 }
+
+.view-projector .projector-fullscreen-btn {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 40;
+  cursor: pointer;
+}

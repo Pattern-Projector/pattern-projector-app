@@ -25,6 +25,8 @@ export interface ShowHideBarCallbacks {
   getSelectionDetails?: () => HTMLElement | null;
   hasLayers?: () => boolean;
   onSelectLayers?: () => void;
+  getMergeConnected?: () => boolean;
+  onToggleMergeConnected?: () => void;
 }
 
 /**
@@ -89,6 +91,24 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       className: "show-hide-mode-control",
     });
     container.appendChild(modeControl);
+
+    if (mode === "path" && callbacks.onToggleMergeConnected) {
+      const mergeConnected = callbacks.getMergeConnected ? callbacks.getMergeConnected() : true;
+      container.appendChild(
+        el("button", {
+          type: "button",
+          class: `btn-ghost show-hide-btn btn-link-pages ${mergeConnected ? "active" : ""}`,
+          title: t("Import.linkPagesTitle"),
+          "aria-pressed": String(mergeConnected),
+          onclick: () => callbacks.onToggleMergeConnected?.(),
+        }, [
+          icon(mergeConnected ? "link" : "link_off"),
+          el("span", { class: "btn-text-label" }, [
+            mergeConnected ? t("Import.linkPagesOn") : t("Import.linkPagesOff"),
+          ]),
+        ]),
+      );
+    }
 
     // 3. Selection Filter Chip or Idle Hint
     if (hasSelection) {

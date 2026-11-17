@@ -15,7 +15,7 @@ import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions
 import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
-import { closeFindPiecesWizard, resetDiscoveryCache } from "@/views/edit/find-pieces";
+import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
@@ -209,6 +209,11 @@ export async function renderEditView(): Promise<ViewResult> {
 
   /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
   const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
+    const inMode =
+      Engine.settings.activeTool === "layout" ||
+      (Engine.settings.activeTool === "alter" && AlterEngine.alterState.mode !== "none") ||
+      isFindPiecesWizardActive();
+    if (inMode) return;
     setTool(Engine.settings.activeTool === tool && tool !== "select" ? "select" : tool);
   };
 
@@ -249,8 +254,8 @@ export async function renderEditView(): Promise<ViewResult> {
 
   if (fileName) await Engine.loadSettings(fileName);
   const requestedTool = consumePendingEditTool();
-  if (requestedTool) {
-    Engine.settings.activeTool = requestedTool;
+  if (requestedTool === "trace") {
+    Engine.settings.activeTool = "trace";
   }
 
   /** The whole pattern (and the fabric, when set) in view. */
@@ -465,6 +470,15 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.showAsInSvg(state.currentSvg);
   }
 
+  // An embedded image with no traced lines opens with Pen active.
+  const hasRaster =
+    (Engine.paperScope?.project?.getItems({
+      match: (i: paper.Item) => i.className === "Raster",
+    }).length ?? 0) > 0;
+  if (hasRaster && !Engine.hasVectorLineWork()) {
+    Engine.settings.activeTool = "trace";
+  }
+
   // The pattern comes back without Lay out's copies (they're never saved): made again if it's
   // still laying out, back from another view too.
   Engine.syncLayoutCopies();
@@ -494,6 +508,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool === "select") s.selectTool = "pointer";
     if (tool === "node") s.nodeSelectTool = "pointer";
     Engine.setPiecePicked(false);
+    Engine.setSelectMore(false);
     s.currentTracePoints = [];
     // Lay out's copies show only while laying out.
     Engine.syncLayoutCopies();
@@ -714,6 +729,9 @@ export async function renderEditView(): Promise<ViewResult> {
 
   container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
   void refreshSaveStatusChip();
+  if (requestedTool === "split") {
+    autoOpenFindPiecesWizardIfEligible(actions, () => !destroyed);
+  }
   renderEditRail(actions, drawerOpen, isDirty);
   showEditToolbar();
   syncDrawer(true);

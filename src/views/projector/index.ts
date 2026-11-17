@@ -72,10 +72,17 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   const waiting = el("div", { class: "projector-waiting" }, [t(native ? "Extend.waitingApp" : "Extend.waiting")]);
   const picker = el("div", { class: "projector-picker", style: "display: none;" });
+  const fullscreenBtn = el("button", {
+    type: "button",
+    class: "btn-primary projector-fullscreen-btn",
+    style: "display: none;",
+    title: t("Header.fullscreen"),
+    onclick: () => void goFullscreenOn(),
+  }, [icon("fullscreen"), el("span", {}, [t("Header.fullscreen")])]);
   const mainArea = el("div", { class: "project-main-area" }, [filtersSvg, workspace, gridOverlay]);
   // The controller's pointer, so you can see on the mat where it is.
   const cursor = el("svg", { class: "projector-cursor", "aria-hidden": "true" }) as SVGSVGElement;
-  const container = el("div", { class: "view-project view-projector" }, [mainArea, cursor, waiting, picker]);
+  const container = el("div", { class: "view-project view-projector" }, [mainArea, cursor, waiting, picker, fullscreenBtn]);
   appRoot.replaceChildren(container);
 
   const unused = el("div");
@@ -153,6 +160,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
     container.classList.toggle("is-active", hasState && active);
     waiting.style.display = hasState && active ? "none" : "flex";
     updateTransform(ctx);
+    updatePicker();
     if (!hasPattern && hasState) post({ type: "need-pattern" });
   }
 
@@ -335,9 +343,11 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   }
 
   function updatePicker() {
-    const show = !native && !isFullscreen();
-    picker.style.display = show ? "flex" : "none";
-    container.classList.toggle("is-fullscreen", !show);
+    const needFullscreen = !native && !isFullscreen();
+    const patternShowing = hasState && active;
+    picker.style.display = needFullscreen && !patternShowing ? "flex" : "none";
+    fullscreenBtn.style.display = needFullscreen && patternShowing ? "inline-flex" : "none";
+    container.classList.toggle("is-fullscreen", !needFullscreen);
   }
 
   // Already allowed to see the displays (from an earlier session): list them straight away.

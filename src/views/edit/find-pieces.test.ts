@@ -433,7 +433,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(renderFindPiecesDiscoveryBanner(actions)?.textContent).toContain("2");
   });
 
-  it("says when there are too many shapes to show in the wizard", () => {
+  it("says when there are too many shapes to show in the wizard", async () => {
     const layer = new scope.Layer({ name: "Base Pattern" });
     layer.activate();
     Engine.settings.activeLayerName = "Base Pattern";
@@ -444,7 +444,11 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const wizard = renderFindPiecesWizard(actions);
     expect(wizard.textContent).toContain("441");
     expect(wizard.querySelector(".edit-find-pieces-apply")).toBeNull();
-    (wizard.querySelector(".edit-find-pieces-cancel") as HTMLButtonElement).click();
+    const { renderEditRail } = await import("./toolbar");
+    renderEditRail({ ...actions, setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), toggleDrawer: vi.fn(), save: vi.fn() });
+    const railCancel = (await import("@/state")).state.headerToolbar?.querySelector(".edit-find-pieces-cancel") as HTMLButtonElement;
+    expect(railCancel).not.toBeNull();
+    railCancel.click();
     expect(findPiecesState.active).toBe(false);
   });
 

@@ -19,6 +19,14 @@ import { icon, type IconName } from "@/lib/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
+import { anchoredPopover } from "@/components/anchored-popover";
+import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
+import {
+  applyFindPiecesWizard,
+  canApplyFindPiecesWizard,
+  closeFindPiecesWizard,
+  isFindPiecesWizardActive,
+} from "@/views/edit/find-pieces";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "lasso";
@@ -62,9 +70,118 @@ function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); t
 }
 
 
-/** The rail: the tools (filled while on), then Delete. */
+function isAlterReady(): boolean {
+  const alter = AlterEngine.alterState;
+  const isSlash = alter.mode === "slash_spread";
+  const isSeam = alter.mode === "add_seam";
+  const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
+  return isSlash
+    ? alter.slashStart !== null && alter.slashEnd !== null
+    : isSeam
+      ? AlterEngine.seamSplitsPiece()
+      : !princess || !!alter.cfAlteredLayerName;
+}
+
+function modeRailButton(opts: { icon: IconName; label: string; title?: string; primary?: boolean; disabled?: boolean; className: string; onclick: () => void }) {
+  return el("button", {
+    type: "button",
+    class: `${opts.primary ? "btn-primary" : "btn-ghost"} rail-btn-labeled ${opts.className}`.trim(),
+    title: opts.title ?? opts.label,
+    "aria-label": opts.label,
+    disabled: !!opts.disabled,
+    onclick: opts.onclick,
+  }, [
+    icon(opts.icon),
+    el("span", { class: "rail-btn-label" }, [opts.label]),
+  ]);
+}
+
+/** The rail: the tools (filled while on), then Delete; or the active mode's name and exit buttons. */
 export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isDirty?: boolean) {
   const active = Engine.settings.activeTool;
+
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+
+  if (isFindPiecesWizardActive()) {
+    state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
+      el("div", { class: "edit-rail-mode-title" }, [t("Edit.split")]),
+      el("div", { class: "toolbar-group" }, [
+        modeRailButton({
+          icon: "close",
+          label: t("Common.cancel"),
+          title: withShortcut(t("Common.cancel"), "cancel"),
+          className: "edit-find-pieces-cancel",
+          onclick: () => closeFindPiecesWizard({ refresh: actions.refresh, refreshCanvas: actions.refreshCanvas }),
+        }),
+        modeRailButton({
+          icon: "check",
+          label: t("Edit.split"),
+          primary: true,
+          disabled: !canApplyFindPiecesWizard(),
+          className: "edit-find-pieces-apply",
+          onclick: () => applyFindPiecesWizard({ refresh: actions.refresh, refreshCanvas: actions.refreshCanvas }),
+        }),
+      ]),
+    ]);
+    state.headerActions = [];
+    return;
+  }
+
+  if (active === "alter" && AlterEngine.alterState.mode !== "none") {
+    const mode = AlterEngine.alterState.mode;
+    const isSlash = mode === "slash_spread";
+    const isSeam = mode === "add_seam";
+    const modeName = isSlash ? t("Edit.slashSpread") : isSeam ? t("Edit.addSeam") : t("Edit.bustAdjustment");
+    state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
+      el("div", { class: "edit-rail-mode-title" }, [modeName]),
+      el("div", { class: "toolbar-group" }, [
+        modeRailButton({
+          icon: "close",
+          label: t("Common.cancel"),
+          title: withShortcut(t("Common.cancel"), "cancel"),
+          className: "edit-alter-cancel",
+          onclick: () => {
+            AlterEngine.cancelAlteration();
+            redraw();
+          },
+        }),
+        modeRailButton({
+          icon: "check",
+          label: t("Common.apply"),
+          primary: true,
+          disabled: !isAlterReady(),
+          className: "edit-alter-apply",
+          onclick: () => {
+            if (isSlash || isSeam) AlterEngine.commitAlteration();
+            else AlterEngine.commitBustAlteration();
+            redraw();
+          },
+        }),
+      ]),
+    ]);
+    state.headerActions = [];
+    return;
+  }
+
+  if (active === "layout") {
+    state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
+      el("div", { class: "edit-rail-mode-title" }, [t("Edit.layOut")]),
+      el("div", { class: "toolbar-group" }, [
+        modeRailButton({
+          icon: "check",
+          label: t("Common.done"),
+          primary: true,
+          className: "edit-mode-done edit-lay-out-done",
+          onclick: () => actions.setTool("select"),
+        }),
+      ]),
+    ]);
+    state.headerActions = [];
+    return;
+  }
 
   const toolButton = (value: Tool, icon: IconName | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
     railButton({
@@ -362,6 +479,23 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
 }
 
 /** The top toolbar: the active tool's options. */
+const selectAlterPopover = anchoredPopover();
+
+function selectMoreButton(actions: EditActions): HTMLElement {
+  const active = Engine.isSelectMore();
+  return textButton({
+    icon: "add_box",
+    text: t("Edit.selectMore"),
+    title: t("Edit.selectMore"),
+    active,
+    className: "edit-select-more",
+    onclick: () => {
+      Engine.setSelectMore(!active);
+      actions.refresh();
+    },
+  });
+}
+
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
@@ -381,6 +515,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         Engine.saveSettings();
         actions.refresh();
       }, "items"),
+      selectMoreButton(actions),
     );
     if (count > 0) {
       content.push(renderSelectionChip(count, () => {
@@ -406,6 +541,34 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", disabled: count === 0, onclick: actions.flipH }),
       iconButton({ icon: "flip", title: withShortcut(t("Common.flipVertical"), "editFlipV"), label: t("Common.flipV"), className: "btn-edit-flip-v", disabled: count === 0, onclick: actions.flipV, iconStyle: "transform: rotate(90deg)" }),
     );
+    // Whole piece picked: Alter button opens the piece's alteration menu right from the canvas.
+    if (!hasSelection && Engine.isPiecePicked()) {
+      const layer = Engine.getActiveLayer();
+      if (layer) {
+        const pieceName = layer.name || t("Edit.piece");
+        const alterBtn = textButton({
+          icon: "tune",
+          text: t("Edit.alter"),
+          title: t("Edit.alter"),
+          className: "edit-select-alter",
+          onclick: () => {
+            openMenuPopover(
+              selectAlterPopover,
+              alterBtn,
+              t("Edit.alter"),
+              "edit-piece-menu edit-select-alter-menu",
+              buildPieceAlterationMenuItems(layer, pieceName, () => {
+                actions.refresh();
+                actions.refreshCanvas();
+              }),
+            );
+          },
+        });
+        alterBtn.setAttribute("aria-haspopup", "menu");
+        alterBtn.setAttribute("aria-expanded", "false");
+        content.push(alterBtn);
+      }
+    }
     // The piece what's picked is in: another, or a new one (named here).
     if (newPieceName !== null && hasSelection) {
       content.push(newPieceField(actions));
@@ -422,6 +585,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         Engine.saveSettings();
         actions.refresh();
       }, "nodes"),
+      selectMoreButton(actions),
     );
     // An open line: its ends joined, closing the shape.
     if (Engine.canCloseLine(shown)) {
@@ -813,10 +977,7 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   const alter = AlterEngine.alterState;
   const isSlash = alter.mode === "slash_spread";
   const isSeam = alter.mode === "add_seam";
-  // A seam can be applied once it crosses the piece.
-  // A princess seam needs its centre front.
   const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
-  const ready = isSlash ? alter.slashStart !== null && alter.slashEnd !== null : isSeam ? AlterEngine.seamSplitsPiece() : !princess || !!alter.cfAlteredLayerName;
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
@@ -829,31 +990,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
     AlterEngine.applyBustAdjust();
     actions.refreshCanvas();
   };
-
-  // Cancel and Apply come first, so they stay in view however many options follow.
-  content.push(
-    iconButton({
-      icon: "close",
-      title: withShortcut(t("Common.cancel"), "cancel"),
-      label: t("Common.cancel"),
-      className: "edit-alter-cancel",
-      onclick: () => {
-        AlterEngine.cancelAlteration();
-        redraw();
-      },
-    }),
-    el("button", {
-      class: "btn-primary icon-only edit-alter-apply",
-      title: t("Common.apply"),
-      "data-label": t("Common.apply"),
-      disabled: !ready,
-      onclick: () => {
-        if (isSlash || isSeam) AlterEngine.commitAlteration();
-        else AlterEngine.commitBustAlteration();
-        redraw();
-      },
-    }, [icon("check")]),
-  );
 
   // Both alterations hinge inside the seam allowance.
   const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";

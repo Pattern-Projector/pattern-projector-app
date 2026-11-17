@@ -6,6 +6,7 @@ import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
 import {
+  closeFindPiecesWizard,
   handleFindPiecesCanvasPick,
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
@@ -899,8 +900,10 @@ export function setupEditGestures(
     if (Engine.isLayerLocked(hit.path.layer)) return true;
     Engine.setSelectedWaypoint(null);
     const current = Engine.getSelectedSegmentsForHandles();
-    if (e.shiftKey) {
-      Engine.setSelectedSegmentsForHandles(current.includes(hit.segment) ? current.filter((s) => s !== hit.segment) : [...current, hit.segment]);
+    if (e.shiftKey || Engine.isSelectMore()) {
+      const next = current.includes(hit.segment) ? current.filter((s) => s !== hit.segment) : [...current, hit.segment];
+      Engine.setSelectedSegmentsForHandles(next);
+      if (next.length === 0) Engine.setSelectMore(false);
     } else if (!current.includes(hit.segment) || hit.path !== Engine.selectedPathForHandles) {
       Engine.setSelectedSegmentsForHandles([hit.segment]);
     }
@@ -1847,26 +1850,28 @@ export function setupEditGestures(
             // whichever piece it's in). With Shift, it's added to what's picked, or taken out.
             const line = pathAt(pt, lineTolerance(e));
             if (line && isBendable(line) && distanceTo(line, pt) <= lineTolerance(e)) {
+              const additive = e.shiftKey || Engine.isSelectMore();
               const selectLine = () => {
                 hitLayer!.activate();
                 s.activeLayerName = hitLayer!.name;
                 Engine.setPiecePicked(false);
                 Engine.setActiveGrainlineItem(null);
                 Engine.setActiveStampItem(null);
-                if (e.shiftKey) {
+                if (additive) {
                   line.selected = !line.selected;
                 } else if (!line.selected) {
                   Engine.paperScope!.project.deselectAll();
                   line.selected = true;
                 }
                 const lines = Engine.paperScope!.project.selectedItems.filter((i) => i.className === "Path" && !i.data?.isHelper);
+                if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
                 Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
                 Engine.clearPathHandles();
                 Engine.updateLayoutSelectionBoxes();
                 deps.renderDrawings();
                 if (deps.refreshUI) deps.refreshUI();
               };
-              if (line.selected && !e.shiftKey) {
+              if (line.selected && !additive) {
                 selectLine();
                 isDraggingItems = true;
                 didPushDragGroupHistory = false;
@@ -1899,6 +1904,7 @@ export function setupEditGestures(
               }
 
               if (pickSingleItem) {
+                const additive = e.shiftKey || Engine.isSelectMore();
                 const selectTarget = () => {
                   hitLayer!.activate();
                   s.activeLayerName = hitLayer!.name;
@@ -1911,18 +1917,19 @@ export function setupEditGestures(
                     Engine.setActiveStampItem(target);
                   }
                   Engine.setPiecePicked(false);
-                  if (e.shiftKey) {
+                  if (additive) {
                     target.selected = !target.selected;
                   } else if (!target.selected) {
                     Engine.paperScope!.project.deselectAll();
                     target.selected = true;
                   }
+                  if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
                   Engine.clearPathHandles();
                   Engine.updateLayoutSelectionBoxes();
                   deps.renderDrawings();
                   if (deps.refreshUI) deps.refreshUI();
                 };
-                if (target.selected && !e.shiftKey) {
+                if (target.selected && !additive) {
                   selectTarget();
                   isDraggingItems = true;
                 } else {
@@ -1964,6 +1971,7 @@ export function setupEditGestures(
             // Clicked empty canvas: deselect and pan canvas
             isDraggingCanvas = true;
             Engine.setPiecePicked(false);
+            Engine.setSelectMore(false);
             Engine.paperScope.project.deselectAll();
             Engine.clearPathHandles();
             Engine.clearLayoutSelectionBoxes();
@@ -2701,6 +2709,7 @@ export function setupEditGestures(
         } else {
           Engine.paperScope?.project.deselectAll();
           Engine.clearPathHandles();
+          Engine.setSelectMore(false);
         }
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
@@ -2732,12 +2741,13 @@ export function setupEditGestures(
       if (isDrawingSelection && selectionPath) {
         selectionPath.closed = true;
         if (s.activeTool === "node") {
+          const additive = e.shiftKey || Engine.isSelectMore();
           if (Engine.selectedPathForHandles) {
-            Engine.selectNodesInPath(selectionPath, e.shiftKey);
+            Engine.selectNodesInPath(selectionPath, additive);
           } else {
             const matched = Engine.selectItemsInPath(selectionPath);
             if (matched.length === 1 && matched[0].className === "Path") {
-              Engine.selectNodesInPath(selectionPath, e.shiftKey);
+              Engine.selectNodesInPath(selectionPath, additive);
             }
           }
         } else {
@@ -2970,7 +2980,20 @@ export function setupEditGestures(
         } else {
           Engine.paperScope?.project.deselectAll();
           Engine.clearPathHandles();
+          Engine.setSelectMore(false);
         }
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+      if (isFindPiecesWizardActive()) {
+        closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
+        return;
+      }
+      if (Engine.settings.activeTool === "layout") {
+        Engine.settings.activeTool = "select";
+        Engine.syncLayoutCopies();
+        Engine.saveSettings();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
         return;
