@@ -89,4 +89,25 @@ describe("handleFileSelection", () => {
     expect(state.currentFileName).toBe("my-pattern.svg");
     expect(notified).toBe(true);
   });
+
+  it("rejects .webp files without opening import", async () => {
+    const { handleFileSelection, isRasterImageName } = await import("./file-utils");
+    const { state } = await import("@/state");
+    state.view = "load";
+    state.currentFileName = "";
+
+    expect(isRasterImageName("photo.webp")).toBe(false);
+    expect(isRasterImageName("photo.png")).toBe(true);
+
+    const file = new File([new Uint8Array([0x52, 0x49, 0x46, 0x46])], "photo.webp", { type: "image/webp" });
+    let notified = false;
+    await handleFileSelection(file, () => {
+      notified = true;
+    });
+
+    expect(state.view).toBe("load");
+    expect(state.currentFileName).toBe("");
+    expect(state.isLoading).toBe(false);
+    expect(notified).toBe(true);
+  });
 });

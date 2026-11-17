@@ -30,7 +30,7 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
 
 /** Whether a file name is a photo (not a PDF or SVG): those are imported with Calibrate and Enhance. */
 export function isRasterImageName(name: string | undefined | null): boolean {
-  return !!name && /\.(png|jpe?g|webp|gif)$/i.test(name);
+  return !!name && /\.(png|jpe?g|gif)$/i.test(name);
 }
 
 export async function handleFileSelection(
@@ -67,11 +67,17 @@ export async function handleFileSelection(
     type: realMimeType,
     lastModified: file.lastModified,
   });
+  const isWebp = realMimeType === "image/webp" || /\.webp$/i.test(file.name);
+  if (isWebp) {
+    state.isLoading = false;
+    reRenderCallback();
+    return;
+  }
   const isPdf = realMimeType === "application/pdf" || trueFile.type.includes("pdf");
   const isImage =
     !isPdf &&
     ((realMimeType.startsWith("image/") && !realMimeType.includes("svg")) ||
-      /\.(png|jpe?g|webp|gif)$/i.test(file.name));
+      /\.(png|jpe?g|gif)$/i.test(file.name));
 
   if (isPdf || isImage) {
     state.currentProjectId = null;

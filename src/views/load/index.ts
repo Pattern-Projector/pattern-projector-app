@@ -7,9 +7,7 @@ import {
   MAX_RECENT_FILES,
   type ProjectRecord,
 } from "@/lib/storage";
-import { confirmRemoveProject, getRuntimeSaveState, isFileSystemAccessSupported } from "@/lib/save";
-import { getProjectSaveStatus } from "@/lib/save-status";
-import { renderSaveStatus } from "@/components/save-status";
+import { confirmRemoveProject } from "@/lib/save";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { handleFileSelection } from "@/lib/file-utils";
 import { t, tCount } from "@/lib/i18n";
@@ -74,7 +72,7 @@ async function handleOpenFile() {
             accept: {
               "image/svg+xml": [".svg"],
               "application/pdf": [".pdf"],
-              "image/*": [".jpg", ".jpeg", ".png", ".webp"]
+              "image/*": [".jpg", ".jpeg", ".png"]
             }
           }
         ]
@@ -301,38 +299,24 @@ function renderCard(file: ProjectRecord) {
     ],
   );
 
-  // With a mouse they show on hover (and with a keyboard on focus).
+  // With a mouse they show on hover (and with a keyboard on focus, or when selected).
   const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
-
-  const rt = getRuntimeSaveState(file.id);
-  const cardStatus = getProjectSaveStatus({
-    record: file,
-    permission: rt.permission,
-    isSaving: rt.isSaving,
-    workingCopyFailed: rt.workingCopyFailed,
-    homeWriteFailed: rt.homeWriteFailed,
-    fileChangedOutside: rt.fileChangedOutside,
-    supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
-  });
-  // Nothing on a pattern that's in a file: only the ones that would be lost say so.
-  const isInFile = cardStatus.kind === "saved" || cardStatus.kind === "copy-downloaded" || cardStatus.kind === "saving";
-  const cardBadge = isInFile ? null : renderSaveStatus({ status: cardStatus, variant: "badge" });
 
   cardEl = el(
     "div",
     {
-      class: `recent-card ${isFetching ? "loading-card" : ""}`,
+      class: `recent-card ${isSelected ? "is-selected " : ""}${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
       tabindex: "0",
       role: "button",
-      "aria-label": `${t("Core.navProjection")} ${formatPatternName(file.name)}`,
-      // Tapping a pattern projects it. With a mouse, Edit and Project show on hover; on a touch
-      // screen Edit is a tap away on the rail's Edit | Project toggle.
-      onclick: (e: Event) => handleProject(e),
+      "aria-label": formatPatternName(file.name),
+      onclick: () => {
+        void selectCard();
+      },
       onkeydown: (e: KeyboardEvent) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          handleProject(e);
+          void selectCard();
         }
       },
     },
@@ -341,8 +325,7 @@ function renderCard(file: ProjectRecord) {
       el("div", { class: "thumbnail" }, [cardThumb, cardActions]),
       el("div", { class: "name-area" }, [
         el("div", { class: "name-stack" }, [
-          el("span", { class: "name", title: file.name }, [formatPatternName(file.name)]),
-          cardBadge,
+          el("span", { class: "name" }, [formatPatternName(file.name)]),
         ]),
         removeBtn,
       ]),
@@ -637,12 +620,7 @@ export function renderLoadView(): ViewResult {
     el("div", { class: "library-header-actions" }, renderLibraryActions()),
   ]);
 
-  // The privacy policy, always in reach (also under About).
-  const footer = el("footer", { class: "library-footer" }, [
-    el("a", { href: "https://app.patternprojector.com/privacy", target: "_blank", rel: "noopener noreferrer" }, [t("Core.privacyPolicy")]),
-  ]);
-
-  viewLoad.append(libraryHeader, recentGridContainer, footer, dropOverlay);
+  viewLoad.append(libraryHeader, recentGridContainer, dropOverlay);
 
   const scrollRaf = requestAnimationFrame(() => {
     if (!isDestroyed) {

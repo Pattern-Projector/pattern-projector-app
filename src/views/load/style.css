@@ -293,7 +293,8 @@
   }
 }
 
-.recent-card:focus-visible {
+.recent-card:focus-visible,
+.recent-card.is-selected {
   outline: none;
   transform: translate(-4px, -4px);
   z-index: 15;
@@ -326,8 +327,7 @@
   box-sizing: border-box;
 }
 
-/* Edit and Project show on hover with a mouse, and with a keyboard when the card has focus. A tap
-   on a touch screen projects (Edit is then on the rail's toggle). */
+/* Edit and Project show on hover, on focus, and when the card is selected. */
 .recent-card .card-actions {
   opacity: 0;
   visibility: hidden;
@@ -339,7 +339,8 @@
 }
 
 .recent-card:focus-visible .card-actions,
-.recent-card .card-actions:focus-within {
+.recent-card .card-actions:focus-within,
+.recent-card.is-selected .card-actions {
   opacity: 1;
   visibility: visible;
   transform: none;
@@ -618,7 +619,7 @@
   min-height: 0;
   padding: 0 !important;
   gap: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--text-muted);
   transition:
     background-color 0.2s ease,
@@ -648,15 +649,9 @@
 .recent-card .name-area .btn-remove-card.is-finished {
   padding: 0 0.625rem !important;
   gap: 0.25rem;
-  background: #15803d;
-  color: #fffdf8;
+  background: var(--accent);
+  color: var(--accent-ink);
   pointer-events: none;
-}
-
-html[data-theme="dark"] .recent-card .name-area .btn-remove-card.is-finished,
-html[data-theme="green"] .recent-card .name-area .btn-remove-card.is-finished {
-  background: #22c55e;
-  color: #052e16;
 }
 
 .recent-card .name-area .btn-remove-card.is-finished .icon {
@@ -820,17 +815,4 @@ html[data-theme="green"] .recent-card {
   .library-action {
     padding: 0 0.6rem;
   }
-}
-
-/* The privacy policy, quietly at the bottom of the library. */
-.library-footer {
-  display: flex;
-  justify-content: center;
-  gap: 1.25rem;
-  padding: 0 var(--load-pad-right) calc(1rem + env(safe-area-inset-bottom, 0px)) var(--load-pad-left);
-  font-size: 0.8rem;
-}
-
-.library-footer a {
-  color: var(--text-muted);
 }

@@ -123,40 +123,44 @@ describe("Load View", () => {
         expect(card.classList.contains("active-card")).toBe(false);
         expect(card.querySelector(".card-actions .card-btn-edit")).not.toBeNull();
         expect(card.querySelector(".card-actions .card-btn-project")).not.toBeNull();
+        expect(card.querySelector(".name")?.getAttribute("title")).toBeNull();
+        expect(card.querySelector(".save-status-badge")).toBeNull();
       }
+      expect(view.element.querySelector(".library-footer")).toBeNull();
 
       unsub();
       view.destroy();
     });
 
-    it("tapping a card opens the pattern and projects it, starting with calibration", async () => {
+    it("tapping a card selects it without navigating away", async () => {
       const mockFiles = [
         { id: "1", name: "dress.svg", thumbnail: "<svg></svg>", lastOpenedAt: Date.now(), revision: 1, bytes: 11 },
       ];
       vi.spyOn(storage, "listProjects").mockResolvedValue(mockFiles as any);
+      vi.spyOn(storage, "getProject").mockResolvedValue(mockFiles[0] as any);
       vi.spyOn(storage, "getProjectWithContent").mockResolvedValue({
         record: mockFiles[0] as any,
         data: new TextEncoder().encode("<svg></svg>").buffer,
       });
-      localStorage.setItem("extend-prompt-off", "true");
       state.currentProjectId = null;
-    state.currentFileName = "";
+      state.currentFileName = "";
       state.view = "load";
-      Engine.settings.isCalibrating = false;
 
-      const view = renderLoadView();
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
       await new Promise((r) => setTimeout(r, 50));
 
       (view.element.querySelectorAll(".recent-card")[1] as HTMLElement).click();
       await new Promise((r) => setTimeout(r, 50));
 
       expect(state.currentFileName).toBe("dress.svg");
-      expect(state.view).toBe("project");
-      expect(Engine.settings.isCalibrating).toBe(true);
-      // Opened from the library, so Close (or Back) goes back to it.
-      expect(history.state?.fromLoad).toBe(true);
+      expect(state.currentProjectId).toBe("1");
+      expect(state.view).toBe("load");
+      expect(view.element.querySelectorAll(".recent-card")[1].classList.contains("is-selected")).toBe(true);
 
-      localStorage.removeItem("extend-prompt-off");
+      unsub();
       view.destroy();
     });
 
@@ -269,21 +273,24 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("projects a card with the keyboard's Enter, and avoids nested .thumbnail padding", async () => {
+    it("selects a card with the keyboard's Enter, and avoids nested .thumbnail padding", async () => {
       const mockFiles = [
         { id: "1", name: "dress.svg", thumbnail: "<svg></svg>", lastOpenedAt: Date.now(), revision: 1, bytes: 11 },
       ];
       vi.spyOn(storage, "listProjects").mockResolvedValue(mockFiles as any);
+      vi.spyOn(storage, "getProject").mockResolvedValue(mockFiles[0] as any);
       vi.spyOn(storage, "getProjectWithContent").mockResolvedValue({
         record: mockFiles[0] as any,
         data: new TextEncoder().encode("<svg></svg>").buffer,
       });
-      localStorage.setItem("extend-prompt-off", "true");
       state.currentProjectId = null;
-    state.currentFileName = "";
+      state.currentFileName = "";
       state.view = "load";
 
-      const view = renderLoadView();
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
       await new Promise((r) => setTimeout(r, 50));
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
@@ -293,9 +300,11 @@ describe("Load View", () => {
 
       fileCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await new Promise((r) => setTimeout(r, 50));
-      expect(state.view).toBe("project");
+      expect(state.view).toBe("load");
+      expect(state.currentProjectId).toBe("1");
+      expect(view.element.querySelectorAll(".recent-card")[1].classList.contains("is-selected")).toBe(true);
 
-      localStorage.removeItem("extend-prompt-off");
+      unsub();
       view.destroy();
     });
 

@@ -85,16 +85,16 @@ test.describe("Load View Integration", () => {
     await expect(card).toHaveCount(0);
   });
 
-  test("has no rail: the menu is in the library's header, and the privacy policy at the bottom", async ({ page }) => {
+  test("has no rail: the menu is in the library's header, and no privacy policy footer", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
     await expect(page.locator(".app-rail")).toHaveCount(0);
+    await expect(page.locator(".library-footer")).toHaveCount(0);
     await page.locator(".library-header .btn-menu").click();
     await expect(page.locator(".sidebar-overlay")).toBeVisible();
-    await expect(page.locator(".library-footer a")).toHaveAttribute("href", /privacy/);
   });
 
-  test("tapping a card projects it", async ({ page }) => {
+  test("tapping a card selects it and shows Edit and Project buttons", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE, "edit");
@@ -102,6 +102,8 @@ test.describe("Load View Integration", () => {
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     const card = page.locator(".recent-card:not(.add-pattern-card)");
     await card.locator(".name").click();
-    await page.waitForSelector(".calibrate-grid-svg");
+    await expect(card).toHaveClass(/is-selected/);
+    await expect(card.locator(".card-btn-edit")).toBeVisible();
+    await expect(card.locator(".card-btn-project")).toBeVisible();
   });
 });
