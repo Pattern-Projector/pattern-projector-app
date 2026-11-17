@@ -35,7 +35,7 @@ export interface ShowHideBarCallbacks {
  */
 export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string }): HTMLElement {
   return el("button", {
-    class: `btn-ghost btn-appearance ${options.className ?? ""} ${options.active ? "active" : ""}`,
+    class: `btn-ghost btn-appearance has-popover ${options.className ?? ""} ${options.active ? "active" : ""}`,
     title: withShortcut(t("Common.show"), "show"),
     "data-label": t("Common.show"),
     "aria-pressed": String(options.active),

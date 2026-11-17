@@ -12,7 +12,7 @@ import { LOGO_SVG } from "@/components/icons";
 import { openPatternMode, type PatternMode } from "@/lib/navigation";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
-import { icon } from "@/lib/icons";
+import { icon, patternEditIcon } from "@/lib/icons";
 
 /** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
 function isRailHorizontal(): boolean {
@@ -188,25 +188,47 @@ export function renderHeader() {
     ),
   ];
 
-  // Edit / Project switch button lives under the logo on the rail in both Edit and Project views.
+  // Alter / Project folder tabs live under the logo on the rail in both Alter and Project views.
+  // Since there are only two modes, tapping anywhere on the tab strip toggles to the other mode
+  // for a full-width 44px+ touch target.
   if (state.view === "edit" || state.view === "project") {
-    const targetMode: PatternMode = state.view === "edit" ? "project" : "edit";
-    const targetLabel = targetMode === "project" ? t("Core.navProjection") : t("Core.navEdit");
-    const targetIcon = targetMode === "project" ? "videocam" : "edit";
-    headerLeftContent.push(
-      el(
+    const otherMode: PatternMode = state.view === "edit" ? "project" : "edit";
+    const toggleMode = () => void openPatternMode(otherMode, { replace: true });
+
+    const makeTab = (mode: PatternMode, label: string, glyph: HTMLElement) => {
+      const active = state.view === mode;
+      return el(
         "button",
         {
-          class: "btn-ghost icon-only mode-toggle",
-          "data-icon-only": "true",
-          "data-target": targetMode,
-          title: targetLabel,
-          "aria-label": targetLabel,
-          onclick: () => {
-            void openPatternMode(targetMode, { replace: true });
+          type: "button",
+          role: "tab",
+          class: `mode-tab ${active ? "active" : ""}`.trim(),
+          "data-mode": mode,
+          "aria-selected": String(active),
+          title: label,
+          "aria-label": label,
+          onclick: (e: MouseEvent) => {
+            e.stopPropagation();
+            toggleMode();
           },
         },
-        [icon(targetIcon)],
+        [glyph, el("span", { class: "mode-tab-label" }, [label])],
+      );
+    };
+
+    headerLeftContent.push(
+      el(
+        "div",
+        {
+          class: "mode-tabs",
+          role: "tablist",
+          "aria-label": t("Core.menu"),
+          onclick: toggleMode,
+        },
+        [
+          makeTab("edit", t("Core.navEdit"), patternEditIcon()),
+          makeTab("project", t("Core.navProjection"), icon("videocam")),
+        ],
       ),
     );
   }

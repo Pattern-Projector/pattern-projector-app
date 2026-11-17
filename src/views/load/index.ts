@@ -14,7 +14,7 @@ import { t, tCount } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
-import { icon, setIcon, spinner } from "@/lib/icons";
+import { icon, patternEditIcon, setIcon, spinner } from "@/lib/icons";
 import { renderLibraryActions } from "@/components/header";
 import { toggleSidebar } from "@/components/sidebar";
 import { LOGO_SVG } from "@/components/icons";
@@ -281,7 +281,7 @@ function renderCard(file: ProjectRecord) {
       onclick: handleEdit,
     },
     [
-      icon("edit"),
+      patternEditIcon(),
       el("span", { class: "card-action-label" }, [t("Core.navEdit")]),
     ],
   );

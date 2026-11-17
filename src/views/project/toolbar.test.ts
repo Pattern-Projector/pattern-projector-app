@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderProjectToolbar, ProjectActions } from "./toolbar";
+import { renderProjectToolbar, renderCalibrateToolbar, ProjectActions } from "./toolbar";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import { createValueToolbars } from "./value-toolbars";
@@ -51,35 +51,30 @@ describe("renderProjectToolbar when isCalibrating", () => {
     };
   });
 
-  it("renders Save and project at the top of rail toolbar and triggers startProjecting", () => {
+  it("keeps the Project rail visible with Calibrate active and puts Reset and Done in the calibrate secondary toolbar", () => {
     renderProjectToolbar(settings, mockActions);
     const railToolbar = state.headerToolbar;
     expect(railToolbar).not.toBeNull();
 
-    const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
-    expect(buttons.length).toBeGreaterThanOrEqual(2);
-
-    const saveAndProjectBtn = buttons[0];
-    expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
-    expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
-    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save and project");
-
-    (saveAndProjectBtn as HTMLButtonElement).click();
+    const calRailBtn = railToolbar!.querySelector(".btn-recalibrate") as HTMLButtonElement;
+    expect(calRailBtn).not.toBeNull();
+    expect(calRailBtn.classList.contains("active")).toBe(true);
+    calRailBtn.click();
     expect(mockActions.startProjecting).toHaveBeenCalledTimes(1);
+
+    const calBar = renderCalibrateToolbar(settings, mockActions);
+    expect(calBar.classList.contains("calibrate-toolbar")).toBe(true);
+    const doneBtn = calBar.querySelector(".btn-calibrate-done") as HTMLButtonElement;
+    expect(doneBtn).not.toBeNull();
+    expect(doneBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("check");
+    doneBtn.click();
+    expect(mockActions.startProjecting).toHaveBeenCalledTimes(2);
   });
 
-  it("renders labels above each icon for every rail-toolbar button", () => {
-    renderProjectToolbar(settings, mockActions);
-    const railToolbar = state.headerToolbar;
-    const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
-
-    buttons.forEach((btn) => {
-      const icon = btn.querySelector(".icon");
-      const label = btn.querySelector(".rail-btn-label");
-      expect(icon).not.toBeNull();
-      expect(label).not.toBeNull();
-      expect(label?.textContent?.trim().length).toBeGreaterThan(0);
-    });
+  it("hides the calibrate secondary toolbar when not calibrating", () => {
+    settings.isCalibrating = false;
+    const calBar = renderCalibrateToolbar(settings, mockActions);
+    expect(calBar.style.display).toBe("none");
   });
 
   it("has no nudge button: the pad comes out on its own", () => {
@@ -90,14 +85,17 @@ describe("renderProjectToolbar when isCalibrating", () => {
     expect(state.headerToolbar!.querySelector('[data-icon="open_with"]')).toBeNull();
   });
 
-  it("ends the project rail with Display and Recalibrate, with no save button", () => {
+  it("categorizes the project rail (viewport with Display, orientation, tools, and Calibrate at the end), with no save button", () => {
     settings.isCalibrating = false;
     renderProjectToolbar(settings, mockActions);
-    const buttons = Array.from(state.headerToolbar!.querySelectorAll("button"));
-    expect(buttons.slice(-2).map((b) => b.classList.contains("btn-display") ? "display" : b.classList.contains("btn-recalibrate") ? "recalibrate" : "?"))
-      .toEqual(["display", "recalibrate"]);
+    const groups = Array.from(state.headerToolbar!.querySelectorAll(".toolbar-group"));
+    expect(groups).toHaveLength(4);
+    expect(groups[0].querySelector(".btn-display")?.classList.contains("has-popover")).toBe(true);
+    const calBtn = groups[3].querySelector(".btn-recalibrate") as HTMLButtonElement;
+    expect(calBtn).not.toBeNull();
+    expect(calBtn.classList.contains("active")).toBe(false);
     expect(state.headerToolbar!.querySelector('[data-icon="save"]')).toBeNull();
-    (buttons.at(-1) as HTMLButtonElement).click();
+    calBtn.click();
     expect(mockActions.recalibrate).toHaveBeenCalled();
   });
 
@@ -132,16 +130,11 @@ describe("renderProjectToolbar when isCalibrating", () => {
     localStorage.removeItem("line-colour");
   });
 
-  it("renders Reset button with restart_alt icon and Reset label, triggering resetSession and refreshView", () => {
-    renderProjectToolbar(settings, mockActions);
-    const railToolbar = state.headerToolbar;
-    const buttons = railToolbar!.querySelectorAll("button.rail-btn-labeled");
-
-    const resetBtn = buttons[buttons.length - 1] as HTMLButtonElement;
+  it("renders Reset button with restart_alt icon in the calibrate secondary toolbar, triggering resetSession and refreshView", () => {
+    const calBar = renderCalibrateToolbar(settings, mockActions);
+    const resetBtn = calBar.querySelector(".btn-reset-calibrate") as HTMLButtonElement;
+    expect(resetBtn).not.toBeNull();
     expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
-    expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
-    expect(resetBtn.classList.contains("btn-reset-calibrate")).toBe(true);
-    expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
 
     resetBtn.click();
     expect(mockActions.resetSession).toHaveBeenCalledTimes(1);

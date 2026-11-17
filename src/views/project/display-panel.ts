@@ -13,7 +13,7 @@ import { applyTheme, getLineColour, setLineColour, type LineColour } from "@/lib
  * pattern. Each change is kept for next time.
  */
 const displayPanel = anchoredPopover();
-/** Where the pattern goes, from the calibration rail. */
+/** Where the pattern goes, from the calibration toolbar. */
 const projectOnMenu = anchoredPopover();
 
 type OverlayKey = "showGrid" | "showBorder" | "showPaper" | "showFlipLines" | "showWrongSide";
@@ -94,7 +94,7 @@ function fillDisplayPanel(panel: HTMLElement) {
 export function renderDisplayButton(patternScale = 100): HTMLElement {
   const open = displayPanel.isOpen();
   const btn: HTMLElement = el("button", {
-    class: `btn-ghost btn-display ${open ? "active" : ""}`,
+    class: `btn-ghost btn-display has-popover ${open ? "active" : ""}`,
     title: t("Core.display"),
     "data-label": t("Core.display"),
     "aria-haspopup": "dialog",
@@ -138,8 +138,8 @@ export function renderProjectOnButton(): HTMLElement | null {
   if (!Extend.canExtend()) return null;
   const extended = Extend.isExtended();
   const btn: HTMLElement = el("button", {
-    class: `rail-btn-labeled btn-extend ${extended ? "active" : ""}`,
-    title: t("Extend.projectOn"),
+    class: `btn-ghost btn-extend has-popover ${extended ? "active" : ""}`.trim(),
+    title: `${t("Extend.projectOn")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
     "aria-label": `${t("Extend.projectOn")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
     "aria-haspopup": "menu",
     onclick: () => {
@@ -148,17 +148,14 @@ export function renderProjectOnButton(): HTMLElement | null {
         return;
       }
       if (justClosed()) return;
-      const item = (label: string, iconName: IconName, className: string, checked: boolean, run: (() => void) | null) =>
+      const item = (label: string, iconName: IconName, className: string, checked: boolean, run: () => void) =>
         el("button", {
           type: "button",
           role: "menuitemradio",
           "aria-checked": checked ? "true" : "false",
-          class: `dropdown-item ${className} ${checked ? "active" : ""} ${run ? "" : "disabled"}`.trim(),
-          ...(run ? {} : { disabled: true }),
+          class: `dropdown-item ${className} ${checked ? "active" : ""}`.trim(),
           onclick: () => {
-            if (!run) return;
             projectOnMenu.close();
-            // Straight from the tap, or the browser blocks the second window.
             run();
           },
         }, [icon(iconName), el("span", {}, [label])]);
@@ -167,16 +164,12 @@ export function renderProjectOnButton(): HTMLElement | null {
         item(t("Extend.thisScreen"), "desktop_windows", "project-on-screen", !extended, () => {
           if (Extend.isExtended()) Extend.stopExtend();
         }),
-        item(t("Extend.extendedDisplay"), "cast", "project-on-extended", extended, () => {
+        item(t("Extend.extendedDisplay"), "launch", "project-on-extended", extended, () => {
           if (!Extend.isExtended()) void Extend.startExtend();
         }),
-        item(`${t("Extend.cast")} · ${t("Extend.comingSoon")}`, "cast_connected", "project-on-cast", false, null),
       ]);
       projectOnMenu.show(menu, btn, () => { closedAt = Date.now(); });
     },
-  }, [
-    icon(extended ? "cast_connected" : "desktop_windows"),
-    el("span", { class: "rail-btn-label" }, [extended ? t("Extend.extendedShort") : t("Extend.thisScreenShort")]),
-  ]);
+  }, [icon(extended ? "launch" : "desktop_windows")]);
   return btn;
 }

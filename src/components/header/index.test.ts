@@ -35,7 +35,7 @@ describe("Header Component", () => {
     expect(header.querySelector(".rail-tools .rail-toolbar")).not.toBeNull();
   });
 
-  it("shows a single Edit / Project button under the logo on the rail in Edit and Project, and not in Import", () => {
+  it("shows Edit / Project folder tabs under the logo on the rail in Edit and Project, and not in Import", () => {
     state.currentFileName = "pattern.svg";
     state.fileData = null;
 
@@ -43,23 +43,23 @@ describe("Header Component", () => {
     const editTop = renderHeader().querySelector(".rail-top") as HTMLElement;
     expect(editTop.children).toHaveLength(2);
     expect(editTop.children[0].querySelector(".logo")).not.toBeNull();
-    const toProject = editTop.children[1] as HTMLElement;
-    expect(toProject.tagName).toBe("BUTTON");
-    expect(toProject.classList.contains("mode-toggle")).toBe(true);
-    expect(toProject.getAttribute("data-target")).toBe("project");
+    const editTabs = editTop.children[1] as HTMLElement;
+    expect(editTabs.classList.contains("mode-tabs")).toBe(true);
+    expect(editTabs.querySelector('[data-mode="edit"]')?.classList.contains("active")).toBe(true);
+    expect(editTabs.querySelector('[data-mode="project"]')?.classList.contains("active")).toBe(false);
 
     state.view = "project";
     const projectTop = renderHeader().querySelector(".rail-top") as HTMLElement;
     expect(projectTop.children).toHaveLength(2);
-    const toEdit = projectTop.children[1] as HTMLElement;
-    expect(toEdit.tagName).toBe("BUTTON");
-    expect(toEdit.classList.contains("mode-toggle")).toBe(true);
-    expect(toEdit.getAttribute("data-target")).toBe("edit");
+    const projectTabs = projectTop.children[1] as HTMLElement;
+    expect(projectTabs.classList.contains("mode-tabs")).toBe(true);
+    expect(projectTabs.querySelector('[data-mode="edit"]')?.classList.contains("active")).toBe(false);
+    expect(projectTabs.querySelector('[data-mode="project"]')?.classList.contains("active")).toBe(true);
 
     state.view = "import";
     const importTop = renderHeader().querySelector(".rail-top") as HTMLElement;
     expect(importTop.children).toHaveLength(1);
-    expect(importTop.querySelector(".mode-toggle")).toBeNull();
+    expect(importTop.querySelector(".mode-tabs")).toBeNull();
   });
 
   it("has no rail on the load view: Install and Settings are in the library's header", () => {

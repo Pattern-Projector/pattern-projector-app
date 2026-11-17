@@ -206,7 +206,20 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     className: "btn-edit-tool btn-edit-lines",
     onclick: () => actions.setTool(linesOn ? "select" : "trace"),
   });
-  const tools = el("div", { class: "toolbar-group edit-rail-tools", role: "group", "aria-label": t("Edit.tools") }, [
+  const activeIndex =
+    active === "select" ? 0
+    : linesOn ? 1
+    : active === "rectangle" ? 2
+    : active === "text" ? 3
+    : active === "stamp" ? 4
+    : active === "guideline" ? 5
+    : -1;
+  const tools = el("div", {
+    class: "toolbar-group edit-rail-tools",
+    role: "group",
+    "aria-label": t("Edit.tools"),
+    style: `--active-index: ${activeIndex}`,
+  }, [
     toolButton("select", "near_me", withShortcut(t("Edit.select"), "editSelect"), t("Edit.select"), "btn-edit-select"),
     linesButton,
     toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),

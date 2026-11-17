@@ -26,7 +26,7 @@ describe("Sidebar Component", () => {
     state.currentFileName = "dress.svg";
     for (const view of ["edit", "project"] as const) {
       const labels = labelsIn(view);
-      expect(labels[0]).toBe("Patterns");
+      expect(labels[0]).toBe("Active projects");
       expect(document.querySelector(".sidebar-overlay .mode-toggle")).toBeNull();
       expect(document.querySelector(".btn-nav-patterns + .menu-divider")).not.toBeNull();
       document.querySelector(".sidebar-overlay")?.remove();
@@ -172,7 +172,7 @@ describe("Sidebar Component", () => {
     const modal = document.querySelector(".modal-overlay");
     expect(modal).not.toBeNull();
     expect(modal?.textContent).toContain("deletes everything Pattern Projector has saved");
-    expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Delete all data");
+    expect(modal?.querySelector(".btn-danger")?.textContent).toBe("Remove all App data");
   });
 
   it("renders a description, then the About links under headings", () => {

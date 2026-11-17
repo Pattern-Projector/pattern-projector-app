@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { openPattern } from "./helpers";
 import type { Page } from "@playwright/test";
 
-/** Calibration's Project on menu: Extended display opens the projector window. */
+/** Calibration's Project on menu: 2nd window opens the projector window. */
 async function chooseExtended(page: Page) {
   await page.locator(".btn-extend").click();
   await page.locator(".project-on-menu .project-on-extended").click();

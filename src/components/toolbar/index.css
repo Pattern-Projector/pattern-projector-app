@@ -292,3 +292,123 @@ html[data-show-labels="true"] .control-group > label {
   white-space: nowrap;
 }
 
+/* Tool Well: segmented-control style container with a sliding frame for mutually exclusive tools */
+.app-rail .edit-rail-tools {
+  position: relative;
+  background: var(--bg-header);
+  border: 1px solid var(--primary-contrast);
+  border-radius: 9px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.app-rail .edit-rail-tools::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 44px;
+  height: 44px;
+  border-radius: 6px;
+  background: var(--primary-contrast);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transform: translateY(calc(var(--active-index, 0) * 46px));
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-rail.rail-horizontal .edit-rail-tools::before {
+  transform: translateX(calc(var(--active-index, 0) * 46px));
+}
+
+.app-rail .edit-rail-tools .btn-edit-tool {
+  position: relative;
+  z-index: 1;
+}
+
+.app-rail .edit-rail-tools .btn-edit-tool:not(.active) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .app-rail .edit-rail-tools .btn-edit-tool:not(.active):hover {
+    background: var(--bg-hover, rgba(0, 0, 0, 0.06)) !important;
+  }
+}
+
+.app-rail .edit-rail-tools .btn-edit-tool.active {
+  background: transparent !important;
+  color: var(--btn-text) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Fade rail & calibrate secondary toolbar while dragging a calibration corner handle */
+body.is-calibrating-drag .app-rail,
+body.is-calibrating-drag .calibrate-toolbar {
+  opacity: 0.15 !important;
+  pointer-events: none !important;
+}
+
+/* Popover cue: subtle bottom-right corner triangle for buttons that open panels/menus */
+.app-rail .btn-ghost.has-popover,
+.app-rail .btn-ghost.has-mode {
+  position: relative;
+}
+
+.app-rail .btn-ghost.has-popover::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-bottom: 5px solid currentColor;
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+/* Mode cue: subtle bottom-right corner dot (hollow when off, solid when active) */
+.app-rail .btn-ghost.has-mode::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  border: 1.5px solid currentColor;
+  background: transparent;
+  opacity: 0.45;
+  pointer-events: none;
+  box-sizing: border-box;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.app-rail .btn-ghost.has-mode.active::after {
+  background: currentColor;
+  opacity: 1;
+}
+
+.calibrate-toolbar .btn-calibrate-done {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  border-color: var(--primary-contrast);
+}
+
+.calibrate-toolbar .btn-extend {
+  flex-shrink: 0;
+}
+
+

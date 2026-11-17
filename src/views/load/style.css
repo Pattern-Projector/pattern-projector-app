@@ -399,15 +399,15 @@
 
 .recent-card .card-actions .card-btn-edit {
   background: var(--card-bg);
-  color: var(--primary-contrast);
-  border: 1px solid var(--primary-contrast);
+  color: var(--color-denim);
+  border: 1px solid var(--color-denim);
 }
 
 @media (hover: hover) {
   .recent-card .card-actions .card-btn-edit:hover {
-    background: color-mix(in srgb, var(--primary) 10%, var(--card-bg));
+    background: color-mix(in srgb, var(--color-denim) 12%, var(--card-bg));
     transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
+    box-shadow: 2px 2px 0 var(--color-denim);
   }
 
   .recent-card .card-actions .card-btn-project:hover {

@@ -568,6 +568,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     let dy = y - startDragPos.y;
 
     container.classList.add("is-dragging-grid");
+    document.body.classList.add("is-calibrating-drag");
 
     if (dragIndices.length === 2) {
       const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
@@ -600,12 +601,14 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   container.onpointerup = () => endDrag(true);
   container.onpointercancel = () => {
     container.classList.remove("is-dragging-grid");
+    document.body.classList.remove("is-calibrating-drag");
     endDrag();
   };
 
   function endDrag(always = false) {
     if (!always && dragIndices.length === 0) return;
     container.classList.remove("is-dragging-grid");
+    document.body.classList.remove("is-calibrating-drag");
     dragIndices = [];
     updateUI();
     if (!(focusIndices.length === 1 && showHandleAt(focusIndices[0]))) {

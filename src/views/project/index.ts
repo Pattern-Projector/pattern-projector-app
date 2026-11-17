@@ -8,7 +8,7 @@ import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
-import { renderProjectToolbar } from "@/views/project/toolbar";
+import { renderProjectToolbar, renderCalibrateToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
 import { pinToRail } from "./rail-pin";
 import { renderWarningBanner, warningText } from "@/components/warning-banner";
@@ -172,6 +172,7 @@ export function renderProjectView(): ViewResult {
   /** The toolbars pinned beside their rail buttons (rail-pin.ts). */
   let railPins: ReturnType<typeof pinToRail> | null = null;
   let draftingToolbarElement: HTMLElement = el("div");
+  let calibrateToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
     container, workspace, calWrapper, patternLayer, mirroredLayer, webglRenderer, magContent, crosshair, magnifier,
@@ -315,6 +316,10 @@ export function renderProjectView(): ViewResult {
     draftingToolbarElement.replaceWith(newDraftingToolbar);
     draftingToolbarElement = newDraftingToolbar;
     dom.draftingToolbarElement = newDraftingToolbar;
+
+    const newCalibrateToolbar = renderCalibrateToolbar(s, toolbarCallbacks);
+    calibrateToolbarElement.replaceWith(newCalibrateToolbar);
+    calibrateToolbarElement = newCalibrateToolbar;
     railPins?.place();
 
     workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
@@ -852,6 +857,7 @@ export function renderProjectView(): ViewResult {
   container.append(toolbar);
   container.append(layersToolbarElement);
   container.append(guidelineToolbarElement);
+  container.append(calibrateToolbarElement);
   container.append(valueToolbars.rotate);
   // Line width and scale are in the Display panel.
   setDisplaySteppers([valueToolbars.lineWeight, valueToolbars.scale]);
@@ -859,6 +865,7 @@ export function renderProjectView(): ViewResult {
     { bar: valueToolbars.rotate, button: ".btn-rotate" },
     { bar: () => guidelineToolbarElement, button: ".btn-guideline" },
     { bar: () => draftingToolbarElement, button: ".btn-drafting" },
+    { bar: () => calibrateToolbarElement, button: ".btn-recalibrate" },
   ]);
   const projectStatusSlot = el("div", {
     class: "edit-status-slot project-status-slot",

@@ -6,18 +6,15 @@
   height: max-content;
   max-height: none;
   flex-shrink: 0;
-  border: 2px solid var(--border-main);
+  border: 1px solid var(--border-main);
   border-radius: 12px;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
   display: flex;
   padding: 0.35rem 0;
   box-sizing: border-box;
   position: fixed;
   left: var(--floating-left);
   top: var(--floating-top);
-  /* Centred down the side to start. Moved, it stays where it's put. */
-  bottom: var(--floating-top);
-  margin-block: auto;
   z-index: 1500;
   overflow: visible;
   transition: opacity 0.2s ease, background 0.2s ease;
@@ -28,7 +25,7 @@
 .app-rail[data-view="load"],
 .app-rail[data-view="import"],
 .app-rail[data-view="edit"] {
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
 }
 
 .rail-content {
@@ -47,37 +44,144 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0;
   flex-shrink: 0;
 }
 
-.app-rail.is-calibrating .mode-toggle {
-  display: none;
-}
-
-.app-rail .mode-toggle[data-target="project"] {
-  --primary-contrast: var(--color-purple);
-}
-
-.app-rail .mode-toggle[data-target="edit"] {
+.app-rail[data-view="edit"] {
   --primary-contrast: var(--color-denim);
 }
 
-.app-rail .mode-toggle {
-  color: var(--primary-contrast);
-  border-color: var(--primary-contrast);
+.app-rail[data-view="project"] {
+  --primary-contrast: var(--color-purple);
+}
+
+.app-rail[data-view="edit"]:not([data-view="load"]) .rail-content,
+.app-rail[data-view="project"]:not([data-view="load"]) .rail-content {
+  gap: 0;
+}
+
+.app-rail[data-view="edit"] .rail-tools,
+.app-rail[data-view="project"] .rail-tools {
+  width: 54px;
+  border: none;
+  border-top: 2px solid var(--primary-contrast);
+  border-radius: 0 0 10px 10px;
+  background: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
+  padding: 6px 0 4px;
+  box-sizing: border-box;
+}
+
+.app-rail[data-view="edit"] .rail-tools .app-toolbar,
+.app-rail[data-view="project"] .rail-tools .app-toolbar {
+  background: transparent;
+}
+
+.app-rail .mode-tabs {
+  width: 54px;
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 2px;
+  padding: 0;
+  margin-bottom: 0;
+  position: relative;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.app-rail .mode-tab {
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 7px 7px 0 0;
+  background: color-mix(in srgb, var(--tab-accent) 14%, transparent);
+  color: var(--tab-accent);
+  opacity: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.app-rail .mode-tab .icon,
+.app-rail .mode-tab .icon svg {
+  width: 17px;
+  height: 17px;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-rail .mode-tab-label {
+  display: none;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.app-rail .mode-tab[data-mode="edit"] {
+  --tab-accent: var(--color-denim);
+}
+
+.app-rail .mode-tab[data-mode="project"] {
+  --tab-accent: var(--color-purple);
+}
+
+.app-rail .mode-tab.active {
+  background: var(--tab-accent);
+  color: var(--btn-text, #ffffff);
+  opacity: 1;
 }
 
 @media (hover: hover) {
-  .app-rail .mode-toggle:hover {
-    border-color: var(--primary-contrast);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
-    color: var(--primary-contrast) !important;
+  .app-rail .mode-tab:not(.active):hover {
+    opacity: 1;
+    color: var(--tab-accent);
+    background: color-mix(in srgb, var(--tab-accent) 12%, transparent);
   }
 }
 
 .app-rail.rail-horizontal .rail-top {
   flex-direction: row;
+}
+
+.app-rail.rail-horizontal .mode-tabs {
+  width: auto;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--border-main);
+  border-radius: 9px;
+  margin-bottom: 0;
+  background: color-mix(in srgb, var(--primary-contrast) 8%, transparent);
+}
+
+.app-rail.rail-horizontal .mode-tabs::after {
+  display: none;
+}
+
+.app-rail.rail-horizontal .mode-tab {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+.app-rail.rail-horizontal .mode-tab-label {
+  display: inline;
+}
+
+.app-rail.rail-horizontal[data-view="edit"] .rail-tools,
+.app-rail.rail-horizontal[data-view="project"] .rail-tools {
+  width: auto;
+  border-radius: 9px;
+  padding: 3px 4px;
 }
 
 /* The menu button sits as close to the tools as the tools are to each other: an empty actions
@@ -151,17 +255,23 @@
 .rail-tools .toolbar-group {
   flex-direction: column;
   flex-wrap: nowrap;
-  padding-right: 0;
+  padding: 3px;
   margin-right: 0;
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.25rem;
+  margin-bottom: 0;
+  gap: 2px;
   border-right: none;
-  border-bottom: 1px solid var(--border-main);
+  border-bottom: none;
+  border-radius: 10px;
+  background: var(--bg-header);
+}
+
+.rail-tools .toolbar-group .btn-ghost:not(.active) {
+  background: transparent;
 }
 
 .rail-tools .toolbar-group:last-child {
   border-bottom: none;
-  padding-bottom: 0;
+  padding-bottom: 3px;
   margin-bottom: 0;
 }
 
@@ -178,12 +288,32 @@
 }
 
 .logo svg {
-  color: var(--primary-contrast);
+  color: var(--text-main);
   /* 40px with the cube's lines at about 1.7px, close to the app's Material icons. */
   width: 40px;
   height: 40px;
   flex-shrink: 0;
   display: block;
+}
+
+.app-rail .btn-menu {
+  background: var(--bg-header);
+  border: none;
+  border-radius: 9px;
+  color: var(--text-main);
+  padding: 2px;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+@media (hover: hover) {
+  .app-rail .btn-menu:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, var(--bg-header));
+    color: var(--text-main);
+  }
+}
+
+.app-rail .btn-menu:active {
+  transform: scale(0.95);
 }
 
 .dropdown-trigger .icon {
@@ -438,16 +568,15 @@
 
 .app-rail.rail-horizontal .rail-tools .toolbar-group {
   flex-direction: row;
-  padding-bottom: 0;
+  padding: 3px;
   margin-bottom: 0;
   border-bottom: none;
-  padding-right: 0.5rem;
-  margin-right: 0.25rem;
-  border-right: 1px solid var(--border-main);
+  margin-right: 0;
+  border-right: none;
 }
 
 .app-rail.rail-horizontal .rail-tools .toolbar-group:last-child {
   border-right: none;
-  padding-right: 0;
+  padding-right: 3px;
   margin-right: 0;
 }

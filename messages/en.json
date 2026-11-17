@@ -54,8 +54,8 @@
   },
   "Core": {
     "brand": "Pattern Projector",
-    "navPatterns": "Patterns",
-    "navEdit": "Edit",
+    "navPatterns": "Active projects",
+    "navEdit": "Alter",
     "navCalibration": "Calibrate",
     "navProjection": "Project",
     "open": "Open",
@@ -91,7 +91,8 @@
     "privacyPolicy": "Privacy policy",
     "donateCoffee": "Buy me a coffee",
     "donatePaypal": "Donate with PayPal",
-    "guideline": "Guideline",
+    "align": "Align",
+    "guideline": "Align & Measure",
     "rectangle": "Rectangle",
     "text": "Text",
     "scale": "Scale",
@@ -123,7 +124,7 @@
     "deleteAllWarning": "This deletes everything Pattern Projector has saved in this browser: your active projects, calibration, and settings. Files you saved or downloaded aren't touched. It can't be undone.",
     "deleteAllWarningNative": "This deletes everything Pattern Projector has saved in this app: your active projects, calibration, and settings. Files you saved or downloaded aren't touched. It can't be undone.",
     "deleteAllTitle": "Delete all data?",
-    "deleteAll": "Delete all data",
+    "deleteAll": "Remove all App data",
     "youtubeTitle": "Pattern Projector on YouTube",
     "facebookTitle": "Follow us on Facebook",
     "instagramTitle": "Follow us on Instagram",
@@ -240,11 +241,7 @@
     "tryAgain": "Left full screen. Choose Extended display again to open the projector window.",
     "projectOn": "Project on",
     "thisScreen": "This screen",
-    "thisScreenShort": "Screen",
-    "extendedDisplay": "Extended display",
-    "extendedShort": "Extended",
-    "cast": "Cast",
-    "comingSoon": "coming soon"
+    "extendedDisplay": "2nd window"
   },
   "ImageImport": {
     "calibrate": "Calibrate",
@@ -519,7 +516,7 @@
       "tools": "Tools",
       "showHide": "Show & hide",
       "pattern": "Pattern",
-      "guideline": "Guideline",
+      "guideline": "Align & Measure",
       "calibration": "Calibration"
     },
     "context": {

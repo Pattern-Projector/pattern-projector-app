@@ -54,3 +54,10 @@ export function setSpinner(span: Element): void {
   span.classList.add("stitch-spinner");
   span.innerHTML = STITCH_SVG;
 }
+
+/** Pattern piece with corner nodes: shared icon for Edit mode across the rail and library. */
+export function patternEditIcon(): HTMLSpanElement {
+  const span = el("span", { class: "icon", "aria-hidden": "true" });
+  span.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10l6 6v8H4V6z"/><circle cx="4" cy="6" r="2" fill="currentColor"/><circle cx="14" cy="6" r="2" fill="currentColor"/><circle cx="20" cy="12" r="2" fill="currentColor"/></svg>`;
+  return span;
+}
