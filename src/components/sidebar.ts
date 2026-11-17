@@ -207,21 +207,33 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               class: "menu-item btn-scrambled-copy",
               title: t("Edit.downloadScrambledTitle"),
               onclick: async () => {
+                const { scrambleSvg, scrambleSvgPages, pdfToSvgPages } = await import("@/lib/obfuscate");
                 let svg = "";
                 if (state.view === "edit") {
                   const Engine = await import("@/views/edit/engine");
                   svg = Engine.exportSVG();
                 }
-                if (!svg) svg = state.currentSvg || "";
-                if (!svg && state.fileData) {
+                // An open PDF is scrambled as SVG, every page, so the copy is text too.
+                const file = state.fileData;
+                let scrambled = "";
+                if (!svg && file && (file.type === "application/pdf" || /\.pdf$/i.test(state.currentFileName))) {
                   try {
-                    svg = await state.fileData.text();
-                  } catch {}
+                    scrambled = scrambleSvgPages(await pdfToSvgPages(file));
+                  } catch (e) {
+                    console.error("Failed to read the PDF to scramble it", e);
+                  }
                 }
-                if (!svg) return;
-                const { scrambleSvg } = await import("@/lib/obfuscate");
+                if (!scrambled) {
+                  if (!svg) svg = state.currentSvg || "";
+                  if (!svg && file) {
+                    try {
+                      svg = await file.text();
+                    } catch {}
+                  }
+                  if (!svg) return;
+                  scrambled = scrambleSvg(svg);
+                }
                 const { downloadBlob } = await import("@/lib/pdf-export");
-                const scrambled = scrambleSvg(svg);
                 const blob = new Blob([scrambled], { type: "image/svg+xml" });
                 const baseName = (state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
                 await downloadBlob(blob, `${baseName}-scrambled.svg`);

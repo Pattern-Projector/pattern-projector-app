@@ -2071,6 +2071,44 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
+  it('downloads a scrambled SVG copy when a PDF is open and clicking scrambled copy in sidebar About', async () => {
+    const { toggleSidebar } = await import('@/components/sidebar');
+    const { state } = await import('@/state');
+    const pdfExport = await import('@/lib/pdf-export');
+    const obfuscate = await import('@/lib/obfuscate');
+    const downloadBlobSpy = vi.spyOn(pdfExport, 'downloadBlob').mockImplementation(async () => {});
+    const pdfToSvgSpy = vi.spyOn(obfuscate, 'pdfToSvgPages').mockResolvedValue(["<svg width='100' height='200'><path d='M 10 10 L 20 20'/></svg>", "<svg width='100' height='200'><path d='M 5 5 L 9 9'/></svg>"]);
+
+    const origFileName = state.currentFileName;
+    const origFileData = state.fileData;
+    const origSvg = state.currentSvg;
+    const origView = state.view;
+
+    try {
+      state.silentSetView("import");
+      state.currentSvg = "";
+      state.currentFileName = "my-test-pattern.pdf";
+      state.fileData = new File(["%PDF-1.4"], "my-test-pattern.pdf", { type: "application/pdf" });
+
+      toggleSidebar("about");
+      document.querySelector<HTMLElement>('.sidebar-overlay .btn-scrambled-copy')!.click();
+      await vi.waitFor(() => {
+        expect(downloadBlobSpy).toHaveBeenCalledWith(expect.any(Blob), 'my-test-pattern-scrambled.svg');
+      });
+      expect(pdfToSvgSpy).toHaveBeenCalled();
+      const blob = downloadBlobSpy.mock.calls[0][0] as Blob;
+      expect((await blob.text()).match(/<path/g)).toHaveLength(2);
+    } finally {
+      document.querySelector(".sidebar-overlay")?.remove();
+      downloadBlobSpy.mockRestore();
+      pdfToSvgSpy.mockRestore();
+      state.currentFileName = origFileName;
+      state.fileData = origFileData;
+      state.currentSvg = origSvg;
+      state.silentSetView(origView);
+    }
+  });
+
   it('keeps drawer open, disables animation when already open, and restores scroll position', async () => {
     const { state } = await import('@/state');
     const origFileName = state.currentFileName;

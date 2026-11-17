@@ -302,6 +302,16 @@
   }
 }
 
+/* Hovered, a button lifts up and left. This keeps the spot it left under the pointer, so hovering
+   near its bottom or right edge doesn't make it jump back and forth. */
+@media (hover: hover) {
+  .menu-item:hover::after {
+    content: "";
+    position: absolute;
+    inset: -1px -6px -6px -1px;
+  }
+}
+
 .menu-item.active {
   background-color: var(--primary-contrast) !important;
   color: var(--btn-text) !important;

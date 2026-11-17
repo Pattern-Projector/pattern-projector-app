@@ -2,7 +2,7 @@ import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t, tNode } from "@/lib/i18n";
 import { createModal, alert as showAlert } from "@/components/modal";
-import { scrambleSvg } from "@/lib/obfuscate";
+import { pdfToSvgPages, scrambleSvg, scrambleSvgPages } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 import { icon, setIcon } from "@/lib/icons";
 
@@ -141,10 +141,7 @@ async function downloadScrambledPattern() {
     } else {
       if (blob) {
          try {
-           const { withDocument } = await import("@/worker/pdf-engine");
-           const arrayBuffer = await blob.arrayBuffer();
-           const svgString = await withDocument(arrayBuffer, "pdf", (doc) => doc.renderSvg(0, { enabledLayers: null }));
-           const scrambled = scrambleSvg(svgString);
+           const scrambled = scrambleSvgPages(await pdfToSvgPages(blob));
            const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
            downloadBlob(newBlob, `scrambled-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
          } catch (e) {
