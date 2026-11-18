@@ -127,6 +127,28 @@ describe("Image Import View", () => {
     expect(stepper).toBeTruthy();
     const prefixIcon = stepper?.querySelector(".stepper-prefix .icon");
     expect(prefixIcon?.getAttribute("data-icon")).toBe("line_weight");
+
+    // Vertical rail opens the thicken stepper vertically
+    const panel = document.querySelector(".image-thicken-panel");
+    expect(panel?.classList.contains("is-pinned-vertical")).toBe(true);
+  });
+
+  it("opens thicken popover horizontally when the app rail is horizontal", async () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+
+    const railWrapper = document.createElement("div");
+    railWrapper.className = "app-rail rail-horizontal";
+    railWrapper.appendChild(state.headerToolbar!);
+    document.body.appendChild(railWrapper);
+
+    const thickenBtn = state.headerToolbar?.querySelector(".import-rail-thicken") as HTMLButtonElement;
+    thickenBtn.click();
+
+    const horizontalPanel = document.querySelector(".image-thicken-panel");
+    expect(horizontalPanel).toBeTruthy();
+    expect(horizontalPanel?.classList.contains("is-pinned-vertical")).toBe(false);
+    railWrapper.remove();
   });
 
   it("supports zooming the pattern via zoom wrapper and gestures, without zoom in/out toolbar buttons", async () => {

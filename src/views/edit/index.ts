@@ -512,6 +512,9 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
     s.currentTracePoints = [];
+    if (tool === "layout" && Engine.settings.fabricDimensions.width > 0 && !(Engine.settings.fabricDimensions.length > 0)) {
+      Engine.autofitPieces();
+    }
     // Lay out's copies show only while laying out.
     Engine.syncLayoutCopies();
     if (tool !== "layout") closeLayoutChoiceMenu();
@@ -689,9 +692,6 @@ export async function renderEditView(): Promise<ViewResult> {
             redo: () => actions.redo(),
             save: () => actions.save(),
             isDirty,
-            layOut: () => {
-              setTool(Engine.settings.activeTool === "layout" ? "select" : "layout");
-            },
             selectPenTool: () => setTool("trace"),
           }, { animate })]
         : []),

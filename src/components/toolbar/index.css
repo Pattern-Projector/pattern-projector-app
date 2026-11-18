@@ -401,16 +401,16 @@ body.is-calibrating-drag .calibrate-toolbar {
 .app-rail .btn-ghost.has-mode.active::after {
   width: 6px;
   height: 6px;
-  background: #fb923c;
-  border-color: #fb923c;
-  box-shadow: 0 0 6px rgba(251, 146, 60, 0.95);
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 95%, transparent);
   opacity: 1;
 }
 
 html[data-theme="dark"] .app-rail .btn-ghost.has-mode.active::after {
-  background: #ea580c;
-  border-color: #ea580c;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 6px rgba(234, 88, 12, 0.85);
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 6px color-mix(in srgb, var(--accent) 85%, transparent);
 }
 
 html[data-theme="green"] .app-rail .btn-ghost.has-mode.active::after {

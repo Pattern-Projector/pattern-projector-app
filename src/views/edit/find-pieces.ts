@@ -669,7 +669,7 @@ export function renderFindPiecesDiscoveryBanner(
 
   return el("div", { class: "edit-find-pieces-card" }, [
     el("div", { class: "edit-find-pieces-card-body" }, [
-      icon("content_cut", { class: "edit-find-pieces-card-icon" }),
+      icon("auto_fix_high", { class: "edit-find-pieces-card-icon" }),
       el("span", { class: "edit-find-pieces-card-text" }, [promptText]),
     ]),
     el("div", { class: "edit-find-pieces-card-actions" }, [

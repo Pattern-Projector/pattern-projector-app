@@ -392,7 +392,7 @@ body:has(.view-edit) #header-container {
  * shifted by --rail-offset so the rail doesn't cover them in its default position.
  */
 :root {
-  --rail-floating-width: calc(68px + env(safe-area-inset-left, 0px));
+  --rail-floating-width: calc(76px + env(safe-area-inset-left, 0px));
   /* Disabled controls: the text colour blended into the solid header colour, so they look
      unavailable while staying opaque (readable over the pattern), in light and dark themes. */
   --disabled-fg: color-mix(in srgb, var(--text-main) 35%, var(--bg-header));
@@ -431,10 +431,10 @@ body:has(.view-edit) #header-container {
 
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
    pattern, while the rail itself stays a 50% tint you can see through. */
-.app-rail[data-view="project"] .btn-ghost:not(.active),
+.app-rail[data-view="project"] .btn-ghost:not(.active):not(.btn-menu),
 .app-rail[data-view="project"] .rail-btn-labeled,
-.app-rail[data-view="import"] .btn-ghost:not(.active),
-.app-rail[data-view="edit"] .btn-ghost:not(.active),
+.app-rail[data-view="import"] .btn-ghost:not(.active):not(.btn-menu),
+.app-rail[data-view="edit"] .btn-ghost:not(.active):not(.btn-menu),
 .app-rail .segmented {
   background: var(--bg-header);
 }
@@ -854,7 +854,7 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
 
 html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before,
 .app-rail[data-view="import"] .btn-appearance::before {
-  max-width: calc(var(--rail-floating-width, 60px) - 4px);
+  max-width: calc(var(--rail-width, 68px) - 4px);
   letter-spacing: -0.01em;
   word-break: normal;
   /* Long single words (German, Finnish…) are hyphenated, or broken where the browser can't. */

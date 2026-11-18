@@ -326,11 +326,8 @@
       "one": "Doesn't fit on the fabric: {names}",
       "other": "These don't fit on the fabric: {names}"
     },
-    "noFabric": "Set the fabric's width to lay out the pieces. Leave the length empty to work it out.",
-    "selvedgeToSelvedge": "selvedge to selvedge",
     "nap": "Nap or one-way print",
     "napTitle": "Keep every piece the same way up",
-    "layOut": "Lay out the pieces",
     "autofit": "Fit on fabric",
     "autofitTitle": "Lay out the pieces automatically",
     "autofitDone": "Laid out {n} pieces, using {length} of fabric",

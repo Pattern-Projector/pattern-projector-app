@@ -4,8 +4,8 @@
  * the right (src/views/edit/drawer.ts).
  */
 import { state } from "@/state";
-import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { el, showToast } from "@/lib/dom";
+import { t, tCount } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
@@ -16,6 +16,7 @@ import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
+import { warningIcon } from "@/components/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
@@ -166,23 +167,6 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     return;
   }
 
-  if (active === "layout") {
-    state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
-      el("div", { class: "edit-rail-mode-title" }, [t("Edit.layOut")]),
-      el("div", { class: "toolbar-group" }, [
-        modeRailButton({
-          icon: "check",
-          label: t("Common.done"),
-          primary: true,
-          className: "edit-mode-done edit-lay-out-done",
-          onclick: () => actions.setTool("select"),
-        }),
-      ]),
-    ]);
-    state.headerActions = [];
-    return;
-  }
-
   const toolButton = (value: Tool, icon: IconName | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
     railButton({
       icon,
@@ -213,6 +197,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     : active === "text" ? 3
     : active === "stamp" ? 4
     : active === "guideline" ? 5
+    : active === "layout" ? 6
     : -1;
   const tools = el("div", {
     class: "toolbar-group edit-rail-tools",
@@ -226,6 +211,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
     toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
+    toolButton("layout", "auto_awesome_mosaic", t("Edit.layout"), t("Edit.layout"), "btn-edit-layout"),
   ]);
 
   // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
@@ -708,11 +694,13 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     renderPatternControls(actions, content);
   } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
     renderAlterControls(actions, content);
+  } else if (s.activeTool === "layout") {
+    renderLayoutControls(actions, content);
   }
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  // Nothing to show (the text, measure and layout tools): the strip is hidden.
+  // Nothing to show (the text and measure tools): the strip is hidden.
   // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
   const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
   return el("div", {
@@ -1102,5 +1090,137 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
       ),
       sa,
     );
+  }
+}
+
+function fabricShort(summary: { moreLength: number }): string {
+  const needed = Engine.settings.fabricDimensions.length + summary.moreLength;
+  return t("Edit.fabricShort")
+    .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up"))
+    .replace("{needed}", Engine.formatFabricLength(needed, "up"));
+}
+
+function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
+  const fab = Engine.settings.fabricDimensions;
+  const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
+  const change = (fn: () => void) => {
+    Engine.pushHistory(t("Edit.historyFabric"));
+    fn();
+    Engine.saveSettings();
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const units = Engine.getFabricUnits();
+  const toggleUnit = () => change(() => Engine.setFabricUnit("width", unit === "in" ? "cm" : "in"));
+  const hasFabric = fab.width > 0;
+  const STEP: Record<Engine.FabricUnit, number> = { in: 1, yd: 0.125, cm: 5, m: 0.1 };
+  const SIZE_FIELDS = {
+    width: { labelKey: "Common.width", ariaKey: "Edit.fabricWidth", unit: units.width },
+    length: { labelKey: "Common.length", ariaKey: "Edit.fabricLength", unit: units.length },
+    gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", unit },
+  } as const;
+  const size = (which: keyof typeof SIZE_FIELDS) => {
+    const field = SIZE_FIELDS[which];
+    const shownIn: Engine.FabricUnit = field.unit;
+    const value = Engine.toFabricUnit(fab[which] || 0, shownIn);
+    const stepper = renderStepper(
+      value,
+      0,
+      null,
+      (val, typing) => {
+        if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
+        fab[which] = Engine.fromFabricUnit(val, shownIn);
+        Engine.saveSettings();
+        actions.refreshCanvas();
+        if (!typing && hasFabric !== fab.width > 0) actions.refresh();
+      },
+      which === "gap" ? (unit === "cm" ? 0.25 : 0.125) : STEP[shownIn],
+      false,
+      (v) => Engine.formatFabricSize(v, shownIn),
+      which === "gap"
+        ? { unit, onToggleUnit: toggleUnit }
+        : {
+            unit: shownIn,
+            unitChoices: Engine.FABRIC_UNITS,
+            unitLabel: t("Common.unit"),
+            onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
+          },
+    );
+    stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
+    return el("div", { class: "control-group edit-layout-field" }, [
+      el("label", {}, [t(field.labelKey)]),
+      stepper,
+    ]);
+  };
+
+  content.push(size("width"), size("length"));
+
+  if (!hasFabric) return;
+
+  const fit = () => {
+    Engine.pushHistory(t("Edit.historyLayout"));
+    const res = Engine.autofitPieces();
+    Engine.saveSettings();
+    actions.refresh();
+    actions.refreshCanvas();
+    const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
+    const done = res.unplacedNames.length > 0
+      ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
+      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone")
+          .replace("{n}", String(res.placedCount))
+          .replace("{length}", Engine.formatFabricLength(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96), "up"));
+    const short = Engine.getLayoutSummary();
+    const more = short && short.moreLength > 0 ? ` ${fabricShort(short)}` : "";
+    showToast(done + more + notOnFold, more ? 6000 : undefined);
+  };
+
+  content.push(
+    el("button", {
+      type: "button",
+      class: `btn-ghost edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
+      "aria-pressed": String(!!fab.directional),
+      title: t("Edit.napTitle"),
+      onclick: () => change(() => {
+        fab.directional = !fab.directional;
+      }),
+    }, [icon("south"), t("Edit.nap")]),
+    el("button", {
+      type: "button",
+      class: `btn-ghost edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
+      "aria-pressed": String(!!fab.folded),
+      title: t("Edit.foldedTitle"),
+      onclick: () => change(() => {
+        fab.folded = !fab.folded;
+        Engine.syncLayoutCopies();
+      }),
+    }, [icon("flip"), t("Edit.folded")]),
+    size("gap"),
+    el("button", {
+      type: "button",
+      class: "btn-primary edit-autofit",
+      title: t("Edit.autofitTitle"),
+      onclick: fit,
+    }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
+  );
+
+  const summary = Engine.getLayoutSummary();
+  if (summary) {
+    content.push(
+      summary.moreLength > 0
+        ? el("span", { class: "edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(summary)])
+        : el("span", { class: "edit-fabric-used" }, [
+            t("Edit.fabricUsed")
+              .replace("{used}", Engine.formatFabricLength(summary.usedLength, "up"))
+              .replace("{left}", Engine.formatFabricLength(summary.leftLength, "down")),
+          ]),
+    );
+    if (summary.offNames.length > 0) {
+      content.push(
+        el("span", { class: "edit-fabric-warn", role: "alert" }, [
+          warningIcon(),
+          tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
+        ]),
+      );
+    }
   }
 }

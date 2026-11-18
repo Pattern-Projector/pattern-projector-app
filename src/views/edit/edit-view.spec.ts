@@ -172,20 +172,20 @@ test.describe("Edit view", () => {
     // Fabric 45 in wide and 2 1/2 yd long (a fraction, in yards: the length's unit), then the pieces fitted on it.
     await openSection(page, "fabric");
     // Typed a key at a time, as people do: the field keeps every digit.
-    const width = page.locator('input[aria-label="Fabric width"]');
+    await page.locator(".btn-edit-layout").click();
+    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
     await width.selectText();
     await width.pressSequentially("45");
     await expect(width).toHaveValue("45");
     await width.press("Enter");
-    const length = page.locator('input[aria-label="Fabric length"]');
+    const length = page.locator('.edit-toolbar input[aria-label="Fabric length"]');
     await length.selectText();
     await length.pressSequentially("2 1/2");
     await expect(length).toHaveValue("2 1/2");
     await length.press("Enter");
-    await expect(page.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
-    await expect(page.locator('input[aria-label="Fabric length"]')).toHaveValue("2 1/2");
-    await expect(page.locator('.edit-drawer select[aria-label="Unit"]').last()).toHaveValue("yd");
-    await page.locator(".edit-lay-out").click();
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toHaveValue("2 1/2");
+    await expect(page.locator('.edit-toolbar select[aria-label="Unit"]').last()).toHaveValue("yd");
     await page.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");
   });

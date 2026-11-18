@@ -899,7 +899,12 @@ export function renderImageImportView(): ViewResult {
       thickenBtn.classList.add("active");
       element.classList.add("is-inspecting-thicken");
       redrawCalibrate?.();
-      const panel = el("div", { class: "dropdown-menu display-panel", role: "dialog", "aria-label": t("ImageImport.thicken") }, [
+      const isVertical = !thickenBtn.closest(".rail-horizontal");
+      const panel = el("div", {
+        class: `dropdown-menu value-toolbar image-thicken-panel ${isVertical ? "is-pinned-vertical" : ""}`.trim(),
+        role: "dialog",
+        "aria-label": t("ImageImport.thicken"),
+      }, [
         renderStepper(
           s.enhance.erode,
           0,

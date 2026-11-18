@@ -328,10 +328,10 @@
 }
 
 .view-edit .edit-drawer-content {
-  padding: 0.75rem;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.6rem;
+  gap: 0;
   overflow-y: auto;
   overflow-x: hidden;
   flex: 1;
@@ -339,16 +339,21 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Grouped card panels for each section, tinted with the key colour to set them off the drawer. */
+/* Full-width sections inside the drawer, separated by subtle dividers. */
 .view-edit .edit-drawer-section {
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, var(--primary) 6%, var(--bg-header));
-  border: 1px solid var(--border-main);
-  border-radius: 10px;
+  border: none;
+  border-bottom: 1px solid var(--border-main);
+  border-radius: 0;
   overflow: hidden;
   box-sizing: border-box;
   flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-section:last-child {
+  border-bottom: none;
 }
 
 .view-edit .edit-drawer-section-title {
@@ -426,7 +431,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 0.5rem;
+  padding: 0.35rem 0;
 }
 
 .view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-body {
@@ -455,14 +460,14 @@
   flex: 1 0 auto;
 }
 
-/* Rows inside card bodies */
+/* Rows inside drawer sections */
 .view-edit .edit-drawer .menu-item {
-  padding: 0 0.6rem;
+  padding: 0 0.75rem;
   gap: 0.65rem;
   font-size: 0.95rem;
   text-align: left;
   background: transparent;
-  border-radius: 6px;
+  border-radius: 0;
   border: 1px solid transparent;
 }
 
@@ -621,36 +626,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   padding: 0;
 }
 
-.view-edit .edit-drawer-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.6rem;
-  padding: 0.25rem 0.25rem 0.4rem;
-}
-
-.view-edit .edit-drawer-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0;
-}
-
-.view-edit .edit-drawer-fields .edit-drawer-field {
-  padding: 0;
-}
-
-.view-edit .edit-drawer-field label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-/* What a field's measure means ("selvedge to selvedge"), beside its label. */
-.view-edit .edit-drawer-field-hint {
-  margin-left: 0.3em;
-  font-weight: 400;
-}
-
 /* The buttonhole symbol, drawn like an icon. */
 .edit-buttonhole-icon {
   width: 24px;
@@ -767,21 +742,17 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   font-weight: 600;
 }
 
-/* Laying out: Fit on fabric and Done side by side, then what's used and what doesn't fit. */
-.view-edit .edit-lay-out-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.view-edit .edit-lay-out-actions .edit-autofit {
-  flex: 1;
+/* Layout controls in the top toolbar */
+.view-edit .edit-toolbar .edit-fabric-used,
+.view-edit .edit-toolbar .edit-fabric-warn {
+  font-size: 0.8rem;
+  white-space: nowrap;
 }
 
 .view-edit .edit-fabric-warn {
   display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
+  align-items: center;
+  gap: 0.35rem;
 }
 
 .view-edit .edit-fabric-warn .warning-icon {

@@ -30,6 +30,7 @@ import { writeMarkingsToSvgEl } from "./edits";
 import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
+import "@/components/stepper/index.css";
 import "@/views/project/style.css";
 import { icon, spinner } from "@/lib/icons";
 

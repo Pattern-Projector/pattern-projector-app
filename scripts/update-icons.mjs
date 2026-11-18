@@ -35,7 +35,6 @@ const ICONS = {
   chevron_right: "caret-right:regular",
   close: "x:regular",
   content_copy: "copy",
-  content_cut: "scissors",
   crop: "crop",
   crop_square: "square",
   dark_mode: "moon",

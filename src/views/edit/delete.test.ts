@@ -66,10 +66,10 @@ describe("Edit view: one Delete on the rail", () => {
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
 
-    // In Lay out, the rail shows Done rather than drawing tools or Delete.
+    // In Lay out, the rail keeps Delete and highlights the Layout tool.
     renderEditRail(actions);
-    expect(state.headerToolbar!.querySelector(".btn-edit-delete")).toBeNull();
-    expect(state.headerToolbar!.querySelector(".edit-lay-out-done")).not.toBeNull();
+    expect(state.headerToolbar!.querySelector(".btn-edit-delete")).not.toBeNull();
+    expect(state.headerToolbar!.querySelector(".btn-edit-layout")?.classList.contains("active")).toBe(true);
 
     // A copy picked: nothing to delete; the piece itself: deletes it and its copies.
     const pick = (layer: paper.Layer) => {

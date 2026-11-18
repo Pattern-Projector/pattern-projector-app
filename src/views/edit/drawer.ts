@@ -1,10 +1,10 @@
 /**
  * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces, the fabric and the history, with Download, Undo and Redo in its header. The
- * canvas stays usable while it's open.
+ * pattern's pieces and layers, with Download, Undo and Redo in its header. The canvas stays usable
+ * while it's open.
  */
-import { el, showToast } from "@/lib/dom";
-import { t, tCount } from "@/lib/i18n";
+import { el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
@@ -16,21 +16,17 @@ import {
   renderFindPiecesDiscoveryBanner,
   renderFindPiecesWizard,
 } from "@/views/edit/find-pieces";
-import { renderStepper } from "@/components/stepper";
 import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
-import { warningIcon } from "@/components/icons";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
-type DrawerSectionId = "pieces" | "layers" | "fabric";
+type DrawerSectionId = "pieces" | "layers";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
   layers: false,
-  fabric: true,
 };
 
 const drawerOpenByPattern = new Map<string, boolean>();
@@ -73,14 +69,6 @@ export function savePatternDrawerOpen(open: boolean, patternId?: string): void {
   }
 }
 
-function hasNonMarkingsPiece(): boolean {
-  try {
-    return pieceLayers().some((l) => !l.data?.isMarkings);
-  } catch {
-    return false;
-  }
-}
-
 export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
   const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
   const key = resolvePatternKey(patternId);
@@ -91,7 +79,6 @@ export function loadCollapsedSections(patternId?: string): Record<DrawerSectionI
     return { ...defaults, ...Engine.settings.drawerCollapsedSections };
   }
 
-  defaults.fabric = !hasNonMarkingsPiece();
   return defaults;
 }
 
@@ -126,8 +113,6 @@ export interface DrawerActions {
   redo?: () => void;
   save?: () => void;
   isDirty?: boolean;
-  /** Laying the pieces out on the fabric is a tool on the canvas. */
-  layOut?: () => void;
   selectPenTool?: () => void;
 }
 
@@ -637,173 +622,10 @@ function renderPieces(
             ),
           ]
         : []),
-      smallButton("content_cut", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions), { label: t("Edit.split") }),
+      smallButton("auto_fix_high", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions), { label: t("Edit.split") }),
       smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Common.add") }),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
-  );
-}
-
-/** How much fabric the layout needs, and how much more than there is. */
-function fabricShort(summary: { moreLength: number }): string {
-  const needed = Engine.settings.fabricDimensions.length + summary.moreLength;
-  return t("Edit.fabricShort")
-    .replace("{needed}", Engine.formatFabricLength(needed, "up"))
-    .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up"));
-}
-
-/**
- * Laying the pieces out (from the Fabric section): Lay out the pieces, and while laying out, Fit
- * on fabric, Done, and how much fabric is used and left, or which pieces don't fit. With no
- * length yet, Lay out the pieces lays them out straight away, which sets the length.
- */
-function renderLayOut(actions: DrawerActions): HTMLElement[] {
-  const fit = () => {
-    Engine.pushHistory(t("Edit.historyLayout"));
-    const res = Engine.autofitPieces();
-    Engine.saveSettings();
-    actions.refresh();
-    actions.refreshCanvas();
-    const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
-    const done = res.unplacedNames.length > 0
-      ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
-      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone").replace("{n}", String(res.placedCount)).replace("{length}", Engine.formatFabricLength(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96), "up"));
-    const short = Engine.getLayoutSummary();
-    const more = short && short.moreLength > 0 ? ` ${fabricShort(short)}` : "";
-    showToast(done + more + notOnFold, more ? 6000 : undefined);
-  };
-  if (Engine.settings.activeTool !== "layout") {
-    const layOut = () => {
-      actions.layOut?.();
-      if (!(Engine.settings.fabricDimensions.length > 0)) fit();
-    };
-    return [
-      el("button", { type: "button", class: "menu-item edit-lay-out", onclick: layOut }, [
-        icon("auto_awesome_mosaic"),
-        t("Edit.layOut"),
-      ]),
-    ];
-  }
-  const summary = Engine.getLayoutSummary();
-  return [
-    el("div", { class: "edit-lay-out-actions" }, [
-      el("button", { type: "button", class: "btn-primary edit-autofit", title: t("Edit.autofitTitle"), onclick: fit }, [
-        icon("auto_awesome_mosaic"),
-        t("Edit.autofit"),
-      ]),
-    ]),
-    ...(summary
-      ? [
-          summary.moreLength > 0
-            ? el("p", { class: "edit-drawer-note edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(summary)])
-            : el("p", { class: "edit-drawer-note edit-fabric-used" }, [
-                t("Edit.fabricUsed")
-                  .replace("{used}", Engine.formatFabricLength(summary.usedLength, "up"))
-                  .replace("{left}", Engine.formatFabricLength(summary.leftLength, "down")),
-              ]),
-          ...(summary.offNames.length > 0
-            ? [el("p", { class: "edit-drawer-note edit-fabric-warn", role: "alert" }, [
-                warningIcon(),
-                tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
-              ])]
-            : []),
-        ]
-      : []),
-  ];
-}
-
-/**
- * Fabric: its size (none: no fabric shown), which way the grain runs and whether it has a nap,
- * and laying the pieces out on it.
- */
-function renderFabric(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
-  const fab = Engine.settings.fabricDimensions;
-  const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
-  const change = (fn: () => void) => {
-    Engine.pushHistory(t("Edit.historyFabric"));
-    fn();
-    Engine.saveSettings();
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  // The gap's toggle switches between inches and centimetres; the width and length each have a
-  // unit to choose (yards and metres too).
-  const units = Engine.getFabricUnits();
-  const toggleUnit = () => change(() => Engine.setFabricUnit("width", unit === "in" ? "cm" : "in"));
-  // Only the width is needed: with no length, laying out works it out.
-  const hasFabric = fab.width > 0;
-  const STEP: Record<Engine.FabricUnit, number> = { in: 1, yd: 0.125, cm: 5, m: 0.1 };
-  // While a size is typed, only the canvas follows, so the field (and its focus) stays. The
-  // drawer is redrawn only when the width is set or cleared, which changes what's below.
-  const SIZE_FIELDS = {
-    width: { labelKey: "Common.width", hintKey: "Edit.selvedgeToSelvedge", ariaKey: "Edit.fabricWidth", unit: units.width },
-    length: { labelKey: "Common.length", hintKey: null, ariaKey: "Edit.fabricLength", unit: units.length },
-    gap: { labelKey: "Edit.fabricGapLabel", hintKey: null, ariaKey: "Edit.fabricGapLabel", unit },
-  } as const;
-  const size = (which: keyof typeof SIZE_FIELDS) => {
-    const field = SIZE_FIELDS[which];
-    const shownIn: Engine.FabricUnit = field.unit;
-    const value = Engine.toFabricUnit(fab[which] || 0, shownIn);
-    const stepper = renderStepper(value, 0, null, (val, typing) => {
-      if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
-      fab[which] = Engine.fromFabricUnit(val, shownIn);
-      Engine.saveSettings();
-      actions.refreshCanvas();
-      if (!typing && hasFabric !== fab.width > 0) actions.refresh();
-    }, which === "gap" ? (unit === "cm" ? 0.25 : 0.125) : STEP[shownIn], false, (v) => Engine.formatFabricSize(v, shownIn),
-    which === "gap"
-      ? { unit, onToggleUnit: toggleUnit }
-      : {
-          unit: shownIn,
-          unitChoices: Engine.FABRIC_UNITS,
-          unitLabel: t("Common.unit"),
-          onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
-        });
-    stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
-    const label = el("label", {}, [
-      t(field.labelKey),
-      ...(field.hintKey ? [el("span", { class: "edit-drawer-field-hint" }, [t(field.hintKey)])] : []),
-    ]);
-    return el("div", { class: "edit-drawer-field" }, [label, stepper]);
-  };
-  return renderCollapsibleSection(
-    "fabric",
-    t("Edit.layout"),
-    [
-      el("div", { class: "edit-drawer-fields" }, [size("width"), size("length")]),
-      ...(hasFabric
-        ? [
-            el("button", {
-              type: "button",
-              class: `menu-item edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
-              "aria-pressed": String(!!fab.directional),
-              title: t("Edit.napTitle"),
-              onclick: () => change(() => {
-                fab.directional = !fab.directional;
-              }),
-            }, [icon("south"), t("Edit.nap")]),
-            el("button", {
-              type: "button",
-              class: `menu-item edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
-              "aria-pressed": String(!!fab.folded),
-              title: t("Edit.foldedTitle"),
-              onclick: () => change(() => {
-                fab.folded = !fab.folded;
-                // Folded, a pair needs one placement and a piece on the fold isn't unfolded.
-                Engine.syncLayoutCopies();
-              }),
-            }, [icon("flip"), t("Edit.folded")]),
-            size("gap"),
-            ...renderLayOut(actions),
-          ]
-        : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noFabric")])]),
-    ],
-    isCollapsed,
-    onToggle,
   );
 }
 
@@ -884,9 +706,8 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
 
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
   const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
-  const fabricSection = renderFabric(actions, !!collapsed.fabric, onToggle);
 
-  const sections = [piecesSection, ...(layersSection ? [layersSection] : []), fabricSection];
+  const sections = [piecesSection, ...(layersSection ? [layersSection] : [])];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");

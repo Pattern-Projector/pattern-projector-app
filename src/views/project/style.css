@@ -137,70 +137,10 @@ html, body {
   text-align: center;
 }
 
-/* The rotation, scale and line width steppers: + above the number, − below it. */
+/* The rotation, scale and line width steppers: + above the number, − below it (grid rules live in stepper/index.css). */
 .view-project .line-settings-toolbar.value-toolbar.is-pinned-vertical {
   align-items: stretch;
   width: 80px;
-}
-
-/* The number and its unit sit together in the middle, the unit as small as the number, and
-   + and − run the full width. */
-.value-toolbar.is-pinned-vertical .stepper {
-  display: grid;
-  grid-template-columns: 1fr auto auto 1fr;
-  align-items: center;
-  width: auto;
-  height: auto;
-  max-width: none;
-}
-
-.value-toolbar.is-pinned-vertical .stepper-btn {
-  grid-column: 1 / -1;
-  height: 40px;
-}
-
-.value-toolbar.is-pinned-vertical .stepper-btn:last-child {
-  grid-row: 1;
-  border-bottom: 1px solid var(--primary-contrast);
-}
-
-.value-toolbar.is-pinned-vertical .stepper-btn:first-child {
-  grid-row: 3;
-  border-top: 1px solid var(--primary-contrast);
-}
-
-.value-toolbar.is-pinned-vertical .stepper-input {
-  grid-row: 2;
-  grid-column: 2;
-  height: 40px;
-  /* Room for 1000 or 359.9, or just as wide as the number where the browser can do that. */
-  width: 4.2ch;
-  min-width: 2ch;
-  font-size: 1rem;
-  max-width: none;
-  padding: 0;
-}
-
-@supports (field-sizing: content) {
-  .value-toolbar.is-pinned-vertical .stepper-input {
-    field-sizing: content;
-    width: auto;
-  }
-}
-
-.value-toolbar.is-pinned-vertical .stepper-unit {
-  grid-row: 2;
-  grid-column: 3;
-  height: 40px;
-  padding: 0;
-  font-size: inherit;
-  color: var(--text-muted);
-}
-
-/* No unit (line width): the number takes the middle on its own. */
-.value-toolbar.is-pinned-vertical .stepper:not(.has-inside-unit) .stepper-input {
-  grid-column: 2 / 4;
-  text-align: center;
 }
 
 .line-settings-toolbar .control-group {
@@ -663,12 +603,12 @@ html.dragging-handle-active *,
 }
 
 .display-panel .display-toggle.active .display-toggle-state {
-  color: #fb923c;
-  filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.75));
+  color: var(--accent);
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 75%, transparent));
 }
 
 html[data-theme="dark"] .display-panel .display-toggle.active .display-toggle-state {
-  color: #ea580c;
+  color: var(--accent);
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
 }
 

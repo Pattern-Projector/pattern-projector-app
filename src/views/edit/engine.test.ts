@@ -1996,26 +1996,12 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect(sections.length).toBe(2);
+      expect(sections.length).toBe(1);
 
       const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
-      const fabricSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-fabric')!;
 
-      // Initial state: pieces is expanded, fabric collapsed when there are no non-Markings pieces
+      // Initial state: pieces is expanded
       expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
-      expect(fabricSection.classList.contains('is-collapsed')).toBe(true);
-
-      // Toggle fabric to expanded
-      const fabricToggle = fabricSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
-      expect(fabricToggle.getAttribute('aria-expanded')).toBe('false');
-      fabricToggle.click();
-
-      expect(fabricSection.classList.contains('is-collapsed')).toBe(false);
-      expect(fabricToggle.getAttribute('aria-expanded')).toBe('true');
-
-      const stored = loadCollapsedSections("test-pattern.svg");
-      expect(stored.fabric).toBe(false); // expanded
-      expect(stored.pieces).toBe(false);
 
       // Toggle pieces to collapsed
       const piecesToggle = piecesSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
@@ -2028,7 +2014,6 @@ describe('Edit Engine (Paper.js version)', () => {
       // Re-rendering drawer respects saved local storage states
       const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-pieces')!.classList.contains('is-collapsed')).toBe(true);
-      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-fabric')!.classList.contains('is-collapsed')).toBe(false);
     } finally {
       state.currentFileName = origFileName;
     }
@@ -3096,29 +3081,32 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
   });
 
   describe("UX to-do behaviours (D1, D2, E3, E4)", () => {
-    it("D2: opens Layout automatically when the pattern has a non-Markings piece, and remembers when collapsed", async () => {
+    it("D2: Layout tool on the rail shows Fabric controls in the top toolbar, and keeps them out of the drawer", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();
       scope.setup(new paper.Size(800, 600));
       Engine.setPaperScope(scope);
-      Engine.settings.drawerCollapsedSections = undefined;
+      Engine.settings.activeTool = "layout";
+      Engine.settings.fabricDimensions.width = 45;
 
-      const markings = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
-      markings.activate();
       const { renderEditDrawer } = await import("./drawer");
-      const drawer1 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      expect(drawer1.querySelector(".edit-drawer-section-fabric")!.classList.contains("is-collapsed")).toBe(true);
+      const { renderEditToolbar } = await import("./toolbar");
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      expect(drawer.querySelector(".edit-drawer-section-fabric")).toBeNull();
 
-      const front = new scope.Layer({ name: "Front" });
-      front.activate();
-      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      const fabric = drawer2.querySelector(".edit-drawer-section-fabric")!;
-      expect(fabric.classList.contains("is-collapsed")).toBe(false);
-
-      (fabric.querySelector(".edit-drawer-section-toggle") as HTMLButtonElement).click();
-      expect(fabric.classList.contains("is-collapsed")).toBe(true);
-      const drawer3 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      expect(drawer3.querySelector(".edit-drawer-section-fabric")!.classList.contains("is-collapsed")).toBe(true);
+      const toolbar = renderEditToolbar({
+        setTool: () => {},
+        setSelectMode: () => {},
+        setSelectMore: () => {},
+        refresh: () => {},
+        refreshCanvas: () => {},
+        undo: () => {},
+        redo: () => {},
+        save: async () => true,
+        toggleDrawer: () => {},
+      });
+      expect(toolbar.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
+      expect(toolbar.querySelector(".edit-autofit")).not.toBeNull();
     });
 
     it("D1 & E3: Select toolbar shows Select more toggle and Alter button when a whole piece is picked", async () => {
