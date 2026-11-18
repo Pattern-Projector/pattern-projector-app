@@ -117,7 +117,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   // 1. Viewport & Legibility: Zoom Out (one-shot action), Magnify (mode), Display (popover)
   const viewportGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
-      class: `btn-ghost btn-zoom-out ${s.isZoomedOut ? "active" : ""}`,
+      class: `btn-ghost btn-zoom-out has-mode ${s.isZoomedOut ? "active" : ""}`,
       title: withShortcut(t("Header.zoomOut"), "fit"),
       onclick: exitCalibrationFirst(() => actions.toggleZoomOut()),
     }, [icon("picture_in_picture")]),

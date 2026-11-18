@@ -399,10 +399,18 @@ body.is-calibrating-drag .calibrate-toolbar {
 }
 
 .app-rail .btn-ghost.has-mode.active::after {
-  background: #fde047;
-  border-color: #fde047;
-  box-shadow: 0 0 6px rgba(253, 224, 71, 0.9);
+  width: 6px;
+  height: 6px;
+  background: #fb923c;
+  border-color: #fb923c;
+  box-shadow: 0 0 6px rgba(251, 146, 60, 0.95);
   opacity: 1;
+}
+
+html[data-theme="dark"] .app-rail .btn-ghost.has-mode.active::after {
+  background: #ea580c;
+  border-color: #ea580c;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 6px rgba(234, 88, 12, 0.85);
 }
 
 html[data-theme="green"] .app-rail .btn-ghost.has-mode.active::after {

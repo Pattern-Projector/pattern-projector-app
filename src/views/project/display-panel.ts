@@ -79,7 +79,7 @@ function fillDisplayPanel(panel: HTMLElement) {
     size: "md",
     className: "line-colour-toggle",
   });
-  // Lines (their colour and width, side by side), then Overlays, then Scale.
+  // Lines (colour picker, then line weight below it), then Overlays, then Scale.
   const [lineWidth, ...rest] = steppers;
   panel.replaceChildren(
     el("div", { class: "display-panel-title" }, [t("Project.lines")]),

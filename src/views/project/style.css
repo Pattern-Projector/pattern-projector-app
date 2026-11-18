@@ -639,7 +639,7 @@ html.dragging-handle-active *,
 /* The Display panel (overlays, line colour) and the Project on menu, beside the rail. */
 .display-panel,
 .project-on-menu {
-  min-width: 240px;
+  min-width: 200px;
   gap: 2px;
 }
 
@@ -662,6 +662,21 @@ html.dragging-handle-active *,
   margin-left: auto;
 }
 
+.display-panel .display-toggle.active .display-toggle-state {
+  color: #fb923c;
+  filter: drop-shadow(0 0 4px rgba(251, 146, 60, 0.75));
+}
+
+html[data-theme="dark"] .display-panel .display-toggle.active .display-toggle-state {
+  color: #ea580c;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
+}
+
+html[data-theme="green"] .display-panel .display-toggle.active .display-toggle-state {
+  color: var(--btn-text);
+  filter: none;
+}
+
 /* Line width and scale in the Display panel: the stepper (scale has 1:1 before it). */
 .display-panel .display-stepper {
   display: flex;
@@ -670,12 +685,12 @@ html.dragging-handle-active *,
   padding: 0.25rem 0.5rem;
 }
 
-/* Lines: the colour swatches and the width, in one row. */
+/* Lines: the colour swatches above the line weight stepper. */
 .display-panel .display-lines-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
   padding: 0.25rem 0.5rem;
 }
 

@@ -136,15 +136,16 @@
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
   /* Workshop colours: an oatmeal page with unbleached-calico cards, and warm ink. */
-  --bg-app: #f4efe6;
+  --bg-app: #ebe3d4;
   --bg-header: #fffdf8;
-  --text-main: #1f1a24;
+  --text-main: #2c2520;
   --btn-text: #fffdf8;
-  --text-muted: #6b6157;
-  --border-main: #dccfb9;
+  --text-muted: #6b5d50;
+  --border-main: #cbbba0;
   --card-bg: #fffdf8;
-  --card-border: #dccfb9;
-  --border-color: #dccfb9;
+  --card-border: #cbbba0;
+  --card-shadow: 0 2px 6px rgba(44, 37, 32, 0.08);
+  --border-color: #cbbba0;
   /* The faint twill woven into the page behind the library. */
   --weave-ink: rgba(110, 80, 40, 0.045);
   
@@ -244,14 +245,20 @@ html[data-theme="green"]:has(#app[data-view="edit"]) {
 /* Dark theme: warm brown cards on the espresso page, like a workshop at night.
    The green projector theme keeps pure black surfaces for zero ambient light spill. */
 html[data-theme="dark"] {
-  --bg-header: #24201c;
-  --card-bg: #24201c;
-  --bg-panel: #24201c;
-  --bg-surface: #24201c;
-  --border-main: #3d362e;
-  --card-border: #3d362e;
-  --border-color: #3d362e;
-  --border: #3d362e;
+  --bg-app: #14110f;
+  --bg-header: #26211d;
+  --card-bg: #26211d;
+  --bg-panel: #26211d;
+  --bg-surface: #26211d;
+  --border-main: #4a4137;
+  --card-border: #4a4137;
+  --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --border-color: #4a4137;
+  --border: #4a4137;
+}
+
+html[data-theme="green"] {
+  --card-shadow: none;
 }
 
 @media (hover: hover) {
