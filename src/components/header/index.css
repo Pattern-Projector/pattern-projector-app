@@ -65,9 +65,8 @@
 .app-rail[data-view="project"] .rail-tools {
   width: 54px;
   border: none;
-  border-top: 2px solid var(--primary-contrast);
   border-radius: 0 0 10px 10px;
-  background: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
+  background: color-mix(in srgb, var(--primary-contrast) 12%, var(--bg-header));
   padding: 6px 0 4px;
   box-sizing: border-box;
 }
@@ -94,18 +93,17 @@
 .app-rail .mode-tab {
   height: 34px;
   padding: 0;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 7px 7px 0 0;
-  background: color-mix(in srgb, var(--tab-accent) 14%, transparent);
+  border: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
   color: var(--tab-accent);
-  opacity: 1;
+  opacity: 0.72;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
 .app-rail .mode-tab .icon,
@@ -134,8 +132,8 @@
 }
 
 .app-rail .mode-tab.active {
-  background: var(--tab-accent);
-  color: var(--btn-text, #ffffff);
+  background: color-mix(in srgb, var(--tab-accent) 12%, var(--bg-header));
+  color: var(--tab-accent);
   opacity: 1;
 }
 
@@ -153,35 +151,34 @@
 
 .app-rail.rail-horizontal .mode-tabs {
   width: auto;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  border: 1px solid var(--border-main);
-  border-radius: 9px;
+  min-width: 44px;
+  height: 54px;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: 1fr 1fr;
+  justify-items: end;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
   margin-bottom: 0;
-  background: color-mix(in srgb, var(--primary-contrast) 8%, transparent);
-}
-
-.app-rail.rail-horizontal .mode-tabs::after {
-  display: none;
+  background: transparent;
 }
 
 .app-rail.rail-horizontal .mode-tab {
-  height: 36px;
-  padding: 0 10px;
-  border-radius: 7px;
-}
-
-.app-rail.rail-horizontal .mode-tab-label {
-  display: inline;
+  width: 34px;
+  height: auto;
+  padding: 0;
+  border-radius: 8px 0 0 8px;
 }
 
 .app-rail.rail-horizontal[data-view="edit"] .rail-tools,
 .app-rail.rail-horizontal[data-view="project"] .rail-tools {
   width: auto;
-  border-radius: 9px;
-  padding: 3px 4px;
+  border-radius: 0 10px 10px 0;
+  padding: 2px 4px 2px 6px;
 }
 
 /* The menu button sits as close to the tools as the tools are to each other: an empty actions
@@ -477,6 +474,11 @@
     border-color: transparent !important;
     box-shadow: none !important;
     color: var(--text-muted) !important;
+  }
+  /* The row doesn't lift, so it needs no hover pad. The pad covers the Light and Dark buttons
+     and takes their clicks. */
+  .theme-switcher-item.menu-item:hover::after {
+    content: none;
   }
 }
 

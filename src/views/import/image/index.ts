@@ -17,9 +17,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { nudgeCalibrationPoints } from "@/components/movement-pad";
 import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
 import { renderStepper } from "@/components/stepper";
-import { createScrollFade } from "@/components/toolbar/scroll-fade";
-import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
-import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { anchoredPopover } from "@/components/anchored-popover";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import {
   computeSourceFingerprint,
@@ -30,7 +28,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
-import { openPatternMode } from "@/lib/navigation";
+import { closePattern } from "@/lib/navigation";
 import * as Engine from "@/views/project/engine";
 import type { Point } from "@/lib/canvas-utils";
 import {
@@ -126,20 +124,36 @@ function saveStored(s: Session) {
   void saveImportSettings(key, stored as unknown as Record<string, unknown>);
 }
 
-// A photo's pixels per inch until it's calibrated: the same as a pattern's.
+// Default grid: ~80% centered in the frame, sized at 96 PPI rounded up to integer dimensions,
+// with corners shifted to match width / height so instant save preserves the input aspect ratio.
 const PHOTO_PPI = 96;
+const DEFAULT_SPAN = 0.8;
 
-/**
- * For a photo not calibrated before: the corners on the photo's edges, and its size at 96 pixels
- * to the inch, so saving it as it is keeps it as it is.
- */
-function defaultCalibration(natural: { width: number; height: number }): ImageCalibration {
+export function defaultCalibration(natural: { width: number; height: number }): ImageCalibration {
   const unit = Engine.settings.unit;
-  const size = (px: number) => Math.round((px / PHOTO_PPI) * (unit === "cm" ? 2.54 : 1) * 1000) / 1000;
+  const unitScale = unit === "cm" ? 2.54 : 1;
+  const w = Math.max(1, natural.width);
+  const h = Math.max(1, natural.height);
+  const width = Math.max(1, Math.ceil((DEFAULT_SPAN * w / PHOTO_PPI) * unitScale));
+  const height = Math.max(1, Math.ceil((DEFAULT_SPAN * h / PHOTO_PPI) * unitScale));
+
+  const ratio = (width / height) / (w / h);
+  const fx = ratio >= 1 ? DEFAULT_SPAN : DEFAULT_SPAN * ratio;
+  const fy = ratio >= 1 ? DEFAULT_SPAN / ratio : DEFAULT_SPAN;
+  const left = 0.5 - fx / 2;
+  const right = 0.5 + fx / 2;
+  const top = 0.5 - fy / 2;
+  const bottom = 0.5 + fy / 2;
+
   return {
-    points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }],
-    width: size(natural.width),
-    height: size(natural.height),
+    points: [
+      { x: left, y: top },
+      { x: right, y: top },
+      { x: right, y: bottom },
+      { x: left, y: bottom },
+    ],
+    width,
+    height,
     unit,
   };
 }
@@ -265,6 +279,8 @@ export function renderImageImportView(): ViewResult {
   let zoomAtCenter: ((factor: number) => void) | null = null;
   let fitView: (() => void) | null = null;
   let actualSize: (() => void) | null = null;
+  let redrawCalibrate: (() => void) | null = null;
+  let dismissLoupe: (() => void) | null = null;
 
   // ---- The workspace: the photo with the corners, or the straightened result. ----
   // The app's loader, over the workspace (it's slow to straighten a large photo).
@@ -341,9 +357,39 @@ export function renderImageImportView(): ViewResult {
     let box: Rect | null = null;
     // The grid's lines, from the grid, drawn over the photo.
     let gridLines: ScreenLine[] = [];
-    const draw = () => {
-      if (gl && box) gl.drawPhoto(box, s.turns, gridLines);
+    const cropMaskPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    cropMaskPath.setAttribute("fill", "rgba(0, 0, 0, 0.45)");
+    cropMaskPath.setAttribute("fill-rule", "evenodd");
+    const cropMask = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    cropMask.setAttribute("class", "image-import-crop-mask");
+    cropMask.setAttribute("aria-hidden", "true");
+    cropMask.setAttribute("style", "position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; display: none;");
+    cropMask.appendChild(cropMaskPath);
+
+    const updateCropMask = () => {
+      if (!s.enhance.cropToGrid || gridSettings.points.length < 4) {
+        cropMask.style.display = "none";
+        return;
+      }
+      const [p0, p1, p2, p3] = gridSettings.points;
+      cropMaskPath.setAttribute(
+        "d",
+        `M-10000,-10000 H20000 V20000 H-10000 Z M${p0.x},${p0.y} L${p1.x},${p1.y} L${p2.x},${p2.y} L${p3.x},${p3.y} Z`,
+      );
+      cropMask.style.display = "block";
     };
+
+    const draw = () => {
+      updateCropMask();
+      if (gl && box) {
+        const ppi = gl.photoSize && gridSettings.width > 0
+          ? Math.max(gl.photoSize.width, gl.photoSize.height) / Math.max(gridSettings.width, gridSettings.height || 1)
+          : 150;
+        const lines = element.classList.contains("is-inspecting-thicken") ? [] : gridLines;
+        gl.drawPhoto(box, s.turns, lines, s.enhance, ppi);
+      }
+    };
+    redrawCalibrate = draw;
     // Where the workspace is on screen, kept from the last layout so the loupe needn't measure.
     let origin = { left: 0, top: 0 };
     // The photo, decoded once, for the loupe to draw from: drawing from the <img> can decode it
@@ -402,19 +448,13 @@ export function renderImageImportView(): ViewResult {
     ]);
     element.appendChild(loupeContainer);
     const callout = createMagnifierCallout(element);
-    // Where the mouse is: a corner can be grabbed off-centre, and the loupe mustn't cover the cursor.
-    let mouse: { x: number; y: number } | undefined;
-    const trackMouse = (e: PointerEvent) => {
-      mouse = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
-    };
-    element.addEventListener("pointermove", trackMouse, { capture: true });
-    element.addEventListener("pointerdown", trackMouse, { capture: true });
 
     // Where the loupe is, and the spot it shows. It's drawn once a frame however often the corner
     // moves, so dragging keeps up.
     let loupePos: { left: number; top: number } | null = null;
     let loupeSpot: { x: number; y: number } | null = null;
     let loupeFrame = 0;
+    let loupeDismissed = false;
     // Gone (another step, or the view closed): the loupe isn't drawn again, as the decoded photo
     // it draws from is closed. The grid can still report a corner as it's taken down.
     let loupeGone = false;
@@ -438,6 +478,7 @@ export function renderImageImportView(): ViewResult {
       loupeContainer.style.display = "none";
       callout.hide();
     };
+    dismissLoupe = hideLoupe;
 
     /**
      * Moves the loupe only while a corner is dragged, so it stays put under the mouse to click its
@@ -449,12 +490,35 @@ export function renderImageImportView(): ViewResult {
       return d < magSize / 2 + 16 || d > magSize * 1.5;
     };
 
+    const placeLoupeInward = (screenX: number, screenY: number): { left: number; top: number } => {
+      const vw = window.innerWidth || 1920;
+      const vh = window.innerHeight || 1080;
+      const margin = 24;
+      const gap = 28;
+      // Aim toward the center of the quad so each corner's loupe sits predictably inside the grid.
+      let sx = screenX < vw / 2 ? 1 : -1;
+      let sy = screenY < vh / 2 ? 1 : -1;
+      if (box && s.calibration.points.length >= 4) {
+        const screenPts = toScreen(s.calibration.points);
+        const cx = origin.left + screenPts.reduce((sum, p) => sum + p.x, 0) / 4;
+        const cy = origin.top + screenPts.reduce((sum, p) => sum + p.y, 0) / 4;
+        if (Math.abs(cx - screenX) > 1) sx = cx >= screenX ? 1 : -1;
+        if (Math.abs(cy - screenY) > 1) sy = cy >= screenY ? 1 : -1;
+      }
+      const rawLeft = screenX + (sx > 0 ? gap : -gap - magSize);
+      const rawTop = screenY + (sy > 0 ? gap : -gap - magSize);
+      return {
+        left: Math.max(margin, Math.min(vw - magSize - margin, rawLeft)),
+        top: Math.max(margin, Math.min(vh - magSize - margin, rawTop)),
+      };
+    };
+
     const drawLoupe = () => {
       loupeFrame = 0;
       if (loupeGone || !loupeSpot || !box) return;
       const { x: screenX, y: screenY } = loupeSpot;
       if (loupeNeedsMoving(screenX, screenY)) {
-        loupePos = callout.place(screenX, screenY, magSize, { margin: 24, pointer: mouse, pointerType: mouse && "mouse" });
+        loupePos = placeLoupeInward(screenX, screenY);
         loupeContainer.style.left = `${loupePos.left}px`;
         loupeContainer.style.top = `${loupePos.top}px`;
       }
@@ -499,8 +563,10 @@ export function renderImageImportView(): ViewResult {
 
     const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
       if (loupeGone) return;
+      if ((grid as any)?.isDragging?.()) loupeDismissed = false;
       if (
         !active ||
+        loupeDismissed ||
         !photo.naturalWidth ||
         !photo.naturalHeight ||
         !box ||
@@ -542,8 +608,20 @@ export function renderImageImportView(): ViewResult {
     // Zoomed in to see the photo better: the photo, the corners and the loupe move together. Only
     // the corners and edges move the grid, so a drag anywhere else moves the view.
     const wsState = { ...s.calibrateView, isPanning: false };
+    let lastView = { zoomScale: wsState.zoomScale, panX: wsState.panX, panY: wsState.panY };
     const updateTransform = () => {
+      const viewMoved =
+        !!wsState.isPanning ||
+        wsState.zoomScale !== lastView.zoomScale ||
+        wsState.panX !== lastView.panX ||
+        wsState.panY !== lastView.panY;
+      lastView = { zoomScale: wsState.zoomScale, panX: wsState.panX, panY: wsState.panY };
       s.calibrateView = { zoomScale: wsState.zoomScale, panX: wsState.panX, panY: wsState.panY };
+      element.classList.toggle("is-panning", !!wsState.isPanning);
+      if (viewMoved) {
+        loupeDismissed = true;
+        hideLoupe();
+      }
       if (!fitBox) return;
       box = inView(fitBox, wsState);
       gridSettings.points = toScreen(s.calibration.points);
@@ -572,9 +650,12 @@ export function renderImageImportView(): ViewResult {
       },
       content: gl ? [gl.canvas] : [],
       moveWholeGrid: false,
+      cornerColor: "#7341a8",
     });
     grid.classList.add("image-import-grid");
-    body.append(grid, photo);
+    grid.addEventListener("pointerdown", () => { loupeDismissed = false; }, true);
+    grid.addEventListener("keydown", () => { loupeDismissed = false; }, true);
+    body.append(grid, cropMask, photo);
 
     const onLoad = () => {
       s.natural = turnedSize(s.turns, photo.naturalWidth, photo.naturalHeight);
@@ -696,12 +777,6 @@ export function renderImageImportView(): ViewResult {
     refresh();
   };
 
-  const goTo = (step: Step) => {
-    if (s.step === step) return;
-    s.step = step;
-    refresh();
-  };
-
   const save = async (): Promise<boolean> => {
     try {
       setStatus(t("Common.saving"));
@@ -756,11 +831,11 @@ export function renderImageImportView(): ViewResult {
     }
   };
 
-  const finishImport = async (mode: "project" | "edit") => {
+  const finishImport = async () => {
     const ok = await save();
     if (!ok) return;
     state.onNavigateRequest = null;
-    await openPatternMode(mode, { replace: true, tool: mode === "edit" ? "trace" : undefined });
+    closePattern();
   };
 
   const confirmExitIfNeeded = (proceed: () => void) => {
@@ -787,91 +862,115 @@ export function renderImageImportView(): ViewResult {
     state.onNavigateRequest = null;
   });
 
-  // ---- Rail: the two steps, then Trace pieces and Project. ----
-  const railTab = (step: Step, iconName: IconName, label: string, title: string) =>
-    el("button", {
-      class: `import-step-dot import-rail-tab ${s.step === step ? "active" : ""}`,
-      title,
-      "aria-label": label,
-      "aria-pressed": String(s.step === step),
-      onclick: () => goTo(step),
-    }, [
-      icon(iconName, { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [label]),
-    ]);
-  const railButton = (cls: string, iconName: IconName, label: string, title: string, onclick: () => void) =>
-    el("button", { class: `import-step-dot ${cls}`, title, "aria-label": label, onclick }, [
-      icon(iconName, { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [label]),
-    ]);
-  state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
-    el("div", { class: "import-rail-actions" }, [
-      railTab("calibrate", "perspective", t("ImageImport.calibrate"), t("ImageImport.calibrateTitle")),
-      railTab("enhance", "auto_fix_high", t("ImageImport.enhance"), t("ImageImport.enhanceTitle")),
-    ]),
-    el("div", { class: "import-rail-actions import-rail-bottom" }, [
-      railButton("import-rail-edit", "edit", t("Import.tracePieces"), t("Import.tracePieces"), () => void finishImport("edit")),
-      railButton("import-rail-project is-primary", "videocam", t("Core.navProjection"), t("Core.navProjection"), () => void finishImport("project")),
-    ]),
-  ]);
-  state.headerActions = [];
+  // ---- Single rail using the same visual grammar as Project & Edit views. ----
+  const thickenPopover = anchoredPopover();
+  let thickenClosedAt = 0;
+  cleanups.push(() => thickenPopover.close());
 
-  // ---- Top toolbar for the step. ----
-  const content: HTMLElement[] = [];
-  if (s.step === "calibrate") {
-    content.push(
-      el("button", {
-        class: "btn-ghost icon-only",
-        title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
-        "data-label": t("Common.rotate"),
-        onclick: rotate,
-      }, [icon("rotate_right")]),
-    );
-    content.push(
-      el("button", {
-        class: "btn-ghost",
-        title: t("Common.reset"),
-        onclick: resetCorners,
-      }, [t("Common.reset")]),
-    );
-  } else {
-    const e = s.enhance;
-    const setEnhance = (patch: Partial<ImageEnhanceSettings>) => {
-      s.enhance = { ...s.enhance, ...patch };
-      saveStored(s);
-      refresh();
-    };
-    const toggle = (on: boolean, iconName: IconName, label: string, title: string, onclick: () => void) =>
-      el("button", { class: `btn-ghost ${on ? "active" : ""}`, title, "aria-pressed": String(on), onclick }, [
-        icon(iconName),
-        el("span", {}, [label]),
+  const setEnhance = (patch: Partial<ImageEnhanceSettings>) => {
+    s.enhance = { ...s.enhance, ...patch };
+    saveStored(s);
+    refresh();
+  };
+
+  const railToggle = (opts: { cls: string; active: boolean; iconName: IconName; label: string; title: string; onclick: () => void }) =>
+    el("button", {
+      class: `btn-ghost has-mode ${opts.cls} ${opts.active ? "active" : ""}`.trim(),
+      title: opts.title,
+      "aria-label": opts.label,
+      "data-label": opts.label,
+      "aria-pressed": String(opts.active),
+      onclick: opts.onclick,
+    }, [icon(opts.iconName)]);
+
+  const thickenBtn = el("button", {
+    class: "btn-ghost has-popover import-rail-thicken",
+    title: t("ImageImport.thicken"),
+    "aria-label": t("ImageImport.thicken"),
+    "data-label": t("ImageImport.thicken"),
+    "aria-haspopup": "dialog",
+    onclick: () => {
+      if (thickenPopover.isOpen()) {
+        thickenPopover.close();
+        return;
+      }
+      if (Date.now() - thickenClosedAt < 400) return;
+      dismissLoupe?.();
+      thickenBtn.classList.add("active");
+      element.classList.add("is-inspecting-thicken");
+      redrawCalibrate?.();
+      const panel = el("div", { class: "dropdown-menu display-panel", role: "dialog", "aria-label": t("ImageImport.thicken") }, [
+        renderStepper(
+          s.enhance.erode,
+          0,
+          10,
+          (v) => setEnhance({ erode: v }),
+          1,
+          false,
+          undefined,
+          { prefix: icon("line_weight", { style: "transform: scaleY(-1)" }), title: t("ImageImport.thicken") },
+        ),
       ]);
-    const lineWeightPrefix = icon("line_weight");
-    content.push(
-      el("button", {
-        class: "btn-ghost icon-only",
-        title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
-        "data-label": t("Common.rotate"),
-        onclick: rotate,
-      }, [icon("rotate_right")]),
-      toggle(e.cropToGrid, "crop", t("ImageImport.crop"), t("ImageImport.cropTitle"), () => setEnhance({ cropToGrid: !e.cropToGrid })),
-      toggle(e.cleanBackground, "auto_fix_high", t("ImageImport.clean"), t("ImageImport.cleanTitle"), () => setEnhance({ cleanBackground: !e.cleanBackground })),
-      renderStepper(
-        e.erode,
-        0,
-        10,
-        (v) => setEnhance({ erode: v }),
-        1,
-        false,
-        undefined,
-        { prefix: lineWeightPrefix, title: t("ImageImport.thicken") }
-      ),
-    );
-  }
-  const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
-  createScrollFade(scrollContainer, "x");
-  attachScrollPersistence(scrollContainer, `image-import-toolbar-${s.step}`, "x");
-  const toolbar = el("div", { class: "app-toolbar" }, [el("div", { class: "toolbar-section" }, [scrollContainer])]);
+      thickenPopover.show(panel, thickenBtn, () => {
+        thickenClosedAt = Date.now();
+        thickenBtn.classList.remove("active");
+        element.classList.remove("is-inspecting-thicken");
+        redrawCalibrate?.();
+      });
+    },
+  }, [icon("line_weight", { style: "transform: scaleY(-1)" })]);
+
+  const rotateBtn = el("button", {
+    class: "btn-ghost import-rail-rotate",
+    title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
+    "aria-label": t("Common.rotate"),
+    "data-label": t("Common.rotate"),
+    onclick: rotate,
+  }, [icon("rotate_right")]);
+
+  const resetGroup = el("div", { class: "toolbar-group" }, [
+    el("button", {
+      class: "btn-ghost import-rail-reset",
+      title: t("Common.reset"),
+      "aria-label": t("Common.reset"),
+      "data-label": t("Common.reset"),
+      onclick: resetCorners,
+    }, [icon("undo")]),
+  ]);
+
+  const enhanceGroup = el("div", { class: "toolbar-group" }, [
+    rotateBtn,
+    railToggle({
+      cls: "import-rail-crop",
+      active: s.enhance.cropToGrid,
+      iconName: "crop",
+      label: t("ImageImport.crop"),
+      title: t("ImageImport.cropTitle"),
+      onclick: () => setEnhance({ cropToGrid: !s.enhance.cropToGrid }),
+    }),
+    railToggle({
+      cls: "import-rail-clean",
+      active: s.enhance.cleanBackground,
+      iconName: "auto_fix_high",
+      label: t("ImageImport.clean"),
+      title: t("ImageImport.cleanTitle"),
+      onclick: () => setEnhance({ cleanBackground: !s.enhance.cleanBackground }),
+    }),
+    thickenBtn,
+  ]);
+
+  const doneGroup = el("div", { class: "toolbar-group" }, [
+    el("button", {
+      class: "btn-ghost import-rail-done",
+      title: t("Common.save"),
+      "aria-label": t("Common.save"),
+      "data-label": t("Common.save"),
+      onclick: () => void finishImport(),
+    }, [icon("save")]),
+  ]);
+
+  state.headerToolbar = el("div", { class: "rail-toolbar" }, [enhanceGroup, resetGroup, doneGroup]);
+  state.headerActions = [];
 
   // ⌘] (Ctrl+] elsewhere) turns the photo, like turning a pattern.
   const onKeyDown = (e: KeyboardEvent) => {
@@ -909,10 +1008,7 @@ export function renderImageImportView(): ViewResult {
     }
   });
 
-  const importStrip = el("div", { class: "import-panel-strip" }, [toolbar]);
-  makeFloatingDraggable(importStrip, { id: "import-toolbar", orientation: "horizontal" });
-
-  element.append(importStrip, body, status);
+  element.append(body, status);
 
   return {
     element,

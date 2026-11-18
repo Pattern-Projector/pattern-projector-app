@@ -60,10 +60,10 @@ describe("Image Import View", () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    const railActions = state.headerToolbar?.querySelector(".import-rail-actions");
-    expect(railActions).toBeTruthy();
+    const railGroups = state.headerToolbar?.querySelectorAll(".toolbar-group");
+    expect(railGroups?.length).toBe(3);
 
-    const nudgeBtn = railActions?.querySelector(".btn-nudge-tool");
+    const nudgeBtn = state.headerToolbar?.querySelector(".btn-nudge-tool");
     expect(nudgeBtn).toBeNull();
   });
 
@@ -109,27 +109,21 @@ describe("Image Import View", () => {
     expect(document.querySelector(".magnifier-callout")).toBeNull();
   });
 
-  it("uses line thickness icon in stepper without label above in enhance step", async () => {
+  it("uses line thickness icon in thicken popover stepper without label above", async () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    // Switch to enhance step
-    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
-    expect(enhanceTab).toBeTruthy();
-    enhanceTab.click();
-    view.destroy();
+    const thickenBtn = state.headerToolbar?.querySelector(".import-rail-thicken") as HTMLButtonElement;
+    expect(thickenBtn).toBeTruthy();
+    expect(thickenBtn.classList.contains("has-popover")).toBe(true);
+    thickenBtn.click();
 
-    view = renderImageImportView();
-    document.body.appendChild(view.element);
-
-    // Labels for smoothing and contrast are removed, and no label above thicken stepper
-    const labels = Array.from(view.element.querySelectorAll(".control-group label")).map((l) => l.textContent);
-    expect(labels).not.toContain("Smoothing");
-    expect(labels).not.toContain("Contrast");
+    // No label above thicken stepper
+    const labels = Array.from(document.querySelectorAll(".dropdown-menu .control-group label")).map((l) => l.textContent);
     expect(labels).not.toContain("Thicken lines");
 
     // Stepper has line_weight icon prefix
-    const stepper = view.element.querySelector(".stepper");
+    const stepper = document.querySelector(".dropdown-menu .stepper");
     expect(stepper).toBeTruthy();
     const prefixIcon = stepper?.querySelector(".stepper-prefix .icon");
     expect(prefixIcon?.getAttribute("data-icon")).toBe("line_weight");
@@ -139,62 +133,38 @@ describe("Image Import View", () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    // Switch to enhance
-    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
-    enhanceTab.click();
-    view.destroy();
-
-    view = renderImageImportView();
-    document.body.appendChild(view.element);
-
-    const zoomWrapper = view.element.querySelector(".image-import-zoom-wrapper") as HTMLElement;
-    expect(zoomWrapper).toBeTruthy();
+    const zoomBody = view.element.querySelector(".image-import-body") as HTMLElement;
+    expect(zoomBody).toBeTruthy();
 
     // Zoom buttons should NOT exist in toolbar
-    const zoomInBtn = view.element.querySelector('button[data-label="Zoom in"]');
-    const zoomOutBtn = view.element.querySelector('button[data-label="Zoom out"]');
+    const zoomInBtn = state.headerToolbar?.querySelector('button[data-label="Zoom in"]');
+    const zoomOutBtn = state.headerToolbar?.querySelector('button[data-label="Zoom out"]');
     expect(zoomInBtn).toBeNull();
     expect(zoomOutBtn).toBeNull();
 
-    // Rotate button exists in enhance toolbar
-    const rotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    // Rotate button exists on the rail
+    const rotateBtn = state.headerToolbar?.querySelector(".import-rail-rotate") as HTMLButtonElement;
     expect(rotateBtn).toBeTruthy();
-
-    // Keyboard shortcut for zoom in works
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "+" }));
-    expect(zoomWrapper.style.transform).toContain("scale(");
   });
 
   it("persists rotation across steps", async () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    // Rotate button in calibrate toolbar
-    const rotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    // Rotate button on the rail
+    const rotateBtn = state.headerToolbar?.querySelector(".import-rail-rotate") as HTMLButtonElement;
     expect(rotateBtn).toBeTruthy();
 
     // Trigger rotate
     rotateBtn.click();
 
-    // Switch to enhance step
-    const enhanceTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement;
-    enhanceTab.click();
+    // Rotate button persists across redraws
     view.destroy();
-
     view = renderImageImportView();
     document.body.appendChild(view.element);
 
-    // Rotate button still available in enhance
-    const enhanceRotateBtn = view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement;
+    const enhanceRotateBtn = state.headerToolbar?.querySelector(".import-rail-rotate") as HTMLButtonElement;
     expect(enhanceRotateBtn).toBeTruthy();
-
-    // Switch back to calibrate step
-    const calibrateTab = state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Calibrate"]') as HTMLButtonElement;
-    calibrateTab.click();
-    view.destroy();
-
-    view = renderImageImportView();
-    document.body.appendChild(view.element);
     expect(view.element.querySelector(".image-import-photo")).toBeTruthy();
   });
 
@@ -207,7 +177,7 @@ describe("Image Import View", () => {
     Object.defineProperty(photo, "naturalHeight", { value: 900, configurable: true });
     photo.dispatchEvent(new Event("load"));
 
-    (view.element.querySelector('button[data-label="Rotate"]') as HTMLButtonElement).click();
+    (state.headerToolbar?.querySelector(".import-rail-rotate") as HTMLButtonElement).click();
     expect(state.fileData).toBe(original);
     view.destroy();
 
@@ -217,9 +187,9 @@ describe("Image Import View", () => {
     Object.defineProperty(turned, "naturalWidth", { value: 1200, configurable: true });
     Object.defineProperty(turned, "naturalHeight", { value: 900, configurable: true });
     turned.dispatchEvent(new Event("load"));
-    // The rectangle's width and height swap with the photo.
+    // The rectangle's width and height swap with the photo (1200×900 -> 10×8 -> 8×10).
     const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
-    expect(inputs.map((i) => i.value)).toEqual(["9.375", "12.5"]);
+    expect(inputs.map((i) => i.value)).toEqual(["8", "10"]);
   });
 
   it("nudges the corner using buttons around the loupe", async () => {
@@ -445,25 +415,20 @@ describe("Image Import View", () => {
     );
   });
 
-  it("shows the result in the canvas once it's straightened and cleaned", async () => {
+  it("straightens and cleans the photo when Done is clicked", async () => {
     const gl = fakeGl();
     state.view = "import";
     view = renderImageImportView();
     document.body.appendChild(view.element);
     loadPhoto(view.element, 1200, 900);
 
-    (state.headerToolbar?.querySelector('.import-rail-tab[aria-label="Enhance"]') as HTMLButtonElement).click();
-    view.destroy();
-    view = renderImageImportView();
-    document.body.appendChild(view.element);
+    expect(gl.setPhoto).toHaveBeenCalledTimes(1);
+    expect(view.element.querySelector(".image-import-canvas")).toBe(gl.canvas);
+
+    (state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement).click();
 
     await vi.waitFor(() => expect(gl.clean).toHaveBeenCalled());
     expect(gl.straighten).toHaveBeenCalled();
-    // The GPU's copy of the photo is kept between the steps.
-    expect(gl.setPhoto).toHaveBeenCalledTimes(1);
-    expect(view.element.querySelector(".image-import-body > canvas")).toBe(gl.canvas);
-    // The grid's size is set in Calibrate; Enhance doesn't repeat it.
-    expect(view.element.textContent).not.toContain("12.5");
   });
 
   const loadPhoto = (element: HTMLElement, width: number, height: number) => {
@@ -473,27 +438,46 @@ describe("Image Import View", () => {
     photo.dispatchEvent(new Event("load"));
   };
 
-  it("starts with the grid on the photo's edges at the photo's own size", () => {
+  it("starts with an 80% centered grid at 96 PPI rounded up to integer dimensions", () => {
     view = renderImageImportView();
     document.body.appendChild(view.element);
     loadPhoto(view.element, 1200, 900);
 
-    // 96 pixels to the inch: 1200 × 900 is 12.5 × 9.375 in.
+    // 80% of 1200×900 at 96 PPI is 10 × 7.5 in -> rounded up to 10 × 8 in.
     const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
-    expect(inputs.map((i) => i.value)).toEqual(["12.5", "9.375"]);
-    // Nothing to skip: saving straight away keeps the photo as it is.
+    expect(inputs.map((i) => i.value)).toEqual(["10", "8"]);
+    // Nothing to skip: saving straight away preserves the photo's aspect ratio.
     expect(view.element.querySelector(".image-import-skip")).toBeNull();
     expect(view.element.textContent).not.toContain("Use without a size");
+
+    // All 4 corners are purple even when inactive so the user can tell they are interactive.
+    const circles = Array.from(view.element.querySelectorAll(".calibrate-grid-svg circle"));
+    expect(circles).toHaveLength(4);
+    expect(circles.every((c) => c.getAttribute("stroke") === "#7341a8")).toBe(true);
   });
 
-  it("keeps the photo's own size in centimetres when that's the unit", () => {
+  it("uses centimetre 96 PPI defaults rounded up when that's the unit", () => {
     Engine.settings.unit = "cm";
     view = renderImageImportView();
     document.body.appendChild(view.element);
     loadPhoto(view.element, 960, 480);
 
+    // 80% of 960×480 at 96 PPI in cm is 20.32 × 10.16 cm -> rounded up to 21 × 11 cm.
     const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
-    expect(inputs.map((i) => i.value)).toEqual(["25.4", "12.7"]);
+    expect(inputs.map((i) => i.value)).toEqual(["21", "11"]);
+  });
+
+  it("rounds up to integer dimensions and shifts centered corners so aspect ratio is preserved", async () => {
+    const { defaultCalibration } = await import("./index");
+    const cal = defaultCalibration({ width: 1600, height: 900 });
+    // 80% of 1600×900 at 96 PPI is 13.33 × 7.5 in -> rounded up to 14 × 8 in.
+    expect(cal.width).toBe(14);
+    expect(cal.height).toBe(8);
+    expect(cal.points).toHaveLength(4);
+    const fx = cal.points[1].x - cal.points[0].x;
+    const fy = cal.points[3].y - cal.points[0].y;
+    expect(fy).toBeCloseTo(0.8, 5);
+    expect((fx * 1600) / (fy * 900)).toBeCloseTo(14 / 8, 5);
   });
 
   it("keeps the corners a photo had last time", async () => {
@@ -544,10 +528,50 @@ describe("Image Import View", () => {
     expect({ left: loupe.style.left, top: loupe.style.top }).toEqual(before);
   });
 
+  it("places the loupe toward the interior of the grid for each corner", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    const body = view.element.querySelector(".image-import-body") as HTMLElement;
+    body.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => {} });
+    loadPhoto(view.element, 1200, 900);
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
+    const circles = Array.from(view.element.querySelectorAll(".calibrate-grid-svg circle"));
+
+    // Top-left corner (index 0): loupe sits to the bottom-right (toward the quad center).
+    grid.setFocusIndices([0]);
+    const tlX = parseFloat(circles[0].getAttribute("cx") || "0");
+    const tlY = parseFloat(circles[0].getAttribute("cy") || "0");
+    expect(parseFloat(loupe.style.left)).toBeGreaterThan(tlX);
+    expect(parseFloat(loupe.style.top)).toBeGreaterThan(tlY);
+
+    // Bottom-right corner (index 2): loupe sits to the top-left (toward the quad center).
+    grid.setFocusIndices([2]);
+    const brX = parseFloat(circles[2].getAttribute("cx") || "0");
+    const brY = parseFloat(circles[2].getAttribute("cy") || "0");
+    expect(parseFloat(loupe.style.left)).toBeLessThan(brX);
+    expect(parseFloat(loupe.style.top)).toBeLessThan(brY);
+  });
+
+  it("dismisses the loupe when scrolling away instead of following the corner", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    loadPhoto(view.element, 1200, 900);
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
+
+    grid.setFocusIndices([0]);
+    expect(loupe.style.display).toBe("block");
+
+    // Scrolling the workspace dismisses the loupe rather than dragging it along.
+    const body = view.element.querySelector(".image-import-body") as HTMLElement;
+    body.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true }));
+    expect(loupe.style.display).toBe("none");
+  });
+
   it("does not add pattern to library when save picker is cancelled, and finishes to Project or Trace pieces", async () => {
     fakeGl();
     const storageModule = await import("@/lib/storage");
-    const navModule = await import("@/lib/navigation");
     const delSpy = vi.spyOn(storageModule, "deleteProject").mockResolvedValue(undefined);
     localStorage.setItem("extend-prompt-off", "true");
     state.view = "import";
@@ -562,15 +586,12 @@ describe("Image Import View", () => {
     });
     saveSpy = localSaveSpy;
 
-    const projectBtn = state.headerToolbar?.querySelector(".import-rail-project") as HTMLButtonElement;
-    const traceBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
-    expect(projectBtn).toBeTruthy();
-    expect(projectBtn.classList.contains("is-primary")).toBe(true);
-    expect(traceBtn).toBeTruthy();
-    expect(traceBtn.textContent).toContain("Trace pieces");
+    const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
+    expect(doneBtn).toBeTruthy();
+    expect(doneBtn.classList.contains("btn-ghost")).toBe(true);
 
     // Picker cancelled: workingCopySaved is true, fileSaved is false -> deletes temporary working copy, stays unsaved.
-    projectBtn.click();
+    doneBtn.click();
     await vi.waitFor(() => expect(localSaveSpy).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(delSpy).toHaveBeenCalledWith("img-proj-1"));
     await new Promise((r) => setTimeout(r, 20));
@@ -601,7 +622,7 @@ describe("Image Import View", () => {
     await vi.waitFor(() => expect(state.view).toBe("load"));
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
 
-    // Trace pieces saves and opens Edit in trace mode.
+    // Done saves and returns to Active projects (load view).
     state.view = "import";
     state.currentFileName = `saved-photo-${Math.random()}.jpg`;
     state.fileData = new Blob(["fake-image-bytes"], { type: "image/jpeg" });
@@ -624,10 +645,9 @@ describe("Image Import View", () => {
       workingCopySaved: true,
       fileSaved: true,
     });
-    (state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(state.view).toBe("edit"));
+    (state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement).click();
+    await vi.waitFor(() => expect(state.view).toBe("load"));
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
-    expect(navModule.consumePendingEditTool()).toBe("trace");
 
     delSpy.mockRestore();
     localStorage.removeItem("extend-prompt-off");

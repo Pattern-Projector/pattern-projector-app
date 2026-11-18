@@ -427,7 +427,6 @@ body:has(.view-edit) #header-container {
 .app-rail[data-view="project"] .btn-ghost:not(.active),
 .app-rail[data-view="project"] .rail-btn-labeled,
 .app-rail[data-view="import"] .btn-ghost:not(.active),
-.app-rail[data-view="import"] .import-step-dot,
 .app-rail[data-view="edit"] .btn-ghost:not(.active),
 .app-rail .segmented {
   background: var(--bg-header);
@@ -806,7 +805,9 @@ html[data-show-labels="true"] .icon-only[title]::before,
   white-space: normal;
   word-break: break-word;
   max-width: 68px;
-  margin-bottom: 2px;
+  margin-top: 1px;
+  margin-bottom: 0;
+  order: 2;
   color: inherit;
   pointer-events: none;
 }
@@ -822,11 +823,12 @@ html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]),
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
+  gap: 1px !important;
   height: auto !important;
   min-height: 44px !important;
   width: auto !important;
   min-width: 44px !important;
-  padding: 4px 6px !important;
+  padding: 3px 4px !important;
 }
 
 /* Prefer the short label over the full tooltip when a button has one. */
@@ -1179,9 +1181,8 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   left: 0;
 }
 
-/* The point under the pointer, in the middle of the lens: a dot in a ring, with crosshair arms
-   that stop short of it (so the line being placed on shows), haloed in white so it shows on any
-   pattern. */
+/* The point under the pointer, in the middle of the lens: crosshair arms with an open center
+   (so the line being placed on shows), haloed in white so it shows on any pattern. */
 .magnifier-crosshair {
   position: absolute;
   top: 50%;
@@ -1191,8 +1192,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   height: 40px;
   pointer-events: none;
   z-index: 1001;
-  background: radial-gradient(circle at center,
-    var(--primary) 0 1.75px, transparent 2.25px 4px, var(--primary) 4.25px 5.75px, transparent 6.25px);
   filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 }
 

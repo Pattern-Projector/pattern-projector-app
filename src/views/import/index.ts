@@ -1051,14 +1051,6 @@ export function renderImportView(): ViewResult {
     if (Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       Engine.populateStylesFromCurrentSVGs();
     }
-    const editBtn = state.headerToolbar?.querySelector<HTMLButtonElement>(".import-rail-edit");
-    if (editBtn) {
-      const editLabel = Engine.isImagePdf() ? t("Import.tracePieces") : t("Import.editPieces");
-      editBtn.title = editLabel;
-      editBtn.setAttribute("aria-label", editLabel);
-      const span = editBtn.querySelector("span:not(.import-rail-icon)");
-      if (span) span.textContent = editLabel;
-    }
     if ((isStitchStep || isElementsOrStyles) && Engine.cachedPrepData && (!Engine.cachedPrepData.lineStyles || Engine.cachedPrepData.lineStyles.length === 0)) {
       setTimeout(() => {
         Engine.fetchStyles(refreshView);
@@ -1492,15 +1484,12 @@ export function renderImportView(): ViewResult {
     settings as any,
     actions,
     stepIndex,
-    Engine.isImagePdf(),
     layerList,
     elementsComponent.container,
     hasLayers,
     navigateTo,
-    // Project (main button): saves the pattern to the library and opens Project.
-    () => doImport("project"),
-    // Edit pieces / Trace pieces: saves the pattern to the library and opens Edit.
-    () => doImport("edit"),
+    // Done: saves the pattern to Active projects and returns there.
+    () => doImport("load"),
     printPdf,
   );
 

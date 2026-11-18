@@ -404,8 +404,12 @@
 }
 
 @media (hover: hover) {
-  .recent-card .card-actions .card-btn-edit:hover {
-    background: color-mix(in srgb, var(--color-denim) 12%, var(--card-bg));
+  /* The html[data-theme] prefix outranks the dark and green themes' ghost-button hover, which
+     would turn the icon and label purple. */
+  html[data-theme] .recent-card .card-actions .card-btn-edit:not(.active):hover {
+    background: color-mix(in srgb, var(--color-denim) 12%, var(--card-bg)) !important;
+    color: var(--color-denim) !important;
+    border-color: var(--color-denim);
     transform: translate(-2px, -2px);
     box-shadow: 2px 2px 0 var(--color-denim);
   }

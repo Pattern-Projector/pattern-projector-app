@@ -21,6 +21,11 @@
   opacity: 1;
 }
 
+html[data-show-labels="true"] .app-rail .rotate-btn-ellipsis {
+  top: 19px;
+  bottom: auto;
+}
+
 .rotate-btn-badge {
   position: absolute;
   top: -4px;

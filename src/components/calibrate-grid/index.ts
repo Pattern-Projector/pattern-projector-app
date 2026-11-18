@@ -154,7 +154,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   /** False: only corners and edges move, and a drag inside the grid is left to whoever holds it (to pan). */
   moveWholeGrid?: boolean,
   /** Shows the inset point (see inset-point.ts), which sets the width and height. */
-  insetPoint?: boolean
+  insetPoint?: boolean,
+  /** Optional stroke color for inactive corner handles (e.g. purple in image import). */
+  cornerColor?: string
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
@@ -289,7 +291,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
     svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
-    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines, options.insetPoint);
+    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines, options.insetPoint, options.cornerColor);
 
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";

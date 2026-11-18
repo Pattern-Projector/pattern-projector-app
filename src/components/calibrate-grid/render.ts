@@ -87,7 +87,8 @@ export function updateSvgGrid(
   dragIdx: number | number[] = -1,
   hoverIdx: number | number[] = -1,
   onGridLines?: (lines: ScreenLine[]) => void,
-  showInsetPoint = false
+  showInsetPoint = false,
+  cornerColor?: string,
 ) {
   const pts = s.points;
   // The grid's lines: in the SVG, or drawn by whoever asked for them (the photo import's canvas).
@@ -316,7 +317,7 @@ export function updateSvgGrid(
     [...pts.slice(0, 4), ...(inset ? [inset] : [])].forEach((p, i) => {
       const isFocused = (focusList.includes(i) || dragList.includes(i)) && focusList.length === 1;
       const radius = isFocused ? 24 : 10;
-      const stroke = isFocused ? "#7341a8" : outlineColor;
+      const stroke = isFocused ? "#7341a8" : (cornerColor ?? outlineColor);
       const strokeWidth = isFocused ? 8 : 3;
       const isHovered = hoverList.length === 1 && hoverList.includes(i);
       const dash = isHovered ? ' stroke-dasharray="4,4"' : "";

@@ -245,15 +245,13 @@ function renderImportTabs(
     const tab = TAB_META[name];
     const meta = { icon: tab?.icon ?? "tune", label: tab ? t(tab.labelKey) : name };
     buttons.push(el("button", {
-      class: `import-step-dot import-rail-tab ${i === stepIndex ? "active" : ""}`,
+      class: `btn-ghost has-popover import-rail-tab ${i === stepIndex ? "active" : ""}`.trim(),
       title: meta.label,
       "aria-label": meta.label,
+      "data-label": meta.label,
       "aria-pressed": String(i === stepIndex),
       onclick: () => onNavigate(i),
-    }, [
-      icon(meta.icon, { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [meta.label]),
-    ]));
+    }, [icon(meta.icon)]));
   });
   return buttons;
 }
@@ -262,13 +260,11 @@ export function renderImportToolbar(
   s: ToolbarState,
   actions: ToolbarActions,
   stepIndex: number,
-  isImagePdf: boolean,
   layerList: HTMLElement,
   showHideBar: HTMLElement,
   hasLayers: boolean,
   onNavigate: (index: number) => void,
-  onProject: () => void,
-  onEdit: () => void,
+  onDone: () => void,
   onPrint?: () => void,
 ) {
   const steps = getWizardSteps(hasLayers);
@@ -276,47 +272,29 @@ export function renderImportToolbar(
 
   const globalActions: HTMLElement[] = [];
 
-  const bottomItems: HTMLElement[] = [];
+  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers));
 
-
-  if (onPrint) {
-    bottomItems.push(
-      el("button", {
-        class: "import-step-dot import-rail-print",
-        title: t("Import.printTitle"),
-        "aria-label": t("Common.print"),
-        onclick: onPrint,
-      }, [
-        icon("print", { class: "import-rail-icon", style: "font-size: 20px;" }),
-        el("span", {}, [t("Common.print")]),
+  const printGroup = onPrint
+    ? el("div", { class: "toolbar-group" }, [
+        el("button", {
+          class: "btn-ghost import-rail-print",
+          title: t("Import.printTitle"),
+          "aria-label": t("Common.print"),
+          "data-label": t("Common.print"),
+          onclick: onPrint,
+        }, [icon("print")]),
       ])
-    );
-  }
+    : null;
 
-  const editLabel = isImagePdf ? t("Import.tracePieces") : t("Import.editPieces");
-  bottomItems.push(
+  const doneGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
-      class: "import-step-dot import-rail-edit",
-      title: editLabel,
-      "aria-label": editLabel,
-      onclick: onEdit,
-    }, [
-      icon("edit", { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [editLabel]),
-    ])
-  );
-
-  bottomItems.push(
-    el("button", {
-      class: "import-step-dot import-rail-project is-primary",
-      title: t("Core.navProjection"),
-      "aria-label": t("Core.navProjection"),
-      onclick: onProject,
-    }, [
-      icon("videocam", { class: "import-rail-icon", style: "font-size: 20px;" }),
-      el("span", {}, [t("Core.navProjection")]),
-    ])
-  );
+      class: "btn-ghost import-rail-done",
+      title: t("Common.save"),
+      "aria-label": t("Common.save"),
+      "data-label": t("Common.save"),
+      onclick: onDone,
+    }, [icon("save")]),
+  ]);
 
   let content: HTMLElement[] = [];
   if (stepName === "Layout") {
@@ -347,9 +325,10 @@ export function renderImportToolbar(
     el("div", { class: "toolbar-section" }, [...(appearanceTabs ? [appearanceTabs] : []), scrollContainer])
   ]);
 
-  state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, [
-    el("div", { class: "import-rail-actions" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers)),
-    el("div", { class: "import-rail-actions import-rail-bottom" }, bottomItems),
+  state.headerToolbar = el("div", { class: "rail-toolbar" }, [
+    prepGroup,
+    ...(printGroup ? [printGroup] : []),
+    doneGroup,
   ]);
   state.headerActions = globalActions;
 

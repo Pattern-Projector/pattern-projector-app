@@ -11,74 +11,6 @@
   position: relative;
 }
 
-.import-wizard-header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.import-step-dot > span:not(.import-rail-icon) {
-  font-size: var(--label-font-size);
-  font-weight: var(--label-font-weight);
-  line-height: 1.1;
-  letter-spacing: 0;
-  text-transform: none; /* Title Case labels: easier to read than all caps */
-  /* Wrap between words like the project rail's labels, instead of spilling out of the button. */
-  white-space: normal;
-  text-align: center;
-  max-width: 100%;
-  overflow: visible;
-}
-
-.import-step-dot {
-  display: flex;
-  /* Label above the icon, matching every other button label in the app. */
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 0.25rem;
-  width: 52px;
-  box-sizing: border-box;
-  font-size: 0.85rem;
-  /* The key colour, like every rail button you can press. */
-  color: var(--primary-contrast);
-  cursor: pointer;
-  padding: 0.35rem 0.15rem;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
-}
-
-@media (hover: hover) {
-  .import-step-dot:hover {
-    transform: translate(-2px, -2px);
-    border-color: var(--primary-contrast);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
-    color: var(--primary-contrast);
-  }
-}
-
-.import-step-dot.active {
-  color: var(--primary-contrast);
-  font-weight: 600;
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  transform: translate(-2px, -2px);
-}
-
-.import-rail-icon {
-  font-size: 28px !important;
-  height: 28px;
-  width: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.import-step-dot.completed {
-  color: var(--primary-contrast);
-  opacity: 0.8;
-}
-
 .import-wizard-body {
   flex: 1;
   display: flex;
@@ -433,39 +365,6 @@
     ) !important;
   }
 
-.import-rail-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  width: 100%;
-}
-
-.import-rail-actions.import-rail-bottom {
-  margin-top: 0;
-  padding-top: 0.25rem;
-}
-
-button.import-step-dot {
-  background: transparent;
-  font-family: inherit;
-}
-
-/* Projecting is the main next step: key-colour text and icon, with the outline always showing. */
-.import-step-dot.is-primary {
-  border-color: var(--primary-contrast);
-  color: var(--primary-contrast);
-}
-
-button.import-step-dot.disabled,
-button.import-step-dot:disabled {
-  /* Opaque but clearly unavailable: muted colour instead of see-through. */
-  opacity: 1;
-  color: var(--disabled-fg) !important;
-  cursor: default;
-  pointer-events: none;
-}
-
 .import-panel-strip {
   --floating-left: var(--rail-offset, 76px);
   --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
@@ -516,5 +415,23 @@ button.import-step-dot:disabled {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+/* Fade width/height steppers (and interior grid) while dragging corners, panning, or adjusting Thicken */
+.view-image-import .calibrate-stepper,
+.view-image-import .image-import-grid svg {
+  transition: opacity 0.15s ease;
+}
+
+body.is-calibrating-drag .view-image-import .calibrate-stepper,
+.view-image-import.is-panning .calibrate-stepper,
+.view-image-import.is-inspecting-thicken .calibrate-stepper {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.view-image-import.is-inspecting-thicken .image-import-grid svg {
+  opacity: 0.15;
+  pointer-events: none;
 }
 

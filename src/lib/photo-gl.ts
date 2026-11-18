@@ -26,7 +26,7 @@ interface Target {
   h: number;
 }
 
-type TargetName = "straight" | "a" | "b" | "small" | "smallTmp";
+type TargetName = "straight" | "a" | "b" | "small" | "smallTmp" | "previewA" | "previewB" | "previewC";
 
 type Uniforms = Record<string, number | number[] | WebGLTexture>;
 
@@ -171,10 +171,13 @@ export class PhotoGL {
   private photoSource: TexImageSource | null = null;
   private targets: Record<TargetName, Target | null> = {
     straight: null, a: null, b: null, small: null, smallTmp: null,
+    previewA: null, previewB: null, previewC: null,
   };
   private result: Target | null = null;
-  private straightFor: { plan: UnwarpPlan; turns: number } | null = null;
   private resultKey = "";
+  private photoPreview: Target | null = null;
+  private photoPreviewKey = "";
+  private straightFor: { plan: UnwarpPlan; turns: number } | null = null;
 
   /** A canvas drawn with WebGL, or null where there's no WebGL. */
   static create(): PhotoGL | null {
@@ -354,6 +357,8 @@ export class PhotoGL {
     this.photoSize = { width: w, height: h };
     this.straightFor = null;
     this.resultKey = "";
+    this.photoPreview = null;
+    this.photoPreviewKey = "";
   }
 
   /** Straightens the photo (once per plan): the rectangle at its true size, white round it. */
@@ -367,18 +372,12 @@ export class PhotoGL {
     this.resultKey = "";
   }
 
-  /** Cleans up the straightened photo (once per setting). */
-  clean(enhance: Partial<ImageEnhanceSettings>, plan: UnwarpPlan) {
-    const straight = this.targets.straight;
-    if (!straight || this.lost) return;
-    const px = enhanceInPixels(enhance, plan);
-    const key = JSON.stringify(px);
-    if (key === this.resultKey && this.result) return;
+  private processClean(src: Target | { tex: WebGLTexture; w: number; h: number }, px: ReturnType<typeof enhanceInPixels>, outA: TargetName, outB: TargetName, altOut: TargetName): Target {
     const gl = this.gl;
     gl.disable(gl.BLEND);
-    const { w, h } = straight;
+    const { w, h } = src;
     const size = [w, h];
-    let current = straight;
+    let current: Target | { tex: WebGLTexture; w: number; h: number } = src;
 
     if (px.sigma > 0) {
       // The background is found on a smaller copy: the blur is wide, and the background smooth.
@@ -387,13 +386,13 @@ export class PhotoGL {
       const sh = Math.ceil(h / factor);
       const small = this.target("small", sw, sh);
       const tmp = this.target("smallTmp", sw, sh);
-      this.run("shrink", small, { u_tex: straight.tex, u_srcSize: size, u_factor: factor, u_taps: Math.min(16, Math.max(1, Math.ceil(factor / 2))) });
+      this.run("shrink", small, { u_tex: src.tex, u_srcSize: size, u_factor: factor, u_taps: Math.min(16, Math.max(1, Math.ceil(factor / 2))) });
       const sigma = Math.min(10, px.sigma / factor);
       this.run("blur", tmp, { u_tex: small.tex, u_size: [sw, sh], u_dir: [1, 0], u_sigma: sigma });
       this.run("blur", small, { u_tex: tmp.tex, u_size: [sw, sh], u_dir: [0, 1], u_sigma: sigma });
-      const cleaned = this.target("a", w, h);
+      const cleaned = this.target(outA, w, h);
       this.run("clean", cleaned, {
-        u_tex: straight.tex,
+        u_tex: src.tex,
         u_bg: small.tex,
         u_size: size,
         u_bgScale: [w / (factor * sw), h / (factor * sh)],
@@ -404,16 +403,27 @@ export class PhotoGL {
     }
     const reach = Math.round(px.erode);
     if (reach > 0) {
-      const across = this.target("b", w, h);
-      const out = current === this.targets.a ? this.target("straight", w, h) : this.target("a", w, h);
+      const across = this.target(outB, w, h);
+      const out = current === this.targets[outA] ? this.target(altOut, w, h) : this.target(outA, w, h);
       // The straightened photo is only drawn over when it's been cleaned already: straighten again next time.
       if (out === this.targets.straight) this.straightFor = null;
       this.run("erode", across, { u_tex: current.tex, u_size: size, u_dir: [1, 0], u_reach: Math.min(64, reach) });
       this.run("erode", out, { u_tex: across.tex, u_size: size, u_dir: [0, 1], u_reach: Math.min(64, reach) });
       current = out;
     }
+    return current as Target;
+  }
+
+  /** Cleans up the straightened photo (once per setting). */
+  clean(enhance: Partial<ImageEnhanceSettings>, plan: UnwarpPlan) {
+    const straight = this.targets.straight;
+    if (!straight || this.lost) return;
+    const px = enhanceInPixels(enhance, plan);
+    const key = JSON.stringify(px);
+    if (key === this.resultKey && this.result) return;
+    const current = this.processClean(straight, px, "a", "b", "straight");
     // Zoomed in, the result shows its own pixels: what will be saved.
-    this.setFilter(current.tex, true, gl.NEAREST);
+    this.setFilter(current.tex, true, this.gl.NEAREST);
     this.result = current;
     this.resultKey = key;
   }
@@ -443,13 +453,30 @@ export class PhotoGL {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
-  /** Calibrate: the photo (turned) filling `box`, and the grid's lines over it. */
-  drawPhoto(box: Rect, turns: number, lines: ScreenLine[]) {
+  /** Calibrate: the photo (turned, with live enhance/thicken preview) filling `box`, and the grid's lines over it. */
+  drawPhoto(box: Rect, turns: number, lines: ScreenLine[], enhance?: Partial<ImageEnhanceSettings>, ppi = 150) {
     if (this.lost) return;
+    let tex = this.photo;
+    if (this.photo && this.photoSize && enhance && (enhance.cleanBackground || (enhance.erode ?? 0) > 0)) {
+      const px = enhanceInPixels(enhance, { ppi, scaleDown: 1 } as UnwarpPlan);
+      const key = JSON.stringify(px);
+      if (key !== this.photoPreviewKey || !this.photoPreview) {
+        this.photoPreview = this.processClean(
+          { tex: this.photo, w: this.photoSize.width, h: this.photoSize.height },
+          px,
+          "previewA",
+          "previewB",
+          "previewC",
+        );
+        this.setFilter(this.photoPreview.tex, true, this.gl.LINEAR);
+        this.photoPreviewKey = key;
+      }
+      tex = this.photoPreview.tex;
+    }
     this.clear();
-    if (this.photo && box.w > 0 && box.h > 0) {
+    if (tex && box.w > 0 && box.h > 0) {
       const map = mmul(unturn(turns), mmul(intoRect(box), this.fromDevice()));
-      this.run("warp", null, { u_tex: this.photo, u_map: map, u_back: [0, 0, 0, 0], u_part: WHOLE });
+      this.run("warp", null, { u_tex: tex, u_map: map, u_back: [0, 0, 0, 0], u_part: WHOLE });
     }
     this.lines?.draw(lines, window.devicePixelRatio || 1);
   }

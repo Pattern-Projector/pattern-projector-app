@@ -16,16 +16,13 @@ test.describe("Image import", () => {
     });
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/mat-photo.jpg");
 
-    // Its own import, with Calibrate and Enhance on the rail.
+    // Its own single-rail import, with calibration active.
     await expect(page.locator(".view-image-import")).toBeVisible();
-    await expect(page.locator(".import-rail-tab")).toHaveCount(2);
     await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
 
-    await page.locator(".import-rail-tab").nth(1).click();
-
-    await page.locator(".import-rail-project").click();
+    await page.locator(".import-rail-done").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
-    await page.waitForSelector(".view-project", { timeout: 15000 });
+    await page.waitForSelector(".view-load", { timeout: 15000 });
     // The saved SVG's size, read from the app's IndexedDB (tests run against the build, so they
     // can't import the app's storage module).
     const size = await page.evaluate(async () => {
@@ -61,12 +58,12 @@ test.describe("Image import", () => {
     await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
     // The grid is the whole photo (800 × 600 pixels), so there's nothing to skip.
     await expect(page.locator(".view-image-import .image-import-skip")).toHaveCount(0);
-    await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("8.333");
-    await expect(page.locator(".calibrate-stepper.height-stepper input")).toHaveValue("6.25");
+    await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("7");
+    await expect(page.locator(".calibrate-stepper.height-stepper input")).toHaveValue("5");
 
-    await page.locator(".import-rail-project").click();
+    await page.locator(".import-rail-done").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
-    await page.waitForSelector(".view-project", { timeout: 15000 });
+    await page.waitForSelector(".view-load", { timeout: 15000 });
     const size = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open("pattern-projector");

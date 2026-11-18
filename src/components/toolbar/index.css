@@ -21,9 +21,9 @@
 
 .rail-btn-labeled {
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
+  gap: 2px;
   width: 52px;
   height: auto;
   box-sizing: border-box;
@@ -347,6 +347,14 @@ html[data-show-labels="true"] .control-group > label {
   box-shadow: none !important;
 }
 
+html[data-show-labels="true"] .app-rail .edit-rail-tools::before {
+  display: none;
+}
+
+html[data-show-labels="true"] .app-rail .edit-rail-tools .btn-edit-tool.active {
+  background: var(--primary-contrast) !important;
+}
+
 /* Fade rail & calibrate secondary toolbar while dragging a calibration corner handle */
 body.is-calibrating-drag .app-rail,
 body.is-calibrating-drag .calibrate-toolbar {
@@ -391,8 +399,26 @@ body.is-calibrating-drag .calibrate-toolbar {
 }
 
 .app-rail .btn-ghost.has-mode.active::after {
-  background: currentColor;
+  background: #fde047;
+  border-color: #fde047;
+  box-shadow: 0 0 6px rgba(253, 224, 71, 0.9);
   opacity: 1;
+}
+
+html[data-theme="green"] .app-rail .btn-ghost.has-mode.active::after {
+  background: var(--btn-text);
+  border-color: var(--btn-text);
+  box-shadow: 0 0 6px var(--btn-text);
+}
+
+/* When labels are shown below the icon, anchor cues to the bottom-right of the icon so wide
+   labels never overrun them. */
+html[data-show-labels="true"] .app-rail .btn-ghost.has-popover::after,
+html[data-show-labels="true"] .app-rail .btn-ghost.has-mode::after,
+.app-rail[data-view="import"] .btn-ghost.has-popover::after,
+.app-rail[data-view="import"] .btn-ghost.has-mode::after {
+  top: 20px;
+  bottom: auto;
 }
 
 .calibrate-toolbar .btn-calibrate-done {

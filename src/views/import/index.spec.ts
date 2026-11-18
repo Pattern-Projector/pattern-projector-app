@@ -83,20 +83,15 @@ test.describe("Import View", () => {
     await page.waitForSelector(".view-load", { timeout: 15000 });
     await expect(page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)")).toHaveCount(0);
 
-    // Import again and finish with Project (main button).
+    // Import again and finish with Done (main button), returning to Active projects.
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/1inch-grid-pattern.pdf");
     await page.waitForSelector(".view-import");
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
-    const projectBtn = page.locator(".import-rail-project");
-    await expect(projectBtn).toBeVisible();
-    await expect(projectBtn).toHaveClass(/is-primary/);
-    await expect(page.locator(".import-rail-edit")).toBeVisible();
-    await projectBtn.click();
-    await page.waitForSelector(".view-project", { timeout: 15000 });
-
-    await page.locator(".app-rail .btn-menu").click();
-    await page.locator(".sidebar-overlay .btn-nav-patterns").click();
+    const doneBtn = page.locator(".import-rail-done");
+    await expect(doneBtn).toBeVisible();
+    await expect(doneBtn).toHaveClass(/btn-ghost/);
+    await doneBtn.click();
     await page.waitForSelector(".view-load", { timeout: 15000 });
     await expect(page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)")).toHaveCount(1, { timeout: 15000 });
   });

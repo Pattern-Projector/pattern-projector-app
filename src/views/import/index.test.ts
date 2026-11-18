@@ -472,19 +472,20 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
       expect(rail().querySelector(".import-rail-visibility")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
-      expect(rail().querySelector(".import-rail-print")?.textContent).toContain("Print");
+      expect(rail().querySelector(".import-rail-print")?.getAttribute("data-label")).toBe("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
-      expect(rail().querySelector(".import-rail-edit")?.getAttribute("title")).toBe("Edit pieces");
-      expect(rail().querySelector(".import-rail-project")?.getAttribute("title")).toBe("Project");
-      expect(rail().querySelector(".import-rail-project")?.classList.contains("is-primary")).toBe(true);
-      expect(rail().querySelector(".import-rail-project .import-rail-icon")?.getAttribute("data-icon")).toBe("videocam");
+      expect(rail().querySelector(".import-rail-edit")).toBeNull();
+      expect(rail().querySelector(".import-rail-project")).toBeNull();
+      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save");
+      expect(rail().querySelector(".import-rail-done")?.classList.contains("btn-ghost")).toBe(true);
+      expect(rail().querySelector(".import-rail-done [data-icon]")?.getAttribute("data-icon")).toBe("save");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
-      expect(rail().querySelector(".import-rail-project")?.getAttribute("title")).toBe("Project");
+      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save");
       expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();
@@ -1182,9 +1183,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       return { state, triggerExportSpy };
     }
 
-    it("finishes import via Project or Edit pieces (Trace pieces for image PDFs), saving first", async () => {
+    it("finishes import via Done, saving first and returning to Active projects", async () => {
       const saveModule = await import("@/lib/save");
-      const navModule = await import("@/lib/navigation");
       const fileName = `save-to-file-${Math.random()}.pdf`;
       const svgName = fileName.replace(/\.pdf$/, ".svg");
       const savedRecord = {
@@ -1206,50 +1206,19 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const { state, triggerExportSpy } = await mountUnsavedPdfImport(fileName);
 
-      const projectBtn = state.headerToolbar?.querySelector(".import-rail-project") as HTMLButtonElement;
-      const editBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
-      expect(projectBtn).toBeTruthy();
-      expect(editBtn).toBeTruthy();
-      expect(editBtn.textContent).toContain("Edit pieces");
+      const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
+      expect(doneBtn).toBeTruthy();
+      expect(doneBtn.getAttribute("data-label")).toBe("Save");
 
-      projectBtn.click();
+      doneBtn.click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));
       expect(triggerExportSpy).toHaveBeenCalledTimes(1);
       expect(saveSpy).toHaveBeenCalledWith(expect.objectContaining({
         name: svgName,
         silent: false,
       }));
-      await vi.waitFor(() => expect(state.view).toBe("project"));
+      await vi.waitFor(() => expect(state.view).toBe("load"));
       expect(state.currentProjectId).toBe("proj-import-saved");
-
-      // Image-only PDF shows "Trace pieces" and opens Edit in trace mode.
-      activeView?.destroy();
-      const Engine = await import("./engine");
-      const { renderImportView } = await import("./index");
-      const imgPdf = `scan-${Math.random()}.pdf`;
-      state.view = "import";
-      state.currentProjectId = null;
-      state.currentFileName = imgPdf;
-      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
-      Engine.setPdfBuffer(new ArrayBuffer(8));
-      Engine.setCachedPrepData({
-        fileName: imgPdf,
-        pdfBuffer: new ArrayBuffer(8),
-        layers: [],
-        pageCount: 1,
-        lineStyles: [{ id: "images", type: "image", visible: true }],
-        dimensions: { width: 500, height: 500 },
-        svgs: ['<svg viewBox="0 0 100 100"><image href="x.png" width="100" height="100"/></svg>'],
-        viewTransform: null,
-      });
-      Engine.updateCurrentSVGs(['<svg viewBox="0 0 100 100"><image href="x.png" width="100" height="100"/></svg>']);
-      activeView = renderImportView();
-      document.body.appendChild(activeView.element);
-      const traceBtn = state.headerToolbar?.querySelector(".import-rail-edit") as HTMLButtonElement;
-      expect(traceBtn.textContent).toContain("Trace pieces");
-      traceBtn.click();
-      await vi.waitFor(() => expect(state.view).toBe("edit"));
-      expect(navModule.consumePendingEditTool()).toBe("trace");
       localStorage.removeItem("extend-prompt-off");
     });
 
