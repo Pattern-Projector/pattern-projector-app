@@ -1,6 +1,7 @@
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
+import { defaultOpenMode, peekPendingImportTarget } from "@/lib/navigation";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
@@ -286,14 +287,16 @@ export function renderImportToolbar(
       ])
     : null;
 
+  const doneTarget = peekPendingImportTarget() ?? defaultOpenMode(state.currentFileName);
+  const doneTitle = t(doneTarget === "edit" ? "Import.doneEdit" : "Import.doneProject");
   const doneGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
       class: "btn-ghost import-rail-done",
-      title: t("Common.save"),
-      "aria-label": t("Common.save"),
-      "data-label": t("Common.save"),
+      title: doneTitle,
+      "aria-label": doneTitle,
+      "data-label": t("Common.done"),
       onclick: onDone,
-    }, [icon("save")]),
+    }, [icon("check")]),
   ]);
 
   let content: HTMLElement[] = [];

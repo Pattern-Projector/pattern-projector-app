@@ -644,7 +644,7 @@ describe("Image Import View", () => {
     await vi.waitFor(() => expect(state.view).toBe("load"));
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
 
-    // Done saves and returns to Active projects (load view).
+    // Done saves and opens the photo in Edit.
     state.view = "import";
     state.currentFileName = `saved-photo-${Math.random()}.jpg`;
     state.fileData = new Blob(["fake-image-bytes"], { type: "image/jpeg" });
@@ -668,7 +668,7 @@ describe("Image Import View", () => {
       fileSaved: true,
     });
     (state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(state.view).toBe("load"));
+    await vi.waitFor(() => expect(state.view).toBe("edit"));
     expect(state.currentFileName.endsWith(".svg")).toBe(true);
 
     delSpy.mockRestore();

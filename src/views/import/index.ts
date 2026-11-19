@@ -20,7 +20,12 @@ import { invalidateLoadViewCache } from "@/views/load";
 import { askSaveBeforeExit, savePattern } from "@/lib/save";
 import { isProjectInFile } from "@/lib/save-status";
 import { deleteProject, getProject } from "@/lib/storage";
-import { openPatternMode } from "@/lib/navigation";
+import {
+  openPatternMode,
+  consumePendingImportTarget,
+  setPendingImportTarget,
+  defaultOpenMode,
+} from "@/lib/navigation";
 import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid, pageChipSize, PAGE_CHIP_PX } from "@/components/page-grid";
@@ -1474,8 +1479,10 @@ export function renderImportView(): ViewResult {
         return;
       }
       const choice = await askSaveBeforeExit();
-      if (choice === "discard") proceed();
-      else if (choice === "save") void doImport("load");
+      if (choice === "discard") {
+        setPendingImportTarget(null);
+        proceed();
+      } else if (choice === "save") void doImport("load");
     })();
   };
   state.onNavigateRequest = askBeforeLeaving;
@@ -1488,8 +1495,9 @@ export function renderImportView(): ViewResult {
     elementsComponent.container,
     hasLayers,
     navigateTo,
-    // Done: saves the pattern to Active projects and returns there.
-    () => doImport("load"),
+    // Done: opens in the mode chosen when the file was opened (Edit or Project); photos default to
+    // Edit and everything else to Project. It never drops back to the library.
+    () => doImport(consumePendingImportTarget() ?? defaultOpenMode(state.currentFileName)),
     printPdf,
   );
 

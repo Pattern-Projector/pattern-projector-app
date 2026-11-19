@@ -14,11 +14,18 @@ import { t, tCount } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
-import { icon, patternEditIcon, setIcon, spinner } from "@/lib/icons";
+import { icon, patternEditIcon, spinner } from "@/lib/icons";
 import { renderLibraryActions } from "@/components/header";
 import { toggleSidebar } from "@/components/sidebar";
 import { LOGO_SVG } from "@/components/icons";
-import { openPatternMode } from "@/lib/navigation";
+import {
+  openPatternMode,
+  getPatternLastMode,
+  setPatternLastMode,
+  defaultOpenMode,
+  setPendingImportTarget,
+  type PatternMode,
+} from "@/lib/navigation";
 import { renderSvgThumbnail } from "@/lib/thumbnail";
 
 let cachedRecentFiles: ProjectRecord[] | null = null;
@@ -37,22 +44,32 @@ export function formatPatternName(fileName: string): string {
   return withSpaces || withoutExt;
 }
 
-async function handleOpenFile() {
+async function openFileWithMode(
+  file: File,
+  targetMode: PatternMode,
+  extra?: { handle?: FileSystemFileHandle; nativeRef?: string },
+) {
+  setPendingImportTarget(targetMode);
+  await handleFileSelection(
+    file,
+    () => {
+      invalidateLoadViewCache();
+      if (state.view === "load") state.triggerNotify();
+    },
+    true,
+    extra,
+  );
+  // An SVG goes straight to its mode (handleFileSelection); a PDF or photo goes through import.
+}
+
+async function handleOpenFile(targetMode: PatternMode = "project") {
   const { isNativePlatform, NativeFilePicker, base64ToFile } = await import("@/lib/native-file-picker");
   if (isNativePlatform()) {
     try {
       const result = await NativeFilePicker.open();
       if (result && result.data) {
         const file = base64ToFile(result.data, result.name, result.mimeType);
-        await handleFileSelection(
-          file,
-          () => {
-            invalidateLoadViewCache();
-            if (state.view === "load") state.triggerNotify();
-          },
-          true,
-          { nativeRef: result.ref },
-        );
+        await openFileWithMode(file, targetMode, { nativeRef: result.ref });
         return;
       }
     } catch (err: any) {
@@ -79,58 +96,191 @@ async function handleOpenFile() {
       });
       if (handle) {
         const file = await handle.getFile();
-        await handleFileSelection(
-          file,
-          () => {
-            invalidateLoadViewCache();
-            if (state.view === "load") state.triggerNotify();
-          },
-          true,
-          { handle },
-        );
+        await openFileWithMode(file, targetMode, { handle });
         return;
       }
     } catch (err: any) {
       if (err.name === "AbortError") return;
     }
   }
+  setPendingImportTarget(targetMode);
   document.getElementById("header-file-input")?.click();
 }
 
+function readOpenCardMode(): PatternMode {
+  try {
+    return localStorage.getItem(STORAGE_KEYS.OPEN_CARD_MODE) === "edit" ? "edit" : "project";
+  } catch {
+    return "project";
+  }
+}
+
+function saveOpenCardMode(mode: PatternMode) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.OPEN_CARD_MODE, mode);
+  } catch {}
+}
+
+function modeLabel(mode: PatternMode): string {
+  return mode === "edit" ? t("Core.navEdit") : t("Header.project");
+}
+
+function modeIcon(mode: PatternMode): HTMLElement {
+  return mode === "edit" ? patternEditIcon() : icon("videocam");
+}
+
 /**
- * The first card in the grid: add a pattern, by tapping it (the file picker) or by dropping a
- * file anywhere on the page. With no patterns yet it's the only card, larger and centred.
- * The drop hint is hidden on touch-only screens, where there's nothing to drop.
+ * The rail's Edit | Project switch, small enough for a card. Two tabs share one touch target:
+ * tapping anywhere on the switch goes to the other mode, as it does on the rail.
+ */
+function createModeToggle(
+  initial: PatternMode,
+  onChange: (mode: PatternMode) => void,
+  options: { labels: boolean; ariaLabel: string },
+) {
+  let current = initial;
+  const tabs = {} as Record<PatternMode, HTMLElement>;
+
+  function show(mode: PatternMode) {
+    current = mode;
+    for (const m of ["edit", "project"] as PatternMode[]) {
+      tabs[m].classList.toggle("is-active", m === mode);
+      tabs[m].setAttribute("aria-selected", String(m === mode));
+    }
+  }
+
+  const flip = () => {
+    const next: PatternMode = current === "edit" ? "project" : "edit";
+    show(next);
+    onChange(next);
+  };
+
+  const makeTab = (m: PatternMode) => {
+    const tab = el(
+      "button",
+      {
+        type: "button",
+        role: "tab",
+        class: `card-mode-tab is-${m}`,
+        "data-mode": m,
+        title: modeLabel(m),
+        "aria-label": modeLabel(m),
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          flip();
+        },
+      },
+      [modeIcon(m), ...(options.labels ? [el("span", { class: "card-mode-tab-label" }, [modeLabel(m)])] : [])],
+    );
+    tabs[m] = tab;
+    return tab;
+  };
+
+  const element = el(
+    "div",
+    {
+      class: "card-mode-toggle",
+      role: "tablist",
+      "aria-label": options.ariaLabel,
+      onclick: flip,
+    },
+    [makeTab("edit"), makeTab("project")],
+  );
+  show(initial);
+  return element;
+}
+
+/**
+ * The first card in the grid. The rail's Edit | Project switch along its top says what the pattern
+ * will open in; the body opens the file picker, or takes a dropped file, and opens it in that mode.
  */
 function renderAddPatternCard(hero: boolean) {
-  const hintText = t("Core.fileTypes");
+  let mode = readOpenCardMode();
 
-  return el("button", {
-    type: "button",
-    class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
-    "aria-label": t("Core.addPattern"),
-    onclick: () => handleOpenFile(),
-  }, [
-    el("div", { class: "thumbnail open-card-thumb" }, [
-      el("div", { class: "open-card-icon-badge" }, [
-        icon("apparel"),
-        icon("add", { class: "add-pattern-plus" }),
-      ]),
-    ]),
-    el("div", { class: "name-area open-card-footer" }, [
+  const title = el("span", { class: "open-card-title" });
+  const tagline = el("span", { class: "open-card-tagline" });
+  const body = el(
+    "button",
+    {
+      type: "button",
+      class: "open-card-body",
+      onclick: () => handleOpenFile(mode),
+    },
+    [
+      el("div", { class: "open-card-icon-badge" }, [icon("apparel"), icon("add", { class: "add-pattern-plus" })]),
       el("div", { class: "open-card-text" }, [
-        el("span", { class: "open-card-title" }, [t("Core.addPattern")]),
+        title,
+        tagline,
+        el("span", { class: "open-card-filetypes" }, [t("Core.fileTypes")]),
         el("span", { class: "open-card-subtitle open-card-drop-hint" }, [t("Core.dropHint")]),
-        el(
-          "span",
-          {
-            class: "open-card-filetypes",
-          },
-          [hintText],
-        ),
       ]),
-    ]),
+    ],
+  );
+
+  const tabBar = el("div", { class: "card-tabbar" }, [
+    createModeToggle(
+      mode,
+      (m) => {
+        mode = m;
+        saveOpenCardMode(m);
+        applyMode();
+      },
+      { labels: true, ariaLabel: t("Core.openIn") },
+    ),
   ]);
+
+  const card = el(
+    "div",
+    {
+      class: `recent-card open-card add-pattern-card ${hero ? "is-hero" : ""}`,
+      ondragover: (e: DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        (e.currentTarget as HTMLElement).classList.add("is-dragover");
+      },
+      ondragleave: (e: DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).classList.remove("is-dragover");
+      },
+      ondrop: async (e: DragEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        (e.currentTarget as HTMLElement).classList.remove("is-dragover");
+        document.querySelector(".view-load")?.classList.remove("drag-active");
+        const file = e.dataTransfer?.files?.[0];
+        const item = e.dataTransfer?.items?.[0];
+        const handlePromise: Promise<FileSystemHandle | null> | null =
+          item && "getAsFileSystemHandle" in item ? (item as any).getAsFileSystemHandle() : null;
+        let droppedHandle: FileSystemFileHandle | undefined;
+        if (handlePromise) {
+          try {
+            const handle = await handlePromise;
+            if (handle && handle.kind === "file") {
+              droppedHandle = handle as FileSystemFileHandle;
+            }
+          } catch {}
+        }
+        if (file) {
+          invalidateLoadViewCache();
+          await openFileWithMode(file, mode, { handle: droppedHandle });
+        }
+      },
+    },
+    [tabBar, body],
+  );
+
+  function applyMode() {
+    card.classList.toggle("is-mode-edit", mode === "edit");
+    card.classList.toggle("is-mode-project", mode === "project");
+    tagline.textContent = mode === "edit" ? t("Core.openEditTagline") : t("Core.openProjectTagline");
+    title.textContent = mode === "edit" ? t("Core.editPattern") : t("Core.projectPattern");
+    body.setAttribute("aria-label", title.textContent);
+  }
+  applyMode();
+
+  return card;
 }
 
 /**
@@ -186,8 +336,10 @@ function renderCard(file: ProjectRecord) {
     return true;
   };
 
-  const handleEdit = async (e: Event) => {
-    e.stopPropagation();
+  // The mode the card opens in: set by its switch, remembered per pattern.
+  let currentMode = getPatternLastMode(file.id);
+
+  const openInMode = async (mode: PatternMode) => {
     const currentViewLoad = document.querySelector(".view-load");
     if (currentViewLoad) {
       lastScrollTop = currentViewLoad.scrollTop;
@@ -196,27 +348,11 @@ function renderCard(file: ProjectRecord) {
       const ok = await selectCard();
       if (!ok) return;
     }
-    void openPatternMode("edit");
+    void openPatternMode(mode);
   };
 
-  const handleProject = async (e: Event) => {
-    e.stopPropagation();
-    const currentViewLoad = document.querySelector(".view-load");
-    if (currentViewLoad) {
-      lastScrollTop = currentViewLoad.scrollTop;
-    }
-    if (!isSelected) {
-      const ok = await selectCard();
-      if (!ok) return;
-    }
-    void openPatternMode("project");
-  };
-
-  // Takes the pattern off the active projects. Its settings stay, and the file on disk isn't touched.
+  // Closes the pattern tab. Its saved file on disk isn't touched.
   const removeIcon = icon("close");
-  const finishLabel = el("span", { class: "btn-remove-label", "aria-hidden": "true" }, [
-    t("Core.doneExclaim"),
-  ]);
   let isRemoving = false;
   let cardEl: HTMLElement;
 
@@ -231,9 +367,6 @@ function renderCard(file: ProjectRecord) {
       return;
     }
 
-    setIcon(removeIcon, "check");
-    removeBtn.classList.add("is-finished");
-
     if (state.currentProjectId === file.id) {
       state.currentProjectId = null;
       state.currentFileName = "";
@@ -246,9 +379,8 @@ function renderCard(file: ProjectRecord) {
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (!prefersReducedMotion) {
-      await new Promise((r) => setTimeout(r, 350));
       cardEl.classList.add("is-finishing");
-      await new Promise((r) => setTimeout(r, 240));
+      await new Promise((r) => setTimeout(r, 200));
     }
     state.triggerNotify();
   };
@@ -262,7 +394,7 @@ function renderCard(file: ProjectRecord) {
       "aria-label": t("Core.finishAndRemove"),
       onclick: handleRemove,
     },
-    [removeIcon, finishLabel],
+    [removeIcon],
   );
 
   const loadingOverlay = isFetching 
@@ -273,62 +405,122 @@ function renderCard(file: ProjectRecord) {
       ])
     : "";
 
-  const editBtn = el(
+  let menuEl: HTMLElement | null = null;
+  const closeMenu = () => {
+    if (menuEl) {
+      menuEl.remove();
+      menuEl = null;
+      document.removeEventListener("click", closeMenu);
+    }
+  };
+
+  const loadProjectSvg = async (): Promise<string | null> => {
+    if (isSelected && state.currentSvg) return state.currentSvg;
+    const loaded = await getProjectWithContent(file.id);
+    if (!loaded) return null;
+    return new TextDecoder().decode(loaded.data);
+  };
+
+  const menuBtn = el(
     "button",
     {
       type: "button",
-      class: "btn-ghost card-action-btn card-btn-edit",
-      onclick: handleEdit,
+      class: "btn-ghost icon-only btn-card-menu",
+      title: t("Core.patternOptions"),
+      "aria-label": t("Core.patternOptions"),
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        if (menuEl) {
+          closeMenu();
+          return;
+        }
+        // Close any other open card menu
+        document.querySelectorAll(".card-menu-popover").forEach((n) => n.remove());
+        menuEl = el("div", {
+          class: "card-menu-popover",
+          onclick: (ev: Event) => ev.stopPropagation(),
+        }, [
+          el("button", {
+            type: "button",
+            class: "card-menu-item",
+            onclick: async () => {
+              closeMenu();
+              const svgText = await loadProjectSvg();
+              if (!svgText) return;
+              const blob = new Blob([svgText], { type: "image/svg+xml" });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = file.name.toLowerCase().endsWith(".svg") ? file.name : `${formatPatternName(file.name)}.svg`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            },
+          }, [
+            icon("download"),
+            el("span", {}, [t("Common.download")]),
+          ]),
+          el("button", {
+            type: "button",
+            class: "card-menu-item",
+            onclick: async () => {
+              closeMenu();
+              const svgText = await loadProjectSvg();
+              if (!svgText) return;
+              const { exportSvgContent } = await import("@/lib/pdf-export");
+              await exportSvgContent(svgText, "pdf", formatPatternName(file.name));
+            },
+          }, [
+            icon("print"),
+            el("span", {}, [t("Common.print")]),
+          ]),
+        ]);
+        cardEl.appendChild(menuEl);
+        setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
+      },
     },
-    [
-      patternEditIcon(),
-      el("span", { class: "card-action-label" }, [t("Core.navEdit")]),
-    ],
+    [icon("more_horiz")],
   );
 
-  const projectBtn = el(
-    "button",
-    {
-      type: "button",
-      class: "btn-primary card-action-btn card-btn-project",
-      onclick: handleProject,
+  const modeToggle = createModeToggle(
+    currentMode,
+    (m) => {
+      // Like the rail: a tap opens the pattern in the other mode.
+      currentMode = m;
+      setPatternLastMode(file.id, m);
+      cardEl.classList.toggle("is-mode-edit", m === "edit");
+      cardEl.classList.toggle("is-mode-project", m === "project");
+      void openInMode(m);
     },
-    [
-      icon("videocam"),
-      el("span", { class: "card-action-label" }, [t("Header.project")]),
-    ],
+    { labels: false, ariaLabel: t("Core.openIn") },
   );
-
-  // With a mouse they show on hover (and with a keyboard on focus, when selected, or on touch).
-  const cardActions = el("div", { class: "card-actions" }, [editBtn, projectBtn]);
 
   cardEl = el(
     "div",
     {
-      class: `recent-card ${isSelected ? "is-selected " : ""}${isFetching ? "loading-card" : ""}`,
+      class: `recent-card is-mode-${currentMode} ${isSelected ? "is-selected " : ""}${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
       tabindex: "0",
       role: "button",
       "aria-label": formatPatternName(file.name),
       onclick: () => {
-        void selectCard();
+        void openInMode(currentMode);
       },
       onkeydown: (e: KeyboardEvent) => {
         if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
           e.preventDefault();
-          void selectCard();
+          void openInMode(currentMode);
         }
       },
     },
     [
       loadingOverlay,
-      el("div", { class: "thumbnail" }, [cardThumb, cardActions]),
-      el("div", { class: "name-area" }, [
-        el("div", { class: "name-stack" }, [
-          el("span", { class: "name" }, [formatPatternName(file.name)]),
-        ]),
+      el("div", { class: "card-tabbar" }, [
+        modeToggle,
+        el("span", { class: "name card-tabbar-title" }, [formatPatternName(file.name)]),
+        menuBtn,
         removeBtn,
       ]),
+      el("div", { class: "thumbnail" }, [cardThumb]),
     ].filter(Boolean) as (Node | string)[],
   );
 
@@ -440,15 +632,9 @@ export function renderLoadView(): ViewResult {
     }
     if (file) {
       invalidateLoadViewCache();
-      await handleFileSelection(
-        file,
-        () => {
-          invalidateLoadViewCache();
-          if (state.view === "load") state.triggerNotify();
-        },
-        true,
-        { handle: droppedHandle },
-      );
+      await openFileWithMode(file, defaultOpenMode(file.name), {
+        handle: droppedHandle,
+      });
     }
   };
 

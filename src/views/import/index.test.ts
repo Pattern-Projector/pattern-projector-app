@@ -476,16 +476,16 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
       expect(rail().querySelector(".import-rail-edit")).toBeNull();
       expect(rail().querySelector(".import-rail-project")).toBeNull();
-      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save");
+      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save and open in Project");
       expect(rail().querySelector(".import-rail-done")?.classList.contains("btn-ghost")).toBe(true);
-      expect(rail().querySelector(".import-rail-done [data-icon]")?.getAttribute("data-icon")).toBe("save");
+      expect(rail().querySelector(".import-rail-done [data-icon]")?.getAttribute("data-icon")).toBe("check");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
       const printBtn = rail().querySelector(".import-rail-print") as HTMLButtonElement;
       printBtn.click();
       const updatedView = renderImportView();
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
-      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save");
+      expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save and open in Project");
       expect(rail().querySelector(".import-rail-print")?.classList.contains("active")).toBe(false);
       view.destroy();
       updatedView.destroy();
@@ -1208,7 +1208,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
       expect(doneBtn).toBeTruthy();
-      expect(doneBtn.getAttribute("data-label")).toBe("Save");
+      expect(doneBtn.getAttribute("data-label")).toBe("Done");
 
       doneBtn.click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));

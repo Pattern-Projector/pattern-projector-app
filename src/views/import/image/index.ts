@@ -28,7 +28,7 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
-import { closePattern } from "@/lib/navigation";
+import { consumePendingImportTarget, openPatternMode, peekPendingImportTarget } from "@/lib/navigation";
 import * as Engine from "@/views/project/engine";
 import type { Point } from "@/lib/canvas-utils";
 import {
@@ -835,7 +835,7 @@ export function renderImageImportView(): ViewResult {
     const ok = await save();
     if (!ok) return;
     state.onNavigateRequest = null;
-    closePattern();
+    await openPatternMode(consumePendingImportTarget() ?? "edit");
   };
 
   const confirmExitIfNeeded = (proceed: () => void) => {
@@ -964,14 +964,15 @@ export function renderImageImportView(): ViewResult {
     thickenBtn,
   ]);
 
+  const doneTitle = t(peekPendingImportTarget() === "project" ? "Import.doneProject" : "Import.doneEdit");
   const doneGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
       class: "btn-ghost import-rail-done",
-      title: t("Common.save"),
-      "aria-label": t("Common.save"),
-      "data-label": t("Common.save"),
+      title: doneTitle,
+      "aria-label": doneTitle,
+      "data-label": t("Common.done"),
       onclick: () => void finishImport(),
-    }, [icon("save")]),
+    }, [icon("check")]),
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar" }, [enhanceGroup, resetGroup, doneGroup]);

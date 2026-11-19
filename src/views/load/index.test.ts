@@ -8,6 +8,7 @@ import * as thumbnail from "@/lib/thumbnail";
 describe("Load View", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+    localStorage.clear();
     invalidateLoadViewCache();
     state.currentProjectId = null;
     state.currentFileName = "";
@@ -40,10 +41,22 @@ describe("Load View", () => {
       expect(card).not.toBeNull();
       expect(card?.classList.contains("is-hero")).toBe(true);
       expect(view.element.querySelectorAll(".recent-card")).toHaveLength(1);
-      expect(card?.textContent).toContain("Open a pattern");
-      expect(card?.querySelector(".open-card-drop-hint")?.textContent).toBe("Or drop a file here");
-      expect(card?.textContent).toContain("PDF, SVG, JPEG or PNG");
-      expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toEqual(["apparel", "add"]);
+      expect(card?.querySelector(".open-card-title")?.textContent).toBe("Project a pattern");
+      // File tabs say what the pattern opens in. Project is lit until the user picks Edit.
+      expect(card?.querySelector(".card-mode-tab.is-edit")?.textContent).toContain("Edit");
+      expect(card?.querySelector(".card-mode-tab.is-project")?.textContent).toContain("Project");
+      expect(card?.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
+      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe("Cut out your pattern");
+      // The two tabs are one toggle: tapping either flips it.
+      (card?.querySelector(".card-mode-tab.is-project") as HTMLButtonElement).click();
+      expect(card?.querySelector(".card-mode-tab.is-edit")?.classList.contains("is-active")).toBe(true);
+      expect(card?.classList.contains("is-mode-edit")).toBe(true);
+      expect(card?.querySelector(".open-card-title")?.textContent).toBe("Edit a pattern");
+      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe("Tracing, alterations, and layout");
+      expect(localStorage.getItem("open-card-mode")).toBe("edit");
+      expect(card?.textContent).toContain("PDF, SVG, JPEG, or PNG");
+      expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("apparel");
+      expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("add");
       // No recent patterns, so no heading for them.
       expect(view.element.querySelector(".recent-heading")).toBeNull();
 
@@ -75,17 +88,16 @@ describe("Load View", () => {
       expect(cards[0].classList.contains("add-pattern-card")).toBe(true);
       expect(cards[0].classList.contains("is-hero")).toBe(false);
       expect(cards[0].querySelector(".open-card-filetypes")?.textContent).toBe(
-        "PDF, SVG, JPEG or PNG",
+        "PDF, SVG, JPEG, or PNG",
       );
       expect(view.element.querySelector(".recent-heading")?.textContent).toContain("Up to 11 patterns");
 
       const fileCard = cards[1];
       const children = Array.from(fileCard.children).filter((c) => !c.classList.contains("loading-overlay"));
-      // Thumbnail is first child
-      expect(children[0].classList.contains("thumbnail")).toBe(true);
-      // Name area is second child (at the bottom)
-      expect(children[1].classList.contains("name-area")).toBe(true);
-      expect(children[1].querySelector(".name")?.textContent).toBe("summer dress pattern 1");
+      // File tabs and the name along the top, then the thumbnail.
+      expect(children[0].classList.contains("card-tabbar")).toBe(true);
+      expect(children[0].querySelector(".name")?.textContent).toBe("summer dress pattern 1");
+      expect(children[1].classList.contains("thumbnail")).toBe(true);
 
       unsub();
       view.destroy();
@@ -100,13 +112,12 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("gives every card Edit and Project (shown on hover), with no card left picked", async () => {
+    it("gives every card Edit and Project tabs, a ... menu, and a close x", async () => {
       const mockFiles = [
         { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
         { id: "2", name: "shirt.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() - 1000 },
       ];
       vi.spyOn(storage, "listProjects").mockResolvedValue(mockFiles as any);
-      // The pattern that was open: back in the library, it's closed.
       state.currentProjectId = "1";
       state.currentFileName = "dress.svg";
 
@@ -120,8 +131,14 @@ describe("Load View", () => {
       expect(cards).toHaveLength(2);
       for (const card of cards) {
         expect(card.classList.contains("active-card")).toBe(false);
-        expect(card.querySelector(".card-actions .card-btn-edit")).not.toBeNull();
-        expect(card.querySelector(".card-actions .card-btn-project")).not.toBeNull();
+        expect(card.querySelector(".card-tabbar .card-mode-tab.is-edit")).not.toBeNull();
+        expect(card.querySelector(".card-tabbar .card-mode-tab.is-project")).not.toBeNull();
+        // Icons only on pattern cards; the lit tab is Project until a pattern has been flipped to Edit.
+        expect(card.querySelectorAll(".card-mode-tab-label")).toHaveLength(0);
+        expect(card.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
+        expect(card.querySelector(".card-tabbar .btn-card-menu")).not.toBeNull();
+        expect(card.querySelector(".card-tabbar .btn-remove-card")).not.toBeNull();
+        expect(card.querySelector(".card-actions")).toBeNull();
         expect(card.querySelector(".name")?.getAttribute("title")).toBeNull();
         expect(card.querySelector(".save-status-badge")).toBeNull();
       }
@@ -131,7 +148,7 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("tapping a card selects it without navigating away", async () => {
+    it("tapping a card selects it and opens its last-used mode", async () => {
       const mockFiles = [
         { id: "1", name: "dress.svg", thumbnail: "<svg></svg>", lastOpenedAt: Date.now(), revision: 1, bytes: 11 },
       ];
@@ -156,14 +173,13 @@ describe("Load View", () => {
 
       expect(state.currentFileName).toBe("dress.svg");
       expect(state.currentProjectId).toBe("1");
-      expect(state.view).toBe("load");
-      expect(view.element.querySelectorAll(".recent-card")[1].classList.contains("is-selected")).toBe(true);
+      expect(state.view).toBe("project");
 
       unsub();
       view.destroy();
     });
 
-    it("clicking a card's Edit button opens it in the edit view", async () => {
+    it("opens the ... menu on a card with Download and Print", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -185,17 +201,54 @@ describe("Load View", () => {
 
       await new Promise((r) => setTimeout(r, 50));
 
-      const editBtn = view.element.querySelector(".card-btn-edit") as HTMLButtonElement;
-      expect(editBtn).not.toBeNull();
+      const menuBtn = view.element.querySelector(".btn-card-menu") as HTMLButtonElement;
+      expect(menuBtn).not.toBeNull();
+      menuBtn.click();
 
-      editBtn.click();
-      expect(state.view).toBe("edit");
+      const popover = view.element.querySelector(".card-menu-popover");
+      expect(popover).not.toBeNull();
+      expect(popover?.textContent).toContain("Download");
+      expect(popover?.textContent).toContain("Print");
+      expect(popover?.textContent).not.toContain("Open in");
 
       unsub();
       view.destroy();
     });
 
-    it("clicking a card's Project button calibrates first", async () => {
+    it("tapping a card's switch opens the pattern in the other mode", async () => {
+      const mockFiles = [
+        { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
+      ];
+      vi.spyOn(storage, "listProjects").mockResolvedValue(mockFiles as any);
+      state.currentProjectId = "1";
+      state.currentFileName = "dress.svg";
+      state.view = "load";
+
+      let view = renderLoadView();
+      const unsub = state.onViewChange(() => {
+        view = renderLoadView();
+      });
+      await new Promise((r) => setTimeout(r, 50));
+
+      const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      const editTab = fileCard.querySelector(".card-mode-tab.is-edit") as HTMLButtonElement;
+      expect(editTab.getAttribute("aria-label")).toBe("Edit");
+      expect(editTab.getAttribute("title")).toBe("Edit");
+      // Project is lit, so a tap on the switch (either tab) opens Edit, as on the rail.
+      editTab.click();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(state.view).toBe("edit");
+      expect(editTab.classList.contains("is-active")).toBe(true);
+      expect(JSON.parse(localStorage.getItem("pattern-last-mode") ?? "{}")["1"]).toBe("edit");
+      // The card takes its lit tab's colour.
+      expect(fileCard.classList.contains("is-mode-edit")).toBe(true);
+      expect(fileCard.classList.contains("is-mode-project")).toBe(false);
+
+      unsub();
+      view.destroy();
+    });
+
+    it("clicking a card calibrates first when opening Project", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -218,10 +271,10 @@ describe("Load View", () => {
 
       await new Promise((r) => setTimeout(r, 50));
 
-      const projectBtn = view.element.querySelector(".card-btn-project") as HTMLButtonElement;
-      expect(projectBtn).not.toBeNull();
+      const card = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
+      expect(card).not.toBeNull();
 
-      projectBtn.click();
+      card.click();
       await Promise.resolve();
       expect(Engine.settings.isCalibrating).toBe(true);
       expect(state.view).toBe("project");
@@ -257,15 +310,14 @@ describe("Load View", () => {
 
       fileCard.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       await new Promise((r) => setTimeout(r, 50));
-      expect(state.view).toBe("load");
+      expect(state.view).toBe("project");
       expect(state.currentProjectId).toBe("1");
-      expect(view.element.querySelectorAll(".recent-card")[1].classList.contains("is-selected")).toBe(true);
 
       unsub();
       view.destroy();
     });
 
-    it("takes a pattern off the active projects with its x, without asking", async () => {
+    it("closes a pattern from Patterns with its x, without asking", async () => {
       const mockFiles = [
         {
           id: "1",
@@ -295,24 +347,21 @@ describe("Load View", () => {
       await new Promise((r) => setTimeout(r, 50));
 
       const fileCard = view.element.querySelectorAll(".recent-card")[1] as HTMLElement;
-      expect(fileCard.querySelector(".btn-more-card")).toBeNull();
+      expect(fileCard.querySelector(".btn-card-menu")).not.toBeNull();
       const removeBtn = fileCard.querySelector(".btn-remove-card") as HTMLButtonElement;
       expect(removeBtn.querySelector('[data-icon="close"]')).not.toBeNull();
-      expect(removeBtn.title).toBe("Finish and remove");
+      expect(removeBtn.title).toBe("Close");
 
       removeBtn.click();
       await new Promise((r) => setTimeout(r, 50));
 
-      expect(removeBtn.querySelector('[data-icon="check"]')).not.toBeNull();
-      expect(removeBtn.classList.contains("is-finished")).toBe(true);
-      expect(removeBtn.querySelector(".btn-remove-label")?.textContent).toBe("Done!");
       expect(remove).toHaveBeenCalledWith("1");
       expect(document.querySelector(".modal-overlay")).toBeNull();
       expect(state.currentFileName).toBe("");
       expect(state.view).toBe("load");
 
-      // Wait for the Done! hold, then card fade-out and re-render
-      await new Promise((r) => setTimeout(r, 380));
+      // Wait for card fade-out and re-render
+      await new Promise((r) => setTimeout(r, 250));
       expect(fileCard.classList.contains("is-finishing")).toBe(true);
       await new Promise((r) => setTimeout(r, 260));
 

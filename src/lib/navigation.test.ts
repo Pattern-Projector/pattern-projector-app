@@ -75,4 +75,20 @@ describe("navigation", () => {
     back.mockRestore();
     vi.useRealTimers();
   });
+  it("asks a leaving view once, however the pattern was opened", () => {
+    state.silentSetView("project");
+    history.replaceState({ view: "project", fromLoad: true }, "", "");
+    const ask = vi.fn();
+    state.onNavigateRequest = ask;
+    closePattern();
+    // One question, and the view stays until it's answered.
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(state.view).toBe("project");
+    const proceed = ask.mock.calls[0][1] as () => void;
+    const back = vi.spyOn(history, "back").mockImplementation(() => {});
+    proceed();
+    expect(state.onNavigateRequest).toBeNull();
+    expect(ask).toHaveBeenCalledTimes(1);
+    back.mockRestore();
+  });
 });

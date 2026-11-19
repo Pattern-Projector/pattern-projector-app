@@ -33,7 +33,7 @@ test.describe("Load View Integration", () => {
     await page.goto("/");
     const addCard = page.locator(".add-pattern-card");
     await expect(addCard).toBeVisible();
-    await expect(addCard).toContainText("Open a pattern");
+    await expect(addCard).toContainText(/(Edit|Project) a pattern/);
     await expect(page.locator(".recent-card:not(.add-pattern-card)")).toHaveCount(0);
   });
 

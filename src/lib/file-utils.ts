@@ -230,6 +230,10 @@ export async function handleFileSelection(
     state.view = "load";
   }
 
-  if (switchView) state.view = "load";
   reRenderCallback();
+  if (switchView) {
+    // Straight into the mode it was opened for (Edit or Project), not back to the library.
+    const { consumePendingImportTarget, defaultOpenMode, openPatternMode } = await import("@/lib/navigation");
+    await openPatternMode(consumePendingImportTarget() ?? defaultOpenMode(record.name));
+  }
 }

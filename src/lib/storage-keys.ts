@@ -30,4 +30,8 @@ export const STORAGE_KEYS = {
   PWA_OPEN_ATTEMPT: "pwa_open_attempt",
   /** Active extended-mode session id (sessionStorage). */
   EXTEND_SESSION: "extend-session",
+  /** Last opened mode ("edit" | "project") per pattern project ID. */
+  PATTERN_LAST_MODE: "pattern-last-mode",
+  /** Which tab ("edit" | "project") the library's Open a pattern card has lit. */
+  OPEN_CARD_MODE: "open-card-mode",
 } as const;

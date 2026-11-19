@@ -279,25 +279,6 @@ html[data-theme="green"] .view-load {
   height: var(--load-card-height);
 }
 
-.recent-card:not(.skeleton)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0.431 0 0 0 0 0.314 0 0 0 0 0.157 0 0 0 0.11 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)'/%3E%3C/svg%3E");
-  background-repeat: repeat;
-  background-size: 160px 160px;
-}
-
-html[data-theme="dark"] .recent-card:not(.skeleton)::after {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 1 0 0 0 0 0.922 0 0 0 0 0.784 0 0 0 0.06 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23p)'/%3E%3C/svg%3E");
-}
-
-html[data-theme="green"] .recent-card:not(.skeleton)::after {
-  display: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .recent-card {
     transition:
@@ -348,8 +329,8 @@ html[data-theme="green"] .recent-card:not(.skeleton)::after {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  /* Same as the name area below it, so cards stay one colour whatever the app background is. */
-  background: var(--card-bg);
+  /* Clear, so the card's own colour (tinted to its mode) shows through. */
+  background: transparent;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -358,108 +339,8 @@ html[data-theme="green"] .recent-card:not(.skeleton)::after {
   box-sizing: border-box;
 }
 
-/* Edit and Project show on hover, on focus, and when the card is selected. */
-.recent-card .card-actions {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(6px);
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease,
-    visibility 0.15s;
-}
-
-.recent-card:focus-visible .card-actions,
-.recent-card .card-actions:focus-within,
-.recent-card.is-selected .card-actions {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .recent-card:hover .card-actions {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-  }
-}
-
-@media (any-hover: none) {
-  .recent-card .card-actions {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-  }
-}
-
 .recent-card .thumbnail .icon {
   margin: auto;
-}
-
-.recent-card .card-actions {
-  position: absolute;
-  bottom: 0.75rem;
-  left: 0.75rem;
-  right: 0.75rem;
-  display: flex;
-  gap: 0.5rem;
-  z-index: 10;
-}
-
-.recent-card .card-actions .card-action-btn {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  border-radius: 8px;
-  padding: 0 0.5rem;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.recent-card .card-actions .card-action-btn .icon {
-  font-size: 1.25rem;
-  margin: 0;
-}
-
-.recent-card .card-actions .card-btn-edit {
-  background: var(--card-bg);
-  color: var(--color-denim);
-  border: 1px solid var(--color-denim);
-}
-
-@media (hover: hover) {
-  /* The html[data-theme] prefix outranks the dark and green themes' ghost-button hover, which
-     would turn the icon and label purple. */
-  html[data-theme] .recent-card .card-actions .card-btn-edit:not(.active):hover {
-    background: color-mix(in srgb, var(--color-denim) 12%, var(--card-bg)) !important;
-    color: var(--color-denim) !important;
-    border-color: var(--color-denim);
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--color-denim);
-  }
-
-  .recent-card .card-actions .card-btn-project:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
-  }
-}
-
-.recent-card .card-actions .card-action-btn:active {
-  transform: none;
-  box-shadow: none;
-}
-
-@media (pointer: coarse) {
-  .recent-card .card-actions .card-action-btn {
-    min-height: 40px;
-  }
 }
 
 /* Open/Import Card distinctive CTA styling */
@@ -468,10 +349,28 @@ html[data-theme="green"] .recent-card:not(.skeleton)::after {
   background: var(--card-bg);
 }
 
+/* The card takes the colour of its lit tab, so the tab and the card read as one piece. */
+.recent-card.is-mode-edit {
+  --card-accent: var(--color-denim);
+}
+
+.recent-card.is-mode-project {
+  --card-accent: var(--color-purple, var(--primary));
+}
+
+.recent-card.is-mode-edit,
+.recent-card.is-mode-project {
+  background: color-mix(in srgb, var(--card-accent) 12%, var(--card-bg));
+}
+
 @media (hover: hover) {
+  /* Hovering keeps the card the colour of its lit tab, and the lift takes that colour too. */
   .recent-card.open-card:hover {
-    border-color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 4%, var(--card-bg));
+    border-color: var(--card-accent, var(--primary));
+    background: color-mix(in srgb, var(--card-accent, var(--primary)) 12%, var(--card-bg));
+    box-shadow:
+      2px 2px 0 var(--card-accent, var(--primary)),
+      4px 4px 0 var(--card-accent, var(--primary));
   }
 }
 
@@ -549,14 +448,253 @@ html[data-theme="green"] .recent-card:not(.skeleton)::after {
   font-style: italic;
 }
 
-/* "Add pattern": the first card. A button, so it reads like the cards around it. */
+/* File tabs along the top of every card: Edit and Project, the same two tabs as the rail. The
+   lit one joins the card body below it and wears its mode's colour. */
+.card-tabbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 0 6px 0 0;
+  background: color-mix(in srgb, var(--card-bg) 82%, black);
+  border-bottom: 1px solid var(--border-main);
+  z-index: 6;
+}
+
+.card-tabbar-title {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+  padding: 0 0.5rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  color: var(--text-color);
+  text-transform: capitalize;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* The rail's Edit | Project switch, small: each tab wears its own colour, dimmed until lit, and
+   the lit one fills with a tint of it. The whole switch is one 44px touch target that flips. */
+.card-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 2px;
+  flex-shrink: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.card-mode-tab {
+  height: 34px;
+  min-width: 40px;
+  margin-bottom: -1px;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--tab-accent);
+  opacity: 0.72;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.card-mode-tab.is-edit {
+  --tab-accent: var(--color-denim);
+}
+
+.card-mode-tab.is-project {
+  --tab-accent: var(--color-purple, var(--primary));
+}
+
+.card-mode-tab .icon,
+.card-mode-tab .icon svg {
+  width: 17px;
+  height: 17px;
+  font-size: 17px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.card-mode-tab-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.card-mode-tab.is-active {
+  background: color-mix(in srgb, var(--tab-accent) 12%, var(--card-bg));
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .card-mode-tab:not(.is-active):hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--tab-accent) 12%, transparent);
+  }
+}
+
+.card-mode-tab:focus-visible,
+.card-tabbar .btn-card-menu:focus-visible,
+.card-tabbar .btn-remove-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.recent-card .card-tabbar .btn-card-menu,
+.recent-card .card-tabbar .btn-remove-card {
+  align-self: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 !important;
+  border-radius: 8px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (pointer: coarse) {
+  .recent-card .card-tabbar .btn-card-menu,
+  .recent-card .card-tabbar .btn-remove-card {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+.recent-card .card-tabbar .btn-card-menu .icon,
+.recent-card .card-tabbar .btn-remove-card .icon {
+  font-size: 1.15rem;
+  color: inherit;
+}
+
+/* "Open a pattern": the same card, tabs on top saying what the file opens in. */
 .recent-card.add-pattern-card {
   font: inherit;
   color: inherit;
-  text-align: center;
   padding: 0;
   width: 100%;
+  cursor: default;
 }
+
+.add-pattern-card.is-mode-edit {
+  border-color: color-mix(in srgb, var(--color-denim) 60%, transparent);
+}
+
+.add-pattern-card.is-mode-project {
+  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
+}
+
+.add-pattern-card.is-dragover {
+  background: color-mix(in srgb, var(--card-accent, var(--primary)) 22%, var(--card-bg));
+}
+
+.open-card-body {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+}
+
+.open-card-body:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -4px;
+}
+
+.open-card-tagline {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.add-pattern-card.is-mode-edit .open-card-title {
+  color: var(--color-denim) !important;
+}
+
+.add-pattern-card.is-mode-edit .open-card-icon-badge {
+  border-color: color-mix(in srgb, var(--color-denim) 55%, transparent);
+}
+
+.add-pattern-card.is-mode-edit .open-card-icon-badge .icon:not(.add-pattern-plus) {
+  color: var(--color-denim);
+}
+
+.add-pattern-card.is-hero .open-card-title {
+  font-size: 1.35rem !important;
+}
+
+.add-pattern-card.is-hero .open-card-tagline {
+  font-size: 0.95rem;
+}
+
+.card-menu-popover {
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  min-width: 168px;
+  background: var(--card-bg);
+  border: 1.5px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  border-radius: 10px;
+  padding: 0.25rem;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.card-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-menu-item:hover {
+  background: var(--bg-hover);
+}
+
+.card-menu-item .icon {
+  font-size: 1.05rem;
+  color: var(--text-muted);
+}
+
 
 /* The icon sits on a tile with a dashed edge, like a cutting line, and tilts when pointed at. */
 .add-pattern-card .open-card-icon-badge {

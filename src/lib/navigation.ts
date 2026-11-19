@@ -1,6 +1,7 @@
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import { getSessionCalibration } from "@/lib/calibration-session";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 /** The two things you do with an open pattern, switched with the rail's toggle. */
 export type PatternMode = "edit" | "project";
@@ -9,6 +10,55 @@ export type PatternMode = "edit" | "project";
 let beforeLeavingEdit: (() => Promise<boolean>) | null = null;
 type PendingEditTool = "trace" | "split";
 let pendingEditTool: PendingEditTool | null = null;
+let pendingImportTarget: PatternMode | null = null;
+
+function readLastModeMap(): Record<string, PatternMode> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.PATTERN_LAST_MODE);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getPatternLastMode(projectId: string | null | undefined): PatternMode {
+  if (!projectId) return "project";
+  const mode = readLastModeMap()[projectId];
+  return mode === "edit" || mode === "project" ? mode : "project";
+}
+
+export function setPatternLastMode(projectId: string | null | undefined, mode: PatternMode) {
+  if (!projectId) return;
+  try {
+    const map = readLastModeMap();
+    map[projectId] = mode;
+    localStorage.setItem(STORAGE_KEYS.PATTERN_LAST_MODE, JSON.stringify(map));
+  } catch {}
+}
+
+/**
+ * Where a pattern opens when nobody chose: photos need tracing, so they open in Edit; everything
+ * else is ready to project.
+ */
+export function defaultOpenMode(fileName: string | undefined | null): PatternMode {
+  return fileName && /\.(png|jpe?g|gif)$/i.test(fileName) ? "edit" : "project";
+}
+
+export function setPendingImportTarget(mode: PatternMode | null) {
+  pendingImportTarget = mode;
+}
+
+export function peekPendingImportTarget(): PatternMode | null {
+  return pendingImportTarget;
+}
+
+export function consumePendingImportTarget(): PatternMode | null {
+  const target = pendingImportTarget;
+  pendingImportTarget = null;
+  return target;
+}
 
 export function setBeforeLeavingEdit(fn: (() => Promise<boolean>) | null) {
   beforeLeavingEdit = fn;
@@ -36,6 +86,9 @@ export async function openPatternMode(mode: PatternMode, options: { replace?: bo
     const checked = !!getSessionCalibration();
     Engine.settings.isCalibrating = !checked;
   }
+  if (state.currentProjectId) {
+    setPatternLastMode(state.currentProjectId, mode);
+  }
   if (options.replace) state.replaceView(mode);
   else state.view = mode;
 }
@@ -43,6 +96,15 @@ export async function openPatternMode(mode: PatternMode, options: { replace?: bo
 /** Closes the open pattern and goes back to the library. */
 export function closePattern() {
   if (state.view === "load") return;
+  // A view that has to ask first (unsaved changes) asks once, here. Going back through the history
+  // as well would ask a second time, and the answer would be needed twice.
+  if (state.onNavigateRequest) {
+    state.onNavigateRequest("load", () => {
+      state.onNavigateRequest = null;
+      closePattern();
+    });
+    return;
+  }
   if (history.state?.fromLoad && history.length > 1) {
     history.back();
     setTimeout(() => {

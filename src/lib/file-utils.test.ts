@@ -85,7 +85,8 @@ describe("handleFileSelection", () => {
       notified = true;
     });
 
-    expect(state.view).toBe("load");
+    // An SVG opens straight in a mode (Project by default), not on the library page.
+    expect(state.view).toBe("project");
     expect(state.currentFileName).toBe("my-pattern.svg");
     expect(notified).toBe(true);
   });
