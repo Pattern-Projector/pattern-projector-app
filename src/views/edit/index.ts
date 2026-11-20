@@ -632,7 +632,7 @@ export async function renderEditView(): Promise<ViewResult> {
     refreshCanvas: () => canvas.renderDrawings(),
     isDirty,
     closeCheck: () => closeCheck(),
-    checkPieces: (name) => openCheck(name),
+    checkPieces: (name, names) => openCheck(name, names),
   };
 
   // ---- Check pieces ----
@@ -644,9 +644,9 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
   /** Looks at the piece (and the ones after it, in the drawer's order) on its own. */
-  const openCheck = (name: string) => {
+  const openCheck = (name: string, only?: string[]) => {
     if (Engine.isCheckingPieces()) return;
-    const names = Engine.getCheckablePieceNames();
+    const names = only ?? Engine.getCheckablePieceNames();
     const at = names.indexOf(name);
     if (at < 0) return;
     if (Engine.settings.activeTool === "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -744,7 +744,7 @@ export async function renderEditView(): Promise<ViewResult> {
             save: () => actions.save(),
             isDirty,
             selectPenTool: () => setTool("trace"),
-            checkPieces: (name) => openCheck(name),
+            checkPieces: (name, names) => openCheck(name, names),
           }, { animate })]
         : []),
     );

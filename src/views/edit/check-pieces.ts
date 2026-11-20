@@ -34,7 +34,7 @@ const KIND_NAMES: Record<FabricKind, string> = {
 };
 
 /** A fabric's name: the one it was given, otherwise its kind's. */
-function fabricName(id: string): string {
+export function fabricName(id: string): string {
   const fabric = Engine.findFabric(id);
   if (!fabric) return id;
   return fabric.name ?? t(KIND_NAMES[fabric.kind]);
@@ -369,7 +369,7 @@ export function renderCheckChoices(host: paper.Group | paper.Layer) {
   host.getItems({ match: (i: paper.Item) => !!i.data?.isCheckChoice }).forEach((i) => i.remove());
   const scope = Engine.paperScope;
   if (!scope || !Engine.isCheckingPieces()) return;
-  Engine.syncCheckFocus();
+  Engine.syncFocus();
   const piece = Engine.getCheckedPiece();
   if (!piece) return;
   const zoom = Math.max(0.05, Engine.settings.zoom || 1);

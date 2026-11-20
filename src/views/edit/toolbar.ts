@@ -19,6 +19,7 @@ import { icon, type IconName } from "@/lib/icons";
 import { warningIcon } from "@/components/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
+import { fabricName } from "@/views/edit/check-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
@@ -58,7 +59,7 @@ export interface EditActions {
   /** Leaves Check pieces. */
   closeCheck?: () => void;
   /** Opens Check pieces at a piece. */
-  checkPieces?: (name: string) => void;
+  checkPieces?: (name: string, names?: string[]) => void;
 }
 
 function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
@@ -1177,7 +1178,51 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
     ]);
   };
 
+  // Which fabric is laid out: one tab for each a piece is cut from, and Add fabric.
+  const nextKind = Engine.nextFabricKind();
+  content.push(
+    el("div", { class: "edit-fabric-tabs", role: "tablist", "aria-label": t("Edit.fabric") }, [
+      ...Engine.getLayoutFabrics().map(({ fabric, pieces }) =>
+        el("button", {
+          type: "button",
+          role: "tab",
+          class: `btn-ghost edit-fabric-tab ${fabric.id === fab.id ? "active" : ""}`.trim(),
+          "aria-selected": String(fabric.id === fab.id),
+          "data-fabric": fabric.id,
+          onclick: () => {
+            if (fabric.id === fab.id) return;
+            Engine.setActiveFabric(fabric.id);
+            Engine.saveSettings();
+            actions.refresh();
+            actions.refreshCanvas();
+          },
+        }, [t("Edit.fabricTab").replace("{name}", fabricName(fabric.id)).replace("{n}", String(pieces))]),
+      ),
+      ...(nextKind
+        ? [el("button", {
+            type: "button",
+            class: "btn-ghost edit-fabric-add",
+            title: t("Edit.addFabric"),
+            onclick: () => change(() => {
+              Engine.setActiveFabric(Engine.addFabricOfKind(nextKind).id);
+            }),
+          }, [icon("add"), t("Edit.addFabric")])]
+        : []),
+    ]),
+  );
+
   content.push(size("width"), size("length"));
+
+  // Pieces on this fabric whose cutting nobody has looked at: Check pieces steps through them.
+  const guessed = Engine.getGuessedPieceNames(fab.id);
+  const guessLine = guessed.length > 0
+    ? el("button", {
+        type: "button",
+        class: "btn-ghost edit-fabric-guesses",
+        onclick: () => actions.checkPieces?.(guessed[0], guessed),
+      }, [tCount("Edit.guessedCutting", guessed.length)])
+    : null;
+  if (guessLine) content.push(guessLine);
 
   if (!hasFabric) return;
 

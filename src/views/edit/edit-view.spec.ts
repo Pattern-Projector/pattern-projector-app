@@ -190,6 +190,29 @@ test.describe("Edit view", () => {
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
 
+  test("lay out: a tab for each fabric, Add fabric makes another with its own size, and a tap on a piece opens Check pieces", async ({ page }) => {
+    await openInEditView(page);
+    await page.locator(".btn-edit-layout").click();
+
+    // Main to begin with, with how many pieces go on it.
+    const tabs = page.locator(".edit-fabric-tabs .edit-fabric-tab");
+    await expect(tabs).toHaveCount(1);
+    await expect(tabs.first()).toHaveClass(/active/);
+    await expect(tabs.first()).toContainText("Main");
+
+    // A second fabric: its own size, and the first keeps its.
+    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
+    await width.selectText();
+    await width.pressSequentially("45");
+    await width.press("Enter");
+    await page.locator(".edit-fabric-add").click();
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.nth(1)).toHaveClass(/active/);
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("0");
+    await tabs.first().click();
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
+  });
+
   test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);

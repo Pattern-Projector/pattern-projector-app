@@ -117,7 +117,7 @@ export interface DrawerActions {
   isDirty?: boolean;
   selectPenTool?: () => void;
   /** Opens Check pieces on a piece. */
-  checkPieces?: (name: string) => void;
+  checkPieces?: (name: string, names?: string[]) => void;
 }
 
 function renderCollapsibleSection(

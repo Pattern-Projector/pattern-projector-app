@@ -2,7 +2,8 @@
  * The pattern's fabrics: finding one by its kind, naming the kinds a cutting row can be on, and
  * adding the ones a piece's rows need. The names shown for them are the views' (they translate).
  */
-import { newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
+import { MAIN_FABRIC_ID, newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
+import { getCutRow, getCutting, getLayoutPieces } from "./layout-copies";
 import { settings } from "./state";
 
 /** The kinds of fabric, in the order they're offered. */
@@ -26,8 +27,33 @@ export function addFabricOfKind(kind: FabricKind): Fabric {
   const existing = settings.fabrics.find((f) => f.kind === kind);
   if (existing) return existing;
   const fabric = newFabric(kind);
+  // Measured in what the pattern's other fabric is.
+  const first = settings.fabrics[0];
+  if (first) Object.assign(fabric, { unit: first.unit, ...(first.widthUnit ? { widthUnit: first.widthUnit } : {}), ...(first.lengthUnit ? { lengthUnit: first.lengthUnit } : {}) });
   settings.fabrics.push(fabric);
   return fabric;
+}
+
+/** The kind Add fabric adds: the first the pattern has no fabric of, or null when it has them all. */
+export function nextFabricKind(): FabricKind | null {
+  return FABRIC_KINDS.find((kind) => !settings.fabrics.some((f) => f.kind === kind)) ?? null;
+}
+
+/** The pieces cut from a fabric (they have a row on it), by name. */
+function getPiecesOnFabric(fabricId: string): paper.Layer[] {
+  return getLayoutPieces().filter((l) => !!getCutRow(l, fabricId));
+}
+
+/** What Lay out offers to switch between: the fabrics a piece is cut from, and the one being laid out, with how many pieces go on each. */
+export function getLayoutFabrics(): { fabric: Fabric; pieces: number }[] {
+  return settings.fabrics
+    .map((fabric) => ({ fabric, pieces: getPiecesOnFabric(fabric.id).length }))
+    .filter(({ fabric, pieces }) => pieces > 0 || fabric.id === settings.activeFabricId || fabric.id === MAIN_FABRIC_ID);
+}
+
+/** The pieces on a fabric whose cutting is still a guess. */
+export function getGuessedPieceNames(fabricId: string): string[] {
+  return getPiecesOnFabric(fabricId).filter((l) => !getCutting(l).confirmed).map((l) => l.name);
 }
 
 /** Adds the fabrics rows are on that the pattern doesn't have yet. */

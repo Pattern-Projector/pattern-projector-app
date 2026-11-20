@@ -142,8 +142,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       expect(Engine.getLayerContentBounds(l)!.right).toBeLessThanOrEqual(fabricRight);
       expect(Engine.getLayerContentBounds(l)!.left).toBeGreaterThanOrEqual(0);
     }
-    // The piece left out goes beside the fabric
-    expect(Engine.getLayerContentBounds(facing)!.left).toBeGreaterThan(fabricRight);
+    // The piece left out isn't shown on the layout
+    expect(facing.visible).toBe(false);
 
     // Folded fabric: no other half and no mirrored copy; the front's fold goes on the fabric's fold
     Engine.activeFabric().folded = true;

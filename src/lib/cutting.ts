@@ -56,6 +56,8 @@ export interface Fabric {
    * its copy (paper.js Matrix values), one for each copy Lay out shows.
    */
   placements: Record<string, number[][]>;
+  /** Where each piece itself lay on this fabric (the first point of its outline), so switching fabrics puts it back. */
+  origins?: Record<string, [number, number]>;
 }
 
 /** A new fabric. Its id is its kind's name; a second fabric of a kind needs an id of its own. */
@@ -113,7 +115,7 @@ export function fabricsFromSaved(saved: { fabrics?: unknown; fabricDimensions?: 
   if (Array.isArray(saved?.fabrics)) {
     for (const raw of saved.fabrics as Partial<Fabric>[]) {
       if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || list.some((f) => f.id === raw.id)) continue;
-      list.push({ ...newFabric(raw.kind ?? "main", raw.id), ...raw, placements: { ...(raw.placements ?? {}) } });
+      list.push({ ...newFabric(raw.kind ?? "main", raw.id), ...raw, placements: { ...(raw.placements ?? {}) }, ...(raw.origins ? { origins: { ...raw.origins } } : {}) });
     }
   } else if (saved?.fabricDimensions && typeof saved.fabricDimensions === "object") {
     const old = saved.fabricDimensions as Partial<Fabric> & { directional?: boolean };
@@ -126,5 +128,5 @@ export function fabricsFromSaved(saved: { fabrics?: unknown; fabricDimensions?: 
 
 /** Whether the fabrics hold anything worth saving: a size, a placement, or more than Main. */
 export function fabricsWorthSaving(fabrics: readonly Fabric[]): boolean {
-  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || Object.keys(f.placements).length > 0);
+  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || Object.keys(f.placements).length > 0 || Object.keys(f.origins ?? {}).length > 0);
 }

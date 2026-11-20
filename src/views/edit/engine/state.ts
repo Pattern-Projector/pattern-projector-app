@@ -332,6 +332,10 @@ export function setFocusHidden(layers: paper.Layer[]) {
   focusHidden = layers;
 }
 
+export function getFocusHidden(): paper.Layer[] {
+  return focusHidden;
+}
+
 export function withFocusShown<T>(fn: () => T): T {
   const hidden = focusHidden.filter((l) => l.isInserted() && l.visible === false);
   hidden.forEach((l) => (l.visible = true));

@@ -48,11 +48,11 @@ describe("Edit View: Check pieces", () => {
     start(0);
     expect(Engine.isCheckingPieces()).toBe(true);
     expect(Engine.getCheckProgress()).toMatchObject({ index: 0, total: 2 });
-    Engine.syncCheckFocus();
+    Engine.syncFocus();
     expect(hiddenNames()).toEqual(["Back"]);
 
     expect(Engine.stepCheckPiece(1)).toBe(true);
-    Engine.syncCheckFocus();
+    Engine.syncFocus();
     expect(Engine.getCheckedPiece()?.name).toBe("Back");
     expect(hiddenNames()).toEqual(["Front"]);
     expect(Engine.stepCheckPiece(1)).toBe(false);
@@ -66,7 +66,7 @@ describe("Edit View: Check pieces", () => {
     addPiece("Front", 100);
     addPiece("Back", 400);
     start(0);
-    Engine.syncCheckFocus();
+    Engine.syncFocus();
     Engine.snapshotProject();
     expect(JSON.parse(Engine.settings.paperJSON as string)).toBeTruthy();
     // The hidden piece is in the saved pattern, shown.

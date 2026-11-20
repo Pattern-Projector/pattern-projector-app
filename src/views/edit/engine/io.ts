@@ -427,9 +427,14 @@ export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLab
     }
     // Where its copies were put on each fabric stays with it.
     for (const fabric of settings.fabrics) {
-      if (!fabric.placements[old]) continue;
-      fabric.placements[next] = fabric.placements[old];
-      delete fabric.placements[old];
+      if (fabric.placements[old]) {
+        fabric.placements[next] = fabric.placements[old];
+        delete fabric.placements[old];
+      }
+      if (fabric.origins?.[old]) {
+        fabric.origins[next] = fabric.origins[old];
+        delete fabric.origins[old];
+      }
     }
   }
   if (opts.syncLabel !== false) {

@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } from "./state";
-import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
+import { getFabricArea, getLayerContentBounds, translateLayerItems, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 
 /** How a piece was cut before cutting rows, still the choices Lay out's menu offers. */
 type CutChoice = LegacyCutChoice;
@@ -338,12 +338,60 @@ export function makePreviewItems(layer: paper.Layer, row: CutRow | null): paper.
   return items;
 }
 
+/** Whether the pieces are laid out on screen now (so where they are is where they lie on the fabric). */
+let layoutShown = false;
+
+/** Runs after the copies are made or taken away: which pieces are shown follows from what's laid out (set by the engine). */
+let afterLayoutSync: (() => void) | null = null;
+export function setAfterLayoutSync(fn: (() => void) | null) {
+  afterLayoutSync = fn;
+}
+
+/** A piece's place: the first point of its outline. */
+function pieceAnchor(piece: paper.Layer): paper.Point | null {
+  return firstPath(copySource(piece))?.firstSegment.point ?? null;
+}
+
+/** Keeps where each piece lies on the fabric being laid out (the pieces cut from it). */
+function recordPieceOrigins() {
+  if (!layoutShown) return;
+  const fabric = activeFabric();
+  for (const piece of getLayoutPieces()) {
+    if (piece.visible === false || !getCutRow(piece)) continue;
+    const at = pieceAnchor(piece);
+    if (!at) continue;
+    (fabric.origins ??= {})[piece.name] = [Math.round(at.x * 1e3) / 1e3, Math.round(at.y * 1e3) / 1e3];
+  }
+}
+
+/** Puts the pieces cut from the fabric where they lay on it, those it has no place for staying where they are. */
+function applyPieceOrigins(fabric: Fabric) {
+  for (const piece of getLayoutPieces()) {
+    const origin = fabric.origins?.[piece.name];
+    if (!origin || !getCutRow(piece, fabric.id) || settings.hiddenPieceNames?.includes(piece.name)) continue;
+    const at = pieceAnchor(piece);
+    if (at) translateLayerItems(piece, new paperScope!.Point(origin[0], origin[1]).subtract(at));
+  }
+}
+
 /** Takes Lay out's copies away, keeping where they were (on their pieces). */
 function removeLayoutCopies() {
   if (!paperScope?.project) return;
   recordLayoutCopyPlacements();
   paperScope.project.layers.filter(isLayoutCopy).forEach((l) => l.remove());
   paperScope.project.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutHalf }).forEach((i) => i.remove());
+  layoutShown = false;
+}
+
+/** Lays out on another fabric: the pieces go where they lay on it, with the copies it asks for. */
+export function setActiveFabric(id: string) {
+  if (!paperScope?.project || id === settings.activeFabricId) return;
+  const next = settings.fabrics.find((f) => f.id === id);
+  if (!next) return;
+  removeLayoutCopies();
+  settings.activeFabricId = id;
+  applyPieceOrigins(next);
+  syncLayoutCopies();
 }
 
 /**
@@ -354,10 +402,12 @@ export function syncLayoutCopies() {
   if (!paperScope?.project) return;
   moveLegacyLayoutData();
   removeLayoutCopies();
+  afterLayoutSync?.();
   if (settings.activeTool === "layout") addLayoutCopies();
 }
 
 function addLayoutCopies() {
+  layoutShown = true;
   const active = paperScope!.project.activeLayer;
   const folded = !!activeFabric().folded;
   for (const layer of getLayoutPieces()) {
@@ -472,6 +522,7 @@ function matrixFrom(src: paper.Point[], dst: paper.Point[]): paper.Matrix | null
 /** Keeps where each copy is, on its piece, as the matrix from the piece to the copy. */
 export function recordLayoutCopyPlacements() {
   if (!paperScope?.project) return;
+  recordPieceOrigins();
   for (const copy of paperScope.project.layers.filter(isLayoutCopy)) {
     const piece = paperScope.project.layers.find((l) => l.name === copy.data.layoutCopyOf && !isLayoutCopy(l));
     if (!piece) continue;

@@ -1095,3 +1095,19 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   text-decoration: underline dashed;
   text-underline-offset: 3px;
 }
+
+/* Lay out's fabric switch: a tab for each fabric, then Add fabric. */
+.edit-fabric-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+.edit-fabric-tab.active {
+  background: color-mix(in srgb, var(--border-main) 60%, transparent);
+  font-weight: 600;
+}
+.edit-fabric-guesses {
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+}

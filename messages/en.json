@@ -446,7 +446,12 @@
     "checkGuessed": "Dashed lines and rows are guesses. Change what's wrong, then tap Looks right.",
     "whatYoullCut": "What you'll cut",
     "historyChecked": "Checked a piece",
-    "cutChip": "Cut {n} · {fabric}"
+    "cutChip": "Cut {n} · {fabric}",
+    "fabricTab": "{name} · {n}",
+    "guessedCutting": {
+      "one": "1 piece has guessed cutting info. Check it",
+      "other": "{n} pieces have guessed cutting info. Check them"
+    }
   },
   "Guideline": {
     "noLine": "No straight line there. Select on a line, or drag to draw one.",

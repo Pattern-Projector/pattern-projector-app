@@ -83,27 +83,6 @@ export function renameCheckedPiece(from: string, to: string) {
 }
 
 /**
- * Shows only the piece being looked at (it's the pieces' own visibility that changes, and only on
- * screen: see withFocusShown). Safe to run again after anything redraws or restores the pattern.
- */
-export function syncCheckFocus() {
-  if (!paperScope?.project) return;
-  const current = getCheckedPiece();
-  const hidden: paper.Layer[] = [];
-  for (const layer of paperScope.project.layers) {
-    if (layer.name === "Background") continue;
-    if (checking && current) {
-      if (layer === current) layer.visible = true;
-      else {
-        if (layer.visible !== false) layer.visible = false;
-        hidden.push(layer);
-      }
-    }
-  }
-  setFocusHidden(checking ? hidden : []);
-}
-
-/**
  * Stops looking at pieces: the others are shown again (but the ones hidden in the pattern stay
  * hidden), and the tool it came from is returned.
  */

@@ -14,6 +14,7 @@ export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/layout-copies";
 export * from "./engine/check-pieces";
+export * from "./engine/focus";
 export * from "./engine/fabrics";
 export * from "./engine/tools";
 
@@ -28,7 +29,8 @@ import {
   activeTracePath,
   activeFabric,
 } from "./engine/state";
-import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
+import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, setAfterLayoutSync, syncLayoutCopies } from "./engine/layout-copies";
+import { syncFocus } from "./engine/focus";
 import {
   pushHistory,
   resetHistory,
@@ -280,6 +282,7 @@ setHistoryHooks({
 });
 
 setBeforeSnapshot(recordLayoutCopyPlacements);
+setAfterLayoutSync(syncFocus);
 
 setSeamHooks({
   saveSettings,
