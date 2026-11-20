@@ -50,6 +50,8 @@ interface Matchers {
   numbers: Record<string, number>;
   /** "pair" after a number. */
   pair: string | null;
+  /** The words between a count and the cut word in a language that puts the count first, or null when it doesn't. */
+  times: string | null;
 }
 
 const FABRIC_KINDS: FabricKind[] = ["interfacing", "lining", "contrast", "main"];
@@ -78,6 +80,7 @@ function matchersFor(words: Partial<CutWords>): Matchers {
     number: `(\\d+(?![\\d.,/])${numberWords ? `|${numberWords}${whole === false ? "" : "(?![\\p{L}\\p{N}])"}` : ""})`,
     numbers,
     pair: wordsPattern(words.pair, whole),
+    times: words.times ? wordAlternatives(words.times) : null,
   };
   matchersCache.set(words, made);
   return made;
@@ -113,6 +116,8 @@ function countIn(text: string, m: Matchers): Counted | null {
   const pairs = m.pair ? `(?:\\s*(${m.pair}))?` : "()";
   const strong: RegExp[] = [];
   if (m.cut) strong.push(new RegExp(`${m.cut}\\s*:?\\s*[x×]?\\s*${m.number}(?:\\s*[x×](?![\\s\\d]*\\d))?${pairs}`, "iu"));
+  // "2x zuschneiden", "2 keer knippen": the count first, in the languages that say it that way.
+  if (m.cut && m.times) strong.push(new RegExp(`(?<![\\d.,/])${m.number}\\s*(?:[x×]|${m.times})?\\s*:?\\s*${m.cut}`, "iu"));
   for (const fabric of m.fabrics) {
     strong.push(new RegExp(`(?<![\\d.,/])${m.number}${pairs}\\s+(?=${fabric.re.source})`, "iu"));
   }
@@ -160,13 +165,25 @@ function parseNote(raw: string, m: Matchers): ParsedNote {
   return { rows, bare, foldAlone };
 }
 
-/** A note read in the first language (every one is tried) that finds anything in it. */
+/** How much of a note a language's words read: rows, a fabric other than the main one, the fold. */
+function readScore(note: ParsedNote): number {
+  return note.rows.length * 4 + (note.rows.some((r) => r.fabric !== "main") ? 2 : 0) + (note.foldAlone || note.rows.some((r) => r.onFold) ? 1 : 0);
+}
+
+/**
+ * A note read in whichever language reads the most of it (every one is tried; the first of those
+ * that read the same wins, so English comes first). Languages share words ("cortar", "klipp"), and
+ * the one that knows more of the note ("na dobra") is the one it's written in.
+ */
 function readNote(raw: string, tables: CutWordTable): ParsedNote | null {
+  let best: { note: ParsedNote; score: number } | null = null;
   for (const words of Object.values(tables)) {
     const note = parseNote(raw, matchersFor(words));
-    if (note.rows.length > 0 || note.foldAlone) return note;
+    if (note.rows.length === 0 && !note.foldAlone) continue;
+    const score = readScore(note);
+    if (!best || score > best.score) best = { note, score };
   }
-  return null;
+  return best?.note ?? null;
 }
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();

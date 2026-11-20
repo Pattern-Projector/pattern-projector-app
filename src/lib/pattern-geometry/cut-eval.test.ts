@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { isFoldLabel, parseCutInfo } from "./cut-notes";
+import { CUT_WORDS } from "./cut-words";
 
 /**
  * What cutting notes read from the pattern corpus: `npm run cut-eval`. The patterns aren't in the
@@ -9,8 +10,12 @@ import { isFoldLabel, parseCutInfo } from "./cut-notes";
  * look like a note but weren't read (MISSED), so a missing word shows up. It reports and doesn't fail on what it finds.
  */
 const CORPUS = "corpus";
-/** Texts that look like they're about cutting, whether or not they were read. */
-const LOOKS_LIKE_A_NOTE = /\bcut\b|fold|\d\s*[x×]\b|\b[x×]\s*\d|lining|interfacing|zuschneiden|couper|cortar|bruch|\bpli\b|doblez/i;
+/** Texts that look like they're about cutting, whether or not they were read: any language's cut, fold and fabric words, and counts. */
+const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const LOOKS_LIKE_A_NOTE = new RegExp(
+  `${Object.values(CUT_WORDS).flatMap((w) => [...(w.cut ?? []), ...(w.foldLabel ?? []), ...(w.onFold ?? []), ...Object.values(w.fabrics ?? {}).flat()]).map(escapeRe).join("|")}|\\d\\s*[x×]\\b|\\b[x×]\\s*\\d`,
+  "iu",
+);
 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&apos;": "'" };
 

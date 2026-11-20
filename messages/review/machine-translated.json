@@ -1,0 +1,140 @@
+{
+  "fr": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "de": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "es": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "it": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "nl": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "pt-BR": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "sv": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "da": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "nb-NO": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "fi": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "hu": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "cs": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "sl": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ],
+  "tr": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.and",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair",
+    "cutWords.times"
+  ],
+  "zh-Hans": [
+    "cutWords.cut",
+    "cutWords.onFold",
+    "cutWords.foldLabel",
+    "cutWords.fabrics",
+    "cutWords.numbers",
+    "cutWords.pair"
+  ]
+}
