@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
 import { renderCheckCard, handleCheckTap, handleCheckKey, renderCheckChoices, type CheckActions } from "./check-pieces";
@@ -162,5 +162,39 @@ describe("Edit View: Check pieces", () => {
     expect(handleCheckKey(new KeyboardEvent("keydown", { key: "Escape" }), actions)).toBe(true);
     expect(calls.close).toBe(1);
     expect(handleCheckKey(new KeyboardEvent("keydown", { key: "Enter" }), actions)).toBe(false);
+  });
+});
+
+describe("Edit View: the chip by a traced piece", () => {
+  it("shows while a traced piece's cutting is a guess, opens Check pieces on a tap, and goes once confirmed", async () => {
+    const { renderCutChips, handleCutChipTap, setCheckOpener } = await import("./check-pieces");
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(scope);
+    scope.project.clear();
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    Engine.settings.activeTool = "select";
+    const traced = new scope.Layer({ name: "Collar", data: { madeByTrace: true } });
+    new scope.Path.Rectangle({ from: [100, 100], to: [300, 300], strokeColor: "#000" });
+    const drawn = new scope.Layer({ name: "Drawn" });
+    new scope.Path.Rectangle({ from: [500, 100], to: [700, 300], strokeColor: "#000" });
+    const host = new scope.Group();
+    renderCutChips(host);
+    const chips = host.getItems({ match: (i: paper.Item) => !!i.data?.isCutChip });
+    expect(chips.length).toBe(2); // frame and text, for the traced piece only
+    expect(chips.some((c) => (c as paper.PointText).content === "Cut 1 · Main")).toBe(true);
+
+    const opened = vi.fn();
+    setCheckOpener(opened);
+    const text = chips.find((c) => c.className === "PointText")!;
+    expect(handleCutChipTap(text.bounds.center)).toBe(true);
+    expect(opened).toHaveBeenCalledWith("Collar");
+    expect(handleCutChipTap(new scope.Point(900, 900))).toBe(false);
+
+    Engine.setCutting(traced, { ...Engine.getCutting(traced), confirmed: true });
+    renderCutChips(host);
+    expect(host.getItems({ match: (i: paper.Item) => !!i.data?.isCutChip })).toHaveLength(0);
+    expect(drawn.name).toBe("Drawn");
+    setCheckOpener(null);
   });
 });

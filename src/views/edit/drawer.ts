@@ -9,6 +9,8 @@ import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
+import { describeCutting } from "@/views/edit/check-pieces";
+import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
   findPiecesState,
@@ -396,34 +398,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, 
   ];
 }
 
-/** A text box that renames a piece when it's left or Enter is pressed (Escape keeps the name). */
-export function renameInput(layer: paper.Layer, value: string, actions: { refresh: () => void; refreshCanvas: () => void }, className: string, onRenamed?: (was: string) => void): HTMLInputElement {
-  const input = el("input", { type: "text", class: className, value, "aria-label": t("Edit.rename") }) as HTMLInputElement;
-  let done = false;
-  const commit = (keep: boolean) => {
-    if (done) return;
-    done = true;
-    // (A name that's only a number: paper.js won't take it.)
-    const next = Engine.paperSafeName(input.value.trim());
-    if (keep && next && next !== layer.name) {
-      Engine.pushHistory(t("Edit.historyRename"));
-      const was = layer.name;
-      Engine.renamePiece(layer, input.value);
-      onRenamed?.(was);
-      Engine.saveSettings();
-      actions.refreshCanvas();
-    }
-    actions.refresh();
-  };
-  input.onblur = () => commit(true);
-  input.onkeydown = (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter") commit(true);
-    else if (e.key === "Escape") commit(false);
-  };
-  return input;
-}
-
 function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, actions: DrawerActions): HTMLElement {
   const redraw = () => {
     actions.refresh();
@@ -553,6 +527,20 @@ function renderPieces(
       holdTimer = null;
     };
 
+    // What it's cut as, under the name (a guess is dashed); a tap opens Check pieces at it.
+    const cutting = actions.checkPieces && !layer.data?.isMarkings ? describeCutting(layer) : null;
+    const cuttingLine = cutting
+      ? el("button", {
+          type: "button",
+          class: `edit-piece-cutting-line ${cutting.guessed ? "is-guessed" : ""}`.trim(),
+          title: t("Edit.cutting"),
+          onclick: (e: Event) => {
+            e.stopPropagation();
+            actions.checkPieces?.(layer.name);
+          },
+        }, [cutting.text])
+      : null;
+
     return el("div", {
       class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"}`.trim(),
       role: "button",
@@ -595,7 +583,7 @@ function renderPieces(
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
-      nameEl,
+      el("div", { class: "edit-piece-text" }, [nameEl, ...(cuttingLine ? [cuttingLine] : [])]),
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);

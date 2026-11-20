@@ -11,7 +11,8 @@ import { icon } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
 import type { CutRow, FabricKind } from "@/lib/cutting";
 import * as Engine from "./engine";
-import { renameInput } from "./drawer";
+import { renameInput } from "./rename-input";
+import { isFindPiecesWizardActive } from "./find-pieces";
 import { INK_KEY } from "./engine/ink";
 
 /** What the card needs from the edit view. */
@@ -37,6 +38,22 @@ function fabricName(id: string): string {
   const fabric = Engine.findFabric(id);
   if (!fabric) return id;
   return fabric.name ?? t(KIND_NAMES[fabric.kind]);
+}
+
+/** What a piece is cut as, in a few words ("2 Main · 2 Interfacing", or "Left out"), and whether it's still a guess. */
+export function describeCutting(piece: paper.Layer): { text: string; guessed: boolean } {
+  const cutting = Engine.getCutting(piece);
+  const text = cutting.rows.length === 0 ? t("Edit.leftOut") : cutting.rows.map((r) => `${r.count} ${fabricName(r.fabric)}`).join(" · ");
+  return { text, guessed: !cutting.confirmed };
+}
+
+/** Opens Check pieces at a piece (set by the edit view). */
+let opener: ((name: string) => void) | null = null;
+export function setCheckOpener(fn: ((name: string) => void) | null) {
+  opener = fn;
+}
+export function openCheckAt(name: string) {
+  opener?.(name);
 }
 
 /** The edit view's actions while Check pieces is open, for the keys (set by the view that opens it). */
@@ -279,6 +296,66 @@ export function renderCheckCard(a: CheckActions): HTMLElement | null {
       onclick: () => looksRight(a),
     }, [icon("check"), last ? t("Common.done") : t("Edit.looksRight")]),
   ]);
+}
+
+// ---- The chip by a traced piece ----
+
+/** Where each chip was drawn (by piece name), for a tap to find. */
+let chipRects = new Map<string, paper.Rectangle>();
+
+/**
+ * A small dashed chip under each traced piece whose cutting is still a guess ("Cut 1 · Main").
+ * Nothing opens by itself, since a magazine pattern means tracing many pieces in a row; a tap on
+ * the chip opens Check pieces at the piece.
+ */
+export function renderCutChips(host: paper.Group | paper.Layer) {
+  host.getItems({ match: (i: paper.Item) => !!i.data?.isCutChip }).forEach((i) => i.remove());
+  chipRects = new Map();
+  const scope = Engine.paperScope;
+  const tool = Engine.settings.activeTool;
+  if (!scope || tool === "layout" || tool === "check" || isFindPiecesWizardActive()) return;
+  const zoom = Math.max(0.05, Engine.settings.zoom || 1);
+  for (const piece of Engine.getCheckablePieceNames().map((n) => scope.project.layers.find((l) => l.name === n)!)) {
+    if (!piece?.visible || !piece.data?.madeByTrace || Engine.getCutting(piece).confirmed) continue;
+    const bounds = Engine.getLayerContentBounds(piece);
+    if (!bounds) continue;
+    const cutting = Engine.getCutting(piece);
+    const text = cutting.rows.length === 0
+      ? t("Edit.leftOut")
+      : cutting.rows.map((r) => t("Edit.cutChip").replace("{n}", String(r.count)).replace("{fabric}", fabricName(r.fabric))).join(", ");
+    const label = new scope.PointText({
+      point: [bounds.center.x, bounds.bottom + 26 / zoom],
+      content: text,
+      fillColor: new scope.Color(Engine.EDIT_ANNOTATION_COLOR),
+      fontSize: 12 / zoom,
+      fontFamily: "sans-serif",
+      justification: "center",
+    });
+    const box = label.bounds.expand(10 / zoom, 6 / zoom);
+    const frame = new scope.Path.Rectangle({ rectangle: box, radius: 8 / zoom });
+    frame.fillColor = new scope.Color("#ffffff");
+    frame.fillColor.alpha = 0.85;
+    frame.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+    frame.strokeWidth = 1.5;
+    frame.strokeScaling = false;
+    frame.dashArray = [5, 4];
+    for (const item of [frame, label]) {
+      item.data = { isHelper: true, isCutChip: true };
+      host.addChild(item);
+    }
+    label.bringToFront();
+    chipRects.set(piece.name, box);
+  }
+}
+
+/** A tap on a chip opens Check pieces at its piece. True when it was on one. */
+export function handleCutChipTap(pt: paper.Point): boolean {
+  for (const [name, rect] of chipRects) {
+    if (!rect.contains(pt)) continue;
+    openCheckAt(name);
+    return true;
+  }
+  return false;
 }
 
 // ---- The canvas ----

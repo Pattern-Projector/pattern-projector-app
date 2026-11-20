@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
 import { writePatternBlock } from "@/lib/pattern-block";
-import { handleLayoutChoiceTap, closeLayoutChoiceMenu, layoutLayerAt } from "./layout-pieces";
+import { handleLayoutChoiceTap, layoutLayerAt } from "./layout-pieces";
+import { setCheckOpener } from "./check-pieces";
 
 describe("Edit View: cutting pieces on the fabric layout", () => {
   let scope: paper.PaperScope;
@@ -184,37 +185,32 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(a.intersects(b.expand(-2))).toBe(false);
   });
 
-  it("choosing pieces: a tap opens a piece's menu, and a tap on a side of a piece on the fold makes it the fold", () => {
-    const front = addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
-    const back = addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
+  it("choosing pieces: a tap on a piece or its copy opens Check pieces at that piece", () => {
+    addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
+    addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
     Object.assign(Engine.activeFabric(), { width: 16, length: 12, unit: "in" });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
-    const onChange = vi.fn();
+    const opened = vi.fn();
+    setCheckOpener(opened);
 
-    // Inside Back's mirrored copy: Back's menu, with its choice marked
+    // Inside Back's mirrored copy: Back
     const copy = placed(copyLayers()[0]);
-    expect(handleLayoutChoiceTap(copy.center, 1, { x: 10, y: 10 }, onChange)).toBe(true);
-    const menu = document.querySelector(".layout-cut-menu")!;
-    expect(menu.querySelector(".layout-cut-menu-title")?.textContent).toBe("Back");
-    expect(menu.querySelector(".dropdown-item.active")?.getAttribute("data-cut")).toBe("pair");
-    (menu.querySelector('[data-cut="skip"]') as HTMLElement).click();
-    expect(Engine.getCutChoice(back)).toBe("skip");
-    expect(copyLayers()).toHaveLength(0);
-    // Left out: straight off the fabric
-    expect(placed(back).left).toBeGreaterThan(16 * IN);
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(document.querySelector(".layout-cut-menu")).toBeNull();
-
-    // The top side of the front becomes its fold, and its other half moves with it
-    expect(handleLayoutChoiceTap(new scope.Point(200, 101), 1, { x: 10, y: 10 }, onChange)).toBe(true);
-    expect(Math.round(Engine.getFoldEdge(front)!.a.y)).toBe(100);
-    expect(Math.round(halves()[0].bounds.top)).toBe(-300);
-    expect(document.querySelector(".layout-cut-menu")).toBeNull();
+    expect(handleLayoutChoiceTap(copy.center)).toBe(true);
+    expect(opened).toHaveBeenLastCalledWith("Back");
+    // On the front's other half: Front
+    expect(handleLayoutChoiceTap(halves()[0].bounds.center)).toBe(true);
+    expect(opened).toHaveBeenLastCalledWith("Front");
 
     // Away from the pieces: nothing
-    expect(handleLayoutChoiceTap(new scope.Point(1500, 1200), 1, { x: 10, y: 10 }, onChange)).toBe(false);
-    closeLayoutChoiceMenu();
+    opened.mockClear();
+    expect(handleLayoutChoiceTap(new scope.Point(1500, 1200))).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+
+    // Not laying out: nothing
+    Engine.settings.activeTool = "select";
+    expect(handleLayoutChoiceTap(copy.center)).toBe(false);
+    setCheckOpener(null);
   });
 
   it("says how much fabric is used and left, and which pieces don't fit, with the space chosen between pieces", () => {
@@ -403,34 +399,6 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       expect(Math.abs(placed.b.x)).toBeLessThan(0.5);
     });
   }
-
-  it("after choosing cut on fold, the next tap picks the fold line, even one drawn inside the piece", () => {
-    // A piece with a "cut on fold" line drawn on it, away from where a guess would put the fold
-    const front = addPiece("Front", 100, 100, 400, 600);
-    new scope.Path.Line({ from: [300, 100], to: [300, 700], strokeColor: "#000", dashArray: [8, 4] });
-    Engine.settings.activeTool = "layout";
-    Engine.syncLayoutCopies();
-    const onChange = vi.fn();
-
-    expect(handleLayoutChoiceTap(new scope.Point(150, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
-    (document.querySelector('.layout-cut-menu [data-cut="fold"]') as HTMLElement).click();
-    expect(Engine.getCutChoice(front)).toBe("fold");
-
-    // The tap a little off the line still finds it
-    expect(handleLayoutChoiceTap(new scope.Point(312, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
-    expect(document.querySelector(".layout-cut-menu")).toBeNull();
-    const fold = Engine.getFoldEdge(front)!;
-    expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([300, 300]);
-    // Unfolded across that line
-    const half = Engine.getPieceOutline(halves()[0])!;
-    expect(Math.round(half.bounds.left)).toBe(100);
-    expect(Math.round(half.bounds.right)).toBe(500);
-
-    // Picked once: the next tap in the piece opens its menu again
-    expect(handleLayoutChoiceTap(new scope.Point(150, 400), 1, { x: 10, y: 10 }, onChange)).toBe(true);
-    expect(document.querySelector(".layout-cut-menu")).not.toBeNull();
-    closeLayoutChoiceMenu();
-  });
 
   it("takes the width and length in inches, yards, centimetres or metres, and says how much fabric in yards or metres", () => {
     const fab = Engine.activeFabric();

@@ -57,6 +57,8 @@ export interface EditActions {
   isDirty?: boolean;
   /** Leaves Check pieces. */
   closeCheck?: () => void;
+  /** Opens Check pieces at a piece. */
+  checkPieces?: (name: string) => void;
 }
 
 function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
@@ -143,7 +145,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
           primary: true,
           disabled: !canApplyFindPiecesWizard(),
           className: "edit-find-pieces-apply",
-          onclick: () => applyFindPiecesWizard({ refresh: actions.refresh, refreshCanvas: actions.refreshCanvas }),
+          onclick: () => applyFindPiecesWizard({ refresh: actions.refresh, refreshCanvas: actions.refreshCanvas, checkPieces: actions.checkPieces }),
         }),
       ]),
     ]);

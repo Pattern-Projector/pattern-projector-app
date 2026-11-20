@@ -15,7 +15,7 @@ import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } 
 import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 
 /** How a piece was cut before cutting rows, still the choices Lay out's menu offers. */
-export type CutChoice = LegacyCutChoice;
+type CutChoice = LegacyCutChoice;
 
 /** How patterns saved before cutting rows kept a piece's cutting and its copies. */
 interface LegacyLayoutData {
@@ -79,10 +79,6 @@ export function setCutChoice(layer: paper.Layer, choice: CutChoice) {
   const fabric = activeFabric().id;
   const rows = getCutting(layer).rows.filter((row) => row.fabric !== fabric);
   setCutting(layer, { ...getCutting(layer), rows: [...rowsFromLegacyChoice(choice, fabric), ...rows], confirmed: true });
-}
-
-export function isCutOnFold(cut: CutChoice): boolean {
-  return cut === "fold" || cut === "pairFold";
 }
 
 /** What the layout shows for a row: whether the piece is unfolded (its other half shown), and its copies. */
@@ -236,13 +232,6 @@ export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper
   return pieceLines(layer)
     .filter(({ side }) => side.length >= 96)
     .map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
-}
-
-/** The lines that can be picked as a piece's fold: its straight lines, an inch long or more. */
-export function getFoldChoices(layer: paper.Layer): { a: paper.Point; b: paper.Point }[] {
-  return pieceLines(layer)
-    .filter(({ side }) => side.length >= 96)
-    .map(({ side }) => ({ a: side.from, b: side.to }));
 }
 
 /**

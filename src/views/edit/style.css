@@ -828,14 +828,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   padding: 0 0.25rem;
 }
 
-/* Lay out's menu of how to cut a piece: the piece's name above the choices. */
-.layout-cut-menu-title {
-  font-weight: 700;
-  font-size: 0.9rem;
-  color: var(--primary-contrast);
-  padding: 0.25rem 0.5rem 0.4rem;
-}
-
 /* Changes that aren't in a file yet: a dot on the save button */
 .btn-edit-save {
   position: relative;
@@ -1076,4 +1068,30 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
     border-radius: 16px 16px 0 0;
     padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* A piece's name with what it's cut as under it. */
+.view-edit .edit-piece-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.view-edit .edit-piece-cutting-line {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-edit .edit-piece-cutting-line.is-guessed {
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
 }

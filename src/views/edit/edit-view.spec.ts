@@ -251,6 +251,14 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-check-card")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".edit-check-card")).toHaveCount(0);
+
+    // The line under a piece's name says how it's cut, and a tap on it opens Check pieces there.
+    const line = pieces.first().locator(".edit-piece-cutting-line");
+    await expect(line).toBeVisible();
+    await line.click();
+    await expect(page.locator(".edit-check-card .edit-check-progress")).toHaveText(`1 of ${total}`);
+    await page.locator(".edit-check-done").click();
+    await expect(page.locator(".edit-check-card")).toHaveCount(0);
   });
 
   test("bust template: tapping inside shows Rotate and Flip, and Rotate turns the template", async ({ page }) => {

@@ -23,7 +23,7 @@ import { pushHistory } from "./history";
 import { paperSafeName } from "./io";
 import { keepLayer } from "./layers";
 
-export type { DetectedPiecePlan, PieceDetectionPlan } from "./piece-plan";
+export type { PieceDetectionPlan } from "./piece-plan";
 
 function getVisiblePatternLayers(): paper.Layer[] {
   if (!paperScope?.project) return [];

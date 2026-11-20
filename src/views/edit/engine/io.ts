@@ -197,7 +197,7 @@ function exportPatternSvg(): string {
  * by Find pieces (so the split can be undone later); and which layers are the saved layout's
  * copies and fabric (taken out on opening, see takeLayoutFromImport).
  */
-const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "madeByTrace", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};

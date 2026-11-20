@@ -2,7 +2,7 @@ import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { drawMagnified, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { handleCheckKey, handleCheckTap, getCheckActions } from "@/views/edit/check-pieces";
+import { handleCheckKey, handleCheckTap, handleCutChipTap, getCheckActions } from "@/views/edit/check-pieces";
 import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
@@ -814,6 +814,8 @@ export function setupEditGestures(
             ) {
               prevLayer.remove();
             }
+            // Its cutting is a guess until it's looked at: a chip by the piece says so.
+            pieceLayer.data = { ...pieceLayer.data, madeByTrace: true };
             pieceLayer.activate();
             s.activeLayerName = pieceName;
             const label = Engine.ensurePieceLabel(pieceLayer, finished.bounds.center);
@@ -2729,13 +2731,10 @@ export function setupEditGestures(
       }
 
       if (isChoosingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
-        handleLayoutChoiceTap(pt, s.zoom, { x: e.clientX, y: e.clientY }, () => {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        });
-      }
-
-      if (Engine.isCheckingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
+        handleLayoutChoiceTap(pt);
+      } else if (!Engine.isCheckingPieces() && !hadMultiplePointers && !isDragThresholdExceeded && handleCutChipTap(pt)) {
+        // A chip by a traced piece: Check pieces opened at it.
+      } else if (Engine.isCheckingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
         handleCheckTap(pt, s.zoom, () => {
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();

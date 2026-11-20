@@ -240,7 +240,7 @@ export interface GrainlineChoices {
 }
 
 /** Every stroke a grainline candidate is made of (two for a grainline drawn in two halves). */
-export function grainlineStrokeIds(gl: Pick<DetectedGrainline, "strokeId" | "extraStrokeIds">): string[] {
+function grainlineStrokeIds(gl: Pick<DetectedGrainline, "strokeId" | "extraStrokeIds">): string[] {
   return [gl.strokeId, ...(gl.extraStrokeIds ?? [])];
 }
 

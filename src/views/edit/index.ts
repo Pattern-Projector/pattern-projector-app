@@ -16,8 +16,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
-import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
-import { getCheckViewBounds, renderCheckCard, setCheckActions, type CheckActions } from "@/views/edit/check-pieces";
+import { getCheckViewBounds, renderCheckCard, setCheckActions, setCheckOpener, type CheckActions } from "@/views/edit/check-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getProject, getProjectWithContent } from "@/lib/storage";
@@ -526,7 +525,6 @@ export async function renderEditView(): Promise<ViewResult> {
     }
     // Lay out's copies show only while laying out.
     Engine.syncLayoutCopies();
-    if (tool !== "layout") closeLayoutChoiceMenu();
     Engine.saveSettings();
     afterChange();
   };
@@ -634,6 +632,7 @@ export async function renderEditView(): Promise<ViewResult> {
     refreshCanvas: () => canvas.renderDrawings(),
     isDirty,
     closeCheck: () => closeCheck(),
+    checkPieces: (name) => openCheck(name),
   };
 
   // ---- Check pieces ----
@@ -662,6 +661,8 @@ export async function renderEditView(): Promise<ViewResult> {
     canvas.renderDrawings();
     fitToScreen();
   };
+
+  setCheckOpener(openCheck);
 
   /** Goes back to the tool it came from, with the other pieces shown again. */
   const closeCheck = () => {
@@ -842,6 +843,7 @@ export async function renderEditView(): Promise<ViewResult> {
       closeFindPiecesWizard();
       if (Engine.isCheckingPieces()) closeCheck();
       setCheckActions(null);
+      setCheckOpener(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
       state.headerToolbar = null;
       canvas.cleanup();

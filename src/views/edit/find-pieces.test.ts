@@ -263,57 +263,15 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(Engine.getPatternLayers().length).toBe(3);
   });
 
-  it("chooses and removes grainlines by tapping, and keeps the choices when pieces are worked out again", () => {
+  it("has no grainline mode, and goes into Check pieces at the first piece when split", () => {
     buildSamplePattern();
-    // A second straight line inside Front Bodice that could pass for a grainline
-    const crossLine = new scope.Path.Line({
-      from: [150, 350],
-      to: [350, 350],
-      strokeColor: new scope.Color("#222222"),
-      strokeWidth: 1,
-    });
-    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    const checkPieces = vi.fn();
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(), checkPieces };
     openFindPiecesWizard(actions);
-    const front = () => findPiecesState.plan!.pieces.find((p) => pointIn(p, 250, 300))!;
-    const pointIn = (p: Engine.DetectedPiecePlan, x: number, y: number) =>
-      p.boundary.bbox.minX <= x && x <= p.boundary.bbox.maxX && p.boundary.bbox.minY <= y && y <= p.boundary.bbox.maxY;
-    const autoGrainId = front().grainline!.strokeId;
-    expect(autoGrainId).not.toBe(String(crossLine.id));
-    expect(front().grainlineCandidates.map((c) => c.strokeId)).toContain(String(crossLine.id));
-
-    // The Grainlines button switches taps to choosing grainlines
-    const grainBtn = renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-grain-btn") as HTMLButtonElement;
-    grainBtn.click();
-    expect(findPiecesState.pickMode).toBe("grain");
-    expect(renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-grain-btn")?.classList.contains("active")).toBe(true);
-
-    // Tap the other line: it becomes the grainline
-    expect(handleFindPiecesCanvasPick(new scope.Point(300, 352), 1)).toBe(true);
-    expect(front().grainline?.strokeId).toBe(String(crossLine.id));
-
-    // Working the pieces out again (here: the nested pieces option, twice) keeps the choice
-    const nestedBtn = () => renderFindPiecesWizard(actions).querySelector(".edit-remove-nested-check") as HTMLButtonElement;
-    nestedBtn().click();
-    nestedBtn().click();
-    expect(front().grainline?.strokeId).toBe(String(crossLine.id));
-
-    // Tap it again: removed, and the piece has no grainline (the auto-found one doesn't come back)
-    expect(handleFindPiecesCanvasPick(new scope.Point(300, 350), 1)).toBe(true);
-    expect(front().grainline).toBeNull();
-
-    // The auto-found line can still be chosen, and removed again
-    expect(handleFindPiecesCanvasPick(new scope.Point(250, 300), 1)).toBe(true);
-    expect(front().grainline?.strokeId).toBe(autoGrainId);
-    expect(handleFindPiecesCanvasPick(new scope.Point(250, 300), 1)).toBe(true);
-    expect(front().grainline).toBeNull();
-
-    // Taps away from any line do nothing while choosing grainlines (the piece stays included)
-    expect(handleFindPiecesCanvasPick(new scope.Point(150, 150), 1)).toBe(false);
-    expect(front().enabled).toBe(true);
-
+    expect(renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-grain-btn")).toBeNull();
     applyFindPiecesWizard(actions);
-    const frontLayer = Engine.getPatternLayers().find((l) => l.name === "Front Bodice")!;
-    expect(frontLayer.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline })).toHaveLength(0);
+    expect(checkPieces).toHaveBeenCalledTimes(1);
+    expect(Engine.getPatternLayers().map((l) => l.name)).toContain(checkPieces.mock.calls[0][0]);
   });
 
   it("undoes a split from the wizard, even after more changes and after saving and opening again", () => {

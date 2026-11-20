@@ -461,21 +461,6 @@ export function getLayoutSummary(): { usedLength: number; leftLength: number; mo
   };
 }
 
-/** Moves a piece beside the fabric, below anything already there (a piece left out). */
-export function moveOffFabric(layer: paper.Layer) {
-  const area = getFabricArea();
-  const b = getLayerContentBounds(layer);
-  if (!area || !b || !paperScope) return;
-  const besideX = area.fullWidth + area.gap + 24;
-  let y = area.gap;
-  for (const other of layoutLayers()) {
-    if (other === layer) continue;
-    const ob = getLayerContentBounds(other);
-    if (ob && ob.left >= area.fullWidth) y = Math.max(y, ob.bottom + area.gap + 16);
-  }
-  translateLayerItems(layer, new paperScope.Point(besideX - b.left, y - b.top));
-}
-
 interface AutofitResult {
   placedCount: number;
   unplacedNames: string[];
