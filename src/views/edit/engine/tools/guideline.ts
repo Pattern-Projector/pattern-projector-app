@@ -1,4 +1,4 @@
-import { paperScope, settings, getTopVisibleLayer } from "../state";
+import { paperScope, settings, activeFabric, getTopVisibleLayer } from "../state";
 import { pushHistory } from "../history";
 import { inkLabel, styleGuideLine } from "../ink";
 
@@ -58,7 +58,7 @@ export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Po
   liveGuidelineGroup = new paperScope.Group();
   liveGuidelineGroup.data = { isHelper: true };
   const zoom = paperScope.view.zoom || settings.zoom || 1;
-  drawMeasurement(liveGuidelineGroup, startPt, endPt, settings.fabricDimensions.unit || "in", zoom);
+  drawMeasurement(liveGuidelineGroup, startPt, endPt, activeFabric().unit || "in", zoom);
 
   const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(liveGuidelineGroup);

@@ -108,9 +108,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const updateTransform = () => {
     const s = Engine.settings;
     
-    const w = s.fabricDimensions.width;
-    const l = s.fabricDimensions.length;
-    const unit = s.fabricDimensions.unit || "in";
+    const w = Engine.activeFabric().width;
+    const l = Engine.activeFabric().length;
+    const unit = Engine.activeFabric().unit || "in";
     const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
     const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
     const zoom = s.zoom || 1;
@@ -175,8 +175,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const drawFabricBoundary = () => {
     if (!scope.project) return;
     const s = Engine.settings;
-    const w = s.fabricDimensions.width;
-    const l = s.fabricDimensions.length;
+    const w = Engine.activeFabric().width;
+    const l = Engine.activeFabric().length;
     // The fabric shows only while laying out: the rest of the time it's the pattern alone.
     const showFabric = s.activeTool === "layout" && w > 0 && l > 0;
     // The fabric's size as typed: 60 in × 3 yd.
@@ -315,7 +315,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       }
 
       // Draw grainline / nap indicator in top-left corner of fabric rectangle
-      const isDirectional = !!s.fabricDimensions.directional;
+      const isDirectional = !!Engine.activeFabric().nap;
       const pad = 20 / zoom;
       const arrowLen = 36 / zoom;
       const headSize = 6 / zoom;

@@ -1,0 +1,114 @@
+/**
+ * Cutting info: what Lay out needs to know about each piece (how many to cut, from which fabric,
+ * on the fold or not) and the fabrics of a pattern. This is plain data with no paper.js, so it
+ * can be read, saved and migrated anywhere. See claude/cutting-info-plan.md.
+ */
+import type { CutInfo } from "@/lib/pattern-geometry/annotations";
+import type { FabricUnit } from "@/views/edit/engine/state";
+
+export type FabricKind = "main" | "contrast" | "lining" | "interfacing";
+
+/** The id of the fabric every pattern starts with. */
+export const MAIN_FABRIC_ID = "main";
+
+/** Most pieces one row can ask for. */
+export const MAX_CUT_COUNT = 8;
+
+/** One fabric a piece is cut from. Two or more are cut as mirrored pairs (an odd one is a pair and one more). */
+export interface CutRow {
+  /** A fabric id from the pattern's fabrics. */
+  fabric: string;
+  /** How many pieces in all, 1 to 8. */
+  count: number;
+  onFold: boolean;
+}
+
+/** How a piece is cut. */
+export interface PieceCutting {
+  /** One row per fabric. No rows: left out. */
+  rows: CutRow[];
+  /** The note it was read from, as printed. */
+  source?: string;
+  /** The person has looked at it. False for a guess. */
+  confirmed: boolean;
+}
+
+/** A fabric the pattern is cut from, and how it's laid out. */
+export interface Fabric {
+  id: string;
+  kind: FabricKind;
+  /** Only when renamed; otherwise the kind's own name is shown. */
+  name?: string;
+  /** In `unit` (inches or centimetres, as are the gap and the layout's numbers). 0 until set. */
+  width: number;
+  length: number;
+  unit: "in" | "cm";
+  /** The units the width and length are typed in (in the same system as `unit`). */
+  widthUnit?: FabricUnit;
+  lengthUnit?: FabricUnit;
+  /** A nap or a one-way print: pieces can't be turned round. */
+  nap: boolean;
+  /** Folded in half along the grain, so each placement cuts two layers. */
+  folded: boolean;
+  gap: number;
+  /**
+   * Where each copy of a piece went on this fabric, by piece name: the matrix from the piece to
+   * its copy (paper.js Matrix values), one for each copy Lay out shows.
+   */
+  placements: Record<string, number[][]>;
+}
+
+export function newFabric(kind: FabricKind = "main", id: string = kind === "main" ? MAIN_FABRIC_ID : `${kind}-${Date.now().toString(36)}`): Fabric {
+  return { id, kind, width: 0, length: 0, unit: "in", nap: false, folded: false, gap: 0, placements: {} };
+}
+
+export function clampCutCount(count: number): number {
+  return Math.min(MAX_CUT_COUNT, Math.max(1, Math.round(Number.isFinite(count) ? count : 1)));
+}
+
+/** How a piece was cut before cutting rows: one choice for the whole piece. */
+export type LegacyCutChoice = "skip" | "one" | "pair" | "fold" | "pairFold";
+
+/** Old choice to rows, all on one fabric: skip is no rows, one is 1, pair 2, fold 1 on the fold, pairFold 2 on the fold. */
+export function rowsFromLegacyChoice(choice: LegacyCutChoice, fabric: string = MAIN_FABRIC_ID): CutRow[] {
+  switch (choice) {
+    case "skip":
+      return [];
+    case "one":
+      return [{ fabric, count: 1, onFold: false }];
+    case "pair":
+      return [{ fabric, count: 2, onFold: false }];
+    case "fold":
+      return [{ fabric, count: 1, onFold: true }];
+    case "pairFold":
+      return [{ fabric, count: 2, onFold: true }];
+  }
+}
+
+/** A guess at how a piece is cut: from the note read in it, otherwise one on the main fabric. */
+export function guessCutting(info: CutInfo | null | undefined, fabric: string = MAIN_FABRIC_ID): PieceCutting {
+  const count = clampCutCount(info?.count ?? 1);
+  return { rows: [{ fabric, count, onFold: !!info?.onFold }], ...(info?.raw ? { source: info.raw } : {}), confirmed: false };
+}
+
+/** The pattern's fabrics from what was saved: its list, or the one fabric older patterns kept. Always at least Main. */
+export function fabricsFromSaved(saved: { fabrics?: unknown; fabricDimensions?: unknown } | null | undefined): Fabric[] {
+  const list: Fabric[] = [];
+  if (Array.isArray(saved?.fabrics)) {
+    for (const raw of saved.fabrics as Partial<Fabric>[]) {
+      if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || list.some((f) => f.id === raw.id)) continue;
+      list.push({ ...newFabric(raw.kind ?? "main", raw.id), ...raw, placements: { ...(raw.placements ?? {}) } });
+    }
+  } else if (saved?.fabricDimensions && typeof saved.fabricDimensions === "object") {
+    const old = saved.fabricDimensions as Partial<Fabric> & { directional?: boolean };
+    const { directional, ...rest } = old;
+    list.push({ ...newFabric("main"), ...rest, nap: old.nap ?? !!directional, folded: !!old.folded, gap: old.gap ?? 0, placements: {} });
+  }
+  if (!list.some((f) => f.id === MAIN_FABRIC_ID)) list.unshift(newFabric("main"));
+  return list;
+}
+
+/** Whether the fabrics hold anything worth saving: a size, a placement, or more than Main. */
+export function fabricsWorthSaving(fabrics: readonly Fabric[]): boolean {
+  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || Object.keys(f.placements).length > 0);
+}

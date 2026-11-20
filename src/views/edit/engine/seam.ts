@@ -1,4 +1,4 @@
-import { paperScope, settings, EDIT_ANNOTATION_COLOR, drawnLineWidth, type EditLine } from "./state";
+import { paperScope, settings, activeFabric, EDIT_ANNOTATION_COLOR, drawnLineWidth, type EditLine } from "./state";
 import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
 import { keepLayer } from "./layers";
@@ -202,7 +202,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   if (!/[a-zA-Z]$/.test(distStr)) {
     distStr += (settings.seamAllowanceUnit || "in");
   }
-  const defaultDistPx = parseDistanceToPixels(distStr, settings);
+  const defaultDistPx = parseDistanceToPixels(distStr, activeFabric());
 
   let isClosed = actualPath.closed;
   if (!isClosed && actualPath.segments.length > 2) {
@@ -221,7 +221,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
       if (!/[a-zA-Z]$/.test(sStr)) {
         sStr += (settings.seamAllowanceUnit || "in");
       }
-      return parseDistanceToPixels(sStr, settings);
+      return parseDistanceToPixels(sStr, activeFabric());
     }
     return defaultDistPx;
   });

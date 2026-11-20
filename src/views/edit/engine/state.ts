@@ -2,6 +2,7 @@
 import type { EditLine } from "@/lib/math/geometry";
 import type { PatternLayer } from "@/lib/pattern-layers";
 import { PATH_COLOR } from "./ink";
+import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -159,19 +160,10 @@ export interface EditSettings {
   seamAllowanceDistance: string;
   seamAllowanceUnit: "in" | "cm";
 
-  fabricDimensions: {
-    /** Width and length, in `unit` (inches or centimetres; as are the gap and the layout's numbers). */
-    width: number;
-    length: number;
-    unit: "in" | "cm";
-    /** The units the width and length are typed in (in the same system as `unit`). */
-    widthUnit?: FabricUnit;
-    lengthUnit?: FabricUnit;
-    directional?: boolean;
-    gap?: number;
-    /** Folded in half along the grain, so each placement cuts two layers. */
-    folded?: boolean;
-  };
+  /** The fabrics the pattern is cut from. The first is Main. */
+  fabrics: Fabric[];
+  /** The fabric Lay out is working on. */
+  activeFabricId: string;
 
   drawerCollapsedSections?: Record<string, boolean>;
   svgBounds?: { x: number; y: number; width: number; height: number } | null;
@@ -223,13 +215,8 @@ export const defaultSettings: EditSettings = {
   seamAllowanceDistance: "0.5",
   seamAllowanceUnit: "in",
 
-  fabricDimensions: {
-    width: 0,
-    length: 0,
-    unit: "in",
-    directional: false,
-    gap: 0,
-  },
+  fabrics: [newFabric("main")],
+  activeFabricId: MAIN_FABRIC_ID,
   drawerCollapsedSections: {
     pieces: false,
     fabric: true,
@@ -239,6 +226,11 @@ export const defaultSettings: EditSettings = {
 };
 
 export const settings: EditSettings = JSON.parse(JSON.stringify(defaultSettings));
+
+/** The fabric Lay out is working on (Main when the saved one is gone). */
+export function activeFabric(): Fabric {
+  return settings.fabrics.find((f) => f.id === settings.activeFabricId) ?? settings.fabrics[0];
+}
 
 /**
  * The outermost selected items: a selected item inside a selected group is left out, so the

@@ -1094,14 +1094,14 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
 }
 
 function fabricShort(summary: { moreLength: number }): string {
-  const needed = Engine.settings.fabricDimensions.length + summary.moreLength;
+  const needed = Engine.activeFabric().length + summary.moreLength;
   return t("Edit.fabricShort")
     .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up"))
     .replace("{needed}", Engine.formatFabricLength(needed, "up"));
 }
 
 function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
-  const fab = Engine.settings.fabricDimensions;
+  const fab = Engine.activeFabric();
   const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
   const change = (fn: () => void) => {
     Engine.pushHistory(t("Edit.historyFabric"));
@@ -1177,11 +1177,11 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
   content.push(
     el("button", {
       type: "button",
-      class: `btn-ghost edit-fabric-nap ${fab.directional ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!fab.directional),
+      class: `btn-ghost edit-fabric-nap ${fab.nap ? "active" : ""}`.trim(),
+      "aria-pressed": String(!!fab.nap),
       title: t("Edit.napTitle"),
       onclick: () => change(() => {
-        fab.directional = !fab.directional;
+        fab.nap = !fab.nap;
       }),
     }, [icon("south"), t("Edit.nap")]),
     el("button", {

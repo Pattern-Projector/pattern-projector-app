@@ -4,6 +4,7 @@ import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } 
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
+import { fabricsWorthSaving } from "@/lib/cutting";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
@@ -40,10 +41,7 @@ export function exportSVG(): string {
       id: state.currentProjectId || existing?.id,
       layers: settings.patternLayers,
       edit: {
-        fabricDimensions:
-          settings.fabricDimensions.width > 0 && settings.fabricDimensions.length > 0
-            ? settings.fabricDimensions
-            : undefined,
+        fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         hiddenPieceNames: settings.hiddenPieceNames,
         activeLayerName: settings.activeLayerName,
         svgBackgroundColor: settings.svgBackgroundColor,
@@ -194,12 +192,12 @@ function exportPatternSvg(): string {
 }
 
 /**
- * What a piece keeps when the pattern is saved and opened again: its cutting note, the layer it
- * was split from by Find pieces (so the split can be undone later), and how it's cut on the
- * fabric layout; and which layers are the saved layout's copies and fabric (taken out on opening,
- * see takeLayoutFromImport).
+ * What a piece keeps when the pattern is saved and opened again: its cutting note, how it's cut
+ * (`layout` is how patterns saved before cutting rows kept it), and the layer it was split from
+ * by Find pieces (so the split can be undone later); and which layers are the saved layout's
+ * copies and fabric (taken out on opening, see takeLayoutFromImport).
  */
-const KEPT_LAYER_DATA = ["cutInfo", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -426,6 +424,12 @@ export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLab
     if (settings.activeLayerName === old) settings.activeLayerName = next;
     if (settings.hiddenPieceNames) {
       settings.hiddenPieceNames = settings.hiddenPieceNames.map((n) => (n === old ? next : n));
+    }
+    // Where its copies were put on each fabric stays with it.
+    for (const fabric of settings.fabrics) {
+      if (!fabric.placements[old]) continue;
+      fabric.placements[next] = fabric.placements[old];
+      delete fabric.placements[old];
     }
   }
   if (opts.syncLabel !== false) {

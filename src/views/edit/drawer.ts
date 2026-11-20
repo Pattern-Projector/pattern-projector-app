@@ -789,7 +789,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
           (g as paper.Group).clipped = false;
         });
         Engine.normalizeImportedStrokes(item, scope);
-        const fab = Engine.settings.fabricDimensions;
+        const fab = Engine.activeFabric();
         if (fab.width > 0 && fab.length > 0) item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
         Engine.unpackImportedSvgLayers(item, file.name);
         Engine.showPatternLayers();

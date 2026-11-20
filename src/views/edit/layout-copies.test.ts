@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
+import { writePatternBlock } from "@/lib/pattern-block";
 import { handleLayoutChoiceTap, closeLayoutChoiceMenu, layoutLayerAt } from "./layout-pieces";
 
 describe("Edit View: cutting pieces on the fabric layout", () => {
@@ -105,7 +106,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     Engine.snapshotProject(); // what saving after a change does
     Engine.commitHistory();
     const moved = placed(copyLayers()[0]).clone();
-    expect(sleeve.data.layout.copies[0]).toHaveLength(6);
+    expect(Engine.activeFabric().placements["Sleeve"][0]).toHaveLength(6);
+    expect(sleeve.data.layout).toBeUndefined();
 
     // Closed and opened again
     Engine.settings.activeTool = "select";
@@ -126,7 +128,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     addPiece("Sleeve", 400, 100, 200, 300, { count: 2, raw: "" });
     const facing = addPiece("Facing", 700, 300, 100, 100);
     Engine.setCutChoice(facing, "skip");
-    Object.assign(Engine.settings.fabricDimensions, { width: 45, length: 60, unit: "in" });
+    Object.assign(Engine.activeFabric(), { width: 45, length: 60, unit: "in" });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
 
@@ -143,7 +145,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(Engine.getLayerContentBounds(facing)!.left).toBeGreaterThan(fabricRight);
 
     // Folded fabric: no other half and no mirrored copy; the front's fold goes on the fabric's fold
-    Engine.settings.fabricDimensions.folded = true;
+    Engine.activeFabric().folded = true;
     Engine.syncLayoutCopies();
     expect(halves()).toHaveLength(0);
     expect(copyLayers()).toHaveLength(0);
@@ -171,7 +173,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     const fold = Engine.getFoldEdge(front)!;
     expect(Math.round(fold.a.x)).toBe(100);
     expect(Math.round(fold.b.x)).toBe(100);
-    Object.assign(Engine.settings.fabricDimensions, { width: 16, length: 12, unit: "in" });
+    Object.assign(Engine.activeFabric(), { width: 16, length: 12, unit: "in" });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     expect(halves()).toHaveLength(1);
@@ -185,7 +187,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   it("choosing pieces: a tap opens a piece's menu, and a tap on a side of a piece on the fold makes it the fold", () => {
     const front = addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
     const back = addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
-    Object.assign(Engine.settings.fabricDimensions, { width: 16, length: 12, unit: "in" });
+    Object.assign(Engine.activeFabric(), { width: 16, length: 12, unit: "in" });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     const onChange = vi.fn();
@@ -218,7 +220,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   it("says how much fabric is used and left, and which pieces don't fit, with the space chosen between pieces", () => {
     const a = addPiece("A", 20 * IN, 0, 4 * IN, 5 * IN);
     const b = addPiece("B", 26 * IN, 0, 4 * IN, 5 * IN);
-    Object.assign(Engine.settings.fabricDimensions, { width: 10, length: 12, unit: "in", gap: 0.5 });
+    Object.assign(Engine.activeFabric(), { width: 10, length: 12, unit: "in", gap: 0.5 });
     Engine.settings.activeTool = "layout";
     expect(Engine.getLayoutSummary()).toBeNull(); // nothing on the fabric yet: no summary
     Engine.autofitPieces();
@@ -236,7 +238,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     addPiece("C", 32 * IN, 0, 8 * IN, 8 * IN);
     const res = Engine.autofitPieces();
     expect(res.unplacedNames).toEqual([]);
-    expect(Engine.settings.fabricDimensions.length).toBe(12);
+    expect(Engine.activeFabric().length).toBe(12);
     const short = Engine.getLayoutSummary()!;
     expect(short.offNames).toEqual([]);
     expect(short.leftLength).toBe(0);
@@ -253,7 +255,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   it("saves the layout in the pattern, and puts it back on opening", () => {
     addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
     const back = addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
-    Object.assign(Engine.settings.fabricDimensions, { width: 20, length: 12, unit: "in", gap: 0.5, folded: false, directional: true });
+    Object.assign(Engine.activeFabric(), { width: 20, length: 12, unit: "in", gap: 0.5, folded: false, nap: true });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     Engine.autofitPieces();
@@ -270,7 +272,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
     // Opened again
     const saved = Engine.readLayoutMetadata(svg)!;
-    expect(saved.fabric).toMatchObject({ width: 20, length: 12, gap: 0.5, directional: true });
+    expect(saved.fabrics[0]).toMatchObject({ width: 20, length: 12, gap: 0.5, nap: true });
     const reopened = new paper.PaperScope();
     reopened.setup(new paper.Size(2000, 1500));
     Engine.setPaperScope(reopened);
@@ -298,15 +300,15 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   it("with only a width, laying out sets the length to what it uses", () => {
     addPiece("Front", 100, 100, 200, 400);
     addPiece("Back", 400, 100, 200, 300);
-    Object.assign(Engine.settings.fabricDimensions, { width: 10, length: 0, unit: "in", gap: 0 });
+    Object.assign(Engine.activeFabric(), { width: 10, length: 0, unit: "in", gap: 0 });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
 
     const res = Engine.autofitPieces();
     expect(res.placedCount).toBe(2);
-    expect(Engine.settings.fabricDimensions.length).toBe(Math.ceil(res.usedLengthPx / IN - 1e-6));
-    expect(Engine.settings.fabricDimensions.length).toBeGreaterThan(0);
-    expect(Engine.settings.fabricDimensions.length).toBeLessThanOrEqual(7);
+    expect(Engine.activeFabric().length).toBe(Math.ceil(res.usedLengthPx / IN - 1e-6));
+    expect(Engine.activeFabric().length).toBeGreaterThan(0);
+    expect(Engine.activeFabric().length).toBeLessThanOrEqual(7);
   });
 
   /**
@@ -331,7 +333,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([1000, 1000]);
     expect(Math.round(Math.abs(fold.b.y - fold.a.y))).toBe(1600);
 
-    Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: false });
+    Object.assign(Engine.activeFabric(), { width: 60, length: 40, unit: "in", gap: 0, folded: false });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     const half = Engine.getPieceOutline(halves()[0])!;
@@ -341,7 +343,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
   it("on folded fabric, puts the fold line on the fabric's fold, labels and all", () => {
     const front = frontOnFold();
-    Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: true });
+    Object.assign(Engine.activeFabric(), { width: 60, length: 40, unit: "in", gap: 0, folded: true });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     const res = Engine.autofitPieces();
@@ -385,14 +387,14 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       const fold = Engine.getFoldEdge(front)!;
       expect([Math.round(fold.a.x), Math.round(fold.b.x)]).toEqual([1000, 1000]);
 
-      Object.assign(Engine.settings.fabricDimensions, { width: 60, length: 40, unit: "in", gap: 0, folded: false });
+      Object.assign(Engine.activeFabric(), { width: 60, length: 40, unit: "in", gap: 0, folded: false });
       Engine.settings.activeTool = "layout";
       Engine.syncLayoutCopies();
       const half = Engine.getPieceOutline(halves()[0])!;
       expect(Math.round(half.bounds.left)).toBe(1000);
       expect(Math.round(half.bounds.right)).toBe(1700);
 
-      Engine.settings.fabricDimensions.folded = true;
+      Engine.activeFabric().folded = true;
       Engine.syncLayoutCopies();
       expect(halves()).toHaveLength(0);
       expect(Engine.autofitPieces().notOnFoldNames).toEqual([]);
@@ -431,7 +433,7 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   });
 
   it("takes the width and length in inches, yards, centimetres or metres, and says how much fabric in yards or metres", () => {
-    const fab = Engine.settings.fabricDimensions;
+    const fab = Engine.activeFabric();
     Object.assign(fab, { width: 45, length: 108, unit: "in" });
     expect(Engine.getFabricUnits()).toEqual({ width: "in", length: "yd" });
     expect(Engine.toFabricUnit(fab.length, "yd")).toBe(3);
@@ -477,12 +479,96 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     new scope.Path({ segments: [[0, 0], [8 * IN, 0], [0, 10 * IN]], closed: true, strokeColor: "#000" });
     new scope.Layer({ name: "B" });
     new scope.Path({ segments: [[1000, 0], [1000 + 8 * IN, 0], [1000, 10 * IN]], closed: true, strokeColor: "#000" });
-    Object.assign(Engine.settings.fabricDimensions, { width: 8.5, length: 40, unit: "in", gap: 0, directional: false });
+    Object.assign(Engine.activeFabric(), { width: 8.5, length: 40, unit: "in", gap: 0, nap: false });
     Engine.settings.activeTool = "layout";
     const res = Engine.autofitPieces();
     expect(res.placedCount).toBe(2);
     // One turned half way round beside the other: not one below the other (20 in)
     expect(res.usedLengthPx / IN).toBeLessThan(12);
     expect(placed(a).top).toBeLessThan(0.2 * IN);
+  });
+
+  describe("cutting rows", () => {
+    const row = (count: number, onFold = false) => ({ fabric: "main", count, onFold });
+
+    it("works out the copies a row needs: pairs are mirrored, an odd one is a pair and one more", () => {
+      expect(Engine.layoutNeeds(null, false)).toEqual({ half: false, copies: [] });
+      expect(Engine.layoutNeeds(row(1), false)).toEqual({ half: false, copies: [] });
+      expect(Engine.layoutNeeds(row(2), false)).toEqual({ half: false, copies: [true] });
+      expect(Engine.layoutNeeds(row(3), false)).toEqual({ half: false, copies: [true, false] });
+      expect(Engine.layoutNeeds(row(4), false)).toEqual({ half: false, copies: [true, false, true] });
+      // On the fold: opened out, once for each piece
+      expect(Engine.layoutNeeds(row(1, true), false)).toEqual({ half: true, copies: [] });
+      expect(Engine.layoutNeeds(row(2, true), false)).toEqual({ half: true, copies: [false] });
+    });
+
+    it("cuts two layers for each placement on folded fabric", () => {
+      expect(Engine.layoutNeeds(row(1), true).copies).toHaveLength(0);
+      expect(Engine.layoutNeeds(row(2), true).copies).toHaveLength(0);
+      expect(Engine.layoutNeeds(row(3), true).copies).toHaveLength(1);
+      expect(Engine.layoutNeeds(row(4), true).copies).toHaveLength(1);
+      expect(Engine.layoutNeeds(row(1, true), true)).toEqual({ half: false, copies: [] });
+      expect(Engine.layoutNeeds(row(2, true), true)).toEqual({ half: false, copies: [false] });
+    });
+
+    it("shows cut 3 and cut 4 on the layout", () => {
+      const three = addPiece("Three", 100, 100, 100, 100, { count: 3, raw: "Cut 3" });
+      const four = addPiece("Four", 400, 100, 100, 100, { count: 4, raw: "Cut 4" });
+      Engine.settings.activeTool = "layout";
+      Engine.syncLayoutCopies();
+      const of = (name: string) => copyLayers().filter((l) => l.data.layoutCopyOf === name);
+      expect(of("Three")).toHaveLength(2);
+      expect(of("Four")).toHaveLength(3);
+      expect(Engine.getCutting(three).confirmed).toBe(false);
+      expect(Engine.getCutting(four).source).toBe("Cut 4");
+    });
+
+    it("moves a piece's old cut choice and copies across when a pattern is opened", () => {
+      const sleeve = addPiece("Sleeve", 400, 100, 200, 300, { count: 1, raw: "" });
+      const matrix = [-1, 0, 0, 1, 900, 0];
+      sleeve.data = { ...sleeve.data, layout: { cut: "pairFold", copies: [matrix] } };
+      expect(Engine.getCutting(sleeve)).toEqual({ rows: [row(2, true)], confirmed: true });
+      Engine.syncLayoutCopies();
+      expect(sleeve.data.layout).toBeUndefined();
+      expect(sleeve.data.cutting).toEqual({ rows: [row(2, true)], confirmed: true });
+      expect(Engine.activeFabric().placements["Sleeve"]).toEqual([matrix]);
+    });
+
+    it("keeps a piece's rows on other fabrics when the menu changes the one being laid out", () => {
+      const piece = addPiece("Piece", 100, 100, 100, 100);
+      const lining = { fabric: "lining", count: 2, onFold: false };
+      Engine.setCutting(piece, { rows: [row(1), lining], confirmed: false });
+      Engine.setCutChoice(piece, "pair");
+      expect(Engine.getCutting(piece)).toEqual({ rows: [row(2), lining], confirmed: true });
+      Engine.setCutChoice(piece, "skip");
+      expect(Engine.getCutting(piece).rows).toEqual([lining]);
+      expect(Engine.getCutChoice(piece)).toBe("skip");
+    });
+
+    it("starts a piece's copies afresh when its rows change, and moves them with a rename", () => {
+      const piece = addPiece("Piece", 100, 100, 100, 100, { count: 2, raw: "" });
+      Engine.activeFabric().placements = { Piece: [[1, 0, 0, 1, 50, 50]] };
+      Engine.renamePiece(piece, "Bodice");
+      expect(Engine.activeFabric().placements).toEqual({ Bodice: [[1, 0, 0, 1, 50, 50]] });
+      Engine.setCutting(piece, { rows: [row(4)], confirmed: true });
+      expect(Engine.activeFabric().placements).toEqual({});
+    });
+
+    it("saves the fabrics and reads them back, and reads the one fabric an older pattern kept", () => {
+      addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
+      Object.assign(Engine.activeFabric(), { width: 20, length: 12, unit: "in", nap: true });
+      Engine.settings.fabrics.push({ ...Engine.activeFabric(), id: "lining-1", kind: "lining", nap: false, placements: {} });
+      const svg = Engine.exportSVG();
+      const saved = Engine.readLayoutMetadata(svg)!;
+      expect(saved.fabrics.map((f) => f.id)).toEqual(["main", "lining-1"]);
+      expect(saved.fabrics[1]).toMatchObject({ kind: "lining", width: 20, nap: false });
+      expect(svg).not.toContain("fabricDimensions");
+
+      // A pattern saved with one fabric and no list
+      const older = writePatternBlock(svg, () => ({ version: 1, edit: { fabricDimensions: { width: 45, length: 60, unit: "in", directional: true } } }));
+      const [main, ...others] = Engine.readLayoutMetadata(older)!.fabrics;
+      expect(main).toMatchObject({ id: "main", width: 45, length: 60, nap: true });
+      expect(others).toEqual([]);
+    });
   });
 });

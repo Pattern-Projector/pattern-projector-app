@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { fabricsFromSaved } from "@/lib/cutting";
 import { t } from "@/lib/i18n";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
@@ -23,8 +24,9 @@ import {
   setBeforeSnapshot,
   isLayoutCopy,
   activeTracePath,
+  activeFabric,
 } from "./engine/state";
-import { getCutChoice, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
+import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, syncLayoutCopies } from "./engine/layout-copies";
 import {
   pushHistory,
   resetHistory,
@@ -75,11 +77,11 @@ import {
 
 
 function getWorkspaceCenter(): paper.Point {
-  const w = settings.fabricDimensions.width;
-  const l = settings.fabricDimensions.length;
+  const w = activeFabric().width;
+  const l = activeFabric().length;
   if (w > 0 && l > 0) {
-    const wPx = settings.fabricDimensions.unit === "in" ? w * 96 : (w / 2.54) * 96;
-    const lPx = settings.fabricDimensions.unit === "in" ? l * 96 : (l / 2.54) * 96;
+    const wPx = activeFabric().unit === "in" ? w * 96 : (w / 2.54) * 96;
+    const lPx = activeFabric().unit === "in" ? l * 96 : (l / 2.54) * 96;
     return new paperScope!.Point(wPx / 2, lPx / 2);
   }
   if (paperScope && paperScope.project) {
@@ -283,7 +285,7 @@ setSeamHooks({
 });
 
 setLayoutHooks({
-  getCutChoice,
+  getCutRow,
   getFoldEdge,
   saveSettings,
   getSelectedLayers,
@@ -424,7 +426,7 @@ export async function loadSettings(fileName: string) {
   if (block) {
     if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
     if (block.edit) {
-      if (block.edit.fabricDimensions) Object.assign(settings.fabricDimensions, block.edit.fabricDimensions);
+      if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;
       if (block.edit.activeLayerName !== undefined) settings.activeLayerName = block.edit.activeLayerName;
       if (block.edit.svgBackgroundColor !== undefined) settings.svgBackgroundColor = block.edit.svgBackgroundColor;

@@ -265,7 +265,7 @@ export async function renderEditView(): Promise<ViewResult> {
     const ws = canvas.workspace;
     const vw = ws.clientWidth || 800;
     const vh = ws.clientHeight || 600;
-    const fab = Engine.settings.fabricDimensions;
+    const fab = Engine.activeFabric();
     const ppi = fab.unit === "in" ? 96 : 96 / 2.54;
     const hasFabric = fab.width > 0 && fab.length > 0;
     const fw = hasFabric ? fab.width * ppi : 0;
@@ -322,7 +322,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (!scope?.project) return;
     // A pattern saved with its layout: the fabric it was laid out on.
     const saved = Engine.readLayoutMetadata(svg);
-    if (saved) Object.assign(Engine.settings.fabricDimensions, saved.fabric);
+    if (saved) Engine.settings.fabrics = saved.fabrics;
     const { svg: prepared, wPx, hPx, viewBoxStr, layers, hiddenPieces } = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
     Engine.settings.patternLayers = layers;
     const detectedBg = Engine.detectSvgBackground(svg);
@@ -361,7 +361,7 @@ export async function renderEditView(): Promise<ViewResult> {
             };
           }
           Engine.normalizeImportedStrokes(item, scope);
-          const fab = Engine.settings.fabricDimensions;
+          const fab = Engine.activeFabric();
           // Saved with a layout: the pieces go back where they were on the fabric.
           const fabricCorner = Engine.takeLayoutFromImport(item);
           if (fabricCorner) {
@@ -512,7 +512,7 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
     s.currentTracePoints = [];
-    if (tool === "layout" && Engine.settings.fabricDimensions.width > 0 && !(Engine.settings.fabricDimensions.length > 0)) {
+    if (tool === "layout" && Engine.activeFabric().width > 0 && !(Engine.activeFabric().length > 0)) {
       Engine.autofitPieces();
     }
     // Lay out's copies show only while laying out.

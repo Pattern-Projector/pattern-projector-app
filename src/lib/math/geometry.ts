@@ -27,13 +27,13 @@ const CSS_PPI = 96;
 
 export function parseDistanceToPixels(
   input: string, 
-  settings?: { fabricDimensions?: { unit?: 'in' | 'cm' | 'mm' | 'pt' | 'px' } },
+  fabric?: { unit?: 'in' | 'cm' | 'mm' | 'pt' | 'px' },
   _viewWidth?: number,
   _viewHeight?: number
 ): number {
   let val = 0;
   const str = input.toLowerCase().trim();
-  let unit = settings?.fabricDimensions?.unit || 'in';
+  let unit = fabric?.unit || 'in';
   
   const match = str.match(/^([\d./]+)\s*(in|cm|mm|pt|px)?$/);
   if (match) {

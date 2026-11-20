@@ -1330,7 +1330,7 @@ export function setupEditGestures(
         } else {
           // Second click locks in the measurement
           if (pt.getDistance(guidelineStart) > 4 / s.zoom) {
-            Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+            Engine.addGuideline(guidelineStart, pt, Engine.activeFabric().unit || "in");
             Engine.setSelectedMeasureEnd(1);
             if (e.pointerType !== "mouse") deps.penNudge?.show();
           }
@@ -2588,7 +2588,7 @@ export function setupEditGestures(
     if (s.activeTool === "guideline" || s.activeTool === "measure") {
       if (isDrawingGuideline && guidelineStart) {
         if (pt.getDistance(guidelineStart) > 12 / s.zoom) {
-          Engine.addGuideline(guidelineStart, pt, s.fabricDimensions.unit || "in");
+          Engine.addGuideline(guidelineStart, pt, Engine.activeFabric().unit || "in");
           Engine.setSelectedMeasureEnd(1);
           if (e.pointerType !== "mouse") deps.penNudge?.show();
           Engine.clearLiveGuidelinePreview();

@@ -1,12 +1,15 @@
+import type { Fabric } from "@/lib/cutting";
 import type { PatternLayer } from "@/lib/pattern-layers";
-import type { EditGuideline, EditSettings, GrainlineArrowMode } from "@/views/edit/engine/state";
+import type { EditGuideline, GrainlineArrowMode } from "@/views/edit/engine/state";
 
 const PATTERN_BLOCK_NS = "https://patternprojector.com/ns/1";
 export const PATTERN_BLOCK_VERSION = 1;
 const LEGACY_LAYOUT_METADATA_ID = "pattern-projector-layout";
 
 interface PatternBlockEdit {
-  fabricDimensions?: EditSettings["fabricDimensions"];
+  fabrics?: Fabric[];
+  /** The one fabric older patterns kept (read into Main, no longer written). */
+  fabricDimensions?: Partial<Fabric> & { directional?: boolean };
   hiddenPieceNames?: string[];
   activeLayerName?: string;
   svgBackgroundColor?: string | null;

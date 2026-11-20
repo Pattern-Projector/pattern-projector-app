@@ -22,8 +22,8 @@ describe('Edit Engine (Paper.js version)', () => {
 
   it('should initialize with default settings', () => {
     expect(Engine.settings.activeTool).toBe("select");
-    expect(Engine.settings.fabricDimensions.width).toBe(0);
-    expect(Engine.settings.fabricDimensions.length).toBe(0);
+    expect(Engine.activeFabric().width).toBe(0);
+    expect(Engine.activeFabric().length).toBe(0);
   });
 
   it('rotates and flips items around the center of the current selection or group', () => {
@@ -127,7 +127,7 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.settings.fabricDimensions = { width: 10, length: 20, unit: "in" };
+    Object.assign(Engine.activeFabric(), { width: 10, length: 20, unit: "in" });
 
     const layer1 = new scope.Layer({ name: "Front Bodice" });
     new scope.Path.Circle(new scope.Point(100, 100), 10);
@@ -540,13 +540,13 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.settings.fabricDimensions = {
+    Object.assign(Engine.activeFabric(), {
       width: 20,
       length: 30,
       unit: "in",
-      directional: true,
+      nap: true,
       gap: 0.25
-    };
+    });
 
     const layer = new scope.Layer({ name: "Piece 1" });
     layer.activate();
@@ -571,7 +571,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(info.oneWayVector!.y).toBeGreaterThan(0);
 
     // Without a nap, the arrow doesn't matter: already along the grain, it isn't turned.
-    Engine.settings.fabricDimensions.directional = false;
+    Engine.activeFabric().nap = false;
     const layer2 = new scope.Layer({ name: "Piece 2" });
     layer2.activate();
     new scope.Path.Rectangle(new scope.Rectangle(400, 100, 100, 200));
@@ -587,13 +587,13 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.setPaperScope(scope);
 
     // 10 in wide by 10 in long fabric (960x960 px)
-    Engine.settings.fabricDimensions = {
+    Object.assign(Engine.activeFabric(), {
       width: 10,
       length: 10,
       unit: "in",
-      directional: false,
+      nap: false,
       gap: 0.25
-    };
+    });
 
     // Piece 1: 300x400 px with horizontal single-arrow grainline (should rotate 90 deg to 400x300 and point down)
     const layer1 = new scope.Layer({ name: "Bodice Front" });
@@ -2985,7 +2985,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.settings.activeTool = "trace";
       Engine.settings.guidelines = [{ id: "g1", p1: { x: 0, y: 0 }, p2: { x: 10, y: 0 } }] as any;
       Engine.settings.hiddenPieceNames = ["Pocket"];
-      Engine.settings.fabricDimensions = { width: 45, length: 60, unit: "in" };
+      Object.assign(Engine.activeFabric(), { width: 45, length: 60, unit: "in" });
       Engine.settings.groups = [{ id: "grp1", name: "Group 1" }] as any;
 
       const step = Engine.capture("Step 1");
@@ -2996,13 +2996,13 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       const parsedPatternRest = JSON.parse(step.patternRest);
       expect(Object.keys(parsedPatternRest).sort()).toEqual([
-        "fabricDimensions",
+        "fabrics",
         "groups",
         "guidelines",
         "hiddenPieceNames",
       ]);
       expect(parsedPatternRest.hiddenPieceNames).toEqual(["Pocket"]);
-      expect(parsedPatternRest.fabricDimensions).toEqual({ width: 45, length: 60, unit: "in" });
+      expect(parsedPatternRest.fabrics[0]).toMatchObject({ id: "main", width: 45, length: 60, unit: "in" });
     });
 
     it("compares identical paperJSON without parsing key, ignoring non-pattern settings", () => {
@@ -3087,7 +3087,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       scope.setup(new paper.Size(800, 600));
       Engine.setPaperScope(scope);
       Engine.settings.activeTool = "layout";
-      Engine.settings.fabricDimensions.width = 45;
+      Engine.activeFabric().width = 45;
 
       const { renderEditDrawer } = await import("./drawer");
       const { renderEditToolbar } = await import("./toolbar");

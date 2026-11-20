@@ -1,34 +1,31 @@
 /**
  * How each piece is cut on the fabric layout, and the copies Lay out shows for it: a mirrored
- * copy for a pair, the other half of a piece cut on the fold, a second copy for two on the fold.
+ * copy for a pair, the other half of a piece cut on the fold, more copies for more pieces.
  *
  * The copies are made from their piece when Lay out opens and taken away when it closes. They're
  * never part of the pattern: not saved, not in the history, not downloaded (see
- * detachLayoutCopies). What is kept, on the piece, is its cut choice, which straight edge is its
- * fold, and where its copies were put, so the layout comes back the same after undo or reopening.
+ * detachLayoutCopies). What is kept is each piece's cutting (its rows, in `data.cutting`), which
+ * straight edge is its fold, and where its copies were put on each fabric (in the fabric), so the
+ * layout comes back the same after undo or reopening.
  */
 import { t } from "@/lib/i18n";
-import type { CutInfo } from "@/lib/pattern-geometry/annotations";
-import { paperScope, settings, isLayoutCopy, detachLayoutCopies } from "./state";
+import { MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
+import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } from "./state";
 import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 
-/** How a piece is cut: left out, once, a mirrored pair, on the fold, or two on the fold. */
-export type CutChoice = "skip" | "one" | "pair" | "fold" | "pairFold";
+/** How a piece was cut before cutting rows, still the choices Lay out's menu offers. */
+export type CutChoice = LegacyCutChoice;
 
-interface PieceLayoutData {
+/** How patterns saved before cutting rows kept a piece's cutting and its copies. */
+interface LegacyLayoutData {
   cut?: CutChoice;
-  /** Where each copy was put: the matrix from the piece to the copy (paper.js Matrix values). */
   copies?: number[][];
 }
 
 const COPY_GAP_PX = 24;
 
-function layoutData(layer: paper.Layer): PieceLayoutData {
-  return (layer.data?.layout as PieceLayoutData | undefined) ?? {};
-}
-
-function setLayoutData(layer: paper.Layer, next: PieceLayoutData) {
-  layer.data = { ...layer.data, layout: next };
+function legacyLayoutData(layer: paper.Layer): LegacyLayoutData {
+  return (layer.data?.layout as LegacyLayoutData | undefined) ?? {};
 }
 
 /** The pieces that can go on the layout: the pattern's layers, not Lay out's own copies. */
@@ -36,36 +33,71 @@ export function getLayoutPieces(): paper.Layer[] {
   return paperScope?.project?.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper && !isLayoutCopy(l)) ?? [];
 }
 
-/** A piece's cut choice: the one chosen, otherwise worked out from its cutting note. */
-export function getCutChoice(layer: paper.Layer): CutChoice {
-  const chosen = layoutData(layer).cut;
-  if (chosen) return chosen;
-  if (layer.data?.isMarkings || layer.name === "Markings") return "skip";
-  const info = layer.data?.cutInfo as CutInfo | undefined;
-  const two = (info?.count ?? 1) >= 2;
-  if (info?.onFold) return two ? "pairFold" : "fold";
-  return two ? "pair" : "one";
+/**
+ * How a piece is cut: what was kept, otherwise what an older pattern kept (a choice, which was
+ * the person's), otherwise a guess from its cutting note.
+ */
+export function getCutting(layer: paper.Layer): PieceCutting {
+  const stored = layer.data?.cutting as PieceCutting | undefined;
+  if (stored) return stored;
+  const chosen = legacyLayoutData(layer).cut;
+  if (chosen) return { rows: rowsFromLegacyChoice(chosen), confirmed: true };
+  if (layer.data?.isMarkings || layer.name === "Markings") return { rows: [], confirmed: true };
+  return guessCutting(layer.data?.cutInfo, MAIN_FABRIC_ID);
 }
 
-export function setCutChoice(layer: paper.Layer, cut: CutChoice) {
-  // A new choice starts its copies afresh.
-  setLayoutData(layer, { cut });
+/** Keeps how a piece is cut. Its copies start afresh, on every fabric. */
+export function setCutting(layer: paper.Layer, cutting: PieceCutting) {
+  const rows = cutting.rows.map((row) => ({ ...row, count: clampCutCount(row.count) }));
+  const data = { ...layer.data };
+  delete data.layout;
+  layer.data = { ...data, cutting: { ...cutting, rows } };
+  for (const fabric of settings.fabrics) delete fabric.placements[layer.name];
+}
+
+/** The row a piece has on a fabric (the one being laid out when none is given), or null when it isn't cut from it. */
+export function getCutRow(layer: paper.Layer, fabricId: string = activeFabric().id): CutRow | null {
+  return getCutting(layer).rows.find((row) => row.fabric === fabricId) ?? null;
+}
+
+/** The choice Lay out's menu shows for a piece, from its row on the fabric being laid out. */
+export function getCutChoice(layer: paper.Layer): CutChoice {
+  const row = getCutRow(layer);
+  if (!row) return "skip";
+  if (row.onFold) return row.count >= 2 ? "pairFold" : "fold";
+  return row.count >= 2 ? "pair" : "one";
+}
+
+/** Makes the menu's choice the piece's row on the fabric being laid out; its rows on other fabrics stay. */
+export function setCutChoice(layer: paper.Layer, choice: CutChoice) {
+  const fabric = activeFabric().id;
+  const rows = getCutting(layer).rows.filter((row) => row.fabric !== fabric);
+  setCutting(layer, { ...getCutting(layer), rows: [...rowsFromLegacyChoice(choice, fabric), ...rows], confirmed: true });
 }
 
 export function isCutOnFold(cut: CutChoice): boolean {
   return cut === "fold" || cut === "pairFold";
 }
 
+/** What the layout shows for a row: whether the piece is unfolded (its other half shown), and its copies. */
+interface LayoutNeeds {
+  half: boolean;
+  /** One for each copy, true when it's mirrored. */
+  copies: boolean[];
+}
+
 /**
- * What the layout needs for a cut choice: whether the piece is unfolded (its other half shown),
- * how many copies, and whether they're mirrored. On folded fabric each placement cuts two
- * layers: a pair needs one placement, and a piece on the fold goes against the fabric's fold.
+ * What the layout needs for a row. Pieces cut off the fold go in pairs: the piece, its mirror,
+ * another piece, its mirror… (an odd one is a pair and one more). On folded fabric each
+ * placement cuts two layers, so a pair is one placement. A piece on the fold is opened out
+ * (unless the fabric is folded, where it goes against the fold), once for each piece to cut.
  */
-function layoutNeeds(cut: CutChoice, folded: boolean): { half: boolean; copies: number; mirrored: boolean } {
-  if (cut === "skip" || cut === "one") return { half: false, copies: 0, mirrored: false };
-  if (cut === "pair") return folded ? { half: false, copies: 0, mirrored: false } : { half: false, copies: 1, mirrored: true };
-  if (cut === "fold") return { half: !folded, copies: 0, mirrored: false };
-  return { half: !folded, copies: 1, mirrored: false };
+export function layoutNeeds(row: CutRow | null, folded: boolean): LayoutNeeds {
+  if (!row) return { half: false, copies: [] };
+  const count = clampCutCount(row.count);
+  if (row.onFold) return { half: !folded, copies: Array.from({ length: count - 1 }, () => false) };
+  if (folded) return { half: false, copies: Array.from({ length: Math.ceil(count / 2) - 1 }, () => false) };
+  return { half: false, copies: Array.from({ length: count - 1 }, (_, i) => i % 2 === 0) };
 }
 
 // ---- The fold edge: a straight side of the piece's outline ----
@@ -236,7 +268,7 @@ function addHalf(layer: paper.Layer): boolean {
 function addCopy(layer: paper.Layer, index: number, mirrored: boolean) {
   const bounds = getLayerContentBounds(layer);
   if (!bounds) return;
-  const stored = layoutData(layer).copies?.[index];
+  const stored = activeFabric().placements[layer.name]?.[index];
   const matrix = stored
     ? new paperScope!.Matrix(stored)
     : new paperScope!.Matrix()
@@ -267,18 +299,19 @@ function removeLayoutCopies() {
  */
 export function syncLayoutCopies() {
   if (!paperScope?.project) return;
+  moveLegacyLayoutData();
   removeLayoutCopies();
   if (settings.activeTool === "layout") addLayoutCopies();
 }
 
 function addLayoutCopies() {
   const active = paperScope!.project.activeLayer;
-  const folded = !!settings.fabricDimensions.folded;
+  const folded = !!activeFabric().folded;
   for (const layer of getLayoutPieces()) {
     if (layer.visible === false) continue;
-    const needs = layoutNeeds(getCutChoice(layer), folded);
+    const needs = layoutNeeds(getCutRow(layer), folded);
     if (needs.half) addHalf(layer);
-    for (let i = 0; i < needs.copies; i++) addCopy(layer, i, needs.mirrored);
+    needs.copies.forEach((mirrored, i) => addCopy(layer, i, mirrored));
   }
   if (active && active.isInserted()) active.activate();
 }
@@ -320,12 +353,11 @@ export function addLayoutForSaving(): () => void {
   };
 }
 
-/** The fabric's settings, in a metadata block of the saved SVG. */
-/** The fabric's settings saved in an SVG, or null. */
-export function readLayoutMetadata(svg: string): { fabric: Partial<typeof settings.fabricDimensions> } | null {
+/** The fabrics saved in an SVG (older patterns: the one fabric, as Main), or null. */
+export function readLayoutMetadata(svg: string): { fabrics: Fabric[] } | null {
   const block = readPatternBlock(svg);
-  if (block?.edit?.fabricDimensions) {
-    return { fabric: block.edit.fabricDimensions };
+  if (block?.edit?.fabrics || block?.edit?.fabricDimensions) {
+    return { fabrics: fabricsFromSaved(block.edit) };
   }
   return null;
 }
@@ -399,9 +431,26 @@ export function recordLayoutCopyPlacements() {
       indices.map((i) => copyPath.segments[i].point),
     );
     if (!matrix) continue;
-    const data = layoutData(piece);
-    const copies = [...(data.copies ?? [])];
+    const placements = activeFabric().placements;
+    const copies = [...(placements[piece.name] ?? [])];
     copies[copy.data.layoutCopyIndex] = matrix.values.map((v) => Math.round(v * 1e6) / 1e6);
-    if (JSON.stringify(copies) !== JSON.stringify(data.copies)) setLayoutData(piece, { ...data, copies });
+    if (JSON.stringify(copies) !== JSON.stringify(placements[piece.name])) placements[piece.name] = copies;
+  }
+}
+
+/**
+ * Patterns saved before cutting rows kept a piece's choice and where its copies were on the piece
+ * (`data.layout`). Moves them across: the choice to its cutting rows, the copies to the main fabric.
+ */
+function moveLegacyLayoutData() {
+  const main = settings.fabrics.find((f) => f.id === MAIN_FABRIC_ID) ?? settings.fabrics[0];
+  for (const piece of getLayoutPieces()) {
+    const legacy = piece.data?.layout as LegacyLayoutData | undefined;
+    if (!legacy) continue;
+    const cutting = getCutting(piece);
+    const data = { ...piece.data };
+    delete data.layout;
+    piece.data = legacy.cut ? { ...data, cutting } : data;
+    if (legacy.copies?.length && !main.placements[piece.name]) main.placements[piece.name] = legacy.copies;
   }
 }

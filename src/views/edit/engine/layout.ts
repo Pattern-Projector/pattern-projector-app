@@ -1,10 +1,10 @@
-import { paperScope, settings, isLayoutCopy, type FabricUnit, type GrainlineArrowMode } from "./state";
+import { paperScope, activeFabric, isLayoutCopy, type FabricUnit, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
-import type { CutChoice } from "./layout-copies";
+import type { CutRow } from "@/lib/cutting";
 
 interface LayoutHooks {
-  /** How a piece is cut, and its fold line (layout-copies.ts, which uses this module). */
-  getCutChoice?: (layer: paper.Layer) => CutChoice;
+  /** How a piece is cut from the fabric being laid out (null: not at all), and its fold line (layout-copies.ts, which uses this module). */
+  getCutRow?: (layer: paper.Layer) => CutRow | null;
   getFoldEdge?: (layer: paper.Layer) => { a: paper.Point; b: paper.Point } | null;
   saveSettings?: () => void;
   getSelectedLayers?: () => paper.Layer[];
@@ -276,7 +276,7 @@ export function snapLayerToGrain(layer: paper.Layer): void {
   const info = getLayerGrainInfo(layer);
   if (info.axisAngle === null) return;
 
-  const isDirectional = !!settings.fabricDimensions.directional;
+  const isDirectional = !!activeFabric().nap;
   if (isDirectional && info.oneWayVector) {
     const currentArrowAngle = info.oneWayVector.angle;
     const targetAngle = 90;
@@ -313,7 +313,7 @@ function isMetric(unit: FabricUnit): boolean {
 
 /** The units the fabric's width and length are typed in: inches and yards, or centimetres and metres, unless chosen. */
 export function getFabricUnits(): { width: FabricUnit; length: FabricUnit } {
-  const fab = settings.fabricDimensions;
+  const fab = activeFabric();
   const metric = fab.unit === "cm";
   const fits = (u: FabricUnit | undefined) => (u && isMetric(u) === metric ? u : undefined);
   return { width: fits(fab.widthUnit) ?? (metric ? "cm" : "in"), length: fits(fab.lengthUnit) ?? (metric ? "m" : "yd") };
@@ -333,7 +333,7 @@ export function fromFabricUnit(value: number, unit: FabricUnit): number {
  * sizes and gap are converted, and the other field takes the same unit in that system.
  */
 export function setFabricUnit(field: "width" | "length", unit: FabricUnit) {
-  const fab = settings.fabricDimensions;
+  const fab = activeFabric();
   const units = getFabricUnits();
   const system = isMetric(unit) ? "cm" : "in";
   if (system !== fab.unit) {
@@ -373,7 +373,7 @@ export function formatFabricSize(value: number, unit: FabricUnit): string {
  * to the tenth, rounded up (enough) or down (no more than there is).
  */
 export function formatFabricLength(value: number, round: "up" | "down"): string {
-  const metric = settings.fabricDimensions.unit === "cm";
+  const metric = activeFabric().unit === "cm";
   const unit: FabricUnit = metric ? "m" : "yd";
   const steps = metric ? 10 : 8;
   const fit = round === "up" ? Math.ceil : Math.floor;
@@ -383,7 +383,7 @@ export function formatFabricLength(value: number, round: "up" | "down"): string 
 
 /** Pattern units in one of the fabric's units. */
 function fabricPpi(): number {
-  return settings.fabricDimensions.unit === "cm" ? 96 / 2.54 : 96;
+  return activeFabric().unit === "cm" ? 96 / 2.54 : 96;
 }
 
 /**
@@ -392,7 +392,7 @@ function fabricPpi(): number {
  * between pieces. Null with no fabric size.
  */
 export function getFabricArea(): { width: number; length: number; fullWidth: number; folded: boolean; gap: number; ppi: number } | null {
-  const fab = settings.fabricDimensions;
+  const fab = activeFabric();
   if (!(fab.width > 0 && fab.length > 0)) return null;
   const ppi = fabricPpi();
   const fullWidth = fab.width * ppi;
@@ -417,11 +417,12 @@ function layoutLayers(): paper.Layer[] {
   ) ?? [];
 }
 
-function cutChoiceOf(layer: paper.Layer): CutChoice {
+/** The row a piece (or a copy of it) has on the fabric being laid out; one on the main fabric when there's no way to tell. */
+function cutRowOf(layer: paper.Layer): CutRow | null {
   const piece = isLayoutCopy(layer)
     ? paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && !isLayoutCopy(l))
     : layer;
-  return piece && layoutHooks.getCutChoice ? layoutHooks.getCutChoice(piece) : "one";
+  return piece && layoutHooks.getCutRow ? layoutHooks.getCutRow(piece) : { fabric: activeFabric().id, count: 1, onFold: false };
 }
 
 /**
@@ -439,7 +440,7 @@ export function getLayoutSummary(): { usedLength: number; leftLength: number; mo
   let anyOn = false;
   const offNames: string[] = [];
   for (const layer of layoutLayers()) {
-    if (cutChoiceOf(layer) === "skip") continue;
+    if (!cutRowOf(layer)) continue;
     const b = getCutBounds(layer);
     if (!b) continue;
     if (fabric.contains(b)) {
@@ -519,7 +520,7 @@ export function autofitPieces(): AutofitResult {
   }
 
   const layers = layoutLayers();
-  const fab = settings.fabricDimensions;
+  const fab = activeFabric();
   if (layers.length === 0 || !(fab.width > 0)) {
     return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
   }
@@ -548,7 +549,7 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
   const fabricW = Math.max(1, area.fullWidth);
   const gapPx = area.gap;
   // Without a nap, a piece can go either way up, whatever its grainline's arrows say.
-  const allow180 = !settings.fabricDimensions.directional;
+  const allow180 = !activeFabric().nap;
 
   // Folded fabric: the pieces go on the half next to the fold.
   const folded = area.folded;
@@ -577,13 +578,13 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
   const skipped: paper.Layer[] = [];
   const notOnFoldNames: string[] = [];
   for (const layer of layers) {
-    const cut = cutChoiceOf(layer);
-    if (cut === "skip") {
+    const row = cutRowOf(layer);
+    if (!row) {
       skipped.push(layer);
       continue;
     }
     snapLayerToGrain(layer);
-    const wantsFold = folded && (cut === "fold" || cut === "pairFold");
+    const wantsFold = folded && row.onFold;
     const onFold = wantsFold && turnFoldToSide(layer, allow180);
     if (wantsFold && !onFold) notOnFoldNames.push(layer.name);
     const bounds = getCutBounds(layer);
