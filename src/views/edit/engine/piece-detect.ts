@@ -204,6 +204,28 @@ export function hasVectorLineWork(): boolean {
 }
 
 
+/** A colour as light as paper: white or nearly, and not see-through. */
+function isPaperColor(color: paper.Color | null | undefined): boolean {
+  if (!color || (color.alpha ?? 1) < 0.95) return false;
+  const c = color.convert("rgb") as paper.Color;
+  return Math.min(c.red, c.green, c.blue) >= 0.9;
+}
+
+/**
+ * A printed page's paper: a large shape filled white (a PDF draws one behind each page), with no
+ * outline or only a light one. It isn't part of any piece. Moved into one, it would be painted over
+ * the piece's lines, and over the pieces below it; it stays with what's left over, under them all.
+ */
+function isPageSheet(item: paper.Item, box: { minX: number; minY: number; maxX: number; maxY: number }): boolean {
+  if (!isPaperColor(item.fillColor)) return false;
+  const stroked = !!item.strokeColor && (item.strokeWidth ?? 1) > 0;
+  if (stroked) {
+    const c = item.strokeColor!.convert("hsb") as paper.Color;
+    if (c.brightness < 0.6 || (item.strokeColor!.alpha ?? 1) === 0) return false;
+  }
+  return box.maxX - box.minX >= 192 && box.maxY - box.minY >= 192;
+}
+
 function extractScene(): PieceScene {
   const strokes: Stroke[] = [];
   const texts: PatternTextItem[] = [];
@@ -306,6 +328,8 @@ function extractScene(): PieceScene {
             polylines,
           });
         }
+
+        if (polylines.length === 1 && polylines[0].closed && isPageSheet(item, firstBox)) continue;
 
         const sampled: Point2D[] = [];
         for (const pl of polylines) {
@@ -574,6 +598,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
     }
   }
 
+  const drawOrder = new Map([...itemById.keys()].map((id, i) => [id, i]));
   const movedIds = new Set<number>();
   const createdLayers: paper.Layer[] = [];
   // The layer the pieces came from, so the split can be undone (see unsplitPieces). Splitting
@@ -590,7 +615,8 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
       piece.grainline ? piece.grainline.arrowStrokeIds.map((id) => Number(id)) : [],
     );
 
-    for (const id of piece.itemIds) {
+    // In the order they were drawn, so nothing ends up painted over what it was under.
+    for (const id of [...piece.itemIds].sort((a, b) => (drawOrder.get(a) ?? 0) - (drawOrder.get(b) ?? 0))) {
       if (movedIds.has(id) || id === glShaftId || glArrowIds.has(id)) continue;
       const item = itemById.get(id);
       if (!item) continue;
@@ -704,7 +730,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
     const leftoversName = paperSafeName(t("Edit.leftovers"));
     // Below the pieces: what's left is mostly the printed sheet (images, page marks), which
     // mustn't cover them.
-    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom }, insert: false });
+    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom, isLeftovers: true }, insert: false });
     paperScope.project.insertLayer(createdLayers[0]?.index ?? paperScope.project.layers.length, leftoversLayer);
     for (const item of remainingItems) {
       detachItemToLayer(item, leftoversLayer);

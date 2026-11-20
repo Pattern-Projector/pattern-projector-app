@@ -9,14 +9,13 @@ import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
-import { describeCutting } from "@/views/edit/check-pieces";
+import { describeCutting, getOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
   findPiecesState,
   openFindPiecesWizard,
   renderFindPiecesDiscoveryBanner,
-  renderFindPiecesWizard,
 } from "@/views/edit/find-pieces";
 import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
@@ -116,8 +115,6 @@ export interface DrawerActions {
   save?: () => void;
   isDirty?: boolean;
   selectPenTool?: () => void;
-  /** Opens Check pieces on a piece. */
-  checkPieces?: (name: string, names?: string[]) => void;
 }
 
 function renderCollapsibleSection(
@@ -412,9 +409,6 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   const items: (DrawerMenuItem | "divider")[] = [
     ...buildPieceAlterationMenuItems(layer, name, redraw),
     "divider",
-    ...(actions.checkPieces && name !== "Markings"
-      ? [{ icon: "check" as const, label: t("Edit.cutting"), className: "edit-piece-cutting", run: () => actions.checkPieces?.(name) }]
-      : []),
     ...(pieceLayers().length > 1
       ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
       : []),
@@ -527,21 +521,26 @@ function renderPieces(
       holdTimer = null;
     };
 
-    // What it's cut as, under the name (a guess is dashed); a tap opens Check pieces at it.
-    const cutting = actions.checkPieces && !layer.data?.isMarkings ? describeCutting(layer) : null;
+    // Laying out: what it's cut as, at the end of the row (a hollow dot while it's a guess). A tap opens it under the row to change it.
+    const laying = Engine.settings.activeTool === "layout" && Engine.isCutPiece(layer);
+    const cutting = laying ? describeCutting(layer) : null;
+    const isOpen = laying && getOpenCuttingPiece() === layer;
     const cuttingLine = cutting
       ? el("button", {
           type: "button",
           class: `edit-piece-cutting-line ${cutting.guessed ? "is-guessed" : ""}`.trim(),
-          title: t("Edit.cutting"),
+          title: cutting.guessed ? t("Edit.cuttingGuessed") : t("Edit.cutting"),
+          "aria-expanded": String(isOpen),
           onclick: (e: Event) => {
             e.stopPropagation();
-            actions.checkPieces?.(layer.name);
+            setOpenCuttingPiece(isOpen ? null : layer.name);
+            actions.refresh();
+            actions.refreshCanvas();
           },
-        }, [cutting.text])
+        }, [el("span", { class: "edit-piece-cutting-dot", "aria-hidden": "true" }), cutting.text])
       : null;
 
-    return el("div", {
+    const row = el("div", {
       class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"}`.trim(),
       role: "button",
       tabindex: "0",
@@ -583,10 +582,12 @@ function renderPieces(
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
-      el("div", { class: "edit-piece-text" }, [nameEl, ...(cuttingLine ? [cuttingLine] : [])]),
+      nameEl,
+      ...(cuttingLine ? [cuttingLine] : []),
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);
+    return isOpen ? el("div", { class: "edit-piece-open" }, [row, renderCuttingEditor(layer, actions)]) : row;
   });
 
   const allLayers = pieceLayers();
@@ -598,9 +599,8 @@ function renderPieces(
     actions.refreshCanvas();
   };
 
-  const bannerOrWizard = findPiecesState.active
-    ? renderFindPiecesWizard(actions)
-    : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
+  // Splitting is done in the top toolbar, not here.
+  const bannerOrWizard = findPiecesState.active ? null : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
 
   return renderCollapsibleSection(
     "pieces",
@@ -654,9 +654,12 @@ function renderLayers(
     Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
     changed();
   };
+  // Show all / Hide all is in the section's heading, not again above the sizes.
   const list = createLayerList(
     () => Engine.settings.patternLayers || [],
     changed,
+    undefined,
+    { showToggleAll: false },
   );
   return renderCollapsibleSection(
     "layers",

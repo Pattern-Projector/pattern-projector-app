@@ -118,7 +118,7 @@ export interface EditSettings {
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
 
-  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout" | "check";
+  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
   selectTool?: "pointer" | "lasso";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
@@ -325,7 +325,7 @@ export function setBeforeSnapshot(fn: () => void) {
 
 /** Saves the project into settings.paperJSON, leaving out the background layer, helpers, and Lay out's
  * copies. */
-/** Pieces hidden only to look at one (Check pieces). They aren't hidden in the pattern: shown while it's saved or kept in the history. */
+/** Pieces hidden only on screen (in Lay out, the ones not cut from the fabric shown). They aren't hidden in the pattern: shown while it's saved or kept in the history. */
 let focusHidden: paper.Layer[] = [];
 
 export function setFocusHidden(layers: paper.Layer[]) {

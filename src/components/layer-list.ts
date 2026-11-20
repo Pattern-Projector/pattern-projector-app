@@ -11,7 +11,8 @@ export interface Layer {
 export function createLayerList(
   getLayers: () => Layer[],
   onLayerChange: () => void,
-  onToggleAll?: (targetVisible: boolean) => void
+  onToggleAll?: (targetVisible: boolean) => void,
+  options: { showToggleAll?: boolean } = {},
 ) {
   const getUniqueLayers = () => {
     const raw = getLayers();
@@ -28,6 +29,7 @@ export function createLayerList(
     getItems: getUniqueLayers,
     onItemChange: onLayerChange,
     onToggleAll,
+    showToggleAll: options.showToggleAll,
     renderItem: (l: Layer, list: HTMLElement, updateList: () => void) => {
       const isVisible = l.visible !== false;
       const chip = el("button", { 

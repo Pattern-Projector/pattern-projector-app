@@ -331,7 +331,7 @@
       "one": "Doesn't fit on the fabric: {names}",
       "other": "These don't fit on the fabric: {names}"
     },
-    "nap": "Nap or one-way print",
+    "nap": "Nap",
     "napTitle": "Keep every piece the same way up",
     "autofit": "Fit on fabric",
     "autofitTitle": "Lay out the pieces automatically",
@@ -385,9 +385,7 @@
     "tooManyPieces": {
       "other": "Found {n} shapes, too many to be pieces. Lines that cross the whole pattern, like a grid, can do this. Trace the pieces with the pen tool instead."
     },
-    "removeNestedPieces": "Remove pieces inside other pieces",
-    "tapLinesToSelectHint": "Select an outline to add or remove its lines, or select inside a piece to include or exclude it.",
-    "tapLinesOrTextHint": "Select an outline to add or remove its lines, select text for piece names, or select inside a piece to include or exclude it.",
+    "removeNestedPieces": "Ignore pieces inside others",
     "autoStyles": "Auto",
     "layoutCopyName": "{name} ({n})",
     "historyCutChoice": "Changed how a piece is cut",
@@ -396,7 +394,6 @@
     "foldedTitle": "Fabric folded in half along the grain",
     "fabricFold": "Fold",
     "autofitNotOnFold": "Couldn't put {names} on the fold.",
-    "splitBefore": "This pattern was split into pieces before. Undo that to find the pieces again.",
     "undoSplit": "Undo split",
     "startArrow": "Start arrow",
     "endArrow": "End arrow",
@@ -425,14 +422,7 @@
     "historyDeletedWaypoint": "Deleted a waypoint",
     "historyStraightened": "Straightened",
     "pieceName": "Piece {n}",
-    "checkPieces": "Check pieces",
-    "cutting": "Cutting…",
-    "pieceOfTotal": "{n} of {total}",
-    "previousPiece": "Previous piece",
-    "nextPiece": "Next piece",
-    "looksRight": "Looks right",
-    "cutFewer": "Cut one fewer",
-    "cutMore": "Cut one more",
+    "cutting": "Cutting",
     "onFold": "On fold",
     "addFabric": "Add fabric",
     "fabricMain": "Main",
@@ -443,15 +433,23 @@
     "leftOut": "Left out",
     "tapFoldSide": "Tap the side that goes on the fold.",
     "noGrainline": "No grainline. Tap a line inside the piece to make it the grainline.",
-    "checkGuessed": "Dashed lines and rows are guesses. Change what's wrong, then tap Looks right.",
-    "whatYoullCut": "What you'll cut",
-    "historyChecked": "Checked a piece",
-    "cutChip": "Cut {n} · {fabric}",
     "fabricTab": "{name} · {n}",
     "guessedCutting": {
-      "one": "1 piece has guessed cutting info. Check it",
-      "other": "{n} pieces have guessed cutting info. Check them"
-    }
+      "one": "1 guessed",
+      "other": "{n} guessed"
+    },
+    "cutCount": "How many to cut",
+    "cuttingGuessed": "Cutting: a guess",
+    "guessedCuttingTitle": "Pieces whose cutting is a guess. Open the first",
+    "setFabricWidth": "Set the fabric width to lay out the pieces",
+    "cutLines": "Cut lines",
+    "splitPieces": {
+      "one": "Split 1 piece",
+      "other": "Split {n} pieces"
+    },
+    "looksRight": "Looks right",
+    "historyChecked": "Checked a piece",
+    "fabricOptions": "Fabric options"
   },
   "Guideline": {
     "noLine": "No straight line there. Select on a line, or drag to draw one.",
@@ -537,8 +535,7 @@
     },
     "context": {
       "penDrawing": "Drawing with the pen",
-      "guidelineSelected": "A guideline is selected",
-      "checkingPieces": "Checking a piece"
+      "guidelineSelected": "A guideline is selected"
     },
     "keys": {
       "arrows": "Arrow keys",

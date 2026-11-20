@@ -114,22 +114,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     opensOn: ".rotate-btn-ellipsis, .rotate-btn-badge",
   });
 
-  // 1. Viewport & Legibility: Zoom Out (one-shot action), Magnify (mode), Display (popover)
-  const viewportGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: `btn-ghost btn-zoom-out has-mode ${s.isZoomedOut ? "active" : ""}`,
-      title: withShortcut(t("Header.zoomOut"), "fit"),
-      onclick: exitCalibrationFirst(() => actions.toggleZoomOut()),
-    }, [icon("picture_in_picture")]),
-    el("button", {
-      class: `btn-ghost btn-magnify has-mode ${s.isMagnifying ? "active" : ""}`,
-      title: withShortcut(t("Header.magnify"), "magnify"),
-      onclick: exitCalibrationFirst(() => actions.toggleMagnify()),
-    }, [icon("zoom_in")]),
-    renderDisplayButton(s.patternScale),
-  ]);
-
-  // 2. Pattern Orientation: Rotate (action + more options ⋯), Flip H, Flip V
+  // 1. Pattern Orientation: Rotate (action + more options ⋯), Flip H, Flip V
   const orientationGroup = el("div", { class: "toolbar-group" }, [
     rotateBtn,
     el("button", {
@@ -144,6 +129,20 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       "data-label": t("Common.flipV"),
       onclick: exitCalibrationFirst(() => actions.flipV()),
     }, [icon("flip", { style: "transform: rotate(90deg)" })]),
+  ]);
+
+  // 2. View: Magnify (mode), Zoom Out (one-shot action)
+  const viewportGroup = el("div", { class: "toolbar-group" }, [
+    el("button", {
+      class: `btn-ghost btn-magnify has-mode ${s.isMagnifying ? "active" : ""}`,
+      title: withShortcut(t("Header.magnify"), "magnify"),
+      onclick: exitCalibrationFirst(() => actions.toggleMagnify()),
+    }, [icon("zoom_in")]),
+    el("button", {
+      class: `btn-ghost btn-zoom-out has-mode ${s.isZoomedOut ? "active" : ""}`,
+      title: withShortcut(t("Header.zoomOut"), "fit"),
+      onclick: exitCalibrationFirst(() => actions.toggleZoomOut()),
+    }, [icon("picture_in_picture")]),
   ]);
 
   // 3. On-Pattern Tools: Align & Measure (mode), Pen (mode)
@@ -162,9 +161,10 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }, [icon("pen")]),
   ]);
 
-  // 4. Setup: Layers ▾ (when pattern has layers), Calibrate (mode)
+  // 4. Setup: Show (when pattern has layers), Display (popover), Calibrate (mode)
   const setupGroup = el("div", { class: "toolbar-group" }, [
     ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: exitCalibrationFirst(() => actions.toggleLayers()) })] : []),
+    renderDisplayButton(s.patternScale),
     el("button", {
       class: `btn-ghost btn-recalibrate has-mode ${s.isCalibrating ? "active" : ""}`,
       title: t("Core.navCalibration"),
@@ -174,7 +174,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }, [icon("perspective")]),
   ]);
 
-  const content: HTMLElement[] = [viewportGroup, orientationGroup, toolGroup, setupGroup];
+  const content: HTMLElement[] = [orientationGroup, viewportGroup, toolGroup, setupGroup];
   const globalActions: HTMLElement[] = [];
 
   return renderToolbar(content, globalActions);

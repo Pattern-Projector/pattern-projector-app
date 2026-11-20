@@ -1,11 +1,11 @@
 /**
- * Choosing pieces on the fabric layout: each piece coloured on the canvas with what it's cut as,
- * and a tap on a piece opens Check pieces at it (Done comes back to the layout). A drag still
- * moves the piece.
+ * Choosing pieces on the fabric layout: each piece coloured on the canvas with what it's cut as
+ * (outlined dashed while that's a guess), and a tap on a piece opens its cutting in the drawer.
+ * A drag still moves the piece.
  */
 import * as Engine from "./engine";
 import { PIECE_PALETTE } from "./find-pieces";
-import { describeCutting, openCheckAt } from "./check-pieces";
+import { describeCutting, getOpenCuttingPiece, handleCuttingTap, openCuttingAt, setOpenCuttingPiece } from "./cutting";
 
 export function isChoosingPieces(): boolean {
   return Engine.settings.activeTool === "layout";
@@ -31,8 +31,9 @@ export function renderLayoutChoices(host: paper.Group | paper.Layer) {
   const pieces = Engine.getLayoutPieces().filter((l) => l.visible !== false);
   const copies = scope.project.layers.filter((l) => Engine.isLayoutCopy(l));
 
+  const open = getOpenCuttingPiece();
   pieces.forEach((piece, idx) => {
-    const rows = Engine.getCutting(piece).rows;
+    const { rows, confirmed } = Engine.getCutting(piece);
     const left = rows.length === 0;
     const color = left ? "#6b7280" : PIECE_PALETTE[idx % PIECE_PALETTE.length];
     const shapes = [piece, ...copies.filter((c) => c.data.layoutCopyOf === piece.name)];
@@ -43,12 +44,14 @@ export function renderLayoutChoices(host: paper.Group | paper.Layer) {
       shape.fillColor = new scope.Color(color);
       shape.fillColor.alpha = left ? 0.04 : 0.16;
       shape.strokeColor = new scope.Color(color);
-      shape.strokeWidth = 2;
+      shape.strokeWidth = piece === open ? 4 : 2;
       shape.strokeScaling = false;
-      shape.dashArray = left ? [6, 5] : [];
+      // Left out, or a guess nobody has looked at: dashed.
+      shape.dashArray = left || !confirmed ? [6, 5] : [];
     }
 
-    if (rows.some((r) => r.onFold)) {
+    // (The open piece's fold is drawn with its other lines: see renderCuttingChoices.)
+    if (piece !== open && rows.some((r) => r.onFold)) {
       const fold = Engine.getFoldEdge(piece);
       if (fold) {
         const line = mark(new scope.Path.Line(fold.a, fold.b));
@@ -61,7 +64,8 @@ export function renderLayoutChoices(host: paper.Group | paper.Layer) {
 
     const bounds = Engine.getLayerContentBounds(piece);
     if (!bounds) return;
-    const size = Math.max(11, Math.min(28, 14 / zoom));
+    // The same size on screen however far it's zoomed.
+    const size = 13 / zoom;
     mark(new scope.PointText({
       point: bounds.center,
       content: `${piece.name}\n${describeCutting(piece).text}`,
@@ -109,11 +113,20 @@ function pieceAt(pt: paper.Point): paper.Layer | null {
   return layer ? pieceOf(layer) : null;
 }
 
-/** A tap while laying out: on a piece (or a copy of it), Check pieces opens at that piece. */
-export function handleLayoutChoiceTap(pt: paper.Point): boolean {
+/**
+ * A tap while laying out: on a line of the piece that's open, that line becomes its fold or
+ * grainline; on a piece (or a copy of it), its cutting opens in the drawer; elsewhere, it closes.
+ */
+export function handleLayoutChoiceTap(pt: paper.Point, zoom: number, onChange: () => void): boolean {
   if (!isChoosingPieces()) return false;
+  if (handleCuttingTap(pt, zoom, onChange)) return true;
   const piece = pieceAt(pt);
-  if (!piece) return false;
-  openCheckAt(piece.name);
+  if (!piece) {
+    if (!getOpenCuttingPiece()) return false;
+    setOpenCuttingPiece(null);
+    onChange();
+    return false;
+  }
+  openCuttingAt(piece.name);
   return true;
 }

@@ -181,6 +181,24 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(afterMerge.pieces).toHaveLength(2);
   });
 
+  it("leaves a page's white paper out of the pieces, and keeps each piece's lines in the order they were drawn", () => {
+    buildSamplePattern();
+    const base = scope.project.layers.find((l) => l.name === "Base Pattern")!;
+    // The page behind the sleeve, drawn first as a PDF does: white, with a light border.
+    const sheet = new scope.Path.Rectangle({ from: [580, 80], to: [880, 480], fillColor: "#ffffff", strokeColor: "#c8d4e3", insert: false });
+    base.insertChild(0, sheet);
+    // A tint drawn under the sleeve's outline.
+    const tint = new scope.Path.Rectangle({ from: [650, 300], to: [800, 420], fillColor: "#dddddd", insert: false });
+    base.insertChild(1, tint);
+
+    const created = Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    const sleeve = created.find((l) => l.name === "Sleeve")!;
+    expect(sheet.layer?.name).toBe("Leftovers");
+    expect(tint.layer).toBe(sleeve);
+    const outline = sleeve.children.find((c) => c.className === "Path" && (c as paper.Path).strokeWidth === 2)!;
+    expect(tint.index).toBeLessThan(outline.index);
+  });
+
   it("applies the detection plan into separate layers, tags grainlines, closes gaps, and supports single-step undo", () => {
     buildSamplePattern();
     const plan = Engine.runPieceDetection();
@@ -227,8 +245,17 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     // Minimal drawer wizard: no duplicate piece rows or style chips
     expect(wizardEl.querySelectorAll(".edit-find-piece-row")).toHaveLength(0);
     expect(wizardEl.querySelectorAll(".edit-style-chip")).toHaveLength(0);
-    expect(wizardEl.querySelector(".edit-find-pieces-style-bar")).not.toBeNull();
-    expect(wizardEl.querySelector(".edit-remove-nested-check")).not.toBeNull();
+    // Cancel, the Cut lines menu, and Split with how many pieces it makes; no hint text
+    expect(wizardEl.querySelector(".edit-find-pieces-apply")?.textContent).toContain("Split 2 pieces");
+    expect(wizardEl.querySelector(".edit-drawer-note")).toBeNull();
+    document.body.replaceChildren(wizardEl);
+    (wizardEl.querySelector(".edit-cut-lines-btn") as HTMLButtonElement).click();
+    const menu = document.querySelector(".edit-cut-lines-menu")!;
+    expect(menu.querySelectorAll(".edit-cut-line-swatch")).toHaveLength(findPiecesState.plan!.strokeStyles.length);
+    expect(menu.querySelector(".edit-remove-nested-check")?.getAttribute("aria-checked")).toBe("true");
+    expect(menu.querySelector(".edit-find-pieces-undo-split-btn")).toBeNull();
+    (wizardEl.querySelector(".edit-cut-lines-btn") as HTMLButtonElement).click();
+    expect(document.querySelector(".edit-cut-lines-menu")).toBeNull();
 
     // Direct canvas click (no pickMode button needed):
     // Sleeve outer path at (600, 200) has style stroke:#111111:2:solid (already selected by auto-guess).
@@ -263,15 +290,13 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(Engine.getPatternLayers().length).toBe(3);
   });
 
-  it("has no grainline mode, and goes into Check pieces at the first piece when split", () => {
+  it("has no grainline mode", () => {
     buildSamplePattern();
-    const checkPieces = vi.fn();
-    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn(), checkPieces };
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
     openFindPiecesWizard(actions);
     expect(renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-grain-btn")).toBeNull();
     applyFindPiecesWizard(actions);
-    expect(checkPieces).toHaveBeenCalledTimes(1);
-    expect(Engine.getPatternLayers().map((l) => l.name)).toContain(checkPieces.mock.calls[0][0]);
+    expect(findPiecesState.active).toBe(false);
   });
 
   it("undoes a split from the wizard, even after more changes and after saving and opening again", () => {
@@ -279,7 +304,14 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
     openFindPiecesWizard(actions);
     // Nothing to undo before the pattern is split
-    expect(renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-undo-split")).toBeNull();
+    const openMenu = () => {
+      document.querySelector(".edit-cut-lines-menu")?.remove();
+      const bar = renderFindPiecesWizard(actions);
+      document.body.replaceChildren(bar);
+      (bar.querySelector(".edit-cut-lines-btn") as HTMLButtonElement).click();
+      return document.querySelector(".edit-cut-lines-menu")!;
+    };
+    expect(openMenu().querySelector(".edit-find-pieces-undo-split-btn")).toBeNull();
     applyFindPiecesWizard(actions);
     Engine.commitHistory();
 
@@ -308,7 +340,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
 
     // The wizard offers to undo the split
     openFindPiecesWizard(actions);
-    const undoBtn = renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-undo-split-btn") as HTMLButtonElement;
+    const undoBtn = openMenu().querySelector(".edit-find-pieces-undo-split-btn") as HTMLButtonElement;
     expect(undoBtn).not.toBeNull();
     undoBtn.click();
     Engine.commitHistory();
@@ -328,7 +360,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
 
     // The wizard has found the pieces again, and nothing is left to undo
     expect(findPiecesState.plan?.pieces).toHaveLength(2);
-    expect(renderFindPiecesWizard(actions).querySelector(".edit-find-pieces-undo-split")).toBeNull();
+    expect(openMenu().querySelector(".edit-find-pieces-undo-split-btn")).toBeNull();
 
     // Undoing the split is one step in the history
     expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Undo split"]);
@@ -402,11 +434,10 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const wizard = renderFindPiecesWizard(actions);
     expect(wizard.textContent).toContain("441");
     expect(wizard.querySelector(".edit-find-pieces-apply")).toBeNull();
-    const { renderEditRail } = await import("./toolbar");
-    renderEditRail({ ...actions, setTool: vi.fn(), undo: vi.fn(), redo: vi.fn(), flipH: vi.fn(), flipV: vi.fn(), rotate: vi.fn(), toggleDrawer: vi.fn(), save: vi.fn() });
-    const railCancel = (await import("@/state")).state.headerToolbar?.querySelector(".edit-find-pieces-cancel") as HTMLButtonElement;
-    expect(railCancel).not.toBeNull();
-    railCancel.click();
+    // Still looking or too many: Cancel is there, Split isn't
+    const cancel = wizard.querySelector(".edit-find-pieces-cancel") as HTMLButtonElement;
+    expect(cancel).not.toBeNull();
+    cancel.click();
     expect(findPiecesState.active).toBe(false);
   });
 

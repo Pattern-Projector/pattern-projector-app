@@ -7,6 +7,7 @@ import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import { bboxContainsPoint, pointInPolygon, polygonCentroid } from "@/lib/pattern-geometry/polygon";
 import * as Engine from "./engine";
+import { anchoredPopover } from "@/components/anchored-popover";
 import type { DrawerActions } from "./drawer";
 import { icon } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
@@ -335,6 +336,7 @@ function searchForPieces(options: Engine.PieceDetectionOptions): void {
       renderFindPiecesOverlay();
       wizardActions?.refresh();
       wizardActions?.refreshCanvas();
+      refillCutLines?.();
     },
     MAX_WIZARD_PIECES,
   );
@@ -366,6 +368,7 @@ export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "
 }
 
 export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
+  cutLinesMenu.close();
   Engine.cancelPieceSearch();
   searching = false;
   tooManyPieces = 0;
@@ -379,8 +382,7 @@ export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   actions?.refreshCanvas();
 }
 
-/** Splits the pieces, then goes straight into Check pieces at the first one (to look at how each is cut). */
-export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas" | "checkPieces">): void {
+export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "refreshCanvas">): void {
   const plan = findPiecesState.plan;
   if (!plan || searching) return;
   clearFindPiecesOverlay();
@@ -397,14 +399,13 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   }
   actions?.refresh();
   actions?.refreshCanvas();
-  if (created.length > 0) actions?.checkPieces?.(created[0].name);
 }
 
 export function isFindPiecesWizardActive(): boolean {
   return findPiecesState.active;
 }
 
-export function canApplyFindPiecesWizard(): boolean {
+function canApplyFindPiecesWizard(): boolean {
   return Boolean(!searching && findPiecesState.plan && findPiecesState.plan.pieces.some((p) => p.enabled));
 }
 
@@ -611,102 +612,154 @@ export function renderFindPiecesDiscoveryBanner(
   ]);
 }
 
+/** The Cut lines menu: open while its content is filled in again after each search. */
+const cutLinesMenu = anchoredPopover();
+let refillCutLines: (() => void) | null = null;
+
+/** A short line drawn like a line style: its colour, width and dashes. */
+function lineSwatch(style: Engine.PieceDetectionPlan["strokeStyles"][number]): HTMLElement {
+  const width = Math.max(1, Math.min(4, style.strokeWidth));
+  return el("span", {
+    class: "edit-cut-line-swatch",
+    "aria-hidden": "true",
+    style: `border-top: ${width}px ${style.dashed ? "dashed" : "solid"} ${style.color}`,
+  });
+}
+
+/** One row of the Cut lines menu: a checkbox look, then what it's for. */
+function menuCheck(className: string, checked: boolean, content: (Node | string)[], onclick: () => void): HTMLElement {
+  return el("button", {
+    type: "button",
+    role: "menuitemcheckbox",
+    "aria-checked": String(checked),
+    class: `dropdown-item edit-cut-lines-item ${className} ${checked ? "active" : ""}`.trim(),
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      onclick();
+    },
+  }, [icon(checked ? "check" : "crop_square"), ...content]);
+}
+
 /**
- * Renders the interactive Find Pieces wizard panel inside the Pieces drawer section.
+ * What the Cut lines menu holds: Auto, each line style found (ticked when its lines are cut lines),
+ * leaving out pieces inside others, and undoing an earlier split.
  */
-export function renderFindPiecesWizard(actions: DrawerActions): HTMLElement {
+function fillCutLinesMenu(menu: HTMLElement, actions: Pick<DrawerActions, "refresh" | "refreshCanvas">) {
+  const plan = findPiecesState.plan;
+  if (!plan) {
+    cutLinesMenu.close();
+    return;
+  }
+  const chosen = new Set(plan.selectedCutStyleKeys);
+  const toggle = (key: string) => {
+    const next = new Set(chosen);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    searchForPieces({ ...choicesOf(plan), cutStyleKeys: [...next] });
+  };
+  const rows: HTMLElement[] = [
+    el("button", {
+      type: "button",
+      role: "menuitem",
+      class: "dropdown-item edit-cut-lines-auto",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices });
+      },
+    }, [icon("auto_fix_high"), t("Edit.autoStyles")]),
+    el("div", { class: "dropdown-divider", role: "separator" }),
+    ...plan.strokeStyles.map((style) =>
+      menuCheck("edit-cut-lines-style", chosen.has(style.key), [lineSwatch(style), el("span", { class: "edit-cut-lines-count" }, [String(style.count)])], () => toggle(style.key)),
+    ),
+    el("div", { class: "dropdown-divider", role: "separator" }),
+    menuCheck("edit-remove-nested-check", plan.ignoreNestedPieces, [t("Edit.removeNestedPieces")], () => {
+      const next = !plan.ignoreNestedPieces;
+      findPiecesState.ignoreNestedPieces = next;
+      searchForPieces({ ...choicesOf(plan), ignoreNestedPieces: next });
+    }),
+  ];
+  // Pieces split before (in this visit or an earlier one) can be put back together, keeping
+  // any changes made since, to find them again with other choices.
+  if (Engine.getSplitPieceLayers().length > 0) {
+    rows.push(el("button", {
+      type: "button",
+      role: "menuitem",
+      class: "dropdown-item edit-find-pieces-undo-split-btn",
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        if (!Engine.unsplitPieces()) return;
+        Engine.saveSettings();
+        searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices });
+        actions.refreshCanvas();
+      },
+    }, [icon("undo"), t("Edit.undoSplit")]));
+  }
+  menu.replaceChildren(...rows);
+}
+
+/**
+ * The split's controls, along the top: Cancel, the Cut lines menu, and Split with how many pieces
+ * it makes. What's found is shown on the canvas, where a tap on a line chooses its style, on text
+ * names the pieces, and inside a piece leaves it out or puts it back.
+ */
+export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): HTMLElement {
   wizardActions = actions;
   const plan = findPiecesState.plan;
-  // Nothing to show yet: still looking, or found too many (or it failed).
+  const cancel = el("button", {
+    type: "button",
+    class: "btn-ghost edit-find-pieces-cancel",
+    title: withShortcut(t("Common.cancel"), "cancel"),
+    onclick: () => {
+      cutLinesMenu.close();
+      closeFindPiecesWizard(actions);
+    },
+  }, [icon("close"), t("Common.cancel")]);
+
+  // Looking, or nothing to split: a short note in place of the menu.
+  const note = searching
+    ? t("Edit.findingPieces")
+    : !plan
+      ? tooManyPieces ? tCount("Edit.tooManyPieces", tooManyPieces) : t("Edit.findPiecesFailed")
+      : plan.pieces.length === 0 ? t("Edit.noClosedPieces") : null;
   if (!plan) {
-    const note = searching
-      ? t("Edit.findingPieces")
-      : tooManyPieces
-        ? tCount("Edit.tooManyPieces", tooManyPieces)
-        : t("Edit.findPiecesFailed");
     return el("div", { class: "edit-find-pieces-wizard" }, [
-      el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note]),
+      cancel,
+      el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note ?? ""]),
     ]);
   }
 
-  const selectedCutCount = plan.selectedCutStyleKeys.length;
-
-  const tapHint = el("p", { class: "edit-drawer-note" }, [
-    plan.textStyles.length > 0 ? t("Edit.tapLinesOrTextHint") : t("Edit.tapLinesToSelectHint"),
-  ]);
-
-  const styleSelectionBar = el("div", { class: "edit-find-pieces-style-bar" }, [
-    el(
-      "button",
-      {
-        type: "button",
-        class: "btn-ghost",
-        onclick: () => searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices }),
-      },
-      [icon("auto_fix_high"), t("Edit.autoStyles")],
-    ),
-    el(
-      "button",
-      {
-        type: "button",
-        class: `btn-ghost ${selectedCutCount === 0 ? "disabled" : ""}`.trim(),
-        disabled: selectedCutCount === 0,
-        onclick: () => searchForPieces({ ...choicesOf(plan), cutStyleKeys: [] }),
-      },
-      [t("Common.clear")],
-    ),
-  ]);
-
-  const removeNestedToggle = el(
-    "button",
-    {
-      type: "button",
-      class: `menu-item edit-remove-nested-check ${plan.ignoreNestedPieces ? "active" : ""}`.trim(),
-      "aria-pressed": String(plan.ignoreNestedPieces),
-      onclick: () => {
-        const next = !plan.ignoreNestedPieces;
-        findPiecesState.ignoreNestedPieces = next;
-        searchForPieces({ ...choicesOf(plan), ignoreNestedPieces: next });
-      },
+  const menuButton: HTMLElement = el("button", {
+    type: "button",
+    class: "btn-ghost edit-cut-lines-btn",
+    "aria-haspopup": "menu",
+    onclick: () => {
+      if (cutLinesMenu.isOpen()) {
+        cutLinesMenu.close();
+        return;
+      }
+      const menu = el("div", { class: "dropdown-menu edit-cut-lines-menu", role: "menu", "aria-label": t("Edit.cutLines") });
+      refillCutLines = () => fillCutLinesMenu(menu, actions);
+      refillCutLines();
+      cutLinesMenu.show(menu, menuButton, () => {
+        refillCutLines = null;
+      });
     },
-    [
-      icon(plan.ignoreNestedPieces ? "check" : "crop_square"),
-      t("Edit.removeNestedPieces"),
-    ],
-  );
+  }, [t("Edit.cutLines"), icon("expand_more")]);
 
-  const topNotice = searching
-    ? el("p", { class: "edit-drawer-note edit-find-pieces-searching" }, [t("Edit.findingPieces")])
-    : plan.pieces.length === 0
-      ? el("p", { class: "edit-drawer-note edit-find-pieces-warn" }, [t("Edit.noClosedPieces")])
-      : tapHint;
-
-  // Pieces split before (in this visit or an earlier one) can be put back together, keeping
-  // any changes made since, to find them again with other choices.
-  const undoSplit = Engine.getSplitPieceLayers().length > 0
-    ? el("div", { class: "edit-find-pieces-undo-split" }, [
-        el("p", { class: "edit-drawer-note" }, [t("Edit.splitBefore")]),
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn-ghost edit-find-pieces-undo-split-btn",
-            onclick: () => {
-              if (!Engine.unsplitPieces()) return;
-              Engine.saveSettings();
-              searchForPieces({ ignoreNestedPieces: plan.ignoreNestedPieces, grainlineChoices: plan.grainlineChoices });
-              actions.refreshCanvas();
-            },
-          },
-          [icon("undo"), t("Edit.undoSplit")],
-        ),
-      ])
-    : null;
-
+  const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
-    ...(undoSplit ? [undoSplit] : []),
-    topNotice,
-    styleSelectionBar,
-    removeNestedToggle,
+    cancel,
+    menuButton,
+    ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
+    el("span", { class: "edit-find-pieces-spacer" }),
+    el("button", {
+      type: "button",
+      class: "btn-primary edit-find-pieces-apply",
+      disabled: !canApplyFindPiecesWizard(),
+      onclick: () => {
+        cutLinesMenu.close();
+        applyFindPiecesWizard(actions);
+      },
+    }, [icon("check"), tCount("Edit.splitPieces", count)]),
   ]);
 }

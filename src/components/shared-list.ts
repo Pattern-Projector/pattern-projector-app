@@ -15,6 +15,8 @@ interface SharedListCallbacks<T extends SharedListItem> {
   onHighlightItem?: (id: string | null) => void;
   onToggleAll?: (targetVisible: boolean) => void;
   renderItem: (item: T, list: HTMLElement, updateList: () => void) => void;
+  /** Show all / Hide all at the start of the list. Off where it's already beside the list's heading. */
+  showToggleAll?: boolean;
 }
 
 export function createSharedList<T extends SharedListItem>(
@@ -60,7 +62,7 @@ export function createSharedList<T extends SharedListItem>(
       toggleAllBtn
     ]);
 
-    container.appendChild(stickyControls);
+    if (callbacks.showToggleAll !== false) container.appendChild(stickyControls);
     container.appendChild(list);
     
     items.forEach((item) => {

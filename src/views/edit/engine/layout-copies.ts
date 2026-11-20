@@ -38,12 +38,18 @@ export function getLayoutPieces(): paper.Layer[] {
  * How a piece is cut: what was kept, otherwise what an older pattern kept (a choice, which was
  * the person's), otherwise a guess from its cutting note.
  */
+/** Whether a layer is a piece that's cut out: not Markings, and not what Split left over (the printed sheet around the pieces). */
+export function isCutPiece(layer: paper.Layer): boolean {
+  if (layer.data?.isMarkings || layer.name === "Markings") return false;
+  return !(layer.data?.isLeftovers || layer.name === t("Edit.leftovers"));
+}
+
 export function getCutting(layer: paper.Layer): PieceCutting {
+  if (!isCutPiece(layer)) return { rows: [], confirmed: true };
   const stored = layer.data?.cutting as PieceCutting | undefined;
   if (stored) return stored;
   const chosen = legacyLayoutData(layer).cut;
   if (chosen) return { rows: rowsFromLegacyChoice(chosen), confirmed: true };
-  if (layer.data?.isMarkings || layer.name === "Markings") return { rows: [], confirmed: true };
   return guessCutting(layer.data?.cutInfo, settings.fabrics);
 }
 
@@ -54,11 +60,6 @@ export function setCutting(layer: paper.Layer, cutting: PieceCutting) {
   delete data.layout;
   layer.data = { ...data, cutting: { ...cutting, rows } };
   for (const fabric of settings.fabrics) delete fabric.placements[layer.name];
-}
-
-/** Keeps a piece's cutting as the person's: its rows as they are (a guess too), looked at. Its copies stay where they are. */
-export function confirmCutting(layer: paper.Layer) {
-  layer.data = { ...layer.data, cutting: { ...getCutting(layer), confirmed: true } };
 }
 
 /** The row a piece has on a fabric (the one being laid out when none is given), or null when it isn't cut from it. */
@@ -207,9 +208,9 @@ export function getFoldEdge(layer: paper.Layer): { a: paper.Point; b: paper.Poin
   return side ? { a: side.from.clone(), b: side.to.clone() } : null;
 }
 
-/** Whether the piece's fold was picked (a line tapped on it), not guessed. */
-export function isFoldPicked(layer: paper.Layer): boolean {
-  return pickedFold(layer) !== null;
+/** Keeps a piece's cutting as the person's: its rows as they are (a guess too), looked at. Its copies stay where they are. */
+export function confirmCutting(layer: paper.Layer) {
+  layer.data = { ...layer.data, cutting: { ...getCutting(layer), confirmed: true } };
 }
 
 /** Keeps the guessed fold as the picked one, so it stays the fold whatever else changes. */
@@ -220,6 +221,11 @@ export function keepGuessedFold(layer: paper.Layer) {
   if (!guess) return;
   const line = pieceLines(layer).find(({ side }) => side.first === guess.first && side.from.getDistance(guess.from) < 1e-6);
   if (line) line.item.data = { ...line.item.data, foldSide: guess.first };
+}
+
+/** Whether the piece's fold was picked (a line tapped on it), not guessed. */
+export function isFoldPicked(layer: paper.Layer): boolean {
+  return pickedFold(layer) !== null;
 }
 
 /**
@@ -315,27 +321,6 @@ function addCopy(layer: paper.Layer, index: number, mirrored: boolean) {
     copy.addChild(clone);
   }
   paperScope!.project.insertLayer(layer.index + 1, copy);
-}
-
-/**
- * What a row cuts the piece as, apart from the piece itself, not in the project: the piece
- * opened out from its fold, or its mirrored pair. Check pieces draws it faintly beside the piece.
- */
-export function makePreviewItems(layer: paper.Layer, row: CutRow | null): paper.Item[] {
-  const bounds = getLayerContentBounds(layer);
-  if (!row || !bounds) return [];
-  const needs = layoutNeeds(row, false);
-  const items: paper.Item[] = [];
-  if (needs.half) {
-    const half = makeHalf(layer);
-    if (half) items.push(half);
-  } else if (!row.onFold && needs.copies.length > 0) {
-    const copy = new paperScope!.Group({ insert: false });
-    for (const item of copySource(layer)) copy.addChild(item.clone({ insert: false }));
-    copy.transform(defaultCopyMatrix(bounds, needs.copies[0]));
-    items.push(copy);
-  }
-  return items;
 }
 
 /** Whether the pieces are laid out on screen now (so where they are is where they lie on the fabric). */

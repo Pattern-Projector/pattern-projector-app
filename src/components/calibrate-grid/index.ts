@@ -221,6 +221,52 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
+  // Where the steppers sit. They follow the grid, except while a single corner moves (then they
+  // stay put), and they're hidden rather than ever covering a corner.
+  type StepperSpot = { x: number; y: number };
+  let widthSpot: StepperSpot | null = null;
+  let heightSpot: StepperSpot | null = null;
+  const STEPPER_GAP = 25;
+  const CORNER_CLEARANCE = 28;
+  const coversCorner = (spot: StepperSpot, box: HTMLElement, turned: boolean, pts: Point[]) => {
+    const w = (turned ? box.offsetHeight : box.offsetWidth) / 2 + CORNER_CLEARANCE;
+    const h = (turned ? box.offsetWidth : box.offsetHeight) / 2 + CORNER_CLEARANCE;
+    return pts.some((p) => Math.abs(p.x - spot.x) < w && Math.abs(p.y - spot.y) < h);
+  };
+  /** The first spot along the edge that's clear of the corners, starting from the middle. */
+  const clearSpot = (pts: Point[], box: HTMLElement, turned: boolean, at: (along: number) => StepperSpot): StepperSpot | null => {
+    for (const along of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+      const spot = at(along);
+      if (!coversCorner(spot, box, turned, pts)) return spot;
+    }
+    return null;
+  };
+  const placeSteppers = (pts: Point[]) => {
+    const oneCornerSelected = focusIndices.length === 1 && focusIndices[0] < 4;
+    const moving = oneCornerSelected || (dragIndices.length === 1 && dragIndices[0] < 4);
+    if (!(moving && widthSpot && heightSpot)) {
+      widthSpot = clearSpot(pts, wOverlay, false, (u) => {
+        const p = getPointInQuad(pts, u, 0);
+        return { x: p.x, y: p.y + STEPPER_GAP };
+      });
+      heightSpot = clearSpot(pts, hOverlay, true, (v) => {
+        const p = getPointInQuad(pts, 0, v);
+        return { x: p.x + STEPPER_GAP, y: p.y };
+      });
+    }
+    // Where a stepper would sit on a corner, it's hidden until the corner's moved on.
+    const place = (box: HTMLElement, spot: StepperSpot | null, turned: boolean) => {
+      const hidden = !spot || coversCorner(spot, box, turned, pts);
+      box.style.visibility = hidden ? "hidden" : "";
+      if (spot) {
+        box.style.left = `${spot.x}px`;
+        box.style.top = `${spot.y}px`;
+      }
+    };
+    place(wOverlay, widthSpot, false);
+    place(hOverlay, heightSpot, true);
+  };
+
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex"), false);
 
@@ -317,14 +363,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
     if (isGrid && pts.length >= 4) {
-      const midTop = getPointInQuad(pts, 0.5, 0);
-      const midLeft = getPointInQuad(pts, 0, 0.5);
-
-      wOverlay.style.left = `${midTop.x}px`;
-      wOverlay.style.top = `${midTop.y + 25}px`;
-
-      hOverlay.style.left = `${midLeft.x + 25}px`;
-      hOverlay.style.top = `${midLeft.y}px`;
+      placeSteppers(pts);
 
       (widthStepper as any).setUnit?.(s.unit);
       (heightStepper as any).setUnit?.(s.unit);
@@ -394,6 +433,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   // Observer to handle resizing correctly
   const ro = new ResizeObserver(() => {
+    widthSpot = heightSpot = null;
     updateUI();
   });
 

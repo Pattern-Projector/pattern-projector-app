@@ -3,7 +3,7 @@ import paper from "paper";
 import * as Engine from "./engine";
 import { writePatternBlock } from "@/lib/pattern-block";
 import { handleLayoutChoiceTap, layoutLayerAt } from "./layout-pieces";
-import { setCheckOpener } from "./check-pieces";
+import { setCuttingOpener, setOpenCuttingPiece } from "./cutting";
 
 describe("Edit View: cutting pieces on the fabric layout", () => {
   let scope: paper.PaperScope;
@@ -185,32 +185,35 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(a.intersects(b.expand(-2))).toBe(false);
   });
 
-  it("choosing pieces: a tap on a piece or its copy opens Check pieces at that piece", () => {
+  it("choosing pieces: a tap on a piece or its copy opens its cutting, and a tap away closes it", () => {
     addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
     addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
     Object.assign(Engine.activeFabric(), { width: 16, length: 12, unit: "in" });
     Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     const opened = vi.fn();
-    setCheckOpener(opened);
+    const onChange = vi.fn();
+    setCuttingOpener(opened);
 
     // Inside Back's mirrored copy: Back
     const copy = placed(copyLayers()[0]);
-    expect(handleLayoutChoiceTap(copy.center)).toBe(true);
+    expect(handleLayoutChoiceTap(copy.center, 1, onChange)).toBe(true);
     expect(opened).toHaveBeenLastCalledWith("Back");
     // On the front's other half: Front
-    expect(handleLayoutChoiceTap(halves()[0].bounds.center)).toBe(true);
+    expect(handleLayoutChoiceTap(halves()[0].bounds.center, 1, onChange)).toBe(true);
     expect(opened).toHaveBeenLastCalledWith("Front");
 
-    // Away from the pieces: nothing
+    // Away from the pieces: the open one closes
     opened.mockClear();
-    expect(handleLayoutChoiceTap(new scope.Point(1500, 1200))).toBe(false);
+    setOpenCuttingPiece("Front");
+    expect(handleLayoutChoiceTap(new scope.Point(1500, 1200), 1, onChange)).toBe(false);
     expect(opened).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalled();
 
     // Not laying out: nothing
     Engine.settings.activeTool = "select";
-    expect(handleLayoutChoiceTap(copy.center)).toBe(false);
-    setCheckOpener(null);
+    expect(handleLayoutChoiceTap(copy.center, 1, onChange)).toBe(false);
+    setCuttingOpener(null);
   });
 
   it("says how much fabric is used and left, and which pieces don't fit, with the space chosen between pieces", () => {
@@ -302,7 +305,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
     const res = Engine.autofitPieces();
     expect(res.placedCount).toBe(2);
-    expect(Engine.activeFabric().length).toBe(Math.ceil(res.usedLengthPx / IN - 1e-6));
+    // Rounded up as fabric's sold: to ⅛ yd (4.5 in)
+    expect(Engine.activeFabric().length).toBe(Math.ceil(res.usedLengthPx / IN / 4.5 - 1e-6) * 4.5);
     expect(Engine.activeFabric().length).toBeGreaterThan(0);
     expect(Engine.activeFabric().length).toBeLessThanOrEqual(7);
   });

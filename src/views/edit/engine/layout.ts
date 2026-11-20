@@ -381,6 +381,13 @@ export function formatFabricLength(value: number, round: "up" | "down"): string 
   return `${formatFabricSize(amount, unit)} ${unit}`;
 }
 
+/** A length in the fabric's unit, rounded up as fabric's sold: to ⅛ yd, 10 cm, or a whole inch or centimetre. */
+function roundUpLength(value: number): number {
+  const unit = getFabricUnits().length;
+  const step = unit === "yd" ? FABRIC_UNIT_SIZE.yd / 8 : unit === "m" ? FABRIC_UNIT_SIZE.m / 10 : 1;
+  return Math.ceil(value / step - 1e-6) * step;
+}
+
 /** Pattern units in one of the fabric's units. */
 function fabricPpi(): number {
   return activeFabric().unit === "cm" ? 96 / 2.54 : 96;
@@ -523,7 +530,7 @@ export function autofitPieces(): AutofitResult {
   fab.length = Math.max(length || 0, Math.ceil(stacked / fabricPpi()) + 1);
   // The grid's as fine as for the fabric there is (or as wide as it is long, with no length).
   const result = placePieces(layers, getFabricArea()!, (length || fab.width) * fabricPpi());
-  fab.length = !fillLength ? length : result.placedCount > 0 ? Math.ceil(result.usedLengthPx / fabricPpi() - 1e-6) : 0;
+  fab.length = !fillLength ? length : result.placedCount > 0 ? roundUpLength(result.usedLengthPx / fabricPpi()) : 0;
   layoutHooks.saveSettings?.();
   return result;
 }

@@ -583,6 +583,14 @@ html.dragging-handle-active *,
   gap: 2px;
 }
 
+/* On a small screen the panel scrolls instead of running off it. */
+.display-panel {
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+}
+
 .display-panel-title {
   font-size: 0.75rem;
   font-weight: 700;

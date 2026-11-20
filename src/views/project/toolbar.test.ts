@@ -85,12 +85,16 @@ describe("renderProjectToolbar when isCalibrating", () => {
     expect(state.headerToolbar!.querySelector('[data-icon="open_with"]')).toBeNull();
   });
 
-  it("categorizes the project rail (viewport with Display, orientation, tools, and Calibrate at the end), with no save button", () => {
+  it("categorizes the project rail (orientation, view, tools, then Display and Calibrate at the end), with no save button", () => {
     settings.isCalibrating = false;
     renderProjectToolbar(settings, mockActions);
     const groups = Array.from(state.headerToolbar!.querySelectorAll(".toolbar-group"));
     expect(groups).toHaveLength(4);
-    expect(groups[0].querySelector(".btn-display")?.classList.contains("has-popover")).toBe(true);
+    expect(groups[3].querySelector(".btn-display")?.classList.contains("has-popover")).toBe(true);
+    const order = Array.from(state.headerToolbar!.querySelectorAll(".toolbar-group > button")).map((b) =>
+      ["btn-rotate", "btn-magnify", "btn-zoom-out", "btn-guideline", "btn-pen", "btn-display", "btn-recalibrate"].find((c) => b.classList.contains(c)) ?? "flip",
+    );
+    expect(order).toEqual(["btn-rotate", "flip", "flip", "btn-magnify", "btn-zoom-out", "btn-guideline", "btn-pen", "btn-display", "btn-recalibrate"]);
     const calBtn = groups[3].querySelector(".btn-recalibrate") as HTMLButtonElement;
     expect(calBtn).not.toBeNull();
     expect(calBtn.classList.contains("active")).toBe(false);

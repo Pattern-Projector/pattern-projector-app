@@ -2,7 +2,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
-import { renderCheckChoices, renderCutChips } from "./check-pieces";
+import { renderCuttingChoices } from "./cutting";
 import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -170,6 +170,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   // While laying out, how long the fabric would need to be for the pieces past its end (worked
   // out when the pattern's drawn, not on every pan and zoom).
   let needed = { px: 0, more: 0 };
+  // How much of the fabric the layout uses, beside its size on the canvas (when it all fits).
+  let usedText = "";
   /** The page behind the pattern as last made, and what it was made from (see drawFabricBoundary). */
   let backgroundGroup: paper.Group | null = null;
   let backgroundKey: string | null = null;
@@ -359,7 +361,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
       const lbl = new scope.PointText({
         point: new scope.Point(pad + 10 / zoom, pad + arrowLen / 2 + 4 / zoom),
-        content: isDirectional ? `GRAIN / NAP ↓ (${size})` : `STRAIGHT GRAIN ↕ (${size})`,
+        content: `${isDirectional ? `GRAIN / NAP ↓ (${size})` : `STRAIGHT GRAIN ↕ (${size})`}${usedText ? `  ·  ${usedText}` : ""}`,
         fillColor: indicatorCol,
         fontSize: 12 / zoom,
         fontWeight: "600",
@@ -378,11 +380,15 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const renderDrawings = () => {
     const summary = Engine.settings.activeTool === "layout" ? Engine.getLayoutSummary() : null;
     needed = { px: summary?.neededPx ?? 0, more: summary?.moreLength ?? 0 };
+    usedText = summary && !(summary.moreLength > 0)
+      ? t("Edit.fabricUsed")
+          .replace("{used}", Engine.formatFabricLength(summary.usedLength, "up"))
+          .replace("{left}", Engine.formatFabricLength(summary.leftLength, "down"))
+      : "";
     drawFabricBoundary();
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);
-    renderCheckChoices(fabricGroup);
-    renderCutChips(fabricGroup);
+    renderCuttingChoices(fabricGroup);
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
     updateCursor();
     if (scope.view) {

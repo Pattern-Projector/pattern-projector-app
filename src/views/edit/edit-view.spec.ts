@@ -190,25 +190,29 @@ test.describe("Edit view", () => {
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
 
-  test("lay out: a tab for each fabric, Add fabric makes another with its own size, and a tap on a piece opens Check pieces", async ({ page }) => {
+  test("lay out: the width first, then a tab for each fabric once there are two, each with its own size", async ({ page }) => {
     await openInEditView(page);
     await page.locator(".btn-edit-layout").click();
 
-    // Main to begin with, with how many pieces go on it.
-    const tabs = page.locator(".edit-fabric-tabs .edit-fabric-tab");
-    await expect(tabs).toHaveCount(1);
-    await expect(tabs.first()).toHaveClass(/active/);
-    await expect(tabs.first()).toContainText("Main");
-
-    // A second fabric: its own size, and the first keeps its.
+    // No width yet: just the width, empty, and a line on the canvas saying to set it.
+    await expect(page.locator(".edit-layout-hint")).toBeVisible();
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toHaveCount(0);
     const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
-    await width.selectText();
-    await width.pressSequentially("45");
+    await expect(width).toHaveValue("");
+    await width.fill("45");
     await width.press("Enter");
+    await expect(page.locator(".edit-layout-hint")).toBeHidden();
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toBeVisible();
+
+    // One fabric: no tabs, and Add fabric is a + at the end.
+    const tabs = page.locator(".edit-fabric-tabs .edit-fabric-tab");
+    await expect(tabs).toHaveCount(0);
     await page.locator(".edit-fabric-add").click();
+
+    // Two: a tab each. The new one is shown, with its own width; the first keeps its.
     await expect(tabs).toHaveCount(2);
     await expect(tabs.nth(1)).toHaveClass(/active/);
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("0");
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("");
     await tabs.first().click();
     await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
   });
@@ -240,48 +244,35 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
   });
 
-  test("check pieces: step through the pieces from a piece's menu, confirming each, then back to Select", async ({ page }) => {
+  test("cutting: shown only while laying out, opened under a piece's row to change it", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
-    const pieces = page.locator(".edit-drawer .edit-piece");
-    const total = await pieces.count();
+    const piece = page.locator(".edit-drawer .edit-piece").first();
+    // Before Lay out: just the name.
+    await expect(piece.locator(".edit-piece-cutting-line")).toHaveCount(0);
 
-    await pieces.first().hover();
-    await pieces.first().locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-piece-cutting").click();
-
-    // The card shows the piece and where it is in the list; the rail says what this is.
-    const card = page.locator(".edit-check-card");
-    await expect(card).toBeVisible();
-    await expect(page.locator(".edit-rail-mode-title")).toHaveText("Check pieces");
-    await expect(card.locator(".edit-check-progress")).toHaveText(`1 of ${total}`);
-
-    // Each Looks right goes to the next piece; the last one reads Done and leaves.
-    for (let n = 1; n < total; n++) {
-      await expect(card.locator(".edit-check-confirm")).toContainText("Looks right");
-      await card.locator(".edit-check-confirm").click();
-      await expect(card.locator(".edit-check-progress")).toHaveText(`${n + 1} of ${total}`);
-    }
-    await expect(card.locator(".edit-check-confirm")).toContainText("Done");
-    await card.locator(".edit-check-confirm").click();
-    await expect(page.locator(".edit-check-card")).toHaveCount(0);
-    await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
-
-    // Escape leaves too.
-    await pieces.first().hover();
-    await pieces.first().locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-piece-cutting").click();
-    await expect(page.locator(".edit-check-card")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".edit-check-card")).toHaveCount(0);
-
-    // The line under a piece's name says how it's cut, and a tap on it opens Check pieces there.
-    const line = pieces.first().locator(".edit-piece-cutting-line");
+    await page.locator(".btn-edit-layout").click();
+    const line = page.locator(".edit-drawer .edit-piece").first().locator(".edit-piece-cutting-line");
     await expect(line).toBeVisible();
+    await expect(line).toHaveAttribute("aria-expanded", "false");
     await line.click();
-    await expect(page.locator(".edit-check-card .edit-check-progress")).toHaveText(`1 of ${total}`);
-    await page.locator(".edit-check-done").click();
-    await expect(page.locator(".edit-check-card")).toHaveCount(0);
+    const editor = page.locator(".edit-drawer .edit-cutting");
+    await expect(editor).toBeVisible();
+    await expect(editor.locator(".edit-cutting-fabric .dropdown-label")).toHaveText("Main");
+
+    // One more: the summary says so, and it isn't a guess any more.
+    const count = editor.locator(".edit-cutting-count input").first();
+    const before = Number(await count.inputValue());
+    await count.fill(String(before + 1));
+    await count.press("Enter");
+    await expect(page.locator(".edit-drawer .edit-cutting .edit-cutting-count input").first()).toHaveValue(String(before + 1));
+    await expect(page.locator(".edit-drawer .edit-piece-cutting-line").first()).not.toHaveClass(/is-guessed/);
+
+    // Closed again; and gone with another tool.
+    await page.locator(".edit-drawer .edit-piece-cutting-line").first().click();
+    await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
+    await page.locator(".btn-edit-select").click();
+    await expect(page.locator(".edit-drawer .edit-piece-cutting-line")).toHaveCount(0);
   });
 
   test("bust template: tapping inside shows Rotate and Flip, and Rotate turns the template", async ({ page }) => {
