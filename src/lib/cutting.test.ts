@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MAX_CUT_COUNT, MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, fabricsWorthSaving, guessCutting, newFabric, rowsFromLegacyChoice } from "./cutting";
+import { MAX_CUT_COUNT, MAIN_FABRIC_ID, clampCutCount, fabricIdForKind, fabricsFromSaved, fabricsWorthSaving, guessCutting, newFabric, rowsFromLegacyChoice } from "./cutting";
 
 describe("cutting info", () => {
   it("maps each old cut choice to rows on the main fabric", () => {
@@ -15,6 +15,18 @@ describe("cutting info", () => {
     expect(fromNote).toEqual({ rows: [{ fabric: "main", count: 4, onFold: true }], source: "Cut 4 on fold", confirmed: false });
     const nothing = guessCutting(null);
     expect(nothing).toEqual({ rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: false });
+  });
+
+  it("guesses a row for each fabric a note names, with the fabric ids its kinds have", () => {
+    const info = { rows: [{ fabric: "main" as const, count: 2, onFold: false }, { fabric: "interfacing" as const, count: 2, onFold: false }], raw: "Cut 2 fabric, cut 2 interfacing" };
+    expect(guessCutting(info).rows).toEqual([
+      { fabric: "main", count: 2, onFold: false },
+      { fabric: "interfacing", count: 2, onFold: false },
+    ]);
+    // A fabric of that kind the pattern already has
+    const fabrics = [newFabric("main"), newFabric("interfacing", "stiff")];
+    expect(guessCutting(info, fabrics).rows.map((r) => r.fabric)).toEqual(["main", "stiff"]);
+    expect(fabricIdForKind("lining", fabrics)).toBe("lining");
   });
 
   it("keeps a count from 1 to 8", () => {

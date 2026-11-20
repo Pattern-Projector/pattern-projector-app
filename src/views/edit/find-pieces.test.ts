@@ -154,13 +154,13 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(plan.pieces).toHaveLength(2);
     expect(plan.pieces[0].name).toBe("Front Bodice");
     expect(plan.pieces[0].outlines).toHaveLength(2);
-    expect(plan.pieces[0].cutInfo).toMatchObject({ count: 1, onFold: true });
+    expect(plan.pieces[0].cutInfo?.rows).toEqual([{ fabric: "main", count: 1, onFold: true }]);
     expect(plan.pieces[0].grainline).not.toBeNull();
     expect(plan.pieces[0].grainline?.arrows).toBe("both");
 
     expect(plan.pieces[1].name).toBe("Sleeve");
     expect(plan.pieces[1].outlines).toHaveLength(2);
-    expect(plan.pieces[1].cutInfo).toMatchObject({ count: 2 });
+    expect(plan.pieces[1].cutInfo?.rows).toEqual([{ fabric: "main", count: 2, onFold: false }]);
     expect(plan.pieces[1].grainline).not.toBeNull();
     expect(plan.leftoverItemIds).toHaveLength(1);
   });

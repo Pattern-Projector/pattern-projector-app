@@ -523,6 +523,17 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       expect(Engine.getCutting(four).source).toBe("Cut 4");
     });
 
+    it("guesses a row for each fabric in the notes, and lays out the main fabric's", () => {
+      const note = { rows: [{ fabric: "main", count: 2, onFold: false }, { fabric: "interfacing", count: 2, onFold: false }], raw: "Cut 2 fabric, cut 2 interfacing" };
+      const cuff = addPiece("Cuff", 100, 100, 100, 100, note);
+      expect(Engine.getCutting(cuff)).toEqual({ rows: [row(2), { fabric: "interfacing", count: 2, onFold: false }], source: note.raw, confirmed: false });
+      Engine.settings.activeTool = "layout";
+      Engine.syncLayoutCopies();
+      // Main's two (the piece and a mirror); the interfacing's are for its own layout
+      expect(copyLayers()).toHaveLength(1);
+      expect(Engine.getCutChoice(cuff)).toBe("pair");
+    });
+
     it("moves a piece's old cut choice and copies across when a pattern is opened", () => {
       const sleeve = addPiece("Sleeve", 400, 100, 200, 300, { count: 1, raw: "" });
       const matrix = [-1, 0, 0, 1, 900, 0];

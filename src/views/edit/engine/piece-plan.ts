@@ -17,14 +17,13 @@ import {
   findContainingPieceId,
   findGrainlineCandidates,
   guessNameStyle,
-  parseCutInfo,
   pickGrainline,
   pickPieceName,
-  type CutInfo,
   type DetectedGrainline,
   type GrainlineChoices,
   type PatternTextItem,
 } from "@/lib/pattern-geometry/annotations";
+import { parseCutInfo, type CutInfo } from "@/lib/pattern-geometry/cut-notes";
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
 import type { Stroke } from "@/lib/pattern-geometry/types";
 

@@ -5,10 +5,10 @@ import {
   findGrainlineCandidates,
   guessNameStyle,
   isPartOfGrainline,
-  parseCutInfo,
   pickPieceName,
   type PatternTextItem,
 } from "./annotations";
+import { parseCutInfo } from "./cut-notes";
 import type { Point2D, Stroke } from "./types";
 
 const P = (x: number, y: number): Point2D => ({ x, y });
@@ -172,9 +172,7 @@ describe("naming and grainline detection", () => {
     expect(pickPieceName(texts.slice(0, 4), style, 0)).toBe("Front Bodice");
     expect(pickPieceName(texts.slice(4), style, 1)).toBe("Back Bodice");
     expect(parseCutInfo(texts.slice(0, 4))).toEqual({
-      count: 1,
-      onFold: true,
-      material: "self",
+      rows: [{ fabric: "main", count: 1, onFold: true }],
       raw: "Cut 1 on fold",
     });
   });

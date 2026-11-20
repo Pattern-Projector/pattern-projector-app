@@ -3,7 +3,7 @@
  * on the fold or not) and the fabrics of a pattern. This is plain data with no paper.js, so it
  * can be read, saved and migrated anywhere. See claude/cutting-info-plan.md.
  */
-import type { CutInfo } from "@/lib/pattern-geometry/annotations";
+import { cutInfoRows, type CutInfo, type LegacyCutInfo } from "@/lib/pattern-geometry/cut-notes";
 import type { FabricUnit } from "@/views/edit/engine/state";
 
 export type FabricKind = "main" | "contrast" | "lining" | "interfacing";
@@ -58,7 +58,8 @@ export interface Fabric {
   placements: Record<string, number[][]>;
 }
 
-export function newFabric(kind: FabricKind = "main", id: string = kind === "main" ? MAIN_FABRIC_ID : `${kind}-${Date.now().toString(36)}`): Fabric {
+/** A new fabric. Its id is its kind's name; a second fabric of a kind needs an id of its own. */
+export function newFabric(kind: FabricKind = "main", id: string = kind === "main" ? MAIN_FABRIC_ID : kind): Fabric {
   return { id, kind, width: 0, length: 0, unit: "in", nap: false, folded: false, gap: 0, placements: {} };
 }
 
@@ -85,10 +86,25 @@ export function rowsFromLegacyChoice(choice: LegacyCutChoice, fabric: string = M
   }
 }
 
-/** A guess at how a piece is cut: from the note read in it, otherwise one on the main fabric. */
-export function guessCutting(info: CutInfo | null | undefined, fabric: string = MAIN_FABRIC_ID): PieceCutting {
-  const count = clampCutCount(info?.count ?? 1);
-  return { rows: [{ fabric, count, onFold: !!info?.onFold }], ...(info?.raw ? { source: info.raw } : {}), confirmed: false };
+/** The fabric a kind of fabric means: the first the pattern has of that kind, or the id it will have once it's added. */
+export function fabricIdForKind(kind: FabricKind, fabrics: readonly Fabric[] = []): string {
+  return fabrics.find((f) => f.kind === kind)?.id ?? (kind === "main" ? MAIN_FABRIC_ID : kind);
+}
+
+/**
+ * A guess at how a piece is cut: a row for each fabric its note names (the note's kinds, as the
+ * pattern's fabrics), otherwise one on Main. A kind the pattern has no fabric for yet gets the
+ * id it will have when it's added.
+ */
+export function guessCutting(info: CutInfo | LegacyCutInfo | null | undefined, fabrics: readonly Fabric[] = []): PieceCutting {
+  const rows: CutRow[] = [];
+  for (const note of cutInfoRows(info)) {
+    const fabric = fabricIdForKind(note.fabric, fabrics);
+    if (rows.some((row) => row.fabric === fabric)) continue;
+    rows.push({ fabric, count: clampCutCount(note.count), onFold: note.onFold });
+  }
+  if (rows.length === 0) rows.push({ fabric: MAIN_FABRIC_ID, count: 1, onFold: false });
+  return { rows, ...(info?.raw ? { source: info.raw } : {}), confirmed: false };
 }
 
 /** The pattern's fabrics from what was saved: its list, or the one fabric older patterns kept. Always at least Main. */

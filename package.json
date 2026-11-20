@@ -26,7 +26,8 @@
     "unused": "node scripts/check-unused.mjs",
     "duplicates": "jscpd",
     "ui-text": "node scripts/check-ui-text.mjs",
-    "stitch-eval": "STITCH_EVAL=1 vitest run src/lib/auto-stitch-corpus.test.ts"
+    "stitch-eval": "STITCH_EVAL=1 vitest run src/lib/auto-stitch-corpus.test.ts",
+    "cut-eval": "CUT_EVAL=1 vitest run src/lib/pattern-geometry/cut-eval.test.ts"
   },
   "repository": {
     "type": "git",

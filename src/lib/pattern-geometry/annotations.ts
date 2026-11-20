@@ -3,6 +3,7 @@
  * grainline among the lines inside its outline.
  */
 import { bboxContainsPoint, pointInPolygon, pointToSegment, polylineLength } from "./polygon";
+import { isCutNote } from "./cut-notes";
 import type { DetectedPiece } from "./pieces";
 import type { Point2D, Stroke } from "./types";
 
@@ -12,13 +13,6 @@ export interface PatternTextItem {
   styleKey: string;
   point: Point2D;
   fontSize: number;
-}
-
-export interface CutInfo {
-  count?: number;
-  onFold?: boolean;
-  material?: "self" | "lining" | "interfacing";
-  raw: string;
 }
 
 export interface DetectedGrainline {
@@ -34,9 +28,6 @@ export interface DetectedGrainline {
 }
 
 const NON_NAME_PATTERNS = [
-  /^cut\s+(\d+|one|two|three|four|pair)\b/i,
-  /^on\s+fold$/i,
-  /^place\s+on\s+fold$/i,
   /^fold\s*line$/i,
   /^grain\s*line$/i,
   /^straight\s+of\s+grain$/i,
@@ -51,6 +42,7 @@ function isLikelyPieceNameText(raw: string): boolean {
   if (s.length < 2 || s.length > 60) return false;
   if (!/[a-zA-Z\u00C0-\u024F]/.test(s)) return false;
   if (/^(xxs|xs|s|m|l|xl|xxl|2xl|3xl|4xl|5xl|\d+(\s*[-/]\s*\d+)*)$/i.test(s)) return false;
+  if (isCutNote(s)) return false;
   for (const re of NON_NAME_PATTERNS) {
     if (re.test(s)) return false;
   }
@@ -160,37 +152,6 @@ export function pickPieceName(
   }
 
   return `${fallbackPrefix} ${index + 1}`;
-}
-
-const WORD_NUMBERS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  pair: 2,
-  three: 3,
-  four: 4,
-};
-
-/** Reads cutting notes like "Cut 2", "Cut 1 on fold", "Cut 2 lining" from the texts inside a piece. */
-export function parseCutInfo(textsInPiece: readonly PatternTextItem[]): CutInfo | null {
-  for (const item of textsInPiece) {
-    const raw = item.text.replace(/\s+/g, " ").trim();
-    if (!raw) continue;
-    const cutMatch = raw.match(/\bcut\s+(\d+|one|two|pair|three|four)\b/i);
-    const foldMatch = /\b(on\s+fold|place\s+on\s+fold)\b/i.test(raw);
-    if (!cutMatch && !foldMatch) continue;
-
-    const info: CutInfo = { raw };
-    if (cutMatch) {
-      const tok = cutMatch[1].toLowerCase();
-      info.count = WORD_NUMBERS[tok] ?? parseInt(tok, 10);
-    }
-    if (foldMatch) info.onFold = true;
-    if (/\blining\b/i.test(raw)) info.material = "lining";
-    else if (/\b(interfacing|fusible)\b/i.test(raw)) info.material = "interfacing";
-    else if (cutMatch) info.material = "self";
-    return info;
-  }
-  return null;
 }
 
 function minDistanceToPolygonEdges(p: Point2D, poly: readonly Point2D[]): number {

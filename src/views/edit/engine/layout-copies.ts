@@ -9,6 +9,7 @@
  * layout comes back the same after undo or reopening.
  */
 import { t } from "@/lib/i18n";
+import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } from "./state";
 import { getFabricArea, getLayerContentBounds, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
@@ -43,7 +44,7 @@ export function getCutting(layer: paper.Layer): PieceCutting {
   const chosen = legacyLayoutData(layer).cut;
   if (chosen) return { rows: rowsFromLegacyChoice(chosen), confirmed: true };
   if (layer.data?.isMarkings || layer.name === "Markings") return { rows: [], confirmed: true };
-  return guessCutting(layer.data?.cutInfo, MAIN_FABRIC_ID);
+  return guessCutting(layer.data?.cutInfo, settings.fabrics);
 }
 
 /** Keeps how a piece is cut. Its copies start afresh, on every fabric. */
@@ -150,7 +151,7 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
   const sides = straightSides(outline);
   if (sides.length === 0) return null;
   const foldTexts = (layer.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[])
-    .filter((txt) => /\bfold\b|pli|bruch|doblez/i.test(txt.content) && !/\bcut\s*(\d|x\s*\d|one|two|three|four)/i.test(txt.content))
+    .filter((txt) => isFoldLabel(txt.content))
     .map((txt) => txt.bounds.center);
   const grainAngle = getLayerGrainInfo(layer).axisAngle;
   const longest = Math.max(...sides.map((s) => s.length));
