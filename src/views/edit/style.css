@@ -1024,3 +1024,56 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   color: var(--text-main);
   box-sizing: border-box;
 }
+
+/* Check pieces: the card with a piece's cutting, beside it on a wide screen, below it on a phone. */
+.view-edit .edit-check-slot {
+  position: absolute;
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  top: 72px;
+  z-index: 31;
+  width: min(320px, calc(100% - 16px));
+  pointer-events: none;
+}
+.view-edit.drawer-open .edit-check-slot { right: calc(296px + env(safe-area-inset-right, 0px)); }
+.view-edit .edit-check-card {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background: var(--bg-header);
+  border: 2px solid var(--border-main);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px var(--shadow-color);
+}
+.view-edit .edit-check-header { display: flex; align-items: center; gap: 0.25rem; }
+.view-edit .edit-check-title { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.view-edit .edit-check-name { font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-edit .edit-check-progress { font-size: 0.8rem; color: var(--text-muted); }
+.view-edit .edit-check-rows { display: flex; flex-direction: column; gap: 0.35rem; }
+.view-edit .edit-check-row { display: flex; align-items: center; gap: 0.35rem; padding: 0.25rem; border-radius: 10px; }
+.view-edit .edit-check-row.is-chosen { background: color-mix(in srgb, var(--border-main) 35%, transparent); }
+.view-edit .edit-check-fabric { flex: 1; min-width: 0; }
+.view-edit .edit-check-count { display: flex; align-items: center; gap: 0.1rem; }
+.view-edit .edit-check-count-value { min-width: 1.5ch; text-align: center; font-variant-numeric: tabular-nums; }
+.view-edit .edit-check-fold.active { background: color-mix(in srgb, var(--border-main) 60%, transparent); }
+.view-edit .edit-check-hint,
+.view-edit .edit-check-source,
+.view-edit .edit-check-left-out { margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.view-edit .edit-check-confirm { align-self: stretch; justify-content: center; }
+.view-edit .edit-check-rename { width: 100%; text-align: center; }
+
+@media (max-width: 719px) {
+  .view-edit .edit-check-slot,
+  .view-edit.drawer-open .edit-check-slot {
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: auto;
+  }
+  .view-edit .edit-check-card {
+    border-radius: 16px 16px 0 0;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+}

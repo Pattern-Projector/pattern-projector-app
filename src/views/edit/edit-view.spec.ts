@@ -217,6 +217,42 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
   });
 
+  test("check pieces: step through the pieces from a piece's menu, confirming each, then back to Select", async ({ page }) => {
+    await openInEditView(page);
+    await openDrawer(page);
+    const pieces = page.locator(".edit-drawer .edit-piece");
+    const total = await pieces.count();
+
+    await pieces.first().hover();
+    await pieces.first().locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-piece-cutting").click();
+
+    // The card shows the piece and where it is in the list; the rail says what this is.
+    const card = page.locator(".edit-check-card");
+    await expect(card).toBeVisible();
+    await expect(page.locator(".edit-rail-mode-title")).toHaveText("Check pieces");
+    await expect(card.locator(".edit-check-progress")).toHaveText(`1 of ${total}`);
+
+    // Each Looks right goes to the next piece; the last one reads Done and leaves.
+    for (let n = 1; n < total; n++) {
+      await expect(card.locator(".edit-check-confirm")).toContainText("Looks right");
+      await card.locator(".edit-check-confirm").click();
+      await expect(card.locator(".edit-check-progress")).toHaveText(`${n + 1} of ${total}`);
+    }
+    await expect(card.locator(".edit-check-confirm")).toContainText("Done");
+    await card.locator(".edit-check-confirm").click();
+    await expect(page.locator(".edit-check-card")).toHaveCount(0);
+    await expect(page.locator(".btn-edit-select")).toHaveClass(/active/);
+
+    // Escape leaves too.
+    await pieces.first().hover();
+    await pieces.first().locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-piece-cutting").click();
+    await expect(page.locator(".edit-check-card")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".edit-check-card")).toHaveCount(0);
+  });
+
   test("bust template: tapping inside shows Rotate and Flip, and Rotate turns the template", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);

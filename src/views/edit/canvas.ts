@@ -2,6 +2,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
+import { renderCheckChoices } from "./check-pieces";
 import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -380,6 +381,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     drawFabricBoundary();
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);
+    renderCheckChoices(fabricGroup);
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
     updateCursor();
     if (scope.view) {

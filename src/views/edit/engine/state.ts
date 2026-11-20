@@ -118,7 +118,7 @@ export interface EditSettings {
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
 
-  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
+  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout" | "check";
   selectTool?: "pointer" | "lasso";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
@@ -325,6 +325,23 @@ export function setBeforeSnapshot(fn: () => void) {
 
 /** Saves the project into settings.paperJSON, leaving out the background layer, helpers, and Lay out's
  * copies. */
+/** Pieces hidden only to look at one (Check pieces). They aren't hidden in the pattern: shown while it's saved or kept in the history. */
+let focusHidden: paper.Layer[] = [];
+
+export function setFocusHidden(layers: paper.Layer[]) {
+  focusHidden = layers;
+}
+
+export function withFocusShown<T>(fn: () => T): T {
+  const hidden = focusHidden.filter((l) => l.isInserted() && l.visible === false);
+  hidden.forEach((l) => (l.visible = true));
+  try {
+    return fn();
+  } finally {
+    hidden.forEach((l) => (l.visible = false));
+  }
+}
+
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
@@ -336,7 +353,7 @@ export function snapshotProject() {
   bgLayers.forEach(l => l.remove());
   const reattachCopies = detachLayoutCopies();
   const reattachHelpers = detachHelpers();
-  settings.paperJSON = paperScope.project.exportJSON({ asString: true });
+  settings.paperJSON = withFocusShown(() => paperScope!.project.exportJSON({ asString: true }));
   reattachHelpers();
   reattachCopies();
   bgLayers.forEach(l => {

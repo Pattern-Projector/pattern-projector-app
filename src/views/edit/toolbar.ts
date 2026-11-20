@@ -55,6 +55,8 @@ export interface EditActions {
   refreshCanvas: () => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
+  /** Leaves Check pieces. */
+  closeCheck?: () => void;
 }
 
 function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
@@ -105,6 +107,24 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     actions.refresh();
     actions.refreshCanvas();
   };
+
+  if (Engine.isCheckingPieces()) {
+    state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
+      el("div", { class: "edit-rail-mode-title" }, [t("Edit.checkPieces")]),
+      el("div", { class: "toolbar-group" }, [
+        modeRailButton({
+          icon: "check",
+          label: t("Common.done"),
+          title: withShortcut(t("Common.done"), "cancel"),
+          primary: true,
+          className: "edit-check-done",
+          onclick: () => actions.closeCheck?.(),
+        }),
+      ]),
+    ]);
+    state.headerActions = [];
+    return;
+  }
 
   if (isFindPiecesWizardActive()) {
     state.headerToolbar = el("div", { class: "rail-toolbar edit-rail edit-rail-mode" }, [
@@ -694,6 +714,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     renderPatternControls(actions, content);
   } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
     renderAlterControls(actions, content);
+  } else if (s.activeTool === "check") {
+    // Everything is on the card.
   } else if (s.activeTool === "layout") {
     renderLayoutControls(actions, content);
   }

@@ -13,6 +13,8 @@ export * from "./engine/io";
 export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/layout-copies";
+export * from "./engine/check-pieces";
+export * from "./engine/fabrics";
 export * from "./engine/tools";
 
 import {

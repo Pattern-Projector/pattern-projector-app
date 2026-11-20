@@ -4,7 +4,7 @@
  * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
  */
 import { readLayers, applyLayerVisibility, type PatternLayer } from "@/lib/pattern-layers";
-import { paperScope, settings } from "./state";
+import { paperScope, settings, withFocusShown } from "./state";
 
 const LAYER_GROUP_KEEPS = new Set(["id", "style", "transform", "display"]);
 
@@ -136,6 +136,10 @@ export function keepLayer(from: paper.Item, to: paper.Item) {
 export function withEverythingShown<T>(fn: () => T): T {
   const project = paperScope?.project;
   if (!project) return fn();
+  return withFocusShown(() => showingEverything(project, fn));
+}
+
+function showingEverything<T>(project: paper.Project, fn: () => T): T {
   const hiddenPieces = new Set(settings.hiddenPieceNames || []);
   const hidden: paper.Item[] = [
     ...project.layers.filter((l) => l.visible === false && hiddenPieces.has(l.name)),

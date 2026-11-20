@@ -17,6 +17,7 @@ import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, sav
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { closeLayoutChoiceMenu } from "@/views/edit/layout-pieces";
+import { getCheckViewBounds, renderCheckCard, setCheckActions, type CheckActions } from "@/views/edit/check-pieces";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getProject, getProjectWithContent } from "@/lib/storage";
@@ -46,6 +47,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
+  const checkSlot = el("div", { class: "edit-check-slot" });
   const unplaceDrawer = placeEditDrawer(drawerSlot, () => {
     if (drawerOpen) actions.toggleDrawer();
   });
@@ -213,6 +215,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
     const inMode =
       Engine.settings.activeTool === "layout" ||
+      Engine.isCheckingPieces() ||
       (Engine.settings.activeTool === "alter" && AlterEngine.alterState.mode !== "none") ||
       isFindPiecesWizardActive();
     if (inMode) return;
@@ -273,7 +276,9 @@ export async function renderEditView(): Promise<ViewResult> {
     // The fabric's in view only while laying out (it's shown only then).
     const showsFabric = hasFabric && Engine.settings.activeTool === "layout";
     let bounds: paper.Rectangle | null = showsFabric && Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
-    Engine.paperScope?.project?.layers.forEach((layer) => {
+    const checkBounds = Engine.isCheckingPieces() ? getCheckViewBounds() : null;
+    if (checkBounds) bounds = checkBounds;
+    else Engine.paperScope?.project?.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) bounds = bounds ? bounds.unite(lb) : lb.clone();
@@ -288,9 +293,13 @@ export async function renderEditView(): Promise<ViewResult> {
     // Clear of the rail, the top toolbar and the drawer.
     const insetLeft = railInset();
     const insetTop = strip.getBoundingClientRect().height || 0;
-    const insetRight = drawerOpen ? drawerSlot.getBoundingClientRect().width : 0;
+    // The check card sits beside the piece on a wide screen, below it on a phone.
+    const checkCard = checkSlot.firstElementChild?.getBoundingClientRect();
+    const cardBeside = !!checkCard && window.innerWidth >= 720;
+    const insetRight = Math.max(drawerOpen ? drawerSlot.getBoundingClientRect().width : 0, cardBeside ? checkCard.width + 16 : 0);
+    const insetBottom = checkCard && !cardBeside ? checkCard.height : 0;
     const availW = Math.max(100, vw - insetLeft - insetRight);
-    const availH = Math.max(100, vh - insetTop);
+    const availH = Math.max(100, vh - insetTop - insetBottom);
     const targetW = b ? Math.max(100, b.width) : fw || 100;
     const targetH = b ? Math.max(100, b.height) : fh || 100;
     const cx = b ? b.center.x : fw / 2;
@@ -300,7 +309,7 @@ export async function renderEditView(): Promise<ViewResult> {
     s.zoom = Math.round(zoom * 1000) / 1000;
     // The canvas centre, shifted to the middle of the space left.
     const offsetX = (insetLeft - insetRight) / 2;
-    const offsetY = insetTop / 2;
+    const offsetY = (insetTop - insetBottom) / 2;
     s.panX = (fw / 2 - cx) * s.zoom + offsetX;
     s.panY = (fh / 2 - cy) * s.zoom + offsetY;
     Engine.saveSettings();
@@ -624,6 +633,47 @@ export async function renderEditView(): Promise<ViewResult> {
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
     isDirty,
+    closeCheck: () => closeCheck(),
+  };
+
+  // ---- Check pieces ----
+  const checkActions: CheckActions = {
+    refresh: () => refreshUI(),
+    refreshCanvas: () => canvas.renderDrawings(),
+    close: () => closeCheck(),
+    fit: () => fitToScreen(),
+  };
+
+  /** Looks at the piece (and the ones after it, in the drawer's order) on its own. */
+  const openCheck = (name: string) => {
+    if (Engine.isCheckingPieces()) return;
+    const names = Engine.getCheckablePieceNames();
+    const at = names.indexOf(name);
+    if (at < 0) return;
+    if (Engine.settings.activeTool === "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
+    if (AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
+    Engine.startCheckPieces(names, at);
+    setCheckActions(checkActions);
+    Engine.settings.activeTool = "check";
+    Engine.setPiecePicked(false);
+    Engine.syncLayoutCopies();
+    Engine.saveSettings();
+    refreshUI();
+    canvas.renderDrawings();
+    fitToScreen();
+  };
+
+  /** Goes back to the tool it came from, with the other pieces shown again. */
+  const closeCheck = () => {
+    if (!Engine.isCheckingPieces()) return;
+    const back = Engine.stopCheckPieces();
+    setCheckActions(null);
+    Engine.settings.activeTool = back;
+    Engine.syncLayoutCopies();
+    Engine.saveSettings();
+    refreshUI();
+    canvas.renderDrawings();
+    fitToScreen();
   };
 
   // Switching to Project from the rail keeps the changes first, without asking for a file.
@@ -693,6 +743,7 @@ export async function renderEditView(): Promise<ViewResult> {
             save: () => actions.save(),
             isDirty,
             selectPenTool: () => setTool("trace"),
+            checkPieces: (name) => openCheck(name),
           }, { animate })]
         : []),
     );
@@ -703,6 +754,13 @@ export async function renderEditView(): Promise<ViewResult> {
     // A change made since the last redraw goes in the history (not an alteration being set
     // up: that's one step, when it's applied).
     if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
+    // Undo can go back to before Check pieces began: put the pieces back.
+    if (Engine.repairCheckPieces()) {
+      setCheckActions(null);
+      Engine.syncLayoutCopies();
+    }
+    checkSlot.replaceChildren(...[renderCheckCard(checkActions)].filter((c): c is HTMLElement => c !== null));
+    container.classList.toggle("is-checking", Engine.isCheckingPieces());
     const existingContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
     if (existingContent) {
       saveScrollPosition(getPatternDrawerScrollKey(), existingContent.scrollLeft, existingContent.scrollTop);
@@ -735,7 +793,7 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
-  container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
+  container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, checkSlot, status);
   void refreshSaveStatusChip();
   if (requestedTool === "split") {
     autoOpenFindPiecesWizardIfEligible(actions, () => !destroyed);
@@ -782,6 +840,8 @@ export async function renderEditView(): Promise<ViewResult> {
       releaseProjectLock();
       unsubscribeSaveState();
       closeFindPiecesWizard();
+      if (Engine.isCheckingPieces()) closeCheck();
+      setCheckActions(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);
       state.headerToolbar = null;
       canvas.cleanup();

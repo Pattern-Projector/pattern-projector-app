@@ -2,6 +2,7 @@ import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { drawMagnified, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { handleCheckKey, handleCheckTap, getCheckActions } from "@/views/edit/check-pieces";
 import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
@@ -2734,6 +2735,13 @@ export function setupEditGestures(
         });
       }
 
+      if (Engine.isCheckingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
+        handleCheckTap(pt, s.zoom, () => {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        });
+      }
+
       // A quick tap with two fingers undoes, with three redoes.
       if (hadMultiplePointers && !isDragThresholdExceeded && (Date.now() - touchStartTime < 400)) {
         if (touchStartCount === 2) undo();
@@ -2919,6 +2927,11 @@ export function setupEditGestures(
       return;
     }
 
+    const checkActions = getCheckActions();
+    if (checkActions && handleCheckKey(e, checkActions)) {
+      e.preventDefault();
+      return;
+    }
     const id = findShortcut(e, "edit");
 
     if (id === "delete") {

@@ -433,7 +433,28 @@
     "historyMovedWaypoint": "Moved a waypoint",
     "historyDeletedWaypoint": "Deleted a waypoint",
     "historyStraightened": "Straightened",
-    "pieceName": "Piece {n}"
+    "pieceName": "Piece {n}",
+    "checkPieces": "Check pieces",
+    "cutting": "Cutting…",
+    "pieceOfTotal": "{n} of {total}",
+    "previousPiece": "Previous piece",
+    "nextPiece": "Next piece",
+    "looksRight": "Looks right",
+    "cutFewer": "Cut one fewer",
+    "cutMore": "Cut one more",
+    "onFold": "On fold",
+    "addFabric": "Add fabric",
+    "fabricMain": "Main",
+    "fabricContrast": "Contrast",
+    "fabricLining": "Lining",
+    "fabricInterfacing": "Interfacing",
+    "fromPattern": "From the pattern: {note}",
+    "leftOut": "Left out",
+    "tapFoldSide": "Tap the side that goes on the fold.",
+    "noGrainline": "No grainline. Tap a line inside the piece to make it the grainline.",
+    "checkGuessed": "Dashed lines and rows are guesses. Change what's wrong, then tap Looks right.",
+    "whatYoullCut": "What you'll cut",
+    "historyChecked": "Checked a piece"
   },
   "Guideline": {
     "noLine": "No straight line there. Select on a line, or drag to draw one.",
@@ -519,7 +540,8 @@
     },
     "context": {
       "penDrawing": "Drawing with the pen",
-      "guidelineSelected": "A guideline is selected"
+      "guidelineSelected": "A guideline is selected",
+      "checkingPieces": "Checking a piece"
     },
     "keys": {
       "arrows": "Arrow keys",

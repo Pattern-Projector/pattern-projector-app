@@ -56,6 +56,11 @@ export function setCutting(layer: paper.Layer, cutting: PieceCutting) {
   for (const fabric of settings.fabrics) delete fabric.placements[layer.name];
 }
 
+/** Keeps a piece's cutting as the person's: its rows as they are (a guess too), looked at. Its copies stay where they are. */
+export function confirmCutting(layer: paper.Layer) {
+  layer.data = { ...layer.data, cutting: { ...getCutting(layer), confirmed: true } };
+}
+
 /** The row a piece has on a fabric (the one being laid out when none is given), or null when it isn't cut from it. */
 export function getCutRow(layer: paper.Layer, fabricId: string = activeFabric().id): CutRow | null {
   return getCutting(layer).rows.find((row) => row.fabric === fabricId) ?? null;
@@ -206,6 +211,33 @@ export function getFoldEdge(layer: paper.Layer): { a: paper.Point; b: paper.Poin
   return side ? { a: side.from.clone(), b: side.to.clone() } : null;
 }
 
+/** Whether the piece's fold was picked (a line tapped on it), not guessed. */
+export function isFoldPicked(layer: paper.Layer): boolean {
+  return pickedFold(layer) !== null;
+}
+
+/** Keeps the guessed fold as the picked one, so it stays the fold whatever else changes. */
+export function keepGuessedFold(layer: paper.Layer) {
+  if (pickedFold(layer)) return;
+  const outline = findOutline(layer);
+  const guess = outline ? guessFoldSide(layer, outline) : null;
+  if (!guess) return;
+  const line = pieceLines(layer).find(({ side }) => side.first === guess.first && side.from.getDistance(guess.from) < 1e-6);
+  if (line) line.item.data = { ...line.item.data, foldSide: guess.first };
+}
+
+/**
+ * The straight lines of a piece an inch long or more, with whether each is a side of its outline
+ * (it can be the fold) or a line inside it (it can be the grainline).
+ */
+export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper.Point; outline: boolean }[] {
+  const outline = findOutline(layer);
+  const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
+  return pieceLines(layer)
+    .filter(({ side }) => side.length >= 96)
+    .map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
+}
+
 /** The lines that can be picked as a piece's fold: its straight lines, an inch long or more. */
 export function getFoldChoices(layer: paper.Layer): { a: paper.Point; b: paper.Point }[] {
   return pieceLines(layer)
@@ -255,26 +287,36 @@ function reflectionAcross(a: paper.Point, b: paper.Point): paper.Matrix {
   return new paperScope!.Matrix(cos2, sin2, sin2, -cos2, a.x - (cos2 * a.x + sin2 * a.y), a.y - (sin2 * a.x - cos2 * a.y));
 }
 
-function addHalf(layer: paper.Layer): boolean {
+/** The other half of a piece cut on the fold, not in the project: the piece turned over its fold. Null with no fold. */
+function makeHalf(layer: paper.Layer): paper.Group | null {
   const fold = getFoldEdge(layer);
-  if (!fold) return false;
+  if (!fold) return null;
   const half = new paperScope!.Group({ insert: false });
   for (const item of copySource(layer)) half.addChild(item.clone({ insert: false }));
   half.transform(reflectionAcross(fold.a, fold.b));
+  return half;
+}
+
+function addHalf(layer: paper.Layer): boolean {
+  const half = makeHalf(layer);
+  if (!half) return false;
   half.data = { isLayoutCopy: true, isLayoutHalf: true };
   layer.addChild(half);
   return true;
+}
+
+/** Where a copy goes by default: beside its piece, turned over when mirrored. */
+function defaultCopyMatrix(bounds: paper.Rectangle, mirrored: boolean): paper.Matrix {
+  return new paperScope!.Matrix()
+    .translate(bounds.width + COPY_GAP_PX, 0)
+    .append(mirrored ? new paperScope!.Matrix().scale(-1, 1, bounds.center) : new paperScope!.Matrix());
 }
 
 function addCopy(layer: paper.Layer, index: number, mirrored: boolean) {
   const bounds = getLayerContentBounds(layer);
   if (!bounds) return;
   const stored = activeFabric().placements[layer.name]?.[index];
-  const matrix = stored
-    ? new paperScope!.Matrix(stored)
-    : new paperScope!.Matrix()
-        .translate(bounds.width + COPY_GAP_PX, 0)
-        .append(mirrored ? new paperScope!.Matrix().scale(-1, 1, bounds.center) : new paperScope!.Matrix());
+  const matrix = stored ? new paperScope!.Matrix(stored) : defaultCopyMatrix(bounds, mirrored);
   const copy = new paperScope!.Layer({ insert: false });
   copy.name = t("Edit.layoutCopyName").replace("{name}", layer.name).replace("{n}", String(index + 2));
   copy.data = { isLayoutCopy: true, layoutCopyOf: layer.name, layoutCopyIndex: index };
@@ -284,6 +326,27 @@ function addCopy(layer: paper.Layer, index: number, mirrored: boolean) {
     copy.addChild(clone);
   }
   paperScope!.project.insertLayer(layer.index + 1, copy);
+}
+
+/**
+ * What a row cuts the piece as, apart from the piece itself, not in the project: the piece
+ * opened out from its fold, or its mirrored pair. Check pieces draws it faintly beside the piece.
+ */
+export function makePreviewItems(layer: paper.Layer, row: CutRow | null): paper.Item[] {
+  const bounds = getLayerContentBounds(layer);
+  if (!row || !bounds) return [];
+  const needs = layoutNeeds(row, false);
+  const items: paper.Item[] = [];
+  if (needs.half) {
+    const half = makeHalf(layer);
+    if (half) items.push(half);
+  } else if (!row.onFold && needs.copies.length > 0) {
+    const copy = new paperScope!.Group({ insert: false });
+    for (const item of copySource(layer)) copy.addChild(item.clone({ insert: false }));
+    copy.transform(defaultCopyMatrix(bounds, needs.copies[0]));
+    items.push(copy);
+  }
+  return items;
 }
 
 /** Takes Lay out's copies away, keeping where they were (on their pieces). */
