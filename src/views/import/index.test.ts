@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
-import { createPathList, renderSelectionDetails } from "./toolbar";
+import { createPathList, renderSelectionDetails, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
+import { state } from "@/state";
 import { showPageMenu } from "./actions";
 import { createStyleList, type LineStyle } from "@/components/style-list";
 import { computeConnectedPathGroups } from "./path-connectivity";
@@ -561,6 +562,23 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
+  describe("renderImportToolbar rail", () => {
+    const rail = (singlePage: boolean) => {
+      const settings = { currentPageRange: "1-", pageCount: 1, currentLineCount: 1 } as any;
+      const actions = { triggerRender: vi.fn(), updateGridLayout: vi.fn(), fitToScreen: vi.fn(), refreshView: vi.fn(), autoStitch: vi.fn(), resetStitch: vi.fn() };
+      renderImportToolbar(
+        settings, actions, 1, document.createElement("div"), document.createElement("div"),
+        false, vi.fn(), vi.fn(), undefined, singlePage,
+      );
+      return state.headerToolbar!.querySelector('[data-icon="grid_view"]');
+    };
+
+    it("shows the Stitch button for several pages and hides it for one", () => {
+      expect(rail(false)).toBeTruthy();
+      expect(rail(true)).toBeNull();
+    });
+  });
+
   describe("renderSelectionDetails", () => {
     const styles: LineStyle[] = [
       { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
@@ -598,6 +616,28 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(callbacks.onResetElementOverrides).toHaveBeenCalledTimes(1);
       expect(rerender).toHaveBeenCalledTimes(1);
       expect(renderSelectionDetails({ ...callbacks, getSelectedCount: () => 0 }, rerender)).toBeNull();
+    });
+
+    it("steps small text up and back down without jumping to 4", () => {
+      const onUpdate = vi.fn();
+      const callbacks = {
+        ...base(),
+        getMode: () => "path" as const,
+        getSelectedCount: () => 1,
+        getSelectedElementDetails: () => ({ hasText: true, fontSize: 1, hasOverride: false }),
+        onUpdateElementFontSize: onUpdate,
+      };
+      const details = renderSelectionDetails(callbacks, vi.fn())!;
+      document.body.appendChild(details);
+      const [minus, plus] = Array.from(details.querySelectorAll<HTMLButtonElement>(".stepper-btn"));
+      const press = (b: HTMLButtonElement) => {
+        b.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 0, bubbles: true }));
+        window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+      };
+      press(plus);
+      expect(onUpdate).toHaveBeenLastCalledWith(2);
+      press(minus);
+      expect(onUpdate).toHaveBeenLastCalledWith(1);
     });
   });
 

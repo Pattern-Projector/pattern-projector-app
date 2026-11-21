@@ -8,7 +8,7 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
-import { renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-list";
+import { fontSizeLimits, renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-list";
 import { renderShowButton } from "@/components/show-hide-bar";
 import {
   renderAppearanceTabs,
@@ -176,7 +176,8 @@ export function renderSelectionDetails(
   const inspector = el("div", { class: "styles-inspector" });
 
   if (details.hasText && details.fontSize !== undefined) {
-    const stepper = renderStepper(details.fontSize, 4, 144, (val) => {
+    const limits = fontSizeLimits(details.fontSize);
+    const stepper = renderStepper(details.fontSize, limits.min, limits.max, (val) => {
       callbacks.onUpdateElementFontSize(val);
     }, 1, false, undefined, { prefix: t("Common.size") });
     inspector.appendChild(el("div", { class: "control-group" }, [
@@ -196,6 +197,7 @@ export function renderSelectionDetails(
 }
 
 import { getWizardSteps } from "./wizard-steps";
+import { renderHiddenPages } from "./hidden-pages";
 
 const TAB_META: Record<string, { icon: IconName; labelKey: string }> = {
   Layout: { icon: "grid_view", labelKey: "Import.stitch" },
@@ -224,10 +226,13 @@ function renderImportTabs(
   stepIndex: number,
   onNavigate: (index: number) => void,
   hasLayers: boolean,
+  singlePage: boolean,
 ): HTMLElement[] {
   const buttons: HTMLElement[] = [];
   let visibilityAdded = false;
   steps.forEach((name, i) => {
+    // One page has nothing to stitch.
+    if (name === "Layout" && singlePage) return;
     if (VISIBILITY_STEPS[name]) {
       if (visibilityAdded) return;
       visibilityAdded = true;
@@ -267,13 +272,14 @@ export function renderImportToolbar(
   onNavigate: (index: number) => void,
   onDone: () => void,
   onPrint?: () => void,
+  singlePage = false,
 ) {
   const steps = getWizardSteps(hasLayers);
   const stepName = steps[stepIndex];
 
   const globalActions: HTMLElement[] = [];
 
-  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers));
+  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers, singlePage));
 
   const printGroup = onPrint
     ? el("div", { class: "toolbar-group" }, [
@@ -340,6 +346,7 @@ export function renderImportToolbar(
 
 
 function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
+  const hiddenPages = renderHiddenPages(actions);
   return [
     // Nothing to work out for a single page.
     ...(s.pageCount > 1
@@ -375,6 +382,8 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           s.currentPageRange = e.target.value;
           actions.triggerRender();
         },
+        // The unused pages follow the range once it's been typed.
+        onchange: () => actions.refreshView(),
       }),
     ]),
     el("div", { class: "control-group" }, [
@@ -542,5 +551,6 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ]),
         ])
       : el("span", {}, []),
+    ...(hiddenPages ? [hiddenPages] : []),
   ];
 }

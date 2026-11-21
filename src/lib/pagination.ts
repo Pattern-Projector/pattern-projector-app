@@ -90,3 +90,22 @@ export function getPageNumbers(range: string, total: number, cols: number = 1): 
   }
   return result;
 }
+
+/** The pages (counting from 1) that a range leaves out. */
+export function getHiddenPages(range: string, total: number, cols: number = 1): number[] {
+  const used = new Set(getPageNumbers(range, total, cols).filter((i) => i >= 0));
+  const hidden: number[] = [];
+  for (let i = 0; i < total; i++) if (!used.has(i)) hidden.push(i + 1);
+  return hidden;
+}
+
+/** The range with a page put back, ahead of the first later page so the order stays natural. */
+export function addPageToRange(range: string, total: number, cols: number, page: number): string {
+  const flat = getFlatRangeArray(range, total, cols);
+  const at = flat.findIndex((v) => {
+    const n = parseInt(v);
+    return !isNaN(n) && n > page;
+  });
+  flat.splice(at === -1 ? flat.length : at, 0, String(page));
+  return compressRangeArray(flat);
+}

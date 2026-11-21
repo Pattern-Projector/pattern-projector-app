@@ -211,11 +211,14 @@ let externalHandler: ((data: any) => void) | null = null;
 let workerInitialized = false;
 let renderTimeout: number | null = null;
 
+let lastRenderMime = "application/pdf";
+
 export function requestRender(
   runMime: string,
   disabledStyleIds: string[],
   onPlaceholders: (svgs: string[]) => void
 ) {
+  lastRenderMime = runMime;
   if (renderTimeout) clearTimeout(renderTimeout);
   renderTimeout = window.setTimeout(async () => {
     if (!currentPdfBuffer || !cachedPrepData || !cachedPrepData.pageCount || !cachedPrepData.layers) {
@@ -261,6 +264,50 @@ export function requestRender(
       console.error(`[Engine] Render failed for session ${taskId}:`, err);
     }
   }, 300);
+}
+
+// Pictures of the pages the range leaves out, kept until the pattern or what's shown changes.
+let hiddenPageSvgs = new Map<number, string>();
+let hiddenPageKey = "";
+let hiddenPageBuffer: ArrayBuffer | null = null;
+
+function syncHiddenPageCache() {
+  const { enabledLayers, disabledStyleIds, styleOverrides } = getRenderFilters();
+  const key = JSON.stringify([enabledLayers, disabledStyleIds, styleOverrides, settings.deletedElementIds, settings.pageRotation || 0]);
+  if (key !== hiddenPageKey || currentPdfBuffer !== hiddenPageBuffer) {
+    hiddenPageSvgs = new Map();
+    hiddenPageKey = key;
+    hiddenPageBuffer = currentPdfBuffer;
+  }
+}
+
+/** A hidden page's picture, if it's been drawn already. */
+export function getHiddenPageSvg(page: number): string | undefined {
+  syncHiddenPageCache();
+  return hiddenPageSvgs.get(page);
+}
+
+/** Draws pages (counting from 1) that aren't in the range, so they can be shown as thumbnails. */
+export async function renderHiddenPages(pages: number[]): Promise<void> {
+  syncHiddenPageCache();
+  const todo = pages.filter((p) => !hiddenPageSvgs.has(p));
+  if (todo.length === 0 || !currentPdfBuffer || !cachedPrepData?.pageCount) return;
+  const key = hiddenPageKey;
+  const { enabledLayers, disabledStyleIds, styleOverrides } = getRenderFilters();
+  try {
+    const data = await runTask(currentPdfBuffer, lastRenderMime, {
+      type: "RENDER", enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds,
+      pageRange: todo.join(","), cols: 1, renderIndividual: true, gridDimensions: cachedPrepData.dimensions,
+      pageCount: cachedPrepData.pageCount, mimeType: lastRenderMime, styleOverrides,
+      pageRotation: settings.pageRotation || 0,
+    });
+    if (key !== hiddenPageKey || !Array.isArray(data?.svgs)) return;
+    todo.forEach((page, i) => {
+      if (data.svgs[i]) hiddenPageSvgs.set(page, data.svgs[i]);
+    });
+  } catch (err) {
+    console.error("[Engine] Hidden pages failed:", err);
+  }
 }
 
 /** Asks how the current file's pages go together. Null when there's no telling. */

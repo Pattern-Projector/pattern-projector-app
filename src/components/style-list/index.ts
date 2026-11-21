@@ -162,6 +162,11 @@ export function createStyleList(
 }
 
 /** Reset button that puts a text's size back to the one in the file. */
+/** Limits for a font size stepper. They always include the current size, so small text can be stepped back. */
+export function fontSizeLimits(current: number): { min: number; max: number } {
+  return { min: Math.min(1, current), max: Math.max(144, current) };
+}
+
 export function renderResetSize(title: string, onReset: () => void): HTMLElement {
   const resetBtn = el("button", {
     class: "btn-ghost icon-only reset-btn",
@@ -188,7 +193,8 @@ export function renderStyleInspector(
     const currentFontSize = selectedStyle.fontSizeOverride !== undefined
       ? Number(selectedStyle.fontSizeOverride)
       : (parseFloat(String(selectedStyle.fontSize)) || 12);
-    const stepper = renderStepper(currentFontSize, 4, 144, (val) => {
+    const limits = fontSizeLimits(currentFontSize);
+    const stepper = renderStepper(currentFontSize, limits.min, limits.max, (val) => {
       selectedStyle.fontSizeOverride = val;
       callbacks.onLiveUpdateStyle(selectedId, true, val);
       callbacks.onStyleChange();

@@ -997,7 +997,8 @@ export function renderImportView(): ViewResult {
         stepChanged = true;
       }
     }
-    if (stepChanged) refreshView();
+    // The rail drops the Stitch button for a single page.
+    if (stepChanged || data.pageCount === 1) refreshView();
     triggerRender();
   };
 
@@ -1499,6 +1500,7 @@ export function renderImportView(): ViewResult {
     // Edit and everything else to Project. It never drops back to the library.
     () => doImport(consumePendingImportTarget() ?? defaultOpenMode(state.currentFileName)),
     printPdf,
+    Engine.cachedPrepData?.pageCount === 1,
   );
 
   const body = el("div", { class: "import-wizard-body" }, []);

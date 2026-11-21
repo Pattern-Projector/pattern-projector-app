@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getFlatRangeArray, compressRangeArray } from "./pagination";
+import { getFlatRangeArray, compressRangeArray, getHiddenPages, addPageToRange } from "./pagination";
 
 describe("Pagination Math", () => {
   describe("getFlatRangeArray", () => {
@@ -50,6 +50,28 @@ describe("Pagination Math", () => {
 
     it("should return empty string for empty array", () => {
       expect(compressRangeArray([])).toBe("");
+    });
+  });
+
+  describe("getHiddenPages", () => {
+    it("lists the pages a range leaves out, counting from 1", () => {
+      expect(getHiddenPages("2-4,6", 7, 1)).toEqual([1, 5, 7]);
+    });
+
+    it("has none when every page is used, blanks aside", () => {
+      expect(getHiddenPages("1-", 4, 1)).toEqual([]);
+      expect(getHiddenPages("1-3,0,4", 4, 2)).toEqual([]);
+    });
+  });
+
+  describe("addPageToRange", () => {
+    it("puts a page back where it belongs", () => {
+      expect(addPageToRange("2-4,6", 7, 1, 5)).toBe("2-6");
+      expect(addPageToRange("2-4,6", 7, 1, 1)).toBe("1-4,6");
+    });
+
+    it("adds a page after the last one when it comes later", () => {
+      expect(addPageToRange("2-4", 7, 1, 7)).toBe("2-4,7");
     });
   });
 });
