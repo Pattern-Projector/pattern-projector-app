@@ -283,10 +283,24 @@
   }
 }
 
+.view-edit .edit-drawer {
+  /* Every icon button in the drawer (header, section titles, piece rows) is this size, with this
+     gap and this inset from the right edge, so the icons line up from one row to the next. */
+  --drawer-btn: 36px;
+  --drawer-btn-gap: 0.25rem;
+  --drawer-edge: 0.25rem;
+}
+
+@media (pointer: coarse) {
+  .view-edit .edit-drawer {
+    --drawer-btn: 44px;
+  }
+}
+
 .view-edit .edit-drawer-header {
   display: flex;
   align-items: center;
-  padding: 0.25rem 0.25rem 0.25rem 0.15rem;
+  padding: 0.25rem var(--drawer-edge) 0.25rem 0.15rem;
   border-bottom: 2px solid var(--border-main);
   min-height: 52px;
   box-sizing: border-box;
@@ -303,11 +317,17 @@
 .view-edit .edit-drawer-header-actions {
   display: flex;
   align-items: center;
-  gap: 0.15rem;
+  gap: var(--drawer-btn-gap);
   margin-left: auto;
 }
 
-.view-edit .edit-drawer-header-actions .btn-ghost {
+.view-edit .edit-drawer-header-actions .btn-ghost.btn-ghost {
+  width: var(--drawer-btn);
+  min-width: 0;
+  height: var(--drawer-btn);
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
   cursor: pointer;
 }
 
@@ -363,7 +383,7 @@
   gap: 0.5rem;
   margin: 0;
   min-height: 40px;
-  padding: 0 0.5rem 0 0.75rem;
+  padding: 0 var(--drawer-edge) 0 0.75rem;
   box-sizing: border-box;
 }
 
@@ -445,7 +465,7 @@
 
 .view-edit .edit-drawer-section-actions {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--drawer-btn-gap);
   margin-left: auto;
 }
 
@@ -492,8 +512,12 @@
 
 .view-edit .edit-piece {
   cursor: pointer;
-  gap: 0.25rem;
-  padding-right: 0.25rem;
+}
+
+/* Beats the drawer's row padding, so a piece's buttons end where the header's and the section's do. */
+.view-edit .edit-drawer .menu-item.edit-piece {
+  gap: var(--drawer-btn-gap);
+  padding-right: var(--drawer-edge);
 }
 
 /* A piece's show/hide and ⋮ buttons show only on the picked piece, on hover or keyboard focus,
@@ -535,18 +559,11 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn:
 }
 
 html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn {
-  width: 32px !important;
-  height: 32px !important;
+  width: var(--drawer-btn) !important;
+  height: var(--drawer-btn) !important;
   min-height: 0 !important;
   min-width: 0 !important;
   padding: 0 !important;
-}
-
-@media (pointer: coarse) {
-  html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn {
-    width: 44px !important;
-    height: 44px !important;
-  }
 }
 
 .view-edit .edit-piece-name {
@@ -577,8 +594,8 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 .view-edit .edit-row-btn {
-  width: 32px;
-  height: 32px;
+  width: var(--drawer-btn);
+  height: var(--drawer-btn);
   padding: 0;
   justify-content: center;
   color: inherit;
@@ -602,10 +619,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 @media (pointer: coarse) {
   .view-edit .edit-drawer-section-title {
     min-height: 44px;
-  }
-  .view-edit .edit-row-btn {
-    width: 44px;
-    height: 44px;
   }
 }
 

@@ -94,6 +94,30 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
   display: inline;
 }
 
+/* An option that's only an icon (no label showing) is a square, as tall as it is wide. */
+html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto) {
+  width: 44px;
+  min-width: 0;
+  padding: 0;
+}
+
+/* The same 44px as the rail's buttons, so a control of icons isn't smaller than the icons beside it. */
+html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical, .segmented-sm, .segmented-lg):has(.segmented-label-auto) {
+  height: 52px;
+}
+
+html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical, .segmented-sm, .segmented-lg) .segmented-option:has(.segmented-label-auto) {
+  height: 44px;
+}
+
+html:not([data-show-labels="true"]) .segmented.segmented-sm .segmented-option:has(.segmented-label-auto) {
+  width: 26px;
+}
+
+html:not([data-show-labels="true"]) .segmented.segmented-lg .segmented-option:has(.segmented-label-auto) {
+  width: 42px;
+}
+
 /* On the rail: stacked, as wide as the rail's buttons. */
 .segmented.segmented-vertical {
   flex-direction: column;
@@ -173,6 +197,12 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
   .segmented .segmented-icon,
   .segmented.segmented-sm .segmented-icon {
     font-size: 24px;
+  }
+
+  html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto),
+  html:not([data-show-labels="true"]) .segmented.segmented-sm .segmented-option:has(.segmented-label-auto),
+  html:not([data-show-labels="true"]) .segmented.segmented-lg .segmented-option:has(.segmented-label-auto) {
+    width: 44px;
   }
 
   .segmented.segmented-vertical {
