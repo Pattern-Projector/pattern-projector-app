@@ -241,6 +241,24 @@ export function splitLineAt(path: paper.Path, curveIndex: number, time: number):
 }
 
 /**
+ * Turns a waypoint into a point of the path: the line is split where the waypoint is, and the
+ * other waypoints stay with whichever half they're on. Returns the new point.
+ */
+export function waypointToPoint(ref: WaypointRef): paper.Segment | null {
+  const points = waypointLines(ref.path).get(ref.curve);
+  const curve = ref.path.curves[ref.curve];
+  const at = points?.[ref.index];
+  if (!points || !curve || !at) return null;
+  const time = curve.getNearestLocation(at)?.time;
+  if (time === undefined || !curve.divideAtTime(time)) return null;
+  const before = points.slice(0, ref.index);
+  const after = points.slice(ref.index + 1);
+  if (before.length) setWaypoints(ref.path, ref.curve, before);
+  if (after.length) setWaypoints(ref.path, ref.curve + 1, after);
+  return ref.path.segments[ref.curve + 1] ?? null;
+}
+
+/**
  * A curved line with no waypoints shows two, faintly, a third and two thirds of the way along it:
  * dragging one makes them the line's waypoints (see seedWaypoints). Lines with waypoints, and
  * straight lines, have none. In the path's coordinates.

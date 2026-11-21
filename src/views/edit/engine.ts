@@ -202,7 +202,7 @@ export function moveSelectionToGroup(targetGroupName: string, newName?: string):
   let selectedItems = paperScope.project.selectedItems.filter(
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
-  if (selectedItems.length === 0 && settings.activeTool === "node" && selectedPathForHandles && selectedPathForHandles.isInserted()) {
+  if (selectedItems.length === 0 && settings.activeTool === "trace" && selectedPathForHandles && selectedPathForHandles.isInserted()) {
     selectedItems = [selectedPathForHandles];
   }
   if (selectedItems.length === 0) return null;

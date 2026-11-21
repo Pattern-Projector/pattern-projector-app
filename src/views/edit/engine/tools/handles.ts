@@ -1,7 +1,7 @@
 import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { canStraightenPath, getSelectedWaypoint, holdWaypoints, setSelectedWaypoint, splitLineAt, straightenPath, waypointMarkers } from "./waypoints";
+import { canStraightenPath, getSelectedWaypoint, holdWaypoints, setSelectedWaypoint, splitLineAt, straightenPath, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 
 interface HandlesHooks {
@@ -176,6 +176,18 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
   if (!seg) return null;
   selectedSegmentsForHandles = [seg];
   updatePathHandles(path);
+  handlesHooks.saveSettings?.();
+  return seg;
+}
+
+/** Makes a point of a waypoint (a double-click on it), and picks the point. Returns it. */
+export function makePointOfWaypoint(ref: WaypointRef): paper.Segment | null {
+  handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
+  const seg = waypointToPoint(ref);
+  if (!seg) return null;
+  setSelectedWaypoint(null);
+  selectedSegmentsForHandles = [seg];
+  updatePathHandles(ref.path);
   handlesHooks.saveSettings?.();
   return seg;
 }

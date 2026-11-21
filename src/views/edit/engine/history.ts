@@ -49,7 +49,6 @@ function purgeHelperAndBackgroundItems() {
 function getDefaultActionLabel(tool: string): string {
   switch (tool) {
     case "select": return t("Edit.historyMoved");
-    case "node": return t("Edit.historyMovedPoints");
     case "trace": return t("Edit.historyDrewLine");
     case "rectangle": return t("Edit.historyDrewRect");
     case "notch": return t("Edit.historyAddNotch");

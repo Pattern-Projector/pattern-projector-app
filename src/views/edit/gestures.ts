@@ -11,6 +11,7 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
+import { SYMBOL_INK, stampSizeFromWidth } from "./symbol-cursor";
 import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
 import { inkKey, styleGuideLine } from "./engine/ink";
 import type { PenNudge } from "./pen-nudge";
@@ -155,17 +156,33 @@ export function setupEditGestures(
         p.strokeScaling = false;
         stampGroup.addChild(p);
       });
-    } else {
-      const txt = new Engine.paperScope.PointText({
-        point: pt,
-        content: icon,
-        fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
-        fontSize: size,
-        fontFamily: 'Material Symbols Rounded',
-        justification: 'center'
+    } else if (icon === "add_circle") {
+      // A circle with a plus across it, out to the edge (drawn, as the font's plus stops short).
+      const r = (size * SYMBOL_INK.circle) / 2;
+      const marks = [
+        new Engine.paperScope.Path.Circle(pt, r),
+        new Engine.paperScope.Path.Line(new Engine.paperScope.Point(pt.x - r, pt.y), new Engine.paperScope.Point(pt.x + r, pt.y)),
+        new Engine.paperScope.Path.Line(new Engine.paperScope.Point(pt.x, pt.y - r), new Engine.paperScope.Point(pt.x, pt.y + r)),
+      ];
+      marks.forEach(p => {
+        p.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
+        p.strokeWidth = Engine.DRAWN_LINE_WIDTH;
+        p.strokeScaling = false;
+        stampGroup.addChild(p);
       });
-      txt.position = pt;
-      stampGroup.addChild(txt);
+    } else {
+      // The point is where the text sits (its baseline), so it goes half the mark's height down
+      // to have the mark itself centred on the pointer.
+      stampGroup.addChild(
+        new Engine.paperScope.PointText({
+          point: new Engine.paperScope.Point(pt.x, pt.y + size * SYMBOL_INK.centerAboveBaseline),
+          content: icon,
+          fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
+          fontSize: size,
+          fontFamily: 'Material Symbols Rounded',
+          justification: 'center'
+        })
+      );
     }
 
     if (targetGroup) {
@@ -216,8 +233,6 @@ export function setupEditGestures(
   };
 
   let isDraggingCanvas = false;
-  /** Points tool: pressed off the lines, so a tap (not a pan) lets go of what's picked. */
-  let nodeTapOnEmpty = false;
   /** Pressed on an unselected item: a drag pans; a tap (on release) selects it. */
   let pendingTapAction: (() => void) | null = null;
   let isDraggingActiveGroup = false;
@@ -344,8 +359,12 @@ export function setupEditGestures(
   /** The line under the pointer, shown thicker so it's clear it can be grabbed. */
   let bendHighlight: paper.Path | null = null;
   let hoverBend: Bend | null = null;
-  /** Pen: a press on a line, which bends it if the pointer moves and drops a point if it doesn't. */
-  let pendingBend: (Bend & { pt: paper.Point }) | null = null;
+  /**
+   * Pen: a press on a line, which bends it if the pointer moves, and if it doesn't, does `tap`:
+   * starts a line there, or shows the line's points (a line that isn't the one shown yet), or
+   * nothing (with the lasso, where a tap isn't for starting lines).
+   */
+  let pendingBend: (Bend & { pt: paper.Point; tap: "line" | "select" | "none" }) | null = null;
   /**
    * Points, on a line: a press that adds a waypoint where it's let go (so a finger can slide it
    * along the line watching the loupe), if it moves; or one on a waypoint, which moves it.
@@ -689,17 +708,18 @@ export function setupEditGestures(
   const updateBendHover = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     let bend: Bend | null = null;
-    const canBend = !isSpacePressed && (s.activeTool === "node" || (s.activeTool === "trace" && !Engine.activeTracePath));
+    const canBend = !isSpacePressed && s.activeTool === "trace" && !Engine.activeTracePath;
+    const lasso = s.nodeSelectTool === "lasso";
     const onHandle = canBend && !!Engine.pathHandlesGroup?.hitTest(pt, {
       fill: true,
       stroke: true,
       tolerance: 14 / s.zoom,
       match: (h: paper.HitResult) => !!h.item?.data?.isHandle,
     });
-    if (canBend && !onHandle && !(s.activeTool === "node" && s.nodeSelectTool === "lasso" && !Engine.selectedPathForHandles)) {
+    if (canBend && !onHandle && !(lasso && !Engine.selectedPathForHandles)) {
       bend = bendableCurveAt(pt, lineTolerance(e));
       // With the lasso, only the line already picked can be bent: elsewhere a drag draws round things.
-      if (bend && s.activeTool === "node" && s.nodeSelectTool === "lasso" && bend.path !== Engine.selectedPathForHandles) bend = null;
+      if (bend && lasso && bend.path !== Engine.selectedPathForHandles) bend = null;
     }
     if (bend?.curve === hoverBend?.curve && bend?.path === hoverBend?.path) return;
     hoverBend = bend;
@@ -774,6 +794,19 @@ export function setupEditGestures(
 
   /** Pen: drops a point, starting a line, closing the shape on its first point, or finishing the
    * line on its last. */
+  /** Pen: a line picked with a tap: its points are shown, none of them picked. */
+  const showPointsOf = (path: paper.Path) => {
+    Engine.paperScope?.project.deselectAll();
+    path.layer?.activate();
+    if (path.layer) Engine.settings.activeLayerName = path.layer.name;
+    path.selected = false;
+    Engine.setSelectedWaypoint(null);
+    Engine.clearSelectedSegmentsForHandles();
+    Engine.updatePathHandles(path);
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
+
   const dropTracePoint = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     if (!Engine.paperScope) return;
@@ -873,7 +906,14 @@ export function setupEditGestures(
    * a drag moves it); on one of its points, picks the point (Shift: adds it) and a drag moves it.
    * `anyPath`: with no line's points shown, any line's point (Points). Returns whether it did.
    */
-  const grabShownPoint = (pt: paper.Point, e: PointerEvent, anyPath: boolean): boolean => {
+  const grabShownPoint = (pt: paper.Point, e: PointerEvent, anyPath: boolean, isDoubleTap = false): boolean => {
+    // A double-click on a waypoint makes it a point, if it's close enough to it.
+    const near = Engine.waypointAt(pt, lineTolerance(e));
+    if (isDoubleTap && near && !near.ghost && !Engine.isLayerLocked(near.path.layer) && Engine.makePointOfWaypoint(near)) {
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+      return true;
+    }
     const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
     if (waypoint) {
       // A faint one (a curved line with none yet): made real once it's dragged.
@@ -906,7 +946,7 @@ export function setupEditGestures(
     }
     Engine.updatePathHandles(hit.path);
     if (deps.refreshUI) deps.refreshUI();
-    Engine.pushHistory();
+    Engine.pushHistory(t("Edit.historyMovedPoints"));
     dragHandle = { segment: hit.segment, path: hit.path };
     heldWaypoints = Engine.holdWaypoints(hit.path);
     dragStartPt = pt.clone();
@@ -999,7 +1039,7 @@ export function setupEditGestures(
       deps.penNudge?.hide();
       finishTextEditing();
       pendingTextEdit = null;
-      if (isSpacePressed || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "node")) {
+      if (isSpacePressed || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "trace")) {
         isDraggingCanvas = true;
         return;
       }
@@ -1209,7 +1249,7 @@ export function setupEditGestures(
         }
         const isDoubleTap = isSecondTap(e);
         if (isDoubleTap && !shownPointAt(pt, e)) {
-          // A double-click on a selected/active line adds a point there, like in Points.
+          // A double-click on a selected/active line adds a point there.
           // If the first click just started a 1-point trace on that spot, discard it first.
           const justStartedAtSpot =
             Engine.activeTracePath &&
@@ -1236,10 +1276,12 @@ export function setupEditGestures(
             }
           }
         }
-        // Not drawing a line: the points and waypoints of the line shown can be moved.
-        if (!Engine.activeTracePath && grabShownPoint(pt, e, false)) return;
+        // Not drawing a line: the points and waypoints of the line shown can be moved (with the
+        // lasso, the points of any line).
+        const lasso = s.nodeSelectTool === "lasso";
+        if (!Engine.activeTracePath && grabShownPoint(pt, e, lasso, isDoubleTap)) return;
         // Tapping a piece label renames it (and its piece) without starting a line.
-        if (!Engine.activeTracePath) {
+        if (!Engine.activeTracePath && !lasso) {
           const hitLabel = Engine.paperScope.project.hitTest(pt, {
             fill: true,
             tolerance: 12 / s.zoom,
@@ -1257,10 +1299,17 @@ export function setupEditGestures(
             return;
           }
         }
-        // On a line, between lines: a drag bends it, a select (on pointer up) starts a line there.
+        // On a line, between lines: a drag bends it. A select (on pointer up) shows its points,
+        // if it isn't the line shown, and starts a line there if it is. With the lasso, only the
+        // line shown can be bent; elsewhere a drag draws round points, and a tap starts nothing.
         const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
-        if (bend) {
-          pendingBend = { ...bend, pt };
+        const shown = Engine.selectedPathForHandles;
+        if (bend && (!lasso || bend.path === shown)) {
+          pendingBend = { ...bend, pt, tap: lasso ? "none" : bend.path === shown ? "line" : "select" };
+          return;
+        }
+        if (lasso && !Engine.activeTracePath) {
+          startLasso(pt, e);
           return;
         }
         // The point goes where the pointer's let go, so a finger can slide to the right spot
@@ -1459,7 +1508,7 @@ export function setupEditGestures(
         const textItem = new Engine.paperScope.PointText({
           point: pt,
           content: "",
-          fillColor: new Engine.paperScope.Color(Engine.EDIT_TEXT_COLOR),
+          fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
           fontSize: s.textSize || 72,
           fontFamily: 'sans-serif',
           justification: 'center'
@@ -1675,73 +1724,6 @@ export function setupEditGestures(
           isDraggingCanvas = true;
         }
         return;
-      }
-
-      // --- 8. NODE TOOL (A) ---
-      if (s.activeTool === "node") {
-        const isDoubleTap = isSecondTap(e);
-
-        // A double-click on a line, off its points: a point there (on the nearest line, in
-        // whichever piece it's in). First, as the points of the line showing can be in the way.
-        if (isDoubleTap && !shownPointAt(pt, e)) {
-          const path = pathAt(pt, lineTolerance(e));
-          if (path && !Engine.isLayerLocked(path.layer)) {
-            Engine.paperScope.project.deselectAll();
-            Engine.setSelectedWaypoint(null);
-            if (Engine.addPointAt(path, pt)) {
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
-              return;
-            }
-          }
-        }
-
-        // A waypoint or point: picked, and moved if dragged.
-        if (grabShownPoint(pt, e, true)) return;
-
-        // 4. A line between two points on the selected path: a drag from it adds a waypoint where it's let go.
-        const strokeTolerance = lineTolerance(e);
-        const bend = bendableCurveAt(pt, strokeTolerance);
-        if (bend && bend.path === Engine.selectedPathForHandles) {
-          Engine.setSelectedWaypoint(null);
-          Engine.updatePathHandles(bend.path);
-          // Where the line's grabbed puts the new waypoint in among the others.
-          pendingWaypoint = { path: bend.path, curve: bend.path.curves.indexOf(bend.curve), ref: null, grabbed: bend.path.globalToLocal(pt) };
-          deps.penNudge?.hide();
-          try {
-            wrapper.setPointerCapture(e.pointerId);
-          } catch {}
-          updateMagnifier(e);
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        }
-
-        // 5. Lasso selection in Node tool
-        if (s.nodeSelectTool === "lasso") {
-          startLasso(pt, e);
-          return;
-        }
-
-        // 6. Hit-test path to select it on tap (or pan on drag if unselected)
-        const hitPath = pathAt(pt, strokeTolerance);
-        if (hitPath) {
-          isDraggingCanvas = true;
-          pendingTapAction = () => {
-            Engine.paperScope!.project.deselectAll();
-            hitPath.selected = false;
-            Engine.clearSelectedSegmentsForHandles();
-            Engine.updatePathHandles(hitPath);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          };
-          return;
-        } else {
-          // Off the lines: drag to pan, staying on points. A tap lets go of the points, then the line.
-          isDraggingCanvas = true;
-          nodeTapOnEmpty = true;
-          return;
-        }
       }
 
       // --- 9. SELECT TOOL (V) ---
@@ -2141,7 +2123,7 @@ export function setupEditGestures(
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
 
       // Pen: a press on a line that moves bends it.
-      // Pen: a drag from a line bends it through a waypoint, as in Points.
+      // Pen: a drag from a line bends it through a waypoint.
       if (pendingBend) {
         const { path, curve, pt: grabbed } = pendingBend;
         pendingBend = null;
@@ -2419,8 +2401,8 @@ export function setupEditGestures(
         return;
       }
 
-      if ((s.activeTool === "select" || s.activeTool === "node") && isDrawingSelection && selectionPath) {
-        const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
+      if ((s.activeTool === "select" || s.activeTool === "trace") && isDrawingSelection && selectionPath) {
+        const toolMode = s.activeTool === "trace" ? s.nodeSelectTool : s.selectTool;
         if (toolMode === "lasso") {
           // A point every few pixels is enough to follow the finger, and keeps choosing what's
           // inside quick on slower devices.
@@ -2456,14 +2438,21 @@ export function setupEditGestures(
 
     // Pen: a press on a line that didn't move drops a point there; elsewhere, where it's let go.
     if (pendingBend || pendingTraceDrop) {
-      const at = pendingBend ? pendingBend.pt : pt;
+      const bend = pendingBend;
       pendingBend = null;
       pendingTraceDrop = false;
-      dropTracePoint(at, e);
-      // On a touch screen, arrows round a loupe to move it a pixel at a time.
-      if (e.pointerType !== "mouse" && Engine.activeTracePath) {
+      if (bend?.tap === "select") {
+        showPointsOf(bend.path);
         hideMagnifier();
-        deps.penNudge?.show();
+      } else if (bend?.tap === "none") {
+        hideMagnifier();
+      } else {
+        dropTracePoint(bend ? bend.pt : pt, e);
+        // On a touch screen, arrows round a loupe to move it a pixel at a time.
+        if (e.pointerType !== "mouse" && Engine.activeTracePath) {
+          hideMagnifier();
+          deps.penNudge?.show();
+        }
       }
     }
 
@@ -2527,7 +2516,7 @@ export function setupEditGestures(
     if (isScalingSelection) {
       isScalingSelection = false;
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
-        const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
+        const dim = stampSizeFromWidth(scaleTargetItem.data.icon, scaleTargetItem.bounds.width);
         if (dim > 0) {
           Engine.settings.stampSize = Math.round(dim);
         }
@@ -2706,20 +2695,6 @@ export function setupEditGestures(
       isDraggingActiveGroup = false;
       isDraggingItems = false;
 
-      if (nodeTapOnEmpty && !hadMultiplePointers && !isDragThresholdExceeded && s.activeTool === "node") {
-        if (Engine.getSelectedSegmentsForHandles().length > 0) {
-          Engine.clearSelectedSegmentsForHandles();
-          Engine.updatePathHandles(Engine.selectedPathForHandles);
-        } else {
-          Engine.paperScope?.project.deselectAll();
-          Engine.clearPathHandles();
-          Engine.setSelectMore(false);
-        }
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
-      nodeTapOnEmpty = false;
-
       if (isFindPiecesWizardActive() && !hadMultiplePointers && !isDragThresholdExceeded) {
         if (handleFindPiecesCanvasPick(pt, s.zoom)) {
           deps.renderDrawings();
@@ -2744,7 +2719,7 @@ export function setupEditGestures(
       
       if (isDrawingSelection && selectionPath) {
         selectionPath.closed = true;
-        if (s.activeTool === "node") {
+        if (s.activeTool === "trace") {
           const additive = e.shiftKey || Engine.isSelectMore();
           if (Engine.selectedPathForHandles) {
             Engine.selectNodesInPath(selectionPath, additive);
@@ -2833,7 +2808,7 @@ export function setupEditGestures(
     if (isScalingSelection) {
       isScalingSelection = false;
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
-        const dim = Math.max(scaleTargetItem.bounds.width, scaleTargetItem.bounds.height);
+        const dim = stampSizeFromWidth(scaleTargetItem.data.icon, scaleTargetItem.bounds.width);
         if (dim > 0) {
           Engine.settings.stampSize = Math.round(dim);
         }

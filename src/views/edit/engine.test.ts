@@ -1495,7 +1495,7 @@ describe('Edit Engine (Paper.js version)', () => {
     polyline.add(new scope.Point(100, 50));
     layer.addChild(polyline);
 
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     Engine.updatePathHandles(polyline);
     toolbar = renderEditToolbar(actions);
     expect(toolbar.querySelector('.btn-node-arrow-start')).toBeNull();
@@ -1515,9 +1515,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(toolbar.querySelector('.btn-node-arrow-end')).not.toBeNull();
     expect(toolbar.querySelector('.btn-grainline-toggle')).not.toBeNull();
 
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
 
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     Engine.updatePathHandles(line);
 
     toolbar = renderEditToolbar(actions);
@@ -1557,7 +1557,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(rail.querySelector('.btn-edit-lines')?.classList.contains('active')).toBe(true);
     expect(rail.querySelector('.btn-edit-stamp')).not.toBeNull();
     const modes = toolbar.querySelector('.edit-lines-mode')!;
-    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["trace", "node", "notch", "seam_allowance"]);
+    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["trace", "notch", "seam_allowance"]);
     expect(modes.querySelector('.active')?.getAttribute('data-value')).toBe("notch");
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
     expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
@@ -2470,7 +2470,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const layer = new scope.Layer({ name: "Layer 1" });
     Engine.settings.activeLayerName = "Layer 1";
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     layer.activate();
 
     const path = new scope.Path([
@@ -2532,7 +2532,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const layer = new scope.Layer({ name: "Layer 1" });
     Engine.settings.activeLayerName = "Layer 1";
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     layer.activate();
 
     const path = new scope.Path([
@@ -2574,7 +2574,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const layer = new scope.Layer({ name: "Layer 1" });
     Engine.settings.activeLayerName = "Layer 1";
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     layer.activate();
 
     const path = new scope.Path([
@@ -2925,7 +2925,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     expect(matched).not.toContain(hiddenPath);
 
     // Node lasso also spans Piece 1 and Piece 2, excluding Base Pattern
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     const matchedNodes = Engine.selectNodesInPath(lasso);
     expect(matchedNodes.length).toBeGreaterThan(0);
     expect(matchedNodes.some((s) => s.path === basePath)).toBe(false);

@@ -95,7 +95,6 @@ const ICONS = {
   picture_as_pdf: "file-pdf",
   picture_in_picture: "picture-in-picture",
   polygon: "polygon",
-  polyline: "line-segments:regular",
   print: "printer",
   privacy: "shield-checkered",
   radio_button_unchecked: "circle",

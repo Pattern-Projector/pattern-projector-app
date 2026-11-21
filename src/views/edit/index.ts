@@ -238,7 +238,6 @@ export async function renderEditView(): Promise<ViewResult> {
   const handleShortcut = (id: ShortcutId): boolean => {
     switch (id) {
       case "editSelect": pickTool("select"); return true;
-      case "editPoints": pickTool("node"); return true;
       case "line": pickTool("trace"); return true;
       case "rectangle": pickTool("rectangle"); return true;
       case "text": pickTool("text"); return true;
@@ -513,7 +512,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     s.activeTool = tool;
     if (tool === "select") s.selectTool = "pointer";
-    if (tool === "node") s.nodeSelectTool = "pointer";
+    if (tool === "trace") s.nodeSelectTool = "pointer";
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
     s.currentTracePoints = [];

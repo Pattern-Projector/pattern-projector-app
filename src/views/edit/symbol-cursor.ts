@@ -1,5 +1,32 @@
 import { EDIT_ANNOTATION_COLOR } from "./engine/state";
 
+/**
+ * How big the symbols' marks are drawn, as a share of the symbol's size, and where the middle of
+ * each is above the text baseline. Measured from the Material Symbols font, so a stamp placed as
+ * text and the cursor that shows it are the same size and sit on the same spot.
+ */
+export const SYMBOL_INK = {
+  /** A circle's width (the circle, and the circle with a cross). */
+  circle: 800 / 960,
+  /** A cross's width. */
+  cross: 526 / 960,
+  /** A star's outer radius. */
+  starRadius: 0.375,
+  /** The middle of a glyph's mark, above its baseline. */
+  centerAboveBaseline: 0.5,
+};
+
+/**
+ * The size a stamp is, from how big it's drawn (its width, in pattern units), so scaling one
+ * sets the size the next is placed at. Text symbols are as wide as their size; the buttonhole
+ * and the circle with a plus are drawn, 0.8 and about 0.83 of it.
+ */
+export function stampSizeFromWidth(icon: string, width: number): number {
+  if (icon === "svg-buttonhole") return width / 0.8;
+  if (icon === "add_circle") return width / SYMBOL_INK.circle;
+  return width;
+}
+
 interface SymbolCursorInfo {
   svg: string;
   hotX: number;
@@ -57,7 +84,7 @@ export function getSymbolCursorSvg(
     `;
   } else if (effectiveIcon === "close") {
     // Cross ("X")
-    const r = Math.max(2, Math.round((screenSize * 0.7) / 2));
+    const r = Math.max(2, Math.round((screenSize * SYMBOL_INK.cross) / 2));
     const pad = 4;
     width = r * 2 + pad * 2;
     height = r * 2 + pad * 2;
@@ -74,7 +101,7 @@ export function getSymbolCursorSvg(
     `;
   } else if (effectiveIcon === "radio_button_unchecked") {
     // Circle outline
-    const r = Math.max(2, Math.round((screenSize * 0.76) / 2));
+    const r = Math.max(2, Math.round((screenSize * SYMBOL_INK.circle) / 2));
     const pad = 4;
     width = r * 2 + pad * 2;
     height = r * 2 + pad * 2;
@@ -88,8 +115,8 @@ export function getSymbolCursorSvg(
       <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="${sw}" />
     `;
   } else if (effectiveIcon === "add_circle") {
-    // Circle with plus
-    const r = Math.max(2, Math.round((screenSize * 0.76) / 2));
+    // Circle with a plus across it
+    const r = Math.max(2, Math.round((screenSize * SYMBOL_INK.circle) / 2));
     const pad = 4;
     width = r * 2 + pad * 2;
     height = r * 2 + pad * 2;
@@ -97,7 +124,8 @@ export function getSymbolCursorSvg(
     const cy = Math.round(height / 2);
     const sw = Math.max(1.5, Math.min(4, Math.round(screenSize * 0.08)));
     const bsw = sw + 2;
-    const pr = Math.round(r * 0.55);
+    // The plus runs out to the edge of the circle.
+    const pr = r;
 
     body = `
       <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${shadowColor}" stroke-width="${bsw}" />
@@ -109,7 +137,7 @@ export function getSymbolCursorSvg(
     `;
   } else if (effectiveIcon === "star") {
     // 5-pointed star
-    const R = Math.max(3, Math.round((screenSize * 0.8) / 2));
+    const R = Math.max(3, Math.round(screenSize * SYMBOL_INK.starRadius));
     const r = Math.round(R * 0.42);
     const pad = 4;
     width = R * 2 + pad * 2;
@@ -133,7 +161,7 @@ export function getSymbolCursorSvg(
     `;
   } else {
     // Fallback: circle outline with center dot
-    const r = Math.max(2, Math.round((screenSize * 0.76) / 2));
+    const r = Math.max(2, Math.round((screenSize * SYMBOL_INK.circle) / 2));
     const pad = 4;
     width = r * 2 + pad * 2;
     height = r * 2 + pad * 2;
@@ -160,4 +188,31 @@ export function getSymbolCursor(
   const info = getSymbolCursorSvg(icon, stampSize, zoom);
   const encoded = encodeURIComponent(info.svg);
   return `url("data:image/svg+xml,${encoded}") ${info.hotX} ${info.hotY}, crosshair`;
+}
+
+/**
+ * The cursor for the notch tool: a notch (a narrow triangle, its base on the line and its point
+ * going in) the size it will be placed, with a small cross where its base will go.
+ */
+export function getNotchCursor(zoom: number = 1, notchLength: number = 14, notchWidth: number = 6): string {
+  const z = Math.max(0.01, zoom || 1);
+  const len = Math.min(48, Math.max(10, Math.round(notchLength * z)));
+  const half = Math.min(20, Math.max(3, Math.round((notchWidth * z) / 2)));
+  const pad = 5;
+  const arm = 5;
+  const width = Math.max(half, arm) * 2 + pad * 2;
+  const height = len + arm + pad * 2;
+  const cx = Math.round(width / 2);
+  const cy = pad + arm;
+  const tri = `${cx - half},${cy} ${cx + half},${cy} ${cx},${cy + len}`;
+  const cross = (stroke: string, w: number) =>
+    `<line x1="${cx - arm}" y1="${cy}" x2="${cx + arm}" y2="${cy}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" />` +
+    `<line x1="${cx}" y1="${cy - arm}" x2="${cx}" y2="${cy + arm}" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" />`;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<polygon points="${tri}" fill="${EDIT_ANNOTATION_COLOR}" stroke="rgba(255, 255, 255, 0.85)" stroke-width="2" stroke-linejoin="round" />` +
+    cross("rgba(255, 255, 255, 0.85)", 3.5) +
+    cross(EDIT_ANNOTATION_COLOR, 1.5) +
+    `</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${cx} ${cy}, crosshair`;
 }

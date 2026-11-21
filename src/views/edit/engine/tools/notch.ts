@@ -47,8 +47,8 @@ export function updateNotchRing() {
 /** How many marks a notch can have. */
 export const MAX_NOTCH_COUNT = 5;
 /** A notch mark is a long, narrow triangle: its base on the outline, its point going in. */
-const NOTCH_LENGTH = 14;
-const NOTCH_WIDTH = 6;
+export const NOTCH_LENGTH = 14;
+export const NOTCH_WIDTH = 6;
 
 /** Clamps a notch count to 1 to MAX_NOTCH_COUNT. */
 export function clampNotchCount(n: number): number {

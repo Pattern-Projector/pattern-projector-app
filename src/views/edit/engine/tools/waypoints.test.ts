@@ -110,7 +110,7 @@ describe("waypoints", () => {
     const path = square(scope);
     path.curves[1].handle1 = new scope.Point(20, 20);
     Engine.addWaypoint(path, 0, { x: 200, y: 60 });
-    Engine.settings.activeTool = "node";
+    Engine.settings.activeTool = "trace";
     Engine.updatePathHandles(path);
     const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity === 1 });
     const faint = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity < 1 });
@@ -145,6 +145,30 @@ describe("waypoints", () => {
     expect(path.segments.indexOf(seg!)).toBe(1);
     expect(Engine.waypointLines(path).get(0)?.map((p) => Math.round(p.x))).toEqual([150]);
     expect(Engine.waypointLines(path).get(1)?.map((p) => Math.round(p.x))).toEqual([250]);
+  });
+
+  it("a waypoint made a point sits where the waypoint was, and the others stay with their half", () => {
+    const path = square(scope);
+    Engine.addWaypoint(path, 0, { x: 150, y: 80 });
+    const ref = Engine.addWaypoint(path, 0, { x: 200, y: 70 }, { x: 200, y: 100 });
+    Engine.addWaypoint(path, 0, { x: 250, y: 80 }, { x: 250, y: 100 });
+    const seg = Engine.waypointToPoint({ ...ref, index: 1 });
+    expect(path.segments).toHaveLength(5);
+    expect(path.segments.indexOf(seg!)).toBe(1);
+    expect(seg!.point.getDistance(new scope.Point(200, 70))).toBeLessThan(3);
+    expect(Engine.waypointLines(path).get(0)?.map((p) => Math.round(p.x))).toEqual([150]);
+    expect(Engine.waypointLines(path).get(1)?.map((p) => Math.round(p.x))).toEqual([250]);
+  });
+
+  it("a lone waypoint made a point leaves the line's shape as it was", () => {
+    const path = square(scope);
+    const ref = Engine.addWaypoint(path, 0, { x: 200, y: 60 });
+    const before = path.curves[0].getPointAtTime(0.25).clone();
+    const seg = Engine.waypointToPoint(ref);
+    expect(path.segments).toHaveLength(5);
+    expect(seg!.point.getDistance(new scope.Point(200, 60))).toBeLessThan(3);
+    expect(Math.min(onCurve(path.curves[0], before), onCurve(path.curves[1], before))).toBeLessThan(1);
+    expect(Engine.waypointLines(path).size).toBe(0);
   });
 
 });

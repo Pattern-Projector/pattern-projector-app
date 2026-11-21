@@ -42,7 +42,7 @@ export function restyleDrawnLines(zoom: number): void {
     i.strokeWidth = width;
   });
 }
-/** Text added in the edit view: black, like the pattern's own. */
+/** A piece's name on the pattern: black, like the pattern's own. Text added with the text tool is in the drawn colour, like lines and notches. */
 export const EDIT_TEXT_COLOR = '#000000';
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
@@ -98,8 +98,8 @@ export interface EditGuideline {
   arrowEndIndex: 0 | 1;
 }
 
-/** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */
-export const LINES_MODES = ["trace", "node", "notch", "seam_allowance"] as const;
+/** The Lines tool's modes, each a tool of its own underneath: Pen, Notch and Seam. */
+export const LINES_MODES = ["trace", "notch", "seam_allowance"] as const;
 export type LinesMode = (typeof LINES_MODES)[number];
 
 /** Whether a tool is one of the Lines tool's modes. */
@@ -118,7 +118,7 @@ export interface EditSettings {
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
 
-  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
+  activeTool: "select" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
   selectTool?: "pointer" | "lasso";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";

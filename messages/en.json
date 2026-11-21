@@ -265,7 +265,6 @@
   },
   "Edit": {
     "select": "Select",
-    "node": "Points",
     "paths": "Paths",
     "pieces": "Pieces",
     "pointer": "Pick",
@@ -322,7 +321,7 @@
     "symbolButtonhole": "Buttonhole",
     "symbolCross": "Cross",
     "symbolCircle": "Button",
-    "symbolCirclePlus": "Circle with a plus",
+    "symbolCirclePlus": "Fit point",
     "symbolStar": "Star",
     "fabric": "Fabric",
     "layout": "Layout",

@@ -210,7 +210,7 @@ function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; l
 function selectedItems(): paper.Item[] {
   const items = Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
   if (items.length > 0) return items;
-  if (Engine.settings.activeTool === "node" && Engine.selectedPathForHandles && Engine.selectedPathForHandles.isInserted()) {
+  if (Engine.settings.activeTool === "trace" && Engine.selectedPathForHandles && Engine.selectedPathForHandles.isInserted()) {
     return [Engine.selectedPathForHandles];
   }
   return [];
@@ -265,7 +265,7 @@ function newPieceField(actions: EditActions): HTMLElement {
   ]);
 }
 
-/** The Lines tool's modes: what a tap does (points, waypoints and lines can be dragged in all). */
+/** The Lines tool's modes: what a tap does (points, waypoints and lines can be dragged in the Pen). */
 function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLElement {
   const option = (value: Engine.LinesMode, iconName: IconName, labelKey: string, shortcut: ShortcutId, textKey = labelKey) => ({
     value,
@@ -277,7 +277,6 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
   return renderSegmentedControl<Engine.LinesMode>({
     options: [
       option("trace", "pen", "Edit.pen", "line"),
-      option("node", "polyline", "Edit.node", "editPoints"),
       option("notch", "notch", "Edit.notch", "editNotch"),
       option("seam_allowance", "select_all", "Edit.seamAllowance", "editSeamAllowance", "Edit.seamShort"),
     ],
@@ -448,7 +447,7 @@ function selectMoreButton(actions: EditActions): HTMLElement {
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
-  if (s.activeTool !== "select" && s.activeTool !== "node") newPieceName = null;
+  if (s.activeTool !== "select" && s.activeTool !== "trace") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
   if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
@@ -528,7 +527,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       newPieceName = null;
       if (hasSelection) content.push(pieceChoice(picked, actions));
     }
-  } else if (s.activeTool === "node") {
+  } else if (s.activeTool === "trace" && !Engine.activeTracePath) {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     const shown = Engine.selectedPathForHandles;
     content.push(
@@ -581,6 +580,22 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       if (picked.length > 0) content.push(pieceChoice(picked, actions));
     }
 
+    // A line just finished, or points picked: Delete it from here too.
+    if (canDeleteForTool()) {
+      content.push(iconButton({
+        icon: "delete",
+        title: withShortcut(t("Common.delete"), "delete"),
+        label: t("Common.delete"),
+        className: "edit-pen-delete",
+        onclick: () => {
+          if (deleteForTool()) {
+            actions.refresh();
+            actions.refreshCanvas();
+          }
+        },
+      }));
+    }
+
     // Where the selected point(s) are, to type an exact position.
     if (selectedNodes.length > 0) {
       const unit: "in" | "cm" = s.nodeUnit === "cm" ? "cm" : "in";
@@ -618,28 +633,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           ),
         ]);
       content.push(position("x"), position("y"));
-    }
-  } else if (s.activeTool === "trace") {
-    if (!Engine.activeTracePath) {
-      const openPath = Engine.getActiveNodeOpenPath();
-      if (openPath && !openPath.path.closed && openPath.path.segments.length === 2) {
-        renderOpenPathControls(openPath, actions, content);
-      }
-      // A line just finished: Delete it from here too.
-      if (canDeleteForTool()) {
-        content.push(iconButton({
-          icon: "delete",
-          title: withShortcut(t("Common.delete"), "delete"),
-          label: t("Common.delete"),
-          className: "edit-pen-delete",
-          onclick: () => {
-            if (deleteForTool()) {
-              actions.refresh();
-              actions.refreshCanvas();
-            }
-          },
-        }));
-      }
     }
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);

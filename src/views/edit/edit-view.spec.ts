@@ -14,8 +14,8 @@ async function openSection(page: Page, id: "pieces" | "fabric" | "history") {
   await expect(section).not.toHaveClass(/is-collapsed/);
 }
 
-/** The Paths tool, in one of its modes: Points (node), Pen (trace), Notch or Seam. */
-async function linesMode(page: Page, mode: "node" | "trace" | "notch" | "seam_allowance") {
+/** The Paths tool, in one of its modes: Pen (trace), Notch or Seam. */
+async function linesMode(page: Page, mode: "trace" | "notch" | "seam_allowance") {
   if (!(await page.locator(".btn-edit-lines.active").count())) await page.locator(".btn-edit-lines").click();
   await page.locator(`.edit-lines-mode [data-value="${mode}"]`).click();
   await expect(page.locator(`.edit-lines-mode [data-value="${mode}"]`)).toHaveClass(/active/);
@@ -157,14 +157,13 @@ test.describe("Edit view", () => {
     await page.locator(".btn-edit-stamp").click();
     await page.mouse.click(400, 400);
 
-    // A grainline: a line drawn with the pen, then made a grainline in Points.
+    // A grainline: a line drawn with the pen, then made a grainline (its points are still shown).
     await linesMode(page, "trace");
     await page.mouse.click(300, 300);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
     await page.waitForTimeout(450); // not a double-click
     await page.mouse.click(300, 500);
-    await linesMode(page, "node");
     await page.locator(".btn-grainline-toggle").click();
     await expect(page.locator(".btn-grainline-toggle")).toHaveClass(/active/);
     await expect(page.locator(".btn-node-arrow-start")).toBeVisible();

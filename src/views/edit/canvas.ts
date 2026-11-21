@@ -7,7 +7,7 @@ import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
-import { getSymbolCursor } from "./symbol-cursor";
+import { getNotchCursor, getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
 import { createTemplateActions, type TemplateActions } from "./template-actions";
@@ -159,6 +159,10 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       const size = s.stampSize || 20;
       const zoom = s.zoom || 1;
       const cursor = getSymbolCursor(icon, size, zoom);
+      workspace.style.cursor = cursor;
+      canvas.style.cursor = cursor;
+    } else if (s.activeTool === "notch") {
+      const cursor = getNotchCursor(s.zoom || 1, Engine.NOTCH_LENGTH, Engine.NOTCH_WIDTH);
       workspace.style.cursor = cursor;
       canvas.style.cursor = cursor;
     } else {

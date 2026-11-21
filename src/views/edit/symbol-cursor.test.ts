@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getSymbolCursor, getSymbolCursorSvg } from "./symbol-cursor";
+import { getNotchCursor, getSymbolCursor, getSymbolCursorSvg, stampSizeFromWidth, SYMBOL_INK } from "./symbol-cursor";
 import { createEditCanvas } from "./canvas";
 import * as Engine from "./engine";
 import { EDIT_ANNOTATION_COLOR } from "./engine/state";
@@ -76,6 +76,32 @@ describe("symbol-cursor", () => {
     });
   });
 
+  describe("sizes", () => {
+    it("draws the circle with a plus the width the stamp is, with the plus out to the circle's edge", () => {
+      const info = getSymbolCursorSvg("add_circle", 40, 1);
+      const r = Math.round((40 * SYMBOL_INK.circle) / 2);
+      expect(info.svg).toContain(`r="${r}"`);
+      expect(info.svg).toContain(`x1="${Math.round(info.width / 2) - r}"`);
+      expect(info.svg).toContain(`x2="${Math.round(info.width / 2) + r}"`);
+    });
+
+    it("gives a stamp's size back from how wide it's drawn", () => {
+      expect(stampSizeFromWidth("svg-buttonhole", 32)).toBeCloseTo(40);
+      expect(stampSizeFromWidth("add_circle", 40 * SYMBOL_INK.circle)).toBeCloseTo(40);
+      expect(stampSizeFromWidth("star", 40)).toBe(40);
+    });
+  });
+
+  describe("getNotchCursor", () => {
+    it("formats a CSS cursor with a hotspot", () => {
+      expect(getNotchCursor(1)).toMatch(/^url\("data:image\/svg\+xml,[^"]+"\)\s+\d+\s+\d+,\s*crosshair$/);
+    });
+
+    it("grows with the zoom", () => {
+      expect(getNotchCursor(2)).not.toBe(getNotchCursor(1));
+    });
+  });
+
   describe("getSymbolCursor", () => {
     it("formats valid CSS cursor string with url and hotspot", () => {
       const cursor = getSymbolCursor("star", 25, 1.5);
@@ -105,6 +131,14 @@ describe("symbol-cursor", () => {
       Engine.settings.activeTool = "select";
       canvasContext.updateCursor();
       expect(canvasContext.workspace.style.cursor).toBe("default");
+    });
+
+    it("sets a notch cursor when the notch tool is active", () => {
+      canvasContext = createEditCanvas();
+      Engine.settings.activeTool = "notch";
+      canvasContext.updateCursor();
+      expect(canvasContext.workspace.style.cursor).toContain("data:image/svg+xml");
+      expect(canvasContext.canvas.style.cursor).toContain("data:image/svg+xml");
     });
 
     it("sets symbol cursor when stamp tool is active", () => {
