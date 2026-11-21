@@ -193,3 +193,38 @@
   height: 100%;
   pointer-events: none;
 }
+
+/*
+ * The nudge pad, compact: the buttons look 34px square, but each one's touch area (the ::before)
+ * reaches into the 10px gaps and the pad's padding, so every icon is still 44px from the next and
+ * the pad is as easy to hit. With "Show Button Labels" on it keeps its larger size.
+ */
+html:not([data-show-labels="true"]) .movement-pad {
+  grid-template-columns: repeat(3, 34px);
+  grid-template-rows: repeat(3, 34px);
+  gap: 10px;
+  padding: 5px;
+  border-radius: 12px 36px 12px 36px;
+}
+
+html:not([data-show-labels="true"]) .movement-pad :is(.move-btn, .move-handle, .move-amount-input) {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+html:not([data-show-labels="true"]) .movement-pad :is(.move-btn, .move-handle) {
+  position: relative;
+}
+
+html:not([data-show-labels="true"]) .movement-pad :is(.move-btn, .move-handle)::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+html:not([data-show-labels="true"]) .movement-pad .move-handle .floating-drag-pill {
+  width: 18px;
+  height: 5px;
+}

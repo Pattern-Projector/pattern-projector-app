@@ -312,8 +312,9 @@ describe("loadPatternSettings & view state separation", () => {
       recalibrateBtn.click();
 
       expect(ProjectEngine.settings.isCalibrating).toBe(true);
-      expect(railTools.querySelector(".btn-recalibrate.active")).toBeTruthy();
-      expect(view.element.querySelector(".calibrate-toolbar .btn-save-project-calibrate")).toBeTruthy();
+      // Calibrating takes over the rail: Done is there, and the tools (and Recalibrate) aren't.
+      expect(railTools.querySelector(".btn-save-project-calibrate")).toBeTruthy();
+      expect(railTools.querySelector(".btn-recalibrate")).toBeNull();
       expect(patternLayer.style.display).toBe("none");
     } finally {
       view.destroy();

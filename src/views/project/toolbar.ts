@@ -7,6 +7,7 @@ import { withShortcut } from "@/lib/shortcuts";
 import { renderDisplayButton, renderProjectOnButton } from "./display-panel";
 import { bindHoldButton } from "./rail-button";
 import { icon } from "@/lib/icons";
+import { applyTheme, getLineColour, setLineColour } from "@/lib/theme";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -47,42 +48,57 @@ function alignIcon(): HTMLElement {
   return span;
 }
 
+/** A switch for green lines, the one display option calibrating needs. */
+function greenLinesButton(actions: ProjectActions): HTMLElement {
+  const green = getLineColour() === "green";
+  return el("button", {
+    class: `btn-ghost btn-green-lines ${green ? "active" : ""}`.trim(),
+    title: t("Project.greenLines"),
+    "aria-label": t("Project.greenLines"),
+    "aria-pressed": String(green),
+    "data-label": t("Project.greenLines"),
+    onclick: () => {
+      setLineColour(green ? "standard" : "green");
+      applyTheme("project");
+      actions.refreshView();
+    },
+  }, [el("span", { class: "line-colour-swatch is-green", "aria-hidden": "true" })]);
+}
+
 /**
- * Calibration's secondary toolbar (pinned to the Calibrate rail button): Reset, Project On
- * (when a second display is available), and a checkmark at the end to finish calibrating.
+ * The rail while calibrating: only what calibrating needs, in one group. Green lines (to see
+ * the grid on the mat), where to project (when a second display is available), Reset, and Done
+ * to finish. The other tools come back with the pattern.
  */
-export function renderCalibrateToolbar(s: Engine.ProjectSettings, actions: ProjectActions): HTMLElement {
-  if (!s.isCalibrating) {
-    return el("div", { style: "display: none" });
-  }
+function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions): HTMLElement {
   const extendButton = renderProjectOnButton();
-  return el("div", { class: "line-settings-toolbar calibrate-toolbar" }, [
-    ...(extendButton ? [extendButton] : []),
-    el("button", {
-      class: "btn-ghost btn-reset-calibrate",
-      title: t("Common.reset"),
-      "aria-label": t("Common.reset"),
-      "data-label": t("Common.reset"),
-      onclick: () => {
-        actions.resetSession();
-        actions.refreshView();
-      },
-    }, [icon("restart_alt")]),
-    el("button", {
-      class: "btn-primary btn-calibrate-done btn-save-project-calibrate",
-      title: t("Common.done"),
-      "aria-label": t("Common.done"),
-      onclick: () => actions.startProjecting(),
-    }, [icon("check")]),
+  return renderToolbar([
+    el("div", { class: "toolbar-group" }, [
+      greenLinesButton(actions),
+      ...(extendButton ? [extendButton] : []),
+      el("button", {
+        class: "btn-ghost btn-reset-calibrate",
+        title: t("Common.reset"),
+        "aria-label": t("Common.reset"),
+        "data-label": t("Common.reset"),
+        onclick: () => {
+          actions.resetSession();
+          actions.refreshView();
+        },
+      }, [icon("restart_alt")]),
+      el("button", {
+        class: "btn-primary btn-save-project-calibrate",
+        title: t("Common.done"),
+        "aria-label": t("Common.done"),
+        "data-label": t("Common.done"),
+        onclick: () => actions.startProjecting(),
+      }, [icon("check")]),
+    ]),
   ]);
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
-  const exitCalibrationFirst = (fn: () => void) => () => {
-    if (s.isCalibrating) actions.startProjecting();
-    fn();
-  };
-
+  if (s.isCalibrating) return renderCalibrateRail(s, actions);
   const isCustomAngle = s.rotation % 90 !== 0;
   const rotateEllipsis = el("span", {
     class: "rotate-btn-ellipsis",
@@ -108,9 +124,9 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   // A tap turns a quarter; a long press, right-click or the ellipsis opens the rotation toolbar.
   bindHoldButton(rotateBtn, {
     isOpen: () => !!s.showRotateMenu,
-    open: exitCalibrationFirst(() => actions.toggleRotateMenu()),
+    open: () => actions.toggleRotateMenu(),
     close: () => actions.toggleRotateMenu(),
-    onTap: exitCalibrationFirst(() => actions.rotate()),
+    onTap: () => actions.rotate(),
     opensOn: ".rotate-btn-ellipsis, .rotate-btn-badge",
   });
 
@@ -121,13 +137,13 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       class: "btn-ghost",
       title: withShortcut(t("Common.flipHorizontal"), "flipH"),
       "data-label": t("Common.flipH"),
-      onclick: exitCalibrationFirst(() => actions.flipH()),
+      onclick: () => actions.flipH(),
     }, [icon("flip")]),
     el("button", {
       class: "btn-ghost",
       title: withShortcut(t("Common.flipVertical"), "flipV"),
       "data-label": t("Common.flipV"),
-      onclick: exitCalibrationFirst(() => actions.flipV()),
+      onclick: () => actions.flipV(),
     }, [icon("flip", { style: "transform: rotate(90deg)" })]),
   ]);
 
@@ -136,12 +152,12 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     el("button", {
       class: `btn-ghost btn-magnify has-mode ${s.isMagnifying ? "active" : ""}`,
       title: withShortcut(t("Header.magnify"), "magnify"),
-      onclick: exitCalibrationFirst(() => actions.toggleMagnify()),
+      onclick: () => actions.toggleMagnify(),
     }, [icon("zoom_in")]),
     el("button", {
       class: `btn-ghost btn-zoom-out has-mode ${s.isZoomedOut ? "active" : ""}`,
       title: withShortcut(t("Header.zoomOut"), "fit"),
-      onclick: exitCalibrationFirst(() => actions.toggleZoomOut()),
+      onclick: () => actions.toggleZoomOut(),
     }, [icon("picture_in_picture")]),
   ]);
 
@@ -151,26 +167,25 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       class: `btn-ghost btn-guideline has-mode ${s.showGuideline ? "active" : ""}`,
       title: withShortcut(t("Core.guideline"), "guideline"),
       "data-label": t("Core.align"),
-      onclick: exitCalibrationFirst(() => actions.toggleGuideline()),
+      onclick: () => actions.toggleGuideline(),
     }, [alignIcon()]),
     el("button", {
       class: `btn-ghost btn-pen btn-drafting has-mode ${s.showDraftingToolbar ? "active" : ""}`,
       title: withShortcut(t("Edit.pen"), "line"),
       "data-label": t("Edit.pen"),
-      onclick: exitCalibrationFirst(() => actions.toggleDraftingToolbar()),
+      onclick: () => actions.toggleDraftingToolbar(),
     }, [icon("pen")]),
   ]);
 
   // 4. Setup: Show (when pattern has layers), Display (popover), Calibrate (mode)
   const setupGroup = el("div", { class: "toolbar-group" }, [
-    ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: exitCalibrationFirst(() => actions.toggleLayers()) })] : []),
+    ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
     renderDisplayButton(s.patternScale),
     el("button", {
-      class: `btn-ghost btn-recalibrate has-mode ${s.isCalibrating ? "active" : ""}`,
+      class: "btn-ghost btn-recalibrate",
       title: t("Core.navCalibration"),
       "data-label": t("Core.navCalibration"),
-      "aria-pressed": String(!!s.isCalibrating),
-      onclick: () => (s.isCalibrating ? actions.startProjecting() : actions.recalibrate()),
+      onclick: () => actions.recalibrate(),
     }, [icon("perspective")]),
   ]);
 

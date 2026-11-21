@@ -144,6 +144,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   isLoaded?: () => boolean,
   content?: Node[], 
   theme?: "light" | "dark" | "green",
+  /** The theme, asked for on each redraw (it can change while the grid is up, like the line colour). Over `theme`. */
+  getTheme?: () => "light" | "dark" | "green",
   isOverlay?: () => boolean, 
   hideGrid?: boolean,
   hideWarning?: boolean,
@@ -334,7 +336,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       container.style.backgroundColor = "";
     }
     
-    const currentTheme = options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
+    const currentTheme = options.getTheme?.() || options.theme || ((isImage && !isOverlayVal) ? "light" : (document.documentElement.dataset.theme || "light"));
     svgOverlay.style.color = currentTheme === "light" ? "#000000" : "currentColor";
     
     updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines, options.insetPoint, options.cornerColor);

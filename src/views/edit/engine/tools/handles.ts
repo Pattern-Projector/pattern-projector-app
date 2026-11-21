@@ -1,4 +1,4 @@
-import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, setEditedLine } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { canStraightenPath, getSelectedWaypoint, holdWaypoints, setSelectedWaypoint, splitLineAt, straightenPath, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
@@ -663,6 +663,7 @@ export function clearPathHandles(clearSegment: boolean = true) {
   if (clearSegment) {
     selectedPathForHandles = null;
     selectedSegmentsForHandles = [];
+    setEditedLine(null);
   }
 }
 
@@ -670,6 +671,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   clearPathHandles(false);
   if (!paperScope || !paperScope.project || !isLinesTool(settings.activeTool)) {
     selectedSegmentsForHandles = [];
+    setEditedLine(null);
     return;
   }
 
@@ -685,9 +687,11 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
 
   if (!path || path.className !== 'Path' || path.segments.length === 0 || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(path.layer))) {
     selectedSegmentsForHandles = [];
+    setEditedLine(null);
     return;
   }
   selectedPathForHandles = path;
+  setEditedLine(path);
   if (handlesHooks.onUpdateHandles) {
     handlesHooks.onUpdateHandles(path);
   }

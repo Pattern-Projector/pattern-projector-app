@@ -741,7 +741,7 @@ const SYMBOLS: { value: string; icon?: IconName; labelKey: string }[] = [
   { value: "svg-buttonhole", labelKey: "Edit.symbolButtonhole" },
   { value: "close", icon: "close", labelKey: "Edit.symbolCross" },
   { value: "radio_button_unchecked", icon: "radio_button_unchecked", labelKey: "Edit.symbolCircle" },
-  { value: "add_circle", icon: "add_circle", labelKey: "Edit.symbolCirclePlus" },
+  { value: "add_circle", icon: "stamp_circle_cross", labelKey: "Edit.symbolCirclePlus" },
   { value: "star", icon: "star", labelKey: "Edit.symbolStar" },
 ];
 
@@ -1093,6 +1093,8 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
             unitChoices: Engine.FABRIC_UNITS,
             unitLabel: t("Common.unit"),
             onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
+            // W or L in the box: the label above it only shows with button labels on.
+            prefix: which === "width" ? "W" : "L",
           },
     );
     stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));

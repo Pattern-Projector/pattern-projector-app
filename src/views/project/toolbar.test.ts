@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderProjectToolbar, renderCalibrateToolbar, ProjectActions } from "./toolbar";
+import { renderProjectToolbar, ProjectActions } from "./toolbar";
 import { state } from "@/state";
 import * as Engine from "@/views/project/engine";
 import { createValueToolbars } from "./value-toolbars";
 import { setDisplaySteppers } from "./display-panel";
+import { applyTheme } from "@/lib/theme";
 
 describe("renderProjectToolbar when isCalibrating", () => {
   let mockActions: ProjectActions;
@@ -51,30 +52,33 @@ describe("renderProjectToolbar when isCalibrating", () => {
     };
   });
 
-  it("keeps the Project rail visible with Calibrate active and puts Reset and Done in the calibrate secondary toolbar", () => {
+  it("takes over the rail while calibrating: Green lines, Reset and Done, in one group", () => {
     renderProjectToolbar(settings, mockActions);
-    const railToolbar = state.headerToolbar;
-    expect(railToolbar).not.toBeNull();
+    const rail = state.headerToolbar!;
+    const groups = Array.from(rail.querySelectorAll(".toolbar-group"));
+    expect(groups).toHaveLength(1);
+    // Project on only shows where a second display can be opened, which it can't here.
+    const order = Array.from(groups[0].querySelectorAll("button")).map((b) =>
+      ["btn-green-lines", "btn-extend", "btn-reset-calibrate", "btn-save-project-calibrate"].find((c) => b.classList.contains(c)),
+    );
+    expect(order).toEqual(["btn-green-lines", "btn-reset-calibrate", "btn-save-project-calibrate"]);
+    // None of the projection tools are there.
+    for (const gone of [".btn-rotate", ".btn-magnify", ".btn-guideline", ".btn-pen", ".btn-recalibrate"]) {
+      expect(rail.querySelector(gone)).toBeNull();
+    }
 
-    const calRailBtn = railToolbar!.querySelector(".btn-recalibrate") as HTMLButtonElement;
-    expect(calRailBtn).not.toBeNull();
-    expect(calRailBtn.classList.contains("active")).toBe(true);
-    calRailBtn.click();
-    expect(mockActions.startProjecting).toHaveBeenCalledTimes(1);
+    // Green lines is a switch: it sets the line colour and redraws.
+    localStorage.removeItem("line-colour");
+    (rail.querySelector(".btn-green-lines") as HTMLButtonElement).click();
+    expect(localStorage.getItem("line-colour")).toBe("green");
+    expect(mockActions.refreshView).toHaveBeenCalled();
+    localStorage.removeItem("line-colour");
+    applyTheme("project");
 
-    const calBar = renderCalibrateToolbar(settings, mockActions);
-    expect(calBar.classList.contains("calibrate-toolbar")).toBe(true);
-    const doneBtn = calBar.querySelector(".btn-calibrate-done") as HTMLButtonElement;
-    expect(doneBtn).not.toBeNull();
+    const doneBtn = rail.querySelector(".btn-save-project-calibrate") as HTMLButtonElement;
     expect(doneBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("check");
     doneBtn.click();
-    expect(mockActions.startProjecting).toHaveBeenCalledTimes(2);
-  });
-
-  it("hides the calibrate secondary toolbar when not calibrating", () => {
-    settings.isCalibrating = false;
-    const calBar = renderCalibrateToolbar(settings, mockActions);
-    expect(calBar.style.display).toBe("none");
+    expect(mockActions.startProjecting).toHaveBeenCalledTimes(1);
   });
 
   it("has no nudge button: the pad comes out on its own", () => {
@@ -134,9 +138,9 @@ describe("renderProjectToolbar when isCalibrating", () => {
     localStorage.removeItem("line-colour");
   });
 
-  it("renders Reset button with restart_alt icon in the calibrate secondary toolbar, triggering resetSession and refreshView", () => {
-    const calBar = renderCalibrateToolbar(settings, mockActions);
-    const resetBtn = calBar.querySelector(".btn-reset-calibrate") as HTMLButtonElement;
+  it("renders Reset button with restart_alt icon on the calibration rail, triggering resetSession and refreshView", () => {
+    renderProjectToolbar(settings, mockActions);
+    const resetBtn = state.headerToolbar!.querySelector(".btn-reset-calibrate") as HTMLButtonElement;
     expect(resetBtn).not.toBeNull();
     expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
 

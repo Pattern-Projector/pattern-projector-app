@@ -8,8 +8,8 @@ const GAP = 10;
 
 /**
  * Notch tool: small − and + buttons by the picked notch (the one just dropped, or one pressed on),
- * for fewer or more notches there. Each press is one step in the history. They go when no notch
- * is picked or the tool changes.
+ * for fewer or more notches there. Going below one takes the notch away. Each press is one step in
+ * the history. They go when no notch is picked or the tool changes.
  */
 export function createNotchCount(deps: {
   workspace: HTMLElement;
@@ -21,8 +21,17 @@ export function createNotchCount(deps: {
   const change = (delta: number) => {
     const notch = pickedNotch();
     if (!notch) return;
-    const next = Engine.clampNotchCount(Engine.notchCount(notch) + delta);
-    if (next === Engine.notchCount(notch)) return;
+    const now = Engine.notchCount(notch);
+    if (now + delta < 1) {
+      Engine.pushHistory(t("Edit.historyDeleteNotch"));
+      notch.remove();
+      Engine.setActiveNotch(null);
+      deps.renderDrawings();
+      deps.refreshUI?.();
+      return;
+    }
+    const next = Engine.clampNotchCount(now + delta);
+    if (next === now) return;
     Engine.pushHistory(t("Edit.historyNotchCount"));
     Engine.setNotchCount(notch, next);
     // The next notch gets as many.
@@ -63,7 +72,8 @@ export function createNotchCount(deps: {
     }
     const n = Engine.notchCount(notch);
     count.textContent = String(n);
-    fewer.disabled = n <= 1;
+    // On one mark, the minus takes the notch away.
+    fewer.setAttribute("aria-label", n <= 1 ? t("Common.delete") : t("Common.remove"));
     more.disabled = n >= Engine.MAX_NOTCH_COUNT;
     if (!box.isConnected) deps.workspace.appendChild(box);
     const view = Engine.paperScope.view;

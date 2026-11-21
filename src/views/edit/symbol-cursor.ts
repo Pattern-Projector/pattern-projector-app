@@ -1,9 +1,8 @@
 import { EDIT_ANNOTATION_COLOR } from "./engine/state";
 
 /**
- * How big the symbols' marks are drawn, as a share of the symbol's size, and where the middle of
- * each is above the text baseline. Measured from the Material Symbols font, so a stamp placed as
- * text and the cursor that shows it are the same size and sit on the same spot.
+ * How big the symbols' marks are drawn, as a share of the symbol's size. Shared by the stamp and
+ * the cursor that shows it, so they're the same size.
  */
 export const SYMBOL_INK = {
   /** A circle's width (the circle, and the circle with a cross). */
@@ -12,18 +11,18 @@ export const SYMBOL_INK = {
   cross: 526 / 960,
   /** A star's outer radius. */
   starRadius: 0.375,
-  /** The middle of a glyph's mark, above its baseline. */
-  centerAboveBaseline: 0.5,
 };
 
 /**
  * The size a stamp is, from how big it's drawn (its width, in pattern units), so scaling one
- * sets the size the next is placed at. Text symbols are as wide as their size; the buttonhole
- * and the circle with a plus are drawn, 0.8 and about 0.83 of it.
+ * sets the size the next is placed at. Each mark is a share of its size wide (the buttonhole 0.8).
  */
 export function stampSizeFromWidth(icon: string, width: number): number {
   if (icon === "svg-buttonhole") return width / 0.8;
-  if (icon === "add_circle") return width / SYMBOL_INK.circle;
+  if (icon === "add_circle" || icon === "radio_button_unchecked") return width / SYMBOL_INK.circle;
+  if (icon === "close") return width / SYMBOL_INK.cross;
+  // A star is as wide as its two side points are apart.
+  if (icon === "star") return width / (2 * SYMBOL_INK.starRadius * Math.cos(Math.PI / 10));
   return width;
 }
 

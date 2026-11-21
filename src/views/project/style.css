@@ -28,36 +28,6 @@ html, body {
   outline: none;
 }
 
-.calibrate-toolbar {
-  --floating-left: var(--rail-offset, 76px);
-  --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
-  position: absolute;
-  top: var(--floating-top);
-  left: var(--floating-left);
-  /* Centred across the screen to start, with as much room each side as the rail takes (too wide
-     to fit, it starts by the rail). Moved, it stays where it's put. */
-  right: var(--floating-left);
-  margin-inline: auto;
-  width: max-content;
-  max-width: none;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.4rem 0.65rem;
-  background: var(--bg-header);
-  border: 2px solid var(--border-main);
-  border-radius: 12px;
-  z-index: 1000;
-  transform: translateZ(0);
-  overflow: visible;
-  box-sizing: border-box;
-}
-
-.calibrate-toolbar:empty {
-  display: none;
-}
-
-.view-project .calibrate-toolbar,
 .view-project .app-toolbar,
 .view-project .line-settings-toolbar {
   background: var(--bg-header);
@@ -152,6 +122,42 @@ html, body {
 .line-settings-toolbar .control-group.selected-actions-group {
   flex-direction: column;
   align-items: center;
+}
+
+/*
+ * The project view's toolbars, slim like the edit view's: 44px high inside their border (the
+ * height of a touch target), with icon buttons 34 by 34 (square) and a touch area stretched out
+ * to 44x44 (the ::before) to the toolbar's edge and across to the next icon, 44px away. Beside an
+ * upright rail a toolbar stands up, and the same holds down its length. With "Show Button
+ * Labels" on, buttons carry labels and keep their size.
+ */
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar:not(.is-pinned-vertical) {
+  min-height: 48px;
+  padding-block: 0;
+  padding-inline: 5px;
+  gap: 10px;
+}
+
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinned-vertical {
+  padding: 5px;
+  gap: 10px;
+}
+
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost[data-icon-only="true"],
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost.icon-only {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0;
+}
+
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost[data-icon-only="true"]::before,
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost.icon-only::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
 }
 
 .project-main-area {
@@ -469,7 +475,6 @@ html.dragging-handle-active *,
   pointer-events: none !important;
 }
 
-.view-project .calibrate-toolbar,
 .view-project .line-settings-toolbar,
 .view-project .guideline-toolbar,
 .view-project .mirror-chip,
@@ -477,7 +482,6 @@ html.dragging-handle-active *,
   transition: opacity 0.3s ease;
 }
 
-.view-project.idle-hidden .calibrate-toolbar,
 .view-project.idle-hidden .line-settings-toolbar,
 .view-project.idle-hidden .guideline-toolbar,
 .view-project.idle-hidden .mirror-chip,

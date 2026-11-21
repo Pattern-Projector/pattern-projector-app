@@ -384,9 +384,8 @@ html[data-show-labels="true"] .app-rail .edit-rail-tools .btn-edit-tool.active {
   background: var(--primary-contrast) !important;
 }
 
-/* Fade rail & calibrate secondary toolbar while dragging a calibration corner handle */
-body.is-calibrating-drag .app-rail,
-body.is-calibrating-drag .calibrate-toolbar {
+/* Fade the rail while dragging a calibration corner handle */
+body.is-calibrating-drag .app-rail {
   opacity: 0.15 !important;
   pointer-events: none !important;
 }
@@ -458,20 +457,139 @@ html[data-show-labels="true"] .app-rail .btn-ghost.has-mode::after,
   bottom: auto;
 }
 
-.calibrate-toolbar .btn-calibrate-done {
-  min-width: 36px;
-  height: 36px;
-  padding: 0 0.55rem;
-  display: inline-flex;
+/*
+ * The upright rail of the edit and project views, narrow: as wide as a touch target (44px) plus its border. The
+ * buttons look smaller (34 by 34, square) so the rail's tint and the tools' frame still show
+ * round them, but each one's touch area is stretched out to 44x44 (the ::before): across the
+ * whole rail, and down to the next button, whose icon is 44px away (a 34px button, 10px gap).
+ * With "Show Button Labels" on, the rail keeps its wide size: the labels need the room.
+ */
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) {
+  --rail-width: 46px;
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .rail-toolbar {
+  padding: 6px 0 4px;
+  gap: 4px;
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .toolbar-group {
+  padding: 2px;
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .toolbar-group {
+  gap: 10px;
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .edit-rail-tools::before {
+  top: 2px;
+  left: 2px;
+  width: 34px;
+  height: 34px;
+  transform: translateY(calc(var(--active-index, 0) * 44px));
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary) {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+}
+
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+/* The two mode tabs side by side: a touch anywhere on the strip switches mode, so they can be narrow. */
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .mode-tabs {
+  gap: 0;
+}
+
+/*
+ * The same rail turned sideways: exactly 44px tall (plus its border), the tools in a row with their
+ * icons 44px apart, as the upright rail has them turned round. The buttons are 34px squares with
+ * a 44px touch area (the ::before), centred in the bar.
+ */
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) {
+  height: 46px;
+  padding: 0;
+  align-items: stretch;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-content {
+  height: 44px;
+  align-self: center;
+  gap: 0;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-top {
+  height: 44px;
+}
+
+/* The two mode tabs stacked, the upright rail's tabs turned a quarter: each half the bar's height, joined to the tools. */
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .mode-tabs {
+  height: 44px;
+  min-width: 34px;
+  grid-template-rows: 1fr 1fr;
+  gap: 0;
+  justify-items: end;
+  align-items: stretch;
+  padding: 0;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .mode-tab {
+  width: 34px;
+  height: auto;
+  min-height: 0;
+  border-radius: 8px 0 0 8px;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools {
+  height: 44px;
+  padding: 0;
   align-items: center;
-  justify-content: center;
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
 }
 
-.calibrate-toolbar .btn-extend {
-  flex-shrink: 0;
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools .rail-toolbar {
+  height: 44px;
+  padding: 0 4px;
+  gap: 4px;
+  align-items: center;
 }
 
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools .toolbar-group {
+  padding: 0 2px;
+  gap: 10px;
+  align-items: center;
+}
 
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .edit-rail-tools::before {
+  top: 5px;
+  left: 2px;
+  width: 34px;
+  height: 34px;
+  transform: translateX(calc(var(--active-index, 0) * 44px));
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-toolbar :is(.btn-ghost, .btn-primary) {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .btn-menu {
+  margin: 0 0 0 4px;
+}

@@ -918,6 +918,177 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   }
 }
 
+/*
+ * The top toolbar, slim: exactly 44px high with its border. Its controls look 34px high (icon
+ * buttons 34 by 34, square), and each one's touch area is 44px: stretched out (the ::before) to
+ * the bar's edge, and across to the next icon, 44px away. The stepper's number box is the one
+ * control without it (an input can't have one). With "Show Button Labels" on, buttons carry
+ * labels and keep their size. Wrapped onto rows (phone portrait), it grows to fit them.
+ */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip {
+  height: 44px;
+  min-height: 44px;
+  padding: 0 5px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .btn-ghost[data-icon-only="true"],
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .btn-ghost.icon-only {
+  width: 34px !important;
+  min-width: 34px !important;
+  padding: 0 !important;
+  /* With the usual 8px gap, the next icon is 44px away. */
+  margin-inline: 1px;
+}
+
+/* Every control in it: 34px high. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper, .segmented) {
+  height: 34px !important;
+  min-height: 34px !important;
+  font-size: 0.8rem;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented {
+  padding: 2px;
+  gap: 2px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .segmented-option {
+  height: 28px;
+  min-width: 30px;
+  padding: 0 8px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented :is(svg.segmented-icon, .segmented-icon svg) {
+  width: 20px;
+  height: 20px;
+}
+
+/* The stepper's parts reach past it, so it doesn't clip them: its ends are rounded by the parts. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .stepper {
+  overflow: visible;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .stepper > :first-child {
+  border-radius: 7px 0 0 7px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .stepper > :last-child {
+  border-radius: 0 7px 7px 0;
+}
+
+/* The touch areas: 44px high, from the middle of each control. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper button, .segmented-option) {
+  position: relative;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper button, .segmented-option)::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+/* An icon button's reaches 5px out each side too: the next icon's is right beside it. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .btn-ghost:is([data-icon-only="true"], .icon-only)::before {
+  inset: -5px;
+}
+
+/* Wrapped onto rows (phone portrait): the rows are 44px apart too. */
+@media (max-width: 719px) {
+  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip {
+    height: auto;
+    padding-block: 5px;
+  }
+
+  html:not([data-show-labels="true"]) .view-edit .edit-toolbar,
+  html:not([data-show-labels="true"]) .view-edit .edit-toolbar-tools,
+  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .toolbar-menu-content {
+    row-gap: 10px;
+  }
+}
+
+/*
+ * The drawer and its toggle bar, slim like the toolbars: every bar or row is 44px high (the
+ * height of a touch target), icon buttons look 34 by 34 (square), and each one's touch area is
+ * stretched out to 44x44 (the ::before): to the edge of its bar or row, and across to the next
+ * icon, 44px away. With "Show Button Labels" on, buttons carry labels and keep their size.
+ */
+html:not([data-show-labels="true"]) .view-edit .edit-drawer {
+  --drawer-btn: 34px;
+  --drawer-btn-gap: 10px;
+  --drawer-edge: 5px;
+}
+
+/* The toggle bar, along the bottom: 44px inside its border. */
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle {
+  min-height: 48px;
+  padding: 0 2px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle .btn-ghost {
+  margin-inline: 5px;
+}
+
+/* The drawer's header: 44px inside its 2px line. */
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-header {
+  min-height: 46px;
+  padding-block: 0;
+}
+
+/* Section titles and rows. */
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-section-title {
+  min-height: 44px;
+  row-gap: 0;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-section:not(.is-collapsed) .edit-drawer-section-title {
+  min-height: 45px;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-section-toggle {
+  align-self: stretch;
+  padding-block: 0;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-pieces {
+  gap: 0;
+}
+
+html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .btn-ghost:is([data-icon-only="true"], .icon-only, .edit-row-btn) {
+  position: relative;
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+}
+
+html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .btn-ghost:is([data-icon-only="true"], .icon-only, .edit-row-btn)::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
+/* The floating pills on the canvas (notch count, template Rotate and Flip): 44px inside their border, as the toolbars are. */
+html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) {
+  min-height: 48px;
+  padding: 0 5px;
+  gap: 10px;
+}
+
+html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) .btn-ghost {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+}
+
+html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) .btn-ghost::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+
 /* Phone landscape (A7): keep rail on the short (left) edge and drawer narrow. */
 @media (max-height: 500px) and (orientation: landscape) {
   .app-rail[data-view="edit"]:not(.rail-horizontal) {

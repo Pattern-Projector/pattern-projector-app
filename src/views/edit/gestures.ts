@@ -11,7 +11,7 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
-import { SYMBOL_INK, stampSizeFromWidth } from "./symbol-cursor";
+import { stampSizeFromWidth } from "./symbol-cursor";
 import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
 import { inkKey, styleGuideLine } from "./engine/ink";
 import type { PenNudge } from "./pen-nudge";
@@ -134,56 +134,7 @@ export function setupEditGestures(
     const stampGroup = new Engine.paperScope.Group();
     stampGroup.data = { isStamp: true, icon };
 
-    const size = s.stampSize || 20;
-    if (icon === "svg-buttonhole") {
-      const halfLen = size * 0.4;
-      const halfCap = halfLen * 0.5;
-      const line = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x - halfLen, pt.y),
-        new Engine.paperScope.Point(pt.x + halfLen, pt.y)
-      );
-      const capLeft = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x - halfLen, pt.y - halfCap),
-        new Engine.paperScope.Point(pt.x - halfLen, pt.y + halfCap)
-      );
-      const capRight = new Engine.paperScope.Path.Line(
-        new Engine.paperScope.Point(pt.x + halfLen, pt.y - halfCap),
-        new Engine.paperScope.Point(pt.x + halfLen, pt.y + halfCap)
-      );
-      [line, capLeft, capRight].forEach(p => {
-        p.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-        p.strokeWidth = Engine.DRAWN_LINE_WIDTH;
-        p.strokeScaling = false;
-        stampGroup.addChild(p);
-      });
-    } else if (icon === "add_circle") {
-      // A circle with a plus across it, out to the edge (drawn, as the font's plus stops short).
-      const r = (size * SYMBOL_INK.circle) / 2;
-      const marks = [
-        new Engine.paperScope.Path.Circle(pt, r),
-        new Engine.paperScope.Path.Line(new Engine.paperScope.Point(pt.x - r, pt.y), new Engine.paperScope.Point(pt.x + r, pt.y)),
-        new Engine.paperScope.Path.Line(new Engine.paperScope.Point(pt.x, pt.y - r), new Engine.paperScope.Point(pt.x, pt.y + r)),
-      ];
-      marks.forEach(p => {
-        p.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-        p.strokeWidth = Engine.DRAWN_LINE_WIDTH;
-        p.strokeScaling = false;
-        stampGroup.addChild(p);
-      });
-    } else {
-      // The point is where the text sits (its baseline), so it goes half the mark's height down
-      // to have the mark itself centred on the pointer.
-      stampGroup.addChild(
-        new Engine.paperScope.PointText({
-          point: new Engine.paperScope.Point(pt.x, pt.y + size * SYMBOL_INK.centerAboveBaseline),
-          content: icon,
-          fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
-          fontSize: size,
-          fontFamily: 'Material Symbols Rounded',
-          justification: 'center'
-        })
-      );
-    }
+    Engine.drawStampMarks(stampGroup, icon, pt, s.stampSize || 20);
 
     if (targetGroup) {
       targetGroup.addChild(stampGroup);
@@ -879,8 +830,6 @@ export function setupEditGestures(
       newPath.strokeColor = new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR);
       newPath.strokeScaling = false;
       Engine.markDrawnLine(newPath);
-      // See-through while it's drawn, to trace the printed line under it.
-      newPath.strokeColor.alpha = Engine.TRACE_LINE_ALPHA;
       newPath.add(pt);
       Engine.setActiveTracePath(newPath);
       s.currentTracePoints = [{ x: pt.x, y: pt.y }];

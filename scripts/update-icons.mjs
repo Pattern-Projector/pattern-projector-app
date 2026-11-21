@@ -85,6 +85,7 @@ const ICONS = {
   // The "mirror this side" buttons beside a guideline: an arc over toward the line.
   mirror_side_left: "arrow-arc-left:bold",
   mirror_side_right: "arrow-arc-right:bold",
+  more_horiz: "dots-three:regular",
   more_vert: "dots-three-vertical:bold",
   near_me: "navigation-arrow",
   open_with: "arrows-out-cardinal:regular",
@@ -128,6 +129,8 @@ const ICONS = {
 // Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
 // notch, piece, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
+  // The circle with a cross through it, as the stamp is drawn.
+  stamp_circle_cross: { viewBox: "0 0 256 256", body: '<circle cx="128" cy="128" r="96" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M128 32A96 96 0 1 1 127.9 32ZM32 128H224M128 32V224"/>' },
   // A notch as patterns mark it: a triangle standing on the cutting line, pointing out from it.
   notch: { viewBox: "0 0 256 256", body: '<path d="M72 184H184L128 64Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 184H224M72 184L128 64L184 184"/>' },
   // A pattern piece: the right half of Phosphor's t-shirt without its sleeve, as a bodice is cut.

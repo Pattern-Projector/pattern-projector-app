@@ -1,4 +1,4 @@
-import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
+import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings, withPlainLines } from "./state";
 import { INK_KEY } from "./ink";
 import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
@@ -89,10 +89,10 @@ function exportPatternSvg(): string {
   });
 
   // Drawn lines are saved at their width for a fitted view, not the zoom they were drawn at.
-  restyleDrawnLines(1);
+  restyleDrawnLines(1, false);
   // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
   // (putLayersOutside).
-  const exported = withEverythingShown(() => {
+  const exported = withPlainLines(() => withEverythingShown(() => {
     // Calculate tight content bounds of all real pattern items
     let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
     let hasVisibleContent = false;
@@ -113,7 +113,7 @@ function exportPatternSvg(): string {
 
     // Export using Paper.js SVG exporter
     return { bounds, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
-  });
+  }));
   restyleDrawnLines(settings.zoom || 1);
   const bounds = exported.bounds;
   let svg = exported.svg;

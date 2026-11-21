@@ -423,6 +423,12 @@ body:has(.view-edit) #header-container {
   --rail-offset: calc(var(--rail-floating-width) + 8px);
 }
 
+/* The narrow rail of the edit and project views (see components/toolbar): toolbars start closer to it. */
+html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal)) #view-container {
+  --rail-floating-width: calc(54px + env(safe-area-inset-left, 0px));
+  --rail-offset: calc(var(--rail-floating-width) + 8px);
+}
+
 /* A sideways rail sits along the top, so toolbars there go below it (--rail-top-offset, set by the
    rail) rather than beside it. */
 #app:has(.app-rail.rail-horizontal) #view-container {
@@ -1265,7 +1271,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
  */
 .app-toolbar,
 .line-settings-toolbar,
-.calibrate-toolbar,
 .import-panel-strip {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -1273,7 +1278,6 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
 
 /* Solid, over the pattern: except a toggle that's on, which stays filled (see .btn-ghost.active). */
 .line-settings-toolbar .btn-ghost:not(.active),
-.calibrate-toolbar .btn-ghost:not(.active),
 .app-toolbar .btn-ghost:not(.active) {
   background: var(--bg-header);
 }
