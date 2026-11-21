@@ -4,7 +4,7 @@ import { showPageMenu, type PrepInteractionDeps } from "./actions";
 import { setIcon } from "@/lib/icons";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
-  const { preview, vs, actions, updateLineStyleList } = deps;
+  const { preview, vs, actions } = deps;
   const { settings } = Engine;
 
   let initialTapTarget: Element | null = null;
@@ -162,7 +162,6 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             if (deps.onStyleChange) {
               deps.onStyleChange();
             } else {
-              updateLineStyleList();
               deps.updatePathList?.();
               deps.applyHighlight?.();
             }

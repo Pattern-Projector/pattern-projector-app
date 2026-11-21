@@ -272,6 +272,7 @@
     "pointerNodes": "Pick or drag a point",
     "lasso": "Draw round what to pick",
     "lassoShort": "Lasso",
+    "styleSelect": "Pick all of a style",
     "selectWith": "Pick with",
     "newPiece": "New piece",
     "newPieceName": "New piece's name",

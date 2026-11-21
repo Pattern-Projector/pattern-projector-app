@@ -1,10 +1,10 @@
+import type { LineStyle } from "@/components/style-inspector";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
 import { createPathList, renderSelectionDetails, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { state } from "@/state";
 import { showPageMenu } from "./actions";
-import { createStyleList, type LineStyle } from "@/components/style-list";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { createPageGrid } from "@/components/page-grid";
 
@@ -178,53 +178,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const moreBtn = grid.element.querySelector(".page-more-btn") as HTMLButtonElement;
       expect(moreBtn.textContent).toBe("1");
-    });
-  });
-
-  describe("createStyleList Hide", () => {
-    it("should disable Hide when no styles are bookmarked, and hide bookmarked styles on click", () => {
-      const styles: LineStyle[] = [
-        { id: "g1", type: "path", visible: true, bookmarked: false },
-        { id: "g2", type: "path", visible: true, bookmarked: true },
-        { id: "g3", type: "text", visible: true, bookmarked: false }
-      ];
-
-      const onStyleChange = vi.fn();
-      const onHighlightStyle = vi.fn();
-      const onClearSelection = vi.fn();
-      const onLiveUpdateStyle = vi.fn();
-
-      const component = createStyleList(() => styles, {
-        onStyleChange,
-        onHighlightStyle,
-        onClearSelection,
-        onLiveUpdateStyle
-      });
-
-      const buttons = Array.from(component.container.querySelectorAll("button"));
-      const hideBtn = buttons.find(b => b.title === "Hide" || b.textContent === "Hide") as HTMLButtonElement;
-      expect(hideBtn).toBeTruthy();
-      expect(hideBtn.disabled).toBe(false);
-
-      hideBtn.click();
-
-      expect(styles[0].visible).toBe(true);
-      expect(styles[0].bookmarked).toBe(false);
-
-      expect(styles[1].visible).toBe(false);
-      expect(styles[1].bookmarked).toBe(false);
-
-      expect(styles[2].visible).toBe(true);
-      expect(styles[2].bookmarked).toBe(false);
-
-      expect(onHighlightStyle).toHaveBeenCalledWith(null);
-      expect(onClearSelection).toHaveBeenCalled();
-      expect(onStyleChange).toHaveBeenCalled();
-
-      // After clicking, no styles are bookmarked so Hide is disabled
-      const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
-        .find(b => b.title === "Hide" || b.textContent === "Hide") as HTMLButtonElement;
-      expect(updatedHideBtn.disabled).toBe(true);
     });
   });
 

@@ -1,4 +1,5 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { symbolFontStyleFor } from "@/lib/symbol-font";
 
 /** The longest side of a pattern's preview, in pixels: enough for a card on a sharp screen. */
 const THUMBNAIL_PX = 480;
@@ -40,7 +41,8 @@ export async function renderSvgThumbnail(svg: string): Promise<string> {
   if (typeof Image === "undefined" || typeof URL.createObjectURL !== "function") return "";
   const sized = sizedForPreview(svg);
   if (!sized) return "";
-  const url = URL.createObjectURL(new Blob([sized.svg], { type: "image/svg+xml" }));
+  const fontStyle = await symbolFontStyleFor(svg);
+  const url = URL.createObjectURL(new Blob([sized.svg.replace(BOLD_LINES, BOLD_LINES + fontStyle)], { type: "image/svg+xml" }));
   try {
     const img = new Image();
     await new Promise<void>((resolve, reject) => {

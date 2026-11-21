@@ -144,6 +144,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, continue: userActivity)
     }
 
+    // Keep the screen on while the app is open: you're cutting, not touching the device. The app
+    // uses scenes, so AppDelegate's applicationDidBecomeActive is never called.
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
     private func openFiles(_ contexts: Set<UIOpenURLContext>) {
         guard let url = contexts.first(where: { $0.url.isFileURL })?.url else { return }
         NativeFilePicker.openFile(url)

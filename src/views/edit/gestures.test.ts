@@ -343,6 +343,68 @@ describe("edit view gestures", () => {
     Engine.settings.nodeSelectTool = "pointer";
   });
 
+  describe("select: Style", () => {
+    const tap = (x: number, y: number, shift = false) => {
+      wrapper.dispatchEvent(new PointerEvent("pointerdown", { clientX: x, clientY: y, pointerId: 1, pointerType: "mouse", bubbles: true, shiftKey: shift }));
+      wrapper.dispatchEvent(pointer("pointerup", x, y));
+    };
+    const picked = () => scope.project.selectedItems.filter((i) => i.className !== "Group");
+
+    beforeEach(() => {
+      Engine.settings.activeTool = "select";
+      Engine.settings.selectTool = "style";
+    });
+    afterEach(() => {
+      Engine.settings.selectTool = "pointer";
+    });
+
+    it("a tap on a line picks every line drawn like it, in all the pieces", () => {
+      new scope.Layer({ name: "Front" });
+      const a = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black", strokeWidth: 1 });
+      const dashed = new scope.Path.Line({ from: [100, 200], to: [300, 200], strokeColor: "black", strokeWidth: 1, dashArray: [4, 4] });
+      new scope.Layer({ name: "Back" });
+      const b = new scope.Path.Line({ from: [100, 300], to: [300, 300], strokeColor: "black", strokeWidth: 1 });
+
+      tap(200, 101);
+      expect(picked()).toEqual(expect.arrayContaining([a, b]));
+      expect(picked()).toHaveLength(2);
+      expect(dashed.selected).toBe(false);
+    });
+
+    it("Shift adds another style, and a tap on a style that's picked already (with Shift) lets it go", () => {
+      new scope.Layer({ name: "Front" });
+      const a = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black", strokeWidth: 1 });
+      const dashed = new scope.Path.Line({ from: [100, 200], to: [300, 200], strokeColor: "black", strokeWidth: 1, dashArray: [4, 4] });
+
+      tap(200, 101);
+      tap(200, 201, true);
+      expect(picked()).toHaveLength(2);
+      tap(200, 201, true);
+      expect(a.selected).toBe(true);
+      expect(dashed.selected).toBe(false);
+    });
+
+    it("a tap on text picks the text drawn like it", () => {
+      new scope.Layer({ name: "Front" });
+      const one = new scope.PointText({ point: [100, 100], content: "A", fontSize: 12, fillColor: "black" });
+      const two = new scope.PointText({ point: [100, 200], content: "B", fontSize: 12, fillColor: "black" });
+      const big = new scope.PointText({ point: [100, 300], content: "C", fontSize: 30, fillColor: "black" });
+
+      tap(one.bounds.center.x, one.bounds.center.y);
+      expect(one.selected && two.selected).toBe(true);
+      expect(big.selected).toBe(false);
+    });
+
+    it("a tap off every line lets go of what's picked", () => {
+      new scope.Layer({ name: "Front" });
+      new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black" });
+      tap(200, 101);
+      expect(picked()).toHaveLength(1);
+      tap(600, 500);
+      expect(picked()).toHaveLength(0);
+    });
+  });
+
   it("select: the button under the box moves what's picked", () => {
     new scope.Layer({ name: "Piece 1" });
     const line = new scope.Path.Line({ from: [400, 100], to: [400, 300], strokeColor: "black" });

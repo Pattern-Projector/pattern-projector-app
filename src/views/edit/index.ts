@@ -32,6 +32,7 @@ import { getProjectSaveStatus, isProjectInFile, isSaveProblem } from "@/lib/save
 import { renderSaveStatus } from "@/components/save-status";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { spinner } from "@/lib/icons";
+import { loadSymbolFont } from "@/lib/symbol-font";
 
 /** The pattern the history is for; it starts again for another pattern. */
 let historyFile: string | null = null;
@@ -222,6 +223,11 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
   /** Zooms in or out about the middle of the canvas, as far as the scroll wheel goes. */
+  // Stamps are text in a font that loads late: draw them again once it's there.
+  void loadSymbolFont().then(() => {
+    if (!destroyed) canvas.renderDrawings();
+  });
+
   const zoomBy = (factor: number) => {
     const s = Engine.settings;
     const zoom = Math.max(0.1, Math.min(s.zoom * factor, 10));

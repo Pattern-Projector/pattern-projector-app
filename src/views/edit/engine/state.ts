@@ -119,7 +119,7 @@ export interface EditSettings {
   patternLayers?: PatternLayer[];
 
   activeTool: "select" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
-  selectTool?: "pointer" | "lasso";
+  selectTool?: "pointer" | "lasso" | "style";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
 

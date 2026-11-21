@@ -27,7 +27,6 @@ import {
   defaultOpenMode,
 } from "@/lib/navigation";
 import { createLayerList } from "@/components/layer-list";
-import { createStyleList } from "@/components/style-list";
 import { createPageGrid, pageChipSize, PAGE_CHIP_PX } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
 import { convertSvgsToPdf, removeHiddenSvgElements } from "@/lib/pdf-export";
@@ -94,7 +93,6 @@ let currentUpdateTransform: (() => void) | null = null;
 let currentFitToScreen: (() => void) | null = null;
 let currentSetStatus: ((text: string) => void) | null = null;
 let currentUpdateLayerList: (() => void) | null = null;
-let currentUpdateLineStyleList: (() => void) | null = null;
 
 export function renderImportView(): ViewResult {
   if (savedProjectSource !== state.currentFileName) {
@@ -214,43 +212,9 @@ export function renderImportView(): ViewResult {
   const handleStyleChange = () => {
     elementsHistory.push(getSnapshot());
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
-
-  const styleListComponent = createStyleList(
-    () => Engine.cachedPrepData?.lineStyles || [],
-    {
-      onStyleChange: handleStyleChange,
-      onHighlightStyle: (styleGroupId) => {
-        vs.highlightedStyleGroupId = styleGroupId;
-        applyHoverHighlight("style", styleGroupId);
-      },
-      getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
-      onClearSelection: () => {
-        vs.selectedStyleGroupId = null;
-      },
-      onLiveUpdateStyle: (styleGroupId, isText, val) => {
-        const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-        allSvgElements.forEach(svgEl => {
-          const cleanId = styleGroupId.replace("#", "");
-        const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
-          elements.forEach(el => {
-            if (el.closest(".hit-targets-group")) return;
-            if (isText) {
-              (el as SVGElement).style.fontSize = `${val}px`;
-              el.querySelectorAll("tspan").forEach(t => (t as SVGElement).style.fontSize = `${val}px`);
-            } else {
-              (el as SVGElement).style.strokeWidth = `${val}px`;
-              (el as SVGElement).style.setProperty("--base-stroke-width", `${val}px`);
-            }
-          });
-        });
-        adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
-      }
-    }
-  );
 
   const applySnapshot = (entry: ElementsHistoryEntry) => {
     settings.deletedElementIds = [...(entry.deletedElementIds || [])];
@@ -277,7 +241,6 @@ export function renderImportView(): ViewResult {
     }
     syncPathCache();
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
@@ -365,7 +328,6 @@ export function renderImportView(): ViewResult {
     // One snapshot covers both, so a single undo brings everything back.
     elementsHistory.push(getSnapshot());
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
@@ -377,7 +339,6 @@ export function renderImportView(): ViewResult {
     vs.selectedElementId = null;
     syncPathCache();
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
   };
 
@@ -406,7 +367,6 @@ export function renderImportView(): ViewResult {
     syncPathCache();
     elementsHistory.push(getSnapshot());
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
@@ -419,7 +379,6 @@ export function renderImportView(): ViewResult {
     syncPathCache();
     elementsHistory.push(getSnapshot());
     elementsComponent.update();
-    updateLineStyleList();
     applyHighlightToSVGs();
     Engine.debouncedPersist();
   };
@@ -945,7 +904,6 @@ export function renderImportView(): ViewResult {
   };
 
   const updateLayerList = layerListComponent.update;
-  const updateLineStyleList = styleListComponent.update;
 
   const triggerRender = () => {
     vs.highlightedStyleGroupId = null;
@@ -1022,7 +980,6 @@ export function renderImportView(): ViewResult {
   };
 
   const handleStyles = (data: any) => {
-    if (currentUpdateLineStyleList) currentUpdateLineStyleList();
     elementsHistory.reset(getSnapshot());
     triggerRender();
     Engine.debouncedPersist();
@@ -1229,8 +1186,8 @@ export function renderImportView(): ViewResult {
   };
 
   deps = {
-    vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
-    actions: actions, updateTransform, updateLineStyleList: styleListComponent.update,
+    vs, preview, pageGrid,
+    actions: actions, updateTransform,
     updatePathList: pathListComponent.update,
     applyHighlight: applyHighlightToSVGs,
     onStyleChange: handleStyleChange,
@@ -1322,7 +1279,6 @@ export function renderImportView(): ViewResult {
   currentUpdateTransform = updateTransform;
   currentFitToScreen = () => Interaction.fitToScreen(deps);
   currentUpdateLayerList = updateLayerList;
-  currentUpdateLineStyleList = updateLineStyleList;
   currentSetStatus = (text: string) => { 
     status.style.display = "flex";
     loadingText.textContent = text; 
@@ -1414,7 +1370,6 @@ export function renderImportView(): ViewResult {
     }
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
-    updateLineStyleList();
     pathListComponent.update();
     if (!Engine.cachedPrepData?.pageCount || !Engine.cachedPrepData?.layers) {
       startWorkerTasks(Engine.currentPdfBuffer);
@@ -1550,7 +1505,6 @@ export function renderImportView(): ViewResult {
       currentUpdateTransform = null;
       currentFitToScreen = null;
       currentUpdateLayerList = null;
-      currentUpdateLineStyleList = null;
       currentSetStatus = null;
       state.headerActions = null;
       state.headerToolbar = null;

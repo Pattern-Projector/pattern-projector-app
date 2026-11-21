@@ -26,7 +26,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
 
 type Tool = Engine.EditSettings["activeTool"];
-type SelectMode = "pointer" | "lasso";
+type SelectMode = "pointer" | "lasso" | "style";
 /** The pattern tools with options along the top: seam allowance and stamps. (Text and measure
  * have none: they're used right on the pattern.) */
 type PatternTool = "seam_allowance" | "stamp";
@@ -187,6 +187,8 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
     options: [
       { value: "pointer", icon: "arrow_selector_tool", label: kind === "items" ? t("Edit.pointerItems") : t("Edit.pointerNodes"), text: t("Edit.pointer") },
       { value: "lasso", icon: "lasso_select", label: t("Edit.lasso"), text: t("Edit.lassoShort") },
+      // Lines and texts, not points: a point has no style.
+      ...(kind === "items" ? [{ value: "style" as const, icon: "select_styles" as const, label: t("Edit.styleSelect"), text: t("ShowHide.style") }] : []),
     ],
     value,
     onChange,
@@ -461,7 +463,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     // How many things are picked: lines (and texts, stamps…), or a whole piece.
     const count = hasSelection ? Engine.getTopLevelItems(picked).length : Engine.isPiecePicked() ? 1 : 0;
     content.push(
-      selectModeControl(s.selectTool === "lasso" ? "lasso" : "pointer", (mode) => {
+      selectModeControl(s.selectTool ?? "pointer", (mode) => {
         s.selectTool = mode;
         Engine.saveSettings();
         actions.refresh();
@@ -532,7 +534,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     const shown = Engine.selectedPathForHandles;
     content.push(
       selectModeControl(s.nodeSelectTool === "lasso" ? "lasso" : "pointer", (mode) => {
-        s.nodeSelectTool = mode;
+        s.nodeSelectTool = mode === "lasso" ? "lasso" : "pointer";
         Engine.saveSettings();
         actions.refresh();
       }, "nodes"),

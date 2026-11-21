@@ -60,7 +60,7 @@ function isAtomicGroup(item: paper.Item): boolean {
   return !!(item.data?.isGrainline || item.data?.isStamp || item.data?.isGuideline);
 }
 
-function collectLeafItems(root: paper.Item, out: paper.Item[]) {
+export function collectLeafItems(root: paper.Item, out: paper.Item[]) {
   if (root.visible === false || root.data?.isHelper || root.name === "fabricBoundary") return;
   if (isAtomicGroup(root)) {
     out.push(root);

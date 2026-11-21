@@ -340,6 +340,67 @@ export function setupEditGestures(
       wrapper.setPointerCapture(e.pointerId);
     } catch {}
   };
+  /** Lets go of everything picked, on the canvas and in the toolbar. */
+  const letGoOfEverything = () => {
+    if (!Engine.paperScope) return;
+    Engine.setPiecePicked(false);
+    Engine.setSelectMore(false);
+    Engine.paperScope.project.deselectAll();
+    Engine.clearPathHandles();
+    Engine.clearLayoutSelectionBoxes();
+    Engine.setActiveGrainlineItem(null);
+    Engine.setActiveStampItem(null);
+    Engine.setActiveSeamAllowancePath(null, -1);
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
+  };
+
+  /**
+   * Style: a tap on a line or text picks all the lines or texts drawn like it, in every piece
+   * (Select more or Shift adds another style). A drag pans, and a press on what's picked moves it.
+   */
+  const pickStyleAt = (pt: paper.Point, e: PointerEvent) => {
+    if (!Engine.paperScope) return;
+    const layers = Engine.paperScope.project.layers.filter(
+      (l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l),
+    );
+    const tolerance = (e.pointerType === "touch" ? 20 : 12) / Engine.settings.zoom;
+    let hit: paper.Item | null = null;
+    for (let i = layers.length - 1; i >= 0 && !hit; i--) {
+      hit = layers[i].hitTest(pt, {
+        fill: true,
+        stroke: true,
+        tolerance,
+        match: (h: paper.HitResult) => h.item?.name !== "fabricBoundary" && Engine.styleKeyOf(h.item) !== null,
+      })?.item ?? null;
+    }
+    isDraggingCanvas = true;
+    if (!hit) {
+      letGoOfEverything();
+      return;
+    }
+    const picked = hit;
+    const additive = e.shiftKey || Engine.isSelectMore();
+    if (picked.selected && !additive) {
+      isDraggingCanvas = false;
+      isDraggingItems = true;
+      didPushDragGroupHistory = false;
+      return;
+    }
+    pendingTapAction = () => {
+      Engine.setPiecePicked(false);
+      Engine.setActiveGrainlineItem(null);
+      Engine.setActiveStampItem(null);
+      Engine.pickStyleOf(layers, picked, additive);
+      if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
+      Engine.setPickedPath(null);
+      Engine.clearPathHandles();
+      Engine.updateLayoutSelectionBoxes();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    };
+  };
+
   let isDraggingItems = false;
   let tracePreviewLine: paper.Path.Line | null = null;
   let isDrawingGuideline = false;
@@ -1730,6 +1791,8 @@ export function setupEditGestures(
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso") {
           startLasso(pt, e);
+        } else if (s.selectTool === "style") {
+          pickStyleAt(pt, e);
         } else {
           const unlockedLayers = Engine.paperScope.project.layers.filter(
             l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
@@ -1951,16 +2014,7 @@ export function setupEditGestures(
           } else {
             // Clicked empty canvas: deselect and pan canvas
             isDraggingCanvas = true;
-            Engine.setPiecePicked(false);
-            Engine.setSelectMore(false);
-            Engine.paperScope.project.deselectAll();
-            Engine.clearPathHandles();
-            Engine.clearLayoutSelectionBoxes();
-            Engine.setActiveGrainlineItem(null);
-            Engine.setActiveStampItem(null);
-            Engine.setActiveSeamAllowancePath(null, -1);
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
+            letGoOfEverything();
           }
         }
       }

@@ -181,10 +181,12 @@ html[data-theme="green"] .view-load {
   flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   box-sizing: border-box;
-  padding: var(--load-pad-top) var(--load-pad-right) var(--load-pad-bottom) var(--load-pad-left);
+  /* Close to the header, and never taller than the screen: the card shrinks to fit instead. */
+  padding: 0.75rem var(--load-pad-right) var(--load-pad-bottom) var(--load-pad-left);
+  min-height: 0;
   max-width: none;
   width: 100%;
   position: relative;
@@ -216,14 +218,17 @@ html[data-theme="green"] .view-load {
   color: var(--text-muted);
 }
 
+.recent-note {
+  width: fit-content;
+  max-width: 100%;
+}
+
 .recent-heading-text {
-  flex: 1;
   margin: 0;
 }
 
 .recent-note .recent-heading-close {
   flex-shrink: 0;
-  margin-left: auto;
   padding: 0.25rem;
   min-width: 0;
   min-height: 0;
@@ -753,8 +758,13 @@ html[data-theme="green"] .view-load {
 /* No patterns yet: the only card, larger and in the middle of the page. */
 .recent-card.add-pattern-card.is-hero {
   width: min(480px, 100%);
-  height: min(440px, calc(100dvh - 4rem));
-  margin: auto;
+  /* Shrinks to what's left under the header, so it never runs off a short phone screen. */
+  flex: 0 1 440px;
+  height: auto;
+  min-height: 0;
+  max-height: 440px;
+  /* Under the header, not floating in the middle of the leftover height. */
+  margin: 0 auto;
 }
 
 .add-pattern-card.is-hero .open-card-icon-badge {
@@ -772,6 +782,22 @@ html[data-theme="green"] .view-load {
   padding: 7px;
   top: -14px;
   right: -14px;
+}
+
+/* Short screens: a smaller picture, so the card's text still fits. */
+@media (max-height: 700px) {
+  .add-pattern-card.is-hero .open-card-icon-badge {
+    width: 96px;
+    height: 96px;
+  }
+
+  .add-pattern-card.is-hero .open-card-icon-badge .icon {
+    font-size: 3.5rem !important;
+  }
+
+  .add-pattern-card.is-hero .open-card-body {
+    gap: 0.5rem;
+  }
 }
 
 .add-pattern-card.is-hero .open-card-footer {

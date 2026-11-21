@@ -12,6 +12,7 @@ export * from "./engine/transforms";
 export * from "./engine/io";
 export * from "./engine/layers";
 export * from "./engine/piece-detect";
+export * from "./engine/style-select";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/focus";

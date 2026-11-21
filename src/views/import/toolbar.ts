@@ -8,7 +8,7 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
-import { fontSizeLimits, renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-list";
+import { fontSizeLimits, renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-inspector";
 import { renderShowButton } from "@/components/show-hide-bar";
 import {
   renderAppearanceTabs,

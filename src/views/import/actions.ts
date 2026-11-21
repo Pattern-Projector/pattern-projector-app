@@ -11,10 +11,8 @@ export interface PrepInteractionDeps {
   vs: ImportViewState;
   preview: HTMLElement;
   pageGrid: HTMLElement;
-  lineStyleList: HTMLElement;
   actions: ToolbarActions;
   updateTransform: (saveToCache?: boolean) => void;
-  updateLineStyleList: () => void;
   updatePathList?: () => void;
   applyHighlight?: () => void;
   onStyleChange?: () => void;
