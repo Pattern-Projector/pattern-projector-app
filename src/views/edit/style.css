@@ -1262,3 +1262,11 @@ html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-temp
 .edit-cut-lines-count { margin-left: auto; color: var(--text-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .edit-fabric-options-menu { display: flex; flex-direction: column; align-items: stretch; gap: 0.4rem; }
 .view-edit .edit-fabric-options.has-set { background: color-mix(in srgb, var(--border-main) 45%, transparent); }
+
+/* With labels on, any button in the top strip with a label and an icon puts the label under the icon. */
+html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger) {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}

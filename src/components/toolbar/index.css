@@ -593,3 +593,12 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
 html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .btn-menu {
   margin: 0 0 0 4px;
 }
+
+/* A sideways rail puts each label under its icon, not beside it (segmented options too). */
+html[data-show-labels="true"] .app-rail.rail-horizontal .segmented-option,
+html[data-show-labels="true"] .app-rail.rail-horizontal :is(.btn-ghost, .btn-primary) {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}

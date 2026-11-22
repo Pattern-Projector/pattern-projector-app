@@ -217,3 +217,17 @@ html:not([data-show-labels="true"]) .segmented.segmented-lg .segmented-option:ha
     width: 100%;
   }
 }
+
+/* With labels on, a label goes under its icon (Pick, Lasso, Style...), not beside it. */
+html[data-show-labels="true"] .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto) {
+  flex-direction: column;
+  height: auto;
+  min-height: 44px;
+  gap: 1px;
+  padding-block: 3px;
+}
+
+html[data-show-labels="true"] .segmented:not(.segmented-vertical) .segmented-option .segmented-label-auto {
+  font-size: var(--label-font-size, 0.7rem);
+  line-height: 1.1;
+}
