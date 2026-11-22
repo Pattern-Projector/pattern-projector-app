@@ -934,6 +934,11 @@ html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .seg
   padding: 0 8px;
 }
 
+/* The icon's box is as big as the icon (it's sized in em), so it sits in the middle of the option. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .segmented-icon {
+  font-size: 20px;
+}
+
 html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented :is(svg.segmented-icon, .segmented-icon svg) {
   width: 20px;
   height: 20px;

@@ -531,7 +531,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     }
   } else if (s.activeTool === "trace" && !Engine.activeTracePath) {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
-    const shown = Engine.selectedPathForHandles;
     content.push(
       selectModeControl(s.nodeSelectTool === "lasso" ? "lasso" : "pointer", (mode) => {
         s.nodeSelectTool = mode === "lasso" ? "lasso" : "pointer";
@@ -540,35 +539,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       }, "nodes"),
       selectMoreButton(actions),
     );
-    // An open line: its ends joined, closing the shape.
-    if (Engine.canCloseLine(shown)) {
-      content.push(iconButton({
-        icon: "polygon",
-        title: t("Edit.closeLine"),
-        label: t("Edit.closeLine"),
-        className: "edit-close-line",
-        onclick: () => {
-          Engine.closeLine(shown);
-          actions.refresh();
-          actions.refreshCanvas();
-        },
-      }));
-    }
-    if (shown) {
-      content.push(iconButton({
-        icon: "horizontal_rule",
-        title: t("Common.straighten"),
-        label: t("Common.straighten"),
-        className: "edit-straighten",
-        disabled: !Engine.canStraightenLine(shown),
-        onclick: () => {
-          Engine.straightenLine(shown);
-          actions.refresh();
-          actions.refreshCanvas();
-        },
-      }));
-    }
-
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
@@ -580,22 +550,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     } else {
       newPieceName = null;
       if (picked.length > 0) content.push(pieceChoice(picked, actions));
-    }
-
-    // A line just finished, or points picked: Delete it from here too.
-    if (canDeleteForTool()) {
-      content.push(iconButton({
-        icon: "delete",
-        title: withShortcut(t("Common.delete"), "delete"),
-        label: t("Common.delete"),
-        className: "edit-pen-delete",
-        onclick: () => {
-          if (deleteForTool()) {
-            actions.refresh();
-            actions.refreshCanvas();
-          }
-        },
-      }));
     }
 
     // Where the selected point(s) are, to type an exact position.

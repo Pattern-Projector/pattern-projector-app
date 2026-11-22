@@ -53,11 +53,13 @@ describe("renderProjectToolbar when isCalibrating", () => {
   });
 
   it("takes over the rail while calibrating: Green lines, Reset and Done, in one group", () => {
+    // Project on only shows where a second display can be opened: not without a BroadcastChannel.
+    vi.stubGlobal("BroadcastChannel", undefined);
     renderProjectToolbar(settings, mockActions);
+    vi.unstubAllGlobals();
     const rail = state.headerToolbar!;
     const groups = Array.from(rail.querySelectorAll(".toolbar-group"));
     expect(groups).toHaveLength(1);
-    // Project on only shows where a second display can be opened, which it can't here.
     const order = Array.from(groups[0].querySelectorAll("button")).map((b) =>
       ["btn-green-lines", "btn-extend", "btn-reset-calibrate", "btn-save-project-calibrate"].find((c) => b.classList.contains(c)),
     );

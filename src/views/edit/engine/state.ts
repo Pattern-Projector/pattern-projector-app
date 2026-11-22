@@ -12,110 +12,18 @@ export function setPaperScope(scope: paper.PaperScope) {
 }
 
 export function setActiveTracePath(path: paper.Path | null) {
-  const before = activeTracePath;
   activeTracePath = path;
-  if (before && before !== path && before !== editedLine && before.isInserted()) styleLine(before, false, settings.zoom);
-  if (path) styleLine(path, true, settings.zoom);
 }
 
 export const EDIT_ANNOTATION_COLOR = PATH_COLOR;
 /** How wide lines drawn in the edit view are, on screen, when the view is fitted: wide enough to see over the pattern. */
-export const DRAWN_LINE_WIDTH = 2;
-const MAX_DRAWN_LINE_WIDTH = 8;
-/** The most a line being worked on is wide, on screen. */
-const MAX_WORKING_LINE_WIDTH = 60;
-/**
- * TRYING OUT: how a drawn line looks while it's being drawn or its points are being moved, so
- * the printed line under it shows. Pick one in the console: `localStorage.traceLook = "multiply"`.
- * Looks: "see-through" (as it was), "multiply", "multiply-wide", "wide", "hairline".
- */
-export type TraceLook = "see-through" | "multiply" | "multiply-wide" | "wide" | "hairline";
-const TRACE_LOOKS: TraceLook[] = ["see-through", "multiply", "multiply-wide", "wide", "hairline"];
-
-function currentTraceLook(): TraceLook {
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem("traceLook");
-  } catch {
-    // no storage: the default
-  }
-  return TRACE_LOOKS.find((l) => l === saved) ?? "multiply";
-}
-
-/** The line whose points are being moved: it keeps the look it's drawn with. */
-let editedLine: paper.Path | null = null;
-
-/** Whether a line is one that's drawn with the pen here (not a line of the pattern). */
-const isDrawnLine = (path: paper.Path | null): path is paper.Path => !!path?.data?.drawn;
-
-/** How wide a pattern line is on the page (its width times how much its groups scale it), or 0 if it has no stroke to measure. */
-function printedWidthOf(item: paper.Item): number {
-  if (item.className !== "Path" || !item.strokeColor || !(item.strokeWidth > 0) || !item.strokeScaling) return 0;
-  const m = item.globalMatrix;
-  return item.strokeWidth * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
-}
-
-/** A pattern line, not something drawn here or a helper. */
-const isPrintedLine = (i: paper.Item) => !i.data?.drawn && !i.data?.isHelper && printedWidthOf(i) > 0;
-
-/**
- * How wide the printed line is that a line is being drawn over: the widest pattern line by any
- * of its points. Falls back to the wide end of the pattern's lines (not the middle: a pattern has
- * many fine details), and to 1.
- */
-function printedWidthUnder(path: paper.Path): number {
-  if (!paperScope?.project) return 1;
-  const tolerance = 6 / (settings.zoom || 1);
-  let widest = 0;
-  const step = Math.max(1, Math.floor(path.segments.length / 20));
-  for (let i = 0; i < path.segments.length; i += step) {
-    const hit = paperScope.project.hitTest(path.localToGlobal(path.segments[i].point), { stroke: true, tolerance, match: (h: paper.HitResult) => isPrintedLine(h.item) });
-    if (hit) widest = Math.max(widest, printedWidthOf(hit.item));
-  }
-  if (widest > 0) return widest;
-  const widths = paperScope.project.getItems({ match: isPrintedLine }).map(printedWidthOf).sort((x, y) => x - y);
-  return widths.length ? widths[Math.floor(widths.length * 0.9)] : 1;
-}
-
-/** How many times the printed line's width each look is, so the printed line shows inside it. */
-const LOOK_SPREAD: Record<TraceLook, number> = { "see-through": 2, multiply: 2.5, "multiply-wide": 4, wide: 4, hairline: 0 };
-/** The least each look is wide, as a share of a normal drawn line's width. */
-const LOOK_FLOOR: Record<TraceLook, number> = { "see-through": 1, multiply: 1, "multiply-wide": 2, wide: 2, hairline: 0 };
-
-/** Gives a line the look it's worked on with, or its normal look. `zoom` is how its width scales. */
-function styleLine(path: paper.Path, working: boolean, zoom: number) {
-  const base = drawnLineWidth(zoom);
-  const look = working ? currentTraceLook() : null;
-  // The printed line gets wider as you zoom in, so the working line keeps wider than it.
-  const width = look ? (look === "hairline" ? 1 : Math.max(base * LOOK_FLOOR[look], printedWidthUnder(path) * zoom * LOOK_SPREAD[look])) : base;
-  path.strokeWidth = Math.min(width, MAX_WORKING_LINE_WIDTH);
-  path.blendMode = look === "multiply" || look === "multiply-wide" ? "multiply" : "normal";
-  if (path.strokeColor) path.strokeColor.alpha = look === "see-through" ? 0.6 : 1;
-}
-
-/** Sets the line whose points are being moved (or null): it takes the working look, the last one its normal look. */
-export function setEditedLine(path: paper.Path | null) {
-  if (path === editedLine) return;
-  const before = editedLine;
-  editedLine = isDrawnLine(path) ? path : null;
-  if (before && before !== activeTracePath && before.isInserted()) styleLine(before, false, settings.zoom);
-  if (editedLine) styleLine(editedLine, true, settings.zoom);
-}
-
-/** Runs `fn` with the working look off (for what's saved), then puts it back. */
-export function withPlainLines<T>(fn: () => T): T {
-  const working = [activeTracePath, editedLine].filter((p): p is paper.Path => !!p && p.isInserted());
-  working.forEach((p) => styleLine(p, false, settings.zoom));
-  try {
-    return fn();
-  } finally {
-    working.forEach((p) => styleLine(p, true, settings.zoom));
-  }
-}
-
-/** Drawn lines get wider as the view zooms in, so they keep up with the printed line being traced. */
+export const DRAWN_LINE_WIDTH = 6;
+const MAX_DRAWN_LINE_WIDTH = 18;
+/** The least a drawn line is wide on screen, zoomed far out, so it can still be seen. */
+const MIN_DRAWN_LINE_WIDTH = 1.5;
+/** Drawn lines scale with the zoom, as the printed lines do, so a line is the same width while it's drawn and after it's saved and opened again. */
 export function drawnLineWidth(zoom: number): number {
-  return Math.min(MAX_DRAWN_LINE_WIDTH, DRAWN_LINE_WIDTH * Math.max(1, Math.sqrt(zoom || 1)));
+  return Math.min(MAX_DRAWN_LINE_WIDTH, Math.max(MIN_DRAWN_LINE_WIDTH, DRAWN_LINE_WIDTH * (zoom || 1)));
 }
 
 /** Marks a line as drawn here, so it's widened with the zoom (see `restyleDrawnLines`). */
@@ -126,13 +34,12 @@ export function markDrawnLine<T extends paper.Item>(item: T): T {
 }
 
 /** Sets the width of every drawn line for the zoom. Saving uses zoom 1, so a file's lines are the same however far in it was saved. */
-export function restyleDrawnLines(zoom: number, working = true): void {
+export function restyleDrawnLines(zoom: number): void {
   if (!paperScope?.project) return;
   const width = drawnLineWidth(zoom);
   paperScope.project.getItems({ match: (i: paper.Item) => !!i.data?.drawn }).forEach((i) => {
     i.strokeWidth = width;
   });
-  if (working) [activeTracePath, editedLine].forEach((p) => p?.isInserted() && styleLine(p, true, zoom));
 }
 /** A piece's name on the pattern: black, like the pattern's own. Text added with the text tool is in the drawn colour, like lines and notches. */
 export const EDIT_TEXT_COLOR = '#000000';
@@ -449,7 +356,7 @@ export function snapshotProject() {
   bgLayers.forEach(l => l.remove());
   const reattachCopies = detachLayoutCopies();
   const reattachHelpers = detachHelpers();
-  settings.paperJSON = withPlainLines(() => withFocusShown(() => paperScope!.project.exportJSON({ asString: true })));
+  settings.paperJSON = withFocusShown(() => paperScope!.project.exportJSON({ asString: true }));
   reattachHelpers();
   reattachCopies();
   bgLayers.forEach(l => {

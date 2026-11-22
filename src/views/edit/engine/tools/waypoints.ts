@@ -352,20 +352,3 @@ export function waypointAt(global: paper.Point, tolerance: number): WaypointRef 
   }
   return null;
 }
-
-/** Whether `path` has any curved segment. */
-export function canStraightenPath(path: paper.Path | null): boolean {
-  if (!path) return false;
-  return path.curves.some((c) => !c.isStraight());
-}
-
-/** Straightens one curve (or every curve on `path`), clearing its handles and waypoints. */
-export function straightenPath(path: paper.Path, curveIndex?: number) {
-  if (curveIndex !== undefined) {
-    setWaypoints(path, curveIndex, []);
-    return;
-  }
-  for (let i = 0; i < path.curves.length; i++) {
-    setWaypoints(path, i, []);
-  }
-}

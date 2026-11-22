@@ -1176,7 +1176,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       return { state, triggerExportSpy };
     }
 
-    it("finishes import via Done, saving first and returning to Active projects", async () => {
+    it("finishes import via Done, saving first and opening the pattern", async () => {
       const saveModule = await import("@/lib/save");
       const fileName = `save-to-file-${Math.random()}.pdf`;
       const svgName = fileName.replace(/\.pdf$/, ".svg");
@@ -1210,7 +1210,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
         name: svgName,
         silent: false,
       }));
-      await vi.waitFor(() => expect(state.view).toBe("load"));
+      await vi.waitFor(() => expect(state.view).toBe("project"));
       expect(state.currentProjectId).toBe("proj-import-saved");
       localStorage.removeItem("extend-prompt-off");
     });

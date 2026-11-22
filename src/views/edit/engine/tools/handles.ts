@@ -1,7 +1,7 @@
-import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, setEditedLine } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { canStraightenPath, getSelectedWaypoint, holdWaypoints, setSelectedWaypoint, splitLineAt, straightenPath, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
+import { holdWaypoints, setSelectedWaypoint, splitLineAt, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 
 interface HandlesHooks {
@@ -194,7 +194,7 @@ export function makePointOfWaypoint(ref: WaypointRef): paper.Segment | null {
 
 /** Whether a line can have its ends joined: open, and with three points or more (or two, with
  * its ends already on each other). Not a grainline or an arrow. */
-export function canCloseLine(path: paper.Path | null): path is paper.Path {
+function canCloseLine(path: paper.Path | null): path is paper.Path {
   if (!path || path.closed || path.segments.length < 2) return false;
   if (path.parent?.data?.isGrainline || path.parent?.data?.isArrowGroup) return false;
   return path.segments.length >= 3 || endsMeet(path);
@@ -216,23 +216,6 @@ export function closeLine(path: paper.Path, record = true): boolean {
     last.remove();
   }
   path.closed = true;
-  updatePathHandles(path);
-  handlesHooks.saveSettings?.();
-  return true;
-}
-
-export function canStraightenLine(path: paper.Path | null): boolean {
-  return canStraightenPath(path);
-}
-
-/** Straightens the picked waypoint's curve, or all curves on `path` if no waypoint is picked. */
-export function straightenLine(path: paper.Path | null): boolean {
-  if (!path || !canStraightenPath(path)) return false;
-  handlesHooks.pushHistory?.(t("Edit.historyStraightened"));
-  const wp = getSelectedWaypoint();
-  const curveIndex = wp?.path === path ? wp.curve : undefined;
-  straightenPath(path, curveIndex);
-  setSelectedWaypoint(null);
   updatePathHandles(path);
   handlesHooks.saveSettings?.();
   return true;
@@ -663,7 +646,6 @@ export function clearPathHandles(clearSegment: boolean = true) {
   if (clearSegment) {
     selectedPathForHandles = null;
     selectedSegmentsForHandles = [];
-    setEditedLine(null);
   }
 }
 
@@ -671,7 +653,6 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   clearPathHandles(false);
   if (!paperScope || !paperScope.project || !isLinesTool(settings.activeTool)) {
     selectedSegmentsForHandles = [];
-    setEditedLine(null);
     return;
   }
 
@@ -687,11 +668,9 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
 
   if (!path || path.className !== 'Path' || path.segments.length === 0 || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(path.layer))) {
     selectedSegmentsForHandles = [];
-    setEditedLine(null);
     return;
   }
   selectedPathForHandles = path;
-  setEditedLine(path);
   if (handlesHooks.onUpdateHandles) {
     handlesHooks.onUpdateHandles(path);
   }

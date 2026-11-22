@@ -69,13 +69,13 @@ test.describe("Load View Integration", () => {
     }
   });
 
-  test("the x takes a pattern off the active projects, without asking", async ({ page }) => {
+  test("the x takes a pattern off the Patterns list, without asking", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
 
     await page.goto("/");
-    await expect(page.locator(".recent-title")).toHaveText("Active projects");
+    await expect(page.locator(".recent-title")).toHaveText("Patterns");
     const card = page.locator(".recent-card:not(.add-pattern-card)");
     await expect(card).toHaveCount(1);
     await expect(card.locator(".btn-more-card")).toHaveCount(0);

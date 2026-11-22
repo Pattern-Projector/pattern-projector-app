@@ -88,7 +88,7 @@ describe("symbol-cursor", () => {
     it("gives a stamp's size back from how wide it's drawn", () => {
       expect(stampSizeFromWidth("svg-buttonhole", 32)).toBeCloseTo(40);
       expect(stampSizeFromWidth("add_circle", 40 * SYMBOL_INK.circle)).toBeCloseTo(40);
-      expect(stampSizeFromWidth("star", 40)).toBe(40);
+      expect(stampSizeFromWidth("star", 40 * 2 * SYMBOL_INK.starRadius * Math.cos(Math.PI / 10))).toBeCloseTo(40);
     });
   });
 
