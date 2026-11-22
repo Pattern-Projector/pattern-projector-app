@@ -320,9 +320,20 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }),
     // A tap brings a pad that's put away back; a tap on the handle of one in view puts it away.
     onTap: () => {
+      ignoreClicksUntil = performance.now() + 400;
       if (!bringBackOnScreen() && pressedHandle) putAway();
     },
   });
+
+  // After a tap on the handle the pad moves, so the click that follows can land on a button
+  // (the unit, in the corner). That click isn't a press on the button, so it's dropped.
+  let ignoreClicksUntil = 0;
+  pad.addEventListener("click", (e) => {
+    if (performance.now() < ignoreClicksUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   /** Slides the pad to (left, top), in window pixels. `instant`: moves it there without sliding. */
   function slideTo(left: number, top: number, instant = false) {

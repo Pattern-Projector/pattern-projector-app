@@ -141,6 +141,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onUpdate: () => void, 
   onSave?: () => void,
   onResetPoints?: (width: number, height: number, s: CalibrateSettings) => void,
+  /** True while the corners should follow the window's size (turning the screen), not stay where they were. */
+  followsResize?: () => boolean,
   isLoaded?: () => boolean,
   content?: Node[], 
   theme?: "light" | "dark" | "green",
@@ -434,9 +436,22 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   }
 
   // Observer to handle resizing correctly
+  let lastSize = { w: 0, h: 0 };
   const ro = new ResizeObserver(() => {
     widthSpot = heightSpot = null;
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    // Turning the screen changes its shape: the grid is scaled with it so it stays in view.
+    if (lastSize.w > 0 && lastSize.h > 0 && w > 0 && h > 0 && (w !== lastSize.w || h !== lastSize.h)
+      && dragIndices.length === 0 && s.points.length > 0 && options.followsResize?.()) {
+      const fx = w / lastSize.w;
+      const fy = h / lastSize.h;
+      s.points = s.points.map((p) => ({ x: p.x * fx, y: p.y * fy }));
+      options.onSave?.();
+    }
+    if (w > 0 && h > 0) lastSize = { w, h };
     updateUI();
+    options.onUpdate?.();
   });
 
 

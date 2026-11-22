@@ -1327,6 +1327,9 @@ export class WebGLPatternRenderer {
       if (this.program) this.gl.deleteProgram(this.program);
       if (this.poolProgram) this.gl.deleteProgram(this.poolProgram);
       if (this.poolFramebuffer) this.gl.deleteFramebuffer(this.poolFramebuffer);
+      // Let go of the graphics memory now. On phones the next view (the edit view) can run out of
+      // it while this one is waiting to be cleaned up.
+      this.gl.getExtension("WEBGL_lose_context")?.loseContext();
     }
     this.gl = null;
     this.workspace.classList.remove("webgl-ready");

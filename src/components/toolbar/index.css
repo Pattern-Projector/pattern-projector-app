@@ -384,12 +384,6 @@ html[data-show-labels="true"] .app-rail .edit-rail-tools .btn-edit-tool.active {
   background: var(--primary-contrast) !important;
 }
 
-/* Fade the rail while dragging a calibration corner handle */
-body.is-calibrating-drag .app-rail {
-  opacity: 0.15 !important;
-  pointer-events: none !important;
-}
-
 /* Popover cue: subtle bottom-right corner triangle for buttons that open panels/menus */
 .app-rail .btn-ghost.has-popover,
 .app-rail .btn-ghost.has-mode {

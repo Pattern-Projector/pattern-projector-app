@@ -246,6 +246,10 @@ async function bootstrap() {
           if (token !== routeToken) return null;
           return renderImageImportView();
         }
+        // Give the browser a moment to free the last view's memory and show the loader, so a
+        // phone isn't holding both views at once while paper.js loads.
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (token !== routeToken) return null;
         // paper.js is only loaded for editing.
         const { renderEditView } = await import("@/views/edit");
         if (token !== routeToken) return null;
