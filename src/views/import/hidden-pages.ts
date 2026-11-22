@@ -1,73 +1,83 @@
 import { el } from "@/lib/dom";
 import { icon } from "@/lib/icons";
-import { t, tCount } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { addPageToRange, getHiddenPages } from "@/lib/pagination";
 import * as Engine from "@/views/import/engine";
-import type { ToolbarActions } from "@/views/import/toolbar";
 
-/** A thumbnail's picture: the page as an image, so its ids can't clash with the pages in the grid. */
-function pageImageUrl(svg: string): string {
-  return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+/** A page's picture: the page as an image, so its ids can't clash with the pages in the grid. */
+function setPicture(picture: HTMLElement, svg: string) {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  const img = el("img", { src: url, alt: "", draggable: "false" }) as HTMLImageElement;
+  img.onload = () => URL.revokeObjectURL(url);
+  picture.replaceChildren(img);
 }
 
 /**
- * The pages the range leaves out (after auto stitch, say), as thumbnails to put back.
- * Null when every page is in use.
+ * The pages the range leaves out (after auto stitch, say), faded out below the pages in use.
+ * Tap one to put it back. It's empty when every page is in use.
  */
-export function renderHiddenPages(actions: ToolbarActions): HTMLElement | null {
-  const { settings } = Engine;
-  const total = Engine.cachedPrepData?.pageCount || 0;
-  if (total < 2) return null;
-  const hidden = getHiddenPages(settings.currentPageRange, total, settings.currentLineCount);
-  if (hidden.length === 0) return null;
+export function createUnusedPages(onChange: () => void) {
+  const element = el("div", { class: "unused-pages" });
+  element.hidden = true;
 
-  const thumbs = hidden.map((page) => {
-    const picture = el("span", { class: "hidden-page-picture" });
-    const show = (svg: string) => {
-      const url = pageImageUrl(svg);
-      const img = el("img", { src: url, alt: "", draggable: "false" }) as HTMLImageElement;
-      img.onload = () => URL.revokeObjectURL(url);
-      picture.replaceChildren(img);
-    };
-    const cached = Engine.getHiddenPageSvg(page);
-    if (cached) show(cached);
-    const title = t("StitchMenu.addPage").replace("{n}", String(page));
-    return {
-      page,
-      picture,
-      show,
-      button: el("button", {
-        class: "btn-ghost hidden-page",
+  const add = (page: number, total: number) => {
+    const { settings } = Engine;
+    settings.currentPageRange = addPageToRange(settings.currentPageRange, total, settings.currentLineCount, page);
+    const rangeInput = document.querySelector(".technical-input") as HTMLInputElement | null;
+    if (rangeInput) rangeInput.value = settings.currentPageRange;
+    Engine.updateRangeDimensions();
+    onChange();
+  };
+
+  /** Fills the tray for pages of the given size (in pt). `show` false empties it. */
+  const update = (show: boolean, pageWidthPt: number, pageHeightPt: number) => {
+    const { settings } = Engine;
+    const total = Engine.cachedPrepData?.pageCount || 0;
+    const unused = show && total > 1
+      ? getHiddenPages(settings.currentPageRange, total, settings.currentLineCount)
+      : [];
+    element.hidden = unused.length === 0;
+    if (unused.length === 0) {
+      element.replaceChildren();
+      return;
+    }
+    element.style.setProperty("--unused-page-width", `${pageWidthPt}pt`);
+    element.style.setProperty("--unused-page-height", `${pageHeightPt}pt`);
+    element.style.setProperty("--unused-columns", String(Math.min(unused.length, 4)));
+
+    const pages = unused.map((page) => {
+      const picture = el("span", { class: "unused-page-picture" });
+      const cached = Engine.getHiddenPageSvg(page);
+      if (cached) setPicture(picture, cached);
+      const title = t("StitchMenu.addPage").replace("{n}", String(page));
+      const button = el("button", {
+        class: "unused-page",
         title,
         "aria-label": title,
-        onclick: () => {
-          settings.currentPageRange = addPageToRange(settings.currentPageRange, total, settings.currentLineCount, page);
-          const rangeInput = document.querySelector(".technical-input") as HTMLInputElement | null;
-          if (rangeInput) rangeInput.value = settings.currentPageRange;
-          Engine.updateRangeDimensions();
-          actions.triggerRender();
-          actions.refreshView();
-        },
+        // Tapping a page isn't the start of a pan.
+        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+        onpointerup: (e: PointerEvent) => e.stopPropagation(),
+        onpointercancel: (e: PointerEvent) => e.stopPropagation(),
+        onclick: () => add(page, total),
       }, [
         picture,
-        el("span", { class: "hidden-page-number" }, [String(page)]),
-        icon("add", { class: "hidden-page-add" }),
-      ]),
-    };
-  });
-
-  const missing = thumbs.filter((th) => !Engine.getHiddenPageSvg(th.page));
-  if (missing.length > 0) {
-    Engine.renderHiddenPages(missing.map((th) => th.page)).then(() => {
-      for (const th of missing) {
-        const svg = Engine.getHiddenPageSvg(th.page);
-        if (svg && th.picture.isConnected) th.show(svg);
-      }
+        el("span", { class: "unused-page-number" }, [String(page)]),
+        icon("add", { class: "unused-page-add" }),
+      ]);
+      return { page, picture, button };
     });
-  }
+    element.replaceChildren(...pages.map((p) => p.button));
 
-  return el("div", { class: "control-group hidden-pages" }, [
-    el("label", {}, [tCount("StitchMenu.hiddenPages", hidden.length)]),
-    el("div", { class: "hidden-pages-row" }, thumbs.map((th) => th.button)),
-  ]);
+    const missing = pages.filter((p) => !Engine.getHiddenPageSvg(p.page));
+    if (missing.length > 0) {
+      Engine.renderHiddenPages(missing.map((p) => p.page)).then(() => {
+        for (const p of missing) {
+          const svg = Engine.getHiddenPageSvg(p.page);
+          if (svg && p.picture.isConnected) setPicture(p.picture, svg);
+        }
+      });
+    }
+  };
+
+  return { element, update };
 }

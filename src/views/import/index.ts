@@ -8,6 +8,7 @@ import "@/views/import/style.css";
 import {
   renderImportToolbar, ToolbarActions, renderSelectionDetails, stepIndexForTab
 } from "@/views/import/toolbar";
+import { createUnusedPages } from "./hidden-pages";
 import { getWizardSteps } from "./wizard-steps";
 import { findShortcut } from "@/lib/shortcuts";
 import { applyWorkspaceZoom } from "@/lib/workspace";
@@ -187,7 +188,11 @@ export function renderImportView(): ViewResult {
     onUpdateTransform: () => updateTransform()
   });
   const pageGrid = pageGridComponent.element;
-  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+  const unusedPages = createUnusedPages(() => {
+    triggerRender();
+    refreshView();
+  });
+  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid, unusedPages.element]);
   
   const syncPathCache = () => {
     if (Engine.cachedPrepData) {
@@ -897,6 +902,12 @@ export function renderImportView(): ViewResult {
       activePrepTab: vs.activeTab,
       svgs: Engine.currentPageSVGs
     }, refreshContent);
+    {
+      let w = Engine.cachedPrepData?.dimensions?.width || settings.pageWidth || 1000;
+      let h = Engine.cachedPrepData?.dimensions?.height || settings.pageHeight || 1000;
+      if (settings.pageRotation === 90 || settings.pageRotation === 270) [w, h] = [h, w];
+      unusedPages.update(vs.activeTab === "stitch", w * (72 / 96), h * (72 / 96));
+    }
     // The stitched picture follows the layout, except while pages are being dragged (it's hidden then).
     if (vs.activeTab === "stitch" && (refreshContent || !settings.isDraggingOverlap)) {
       updateWebglStitchedSvg();

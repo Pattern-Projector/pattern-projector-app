@@ -58,22 +58,26 @@
 }
 
 .app-rail[data-view="edit"]:not([data-view="load"]) .rail-content,
-.app-rail[data-view="project"]:not([data-view="load"]) .rail-content {
+.app-rail[data-view="project"]:not([data-view="load"]) .rail-content,
+.app-rail[data-view="import"]:not([data-view="load"]) .rail-content {
   gap: 0;
 }
 
 .app-rail[data-view="edit"],
-.app-rail[data-view="project"] {
+.app-rail[data-view="project"],
+.app-rail[data-view="import"] {
   padding-bottom: 0;
 }
 
 .app-rail.rail-horizontal[data-view="edit"],
-.app-rail.rail-horizontal[data-view="project"] {
+.app-rail.rail-horizontal[data-view="project"],
+.app-rail.rail-horizontal[data-view="import"] {
   padding-right: 0;
 }
 
 .app-rail[data-view="edit"] .rail-tools,
-.app-rail[data-view="project"] .rail-tools {
+.app-rail[data-view="project"] .rail-tools,
+.app-rail[data-view="import"] .rail-tools {
   width: 100%;
   border: none;
   border-radius: 0;
@@ -83,7 +87,8 @@
 }
 
 .app-rail[data-view="edit"] .floating-drag-handle-vertical.floating-drag-handle-end,
-.app-rail[data-view="project"] .floating-drag-handle-vertical.floating-drag-handle-end {
+.app-rail[data-view="project"] .floating-drag-handle-vertical.floating-drag-handle-end,
+.app-rail[data-view="import"] .floating-drag-handle-vertical.floating-drag-handle-end {
   width: 100%;
   height: 22px;
   margin-top: 0;
@@ -95,13 +100,15 @@
 
 @media (hover: hover) {
   .app-rail[data-view="edit"] .floating-drag-handle-end:hover,
-  .app-rail[data-view="project"] .floating-drag-handle-end:hover {
+  .app-rail[data-view="project"] .floating-drag-handle-end:hover,
+  .app-rail[data-view="import"] .floating-drag-handle-end:hover {
     background: color-mix(in srgb, var(--primary-contrast) 18%, var(--bg-header));
   }
 }
 
 .app-rail[data-view="edit"] .rail-tools .app-toolbar,
-.app-rail[data-view="project"] .rail-tools .app-toolbar {
+.app-rail[data-view="project"] .rail-tools .app-toolbar,
+.app-rail[data-view="import"] .rail-tools .app-toolbar {
   background: transparent;
 }
 
@@ -206,7 +213,8 @@
 }
 
 .app-rail.rail-horizontal[data-view="edit"] .rail-tools,
-.app-rail.rail-horizontal[data-view="project"] .rail-tools {
+.app-rail.rail-horizontal[data-view="project"] .rail-tools,
+.app-rail.rail-horizontal[data-view="import"] .rail-tools {
   width: auto;
   align-self: stretch;
   border-radius: 0;
@@ -214,7 +222,8 @@
 }
 
 .app-rail.rail-horizontal[data-view="edit"] .floating-drag-handle-horizontal.floating-drag-handle-end,
-.app-rail.rail-horizontal[data-view="project"] .floating-drag-handle-horizontal.floating-drag-handle-end {
+.app-rail.rail-horizontal[data-view="project"] .floating-drag-handle-horizontal.floating-drag-handle-end,
+.app-rail.rail-horizontal[data-view="import"] .floating-drag-handle-horizontal.floating-drag-handle-end {
   width: 22px;
   height: auto;
   align-self: stretch;

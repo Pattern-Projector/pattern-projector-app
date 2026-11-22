@@ -185,10 +185,6 @@
     "autoTooltip": "Work out the layout",
     "autoWorking": "Working out the layout…",
     "autoFailed": "Couldn't work out how these pages go together",
-    "hiddenPages": {
-      "one": "{n} page not used",
-      "other": "{n} pages not used"
-    },
     "addPage": "Add page {n}"
   },
   "SaveMenu": {

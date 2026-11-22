@@ -197,7 +197,6 @@ export function renderSelectionDetails(
 }
 
 import { getWizardSteps } from "./wizard-steps";
-import { renderHiddenPages } from "./hidden-pages";
 
 const TAB_META: Record<string, { icon: IconName; labelKey: string }> = {
   Layout: { icon: "grid_view", labelKey: "Import.stitch" },
@@ -346,7 +345,6 @@ export function renderImportToolbar(
 
 
 function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
-  const hiddenPages = renderHiddenPages(actions);
   return [
     // Nothing to work out for a single page.
     ...(s.pageCount > 1
@@ -551,6 +549,5 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ]),
         ])
       : el("span", {}, []),
-    ...(hiddenPages ? [hiddenPages] : []),
   ];
 }

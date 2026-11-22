@@ -458,24 +458,24 @@ html[data-show-labels="true"] .app-rail .btn-ghost.has-mode::after,
  * whole rail, and down to the next button, whose icon is 44px away (a 34px button, 10px gap).
  * With "Show Button Labels" on, the rail keeps its wide size: the labels need the room.
  */
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) {
   --rail-width: 46px;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .rail-toolbar {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-tools .rail-toolbar {
   padding: 6px 0 4px;
   gap: 4px;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .toolbar-group {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-tools .toolbar-group {
   padding: 2px;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-tools .toolbar-group {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-tools .toolbar-group {
   gap: 10px;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .edit-rail-tools::before {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .edit-rail-tools::before {
   top: 2px;
   left: 2px;
   width: 34px;
@@ -483,7 +483,7 @@ html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view=
   transform: translateY(calc(var(--active-index, 0) * 44px));
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary) {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary) {
   position: relative;
   width: 34px !important;
   height: 34px !important;
@@ -492,14 +492,14 @@ html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view=
   padding: 0 !important;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
   content: "";
   position: absolute;
   inset: -5px;
 }
 
 /* The two mode tabs side by side: a touch anywhere on the strip switches mode, so they can be narrow. */
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"]):not(.rail-horizontal) .mode-tabs {
+html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .mode-tabs {
   gap: 0;
 }
 
@@ -508,24 +508,24 @@ html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view=
  * icons 44px apart, as the upright rail has them turned round. The buttons are 34px squares with
  * a 44px touch area (the ::before), centred in the bar.
  */
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) {
   height: 46px;
   padding: 0;
   align-items: stretch;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-content {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-content {
   height: 44px;
   align-self: center;
   gap: 0;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-top {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-top {
   height: 44px;
 }
 
 /* The two mode tabs stacked, the upright rail's tabs turned a quarter: each half the bar's height, joined to the tools. */
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .mode-tabs {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .mode-tabs {
   height: 44px;
   min-width: 34px;
   grid-template-rows: 1fr 1fr;
@@ -535,33 +535,33 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
   padding: 0;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .mode-tab {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .mode-tab {
   width: 34px;
   height: auto;
   min-height: 0;
   border-radius: 8px 0 0 8px;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-tools {
   height: 44px;
   padding: 0;
   align-items: center;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools .rail-toolbar {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-tools .rail-toolbar {
   height: 44px;
   padding: 0 4px;
   gap: 4px;
   align-items: center;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-tools .toolbar-group {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-tools .toolbar-group {
   padding: 0 2px;
   gap: 10px;
   align-items: center;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .edit-rail-tools::before {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .edit-rail-tools::before {
   top: 5px;
   left: 2px;
   width: 34px;
@@ -569,7 +569,7 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
   transform: translateX(calc(var(--active-index, 0) * 44px));
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-toolbar :is(.btn-ghost, .btn-primary) {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-toolbar :is(.btn-ghost, .btn-primary) {
   position: relative;
   width: 34px !important;
   height: 34px !important;
@@ -578,13 +578,13 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
   padding: 0 !important;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-toolbar :is(.btn-ghost, .btn-primary)::before {
   content: "";
   position: absolute;
   inset: -5px;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"]) .btn-menu {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .btn-menu {
   margin: 0 0 0 4px;
 }
 
@@ -595,4 +595,130 @@ html[data-show-labels="true"] .app-rail.rail-horizontal :is(.btn-ghost, .btn-pri
   align-items: center;
   justify-content: center;
   gap: 1px;
+}
+
+/*
+ * The top toolbar of the edit view, slim: 52px high with its border (1px line, 5px round a 40px control), so there is the same space round its controls as round the rail's tools (the import view shares the controls' sizes below, but its names sit above them, so it keeps its own height). Its controls look 34px high (icon
+ * buttons 34 by 34, square), and each one's touch area is 44px: stretched out (the ::before) to
+ * the bar's edge, and across to the next icon, 44px away. The stepper's number box is the one
+ * control without it (an input can't have one). With "Show Button Labels" on, buttons carry
+ * labels and keep their size.
+ */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip {
+  height: 52px;
+  min-height: 52px;
+  padding: 0 5px;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .btn-ghost[data-icon-only="true"],
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .btn-ghost.icon-only {
+  width: 34px !important;
+  min-width: 34px !important;
+  padding: 0 !important;
+  /* With the usual 8px gap, the next icon is 44px away. */
+  margin-inline: 1px;
+}
+
+/* Every control in it: 34px high. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper, .segmented) {
+  height: 34px !important;
+  min-height: 34px !important;
+  font-size: 0.8rem;
+}
+
+/* The same icons as the rail's: 32px squares (inside the 34px a button has) with 24px icons, 44px apart. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
+  padding: 3px;
+  gap: 12px;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option {
+  height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
+}
+
+/* The icon's box is as big as the icon (it's sized in em), so it sits in the middle of the option. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-icon {
+  font-size: 24px;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented :is(svg.segmented-icon, .segmented-icon svg) {
+  width: 24px;
+  height: 24px;
+}
+
+/* The segmented controls in the toolbar behave like the rail's tools: the control stays put and
+   each icon moves on hover, and the selected one is a square. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:hover {
+    transform: translate(-4px, -4px) !important;
+  }
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:has(.segmented-icon) {
+  width: 32px;
+  min-width: 32px;
+  padding: 0;
+}
+
+/* The stepper's parts reach past it, so it doesn't clip them: its ends are rounded by the parts. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .stepper {
+  overflow: visible;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .stepper > :first-child {
+  border-radius: 7px 0 0 7px;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .stepper > :last-child {
+  border-radius: 0 7px 7px 0;
+}
+
+/* The touch areas: 44px high, from the middle of each control. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper button, .segmented-option) {
+  position: relative;
+}
+
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.btn-ghost, .btn-primary, .dropdown-trigger, .stepper button, .segmented-option)::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+
+/* An icon button's reaches 5px out each side too: the next icon's is right beside it. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) .btn-ghost:is([data-icon-only="true"], .icon-only)::before {
+  inset: -5px;
+}
+
+/* In the import view's toolbar the names stay above their controls, so it keeps its own height. */
+html:not([data-show-labels="true"]) .import-panel-strip .technical-input {
+  height: 34px;
+}
+
+/* An icon option's touch area reaches across the gap too, so it's 44px wide, as it is tall. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:has(.segmented-icon)::before {
+  inset: -5px -6px;
+}
+
+/* A segmented control frames its 32px options with 3px inside its 1px line, as the rail frames its tools. */
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
+  height: 40px !important;
+  min-height: 40px !important;
+}
+
+/* The top toolbars look like the rail: its 1px line, and the tint it puts behind its tools. */
+html :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) {
+  border: 1px solid var(--border-main);
+  background: color-mix(in srgb, var(--primary-contrast) 12%, var(--bg-header));
 }

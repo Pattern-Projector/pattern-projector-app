@@ -132,7 +132,7 @@ html, body {
  * Labels" on, buttons carry labels and keep their size.
  */
 html:not([data-show-labels="true"]) .view-project .line-settings-toolbar:not(.is-pinned-vertical) {
-  min-height: 48px;
+  min-height: 52px;
   padding-block: 0;
   padding-inline: 5px;
   gap: 10px;
