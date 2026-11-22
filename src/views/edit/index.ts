@@ -47,9 +47,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   const strip = el("div", { class: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
-  const unplaceDrawer = placeEditDrawer(drawerSlot, () => {
-    if (drawerOpen) actions.toggleDrawer();
-  });
+  const unplaceDrawer = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });
   const status = el("div", { class: "full-page-loader", style: "display: none;" }, [
     spinner({ class: "spinner" }),

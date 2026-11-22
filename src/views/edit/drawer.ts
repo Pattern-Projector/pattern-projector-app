@@ -737,7 +737,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
 
   return el("aside", {
     class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
-    "aria-label": t("Edit.pattern"),
+    "aria-label": t("Edit.pieces"),
   }, [
     // The header is where it's dragged from, like the other floating panels.
     el("div", { class: "edit-drawer-header", title: t("Common.dragToMove") }, [

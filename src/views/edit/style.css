@@ -335,8 +335,18 @@
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  min-width: 44px;
+  /* It gives way first, so the buttons beside it (Collapse, at the end) are never cut off. */
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 44px;
+}
+
+.view-edit .edit-drawer-header-actions {
+  flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-header-actions > * {
+  flex-shrink: 0;
 }
 
 .view-edit .edit-drawer-header .btn-ghost:not(.active) {
@@ -942,6 +952,30 @@ html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .seg
 html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented :is(svg.segmented-icon, .segmented-icon svg) {
   width: 20px;
   height: 20px;
+}
+
+/* The segmented controls in the toolbar behave like the rail's tools: the control stays put and
+   each icon moves on hover, and the selected one is a square. */
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented {
+  transform: none;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented:hover {
+    transform: none;
+    box-shadow: none;
+  }
+
+  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .segmented-option:hover {
+    transform: translate(-4px, -4px) !important;
+  }
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .segmented .segmented-option:has(.segmented-icon) {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
 }
 
 /* The stepper's parts reach past it, so it doesn't clip them: its ends are rounded by the parts. */

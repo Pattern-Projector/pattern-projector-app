@@ -12,8 +12,13 @@ function isPhoneSheetMode(): boolean {
   return window.innerWidth < 720 && !(window.innerHeight < 500 && window.innerWidth > window.innerHeight);
 }
 
-/** Makes the drawer's slot draggable by its grip, snaps to the nearest edge, or swipes down to close on phones. */
-export function placeEditDrawer(slot: HTMLElement, onClose?: () => void): () => void {
+/** How far down the phone sheet has been slid. Kept while the app is open. */
+let sheetOffset = 0;
+/** How much of the sheet stays on screen when it's slid down: its grip, so it can be grabbed back. */
+const SHEET_KEEP_PX = 44;
+
+/** Makes the drawer's slot draggable by its grip: snapped to the nearest edge, or (on phones) slid down, stopping at its grip. */
+export function placeEditDrawer(slot: HTMLElement): () => void {
   const apply = () => {
     if (place && !isPhoneSheetMode()) {
       slot.style.setProperty("--drawer-right", `${place.right}px`);
@@ -22,15 +27,21 @@ export function placeEditDrawer(slot: HTMLElement, onClose?: () => void): () => 
       slot.style.removeProperty("--drawer-right");
       slot.style.removeProperty("--drawer-bottom");
     }
+    if (isPhoneSheetMode() && sheetOffset > 0) slot.style.transform = `translateY(${Math.round(sheetOffset)}px)`;
+    else slot.style.removeProperty("transform");
   };
   apply();
 
   let sheetStartY = 0;
+  let sheetNext = sheetOffset;
   let sheetDragging = false;
+  /** Down as far as the grip, and no further up than where it sits. */
+  const clampSheet = (offset: number) => Math.max(0, Math.min(Math.max(0, slot.offsetHeight - SHEET_KEEP_PX), offset));
   const onSheetDown = (e: PointerEvent) => {
     if (!isPhoneSheetMode() || !(e.target as HTMLElement | null)?.closest(".edit-drawer-grip")) return;
     sheetDragging = true;
     sheetStartY = e.clientY;
+    sheetNext = sheetOffset;
     slot.classList.add("is-dragging");
     try {
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -42,16 +53,15 @@ export function placeEditDrawer(slot: HTMLElement, onClose?: () => void): () => 
   };
   const onSheetMove = (e: PointerEvent) => {
     if (!sheetDragging) return;
-    const dy = Math.max(0, e.clientY - sheetStartY);
-    slot.style.transform = `translateY(${Math.round(dy)}px)`;
+    sheetNext = clampSheet(sheetOffset + e.clientY - sheetStartY);
+    slot.style.transform = `translateY(${Math.round(sheetNext)}px)`;
   };
-  const onSheetUp = (e: PointerEvent) => {
+  const onSheetUp = () => {
     if (!sheetDragging) return;
     sheetDragging = false;
     slot.classList.remove("is-dragging");
-    const dy = e.clientY - sheetStartY;
-    slot.style.removeProperty("transform");
-    if (dy > 60) onClose?.();
+    sheetOffset = sheetNext;
+    apply();
   };
   slot.addEventListener("pointerdown", onSheetDown);
   slot.addEventListener("pointermove", onSheetMove);

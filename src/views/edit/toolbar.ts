@@ -624,8 +624,8 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
     saveButton(actions.save, !!actions.isDirty),
     iconButton({
       icon: "view_sidebar",
-      title: t("Edit.pattern"),
-      label: t("Edit.pattern"),
+      title: t("Edit.pieces"),
+      label: t("Edit.pieces"),
       className: "btn-edit-drawer",
       onclick: actions.toggleDrawer,
     }),
@@ -633,9 +633,6 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
   makeFloatingDraggable(toggle, {
     id: "edit-drawer-toggle",
     orientation: "horizontal",
-    gripOnly: true,
-    snapToEdge: true,
-    swipeToHide: { label: t("Edit.pattern") },
   });
   return toggle;
 }
