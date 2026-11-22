@@ -116,7 +116,7 @@
   display: none;
 }
 
-/* The top toolbar: floating, single-row, scrolling sideways when its controls don't fit. */
+/* The top toolbar: floating, single-row. Too wide for the screen, it runs off the edge and slides along like the rail. */
 .view-edit .edit-panel-strip {
   --floating-left: var(--rail-offset, 76px);
   --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
@@ -128,7 +128,7 @@
   right: var(--floating-left);
   margin-inline: auto;
   width: max-content;
-  max-width: calc(100% - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  max-width: none;
   z-index: 20;
   display: flex;
   align-items: center;
@@ -141,10 +141,6 @@
   min-height: 54px;
   box-sizing: border-box;
   overflow: visible;
-}
-
-.view-edit .edit-panel-strip:not([style*="left"]) {
-  max-width: calc(100% - var(--rail-offset, 76px) - 8px - env(safe-area-inset-right, 0px));
 }
 
 .view-edit .edit-panel-strip > .app-toolbar {
@@ -897,33 +893,13 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
   }
 }
 
-/* Phone portrait: the top toolbar wraps onto more rows, so every control shows without sideways scrolling. */
-@media (max-width: 719px) {
-  .view-edit .edit-panel-strip > .app-toolbar {
-    overflow: visible;
-  }
-
-  .view-edit .edit-toolbar,
-  .view-edit .edit-toolbar-tools,
-  .view-edit .edit-panel-strip .toolbar-menu-content {
-    width: auto;
-    max-width: 100%;
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 0.25rem;
-  }
-
-  .view-edit .edit-panel-strip .toolbar-group {
-    flex-wrap: wrap;
-  }
-}
 
 /*
  * The top toolbar, slim: exactly 44px high with its border. Its controls look 34px high (icon
  * buttons 34 by 34, square), and each one's touch area is 44px: stretched out (the ::before) to
  * the bar's edge, and across to the next icon, 44px away. The stepper's number box is the one
  * control without it (an input can't have one). With "Show Button Labels" on, buttons carry
- * labels and keep their size. Wrapped onto rows (phone portrait), it grows to fit them.
+ * labels and keep their size.
  */
 html:not([data-show-labels="true"]) .view-edit .edit-panel-strip {
   height: 44px;
@@ -990,20 +966,6 @@ html:not([data-show-labels="true"]) .view-edit .edit-panel-strip :is(.btn-ghost,
 /* An icon button's reaches 5px out each side too: the next icon's is right beside it. */
 html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .btn-ghost:is([data-icon-only="true"], .icon-only)::before {
   inset: -5px;
-}
-
-/* Wrapped onto rows (phone portrait): the rows are 44px apart too. */
-@media (max-width: 719px) {
-  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip {
-    height: auto;
-    padding-block: 5px;
-  }
-
-  html:not([data-show-labels="true"]) .view-edit .edit-toolbar,
-  html:not([data-show-labels="true"]) .view-edit .edit-toolbar-tools,
-  html:not([data-show-labels="true"]) .view-edit .edit-panel-strip .toolbar-menu-content {
-    row-gap: 10px;
-  }
 }
 
 /*

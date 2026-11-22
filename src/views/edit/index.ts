@@ -694,9 +694,6 @@ export async function renderEditView(): Promise<ViewResult> {
     makeFloatingDraggable(strip, {
       id: "edit-toolbar",
       orientation: "horizontal",
-      gripOnly: true,
-      snapToEdge: true,
-      swipeToHide: { label: t("Edit.options") },
     });
   }
 
