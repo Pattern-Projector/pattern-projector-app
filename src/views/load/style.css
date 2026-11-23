@@ -303,10 +303,10 @@ html[data-theme="green"] .view-load {
     transform: translate(-4px, -4px);
     border-width: 2px;
     z-index: 10;
-    border-color: var(--primary-contrast);
+    border-color: var(--card-accent, var(--primary-contrast));
     box-shadow:
-      2px 2px 0 var(--primary-contrast),
-      4px 4px 0 var(--primary-contrast);
+      2px 2px 0 var(--card-accent, var(--primary-contrast)),
+      4px 4px 0 var(--card-accent, var(--primary-contrast));
   }
 }
 
@@ -315,10 +315,11 @@ html[data-theme="green"] .view-load {
   outline: none;
   transform: translate(-4px, -4px);
   z-index: 15;
-  border-color: var(--primary-contrast);
+  /* The lift takes the colour of the card's mode: blue for Edit, purple for Project. */
+  border-color: var(--card-accent, var(--primary-contrast));
   box-shadow:
-    2px 2px 0 var(--primary-contrast),
-    4px 4px 0 var(--primary-contrast);
+    2px 2px 0 var(--card-accent, var(--primary-contrast)),
+    4px 4px 0 var(--card-accent, var(--primary-contrast));
 }
 
 .recent-card.skeleton {

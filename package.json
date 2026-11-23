@@ -1,6 +1,6 @@
 {
   "name": "pattern-projector-app",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Fast and accurate pattern projection: stitch and project sewing patterns.",
   "type": "module",
