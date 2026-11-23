@@ -90,6 +90,18 @@ describe("navigation", () => {
     back.mockRestore();
     vi.useRealTimers();
   });
+  it("still goes to the library when Back lands on an entry left from before a reload", () => {
+    state.silentSetView("project");
+    history.replaceState({ view: "project", fromLoad: true }, "", "");
+    const back = vi.spyOn(history, "back").mockImplementation(() => {
+      state.silentSetView("project");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: { view: "project", fromLoad: true } }));
+    });
+    closePattern();
+    expect(state.view).toBe("load");
+    expect(history.state?.view).toBe("load");
+    back.mockRestore();
+  });
   it("asks a leaving view once, however the pattern was opened", () => {
     state.silentSetView("project");
     history.replaceState({ view: "project", fromLoad: true }, "", "");

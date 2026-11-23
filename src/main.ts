@@ -180,9 +180,9 @@ async function bootstrap() {
     state.view === "import" ? "import" : state.view === "edit" ? "edit" : state.view === "project" && ProjectEngine.settings.isCalibrating ? "calibrate" : "project"
   );
 
-  if (!history.state) {
-    history.replaceState({ view: state.view }, "", "");
-  }
+  // The app always starts in the library, so the current history entry is the library, even
+  // after a reload in another view.
+  history.replaceState({ view: state.view }, "", "");
 
   const headerContainer = document.createElement("div");
   headerContainer.id = "header-container";
