@@ -968,8 +968,9 @@ export function renderImportView(): ViewResult {
         stepChanged = true;
       }
     }
-    // The rail drops the Stitch button for a single page.
-    if (stepChanged || data.pageCount === 1) refreshView();
+    // The toolbar shows the page range and the Auto stitch button, which need the page count. The
+    // rail also drops the Stitch button for a single page.
+    if (stepChanged || data.pageCount >= 1) refreshView();
     triggerRender();
   };
 

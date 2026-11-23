@@ -15,6 +15,20 @@ test.describe("Import View", () => {
     expect(pageCount).toBeGreaterThan(1);
   });
 
+  test("shows the page range and Auto stitch for a PDF without layers", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#header-file-input").setInputFiles("tests/fixtures/tiled-skirt.pdf");
+    await page.waitForSelector(".view-import");
+    await expect(page.locator(".page-item")).toHaveCount(12, { timeout: 15000 });
+
+    // The toolbar follows the page count once it's known.
+    await expect(page.locator("input.technical-input").first()).toHaveValue("1-12");
+    await expect(page.locator(".auto-stitch-btn")).toBeVisible();
+    await page.locator(".auto-stitch-btn").click();
+    const columns = page.locator("div.control-group").filter({ hasText: "Columns" }).locator("input.stepper-input");
+    await expect(columns).toHaveValue("4", { timeout: 15000 });
+  });
+
   test("should allow adjusting grid layout, overlap, and rotation", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/multipage-grid-pattern.pdf");
