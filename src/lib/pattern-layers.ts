@@ -23,6 +23,11 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape";
 
 /** Groups that are layers: Inkscape layers, which is also how PDF layers are written. */
+/** Whether a pattern's SVG can have layers: a quick look at the text, without opening it. */
+export function mayHaveLayers(svgText: string): boolean {
+  return /groupmode\s*=\s*["']layer|data-layer\s*=/.test(svgText);
+}
+
 function isLayerGroup(el: Element): boolean {
   if (el.localName !== "g") return false;
   return (

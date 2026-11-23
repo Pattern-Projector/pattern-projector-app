@@ -4,6 +4,7 @@ import { el, isStandalonePWA } from "@/lib/dom";
 import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { handleFileSelection } from "@/lib/file-utils";
+import { afterPaint, startOpening, stopOpening } from "@/lib/opening";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { makeFloatingDraggable, forgetFloatingPosition } from "@/components/toolbar/floating-drag";
@@ -64,24 +65,32 @@ function renderFileInput(): HTMLElement {
         state.currentFileName = "";
         state.thumbnail = "";
         state.fileData = null as any;
-        state.triggerNotify();
+        startOpening(file.name);
+        await afterPaint();
         const prevView = state.view;
-        await handleFileSelection(file, () => {
-          invalidateLoadViewCache();
-          // Reset loading only when data is ready to prevent UI flickering
-          if (state.currentFileName) {
-            state.isLoading = false;
-          }
-          if (state.view === prevView) state.triggerNotify();
-        });
+        try {
+          await handleFileSelection(file, () => {
+            invalidateLoadViewCache();
+            // Reset loading only when data is ready to prevent UI flickering
+            if (state.currentFileName) {
+              state.isLoading = false;
+            }
+            if (state.view === prevView) state.triggerNotify();
+          });
+        } finally {
+          // Opened, the view changed and the loader went with it. Still here: it didn't open.
+          if (state.view === prevView) stopOpening();
+        }
       } else {
         state.isLoading = false;
+        stopOpening();
         state.triggerNotify();
       }
       (e.target as HTMLInputElement).value = "";
     },
     oncancel: () => {
       state.isLoading = false;
+      stopOpening();
       state.triggerNotify();
     },
   });

@@ -91,6 +91,19 @@ describe("handleFileSelection", () => {
     expect(notified).toBe(true);
   });
 
+  it("counts an SVG opened from a picked file as in that file, so closing it doesn't ask", async () => {
+    const { handleFileSelection } = await import("./file-utils");
+    const { state } = await import("@/state");
+    const { getProject } = await import("./storage");
+    const { isProjectInFile } = await import("./save-status");
+    state.view = "load";
+
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'], "sleeve.svg", { type: "image/svg+xml" });
+    await handleFileSelection(file, () => {});
+
+    expect(isProjectInFile(await getProject(state.currentProjectId!))).toBe(true);
+  });
+
   it("rejects .webp files without opening import", async () => {
     const { handleFileSelection, isRasterImageName } = await import("./file-utils");
     const { state } = await import("@/state");

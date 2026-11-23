@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { syncMarkingsInSvg, readMarkingsFromSvgEl } from "./edits";
+import { syncMarkingsInSvg, readMarkingsFromSvgEl, mayHaveMarkings } from "./edits";
 import type { DraftingLine } from "./engine";
 
 describe("Project Markings piece", () => {
@@ -49,3 +49,18 @@ describe("Project Markings piece", () => {
     expect(cleared).not.toContain('data-piece="Markings"');
   });
 });
+
+describe("a pattern without markings", () => {
+  it("is left exactly as it is, without being read in full", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="10" height="10" /></svg>`;
+    expect(mayHaveMarkings(svg)).toBe(false);
+    expect(syncMarkingsInSvg(svg, { rectangles: [], draftingLines: [], draftingTexts: [] })).toBe(svg);
+  });
+
+  it("is still read when it has markings to take away", () => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g id="Markings" data-piece="Markings"><rect width="1" height="1"/></g></svg>`;
+    expect(mayHaveMarkings(svg)).toBe(true);
+    expect(syncMarkingsInSvg(svg, { rectangles: [], draftingLines: [], draftingTexts: [] })).not.toContain("Markings");
+  });
+});
+

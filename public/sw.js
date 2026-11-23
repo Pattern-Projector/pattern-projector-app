@@ -1,5 +1,8 @@
-const CACHE_NAME = "projector-cache-v4";
+// The build writes this build's id and every file it made here, so the whole app works offline
+// once installed and each new version gets its own cache. See swPrecachePlugin in vite.config.ts.
+const BUILD_ID = "dev";
 const PRECACHE_ASSETS = ["/", "/index.html"];
+const CACHE_NAME = `projector-cache-${BUILD_ID}`;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

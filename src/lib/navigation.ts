@@ -106,9 +106,15 @@ export function closePattern() {
     return;
   }
   if (history.state?.fromLoad && history.length > 1) {
+    // Back normally lands on the library. If it doesn't arrive, go there directly, but not after
+    // it has: by then the person may already have opened another pattern.
+    let wentBack = false;
+    const onBack = () => { wentBack = true; };
+    window.addEventListener("popstate", onBack, { once: true });
     history.back();
     setTimeout(() => {
-      if (state.view !== "load") state.replaceView("load");
+      window.removeEventListener("popstate", onBack);
+      if (!wentBack && state.view !== "load") state.replaceView("load");
     }, 100);
   } else {
     state.replaceView("load");

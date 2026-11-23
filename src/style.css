@@ -399,6 +399,32 @@ body:has(.view-edit) #header-container {
   /* One size and weight for every button and control label, permanent or from "Show Button Labels". */
   --label-font-size: 0.65rem;
   --label-font-weight: 700;
+
+  /*
+   * Sizes shared by the rail, the toolbars and their controls. A number two views both need is a
+   * token here. The rules they follow:
+   * - A button looks --control-size square and reaches out to --touch-size for fingers.
+   * - Icons in a row are one touch target apart (--option-size plus --option-gap).
+   * - A segmented control frames its options with --frame-pad inside a 1px accent line, like the
+   *   rail's tool group.
+   * - The rail and the top toolbars share a 1px --border-main line, the accent tint (--tool-tint)
+   *   behind their tools, and a 12px corner.
+   * - Toolbars are --toolbar-height: 5px round the 40px control.
+   */
+  /* A touch target: what a finger needs. Buttons look smaller (--control-size) and reach out to this. */
+  --touch-size: 44px;
+  --control-size: 34px;
+  /* An option in a segmented control, and the icon in it. Framed by --frame-pad and a 1px line. */
+  --option-size: 32px;
+  --segmented-icon-size: 24px;
+  --frame-pad: 3px;
+  /* Space between options, so their icons sit one touch target apart. */
+  --option-gap: 12px;
+  --bar-border: 1px;
+  --toolbar-height: 52px;
+  --rail-narrow-width: 46px;
+  /* How much of the view's key colour tints the rail's tools area and the toolbars. */
+  --tool-tint: 12%;
 }
 
 #app:has(.app-rail[data-view="project"]),

@@ -3,6 +3,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import { createRequire } from "module";
+import crypto from "crypto";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -41,13 +42,55 @@ function pdfjsAssetsPlugin(): Plugin {
   };
 }
 
+/**
+ * Writes the build's id and its list of files into dist/sw.js, so the service worker caches the
+ * whole app when it installs (not only the views someone has opened) and each build gets its own
+ * cache, which replaces the last one. CJK cmaps are left to be cached when a pattern needs them.
+ */
+function swPrecachePlugin(): Plugin {
+  let outDir = "dist";
+  let base = "/";
+  return {
+    name: "sw-precache",
+    apply: "build",
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+      base = config.base;
+    },
+    closeBundle() {
+      const swPath = path.join(outDir, "sw.js");
+      if (!fs.existsSync(swPath)) return;
+      const files = (fs.readdirSync(outDir, { recursive: true }) as string[])
+        .map((f) => f.split(path.sep).join("/"))
+        .filter((f) => fs.statSync(path.join(outDir, f)).isFile())
+        .filter((f) => f !== "sw.js" && !f.startsWith("pdfjs/cmaps/") && !f.endsWith(".map"))
+        .sort();
+      const hash = crypto.createHash("sha256");
+      for (const f of files) hash.update(f).update(fs.readFileSync(path.join(outDir, f)));
+      const buildId = hash.digest("hex").slice(0, 12);
+      const urls = [base, ...files.map((f) => base + f)];
+
+      let sw = fs.readFileSync(swPath, "utf8");
+      const idLine = 'const BUILD_ID = "dev";';
+      const listLine = /const PRECACHE_ASSETS = \[[^\]]*\];/;
+      if (!sw.includes(idLine) || !listLine.test(sw)) {
+        throw new Error("sw-precache: public/sw.js no longer has the BUILD_ID and PRECACHE_ASSETS lines");
+      }
+      sw = sw
+        .replace(idLine, `const BUILD_ID = ${JSON.stringify(buildId)};`)
+        .replace(listLine, () => `const PRECACHE_ASSETS = ${JSON.stringify(urls)};`);
+      fs.writeFileSync(swPath, sw);
+    },
+  };
+}
+
 export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  plugins: [pdfjsAssetsPlugin()],
+  plugins: [pdfjsAssetsPlugin(), swPrecachePlugin()],
   worker: {
     format: "es",
   },

@@ -1,28 +1,59 @@
 import { test, expect } from "@playwright/test";
+import { createHash } from "crypto";
+import { readFileSync, statSync } from "fs";
+
+const PHOTO = "tests/fixtures/mat-photo.jpg";
+
+/** The key the app keeps a photo's import settings under: its name, size and the hash of its start. */
+function photoFingerprint(): string {
+  const head = readFileSync(PHOTO).subarray(0, 64 * 1024);
+  return `mat-photo.jpg:${statSync(PHOTO).size}:${createHash("sha256").update(head).digest("hex")}`;
+}
 
 /** Importing a photo: calibrate it on a rectangle of known size, then save it at that size. */
 test.describe("Image import", () => {
   test("straightens a photo of a 24 × 18 in mat and saves it at that size", async ({ page }) => {
     await page.goto("/");
-    // The mat's corners in the photo (tests/fixtures/mat-photo.jpg), as fractions of it.
-    await page.evaluate(() => {
-      localStorage.setItem("image-import:mat-photo.jpg", JSON.stringify({
-        calibration: {
-          points: [{ x: 0.1625, y: 0.15 }, { x: 0.8625, y: 0.2 }, { x: 0.9375, y: 0.9 }, { x: 0.0938, y: 0.8167 }],
-          width: 24, height: 18, unit: "in",
-        },
-        enhance: { cropToGrid: true },
-      }));
-    });
+    await page.waitForSelector(".add-pattern-card");
+    // The mat's corners in the photo, as fractions of it, kept as if it had been calibrated before.
+    const settings = {
+      calibration: {
+        points: [{ x: 0.1625, y: 0.15 }, { x: 0.8625, y: 0.2 }, { x: 0.9375, y: 0.9 }, { x: 0.0938, y: 0.8167 }],
+        width: 24, height: 18, unit: "in",
+      },
+      enhance: { cropToGrid: true },
+    };
+    await page.evaluate(async ({ fingerprint, settings }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const req = indexedDB.open("pattern-projector");
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction("importSettings", "readwrite");
+        tx.objectStore("importSettings").put({ fingerprint, savedAt: Date.now(), settings });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    }, { fingerprint: photoFingerprint(), settings });
+    // A slow device: the kept corners are read while the photo is still loading, and must win
+    // over the default grid that's put down once it has.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/mat-photo.jpg");
 
     // Its own single-rail import, with calibration active.
     await expect(page.locator(".view-image-import")).toBeVisible();
     await expect(page.locator(".calibrate-grid-svg circle")).toHaveCount(4);
+    // The kept calibration is read after the photo opens; wait for it, not the default grid.
+    await expect(page.locator(".calibrate-stepper.width-stepper input")).toHaveValue("24", { timeout: 15000 });
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
 
     await page.locator(".import-rail-done").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
-    await page.waitForSelector(".view-load", { timeout: 15000 });
+    // Done opens the traced photo in Edit.
+    await page.waitForSelector(".view-edit", { timeout: 15000 });
     // The saved SVG's size, read from the app's IndexedDB (tests run against the build, so they
     // can't import the app's storage module).
     const size = await page.evaluate(async () => {
@@ -63,7 +94,8 @@ test.describe("Image import", () => {
 
     await page.locator(".import-rail-done").click();
     await expect(page.locator(".toast")).toHaveText(/Saved/);
-    await page.waitForSelector(".view-load", { timeout: 15000 });
+    // Done opens the traced photo in Edit.
+    await page.waitForSelector(".view-edit", { timeout: 15000 });
     const size = await page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open("pattern-projector");

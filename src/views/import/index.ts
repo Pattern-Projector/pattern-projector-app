@@ -1,5 +1,6 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { getPageNumbers } from "@/lib/pagination";
+import { openingText } from "@/lib/opening";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { el, showToast } from "@/lib/dom";
@@ -154,8 +155,9 @@ export function renderImportView(): ViewResult {
 
   const refreshView = () => state.triggerNotify();
   const loader = spinner({ class: "spinner" });
-  const loadingText = el("div", { class: "loading-text" }, [t("Common.loading")]);
-  const status = el("div", { class: "full-page-loader" }, [loader, loadingText]);
+  // Until there's something to show, it says what the library said, so the hand-over doesn't show.
+  const loadingText = el("div", { class: "loading-text" }, [openingText(state.currentFileName)]);
+  const status = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite" }, [loader, loadingText]);
   
   const layerListComponent = createLayerList(
     () => Engine.cachedPrepData?.layers || [],
@@ -933,7 +935,7 @@ export function renderImportView(): ViewResult {
 
     if (!hasExistingContent) {
       status.style.display = "flex";
-      loadingText.textContent = t("Common.loading");
+      loadingText.textContent = openingText(state.currentFileName);
     }
     
     let runMime = vs.mime;
@@ -1322,7 +1324,7 @@ export function renderImportView(): ViewResult {
     stepIndex = 0;
     if (isReadingFile) {
        status.style.display = "flex";
-       loadingText.textContent = t("Common.loading");
+       loadingText.textContent = openingText(state.currentFileName);
     } else {
       isReadingFile = true;
       if (state.fileData) {

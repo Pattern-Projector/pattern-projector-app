@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   readLayers, applyLayerVisibility, tagLayersInSvg, readPieces, applyPieceVisibility, setHiddenInSvgText, readHiddenInSvgText,
+  mayHaveLayers,
 } from "./pattern-layers";
 
 const LAYERED = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
@@ -106,3 +107,15 @@ describe("pieces", () => {
     expect(readHiddenInSvgText(shownAgain).layers).toEqual(["layer-0"]);
   });
 });
+
+describe("mayHaveLayers", () => {
+  it("says yes whenever readLayers could find a layer, and no for a plain pattern", () => {
+    expect(mayHaveLayers(LAYERED)).toBe(true);
+    expect(mayHaveLayers(`<svg><g inkscape:groupmode = 'layer'/></svg>`)).toBe(true);
+    expect(mayHaveLayers(`<svg><g data-layer="layer-0"/></svg>`)).toBe(true);
+    const plain = `<svg xmlns="http://www.w3.org/2000/svg"><g id="front"><path d="M0 0L1 1"/></g></svg>`;
+    expect(mayHaveLayers(plain)).toBe(false);
+    expect(readLayers(parse(plain))).toEqual([]);
+  });
+});
+

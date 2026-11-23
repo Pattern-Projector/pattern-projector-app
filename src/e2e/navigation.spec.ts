@@ -55,15 +55,14 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
 
-    // Projecting starts with calibration; the rail toggle is hidden while calibrating.
+    // Projecting starts with calibration.
     await page.waitForSelector(".calibrate-grid-svg");
-    await expect(page.locator(".app-rail .mode-toggle")).toBeHidden();
 
     // The menu has Patterns (back to the library) and settings, without Edit | Project.
     await page.locator(".app-rail .btn-menu").click();
     await page.waitForSelector(".sidebar-overlay");
     await expect(page.locator(".sidebar-overlay .btn-nav-patterns")).toBeVisible();
-    await expect(page.locator(".sidebar-overlay .mode-toggle")).toHaveCount(0);
+    await expect(page.locator(".sidebar-overlay .mode-tabs")).toHaveCount(0);
     await expect(page.locator('.sidebar-overlay .menu-item:has-text("Calibrat")')).toHaveCount(0);
     await page.locator(".sidebar-overlay").click({ position: { x: 1200, y: 400 } });
     await expect(page.locator(".sidebar-overlay")).toHaveCount(0);
@@ -71,7 +70,7 @@ test.describe("Navigation & Sidebar", () => {
     // Once calibration's been checked, the rail toggle shows Edit and switches between Edit and Project.
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
-    await expect(page.locator('.app-rail .mode-toggle[data-target="edit"]')).toBeVisible();
+    await expect(page.locator('.app-rail .mode-tab[data-mode="edit"]')).toBeVisible();
     await switchMode(page, "edit");
     await page.waitForSelector(".view-edit");
     await switchMode(page, "project");

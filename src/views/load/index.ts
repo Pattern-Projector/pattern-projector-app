@@ -10,6 +10,7 @@ import {
 import { confirmRemoveProject } from "@/lib/save";
 import { isNativePlatform } from "@/lib/native-file-picker";
 import { handleFileSelection } from "@/lib/file-utils";
+import { afterPaint, formatPatternName, openingName, openingText, startOpening, stopOpening } from "@/lib/opening";
 import { t, tCount } from "@/lib/i18n";
 import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
@@ -38,11 +39,6 @@ export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
 }
 
-export function formatPatternName(fileName: string): string {
-  const withoutExt = fileName.replace(/\.[^/.]+$/, "");
-  const withSpaces = withoutExt.replace(/[-_.]+/g, " ").replace(/\s+/g, " ").trim();
-  return withSpaces || withoutExt;
-}
 
 async function openFileWithMode(
   file: File,
@@ -50,29 +46,43 @@ async function openFileWithMode(
   extra?: { handle?: FileSystemFileHandle; nativeRef?: string },
 ) {
   setPendingImportTarget(targetMode);
-  await handleFileSelection(
-    file,
-    () => {
-      invalidateLoadViewCache();
-      if (state.view === "load") state.triggerNotify();
-    },
-    true,
-    extra,
-  );
-  // An SVG goes straight to its mode (handleFileSelection); a PDF or photo goes through import.
+  startOpening(file.name);
+  await afterPaint();
+  try {
+    await handleFileSelection(
+      file,
+      () => {
+        invalidateLoadViewCache();
+        if (state.view === "load") state.triggerNotify();
+      },
+      true,
+      extra,
+    );
+  } finally {
+    // An SVG goes straight to its mode and a PDF or photo to import, which clears the loader.
+    // Still here: the file wasn't opened.
+    if (state.view === "load") stopOpening();
+  }
 }
 
 async function handleOpenFile(targetMode: PatternMode = "project") {
   const { isNativePlatform, NativeFilePicker, base64ToFile } = await import("@/lib/native-file-picker");
   if (isNativePlatform()) {
+    // The picker reads the whole file before it hands it over, which takes a while on a slow
+    // device: show the loader now, under the picker, so it's there the moment the picker closes.
+    startOpening();
     try {
       const result = await NativeFilePicker.open();
       if (result && result.data) {
+        startOpening(result.name);
+        await afterPaint();
         const file = base64ToFile(result.data, result.name, result.mimeType);
         await openFileWithMode(file, targetMode, { nativeRef: result.ref });
         return;
       }
+      stopOpening();
     } catch (err: any) {
+      stopOpening();
       if (err?.message?.includes("cancel") || err === "User cancelled file selection") {
         return;
       }
@@ -95,15 +105,20 @@ async function handleOpenFile(targetMode: PatternMode = "project") {
         ]
       });
       if (handle) {
+        startOpening(handle.name);
         const file = await handle.getFile();
         await openFileWithMode(file, targetMode, { handle });
         return;
       }
     } catch (err: any) {
+      stopOpening();
       if (err.name === "AbortError") return;
     }
   }
   setPendingImportTarget(targetMode);
+  // On a phone or tablet, the file is copied out of Files before the page hears of it. Where the
+  // page is told about a cancel, show the loader now; it goes again if the picker is cancelled.
+  if (typeof HTMLInputElement !== "undefined" && "oncancel" in HTMLInputElement.prototype) startOpening();
   document.getElementById("header-file-input")?.click();
 }
 
@@ -550,6 +565,9 @@ export async function drawStaleThumbnails(projects: ProjectRecord[]) {
   isDrawingThumbnails = true;
   try {
     for (const project of projects) {
+      // Drawing a big pattern holds up the page: stop once the library isn't on screen, and
+      // draw the rest the next time it is.
+      if (state.view !== "load") break;
       const upToDate = project.thumbnail.startsWith("data:") && project.thumbnailRevision === project.revision;
       const tried = `${project.id}:${project.revision}`;
       if (upToDate || triedThumbnails.has(tried)) continue;
@@ -582,6 +600,9 @@ async function loadRecentsLazy() {
 
   try {
     const allRecents = await listProjects();
+    // A pattern may have been opened meanwhile: redrawing would rebuild its view for nothing.
+    // The list stays stale, so it's read again, and the previews drawn, when the library's back.
+    if (state.view !== "load") return;
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, MAX_RECENT_FILES);
     state.triggerNotify();
@@ -709,19 +730,8 @@ export function renderLoadView(): ViewResult {
   const buildGrid = (files: ProjectRecord[]) => {
     const nodes: HTMLElement[] = [];
 
-    // Show a loading spot for new patterns being opened
-    const isNewFileLoading = state.isLoading && !state.currentFileName;
-    if (isNewFileLoading) {
-      nodes.push(el("div", { class: "recent-card skeleton", style: "display: grid; place-items: center;" }, [
-        spinner({ style: "font-size: 4rem;" })
-      ]));
-    }
-
-    // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots (1 Add card + 11 recent patterns)
-    const filesToRender = isNewFileLoading
-      ? files.slice(0, MAX_RECENT_FILES - 1)
-      : files.slice(0, MAX_RECENT_FILES);
-    nodes.push(...filesToRender.map((f) => renderCard(f)));
+    // The patterns, after the Open a pattern card: 12 spots in all.
+    nodes.push(...files.slice(0, MAX_RECENT_FILES).map((f) => renderCard(f)));
     // "Add pattern" always comes first.
     nodes.unshift(renderAddPatternCard(false));
 
@@ -768,8 +778,7 @@ export function renderLoadView(): ViewResult {
   };
 
   if (cachedRecentFiles) {
-    const isNewFileLoading = state.isLoading && !state.currentFileName;
-    const isEmpty = cachedRecentFiles.length === 0 && !isNewFileLoading;
+    const isEmpty = cachedRecentFiles.length === 0;
     if (isEmpty) {
       recentGridContainer.classList.add("empty-recent");
       recentGridContainer.appendChild(renderAddPatternCard(true));
@@ -800,13 +809,27 @@ export function renderLoadView(): ViewResult {
     "aria-label": t("Core.menu"),
     onclick: () => toggleSidebar(),
   }, [logo]);
+  const libraryActions = el("div", { class: "library-header-actions" }, renderLibraryActions());
   const libraryHeader = el("header", { class: "library-header" }, [
     menuBtn,
     showHeading ? renderRecentHeading() : el("div", { class: "library-header-spacer" }),
-    el("div", { class: "library-header-actions" }, renderLibraryActions()),
+    libraryActions,
   ]);
+  // Install turns into Open once the app is installed, and shows when the browser offers it.
+  const stopChromeUpdates = state.onChromeChange(() => {
+    libraryActions.replaceChildren(...renderLibraryActions());
+  });
 
   viewLoad.append(libraryHeader, recentGridContainer, dropOverlay);
+
+  // A pattern on its way in: the whole library says so, from the tap until its view takes over.
+  const opening = openingName();
+  if (opening !== null) {
+    viewLoad.append(el("div", { class: "full-page-loader load-opening", role: "status", "aria-live": "polite" }, [
+      spinner({ class: "spinner" }),
+      el("div", { class: "loading-text" }, [openingText(opening)]),
+    ]));
+  }
 
   const scrollRaf = requestAnimationFrame(() => {
     if (!isDestroyed) {
@@ -821,6 +844,7 @@ export function renderLoadView(): ViewResult {
     element: viewLoad,
     destroy: () => {
       isDestroyed = true;
+      stopChromeUpdates();
       viewLoad.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(scrollRaf);
     },

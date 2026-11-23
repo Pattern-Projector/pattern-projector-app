@@ -215,6 +215,9 @@ export async function handleFileSelection(
         bytes: finalEncoded.byteLength,
         thumbnail: finalThumb,
         home: homeFromOpen,
+        // Opened from a file it can't write back to (Safari, Firefox): it's in that file until
+        // it's changed, so closing it doesn't ask.
+        exportedRevision: homeFromOpen ? undefined : revision,
       };
 
   await saveProject(record, finalEncoded);

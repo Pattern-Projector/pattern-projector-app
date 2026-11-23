@@ -496,10 +496,22 @@ describe("Image Import View", () => {
     expect(cal.width).toBe(14);
     expect(cal.height).toBe(8);
     expect(cal.points).toHaveLength(4);
+    // Drawn at 96 PPI, so saving straight away keeps the photo's scale: 14 in is 1344 of 1600 px.
     const fx = cal.points[1].x - cal.points[0].x;
     const fy = cal.points[3].y - cal.points[0].y;
-    expect(fy).toBeCloseTo(0.8, 5);
-    expect((fx * 1600) / (fy * 900)).toBeCloseTo(14 / 8, 5);
+    expect(fx * 1600).toBeCloseTo(14 * 96, 5);
+    expect(fy * 900).toBeCloseTo(8 * 96, 5);
+    expect(cal.points[0].x).toBeCloseTo(0.5 - fx / 2, 5);
+  });
+
+  it("shrinks the default grid to fit a small photo, at the same scale across and down", async () => {
+    const { defaultCalibration } = await import("./index");
+    // 100 × 80 px: 1 × 1 in at 96 PPI would be wider than the photo.
+    const cal = defaultCalibration({ width: 100, height: 80 });
+    const fx = cal.points[1].x - cal.points[0].x;
+    const fy = cal.points[3].y - cal.points[0].y;
+    expect(Math.max(fx, fy)).toBeLessThanOrEqual(1);
+    expect((fx * 100) / cal.width).toBeCloseTo((fy * 80) / cal.height, 5);
   });
 
   it("keeps the corners a photo had last time", async () => {

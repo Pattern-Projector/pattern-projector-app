@@ -379,10 +379,6 @@ html[data-theme="green"] .view-load {
   }
 }
 
-.open-card-thumb {
-  background: transparent !important;
-}
-
 .open-card-icon-badge {
   display: flex;
   align-items: center;
@@ -404,13 +400,6 @@ html[data-theme="green"] .view-load {
 .open-card-icon-badge .icon {
   font-size: 3rem !important;
   color: var(--primary);
-}
-
-.open-card-footer {
-  border-top: 1px dashed color-mix(in srgb, var(--primary) 30%, transparent) !important;
-  background: transparent !important;
-  height: auto !important;
-  padding: 0.65rem 1rem !important;
 }
 
 .open-card-text {
@@ -505,14 +494,23 @@ html[data-theme="green"] .view-load {
   border-radius: 8px 8px 0 0;
   background: transparent;
   color: var(--tab-accent);
-  opacity: 0.72;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   font: inherit;
   cursor: pointer;
-  transition: background 0.15s ease, opacity 0.15s ease;
+  transition: background 0.15s ease;
+}
+
+/* Until lit, the icon is dimmed a little (still 3:1 for an icon); the label isn't dimmed, so it
+   stays readable (4.5:1) on every card colour. */
+.card-mode-tab .icon {
+  transition: opacity 0.15s ease;
+}
+
+.card-mode-tab:not(.is-active) .icon {
+  opacity: 0.85;
 }
 
 .card-mode-tab.is-edit {
@@ -538,17 +536,20 @@ html[data-theme="green"] .view-load {
   font-size: 0.78rem;
   font-weight: 600;
   line-height: 1;
+  color: color-mix(in srgb, var(--tab-accent) 80%, var(--text-color));
 }
 
 .card-mode-tab.is-active {
   background: color-mix(in srgb, var(--tab-accent) 12%, var(--card-bg));
-  opacity: 1;
 }
 
 @media (hover: hover) {
   .card-mode-tab:not(.is-active):hover {
-    opacity: 1;
     background: color-mix(in srgb, var(--tab-accent) 12%, transparent);
+  }
+
+  .card-mode-tab:not(.is-active):hover .icon {
+    opacity: 1;
   }
 }
 
@@ -745,11 +746,6 @@ html[data-theme="green"] .view-load {
   }
 }
 
-.add-pattern-card .open-card-footer {
-  justify-content: center;
-  text-align: center;
-}
-
 .add-pattern-card .open-card-text {
   align-items: center;
   text-align: center;
@@ -800,10 +796,6 @@ html[data-theme="green"] .view-load {
   }
 }
 
-.add-pattern-card.is-hero .open-card-footer {
-  padding: 1.25rem 1.5rem !important;
-}
-
 .add-pattern-card.is-hero .open-card-title {
   font-size: 1.35rem !important;
 }
@@ -816,88 +808,6 @@ html[data-theme="green"] .view-load {
   font-size: 0.85rem;
 }
 
-/* The x on each card: takes it off the active projects. */
-.recent-card .name-area .btn-remove-card {
-  flex-shrink: 0;
-  margin-left: auto;
-  width: auto;
-  min-width: 32px;
-  height: 32px;
-  min-height: 0;
-  padding: 0 !important;
-  gap: 0;
-  border-radius: 8px;
-  color: var(--text-muted);
-  transition:
-    background-color 0.2s ease,
-    color 0.2s ease,
-    padding 0.22s ease,
-    gap 0.22s ease;
-}
-
-.recent-card .name-area .btn-remove-card .icon {
-  font-size: 1.25rem;
-  color: inherit;
-}
-
-html[data-show-labels="true"] .recent-card .name-area .btn-remove-card:not(.is-finished) {
-  min-height: 32px !important;
-  gap: 0 !important;
-  padding: 2px 4px !important;
-}
-
-html[data-show-labels="true"] .recent-card .name-area .btn-remove-card .icon {
-  font-size: 1.1rem;
-  line-height: 1;
-}
-
-html[data-show-labels="true"] .recent-card .name-area .btn-remove-card::before {
-  margin-top: -1px;
-  line-height: 1;
-}
-
-.recent-card .name-area .btn-remove-card .btn-remove-label {
-  max-width: 0;
-  opacity: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1;
-  transition:
-    max-width 0.22s ease,
-    opacity 0.18s ease;
-}
-
-.recent-card .name-area .btn-remove-card.is-finished {
-  padding: 0 0.625rem !important;
-  gap: 0.25rem;
-  background: var(--accent);
-  color: var(--accent-ink);
-  pointer-events: none;
-}
-
-.recent-card .name-area .btn-remove-card.is-finished .icon {
-  animation: finish-check-pop 0.22s ease;
-}
-
-.recent-card .name-area .btn-remove-card.is-finished .btn-remove-label {
-  max-width: 5rem;
-  opacity: 1;
-}
-
-@keyframes finish-check-pop {
-  0% {
-    transform: scale(0.7);
-  }
-  70% {
-    transform: scale(1.12);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-
 .recent-card.is-finishing {
   pointer-events: none;
   opacity: 0;
@@ -908,65 +818,10 @@ html[data-show-labels="true"] .recent-card .name-area .btn-remove-card::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .recent-card .name-area .btn-remove-card,
-  .recent-card .name-area .btn-remove-card .btn-remove-label {
-    transition: none;
-  }
-
-  .recent-card .name-area .btn-remove-card.is-finished .icon {
-    animation: none;
-  }
-
   .recent-card.is-finishing {
     transform: none;
     transition: opacity 0.1s ease;
   }
-}
-
-/* Each card's name sits on a strip of the page colour; in the dark theme, with a hint of
-   purple. The green projector theme stays black. */
-.recent-card {
-  --tint-amount: 0%;
-}
-
-html[data-theme="dark"] .recent-card {
-  --tint-amount: 6%;
-}
-
-html[data-theme="green"] .recent-card {
-  --tint-amount: 0%;
-}
-
-.recent-card:not(.open-card) .name-area {
-  background: color-mix(in srgb, var(--primary) var(--tint-amount), var(--bg-app));
-  border-top-color: var(--border-main);
-}
-
-.recent-card .name-area {
-  flex: 0 0 auto;
-  min-height: 48px;
-  height: auto;
-  padding: 0.5rem 1rem;
-  border-top: 1px solid var(--border-main);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  background: var(--card-bg);
-  box-sizing: border-box;
-}
-
-.recent-card .name-area .name {
-  flex: 1;
-  min-width: 0;
-  white-space: normal;
-  word-break: break-word;
-  overflow-wrap: anywhere;
-  font-weight: 600;
-  font-size: 0.95rem;
-  line-height: 1.25;
-  color: var(--text-color);
-  text-transform: capitalize;
 }
 
 /* The library's header: the menu and the title on the left; Tidy up and Install on the right. */
@@ -1029,4 +884,10 @@ html[data-theme="green"] .recent-card {
   .library-action {
     padding: 0 0.6rem;
   }
+}
+
+/* A pattern on its way in: covers the whole screen, however far the library is scrolled. */
+.view-load > .load-opening {
+  position: fixed;
+  z-index: 60;
 }

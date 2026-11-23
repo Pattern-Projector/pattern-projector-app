@@ -9,7 +9,7 @@ import { t, tCount } from "@/lib/i18n";
  *
  * The selection is shared between the Styles and Paths modes, so every action applies to both.
  */
-export interface SelectionBarCallbacks {
+interface SelectionBarCallbacks {
   /** Style groups selected in the Styles mode. */
   getStyleCount: () => number;
   /** Paths selected in the Paths mode. */

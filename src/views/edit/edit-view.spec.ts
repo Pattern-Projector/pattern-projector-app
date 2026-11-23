@@ -7,13 +7,6 @@ async function openInEditView(page: Page) {
   await openPattern(page, "tests/fixtures/layered-pattern.svg", "edit");
 }
 
-/** Expands a section of the drawer (Fabric and the rest start collapsed). */
-async function openSection(page: Page, id: "pieces" | "fabric" | "history") {
-  const section = page.locator(`.edit-drawer-section-${id}`);
-  if (await section.evaluate((e) => e.classList.contains("is-collapsed"))) await section.locator(".edit-drawer-section-toggle").click();
-  await expect(section).not.toHaveClass(/is-collapsed/);
-}
-
 /** The Paths tool, in one of its modes: Pen (trace), Notch or Seam. */
 async function linesMode(page: Page, mode: "trace" | "notch" | "seam_allowance") {
   if (!(await page.locator(".btn-edit-lines.active").count())) await page.locator(".btn-edit-lines").click();
@@ -87,8 +80,11 @@ test.describe("Edit view", () => {
     await undo.click();
     await expect(redo).toBeEnabled();
 
+    // Under automation there's no file picker, so Save downloads a copy.
+    const download = page.waitForEvent("download");
     await page.locator(".edit-drawer-header .btn-edit-save").click();
-    await expect(page.locator(".toast")).toContainText("Saved");
+    expect((await download).suggestedFilename()).toBe("layered-pattern.svg");
+    await expect(page.locator(".toast")).toContainText("Downloaded");
   });
 
   test("draws a rectangle, a line, text and a measurement", async ({ page }) => {
@@ -113,7 +109,8 @@ test.describe("Edit view", () => {
     const notchCount = page.locator(".edit-notch-count");
     await expect(notchCount).toBeVisible();
     await expect(notchCount).toContainText("1");
-    await expect(page.locator(".edit-notch-count-fewer")).toBeDisabled();
+    // On one mark, − takes the notch away, so it's never disabled.
+    await expect(page.locator(".edit-notch-count-fewer")).toBeEnabled();
     await page.locator(".edit-notch-count-more").click();
     await expect(notchCount).toContainText("2");
 
@@ -169,7 +166,6 @@ test.describe("Edit view", () => {
     await expect(page.locator(".btn-node-arrow-start")).toBeVisible();
 
     // Fabric 45 in wide and 2 1/2 yd long (a fraction, in yards: the length's unit), then the pieces fitted on it.
-    await openSection(page, "fabric");
     // Typed a key at a time, as people do: the field keeps every digit.
     await page.locator(".btn-edit-layout").click();
     const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
@@ -286,8 +282,9 @@ test.describe("Edit view", () => {
 
     const ws = await page.locator(".edit-workspace").boundingBox();
     expect(ws).not.toBeNull();
-    const cx = ws!.x + ws!.width / 2;
-    const cy = ws!.y + ws!.height / 2;
+    // Inside the template, clear of its lines (it sits left of the middle, below the bust point).
+    const cx = ws!.x + ws!.width * 0.42;
+    const cy = ws!.y + ws!.height * 0.68;
     await page.mouse.click(cx, cy);
 
     const actionsBox = page.locator(".edit-template-actions");

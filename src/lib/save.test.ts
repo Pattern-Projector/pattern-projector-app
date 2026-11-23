@@ -86,6 +86,27 @@ describe("savePattern and makeRoomForProject", () => {
     expect(saved?.exportedRevision).toBeUndefined();
   });
 
+  it("keeps a pattern that was in its file counted as in it when only its settings change", async () => {
+    const id = generateProjectId();
+    await saveProject(
+      { id, name: "skirt.svg", lastOpenedAt: 1, revision: 1, bytes: 10, thumbnail: "", exportedRevision: 1 },
+      new TextEncoder().encode("<svg/>").buffer,
+    );
+    await savePattern({ projectId: id, svg: "<svg/>", name: "skirt.svg", silent: true, workingCopyOnly: true, settingsOnly: true });
+    let saved = await getProject(id);
+    expect(saved?.revision).toBe(2);
+    expect(isProjectInFile(saved)).toBe(true);
+
+    // A drawing is a change: now it isn't.
+    await savePattern({ projectId: id, svg: "<svg><rect/></svg>", name: "skirt.svg", silent: true, workingCopyOnly: true });
+    saved = await getProject(id);
+    expect(isProjectInFile(saved)).toBe(false);
+
+    // And settings alone don't put it back.
+    await savePattern({ projectId: id, svg: "<svg><rect/></svg>", name: "skirt.svg", silent: true, workingCopyOnly: true, settingsOnly: true });
+    expect(isProjectInFile(await getProject(id))).toBe(false);
+  });
+
   it("never reports fileSaved when home handle has prompt permission during silent save", async () => {
     const id = generateProjectId();
     const mockHandle = {

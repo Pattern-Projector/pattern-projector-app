@@ -1,18 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 
 /**
- * Opens an SVG pattern the way people do: pick the file, then press Project
- * (or Edit) on its card in the pattern library, which show on hover.
+ * Opens an SVG pattern the way people do: pick the file, which opens it in Project, then switch
+ * to Edit on the rail if that's the view wanted.
  */
 export async function openPattern(page: Page, file: string, view: "project" | "edit" = "project") {
   await page.locator("#header-file-input").setInputFiles(file);
-  const card = page.locator(".recent-card:not(.add-pattern-card):not(.skeleton)").first();
-  await expect(card).toBeVisible();
-  await card.hover();
-  const button = card.locator(view === "project" ? ".card-btn-project" : ".card-btn-edit");
-  await expect(button).toBeVisible();
-  await button.click();
-  await page.waitForSelector(view === "project" ? ".view-project" : ".view-edit");
+  await expect(page.locator(".view-project, .view-edit").first()).toBeVisible({ timeout: 15000 });
+  if ((await page.locator(`.view-${view}`).count()) === 0) await switchMode(page, view);
+  await page.waitForSelector(`.view-${view}`);
 }
 
 /**
@@ -34,5 +30,6 @@ export async function scrollRailTo(page: Page, selector: string) {
 
 /** Switches the open pattern between Edit and Project, from the rail. */
 export async function switchMode(page: Page, mode: "edit" | "project") {
-  await page.locator(`.app-rail .mode-toggle[data-target="${mode}"]`).click();
+  await page.locator(`.app-rail .mode-tab[data-mode="${mode}"]`).click();
+  await page.waitForSelector(`.view-${mode}`);
 }

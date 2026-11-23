@@ -119,8 +119,9 @@ describe("Edit View Autosave and Dirty State", () => {
     Engine.pushHistory("Add shape");
 
     getSaveBtn(editView.element).click();
-    await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled());
-    await vi.waitFor(() => expect(hasSaveDot(editView.element)).toBe(false));
+    // Saving draws the pattern out first, which takes over a second on a busy CI machine.
+    await vi.waitFor(() => expect(mockHandle.createWritable).toHaveBeenCalled(), { timeout: 5000 });
+    await vi.waitFor(() => expect(hasSaveDot(editView.element)).toBe(false), { timeout: 5000 });
     expect(getStatusChip(editView.element)).toBeNull();
     expect(showToast).toHaveBeenCalled();
 

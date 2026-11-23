@@ -438,6 +438,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   // Observer to handle resizing correctly
   let lastSize = { w: 0, h: 0 };
   const ro = new ResizeObserver(() => {
+    // Taken off the page (its view was drawn again): a last report from it would hand the view
+    // the corners it had then, over newer ones (a photo's kept corners, read meanwhile).
+    if (!container.isConnected) return;
     widthSpot = heightSpot = null;
     const w = container.clientWidth;
     const h = container.clientHeight;

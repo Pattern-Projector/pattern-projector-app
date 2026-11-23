@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { formatPatternName, renderLoadView, invalidateLoadViewCache, drawStaleThumbnails } from "./index";
+import { renderLoadView, invalidateLoadViewCache, drawStaleThumbnails } from "./index";
+import { formatPatternName } from "@/lib/opening";
 import { state } from "@/state";
 import * as storage from "@/lib/storage";
 import * as Engine from "@/views/project/engine";
@@ -332,6 +333,8 @@ describe("Load View", () => {
       vi.spyOn(storage, "listProjects")
         .mockResolvedValueOnce(mockFiles as any)
         .mockResolvedValue([]);
+      // The x reads the pattern as it is now before deciding whether to ask.
+      vi.spyOn(storage, "getProject").mockResolvedValue(mockFiles[0] as any);
       const remove = vi.spyOn(storage, "deleteProject").mockResolvedValue();
 
       state.currentProjectId = "1";

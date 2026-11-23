@@ -75,6 +75,21 @@ describe("navigation", () => {
     back.mockRestore();
     vi.useRealTimers();
   });
+  it("doesn't pull a pattern opened right after going back to the library", () => {
+    vi.useFakeTimers();
+    state.silentSetView("project");
+    history.replaceState({ view: "project", fromLoad: true }, "", "");
+    const back = vi.spyOn(history, "back").mockImplementation(() => {
+      state.silentSetView("load");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: { view: "load" } }));
+    });
+    closePattern();
+    state.view = "edit";
+    vi.advanceTimersByTime(150);
+    expect(state.view).toBe("edit");
+    back.mockRestore();
+    vi.useRealTimers();
+  });
   it("asks a leaving view once, however the pattern was opened", () => {
     state.silentSetView("project");
     history.replaceState({ view: "project", fromLoad: true }, "", "");

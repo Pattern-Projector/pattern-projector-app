@@ -38,7 +38,6 @@ jobs:
 
       - name: Run Vitest (Logic)
         run: npm run test -- --run
-        continue-on-error: true
 
       - name: Run Playwright tests (Visual/UI)
         run: npx playwright test

@@ -163,7 +163,7 @@ interface ProjectRectAnnotation {
   unit: "in" | "cm";
 }
 
-interface MarkingsData {
+export interface MarkingsData {
   rectangles: ProjectRectAnnotation[];
   draftingLines: DraftingLine[];
   draftingTexts: DraftingText[];
@@ -302,8 +302,18 @@ export function writeMarkingsToSvgEl(
 }
 
 /** Updates the `<g id="Markings" data-piece="Markings">` piece inside an SVG string. */
+/**
+ * Whether a pattern's SVG can hold markings (rectangles, drafting) at all: a quick look at the
+ * text, so a big pattern without any isn't read in full to find none.
+ */
+export function mayHaveMarkings(svgText: string): boolean {
+  return svgText.includes("Markings") || svgText.includes("drafting-annotations");
+}
+
 export function syncMarkingsInSvg(svgText: string, data: MarkingsData): string {
   if (!svgText || typeof DOMParser === "undefined") return svgText;
+  const nothingToWrite = data.rectangles.length === 0 && data.draftingLines.length === 0 && data.draftingTexts.length === 0;
+  if (nothingToWrite && !mayHaveMarkings(svgText)) return svgText;
   try {
     const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
     const svgEl = doc.documentElement as unknown as SVGSVGElement | null;

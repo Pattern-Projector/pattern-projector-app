@@ -25,8 +25,9 @@ test.describe("Extended mode", () => {
     await projector.setViewportSize({ width: 1024, height: 576 });
     await expect(page.locator(".btn-extend")).toHaveClass(/active/);
     await expect(page.locator(".projector-frame-edge")).toBeVisible();
-    // Not full screen yet: it asks which display.
-    await expect(projector.locator(".projector-picker")).toBeVisible();
+    // Not full screen yet. The grid is showing there, so it offers full screen without covering it.
+    await expect(projector.locator(".projector-fullscreen-btn")).toBeVisible();
+    await expect(projector.locator(".projector-picker")).toBeHidden();
 
     // Moving a corner here moves it there, in the projector window's pixels.
     const cornerX = () => projector.evaluate(() => Number(document.querySelector(".calibrate-grid-svg circle")?.getAttribute("cx")));

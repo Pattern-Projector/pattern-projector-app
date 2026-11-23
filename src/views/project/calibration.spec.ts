@@ -22,6 +22,20 @@ test.describe("Project Calibration", () => {
     });
   });
 
+  test("Done's checkmark sits in the middle of the button", async ({ page }) => {
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/layered-pattern.svg");
+    const done = page.locator(".btn-save-project-calibrate");
+    await expect(done).toBeVisible();
+    const gaps = await done.evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      const s = b.querySelector(".icon svg")!.getBoundingClientRect();
+      return { left: s.left - r.left, right: r.right - s.right, top: s.top - r.top, bottom: r.bottom - s.bottom };
+    });
+    expect(Math.abs(gaps.left - gaps.right)).toBeLessThanOrEqual(1);
+    expect(Math.abs(gaps.top - gaps.bottom)).toBeLessThanOrEqual(1);
+  });
+
   test("should render calibration grid and allow editing dimensions", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/layered-pattern.svg");

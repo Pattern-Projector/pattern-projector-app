@@ -2,8 +2,8 @@
  * Importing a photo of a pattern: Calibrate (four corners on a rectangle of known size, such as a
  * cutting mat's grid, which straightens the photo and gives it its true size; Rotate turns it
  * upright) and Enhance (crop, and clean up the background), then Save, which makes it an SVG at
- * true size. Until the corners are moved, the grid is the whole photo at 96 pixels to the inch, so
- * saving straight away keeps the photo as it is.
+ * true size. Until the corners are moved, the grid is drawn at 96 pixels to the inch, so saving
+ * straight away keeps the photo at that scale.
  *
  * The photo, the grid's lines and the result are drawn with WebGL in one canvas (src/lib/photo-gl.ts),
  * which also straightens and cleans the photo. The corners and the size boxes are on top of it.
@@ -124,8 +124,8 @@ function saveStored(s: Session) {
   void saveImportSettings(key, stored as unknown as Record<string, unknown>);
 }
 
-// Default grid: ~80% centered in the frame, sized at 96 PPI rounded up to integer dimensions,
-// with corners shifted to match width / height so instant save preserves the input aspect ratio.
+// Default grid: about 80% of the photo, centred, in whole inches (or centimetres), drawn at
+// exactly 96 pixels to the inch. Saving without moving the corners keeps the photo at 96 PPI.
 const PHOTO_PPI = 96;
 const DEFAULT_SPAN = 0.8;
 
@@ -137,9 +137,13 @@ export function defaultCalibration(natural: { width: number; height: number }): 
   const width = Math.max(1, Math.ceil((DEFAULT_SPAN * w / PHOTO_PPI) * unitScale));
   const height = Math.max(1, Math.ceil((DEFAULT_SPAN * h / PHOTO_PPI) * unitScale));
 
-  const ratio = (width / height) / (w / h);
-  const fx = ratio >= 1 ? DEFAULT_SPAN : DEFAULT_SPAN * ratio;
-  const fy = ratio >= 1 ? DEFAULT_SPAN / ratio : DEFAULT_SPAN;
+  // The grid's share of the photo at 96 PPI. Rounding up can make it wider than a small photo;
+  // then both sides shrink alike, so the scale is still the same across and down.
+  let fx = (width / unitScale) * PHOTO_PPI / w;
+  let fy = (height / unitScale) * PHOTO_PPI / h;
+  const over = Math.max(fx, fy, 1);
+  fx /= over;
+  fy /= over;
   const left = 0.5 - fx / 2;
   const right = 0.5 + fx / 2;
   const top = 0.5 - fy / 2;
@@ -175,6 +179,9 @@ async function ensureCalibration(s: Session) {
     const img = await loadImage(state.fileData as Blob);
     s.natural = turnedSize(s.turns, img.naturalWidth, img.naturalHeight);
   }
+  // The corners kept from last time may have been read while the photo loaded (on a slow
+  // device, they often are): they win over the default.
+  if (!s.needsDefault) return;
   setDefaultCalibration(s, s.natural);
 }
 

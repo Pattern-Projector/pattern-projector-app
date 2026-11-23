@@ -150,8 +150,9 @@ export function planUnwarp(calibration: ImageCalibration, photoW: number, photoH
   maxX = Math.max(physW, Math.min(maxX, physW * 2));
   maxY = Math.max(physH, Math.min(maxY, physH * 2));
 
-  const outW = Math.ceil(maxX - minX);
-  const outH = Math.ceil(maxY - minY);
+  // Rounded up to whole pixels, less a hair, so 800.0000001 from the arithmetic stays 800.
+  const outW = Math.ceil(maxX - minX - 1e-6);
+  const outH = Math.ceil(maxY - minY - 1e-6);
   // Capped, so it fits on the GPU and in a canvas on every device.
   const scaleDown = canvasScale(outW, outH, maxSide);
   const pixelW = Math.max(1, Math.floor(outW * scaleDown));

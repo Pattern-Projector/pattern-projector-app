@@ -817,19 +817,23 @@ export async function saveSettings() {
     if (state.currentSvg) {
       const { writePatternBlock } = await import("@/lib/pattern-block");
       const { syncMarkingsInSvg } = await import("./edits");
-      let updatedSvg = writePatternBlock(state.currentSvg, {
+      const withBlock = writePatternBlock(state.currentSvg, {
         id: state.currentProjectId,
         project: {
           lines: settings.lines,
           lineWeight: settings.lineWeight,
         },
       });
-      updatedSvg = syncMarkingsInSvg(updatedSvg, {
+      const updatedSvg = syncMarkingsInSvg(withBlock, {
         rectangles: settings.rectangles,
         draftingLines: settings.draftingLines,
         draftingTexts: settings.draftingTexts,
       });
       if (updatedSvg !== state.currentSvg) {
+        // Guidelines and drawings are changes to save; the line weight and the block aren't.
+        const drawings = drawingsKey();
+        const settingsOnly = drawings === savedDrawings;
+        savedDrawings = drawings;
         state.currentSvg = updatedSvg;
         const { savePattern } = await import("@/lib/save");
         await savePattern({
@@ -838,10 +842,18 @@ export async function saveSettings() {
           name: state.currentFileName || "pattern.svg",
           silent: true,
           workingCopyOnly: true,
+          settingsOnly,
         });
       }
     }
   }
+}
+
+/** What's drawn on the pattern in Project, as it was last read or saved. */
+let savedDrawings = "";
+
+function drawingsKey(): string {
+  return JSON.stringify([settings.lines, settings.rectangles, settings.draftingLines, settings.draftingTexts]);
 }
 
 export function resetPatternState() {
@@ -869,6 +881,7 @@ export function resetPatternState() {
   settings.isWaitingToDrawNewLine = false;
   settings.isDrawing = false;
   settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
+  savedDrawings = drawingsKey();
 }
 
 export async function loadPatternSettings(_fileName: string) {
@@ -878,12 +891,12 @@ export async function loadPatternSettings(_fileName: string) {
 
   const { getProject } = await import("@/lib/storage");
   const { readPatternBlock } = await import("@/lib/pattern-block");
-  const { readMarkingsFromSvgEl } = await import("./edits");
+  const { mayHaveMarkings, readMarkingsFromSvgEl } = await import("./edits");
   const project = state.currentProjectId ? await getProject(state.currentProjectId) : undefined;
   const view = project?.view;
   const blockProject = state.currentSvg ? readPatternBlock(state.currentSvg)?.project : undefined;
   let markings: ReturnType<typeof readMarkingsFromSvgEl> = null;
-  if (state.currentSvg && typeof DOMParser !== "undefined") {
+  if (state.currentSvg && typeof DOMParser !== "undefined" && mayHaveMarkings(state.currentSvg)) {
     const doc = new DOMParser().parseFromString(state.currentSvg, "image/svg+xml");
     const svgEl = doc.documentElement as unknown as SVGSVGElement | null;
     if (svgEl && svgEl.tagName.toLowerCase() === "svg") {
@@ -916,6 +929,7 @@ export async function loadPatternSettings(_fileName: string) {
   settings.isWaitingToDrawNewLine = false;
   settings.isDrawing = false;
   settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
+  savedDrawings = drawingsKey();
 }
 
 export let settingsLoaded = false;

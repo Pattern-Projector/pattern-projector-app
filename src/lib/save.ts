@@ -34,6 +34,11 @@ interface SavePatternOptions {
   replaceChanged?: boolean;
   /** When true, skips prompting/writing a home file or downloading (only writes working copy). */
   workingCopyOnly?: boolean;
+  /**
+   * Only the pattern's settings changed (its line weight, the block that names it), not what's
+   * drawn. A pattern that was in its file stays counted as in it, so closing it doesn't ask.
+   */
+  settingsOnly?: boolean;
 }
 
 interface SavePatternResult {
@@ -254,7 +259,9 @@ export async function makeRoomForProject(excludeId?: string): Promise<boolean> {
 /**
  * Removes a project card by hand, prompting first if it has changes that aren't in a file.
  */
-export async function confirmRemoveProject(project: ProjectRecord): Promise<boolean> {
+export async function confirmRemoveProject(listed: ProjectRecord): Promise<boolean> {
+  // The card may have been drawn before the pattern's last change was saved: ask about it as it is now.
+  const project = (await getProject(listed.id)) ?? listed;
   if (!isProjectInFile(project)) {
     const choice = await askUnsavedLeaveAction(project);
     if (choice === "cancel") return false;
@@ -309,6 +316,14 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     bytes: buffer.byteLength,
     thumbnail: existing?.thumbnail ?? "",
   };
+  if (options.settingsOnly && existing) {
+    if (existing.home && existing.home.savedRevision === existing.revision) {
+      record.home = { ...existing.home, savedRevision: nextRevision };
+    }
+    if (existing.exportedRevision === existing.revision) {
+      record.exportedRevision = nextRevision;
+    }
+  }
 
   try {
     if (!existing) {
