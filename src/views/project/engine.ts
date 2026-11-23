@@ -570,9 +570,6 @@ export interface ProjectSettings extends CalibrateSettings {
   showLayers: boolean;
   activePointIndex: number | null;
   showGrid: boolean;
-  showBorder: boolean;
-  showPaper: boolean;
-  showFlipLines: boolean;
   showWrongSide: boolean;
   isZoomedOut: boolean;
 
@@ -658,9 +655,6 @@ export const settings: ProjectSettings = {
   showLayers: false,
   activePointIndex: null,
   showGrid: false,
-  showBorder: false,
-  showPaper: false,
-  showFlipLines: false,
   showWrongSide: true,
   isZoomedOut: false,
 
@@ -783,6 +777,10 @@ export function setPersistPointsOverride(fn: (() => Point[]) | null) {
 /** Drops what belongs to one pattern and fills in settings added since they were saved. */
 function normalizeSavedSettings(saved: any) {
   stripPatternSpecificFields(saved);
+  // Overlays that were taken out: the border is part of the grid now.
+  delete saved.showBorder;
+  delete saved.showPaper;
+  delete saved.showFlipLines;
   if (saved.showMovement === undefined) {
     saved.showMovement = isTouchScreenDevice();
   }

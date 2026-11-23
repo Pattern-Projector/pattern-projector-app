@@ -121,7 +121,7 @@ describe("renderProjectToolbar when isCalibrating", () => {
     displayBtn.click();
     const panel = document.querySelector(".display-panel") as HTMLElement;
     expect(panel).not.toBeNull();
-    expect(panel.querySelectorAll(".display-toggle")).toHaveLength(5);
+    expect(panel.querySelectorAll(".display-toggle")).toHaveLength(2);
     expect(panel.querySelector(".display-stepper.line-weight-toolbar .stepper-input")).not.toBeNull();
     expect(panel.querySelector(".display-stepper.scale-toolbar .stepper-input")).not.toBeNull();
     (panel.querySelector(".display-showGrid") as HTMLButtonElement).click();

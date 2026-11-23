@@ -1,12 +1,12 @@
 import paper from "paper";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { createMagnifierCallout, drawMagnified } from "@/lib/magnifier";
+import { createMagnifierCallout, drawMagnified, TOUCH_LOUPE_SIZE } from "@/lib/magnifier";
 import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
 import * as Engine from "@/views/edit/engine";
 
 /** The loupe's size (it fits the arrows round it) and how much it magnifies. */
-const SIZE = 180;
+const SIZE = TOUCH_LOUPE_SIZE;
 const ZOOM = 4;
 
 /** What the arrows move: where it is (pattern units), and moving it by a step. */

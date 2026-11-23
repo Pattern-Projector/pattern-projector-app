@@ -471,10 +471,11 @@ describe("setupKeyboard", () => {
     ctx.elements.workspace.dispatchEvent(pointerMoveEvent);
 
     expect(ctx.state.isPanning).toBe(false);
-    expect(ctx.elements.magnifier.style.width).toBe("100px");
-    expect(ctx.elements.magnifier.style.left).toBe("200px");
-    expect(ctx.elements.magnifier.style.top).toBe("180px");
-    expect(ctx.elements.crosshair.style.display).toBe("");
+    // On touch the magnify tool is a big loupe, without a crosshair.
+    expect(ctx.elements.magnifier.style.width).toBe("360px");
+    expect(ctx.elements.magnifier.style.left).toBe("70px");
+    expect(ctx.elements.magnifier.style.top).toBe("320px");
+    expect(ctx.elements.crosshair.style.display).toBe("none");
 
     const pointerUpEvent = new PointerEvent("pointerup", {
       clientX: 250,
@@ -540,7 +541,7 @@ describe("setupKeyboard", () => {
       bubbles: true
     }));
 
-    expect(ctx.elements.magnifier.style.left).toBe("150px");
+    expect(ctx.elements.magnifier.style.left).toBe("20px");
 
     ctx.elements.workspace.dispatchEvent(new PointerEvent("pointerup", {
       clientX: 200,

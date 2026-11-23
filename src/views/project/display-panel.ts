@@ -16,12 +16,9 @@ const displayPanel = anchoredPopover();
 /** Where the pattern goes, from the calibration toolbar. */
 const projectOnMenu = anchoredPopover();
 
-type OverlayKey = "showGrid" | "showBorder" | "showPaper" | "showFlipLines" | "showWrongSide";
+type OverlayKey = "showGrid" | "showWrongSide";
 const OVERLAYS: [OverlayKey, IconName, string][] = [
   ["showGrid", "grid_on", "Header.overlayOptionGrid"],
-  ["showBorder", "crop_square", "Header.overlayOptionBorder"],
-  ["showPaper", "description", "Header.overlayOptionPaper"],
-  ["showFlipLines", "add", "Header.overlayOptionFliplines"],
   ["showWrongSide", "texture", "Header.overlayOptionFlippedPattern"],
 ];
 

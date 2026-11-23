@@ -60,12 +60,6 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(gridBtn).toBeVisible();
     await gridBtn.click();
     await expect(gridBtn).toHaveClass(/active/);
-
-    // Toggle border overlay
-    const borderBtn = page.locator(".display-panel .display-showBorder");
-    await expect(borderBtn).toBeVisible();
-    await borderBtn.click();
-    await expect(borderBtn).toHaveClass(/active/);
   });
 
   test("should support changing pattern scale and show warning banner", async ({ page }) => {

@@ -122,7 +122,8 @@ export function updateSvgGrid(
   if (!isConvexProjective) {
     paths += `<path d="${quadD}" fill="#000000" stroke="${gridColor}" stroke-width="2" opacity="1" />`;
   } else {
-    if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
+    // The grid overlay comes with its border.
+    if (sEng.isCalibrating || sEng.showGrid || (!isOverlay)) {
       if (sEng.isCalibrating && !isOverlay) {
         for (let i = 0; i < 4; i++) {
           const j = (i + 1) % 4;
@@ -164,32 +165,6 @@ export function updateSvgGrid(
           paths += `<line class="calibrate-inset-line" x1="${e.x}" y1="${e.y}" x2="${inset.x}" y2="${inset.y}" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
         }
       }
-    }
-
-    if (!sEng.isCalibrating && sEng.showPaper) {
-      const [text, paperW, paperH] = s.unit === "cm" ? ["A4", 29.7, 21] : ["11x8.5", 11, 8.5];
-      const offsetX = (s.width - paperW) / 2;
-      const offsetY = (s.height - paperH) / 2;
-      const [pTL, pTR, pBR, pBL] = [
-        transformPoint({ x: offsetX, y: offsetY }, calMatrix3x3),
-        transformPoint({ x: offsetX + paperW, y: offsetY }, calMatrix3x3),
-        transformPoint({ x: offsetX + paperW, y: offsetY + paperH }, calMatrix3x3),
-        transformPoint({ x: offsetX, y: offsetY + paperH }, calMatrix3x3)
-      ];
-      const paperQuad = `M${pTL.x},${pTL.y} L${pTR.x},${pTR.y} L${pBR.x},${pBR.y} L${pBL.x},${pBL.y} Z`;
-      paths += `<path d="${paperQuad}" fill="none" stroke="${gridColor}" stroke-width="4" stroke-dasharray="4,2" opacity="${globalAlpha}" />`;
-      
-      const pC = transformPoint({ x: s.width / 2, y: s.height / 2 }, calMatrix3x3);
-      paths += `<text x="${pC.x}" y="${pC.y}" fill="${gridColor}" font-weight="bold" font-size="32" font-family="monospace" text-anchor="middle" dominant-baseline="middle" opacity="${globalAlpha}">${text}</text>`;
-    }
-
-    if (!sEng.isCalibrating && sEng.showFlipLines) {
-      const pL = transformPoint({ x: 0, y: s.height / 2 }, calMatrix3x3);
-      const pR = transformPoint({ x: s.width, y: s.height / 2 }, calMatrix3x3);
-      const pT = transformPoint({ x: s.width / 2, y: 0 }, calMatrix3x3);
-      const pB = transformPoint({ x: s.width / 2, y: s.height }, calMatrix3x3);
-      paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
-      paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
     }
 
     const shouldHideGrid = isOverlay ? (!sEng.showGrid) : false;

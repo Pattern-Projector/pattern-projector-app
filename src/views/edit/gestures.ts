@@ -1,5 +1,5 @@
 import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
-import { drawMagnified, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout } from "@/lib/magnifier";
+import { drawMagnified, getMagnifierPosition, loupeSize, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
@@ -219,7 +219,7 @@ export function setupEditGestures(
     if (!deps.magnifier || !deps.magCanvas || !deps.canvas) return;
     loupeAt = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
     const { magnifier, magCanvas, canvas } = deps;
-    const magSize = LOUPE_SIZE;
+    const magSize = loupeSize(e.pointerType);
     magnifier.style.display = "block";
     magnifier.style.width = `${magSize}px`;
     magnifier.style.height = `${magSize}px`;

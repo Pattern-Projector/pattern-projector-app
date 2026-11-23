@@ -2,8 +2,9 @@
    menus, the rail, the sidebar and dialogs. */
 .loupe-container {
   position: fixed;
-  width: 180px;
-  height: 180px;
+  /* TOUCH_LOUPE_SIZE in src/lib/magnifier.ts. */
+  width: 240px;
+  height: 240px;
   z-index: 1150;
   pointer-events: none;
   touch-action: none;

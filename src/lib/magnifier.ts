@@ -7,8 +7,23 @@
  */
 export type MagnifierKind = "lens" | "loupe";
 
-/** How big the loupe is on screen. Small, so it stays out of the way. */
-export const LOUPE_SIZE = 100;
+/** How big the loupe is on screen with a mouse. Small, so it stays out of the way. */
+const LOUPE_SIZE = 100;
+/** How big the loupe is on a touch screen: big enough to see round a finger. */
+export const TOUCH_LOUPE_SIZE = 240;
+/** The project view's magnify tool on a touch screen, where it's a loupe: for looking, so bigger. */
+export const TOUCH_MAGNIFY_SIZE = 360;
+
+/** A loupe size that still fits on a small screen. */
+export function fitLoupeSize(size: number): number {
+  const screen = Math.min(window.innerWidth || size, window.innerHeight || size);
+  return Math.max(LOUPE_SIZE, Math.min(size, screen - 48));
+}
+
+/** How big the loupe is for this pointer. */
+export function loupeSize(pointerType?: string): number {
+  return pointerType === "touch" || pointerType === "pen" ? fitLoupeSize(TOUCH_LOUPE_SIZE) : LOUPE_SIZE;
+}
 
 /** Where a lens of this size goes so its middle is on the pointer. */
 export function getLensPosition(cursorX: number, cursorY: number, size: number): { left: number; top: number } {

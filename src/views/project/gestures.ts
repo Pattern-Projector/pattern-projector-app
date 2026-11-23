@@ -9,7 +9,7 @@ import { state } from "@/state";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
-import { getLensPosition, getMagnifierPosition, LOUPE_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
+import { fitLoupeSize, getLensPosition, getMagnifierPosition, loupeSize, TOUCH_LOUPE_SIZE, TOUCH_MAGNIFY_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingWaymarkState } from "@/components/drafting/overlay";
 import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
@@ -29,10 +29,10 @@ export function projectMagnifierKind(isMagnifying: boolean, isTouch: boolean): M
 }
 
 /** Where the loupe goes: trailing the pointer, or beside it without a callout to keep track. */
-function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number, pointerType?: string) {
+function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number, pointerType: string | undefined, size: number) {
   return callout
-    ? callout.place(x, y, LOUPE_SIZE, { pointerType })
-    : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: LOUPE_SIZE, magHeight: LOUPE_SIZE });
+    ? callout.place(x, y, size, { pointerType })
+    : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: size, magHeight: size });
 }
 
 function updateProjectMagnifier(
@@ -51,7 +51,9 @@ function updateProjectMagnifier(
   if (shouldShowMagnifier) {
     const isTouch = (pointerType === "touch" || pointerType === "pen") || (pointerType !== "mouse" && Engine.isTouchScreenDevice());
     const kind = projectMagnifierKind(s.isMagnifying, isTouch);
-    const magSize = kind === "lens" ? 400 : LOUPE_SIZE;
+    const magSize = kind === "lens" ? 400
+      : s.isMagnifying ? fitLoupeSize(TOUCH_MAGNIFY_SIZE)
+      : loupeSize(isTouch ? "touch" : "mouse");
     const magHalf = magSize / 2;
 
     magnifier.style.display = "block";
@@ -83,7 +85,7 @@ function updateProjectMagnifier(
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
     const magPos = kind === "lens"
       ? getLensPosition(clientX, clientY, magSize)
-      : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse");
+      : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse", magSize);
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
     magnifier.classList.toggle("magnifier-lens", kind === "lens");
@@ -91,7 +93,8 @@ function updateProjectMagnifier(
       crosshair.style.display = "none";
       elements.callout?.hide();
     } else {
-      crosshair.style.display = "";
+      // The magnify tool is for looking, not placing: no crosshair.
+      crosshair.style.display = s.isMagnifying ? "none" : "";
       elements.callout?.update(clientX, clientY, magPos.left, magPos.top, magSize, 4);
     }
   } else {
@@ -123,7 +126,7 @@ let lastSegmentTap: { line: number; segment: number; time: number; x: number; y:
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
 /** The pen's nudge loupe (on a touch screen): its size, with room for the arrows round it. */
-const PEN_NUDGE_SIZE = 180;
+const PEN_NUDGE_SIZE = TOUCH_LOUPE_SIZE;
 
 /**
  * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
@@ -412,7 +415,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   /** The small magnifier beside the pointer while placing or moving a point. */
   const updateMagnifierAt = (e: PointerEvent) => {
-    showLoupe(e.clientX, e.clientY, LOUPE_SIZE, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType));
+    const size = loupeSize(e.pointerType);
+    showLoupe(e.clientX, e.clientY, size, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType, size));
   };
 
   const renderGuidelinesNow = () => {

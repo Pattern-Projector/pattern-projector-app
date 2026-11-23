@@ -24,7 +24,7 @@ import {
   loadImportSettings,
   saveImportSettings,
 } from "@/lib/storage";
-import { createMagnifierCallout } from "@/lib/magnifier";
+import { createMagnifierCallout, TOUCH_LOUPE_SIZE } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
@@ -407,7 +407,7 @@ export function renderImageImportView(): ViewResult {
 
     // Loupe magnifier for inspecting and nudging corners precisely. Bigger than the other loupes,
     // to fit its nudge buttons (see .loupe-container).
-    const magSize = 180;
+    const magSize = TOUCH_LOUPE_SIZE;
     const magZoom = 4;
     const magCanvas = el("canvas", {
       style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;",

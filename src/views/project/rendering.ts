@@ -208,7 +208,7 @@ export function updateTransform(ctx: ProjectContext) {
     dom.magContent.style.display = newMagDisplay;
   }
   
-  const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
+  const showGridOverlay = s.isCalibrating || s.showGrid || s.showWrongSide;
   const newGridDisplay = showGridOverlay ? "block" : "none";
   if (dom.gridOverlay.style.display !== newGridDisplay) {
     dom.gridOverlay.style.display = newGridDisplay;
