@@ -11,7 +11,6 @@ import {
   isFindPiecesWizardActive,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
-import { stampSizeFromWidth } from "./symbol-cursor";
 import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
 import { inkKey, styleGuideLine } from "./engine/ink";
 import type { PenNudge } from "./pen-nudge";
@@ -132,9 +131,13 @@ export function setupEditGestures(
     }
 
     const stampGroup = new Engine.paperScope.Group();
-    stampGroup.data = { isStamp: true, icon };
+    // The same size and way round as the last stamp that was resized or turned.
+    const size = s.stampSize || 20;
+    const rotation = s.stampRotation || 0;
+    stampGroup.data = { isStamp: true, icon, size, rotation };
 
-    Engine.drawStampMarks(stampGroup, icon, pt, s.stampSize || 20);
+    Engine.drawStampMarks(stampGroup, icon, pt, size);
+    if (rotation) stampGroup.rotate(rotation, pt);
 
     if (targetGroup) {
       targetGroup.addChild(stampGroup);
@@ -2200,6 +2203,7 @@ export function setupEditGestures(
           }
           if (rotateTargetItem) {
             rotateTargetItem.rotate(deltaAngle, rotateCenter!);
+            if (rotateTargetItem.data?.isStamp) Engine.noteStampTurned(rotateTargetItem, deltaAngle);
             // A grainline remembers where its ends are: turned with it.
             Engine.syncGrainlineDataInItem(rotateTargetItem);
           } else {
@@ -2231,6 +2235,7 @@ export function setupEditGestures(
               const newW = curW * factor;
               const newH = curH * factor;
               if ((curW === 0 || newW >= 6) && (curH === 0 || newH >= 6) && newW <= 600 && newH <= 600) {
+                if (scaleTargetItem.data?.isStamp) Engine.noteStampScaled(scaleTargetItem, factor);
                 scaleTargetItem.scale(factor, scaleCenter);
                 scaleStartDistance = currentDist;
                 Engine.updateLayoutSelectionBoxes();
@@ -2518,11 +2523,9 @@ export function setupEditGestures(
 
     if (isScalingSelection) {
       isScalingSelection = false;
+      // Resizing a stamp sets the size for the next one.
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
-        const dim = stampSizeFromWidth(scaleTargetItem.data.icon, scaleTargetItem.bounds.width);
-        if (dim > 0) {
-          Engine.settings.stampSize = Math.round(dim);
-        }
+        Engine.settings.stampSize = Math.round(Engine.stampSizeOf(scaleTargetItem));
       }
       // Resizing text sets the size for the next one.
       if (scaleTargetItem && scaleTargetItem.className === "PointText") {
@@ -2535,6 +2538,10 @@ export function setupEditGestures(
 
     if (isRotatingSelection) {
       isRotatingSelection = false;
+      // Turning a stamp sets which way round the next one goes.
+      if (rotateTargetItem && rotateTargetItem.data?.isStamp) {
+        Engine.settings.stampRotation = rotateTargetItem.data.rotation || 0;
+      }
       rotateCenter = null;
       rotateTargetItem = null;
       finishTransform(didPushRotateHistory);
@@ -2810,11 +2817,9 @@ export function setupEditGestures(
 
     if (isScalingSelection) {
       isScalingSelection = false;
+      // Resizing a stamp sets the size for the next one.
       if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
-        const dim = stampSizeFromWidth(scaleTargetItem.data.icon, scaleTargetItem.bounds.width);
-        if (dim > 0) {
-          Engine.settings.stampSize = Math.round(dim);
-        }
+        Engine.settings.stampSize = Math.round(Engine.stampSizeOf(scaleTargetItem));
       }
       scaleCenter = null;
       scaleTargetItem = null;
@@ -2823,6 +2828,10 @@ export function setupEditGestures(
 
     if (isRotatingSelection) {
       isRotatingSelection = false;
+      // Turning a stamp sets which way round the next one goes.
+      if (rotateTargetItem && rotateTargetItem.data?.isStamp) {
+        Engine.settings.stampRotation = rotateTargetItem.data.rotation || 0;
+      }
       rotateCenter = null;
       rotateTargetItem = null;
       finishTransform(didPushRotateHistory);

@@ -157,6 +157,52 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(importedLayers.map((l: paper.Layer) => l.name)).toEqual(["Front Bodice", "Back Bodice", "Sleeve"]);
   });
 
+  it('draws stamps with lines that widen with the zoom, so they stay thin zoomed out', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 0.25;
+
+    const group = new scope.Group();
+    Engine.drawStampMarks(group, "svg-buttonhole", new scope.Point(100, 100), 20);
+    const marks = group.children;
+    expect(marks.length).toBe(3);
+    marks.forEach((m: any) => {
+      expect(m.data.drawn).toBe(true);
+      expect(m.strokeWidth).toBe(Engine.drawnLineWidth(0.25));
+    });
+    Engine.restyleDrawnLines(2);
+    marks.forEach((m: any) => expect(m.strokeWidth).toBe(Engine.drawnLineWidth(2)));
+  });
+
+  it('keeps a stamp\'s size and turn as it is resized and turned', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const stamp = new scope.Group();
+    stamp.data = { isStamp: true, icon: "svg-buttonhole", size: 20, rotation: 0 };
+    Engine.drawStampMarks(stamp, "svg-buttonhole", new scope.Point(100, 100), 20);
+
+    Engine.noteStampTurned(stamp, 90);
+    stamp.rotate(90);
+    Engine.noteStampTurned(stamp, -120);
+    expect(stamp.data.rotation).toBeCloseTo(330);
+
+    // Its size isn't thrown off by being turned.
+    Engine.noteStampScaled(stamp, 1.5);
+    stamp.scale(1.5);
+    expect(Engine.stampSizeOf(stamp)).toBeCloseTo(30);
+
+    // A stamp from before sizes were kept: worked out from its width.
+    const old = new scope.Group();
+    old.data = { isStamp: true, icon: "svg-buttonhole" };
+    Engine.drawStampMarks(old, "svg-buttonhole", new scope.Point(200, 200), 25);
+    expect(Engine.stampSizeOf(old)).toBeCloseTo(25);
+  });
+
   it('creates rotate and scale selection handles around a selected stamp item in move tool', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();

@@ -601,7 +601,7 @@ html[data-show-labels="true"] .app-rail.rail-horizontal :is(.btn-ghost, .btn-pri
 }
 
 /*
- * The top toolbar of the edit view, slim: 52px high with its border (1px line, 5px round a 40px control), so there is the same space round its controls as round the rail's tools. (The import view shares the controls' sizes below, but its names sit above them, so it keeps its own height.) Its controls look 34px high (icon
+ * The top toolbar of the edit view, slim: as high as the narrow rail is wide (46px with its border), so there is the same space round its controls as round the rail's tools. (The import view shares the controls' sizes below, but its names sit above them, so it keeps its own height.) Its controls look 34px high (icon
  * buttons 34 by 34, square), and each one's touch area is 44px: stretched out (the ::before) to
  * the bar's edge, and across to the next icon, 44px away. The stepper's number box is the one
  * control without it (an input can't have one). With "Show Button Labels" on, buttons carry

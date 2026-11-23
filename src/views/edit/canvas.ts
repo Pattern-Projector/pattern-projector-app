@@ -158,7 +158,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       const icon = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
       const size = s.stampSize || 20;
       const zoom = s.zoom || 1;
-      const cursor = getSymbolCursor(icon, size, zoom);
+      const cursor = getSymbolCursor(icon, size, zoom, s.stampRotation || 0);
       workspace.style.cursor = cursor;
       canvas.style.cursor = cursor;
     } else if (s.activeTool === "notch") {

@@ -1,5 +1,5 @@
-import { paperScope, EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH } from "../state";
-import { SYMBOL_INK } from "../../symbol-cursor";
+import { paperScope, EDIT_ANNOTATION_COLOR, markDrawnLine } from "../state";
+import { SYMBOL_INK, stampSizeFromWidth } from "../../symbol-cursor";
 
 interface StampHooks {
   saveSettings?: () => void;
@@ -35,6 +35,23 @@ export function getSelectedStampItem(): paper.Item | null {
   return null;
 }
 
+
+/** A stamp's size, kept as it's placed and resized. Stamps from before then are worked out from how wide they're drawn. */
+export function stampSizeOf(stamp: paper.Item): number {
+  const size = stamp.data?.size;
+  return typeof size === "number" && size > 0 ? size : stampSizeFromWidth(stamp.data?.icon, stamp.bounds.width);
+}
+
+/** Notes a stamp being resized by `factor`. Call it before scaling, so an older stamp's size is read first. */
+export function noteStampScaled(stamp: paper.Item, factor: number) {
+  stamp.data.size = stampSizeOf(stamp) * factor;
+}
+
+/** Notes a stamp being turned by `degrees`, so the next one can be placed the same way round. */
+export function noteStampTurned(stamp: paper.Item, degrees: number) {
+  const turned = ((stamp.data?.rotation || 0) + degrees) % 360;
+  stamp.data.rotation = turned < 0 ? turned + 360 : turned;
+}
 
 /** The star's points, and how far in its corners between them are, as a share of its outer radius. */
 const STAR_INNER = 0.42;
@@ -77,8 +94,9 @@ export function drawStampMarks(group: paper.Group, icon: string, at: paper.Point
   }
   marks.forEach((mark) => {
     mark.strokeColor = new scope.Color(EDIT_ANNOTATION_COLOR);
-    mark.strokeWidth = DRAWN_LINE_WIDTH;
+    // Widened with the zoom like other drawn lines, so a stamp doesn't turn into a blob zoomed out.
     mark.strokeScaling = false;
+    markDrawnLine(mark);
     mark.strokeCap = "round";
     group.addChild(mark);
   });

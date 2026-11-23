@@ -409,7 +409,8 @@ body:has(.view-edit) #header-container {
    *   rail's tool group.
    * - The rail and the top toolbars share a 1px --border-main line, the accent tint (--tool-tint)
    *   behind their tools, and a 12px corner.
-   * - Toolbars are --toolbar-height: 5px round the 40px control.
+   * - Toolbars are as high as the narrow rail is wide (--toolbar-height = --rail-narrow-width), so
+   *   a 34px control has the same 6px round it in both.
    */
   /* A touch target: what a finger needs. Buttons look smaller (--control-size) and reach out to this. */
   --touch-size: 44px;
@@ -421,8 +422,8 @@ body:has(.view-edit) #header-container {
   /* Space between options, so their icons sit one touch target apart. */
   --option-gap: 12px;
   --bar-border: 1px;
-  --toolbar-height: 52px;
   --rail-narrow-width: 46px;
+  --toolbar-height: var(--rail-narrow-width);
   /* How much of the view's key colour tints the rail's tools area and the toolbars. */
   --tool-tint: 12%;
 }

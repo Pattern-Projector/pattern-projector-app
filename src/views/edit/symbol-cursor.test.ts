@@ -102,6 +102,18 @@ describe("symbol-cursor", () => {
     });
   });
 
+  describe("turned cursor", () => {
+    it("turns the symbol the way it will be placed, on a square with the hotspot in the middle", () => {
+      const flat = getSymbolCursorSvg("svg-buttonhole", 20, 1);
+      const turned = getSymbolCursorSvg("svg-buttonhole", 20, 1, 90);
+      expect(flat.svg).not.toContain("rotate(");
+      expect(turned.svg).toContain("rotate(90");
+      expect(turned.width).toBe(turned.height);
+      expect(turned.width).toBeGreaterThanOrEqual(Math.max(flat.width, flat.height));
+      expect(turned.hotX).toBe(Math.round(turned.width / 2));
+    });
+  });
+
   describe("getSymbolCursor", () => {
     it("formats valid CSS cursor string with url and hotspot", () => {
       const cursor = getSymbolCursor("star", 25, 1.5);

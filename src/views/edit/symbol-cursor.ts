@@ -40,11 +40,13 @@ interface SymbolCursorInfo {
  * @param icon The symbol icon name (e.g. "svg-buttonhole", "close", "radio_button_unchecked", "add_circle", "star")
  * @param stampSize The symbol's base size in project units (defaults to 20)
  * @param zoom The current canvas zoom scale (defaults to 1)
+ * @param rotation Which way round the symbol will be placed, in degrees clockwise (defaults to 0)
  */
 export function getSymbolCursorSvg(
   icon: string,
   stampSize: number = 20,
-  zoom: number = 1
+  zoom: number = 1,
+  rotation: number = 0
 ): SymbolCursorInfo {
   const effectiveIcon = icon && icon !== "svg-custom" ? icon : "svg-buttonhole";
   const size = Math.max(1, stampSize || 20);
@@ -172,6 +174,16 @@ export function getSymbolCursorSvg(
     `;
   }
 
+  // Turned the way it will be placed, on a square big enough for it at any angle.
+  if (rotation % 360 !== 0) {
+    const side = Math.ceil(Math.hypot(width, height));
+    const dx = Math.round((side - width) / 2);
+    const dy = Math.round((side - height) / 2);
+    body = `<g transform="rotate(${rotation} ${side / 2} ${side / 2}) translate(${dx} ${dy})">${body}</g>`;
+    width = side;
+    height = side;
+  }
+
   const hotX = Math.round(width / 2);
   const hotY = Math.round(height / 2);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`.replace(/\s+/g, " ").trim();
@@ -182,9 +194,10 @@ export function getSymbolCursorSvg(
 export function getSymbolCursor(
   icon: string,
   stampSize: number = 20,
-  zoom: number = 1
+  zoom: number = 1,
+  rotation: number = 0
 ): string {
-  const info = getSymbolCursorSvg(icon, stampSize, zoom);
+  const info = getSymbolCursorSvg(icon, stampSize, zoom, rotation);
   const encoded = encodeURIComponent(info.svg);
   return `url("data:image/svg+xml,${encoded}") ${info.hotX} ${info.hotY}, crosshair`;
 }
