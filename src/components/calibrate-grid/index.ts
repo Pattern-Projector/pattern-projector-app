@@ -225,8 +225,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
-  // Where the steppers sit. They follow the grid, except while a single corner moves (then they
-  // stay put), and they're hidden rather than ever covering a corner.
+  // Where the steppers sit. They follow the grid, except while a corner is dragged (then they stay
+  // put, so they don't slide under the finger), and they're hidden rather than ever covering a corner.
   type StepperSpot = { x: number; y: number };
   let widthSpot: StepperSpot | null = null;
   let heightSpot: StepperSpot | null = null;
@@ -245,18 +245,42 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
     return null;
   };
+  /** Fits on screen, all of it. */
+  const onScreen = (spot: StepperSpot, box: HTMLElement, turned: boolean) => {
+    const w = (turned ? box.offsetHeight : box.offsetWidth) / 2;
+    const h = (turned ? box.offsetWidth : box.offsetHeight) / 2;
+    return spot.x - w >= 0 && spot.y - h >= 0 && spot.x + w <= container.clientWidth && spot.y + h <= container.clientHeight;
+  };
+  /**
+   * When an edge is too short for its stepper, a spot just outside the grid, past that edge's
+   * middle (or the opposite edge's, when that one's off screen).
+   */
+  const outsideSpot = (pts: Point[], box: HTMLElement, turned: boolean, at: (across: number) => Point): StepperSpot | null => {
+    for (const [edge, other] of [[0, 1], [1, 0]]) {
+      const p = at(edge), q = at(other);
+      const len = Math.hypot(p.x - q.x, p.y - q.y) || 1;
+      const out = { x: (p.x - q.x) / len, y: (p.y - q.y) / len };
+      for (let d = STEPPER_GAP; d <= 240; d += 8) {
+        const spot = { x: p.x + out.x * d, y: p.y + out.y * d };
+        if (!coversCorner(spot, box, turned, pts)) {
+          if (onScreen(spot, box, turned)) return spot;
+          break;
+        }
+      }
+    }
+    return null;
+  };
   const placeSteppers = (pts: Point[]) => {
-    const oneCornerSelected = focusIndices.length === 1 && focusIndices[0] < 4;
-    const moving = oneCornerSelected || (dragIndices.length === 1 && dragIndices[0] < 4);
-    if (!(moving && widthSpot && heightSpot)) {
+    const draggingCorner = dragIndices.length === 1 && dragIndices[0] < 4;
+    if (!(draggingCorner && widthSpot && heightSpot)) {
       widthSpot = clearSpot(pts, wOverlay, false, (u) => {
         const p = getPointInQuad(pts, u, 0);
         return { x: p.x, y: p.y + STEPPER_GAP };
-      });
+      }) ?? outsideSpot(pts, wOverlay, false, (v) => getPointInQuad(pts, 0.5, v));
       heightSpot = clearSpot(pts, hOverlay, true, (v) => {
         const p = getPointInQuad(pts, 0, v);
         return { x: p.x + STEPPER_GAP, y: p.y };
-      });
+      }) ?? outsideSpot(pts, hOverlay, true, (u) => getPointInQuad(pts, u, 0.5));
     }
     // Where a stepper would sit on a corner, it's hidden until the corner's moved on.
     const place = (box: HTMLElement, spot: StepperSpot | null, turned: boolean) => {

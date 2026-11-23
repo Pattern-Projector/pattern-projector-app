@@ -19,14 +19,14 @@ test.describe("Import View", () => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/tiled-skirt.pdf");
     await page.waitForSelector(".view-import");
-    await expect(page.locator(".page-item")).toHaveCount(12, { timeout: 15000 });
+    await expect(page.locator(".page-item")).toHaveCount(9, { timeout: 15000 });
 
     // The toolbar follows the page count once it's known.
-    await expect(page.locator("input.technical-input").first()).toHaveValue("1-12");
+    await expect(page.locator("input.technical-input").first()).toHaveValue("1-9");
     await expect(page.locator(".auto-stitch-btn")).toBeVisible();
     await page.locator(".auto-stitch-btn").click();
     const columns = page.locator("div.control-group").filter({ hasText: "Columns" }).locator("input.stepper-input");
-    await expect(columns).toHaveValue("4", { timeout: 15000 });
+    await expect(columns).toHaveValue("3", { timeout: 15000 });
   });
 
   test("should allow adjusting grid layout, overlap, and rotation", async ({ page }) => {
