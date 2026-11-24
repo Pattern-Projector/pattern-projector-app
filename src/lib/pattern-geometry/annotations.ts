@@ -61,6 +61,24 @@ export function findContainingPieceId(pt: Point2D, pieces: readonly DetectedPiec
 }
 
 /**
+ * The texts without repeats: the same words in the same style at the same spot, once. Stitched
+ * pages that overlap carry each label in the overlap on both pages.
+ */
+function withoutRepeats(texts: readonly PatternTextItem[]): PatternTextItem[] {
+  const kept: PatternTextItem[] = [];
+  for (const t of texts) {
+    const words = t.text.replace(/\s+/g, " ").trim();
+    const near = Math.max(t.fontSize || 12, 4) * 0.5;
+    const repeat = kept.some((k) =>
+      k.styleKey === t.styleKey &&
+      k.text.replace(/\s+/g, " ").trim() === words &&
+      Math.hypot(k.point.x - t.point.x, k.point.y - t.point.y) <= near);
+    if (!repeat) kept.push(t);
+  }
+  return kept;
+}
+
+/**
  * Guesses which text style is used for piece names: prefers a style that appears roughly once per
  * piece, has larger type, and reads like a name rather than a size number or cutting note.
  */
@@ -75,7 +93,7 @@ export function guessNameStyle(
     { pieces: Set<string>; countInPieces: number; fontSizeSum: number; nameLikeCount: number }
   >();
 
-  for (const t of texts) {
+  for (const t of withoutRepeats(texts)) {
     if (!t.text.trim()) continue;
     const pieceId = findContainingPieceId(t.point, pieces);
     if (!pieceId) continue;
@@ -122,6 +140,7 @@ export function pickPieceName(
   fallbackPrefix = "Piece",
 ): string {
   const clean = (s: string) => s.replace(/\s+/g, " ").trim();
+  textsInPiece = withoutRepeats(textsInPiece);
 
   if (nameStyleKey) {
     const matching = textsInPiece.filter((t) => t.styleKey === nameStyleKey && clean(t.text).length > 0);

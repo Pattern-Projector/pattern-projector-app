@@ -436,6 +436,60 @@ function isCoarsePointer(): boolean {
   return typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0;
 }
 
+/**
+ * The row of round buttons above a box: how big they are (pattern units), the middle of the row
+ * (y), and how far a pair's middles are from the box's middle.
+ */
+export function topButtonRow(bounds: paper.Rectangle, zoom: number): { r: number; y: number; spacing: number } {
+  const r = buttonRadius(zoom);
+  return { r, y: bounds.top - (20 / zoom + r), spacing: r + (isCoarsePointer() ? 6 : 4) / zoom };
+}
+
+/** How big a round button is, in pattern units: bigger for a finger. */
+function buttonRadius(zoom: number): number {
+  return (isCoarsePointer() ? 17 : 11) / zoom;
+}
+
+/** A round Turn button, drawn with a curved arrow: `data` says what it turns. */
+export function drawTurnButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>) {
+  const scope = paperScope!;
+  const px = (n: number) => n / zoom;
+  const r = buttonRadius(zoom);
+  selectionButton(group, center, r, data);
+  const arcR = r * 0.5;
+  const from = center.add(new scope.Point({ length: arcR, angle: -150 }));
+  const through = center.add(new scope.Point({ length: arcR, angle: 60 }));
+  const to = center.add(new scope.Point({ length: arcR, angle: -30 }));
+  buttonMark(group, new scope.Path.Arc(from, through, to));
+  // The arrow's head, pointing on round the circle from where the arc ends.
+  const tangent = to.subtract(center).rotate(-90, new scope.Point(0, 0)).normalize(px(3.5));
+  const side = to.subtract(center).normalize(px(3));
+  buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
+}
+
+/** A round Flip button, drawn as a shape and its mirror image either side of a line. */
+export function drawFlipButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>) {
+  const scope = paperScope!;
+  const r = buttonRadius(zoom);
+  selectionButton(group, center, r, data);
+  const h = r * 0.42;
+  const gap = r * 0.12;
+  const w = r * 0.5;
+  buttonMark(group, new scope.Path.Line(center.add(new scope.Point(0, -h - gap)), center.add(new scope.Point(0, h + gap))));
+  buttonMark(group, new scope.Path([
+    center.add(new scope.Point(-gap * 1.5, -h)),
+    center.add(new scope.Point(-gap * 1.5, h)),
+    center.add(new scope.Point(-w, h)),
+  ]), true);
+  const mirror = new scope.Path([
+    center.add(new scope.Point(gap * 1.5, -h)),
+    center.add(new scope.Point(gap * 1.5, h)),
+    center.add(new scope.Point(w, h)),
+  ]);
+  mirror.closed = true;
+  buttonMark(group, mirror);
+}
+
 function drawSelectionBox(
   group: paper.Group,
   bounds: paper.Rectangle,
@@ -464,10 +518,7 @@ function drawSelectionBox(
   outline.strokeScaling = false;
   group.addChild(outline);
 
-  const touch = isCoarsePointer();
-  const r = px(touch ? 17 : 11);
-  const topY = bounds.top - (px(20) + r);
-  const pairSpacing = r + px(touch ? 6 : 4);
+  const { r, y: topY, spacing: pairSpacing } = topButtonRow(bounds, zoom);
 
   // Move (left) and Turn (right): side by side above the box.
   if (moveData) {
@@ -484,21 +535,12 @@ function drawSelectionBox(
 
   // Turn: above the box (to the right of Move when Move is present, or centered).
   const center = new scope.Point(moveData ? bounds.center.x + pairSpacing : bounds.center.x, topY);
-  selectionButton(group, center, r, { ...rotateData, isRotateHandle: true });
-  const arcR = r * 0.5;
-  const from = center.add(new scope.Point({ length: arcR, angle: -150 }));
-  const through = center.add(new scope.Point({ length: arcR, angle: 60 }));
-  const to = center.add(new scope.Point({ length: arcR, angle: -30 }));
-  buttonMark(group, new scope.Path.Arc(from, through, to));
-  // The arrow's head, pointing on round the circle from where the arc ends.
-  const tangent = to.subtract(center).rotate(-90, new scope.Point(0, 0)).normalize(px(3.5));
-  const side = to.subtract(center).normalize(px(3));
-  buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
+  drawTurnButton(group, center, zoom, { ...rotateData, isRotateHandle: true });
 
   // Resize: on the top-right corner, with a two-way "/" arrow across it.
   if (!scaleData) return;
   const corner = bounds.topRight;
-  const scaleSize = touch ? 15 : 9;
+  const scaleSize = isCoarsePointer() ? 15 : 9;
   selectionButton(group, corner, scaleSize / zoom, scaleData(corner, bounds.bottomLeft));
   const diag = new scope.Point(1, -1).normalize();
   const reach = px(scaleSize) * 0.5;
@@ -614,9 +656,7 @@ export function updateLayoutSelectionBoxes() {
   }
   if (!bounds || bounds.width === 0 || bounds.height === 0) return;
 
-  // Laying out, a piece is dragged itself: a move button below it would be over the next piece.
-  const moveData = settings.activeTool === "layout" ? null : { layer: activeLayer };
-  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, moveData, null);
+  drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, { layer: activeLayer }, null);
   bringSelectionToFront(group);
 }
 

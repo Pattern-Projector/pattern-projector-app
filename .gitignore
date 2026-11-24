@@ -40,3 +40,5 @@ CLAUDE.md
 
 coverage/
 corpus/
+# Store screenshots (npm run shots)
+marketing/shots/out/

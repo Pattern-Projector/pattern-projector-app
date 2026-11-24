@@ -69,7 +69,13 @@ export function setupEditGestures(
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
   let hoveringHandleCursor: "move" | "rotate" | "resize" | null = null;
-  let pendingTemplateTap: boolean | null = null;
+  /**
+   * Turning the bust template by its Turn button: what it turns about, the pointer's last angle
+   * round it, how far it's been dragged round, and how far the template's turned (snapped).
+   */
+  let bustTurn: { centre: paper.Point; lastAngle: number; raw: number; applied: number } | null = null;
+  /** The bust template's Flip button is pressed: it flips when let go, unless dragged. */
+  let pendingBustFlip = false;
   let isTwisting = false;
   let twistLayer: paper.Layer | null = null;
   let twistAngle = 0;
@@ -105,6 +111,18 @@ export function setupEditGestures(
       wrapper.style.cursor = "";
       if (deps.canvas) deps.canvas.style.cursor = "";
     }
+  };
+
+  /** Lets go of the bust template's Turn button: the piece is cut again where the template is now. */
+  const endBustTurn = () => {
+    if (!bustTurn) return;
+    const turned = bustTurn.applied !== 0;
+    bustTurn = null;
+    restoreCursor();
+    if (!turned) return;
+    AlterEngine.refreshBustWorkflow();
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
   };
 
   const placeStampAt = (pt: paper.Point, iconName?: string): paper.Group | null => {
@@ -1024,7 +1042,8 @@ export function setupEditGestures(
         selectionPath.remove();
         selectionPath = null;
       }
-      pendingTemplateTap = null;
+      endBustTurn();
+      pendingBustFlip = false;
       const pts = Array.from(pointers.values());
       const s = Engine.settings;
       const activeLayer = Engine.paperScope?.project?.activeLayer ?? null;
@@ -1107,6 +1126,8 @@ export function setupEditGestures(
           didPushDragGroupHistory = false;
           if (hitMove.item.data.moveItems) isDraggingItems = true;
           else isDraggingActiveGroup = true;
+          // Laying out, the button moves its own piece, as dragging the piece does.
+          if (s.activeTool === "layout" && hitMove.item.data.layer) layoutDragLayer = hitMove.item.data.layer;
           applyHandleCursor("move");
           return;
         }
@@ -1219,7 +1240,9 @@ export function setupEditGestures(
             const t = AlterEngine.alterState.bustTemplate;
             const armPt = t ? (t.armscyeSide || t.armholePoint1) : null;
             const ctrlPt = t?.sideSeamControl || (t && armPt && t.waistSide ? armPt.add(t.waistSide).multiply(0.5) : null);
-            if (ctrlPt && pt.getDistance(ctrlPt) < 20 / s.zoom) {
+            // A side seam that turns as one piece has no curve to bend.
+            const rigidSide = AlterEngine.getBustVariant(AlterEngine.alterState.bustPatternType).rigidSide;
+            if (ctrlPt && !rigidSide && pt.getDistance(ctrlPt) < 20 / s.zoom) {
               activeBustHandle = "sideSeamControl";
               return;
             }
@@ -1232,6 +1255,24 @@ export function setupEditGestures(
               return;
             }
             isDraggingCanvas = true;
+            return;
+          }
+
+          // Turn and Flip, above the template.
+          const hitButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+            fill: true,
+            tolerance: (e.pointerType === "touch" ? 8 : 4) / s.zoom,
+            match: (hit: paper.HitResult) => !!(hit.item?.data?.isBustTurn || hit.item?.data?.isBustFlip),
+          });
+          const area = hitButton?.item?.data?.isBustTurn ? AlterEngine.bustTemplateArea() : null;
+          if (area) {
+            const centre = area.bounds.center.clone();
+            bustTurn = { centre, lastAngle: pt.subtract(centre).angle, raw: 0, applied: 0 };
+            applyRotateCursor();
+            return;
+          }
+          if (hitButton?.item?.data?.isBustFlip) {
+            pendingBustFlip = true;
             return;
           }
 
@@ -1271,8 +1312,6 @@ export function setupEditGestures(
               }
             }
           }
-          const area = AlterEngine.bustTemplateArea();
-          pendingTemplateTap = area ? area.contains(pt) : false;
           isDraggingCanvas = true;
           return;
         }
@@ -2056,6 +2095,20 @@ export function setupEditGestures(
           hoveringHandleCursor = null;
           restoreCursor();
         }
+      } else if (!isSpacePressed && s.activeTool === "alter" && AlterEngine.alterState.mode === "bust_adjustment") {
+        // The bust template's Turn button shows it turns.
+        const onTurn = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+          fill: true,
+          tolerance: 4 / s.zoom,
+          match: (h: paper.HitResult) => !!h.item?.data?.isBustTurn,
+        });
+        if (onTurn) {
+          hoveringHandleCursor = "rotate";
+          applyRotateCursor();
+        } else if (hoveringHandleCursor) {
+          hoveringHandleCursor = null;
+          restoreCursor();
+        }
       } else if (hoveringHandleCursor) {
         hoveringHandleCursor = null;
         restoreCursor();
@@ -2415,6 +2468,27 @@ export function setupEditGestures(
         return;
       }
 
+      // Turning the bust template round by its Turn button.
+      if (s.activeTool === "alter" && bustTurn) {
+        const angle = pt.subtract(bustTurn.centre).angle;
+        let delta = angle - bustTurn.lastAngle;
+        while (delta > 180) delta -= 360;
+        while (delta < -180) delta += 360;
+        bustTurn.lastAngle = angle;
+        bustTurn.raw += delta;
+        // Shift turns in 15° steps; otherwise it settles on a quarter or eighth turn when near one.
+        const near45 = Math.round(bustTurn.raw / 45) * 45;
+        const target = e.shiftKey
+          ? Math.round(bustTurn.raw / 15) * 15
+          : Math.abs(bustTurn.raw - near45) <= 5 ? near45 : bustTurn.raw;
+        if (Math.abs(target - bustTurn.applied) >= 0.05) {
+          AlterEngine.rotateBustTemplate(target - bustTurn.applied, bustTurn.centre, false);
+          bustTurn.applied = target;
+          deps.renderDrawings();
+        }
+        return;
+      }
+
       // Bust template landmark handle dragging
       if (s.activeTool === "alter" && activeBustHandle) {
         AlterEngine.updateBustHandle(activeBustHandle, pt);
@@ -2687,12 +2761,11 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
-    if (pendingTemplateTap !== null) {
-      const inside = pendingTemplateTap;
-      pendingTemplateTap = null;
-      if (!hadMultiplePointers && !isDragThresholdExceeded && AlterEngine.alterState.templateSelected !== inside) {
-        AlterEngine.alterState.templateSelected = inside;
-        AlterEngine.drawBustTemplateHelpers();
+    endBustTurn();
+    if (pendingBustFlip) {
+      pendingBustFlip = false;
+      if (!hadMultiplePointers && !isDragThresholdExceeded) {
+        AlterEngine.flipBustTemplate();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
       }
@@ -2956,6 +3029,8 @@ export function setupEditGestures(
       activeBustHandle = null;
       deps.renderDrawings();
     }
+    endBustTurn();
+    pendingBustFlip = false;
 
     if (isDrawingSelection && selectionPath) {
       selectionPath.remove();

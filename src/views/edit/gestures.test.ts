@@ -424,6 +424,26 @@ describe("edit view gestures", () => {
     expect(line.firstSegment.point.y).toBeCloseTo(100);
   });
 
+  it("layout: the button above a piece moves that piece", () => {
+    new scope.Layer({ name: "Front" });
+    const front = new scope.Path.Rectangle({ point: [100, 300], size: [100, 100], strokeColor: "black" });
+    new scope.Layer({ name: "Back" });
+    const back = new scope.Path.Rectangle({ point: [300, 300], size: [100, 100], strokeColor: "black" });
+    Engine.settings.activeTool = "layout";
+    wrapper.dispatchEvent(pointer("pointerdown", 101, 350));
+    wrapper.dispatchEvent(pointer("pointerup", 101, 350));
+    const move = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isMoveHandle);
+    expect(move).toBeDefined();
+    const at = move!.bounds.center;
+
+    wrapper.dispatchEvent(pointer("pointerdown", at.x, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 10, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 20, at.y));
+    wrapper.dispatchEvent(pointer("pointerup", at.x + 20, at.y));
+    expect(front.bounds.left).toBeGreaterThan(100);
+    expect(back.bounds.left).toBeCloseTo(300);
+  });
+
   it("select: a press on a line picks it on its own, in whichever piece it's in, and a drag moves just it", () => {
     const front = new scope.Layer({ name: "Front" });
     const square = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
@@ -622,33 +642,41 @@ describe("edit view gestures", () => {
     expect(Engine.canUndo()).toBe(true);
   });
 
-  it("bust template: tapping inside selects it, tapping outside deselects it, and dragging inside pans without selecting", () => {
+  it("bust template: its Flip button flips it, and dragging its Turn button turns it, settling on a quarter turn", () => {
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
     AlterEngine.startAlteration("bust_adjustment");
-    const area = AlterEngine.bustTemplateArea()!;
-    expect(area).not.toBeNull();
-    const inside = area.bounds.center;
-    const outside = new scope.Point(20, 20);
+    const button = (key: string) => AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.[key])!;
+    expect(button("isBustTurn")).toBeDefined();
+    expect(button("isBustFlip")).toBeDefined();
+    const t = () => AlterEngine.alterState.bustTemplate!;
+    const along = () => t().waistSide.subtract(t().waistCenter);
 
-    // Tap inside selects the template.
-    wrapper.dispatchEvent(pointer("pointerdown", inside.x, inside.y));
-    wrapper.dispatchEvent(pointer("pointerup", inside.x, inside.y));
-    expect(AlterEngine.alterState.templateSelected).toBe(true);
+    // A tap on Flip turns the waist round the other way.
+    const flip = button("isBustFlip").bounds.center;
+    const waistBefore = along();
+    wrapper.dispatchEvent(pointer("pointerdown", flip.x, flip.y));
+    wrapper.dispatchEvent(pointer("pointerup", flip.x, flip.y));
+    expect(along().dot(waistBefore)).toBeLessThan(0);
 
-    // Tap outside deselects it.
-    wrapper.dispatchEvent(pointer("pointerdown", outside.x, outside.y));
-    wrapper.dispatchEvent(pointer("pointerup", outside.x, outside.y));
-    expect(AlterEngine.alterState.templateSelected).toBe(false);
+    // Dragged round 88 degrees about the template's middle: it settles on 90.
+    const centre = AlterEngine.bustTemplateArea()!.bounds.center;
+    const start = button("isBustTurn").bounds.center;
+    const end = start.rotate(88, centre);
+    const before = along();
+    const panBefore = Engine.settings.panX;
+    wrapper.dispatchEvent(pointer("pointerdown", start.x, start.y));
+    wrapper.dispatchEvent(pointer("pointermove", start.rotate(40, centre).x, start.rotate(40, centre).y));
+    wrapper.dispatchEvent(pointer("pointermove", end.x, end.y));
+    wrapper.dispatchEvent(pointer("pointerup", end.x, end.y));
+    expect(before.getDirectedAngle(along())).toBeCloseTo(90, 3);
+    // Turning isn't panning.
+    expect(Engine.settings.panX).toBe(panBefore);
 
-    // Drag inside pans without selecting.
-    const panXBefore = Engine.settings.panX;
-    wrapper.dispatchEvent(pointer("pointerdown", inside.x, inside.y));
-    wrapper.dispatchEvent(pointer("pointermove", inside.x + 30, inside.y + 20));
-    wrapper.dispatchEvent(pointer("pointerup", inside.x + 30, inside.y + 20));
-    expect(AlterEngine.alterState.templateSelected).toBe(false);
-    expect(Engine.settings.panX).not.toBe(panXBefore);
+    // Adjusted, the template's put on: no buttons.
+    AlterEngine.applyBustAdjust(1);
+    expect(AlterEngine.alterState.helperGroup!.children.some((c) => c.data?.isBustTurn || c.data?.isBustFlip)).toBe(false);
 
     AlterEngine.cancelAlteration();
   });

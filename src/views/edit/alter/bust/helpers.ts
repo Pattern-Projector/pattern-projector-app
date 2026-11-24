@@ -2,7 +2,7 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { renderOriginalGhost } from "../utils";
+import { clearViewArea, renderOriginalGhost } from "../utils";
 import { getBustVariant, hasBustCut, trueDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
@@ -149,8 +149,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const addOverlay = (overlay: paper.Path) => {
     overlay.fillColor = guideTint(0.38);
     overlay.strokeColor = new scope.Color(blue);
-    overlay.strokeWidth = alterState.templateSelected ? 2 : 1.2;
-    overlay.dashArray = alterState.templateSelected ? [] : [4, 4];
+    overlay.strokeWidth = 1.2;
+    overlay.dashArray = [4, 4];
     overlay.strokeScaling = false;
     hGroup.addChild(overlay);
   };
@@ -788,22 +788,25 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       const lowerCtrl = t.sideSeamControlLower || lLeg.add(wSide).multiply(0.5);
       addHandle(upperCtrl, "sideSeamControlUpper", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
       addHandle(lowerCtrl, "sideSeamControlLower", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
-    } else {
+    } else if (!variant.rigidSide) {
       addHandle(sideSeamCtrl, "sideSeamControl", i18n("Bust.marks.sideSeamControl"), blue, 5.5, new scope.Point(0, -14 / zoom));
     }
   }
   addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), blue, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), blue, 6.5, new scope.Point(0, -14 / zoom));
 
-  if (isAdjusted && alterState.templateSelected && !isPrincess) {
+  // Turn and Flip, above the template while it's being put on the piece.
+  if (!isAdjusted && !isPrincess) {
     const area = bustTemplateArea();
     if (area) {
-      area.strokeColor = new scope.Color(blue);
-      area.strokeWidth = 2;
-      area.dashArray = [];
-      area.strokeScaling = false;
-      area.data = { isHelper: true };
-      hGroup.addChild(area);
+      const box = area.bounds;
+      const { r, y: above, spacing } = Engine.topButtonRow(box, zoom);
+      // Above the template, or just under the toolbar when its top is under it or off screen.
+      const clear = clearViewArea() ?? box;
+      const y = Math.max(above, clear.top + r + 4 / zoom);
+      const x = Math.min(Math.max(box.center.x, clear.left + spacing + r), clear.right - spacing - r);
+      Engine.drawTurnButton(hGroup, new scope.Point(x - spacing, y), zoom, { isHelper: true, isBustTurn: true });
+      Engine.drawFlipButton(hGroup, new scope.Point(x + spacing, y), zoom, { isHelper: true, isBustFlip: true });
     }
   }
 
@@ -813,11 +816,10 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 }
 
-function getBustLandmarkLocations() {
-  const t = alterState.bustTemplate;
-  if (!t || !Engine.paperScope) return null;
-
+/** The box the bust marks' places are measured in: the piece as it was before the adjustment. */
+export function bustLandmarkBounds(): paper.Rectangle | null {
   const scope = Engine.paperScope;
+  if (!scope) return null;
   const alteredLayer = alterState.alteredLayerName
     ? scope.project?.layers.find((l) => l.name === alterState.alteredLayerName)
     : null;
@@ -825,8 +827,19 @@ function getBustLandmarkLocations() {
   const origLayer = alterState.originalLayerName
     ? scope.project?.layers.find((l) => l.name === alterState.originalLayerName)
     : null;
-  const bounds = origLayer?.bounds || layer.bounds;
+  const bounds = origLayer?.bounds || layer?.bounds;
   if (!bounds || bounds.width <= 0 || bounds.height <= 0) return null;
+  return bounds;
+}
+
+/**
+ * Where the bust template's marks are, and its settings: logged after each drag, and read by the
+ * store screenshots (marketing/shots) to set up the same adjustment again.
+ */
+function getBustLandmarkLocations() {
+  const t = alterState.bustTemplate;
+  const bounds = bustLandmarkBounds();
+  if (!t || !bounds) return null;
 
   const w = bounds.width;
   const h = bounds.height;
@@ -859,6 +872,12 @@ function getBustLandmarkLocations() {
     sideSeamControl: t.sideSeamControl ? calcRel(t.sideSeamControl) : null,
     sideSeamControlUpper: t.sideSeamControlUpper ? calcRel(t.sideSeamControlUpper) : null,
     sideSeamControlLower: t.sideSeamControlLower ? calcRel(t.sideSeamControlLower) : null,
+    // A variant's own marks (the darts' legs and points).
+    ...Object.fromEntries(Object.entries(t.extraPoints ?? {}).map(([key, pt]) => [key, calcRel(pt)])),
+    variant: alterState.bustPatternType,
+    amount: alterState.spreadAmount,
+    unit: alterState.spreadUnit,
+    direction: alterState.spreadDirection,
   };
 }
 

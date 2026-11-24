@@ -5,6 +5,7 @@ import type { BustTemplate } from "../types";
 import { alterState } from "../state";
 import { clearViewArea, findCentreFrontSide } from "../utils";
 import { refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
+import { drawBustTemplateHelpers } from "./helpers";
 import { placePrincessTemplates } from "./princess-template";
 import { isPrincess } from "./variants";
 
@@ -129,7 +130,11 @@ const TEMPLATE_FILL = 0.9;
  */
 function defaultTemplateBox(sideways: boolean): paper.Rectangle {
   const scope = Engine.paperScope!;
-  const area = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  const clear = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  // Room above it for its Turn and Flip buttons.
+  const row = Engine.topButtonRow(clear, Engine.settings.zoom || 1);
+  const buttons = clear.top - row.y + row.r;
+  const area = new scope.Rectangle(clear.left, clear.top + buttons, clear.width, Math.max(clear.height - buttons, clear.height / 2));
   const across = (sideways ? area.height : area.width) * TEMPLATE_FILL;
   const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
   const [width, height] = layoutFor().size;
@@ -269,11 +274,15 @@ export function flipBustTemplate() {
   refreshBustWorkflow();
 }
 
-export function rotateBustTemplate(deg = 90) {
+/**
+ * Turns the template `deg` about `center` (its middle unless given). While it's being dragged
+ * round, `refresh` is false: only the template is drawn, and the piece is cut again once it's let
+ * go (`refreshBustWorkflow`).
+ */
+export function rotateBustTemplate(deg = 90, center?: paper.Point, refresh = true) {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
-
-  const center = templateCentre(t);
+  center ??= templateCentre(t);
 
   t.apex = t.apex.rotate(deg, center);
   t.waistPoint = t.waistPoint.rotate(deg, center);
@@ -295,5 +304,6 @@ export function rotateBustTemplate(deg = 90) {
   alterState.waistCutEnd = t.waistSlashEnd.clone();
 
   alterState.baseBustTemplate = null;
-  refreshBustWorkflow();
+  if (refresh) refreshBustWorkflow();
+  else drawBustTemplateHelpers();
 }

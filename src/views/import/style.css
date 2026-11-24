@@ -260,6 +260,17 @@
   margin: 4px 0;
 }
 
+/* Stitched pages overlap, and each page's SVG lies over the strip of the page before it. While
+   picking lines, only what's drawn catches the pointer, so a line under the next page can still
+   be tapped and hovered. */
+:is(.active-tab-styles, .active-tab-paths, .active-tab-elements) .page-item :is(.page-svg-wrapper, svg) {
+  pointer-events: none;
+}
+
+:is(.active-tab-styles, .active-tab-paths, .active-tab-elements) .page-item svg > * {
+  pointer-events: visiblePainted;
+}
+
 .page-item svg {
   display: block;
   background: var(--color-white);

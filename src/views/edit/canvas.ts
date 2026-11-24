@@ -2,6 +2,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter";
 import { renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
@@ -10,7 +11,6 @@ import { t } from "@/lib/i18n";
 import { getNotchCursor, getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
-import { createTemplateActions, type TemplateActions } from "./template-actions";
 import { styleSelectedImage, styleSelectionOutline } from "./engine/ink";
 import { createPanSnapshot } from "./pan-snapshot";
 
@@ -117,9 +117,10 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const zoom = s.zoom || 1;
     clampPan(wPx, lPx, zoom);
 
+    const zoomChanged = !!scope.view && Math.abs(scope.view.zoom - zoom) > 1e-9;
     if (scope.view) {
       const center = new paper.Point(wPx / 2 - s.panX / zoom, lPx / 2 - s.panY / zoom);
-      if (Math.abs(scope.view.zoom - zoom) > 1e-9 || !center.isClose(scope.view.center, 1e-6)) {
+      if (zoomChanged || !center.isClose(scope.view.center, 1e-6)) {
         panSnapshot.beforeMove();
       }
       scope.view.zoom = zoom;
@@ -127,6 +128,11 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     
     Engine.restyleDrawnLines(zoom);
+    // The bust template's marks and buttons stay the same size on screen while it's put on.
+    const alter = AlterEngine.alterState;
+    if (zoomChanged && alter.mode === "bust_adjustment" && Math.abs(alter.spreadAmount) < 1e-4 && !AlterEngine.isPrincess(alter.bustPatternType)) {
+      AlterEngine.drawBustTemplateHelpers();
+    }
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
@@ -142,7 +148,6 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.updateLayoutSelectionBoxes();
     Engine.updateNotchRing();
     notchCount?.sync();
-    templateActions?.sync();
     if (Engine.settings.activeTool === "guideline") {
       Engine.updateGuidelinesOverlay();
     } else {
@@ -380,7 +385,6 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   let penNudge: PenNudge | null = null;
   // The notch tool's − and + by the picked notch: moved with the pattern (made just below).
   let notchCount: NotchCount | null = null;
-  let templateActions: TemplateActions | null = null;
   const renderDrawings = () => {
     const summary = Engine.settings.activeTool === "layout" ? Engine.getLayoutSummary() : null;
     needed = { px: summary?.neededPx ?? 0, more: summary?.moreLength ?? 0 };
@@ -405,11 +409,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     penNudge?.sync();
     notchCount?.sync();
-    templateActions?.sync();
   };
   penNudge = createPenNudge({ workspace, canvas, renderDrawings });
   notchCount = createNotchCount({ workspace, renderDrawings, refreshUI: opts?.onUIUpdate });
-  templateActions = createTemplateActions({ workspace, renderDrawings });
 
   const magCanvas = el("canvas", {
     class: "trace-background-canvas",
@@ -452,7 +454,6 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       callout.destroy();
       penNudge?.destroy();
       notchCount?.destroy();
-      templateActions?.destroy();
       resizeObserver.disconnect();
       panSnapshot.destroy();
       cleanupGestures();

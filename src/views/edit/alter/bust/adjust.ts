@@ -8,7 +8,7 @@ import { applySpread } from "../slash-spread";
 import { refreshAddSeam } from "../add-seam";
 import { BustCutKey, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, lerpAlong, trueDart } from "./variants";
 import { backupUpperNodes, insertLandmarkNodesIntoPath, performWaistCut } from "./cut";
-import { drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
+import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
 import { computeWaistPointFromCf, reinitBustTemplate } from "./init";
 import { applyPrincessAdjust } from "./princess";
 import { clearPrincessCentreFront } from "../centre-front";
@@ -122,7 +122,6 @@ export function refreshBustWorkflow() {
 
 export function setBustPatternType(type: BustPatternType) {
   if (!alterState.bustTemplate || alterState.bustPatternType === type) return;
-  alterState.templateSelected = false;
   // Only a princess seam has a centre front to alter with it.
   if (!isPrincess(type)) clearPrincessCentreFront();
   // Not moved yet: the new style's own template (a princess seam's is the side front).
@@ -393,6 +392,66 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
   logBustLandmarkLocations();
 }
 
+/**
+ * Puts the template's marks back where `getBustLandmarkLocations()` found them, one by one as if
+ * dragged there. The store screenshots (marketing/shots) use it to set up the same adjustment.
+ */
+function setBustLandmarkLocations(locations: Record<string, unknown>): boolean {
+  const bounds = bustLandmarkBounds();
+  const scope = Engine.paperScope;
+  if (!alterState.bustTemplate || !bounds || !scope) return false;
+  for (const [name, loc] of Object.entries(locations)) {
+    const rel = loc as { relX?: unknown; relY?: unknown } | null;
+    if (typeof rel?.relX !== "number" || typeof rel.relY !== "number") continue;
+    updateBustHandle(name, new scope.Point(bounds.left + rel.relX * bounds.width, bounds.top + rel.relY * bounds.height));
+  }
+  return true;
+}
+
+if (typeof window !== "undefined") {
+  (window as any).setBustLandmarkLocations = setBustLandmarkLocations;
+}
+
+/**
+ * The waist dart when the side seam has turned out and made the waist longer: each leg stays as
+ * far from its end of the waist as it was, so the dart takes up what was added and the waist
+ * sews up the same size.
+ */
+function waistDartOnLongerWaist(
+  baseT: BustTemplate,
+  baseCf: paper.Point,
+  baseWSide: paper.Point,
+  cfWaist: paper.Point,
+  sideWaist: paper.Point,
+  apex: paper.Point,
+): Record<string, paper.Point> {
+  const ep = baseT.extraPoints;
+  const left = ep?.waistDartLeft;
+  const right = ep?.waistDartRight;
+  const point = ep?.waistDartPoint;
+  const baseVec = baseWSide.subtract(baseCf);
+  const newVec = sideWaist.subtract(cfWaist);
+  if (!left || !right || !point || baseVec.length < 1e-3 || newVec.length < 1e-3) return {};
+  const baseDir = baseVec.normalize();
+  const newDir = newVec.normalize();
+  const along = (p: paper.Point) => p.subtract(baseCf).dot(baseDir);
+  const leftIsCentre = along(left) <= along(right);
+  const fromCentre = Math.max(0, along(leftIsCentre ? left : right));
+  const fromSide = Math.max(0, baseVec.length - along(leftIsCentre ? right : left));
+  const centreLeg = cfWaist.add(newDir.multiply(Math.min(fromCentre, newVec.length)));
+  // Taken out (SBA) past nothing, the legs meet.
+  const sideLeg = sideWaist.subtract(newDir.multiply(Math.min(fromSide, newVec.length - centreLeg.subtract(cfWaist).length)));
+  const centre = centreLeg.add(sideLeg).multiply(0.5);
+  const toCentre = centre.subtract(apex);
+  const reach = point.getDistance(baseT.apex);
+  return {
+    waistDartLeft: leftIsCentre ? centreLeg : sideLeg,
+    waistDartRight: leftIsCentre ? sideLeg : centreLeg,
+    waistDartCentre: centre,
+    waistDartPoint: toCentre.length > 1e-3 ? apex.add(toCentre.normalize(Math.min(reach, toCentre.length * 0.95))) : point.clone(),
+  };
+}
+
 export function applyBustAdjust(
   amount: number = alterState.spreadAmount,
   unit: SpreadUnit = alterState.spreadUnit,
@@ -514,7 +573,9 @@ export function applyBustAdjust(
   const cross = vHingeToWaist.x * waistDelta.y - vHingeToWaist.y * waistDelta.x;
   const rotSign = cross >= 0 ? 1 : -1;
 
-  const armLength = Math.max(vHingeToWaist.length, 50);
+  // A side that turns as one piece: turned so its waist end moves out by the amount.
+  const rigidReach = Math.abs(sideWaistPt.subtract(insetHinge(baseT[variant.lengthRef], baseT.apex, alterState.bustSeamAllowancePx)).cross(waistDir));
+  const armLength = Math.max(variant.rigidSide ? rigidReach : vHingeToWaist.length, 50);
   const totalAngleDeg = (amountPx / armLength) * (180 / Math.PI) * rotSign;
 
   const thetas = cuts.map(() => totalAngleDeg / cuts.length);
@@ -558,10 +619,19 @@ export function applyBustAdjust(
 
   const arm1Disp = arm1Pt.subtract(baseArmscye);
 
-  const expectedDeltaY = (amountPx * 0.5) * (direction === "remove" ? -1 : 1);
+  let expectedDeltaY = (amountPx * 0.5) * (direction === "remove" ? -1 : 1);
+  if (variant.rigidSide) {
+    // No side dart to make the side longer: the centre front drops only as far as the waist
+    // dart's side leg does, turning with the side, so the dart sews up even.
+    const sideLeg = [baseT.extraPoints?.waistDartLeft, baseT.extraPoints?.waistDartRight]
+      .filter((p): p is paper.Point => Boolean(p))
+      .sort((a, b) => a.getDistance(baseT.waistSide || baseT.waistSlashEnd) - b.getDistance(baseT.waistSide || baseT.waistSlashEnd))[0];
+    if (sideLeg) expectedDeltaY = rotateChain(sideLeg, cuts.length).y - sideLeg.y;
+  }
   const cfShift = new paper.Point(0, expectedDeltaY);
 
-  const actualSideWaist = (alterState.reconnectMethod as string) === "straight" /* no longer a method: never true */ ? baseWSide.add(waistDelta) : baseWSide.clone();
+  // With no side dart, the side seam turns out with the armhole, its waist end too.
+  const actualSideWaist = variant.rigidSide ? rotateChain(baseWSide, cuts.length) : baseWSide.clone();
   t.waistSide = actualSideWaist.clone();
   t.waistSlashEnd = actualSideWaist.clone();
 
@@ -781,6 +851,10 @@ export function applyBustAdjust(
       const r = edge.length > 1e-3 ? basePt.subtract(a0).dot(edge) / (edge.length * edge.length) : 0;
       displayExtras[def.key] = lerpAlong(a1, b1, r);
     }
+  }
+
+  if (variant.rigidSide) {
+    Object.assign(displayExtras, waistDartOnLongerWaist(baseT, baseCf, baseWSide, cfWaist, actualSideWaist, apexPt));
   }
 
   const defaultUpperCtrl = displayExtras.sideDartUpper ? arm1Pt.add(displayExtras.sideDartUpper).multiply(0.5) : null;

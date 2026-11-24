@@ -59,6 +59,32 @@ test.describe("Import View", () => {
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
   });
 
+  test("Show picks a line that the next page lies over once stitched", async ({ page }) => {
+    await page.goto("/");
+    await page.locator("#header-file-input").setInputFiles("tests/fixtures/overlap-hidden-line.pdf");
+    await expect(page.locator(".page-item")).toHaveCount(2, { timeout: 15000 });
+    const columns = page.locator("div.control-group").filter({ hasText: "Columns" }).locator("input.stepper-input");
+    await columns.fill("2");
+    await columns.press("Enter");
+    const overlap = page.locator(".overlap-group input.stepper-input");
+    await overlap.fill("60");
+    await overlap.press("Enter");
+
+    await page.locator(".import-rail-visibility").click();
+    // The middle of page 1's dashed line, in the strip page 2 covers.
+    const at = await page.evaluate(() => {
+      const line = [...document.querySelectorAll(".page-item:first-child path[data-style-group-id*='ratio']")]
+        .find((el) => !el.closest(".hit-targets-group")) as SVGPathElement;
+      const m = line.getScreenCTM()!;
+      const p = line.getPointAtLength(line.getTotalLength() / 2);
+      const next = document.querySelectorAll(".page-item")[1].getBoundingClientRect();
+      return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f, under: next.left };
+    });
+    expect(at.x).toBeGreaterThan(at.under);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.locator(".selection-filter-chip")).toContainText("1 selected");
+  });
+
   test("should switch between visibility tabs (Styles, Layers, Paths)", async ({ page }) => {
     await page.goto("/");
     await page.locator("#header-file-input").setInputFiles("tests/fixtures/multipage-grid-pattern.pdf");

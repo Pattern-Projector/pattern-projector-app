@@ -29,6 +29,11 @@ interface BustVariantDef {
   /** Landmark the hinge-to-waist lever arm is measured from. */
   lengthRef: BustCutKey;
   extras: BustExtraDef[];
+  /**
+   * The side seam turns with the armhole as one piece, so it keeps its length and has no dart: the
+   * waist dart takes the extra width.
+   */
+  rigidSide?: boolean;
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
@@ -36,6 +41,12 @@ const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", rides: "side", d
 const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", rides: "centreline", dart: true, defaultRatio: 0.35 };
 const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", rides: "side", dart: true, defaultRatio: 0.33 };
 const SIDE_DART_LOWER: BustExtraDef = { key: "sideDartLower", rides: "side", dart: true, defaultRatio: 0.47 };
+const WAIST_DART: BustExtraDef[] = [
+  { key: "waistDartCentre", rides: "waist", dart: true, defaultRatio: 0.35 },
+  { key: "waistDartPoint", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
+  { key: "waistDartLeft", rides: "waist", dart: true, defaultRatio: 0.30 },
+  { key: "waistDartRight", rides: "waist", dart: true, defaultRatio: 0.40 },
+];
 
 export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   dartless: {
@@ -55,20 +66,19 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
   },
+  // The side front turns out from the armhole, side seam and all, and the waist dart gets wider.
+  waist_dart: {
+    id: "waist_dart",
+    cuts: [ARMSCYE_CUT],
+    lengthRef: "armholePoint5",
+    extras: WAIST_DART,
+    rigidSide: true,
+  },
   waist_darted: {
     id: "waist_darted",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
-    extras: [
-      SIDE_DART_CENTRE,
-      SIDE_DART_POINT,
-      SIDE_DART_UPPER,
-      SIDE_DART_LOWER,
-      { key: "waistDartCentre", rides: "waist", dart: true, defaultRatio: 0.35 },
-      { key: "waistDartPoint", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
-      { key: "waistDartLeft", rides: "waist", dart: true, defaultRatio: 0.30 },
-      { key: "waistDartRight", rides: "waist", dart: true, defaultRatio: 0.40 },
-    ],
+    extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER, ...WAIST_DART],
   },
   princess: {
     id: "princess",

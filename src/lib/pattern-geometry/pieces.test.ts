@@ -177,6 +177,15 @@ describe("naming and grainline detection", () => {
     });
   });
 
+  it("names a piece once when its label is repeated where stitched pages overlap", () => {
+    const texts: PatternTextItem[] = [
+      { id: "t1", text: "Front bodice", styleKey: "title", point: P(150, 120), fontSize: 14 },
+      { id: "t2", text: "Front bodice", styleKey: "title", point: P(150.2, 120.1), fontSize: 14 },
+      { id: "t3", text: "Cut 1 on fold", styleKey: "note", point: P(150, 140), fontSize: 11 },
+    ];
+    expect(pickPieceName(texts, "title", 0)).toBe("Front bodice");
+  });
+
   it("scores an arrowed grainline above darts and paired lengthen/shorten lines", () => {
     const piece = pieces[0];
     const strokes: Stroke[] = [

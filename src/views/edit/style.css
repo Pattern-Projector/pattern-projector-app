@@ -68,10 +68,9 @@
   background: rgb(37 99 235 / 25%);
 }
 
-/* Floating action pills on the canvas (notch count and bust template Rotate / Flip). In the light
-   theme's colours whatever the theme, as they sit on the pattern's white paper. */
-.view-edit .edit-notch-count,
-.view-edit .edit-template-actions {
+/* The notch count's floating pill on the canvas. In the light theme's colours whatever the theme,
+   as it sits on the pattern's white paper. */
+.view-edit .edit-notch-count {
   --primary: #2f5d8a;
   --primary-contrast: #2f5d8a;
   --bg-header: #fffdf8;
@@ -95,8 +94,7 @@
   touch-action: manipulation;
 }
 
-.view-edit .edit-notch-count .btn-ghost,
-.view-edit .edit-template-actions .btn-ghost {
+.view-edit .edit-notch-count .btn-ghost {
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -856,8 +854,7 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
 }
 
 @media (pointer: coarse) {
-  .view-edit .edit-notch-count .btn-ghost,
-  .view-edit .edit-template-actions .btn-ghost {
+  .view-edit .edit-notch-count .btn-ghost {
     width: 44px;
     height: 44px;
     min-width: 44px;
@@ -966,14 +963,14 @@ html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-dr
   inset: -5px;
 }
 
-/* The floating pills on the canvas (notch count, template Rotate and Flip): 44px inside their border, as the toolbars are. */
-html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) {
+/* The notch count's pill on the canvas: 44px inside its border, as the toolbars are. */
+html:not([data-show-labels="true"]) .view-edit .edit-notch-count {
   min-height: 48px;
   padding: 0 5px;
   gap: 10px;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) .btn-ghost {
+html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost {
   position: relative;
   width: 34px;
   height: 34px;
@@ -981,7 +978,7 @@ html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-temp
   min-height: 34px;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-notch-count, .edit-template-actions) .btn-ghost::before {
+html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::before {
   content: "";
   position: absolute;
   inset: -5px;

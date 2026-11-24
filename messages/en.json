@@ -656,6 +656,7 @@
     "variants": {
       "dartless": "No darts",
       "darted": "Side dart",
+      "waist_dart": "Waist dart",
       "waist_darted": "Side + waist darts",
       "princess": "Princess seam (armhole)",
       "princess_shoulder": "Princess seam (shoulder)"

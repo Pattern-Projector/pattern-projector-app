@@ -292,6 +292,8 @@ export function backupUpperNodes() {
   // The side seam is redrawn (with its dart) only once the template's underarm is on the piece.
   const armOnPiece = isOnOutline(mainOutline, t.armholePoint1);
   const hasSideDart = armOnPiece && variant.extras.some((e) => e.key === "sideDartCentre");
+  const hasWaistDart = armOnPiece && variant.extras.some((e) => e.key === "waistDartCentre");
+  const baseT = alterState.baseBustTemplate || t;
 
   if (armOnPiece && variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
     mainOutline.removeSegments(rawArm1 + 1, n - 2);
@@ -325,7 +327,6 @@ export function backupUpperNodes() {
     const segLower = mainOutline.insert(armIdx + 3, new Engine.paperScope!.Segment(lPt));
     segLower.data = { bustCut: "sideDartLower" };
 
-    const baseT = alterState.baseBustTemplate || t;
     const baseDPt = baseT.extraPoints?.sideDartPoint;
     const baseDUpper = baseT.extraPoints?.sideDartUpper;
     const baseDLower = baseT.extraPoints?.sideDartLower;
@@ -342,7 +343,10 @@ export function backupUpperNodes() {
         }
       }
     }
+  }
 
+  // The pattern's own waist dart: drawn again where it is after the adjustment.
+  if (hasWaistDart) {
     const baseWDPt = baseT.extraPoints?.waistDartPoint;
     const baseWDLeft = baseT.extraPoints?.waistDartLeft;
     const baseWDRight = baseT.extraPoints?.waistDartRight;

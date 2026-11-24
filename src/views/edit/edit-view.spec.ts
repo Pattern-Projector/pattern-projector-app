@@ -270,7 +270,7 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-piece-cutting-line")).toHaveCount(0);
   });
 
-  test("bust template: tapping inside shows Rotate and Flip, and Rotate turns the template", async ({ page }) => {
+  test("bust adjustment: the waist dart style is offered, chosen, and applied", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
 
@@ -278,22 +278,17 @@ test.describe("Edit view", () => {
     await piece.hover();
     await piece.locator(".edit-piece-more").click();
     await page.locator(".edit-piece-menu .edit-start-bust").click();
-    await expect(page.locator('.edit-toolbar[data-alter="bust_adjustment"]')).toBeVisible();
+    const bar = page.locator('.edit-toolbar[data-alter="bust_adjustment"]');
+    await expect(bar).toBeVisible();
 
-    const ws = await page.locator(".edit-workspace").boundingBox();
-    expect(ws).not.toBeNull();
-    // Inside the template, clear of its lines (it sits left of the middle, below the bust point).
-    const cx = ws!.x + ws!.width * 0.42;
-    const cy = ws!.y + ws!.height * 0.68;
-    await page.mouse.click(cx, cy);
+    await bar.locator(".edit-bust-style").click();
+    await page.locator(".dropdown-item, [role='option'], [role='menuitem']").filter({ hasText: /^Waist dart$/ }).first().click();
+    await expect(bar.locator(".edit-bust-style")).toContainText(/^Waist dart$/);
 
-    const actionsBox = page.locator(".edit-template-actions");
-    await expect(actionsBox).toBeVisible();
-    const before = await actionsBox.boundingBox();
-    await actionsBox.locator(".edit-template-rotate").click();
-    await expect(actionsBox).toBeVisible();
-    const after = await actionsBox.boundingBox();
-    expect(after!.x !== before!.x || after!.y !== before!.y).toBe(true);
+    await bar.locator('input[aria-label="How much"]').fill("1");
+    await bar.locator('input[aria-label="How much"]').press("Enter");
+    await page.locator(".edit-alter-apply").click();
+    await expect(bar).toHaveCount(0);
   });
 
   test("dirty edit save on leaving does not overwrite a newly opened file", async ({ page }) => {
