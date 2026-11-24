@@ -172,9 +172,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             ],
           }]),
           {
-            heading: t("Core.aboutOpenSourcePrivacy"),
+            heading: t("Common.more"),
             links: [
-              { href: "https://github.com/Pattern-Projector/pattern-projector-app", title: t("Core.githubTitle"), label: "GitHub", icon: "github" },
               // The website still runs the first version of the app.
               { href: "https://www.patternprojector.com", title: "www.patternprojector.com", label: t("Core.previousVersion"), icon: "language" },
               { href: "https://app.patternprojector.com/privacy", title: t("Core.privacyPolicy"), label: t("Core.privacyPolicy"), icon: "privacy" },
@@ -182,10 +181,10 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           },
         ];
 
-        // What the app is, why it's open source, our privacy commitment, and who makes it; then where to find more.
+        // What the app is, a thank you, our privacy commitment, and who makes it; then where to find more.
         const blurb = el("div", { class: "about-text" }, [
           el("p", {}, [t("Core.aboutText")]),
-          el("p", {}, [t("Core.aboutOpenSource")]),
+          el("p", {}, [t("Core.aboutThanks")]),
           el("p", {}, [t("Core.aboutPrivacy")]),
           el("p", {}, [t("Core.aboutMaker")]),
         ]);
