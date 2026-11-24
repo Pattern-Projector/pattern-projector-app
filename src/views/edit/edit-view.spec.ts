@@ -357,4 +357,63 @@ test.describe("Edit view", () => {
 
     expect(await compareWithFullRedraw()).toBeLessThanOrEqual(2);
   });
+
+  test("a traced piece's cutting opens with one click on its row, while its name is still being written", async ({ page }) => {
+    await openInEditView(page);
+    await openDrawer(page);
+    await linesMode(page, "trace");
+    const box = (await page.locator(".view-edit canvas").first().boundingBox())!;
+    const x = box.x + 40;
+    const y = box.y + box.height - 200;
+    for (const [dx, dy] of [[0, 0], [150, 0], [150, 150], [0, 150], [0, 0]]) {
+      await page.mouse.click(x + dx, y + dy);
+      await page.waitForTimeout(350);
+    }
+    await expect(page.locator(".edit-text-on-pattern")).toBeVisible();
+    const line = page.locator(".edit-drawer .edit-piece", { hasText: "Piece 1" }).locator(".edit-piece-cutting-line");
+    await expect(line).toHaveText("Cut 2");
+    await line.click();
+    await expect(page.locator(".edit-drawer .edit-cutting")).toBeVisible();
+    await expect(page.locator(".edit-text-on-pattern")).toHaveCount(0);
+  });
+
+  test("a traced piece's label says how to cut it, typed after its name", async ({ page }) => {
+    await openInEditView(page);
+    await openDrawer(page);
+    await linesMode(page, "trace");
+    // A square in an empty corner of the canvas, closed on its first point.
+    const box = (await page.locator(".view-edit canvas").first().boundingBox())!;
+    const x = box.x + 40;
+    const y = box.y + box.height - 200;
+    for (const [dx, dy] of [[0, 0], [150, 0], [150, 150], [0, 150], [0, 0]]) {
+      await page.mouse.click(x + dx, y + dy);
+      await page.waitForTimeout(350);
+    }
+    // The name is being written: Enter goes on to how it's cut.
+    const input = page.locator(".edit-text-on-pattern");
+    await expect(input).toBeVisible();
+    await input.press("Enter");
+    await expect(input).toHaveValue("Cut 2");
+    await input.fill("1 on fold");
+    await input.press("Enter");
+    await expect(input).toHaveCount(0);
+
+    const row = page.locator(".edit-drawer .edit-piece", { hasText: "Piece 1" });
+    const line = row.locator(".edit-piece-cutting-line");
+    await expect(line).toHaveText("Cut 1 on fold");
+    await expect(line).not.toHaveClass(/is-guessed/);
+
+    // On the fold with no fold side: its cutting opens under its row, as in Lay out though Pen is
+    // the tool, and asks for the side.
+    const editor = page.locator(".edit-drawer .edit-cutting");
+    await expect(editor).toBeVisible();
+    await expect(editor.locator(".edit-cutting-count input")).toHaveValue("1");
+    await expect(editor.locator(".edit-cutting-pick-fold")).toBeVisible();
+    await expect(line).toHaveAttribute("aria-expanded", "true");
+    // The row closes it and opens it again.
+    await line.click();
+    await expect(editor).toHaveCount(0);
+    await line.click();
+    await expect(editor).toBeVisible();
+  });
 });

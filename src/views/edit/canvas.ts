@@ -2,7 +2,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
-import { renderCuttingChoices } from "./cutting";
+import { renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderLayoutChoices } from "./layout-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
@@ -393,6 +393,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);
     renderCuttingChoices(fabricGroup);
+    // A traced piece's label says how to cut it, under its name.
+    syncCutLabels();
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
     updateCursor();
     if (scope.view) {

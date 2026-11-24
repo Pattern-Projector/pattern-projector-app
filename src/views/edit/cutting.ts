@@ -4,16 +4,23 @@
  * on the fold or not). While a piece is open, the canvas shows its grainline and fold in their own
  * colours (dashed while guessed) and a tap on its lines chooses them. Tapping a piece on the fabric
  * opens it. Before Lay out none of this is shown: only the outline and what's inside matter there.
+ *
+ * The one exception is a piece traced with the pen. It has no printed note, so its label says how
+ * to cut it, under its name ("Piece 3", "Cut 2"), muted while it's a guess. Its cut line can be
+ * typed (after the name, with Enter or Tab), or tapped to open its cutting under its row in the
+ * drawer, as in Lay out, whatever the tool.
  */
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icons";
-import { MAX_CUT_COUNT, type CutRow, type FabricKind } from "@/lib/cutting";
+import { MAIN_FABRIC_ID, MAX_CUT_COUNT, guessCutting, type CutRow, type FabricKind } from "@/lib/cutting";
+import { parseCutInfo } from "@/lib/pattern-geometry/cut-notes";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import * as Engine from "./engine";
 import { INK_KEY } from "./engine/ink";
+import { isEditingText } from "./text-editor";
 
 interface Redraw {
   refresh: () => void;
@@ -43,12 +50,14 @@ export function describeCutting(piece: paper.Layer): { text: string; guessed: bo
 
 // ---- Which piece is open ----
 
-/** The piece whose cutting is open in the drawer, by name. Only while laying out. */
+/** The piece whose cutting is open in the drawer, by name. While laying out any piece; otherwise a traced one (its label says how to cut it). */
 let openName: string | null = null;
 
 export function getOpenCuttingPiece(): paper.Layer | null {
-  if (!openName || Engine.settings.activeTool !== "layout") return null;
-  return Engine.getLayoutPieces().find((l) => l.name === openName) ?? null;
+  if (!openName) return null;
+  const piece = Engine.getLayoutPieces().find((l) => l.name === openName) ?? null;
+  if (Engine.settings.activeTool === "layout") return piece;
+  return piece && isTracedPiece(piece) ? piece : null;
 }
 
 export function setOpenCuttingPiece(name: string | null) {
@@ -96,6 +105,7 @@ function changeRows(piece: paper.Layer, a: Redraw, change: (rows: CutRow[]) => C
   Engine.setCutting(piece, { ...cutting, rows, confirmed: true });
   Engine.syncLayoutCopies();
   Engine.saveSettings();
+  askForFoldSide(piece);
   a.refresh();
   a.refreshCanvas();
 }
@@ -163,7 +173,8 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
         }, [icon("add"), t("Edit.addFabric")])]
       : []),
     ...(needsFold ? [note("edit-cutting-pick-fold", t("Edit.tapFoldSide"))] : []),
-    ...(!Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
+    // The grainline is chosen on the fabric: only asked for while laying out.
+    ...(Engine.settings.activeTool === "layout" && !Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
     // A guess that's right: Looks right keeps it as it is, and goes on to the next guess.
     ...(isGuess(piece)
       ? [el("button", {
@@ -180,13 +191,21 @@ function isGuess(piece: paper.Layer): boolean {
   return !Engine.getCutting(piece).confirmed || !!Engine.getGrainline(piece)?.guessed;
 }
 
-/** Keeps a piece's cutting as it is, then opens the next guess on this fabric (or closes, with none left). */
+/**
+ * Keeps a piece's cutting as it is, then opens the next guess on this fabric (or closes, with none
+ * left). Outside Lay out, the next guess is the next traced piece's.
+ */
 function looksRight(piece: paper.Layer, a: Redraw) {
   Engine.pushHistory(t("Edit.historyChecked"));
   Engine.confirmPiece(piece);
   Engine.syncLayoutCopies();
   Engine.saveSettings();
-  const next = Engine.getGuessedPieceNames(Engine.activeFabric().id).find((name) => name !== piece.name) ?? null;
+  const laying = Engine.settings.activeTool === "layout";
+  const next = Engine.getGuessedPieceNames(Engine.activeFabric().id).find((name) => {
+    if (name === piece.name) return false;
+    const other = Engine.getLayoutPieces().find((l) => l.name === name);
+    return laying || (!!other && isTracedPiece(other));
+  }) ?? null;
   setOpenCuttingPiece(next);
   a.refresh();
   a.refreshCanvas();
@@ -248,4 +267,111 @@ export function handleCuttingTap(pt: paper.Point, zoom: number, onChange: () => 
   Engine.saveSettings();
   onChange();
   return true;
+}
+
+// ---- A traced piece's label: its name, then how to cut it ----
+
+/** Whether a piece was traced with the pen, so its label says how to cut it. Split's pieces have the pattern's own note. */
+export function isTracedPiece(layer: paper.Layer): boolean {
+  return !!layer.data?.traced && Engine.isCutPiece(layer);
+}
+
+/** How a piece is cut, as written on it: "Cut 2", "Cut 1 on fold", "Cut 2 Main · 2 Interfacing", or "Left out". */
+export function cutLabelText(piece: paper.Layer): string {
+  const { rows } = Engine.getCutting(piece);
+  if (rows.length === 0) return t("Edit.leftOut");
+  const named = rows.length > 1 || rows[0].fabric !== MAIN_FABRIC_ID;
+  const parts = rows.map((r) => [String(r.count), ...(named ? [fabricName(r.fabric)] : []), ...(r.onFold ? [t("Edit.cutLabelOnFold")] : [])].join(" "));
+  return t("Edit.cutLabel").replace("{rows}", parts.join(" · "));
+}
+
+/** A piece's cut line, under its name (`data.isCutLabel`), if it has one. */
+export function getCutLabel(layer: paper.Layer): paper.PointText | null {
+  return (layer.getItem({ match: (i: paper.Item) => i.className === "PointText" && !!i.data?.isCutLabel }) as paper.PointText | null) ?? null;
+}
+
+/** How big the cut line is beside the name. */
+const CUT_LABEL_SCALE = 0.75;
+/** How far below the name's baseline the cut line's is, in the name's text sizes. */
+const CUT_LABEL_DROP = 1.1;
+/** How strong a guessed cut line is drawn. */
+const GUESSED_OPACITY = 0.5;
+
+/**
+ * Keeps each traced piece's cut line under its name: the same turn, a line down, smaller, and
+ * muted while it's a guess. One label in two lines, so it moves with the name. A piece that
+ * isn't traced (or has no name label) has none.
+ */
+export function syncCutLabels() {
+  const scope = Engine.paperScope;
+  if (!scope?.project) return;
+  for (const layer of Engine.getLayoutPieces()) {
+    const name = Engine.getPieceLabel(layer);
+    let cut = getCutLabel(layer);
+    if (!name || !isTracedPiece(layer)) {
+      cut?.remove();
+      continue;
+    }
+    if (!cut) {
+      cut = new scope.PointText({ insert: false, content: "", justification: "center" });
+      cut.data = { isCutLabel: true };
+      cut.insertAbove(name);
+    }
+    const size = Number(name.fontSize) || 36;
+    if (!isEditingText(cut)) {
+      const text = cutLabelText(layer);
+      if (cut.content !== text) cut.content = text;
+    }
+    if (Number(cut.fontSize) !== size * CUT_LABEL_SCALE) cut.fontSize = size * CUT_LABEL_SCALE;
+    if (cut.fontFamily !== name.fontFamily) cut.fontFamily = name.fontFamily;
+    const color = name.fillColor?.toCSS(true);
+    if (color && cut.fillColor?.toCSS(true) !== color) cut.fillColor = new scope.Color(color);
+    const opacity = Engine.getCutting(layer).confirmed ? 1 : GUESSED_OPACITY;
+    if (cut.opacity !== opacity) cut.opacity = opacity;
+    const at = name.matrix.clone().translate(0, size * CUT_LABEL_DROP);
+    if (!cut.matrix.equals(at)) cut.matrix = at;
+  }
+}
+
+/**
+ * What was typed on a cut line ("2", "2 on fold", "1 lining", "Cut 2 x interfacing"), as the
+ * piece's cutting. Read like a printed note, in any language. Nothing readable: nothing changes.
+ */
+export function setCuttingFromTyped(piece: paper.Layer, typed: string, a: Redraw): boolean {
+  // Typed without the word for cutting ("2 on fold"), it's read as the label would write it ("Cut 2 on fold").
+  const info = parseCutInfo([{ text: typed }]) ?? parseCutInfo([{ text: t("Edit.cutLabel").replace("{rows}", typed) }]);
+  if (!info) {
+    a.refreshCanvas();
+    return false;
+  }
+  const rows = guessCutting(info, Engine.settings.fabrics).rows;
+  changeRows(piece, a, () => rows);
+  return true;
+}
+
+// ---- Choosing the fold outside Lay out ----
+
+/**
+ * Outside Lay out, a traced piece open in the drawer that's cut on the fold with no fold side yet:
+ * its sides are drawn on the canvas, and a tap on one chooses it.
+ */
+export function isPickingFold(): boolean {
+  if (Engine.settings.activeTool === "layout") return false;
+  const piece = getOpenCuttingPiece();
+  return !!piece && Engine.getCutting(piece).rows.some((r) => r.onFold) && !Engine.isFoldPicked(piece);
+}
+
+/** Outside Lay out, a traced piece just put on the fold with no fold side opens in the drawer, which asks for one. */
+function askForFoldSide(piece: paper.Layer) {
+  if (Engine.settings.activeTool === "layout" || !isTracedPiece(piece)) return;
+  if (!Engine.getCutting(piece).rows.some((r) => r.onFold) || Engine.isFoldPicked(piece)) return;
+  openCuttingAt(piece.name);
+}
+
+/** A tap while choosing a fold outside Lay out: on a side of the piece, it's chosen; anywhere else, the piece's cutting closes. */
+export function handleFoldPickTap(pt: paper.Point, zoom: number, onChange: () => void) {
+  if (!isPickingFold()) return;
+  if (handleCuttingTap(pt, zoom, onChange)) return;
+  setOpenCuttingPiece(null);
+  onChange();
 }

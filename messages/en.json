@@ -427,6 +427,8 @@
     "fabricInterfacing": "Interfacing",
     "fromPattern": "From the pattern: {note}",
     "leftOut": "Left out",
+    "cutLabel": "Cut {rows}",
+    "cutLabelOnFold": "on fold",
     "tapFoldSide": "Tap the side that goes on the fold.",
     "noGrainline": "No grainline. Tap a line inside the piece to make it the grainline.",
     "fabricTab": "{name} · {n}",
@@ -541,6 +543,8 @@
     "nudge": "Move pattern",
     "nudgeLarge": "Move pattern further",
     "nudgeFine": "Move pattern a little",
+    "nudgeSelection": "Move what's selected",
+    "nudgeSelectionLarge": "Move what's selected further",
     "calibrateNudge": "Move corner",
     "calibrateNudgeLarge": "Move corner further"
   },

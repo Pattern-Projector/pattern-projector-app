@@ -13,8 +13,9 @@ import {
 import paper from "paper";
 import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
 import { inkKey, styleGuideLine } from "./engine/ink";
-import type { PenNudge } from "./pen-nudge";
+import { nudgeTarget, type PenNudge } from "./pen-nudge";
 import { editTextOnPattern, finishTextEditing } from "./text-editor";
+import { getCutLabel, handleFoldPickTap, isPickingFold, isTracedPiece, openCuttingAt, setCuttingFromTyped, syncCutLabels } from "./cutting";
 
 /** Screen pixels between the lasso's points. */
 const LASSO_STEP_PX = 3;
@@ -822,6 +823,24 @@ export function setupEditGestures(
     if (deps.refreshUI) deps.refreshUI();
   };
 
+  const textDeps = {
+    renderDrawings: deps.renderDrawings,
+    updateTransform: deps.updateTransform,
+    onDone: () => deps.refreshUI?.(),
+  };
+  const redraw = { refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings };
+  /** Writing a piece's name on it. On a traced piece, Enter or Tab goes on to how it's cut. */
+  const editPieceName = (label: paper.PointText) => {
+    const piece = label.layer;
+    editTextOnPattern(label, wrapper, textDeps, piece && isTracedPiece(piece) ? { onNext: () => editCutLine(piece) } : {});
+  };
+  /** Typing how a traced piece is cut, on its cut line ("2 on fold"). */
+  const editCutLine = (piece: paper.Layer) => {
+    syncCutLabels();
+    const cut = getCutLabel(piece);
+    if (cut) editTextOnPattern(cut, wrapper, textDeps, { commit: (typed) => setCuttingFromTyped(piece, typed, redraw) });
+  };
+
   const dropTracePoint = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     if (!Engine.paperScope) return;
@@ -850,6 +869,8 @@ export function setupEditGestures(
             const prevLayer = finished.layer;
             const pieceName = Engine.nextPieceName();
             const pieceLayer = new Engine.paperScope.Layer({ name: pieceName });
+            // Traced: its label says how to cut it too.
+            pieceLayer.data = { ...pieceLayer.data, traced: true };
             pieceLayer.addChild(finished);
             if (
               prevLayer &&
@@ -864,13 +885,8 @@ export function setupEditGestures(
             const label = Engine.ensurePieceLabel(pieceLayer, finished.bounds.center);
             Engine.updatePathHandles(finished);
             Engine.saveSettings();
-            if (e.pointerType === "mouse" && label) {
-              editTextOnPattern(label, wrapper, {
-                renderDrawings: deps.renderDrawings,
-                updateTransform: deps.updateTransform,
-                onDone: () => deps.refreshUI?.(),
-              });
-            }
+            syncCutLabels();
+            if (e.pointerType === "mouse" && label) editPieceName(label);
           } else {
             Engine.updatePathHandles(finished);
           }
@@ -1061,6 +1077,16 @@ export function setupEditGestures(
       if (!Engine.paperScope) return;
       pendingTapAction = null;
       const pt = viewToProject(e.clientX, e.clientY);
+
+      // Choosing a traced piece's fold side: a tap on a side chooses it, anywhere else stops. A drag pans.
+      if (isPickingFold()) {
+        isDraggingCanvas = true;
+        pendingTapAction = () => handleFoldPickTap(pt, s.zoom, () => {
+          deps.renderDrawings();
+          deps.refreshUI?.();
+        });
+        return;
+      }
 
       // --- FIND PIECES WIZARD / PICKER ---
       if (isFindPiecesWizardActive()) {
@@ -1293,21 +1319,24 @@ export function setupEditGestures(
         // lasso, the points of any line).
         const lasso = s.nodeSelectTool === "lasso";
         if (!Engine.activeTracePath && grabShownPoint(pt, e, lasso, isDoubleTap)) return;
-        // Tapping a piece label renames it (and its piece) without starting a line.
+        // Tapping a piece label renames it (and its piece) without starting a line. Tapping a traced
+        // piece's cut line changes how it's cut: typed with a mouse; on touch, it opens under the
+        // piece's row in the drawer, as in Lay out.
         if (!Engine.activeTracePath && !lasso) {
           const hitLabel = Engine.paperScope.project.hitTest(pt, {
             fill: true,
             tolerance: 12 / s.zoom,
-            match: (h: paper.HitResult) => h.item?.className === "PointText" && !!h.item?.data?.isPieceLabel && !Engine.isLayerLocked(h.item?.layer),
+            match: (h: paper.HitResult) =>
+              h.item?.className === "PointText" && !!(h.item?.data?.isPieceLabel || h.item?.data?.isCutLabel) && !Engine.isLayerLocked(h.item?.layer),
           });
           if (hitLabel?.item) {
+            const label = hitLabel.item as paper.PointText;
+            const mouse = e.pointerType === "mouse";
             isDraggingCanvas = true;
             pendingTapAction = () => {
-              editTextOnPattern(hitLabel.item as paper.PointText, wrapper, {
-                renderDrawings: deps.renderDrawings,
-                updateTransform: deps.updateTransform,
-                onDone: () => deps.refreshUI?.(),
-              });
+              if (!label.data?.isCutLabel) editPieceName(label);
+              else if (mouse) editCutLine(label.layer);
+              else openCuttingAt(label.layer.name);
             };
             return;
           }
@@ -2276,10 +2305,8 @@ export function setupEditGestures(
       }
 
       if (isDraggingItems) {
-        const activeSelectedItems = Engine.paperScope?.project?.selectedItems.filter(
-          item => item.name !== 'fabricBoundary' && !item.data?.isHelper && (!item.layer || !Engine.isLayerLocked(item.layer))
-        ) || [];
-        if (activeSelectedItems.length > 0) {
+        const topLevelItems = topPickedItems();
+        if (topLevelItems.length > 0) {
           if (!didPushDragGroupHistory) {
             Engine.pushHistory();
             didPushDragGroupHistory = true;
@@ -2287,19 +2314,6 @@ export function setupEditGestures(
           const dx = dxScreen / s.zoom;
           const dy = dyScreen / s.zoom;
           const deltaPt = new Engine.paperScope!.Point(dx, dy);
-
-          const topLevelItems = new Set<paper.Item>();
-          activeSelectedItems.forEach(item => {
-            let topSelected = item;
-            let current = item.parent;
-            while (current && current.className !== 'Layer' && current.className !== 'Project') {
-              if (current.selected) {
-                topSelected = current;
-              }
-              current = current.parent;
-            }
-            topLevelItems.add(topSelected);
-          });
 
           topLevelItems.forEach(item => {
             item.position = item.position.add(deltaPt);
@@ -2752,6 +2766,74 @@ export function setupEditGestures(
     }
   };
 
+  /** The lines and texts picked in unlocked pieces, each once: a group that's picked, not its lines too. */
+  const topPickedItems = (): paper.Item[] => {
+    const picked = Engine.paperScope?.project?.selectedItems.filter(
+      (item) => item.name !== "fabricBoundary" && !item.data?.isHelper && (!item.layer || !Engine.isLayerLocked(item.layer)),
+    ) ?? [];
+    const tops = new Set<paper.Item>();
+    for (const item of picked) {
+      let top = item;
+      for (let p = item.parent; p && p.className !== "Layer" && p.className !== "Project"; p = p.parent) if (p.selected) top = p;
+      tops.add(top);
+    }
+    return [...tops];
+  };
+
+  /**
+   * The arrow keys: what's picked moves a step that way, the same in any tool. A point (the one
+   * the loupe's on, or the points picked on a line), the piece picked, or the lines and texts
+   * picked. A step is a pixel on screen, as with the loupe's arrows, and 10 with Shift, so it's
+   * finer the further in it's zoomed. Holding a key down is one step in the history.
+   */
+  const nudgeSelection = (id: "nudgeSelection" | "nudgeSelectionLarge", key: string, held: boolean): boolean => {
+    const scope = Engine.paperScope;
+    if (!scope?.project) return false;
+    const step = (id === "nudgeSelectionLarge" ? 10 : 1) / (Engine.settings.zoom || 1);
+    const dir = ({ ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] } as Record<string, number[]>)[key];
+    if (!dir) return false;
+    const d = new scope.Point(dir[0] * step, dir[1] * step);
+    const done = () => {
+      Engine.updatePathHandles();
+      Engine.updateLayoutSelectionBoxes();
+      Engine.saveSettings();
+      return true;
+    };
+
+    const target = nudgeTarget();
+    if (target) {
+      target.move(d, !held);
+      return done();
+    }
+    // Several points picked on the line whose points are shown.
+    const path = Engine.selectedPathForHandles;
+    const points = Engine.getSelectedSegmentsForHandles();
+    if (path && points.length > 0 && !Engine.isLayerLocked(path.layer)) {
+      if (!held) Engine.pushHistory(t("Edit.historyMovedPoints"));
+      const kept = Engine.holdWaypoints(path);
+      for (const seg of points) seg.point = path.globalToLocal(path.localToGlobal(seg.point).add(d));
+      kept.refit();
+      return done();
+    }
+    // The piece picked, whole.
+    if (Engine.isPiecePicked()) {
+      const layers = Engine.getSelectedLayers().filter((l) => !Engine.isLayerLocked(l));
+      if (layers.length === 0) return false;
+      if (!held) Engine.pushHistory();
+      layers.forEach((layer) => Engine.translateLayerItems(layer, d));
+      return done();
+    }
+    // The lines and texts picked.
+    const tops = topPickedItems();
+    if (tops.length === 0) return false;
+    if (!held) Engine.pushHistory();
+    tops.forEach((item) => {
+      item.position = item.position.add(d);
+      Engine.syncGrainlineDataInItem(item);
+    });
+    return done();
+  };
+
   /** Undo: an alteration being set up is cancelled first. */
   const undo = () => {
     if (AlterEngine.alterState.mode !== "none") {
@@ -2907,6 +2989,15 @@ export function setupEditGestures(
     }
 
     const id = findShortcut(e, "edit");
+
+    if (id === "nudgeSelection" || id === "nudgeSelectionLarge") {
+      if (nudgeSelection(id, e.key, e.repeat)) {
+        e.preventDefault();
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
+      return;
+    }
 
     if (id === "delete") {
       if (deleteForTool()) {

@@ -84,6 +84,6 @@ describe("Edit view: one Delete on the rail", () => {
     expect(deleteForTool()).toBe(true);
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Back"]);
     // Its mirrored copy went with it
-    expect(scope.project.layers.some((l) => Engine.isLayoutCopy(l))).toBe(false);
+    expect(scope.project.layers.some((l) => Engine.isLayoutCopy(l) && l.data.layoutCopyOf === "Front")).toBe(false);
   });
 });

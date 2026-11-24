@@ -10,17 +10,26 @@ export function finishTextEditing() {
   open?.finish();
 }
 
+/** Whether this text is being written now. */
+export function isEditingText(text: paper.Item): boolean {
+  return open?.text === text;
+}
+
 /**
  * Writing a text where it is on the pattern. A see-through box goes over it, the same size and
  * turn: you see the text itself change as you type, with the box's cursor and highlight on it.
  * Enter, Escape, or selecting somewhere else finishes it. All the typing is one step in the
  * history (for a new text, adding it and the typing are one step). Emptied, the text goes.
+ *
+ * With `onNext`, Enter or Tab finishes it and goes on (a traced piece's name, then its cut line).
+ * With `commit`, the text shows what's typed but isn't changed by it: what's typed goes to
+ * `commit` when it's finished (Escape drops it), which makes its own history step.
  */
 export function editTextOnPattern(
   text: paper.PointText,
   workspace: HTMLElement,
   deps: { renderDrawings: () => void; updateTransform?: () => void; onDone: () => void },
-  opts: { isNew?: boolean } = {},
+  opts: { isNew?: boolean; onNext?: () => void; commit?: (typed: string) => void } = {},
 ) {
   finishTextEditing();
   if (!Engine.paperScope) return;
@@ -61,8 +70,16 @@ export function editTextOnPattern(
     input.style.transform = `translate(-50%, -50%) rotate(${angle}deg) scale(${k})`;
   };
 
+  const before = text.content;
   let changed = false;
+  let dropped = false;
   input.addEventListener("input", () => {
+    if (opts.commit) {
+      changed = true;
+      text.content = input.value;
+      deps.renderDrawings();
+      return;
+    }
     if (!changed) {
       // A new text isn't in the history yet: it goes in with what's written, when it's finished.
       if (opts.isNew) Engine.setPendingHistoryLabel(t("Edit.historyAddText"));
@@ -80,14 +97,36 @@ export function editTextOnPattern(
   // Keys are for the text, not the canvas's shortcuts (Delete, the tools' letters).
   input.addEventListener("keydown", (e) => {
     e.stopPropagation();
-    if (e.key === "Enter" || e.key === "Escape") {
+    if (opts.onNext && (e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
       e.preventDefault();
+      finish();
+      opts.onNext();
+    } else if (e.key === "Enter" || e.key === "Escape") {
+      e.preventDefault();
+      dropped = e.key === "Escape";
       finish();
     }
   });
   // A press on the box is for the text, not the canvas under it.
   input.addEventListener("pointerdown", (e) => e.stopPropagation());
-  input.addEventListener("blur", () => finish());
+  // A press somewhere else (a button in the drawer, say) finishes it once that press is over: the
+  // panels are drawn again when it's finished, which would take the button away before its click.
+  let pressing = false;
+  const onPress = () => (pressing = true);
+  const onRelease = () => (pressing = false);
+  document.addEventListener("pointerdown", onPress, true);
+  window.addEventListener("pointerup", onRelease, true);
+  window.addEventListener("pointercancel", onRelease, true);
+  input.addEventListener("blur", () => {
+    if (!pressing) return finish();
+    const later = () => {
+      window.removeEventListener("pointerup", later);
+      window.removeEventListener("pointercancel", later);
+      window.setTimeout(finish);
+    };
+    window.addEventListener("pointerup", later);
+    window.addEventListener("pointercancel", later);
+  });
 
   // Kept in step with the view as it's zoomed and moved.
   let frame = 0;
@@ -126,12 +165,19 @@ export function editTextOnPattern(
   const finish = () => {
     if (open?.text !== text) return;
     open = null;
+    document.removeEventListener("pointerdown", onPress, true);
+    window.removeEventListener("pointerup", onRelease, true);
+    window.removeEventListener("pointercancel", onRelease, true);
     window.clearTimeout(ensureVisibleSoon);
     vv?.removeEventListener("resize", ensureVisible);
     vv?.removeEventListener("scroll", ensureVisible);
     cancelAnimationFrame(frame);
     input.remove();
-    if (!text.content.trim() && text.parent) {
+    if (opts.commit) {
+      const typed = input.value;
+      text.content = before;
+      if (changed && !dropped && typed.trim() && typed !== before) opts.commit(typed);
+    } else if (!text.content.trim() && text.parent) {
       if (!changed && !opts.isNew) Engine.pushHistory(t("Edit.historyText"));
       text.remove();
     }

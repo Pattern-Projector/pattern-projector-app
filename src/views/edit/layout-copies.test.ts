@@ -41,7 +41,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(Engine.getCutChoice(front)).toBe("fold");
     expect(Engine.getCutChoice(sleeve)).toBe("pair");
     expect(Engine.getCutChoice(collar)).toBe("pairFold");
-    expect(Engine.getCutChoice(facing)).toBe("one");
+    // No note: a pair, as most pieces are
+    expect(Engine.getCutChoice(facing)).toBe("pair");
 
     // "Place on fold" sits by the left side
     const fold = Engine.getFoldEdge(front)!;
@@ -304,7 +305,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     Engine.syncLayoutCopies();
 
     const res = Engine.autofitPieces();
-    expect(res.placedCount).toBe(2);
+    // Two pieces, each a guessed pair
+    expect(res.placedCount).toBe(4);
     // Rounded up as fabric's sold: to ⅛ yd (4.5 in)
     expect(Engine.activeFabric().length).toBe(Math.ceil(res.usedLengthPx / IN / 4.5 - 1e-6) * 4.5);
     expect(Engine.activeFabric().length).toBeGreaterThan(0);
@@ -554,4 +556,57 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       expect(others).toEqual([]);
     });
   });
+
+  describe("a piece made of closed shapes joined by lines", () => {
+    /** Two rectangles, one above the other with a gap, and two lines across the gap at `left` and `right`. */
+    function twoParts(left: number, right: number) {
+      const layer = new scope.Layer({ name: "Long piece" });
+      new scope.Path.Rectangle({ from: [0, 0], to: [300, 200], strokeColor: "#000" });
+      new scope.Path.Rectangle({ from: [0, 300], to: [300, 500], strokeColor: "#000" });
+      new scope.Path.Line({ from: [left, 200], to: [left, 300], strokeColor: "#000" });
+      // Drawn the other way, and stopping a hair short of the shape
+      new scope.Path.Line({ from: [right, 298], to: [right, 202], strokeColor: "#000" });
+      return layer;
+    }
+
+    it("is one outline: both shapes and what the lines close off between them", () => {
+      const piece = twoParts(0, 300);
+      const outlines = Engine.getPieceOutlines(piece);
+      expect(outlines).toHaveLength(1);
+      expect(Math.abs(outlines[0].path.area)).toBeCloseTo(300 * 500, -2);
+      expect(Engine.getPieceOutline(piece)!.bounds.height).toBeCloseTo(500, 0);
+      // Inside the gap is inside the piece
+      expect(Engine.getPieceOutline(piece)!.contains(new scope.Point(150, 250))).toBe(true);
+    });
+
+    it("takes in only what's between the lines when they're in from the sides", () => {
+      const piece = twoParts(40, 260);
+      const outline = Engine.getPieceOutline(piece)!;
+      expect(Math.abs(outline.area)).toBeCloseTo(300 * 400 + 220 * 100, -2);
+      expect(outline.contains(new scope.Point(150, 250))).toBe(true);
+      expect(outline.contains(new scope.Point(20, 250))).toBe(false);
+    });
+
+    it("leaves a line out from one shape and back to it alone (a \"place on fold\" bracket)", () => {
+      const layer = new scope.Layer({ name: "Bracketed" });
+      new scope.Path.Rectangle({ from: [0, 0], to: [300, 200], strokeColor: "#000" });
+      new scope.Path({ segments: [[300, 40], [340, 40], [340, 160], [300, 160]], strokeColor: "#000" });
+      expect(Math.abs(Engine.getPieceOutline(layer)!.area)).toBeCloseTo(300 * 200, -2);
+    });
+
+    it("is laid out as one: nothing goes in the gap", () => {
+      twoParts(0, 300);
+      const small = addPiece("Small", 1000, 0, 80, 80);
+      Engine.setCutting(small, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+      Engine.setCutting(Engine.getLayoutPieces()[0], { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+      Object.assign(Engine.activeFabric(), { width: 300 / IN + 0.2, length: 20, unit: "in", gap: 0, nap: false });
+      Engine.settings.activeTool = "layout";
+      Engine.syncLayoutCopies();
+      Engine.autofitPieces();
+      const long = Engine.getPieceOutline(Engine.getLayoutPieces()[0])!;
+      const smallAt = placed(small);
+      expect(long.bounds.intersects(smallAt)).toBe(false);
+    });
+  });
 });
+

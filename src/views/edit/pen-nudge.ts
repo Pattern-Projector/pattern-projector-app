@@ -19,9 +19,9 @@ interface NudgeTarget {
 /**
  * What the loupe's on: the last point of the line being drawn (Pen); the waypoint picked, or the
  * one point picked, of the line whose points are shown (Lines); the end of the measurement
- * picked (Measure).
+ * picked (Measure). The arrow keys move it too.
  */
-function nudgeTarget(): NudgeTarget | null {
+export function nudgeTarget(): NudgeTarget | null {
   const tool = Engine.settings.activeTool;
   const trace = Engine.activeTracePath;
   if (tool === "trace" && trace?.lastSegment) {

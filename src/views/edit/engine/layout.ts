@@ -154,15 +154,140 @@ function joinLines(lines: paper.Path[]): paper.Path[] {
   return joined;
 }
 
+/** How near a line's end must be to a shape, or to another line's end, to meet it. */
+const MEET_REACH = 20;
+
+/** The two ways round a closed path from the point nearest `from` to the point nearest `to`, each as a line from one to the other. */
+function waysRound(shape: paper.Path, from: paper.Point, to: paper.Point): paper.Path[] {
+  const length = shape.length;
+  const a = shape.getOffsetOf(shape.getNearestPoint(from));
+  const b = shape.getOffsetOf(shape.getNearestPoint(to));
+  if (a === null || b === null || length <= 0) return [];
+  const forward = shape.clone({ insert: false }) as paper.Path;
+  forward.splitAt(a);
+  const back = forward.splitAt((b - a + length) % length);
+  const ways = [forward];
+  if (back) {
+    // The other way: from the end back round to the start, turned to go from `from` to `to`.
+    back.reverse();
+    ways.push(back);
+  }
+  return ways.filter((w) => w.segments.length >= 2);
+}
+
+/** One closed path through the given lines in turn, each going on from the end of the one before. */
+function closeThrough(lines: paper.Path[]): paper.Path {
+  const path = new paperScope!.Path({ insert: false, closed: true });
+  for (const line of lines) path.addSegments(line.segments.map((seg) => seg.clone()));
+  return path;
+}
+
+/**
+ * Of the regions two lines could close off, the one between them: the smallest that has the
+ * point halfway between the lines inside it (a region that crosses itself can look smaller).
+ */
+function between(regions: paper.Path[], middle: paper.Point): paper.Path | null {
+  const real = regions.filter((r) => Math.abs(r.area) > 1);
+  const inside = real.filter((r) => r.contains(middle));
+  const pick = inside.length ? inside : real;
+  return pick.length ? pick.reduce((a, b) => (Math.abs(b.area) < Math.abs(a.area) ? b : a)) : null;
+}
+
+/**
+ * Closed shapes joined into one by lines: two shapes with two lines across between them (a piece
+ * traced in parts). The lines and the bits of the shapes between their ends close off a region,
+ * the smallest they can, and it's united with the shapes. Other lines are left as they were.
+ */
+function bridgeShapes(shut: { item: paper.Item | null; path: paper.Path }[], open: paper.Path[]): { shut: { item: paper.Item | null; path: paper.Path }[]; open: paper.Path[] } {
+  if (shut.length === 0 || open.length === 0) return { shut, open };
+  const touching = (pt: paper.Point) => {
+    let best = -1;
+    let bestDist = MEET_REACH;
+    shut.forEach(({ path }, i) => {
+      const d = path.getNearestPoint(pt).getDistance(pt);
+      if (d <= bestDist) {
+        best = i;
+        bestDist = d;
+      }
+    });
+    return best;
+  };
+  const leftover: paper.Path[] = [];
+  /** Lines from one shape to another, by the pair, each going from the first of the pair. */
+  const across = new Map<string, paper.Path[]>();
+  const patches: { shapes: [number, number]; region: paper.Path }[] = [];
+  for (const chain of joinLines(open)) {
+    const from = touching(chain.firstSegment.point);
+    const to = touching(chain.lastSegment.point);
+    // A line out from a shape and back to it is left alone: it's as likely a "place on fold" bracket as part of the piece.
+    if (from < 0 || to < 0 || from === to) {
+      leftover.push(chain);
+    } else {
+      const [x, y] = from < to ? [from, to] : [to, from];
+      const key = `${x}:${y}`;
+      if (from !== x) chain.reverse();
+      across.set(key, [...(across.get(key) ?? []), chain]);
+    }
+  }
+  for (const [key, lines] of across) {
+    const [x, y] = key.split(":").map(Number);
+    if (lines.length < 2) {
+      leftover.push(...lines);
+      continue;
+    }
+    // The two lines across, each from x to y: round y from the end of one to the end of the
+    // other, back along the other, and round x to the start.
+    const [one, other] = lines;
+    const back = other.clone({ insert: false }) as paper.Path;
+    back.reverse();
+    const regions: paper.Path[] = [];
+    for (const roundY of waysRound(shut[y].path, one.lastSegment.point, back.firstSegment.point)) {
+      for (const roundX of waysRound(shut[x].path, back.lastSegment.point, one.firstSegment.point)) {
+        regions.push(closeThrough([one, roundY, back, roundX]));
+      }
+    }
+    const middle = one.getPointAt(one.length / 2).add(other.getPointAt(other.length / 2)).divide(2);
+    const region = between(regions, middle);
+    if (region) patches.push({ shapes: [x, y], region });
+    else leftover.push(...lines);
+    leftover.push(...lines.slice(2));
+  }
+  if (patches.length === 0) return { shut, open };
+
+  // Shapes joined (through any number of patches) become one outline.
+  const group = shut.map((_, i) => i);
+  const top = (i: number): number => (group[i] === i ? i : (group[i] = top(group[i])));
+  for (const { shapes } of patches) for (const i of shapes) group[top(i)] = top(shapes[0]);
+  const joined: { item: paper.Item | null; path: paper.Path }[] = [];
+  const done = new Set<number>();
+  shut.forEach(({ item, path }, i) => {
+    const root = top(i);
+    const members = shut.map((_, j) => j).filter((j) => top(j) === root);
+    if (members.length === 1 && !patches.some(({ shapes }) => shapes.includes(i))) {
+      joined.push({ item, path });
+      return;
+    }
+    if (done.has(root)) return;
+    done.add(root);
+    let united: paper.PathItem = shut[members[0]].path.clone({ insert: false }) as paper.Path;
+    for (const j of members.slice(1)) united = united.unite(shut[j].path, { insert: false });
+    for (const { shapes, region } of patches) if (top(shapes[0]) === root) united = united.unite(region, { insert: false });
+    const parts = united.className === "CompoundPath" ? (united.children as paper.Path[]) : [united as paper.Path];
+    for (const part of parts) joined.push({ item: null, path: part });
+  });
+  return { shut: joined, open: leftover };
+}
+
 /**
  * A piece's outlines, as paths: its closed shapes (each part of a compound one) and lines whose
- * ends meet; with none, the piece's lines joined end to end and closed (a piece traced with the
- * pen and left open, often at its fold, or drawn as separate lines). `item` is the shape in the
- * piece, or null for joined lines. Not notches, nor items `skip` leaves out.
+ * ends meet; closed shapes joined by lines between them, as one (see bridgeShapes); with none,
+ * the piece's lines joined end to end and closed (a piece traced with the pen and left open, often
+ * at its fold, or drawn as separate lines). `item` is the shape in the piece, or null for joined
+ * lines. Not notches, nor items `skip` leaves out.
  */
 export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => boolean): { item: paper.Item | null; path: paper.Path }[] {
-  const shut: { item: paper.Item | null; path: paper.Path }[] = [];
-  const open: paper.Path[] = [];
+  let shut: { item: paper.Item | null; path: paper.Path }[] = [];
+  let open: paper.Path[] = [];
   for (const { item, path } of getPieceShapes(root)) {
     if (item.data?.isNotch || skip?.(item)) continue;
     const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
@@ -172,6 +297,8 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
     }
   }
   if (open.length === 0 || open.length > 200) return shut;
+  ({ shut, open } = bridgeShapes(shut, open));
+  if (open.length === 0) return shut;
   // Only when the lines could go round more than the closed shapes do (dots and circles drawn
   // inside a piece outlined with lines).
   const biggestShut = Math.max(0, ...shut.map(({ path }) => Math.abs(path.area)));

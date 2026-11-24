@@ -14,7 +14,7 @@ describe("cutting info", () => {
     const fromNote = guessCutting({ count: 4, onFold: true, raw: "Cut 4 on fold" });
     expect(fromNote).toEqual({ rows: [{ fabric: "main", count: 4, onFold: true }], source: "Cut 4 on fold", confirmed: false });
     const nothing = guessCutting(null);
-    expect(nothing).toEqual({ rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: false });
+    expect(nothing).toEqual({ rows: [{ fabric: "main", count: 2, onFold: false }], confirmed: false });
   });
 
   it("guesses a row for each fabric a note names, with the fabric ids its kinds have", () => {

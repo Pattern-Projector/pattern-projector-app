@@ -51,6 +51,7 @@ import {
   setTransformHooks,
 } from "./engine/transforms";
 import {
+  markMadeByHand,
   nextPieceName,
   paperSafeName,
   setIOHooks,
@@ -220,6 +221,7 @@ export function moveSelectionToGroup(targetGroupName: string, newName?: string):
     for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
     targetLayer = new paperScope.Layer();
     targetLayer.name = name;
+    markMadeByHand(targetLayer);
   } else {
     targetLayer = paperScope.project.layers.find(l => l.name === targetGroupName && l.name !== "Background");
     if (!targetLayer) {

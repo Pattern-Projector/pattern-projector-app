@@ -14,6 +14,9 @@ export const MAIN_FABRIC_ID = "main";
 /** Most pieces one row can ask for. */
 export const MAX_CUT_COUNT = 8;
 
+/** How many to cut when nothing says: most pieces are a pair or on the fold, and a pair never leaves one short. */
+const DEFAULT_CUT_COUNT = 2;
+
 /** One fabric a piece is cut from. Two or more are cut as mirrored pairs (an odd one is a pair and one more). */
 export interface CutRow {
   /** A fabric id from the pattern's fabrics. */
@@ -95,7 +98,7 @@ export function fabricIdForKind(kind: FabricKind, fabrics: readonly Fabric[] = [
 
 /**
  * A guess at how a piece is cut: a row for each fabric its note names (the note's kinds, as the
- * pattern's fabrics), otherwise one on Main. A kind the pattern has no fabric for yet gets the
+ * pattern's fabrics), otherwise a pair on Main. A kind the pattern has no fabric for yet gets the
  * id it will have when it's added.
  */
 export function guessCutting(info: CutInfo | LegacyCutInfo | null | undefined, fabrics: readonly Fabric[] = []): PieceCutting {
@@ -105,7 +108,7 @@ export function guessCutting(info: CutInfo | LegacyCutInfo | null | undefined, f
     if (rows.some((row) => row.fabric === fabric)) continue;
     rows.push({ fabric, count: clampCutCount(note.count), onFold: note.onFold });
   }
-  if (rows.length === 0) rows.push({ fabric: MAIN_FABRIC_ID, count: 1, onFold: false });
+  if (rows.length === 0) rows.push({ fabric: MAIN_FABRIC_ID, count: DEFAULT_CUT_COUNT, onFold: false });
   return { rows, ...(info?.raw ? { source: info.raw } : {}), confirmed: false };
 }
 

@@ -229,6 +229,89 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Base Pattern"]);
   });
 
+  it("is undone in one step while laying out, though Lay out then notes where the new pieces are", () => {
+    buildSamplePattern();
+    Engine.settings.activeTool = "layout";
+    Object.assign(Engine.activeFabric(), { width: 60, length: 40, unit: "in" });
+    Engine.syncLayoutCopies();
+    // (What saving does in the app, which keeps the pattern in the settings)
+    Engine.snapshotProject();
+    Engine.resetHistory("Opened");
+
+    Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    Engine.snapshotProject();
+    Engine.commitHistory();
+    // Lay out shows the new pieces' copies, and notes where they and the pieces are
+    Engine.syncLayoutCopies();
+    Engine.snapshotProject();
+    Engine.commitHistory();
+    expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Split into pieces"]);
+
+    Engine.undo();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Base Pattern"]);
+    // Lay out notes the piece again, and Redo still brings the split back
+    Engine.syncLayoutCopies();
+    Engine.snapshotProject();
+    Engine.redo();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toContain("Sleeve");
+  });
+
+  it("puts every line back in the layer it came from when the split is undone", () => {
+    buildSamplePattern();
+    // A second layer of the pattern (a PDF's second page, say), with its cutting kept
+    const mine = new scope.Layer({ name: "My collar" });
+    mine.data = { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } };
+    const collar = new scope.Path.Rectangle({ from: [1000, 100], to: [1300, 250], strokeColor: "#000000" });
+    const mark = new scope.Path.Line({ from: [1050, 150], to: [1250, 150], strokeColor: "#000000" });
+    Engine.resetHistory("Opened");
+    const before = Engine.getPatternLayers().map((l) => l.name);
+    expect(before).toEqual(["Base Pattern", "My collar"]);
+
+    Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    expect(Engine.getPatternLayers().map((l) => l.name)).not.toContain("My collar");
+
+    // Saved and opened again in between: the lines and pieces still know where they came from
+    const svg = Engine.exportSVG();
+    const reopened = new paper.PaperScope();
+    reopened.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(reopened);
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
+    const root = reopened.project.importSVG(prepared) as paper.Item;
+    Engine.unpackImportedSvgLayers(root, "pattern.svg");
+    root.remove();
+    Engine.resetHistory("Opened");
+
+    expect(Engine.unsplitPieces()).not.toBeNull();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(before);
+    const back = Engine.getPatternLayers().find((l) => l.name === "My collar")!;
+    expect(back.data.cutting.rows[0].onFold).toBe(true);
+    const paths = back.getItems({ match: (i: paper.Item) => i.className === "Path" }) as paper.Path[];
+    expect(paths.map((p) => Math.round(p.bounds.width))).toEqual([Math.round(collar.bounds.width), Math.round(mark.bounds.width)]);
+    // Nothing of the collar went to the other piece
+    const base = Engine.getPatternLayers().find((l) => l.name === "Base Pattern")!;
+    expect(base.getItems({ match: (i: paper.Item) => i.className === "Path" && i.bounds.left >= 999 })).toHaveLength(0);
+  });
+
+  it("leaves pieces made by hand alone", () => {
+    buildSamplePattern();
+    const mine = new scope.Layer({ name: "My collar" });
+    Engine.markMadeByHand(mine);
+    new scope.Path.Rectangle({ from: [1000, 100], to: [1300, 250], strokeColor: "#000000" });
+    const traced = new scope.Layer({ name: "Traced", data: { traced: true } });
+    new scope.Path.Rectangle({ from: [1000, 400], to: [1300, 550], strokeColor: "#000000" });
+
+    const plan = Engine.runPieceDetection();
+    expect(plan.pieces.map((p) => p.name)).not.toContain("My collar");
+    expect(plan.pieces).toHaveLength(2);
+    Engine.applyPieceDetectionPlan(plan);
+    const names = Engine.getPatternLayers().map((l) => l.name);
+    expect(names).toContain("My collar");
+    expect(names).toContain("Traced");
+    expect(mine.children).toHaveLength(1);
+    expect(traced.children).toHaveLength(1);
+    expect(mine.data.splitFrom).toBeUndefined();
+  });
+
   it("renders the wizard UI, supports canvas style picking, and applies via the wizard", () => {
     buildSamplePattern();
     const actions = {

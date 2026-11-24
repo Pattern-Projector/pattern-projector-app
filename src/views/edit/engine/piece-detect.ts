@@ -20,11 +20,12 @@ import {
 } from "./piece-plan";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
-import { paperSafeName } from "./io";
+import { isMadeByHand, paperSafeName } from "./io";
 import { keepLayer } from "./layers";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
+/** The pattern's layers Split works on: shown, and not pieces made by hand (which it leaves as they are). */
 function getVisiblePatternLayers(): paper.Layer[] {
   if (!paperScope?.project) return [];
   return paperScope.project.layers.filter(
@@ -35,7 +36,8 @@ function getVisiblePatternLayers(): paper.Layer[] {
       l.name !== "Markings" &&
       !isLayoutCopy(l) &&
       l.visible !== false &&
-      !settings.hiddenPieceNames?.includes(l.name),
+      !settings.hiddenPieceNames?.includes(l.name) &&
+      !isMadeByHand(l),
   );
 }
 
@@ -605,10 +607,14 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   // pieces that were split before keeps the first layer's name.
   const splitFrom: string =
     sourceLayers.find((l) => l.data?.splitFrom)?.data.splitFrom ?? sourceLayers[0]?.name ?? t("Edit.pattern");
+  // Each piece it takes lines from, so undoing the split puts every line back in its own piece
+  // (a piece made by hand stays that piece), with what the piece kept (its cutting, say).
+  const splitSources = splitSourcesOf(sourceLayers);
+  markSplitSources(sourceLayers);
 
   for (const piece of enabledPieces) {
     const layer = new paperScope.Layer({ name: paperSafeName(piece.name) });
-    layer.data = { ...layer.data, splitFrom, ...(piece.cutInfo ? { cutInfo: piece.cutInfo } : {}) };
+    layer.data = { ...layer.data, splitFrom, splitSources, ...(piece.cutInfo ? { cutInfo: piece.cutInfo } : {}) };
 
     const glShaftId = piece.grainline ? Number(piece.grainline.strokeId) : NaN;
     const glArrowIds = new Set<number>(
@@ -730,7 +736,7 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
     const leftoversName = paperSafeName(t("Edit.leftovers"));
     // Below the pieces: what's left is mostly the printed sheet (images, page marks), which
     // mustn't cover them.
-    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom, isLeftovers: true }, insert: false });
+    const leftoversLayer = new paperScope.Layer({ name: leftoversName, data: { splitFrom, splitSources, isLeftovers: true }, insert: false });
     paperScope.project.insertLayer(createdLayers[0]?.index ?? paperScope.project.layers.length, leftoversLayer);
     for (const item of remainingItems) {
       detachItemToLayer(item, leftoversLayer);
@@ -897,6 +903,49 @@ export function findPatternStrokeAtPoint(pt: paper.Point, tolerancePx: number): 
 }
 
 /** Pieces made by Find pieces (they know the layer they came from). */
+/** A piece a split took lines from: what it kept, and where it was among the pieces. */
+interface SplitSource {
+  data: Record<string, unknown>;
+  index: number;
+}
+
+/** What each layer a split takes lines from kept, by name, with what earlier splits noted (a piece split again). */
+function splitSourcesOf(layers: paper.Layer[]): Record<string, SplitSource> {
+  const sources: Record<string, SplitSource> = {};
+  for (const layer of layers) {
+    for (const [name, source] of Object.entries((layer.data?.splitSources ?? {}) as Record<string, SplitSource>)) sources[name] ??= source;
+  }
+  for (const layer of layers) {
+    if (typeof layer.data?.splitFrom === "string") continue;
+    const data = { ...layer.data };
+    delete data.splitSources;
+    sources[layer.name] = { data, index: layer.index };
+  }
+  return sources;
+}
+
+/**
+ * Notes on each line the piece it came from (`data.splitSource`). A line in a piece split before
+ * keeps the piece it first came from.
+ */
+function markSplitSources(layers: paper.Layer[]) {
+  for (const layer of layers) {
+    const wasSplit = typeof layer.data?.splitFrom === "string";
+    for (const item of layer.getItems({ match: (i: paper.Item) => i.className !== "Group" || !!i.data?.isGrainline })) {
+      if (item.data?.isHelper) continue;
+      if (wasSplit && typeof item.data?.splitSource === "string") continue;
+      item.data = { ...item.data, splitSource: wasSplit ? layer.data.splitFrom : layer.name };
+    }
+  }
+}
+
+/** The piece a line came from before a split (a group: the first line in it that says). */
+function splitSourceOf(item: paper.Item): string | null {
+  if (typeof item.data?.splitSource === "string") return item.data.splitSource;
+  const inside = item.getItem?.({ match: (i: paper.Item) => typeof i.data?.splitSource === "string" });
+  return inside ? inside.data.splitSource : null;
+}
+
 export function getSplitPieceLayers(): paper.Layer[] {
   if (!paperScope?.project) return [];
   return paperScope.project.layers.filter((l) => typeof l.data?.splitFrom === "string");
@@ -904,9 +953,10 @@ export function getSplitPieceLayers(): paper.Layer[] {
 
 /**
  * Undoes Find pieces as a new change, so later edits are kept: puts everything in the pieces it
- * made back in the layer they came from, takes out the lines it added to close gaps, reopens the
- * outlines it closed, and turns the grainlines it made back into plain lines. Pieces added by
- * hand are left as they are. Returns the layer, or null when there's nothing to undo.
+ * made back in the piece it came from (each piece made by hand back as it was, with what it kept),
+ * takes out the lines it added to close gaps, reopens the outlines it closed, and turns the
+ * grainlines it made back into plain lines. Pieces added since are left as they are. Returns the
+ * first piece put back, or null when there's nothing to undo.
  */
 export function unsplitPieces(): paper.Layer | null {
   const project = paperScope?.project;
@@ -914,37 +964,65 @@ export function unsplitPieces(): paper.Layer | null {
   if (!project || splitLayers.length === 0) return null;
 
   pushHistory(t("Edit.undoSplit"));
-  const name = paperSafeName(splitLayers[0].data.splitFrom);
-  const target =
-    project.layers.find((l) => l.name === name && !splitLayers.includes(l)) ??
-    project.insertLayer(splitLayers[0].index, new paperScope!.Layer({ name, insert: false }))!;
+  const fallback = paperSafeName(splitLayers[0].data.splitFrom);
+  const sources: Record<string, SplitSource> = {};
+  for (const layer of splitLayers) Object.assign(sources, layer.data?.splitSources ?? {});
+  // Put back in the order they were, where the split pieces are.
+  const names = Object.keys(sources).sort((a, b) => sources[a].index - sources[b].index);
+  if (!names.includes(fallback)) names.unshift(fallback);
+  const at = Math.min(...splitLayers.map((l) => l.index));
+  const targets = new Map<string, paper.Layer>();
+  const targetFor = (raw: string | null): paper.Layer => {
+    const name = raw && (names.includes(raw) || sources[raw]) ? raw : fallback;
+    let target = targets.get(name) ?? project.layers.find((l) => l.name === name && !splitLayers.includes(l));
+    if (!target) {
+      target = new paperScope!.Layer({ name, insert: false });
+      target.data = { ...(sources[name]?.data ?? {}) };
+    }
+    targets.set(name, target);
+    return target;
+  };
 
   for (const layer of splitLayers) {
     const matrix = layer.matrix;
     for (const child of [...layer.children]) {
       if (!matrix.isIdentity()) child.transform(matrix);
-      target.addChild(child);
+      targetFor(splitSourceOf(child)).addChild(child);
     }
-    layer.remove();
   }
+  // In their old order, where the split pieces were (those that were still there stay put).
+  let next = at;
+  for (const name of names) {
+    const target = targets.get(name);
+    if (!target || target.isInserted()) continue;
+    project.insertLayer(Math.min(next, project.layers.length), target);
+    next = target.index + 1;
+  }
+  for (const layer of splitLayers) layer.remove();
 
-  for (const bridge of target.getItems({ match: (i: paper.Item) => !!i.data?.splitBridge })) {
-    bridge.remove();
+  for (const target of targets.values()) {
+    for (const bridge of target.getItems({ match: (i: paper.Item) => !!i.data?.splitBridge })) {
+      bridge.remove();
+    }
+    for (const path of target.getItems({ match: (i: paper.Item) => !!i.data?.closedBySplit })) {
+      (path as paper.Path).closed = false;
+      delete path.data.closedBySplit;
+    }
+    for (const group of target.getItems({ match: (i: paper.Item) => !!i.data?.madeBySplit })) {
+      const lines = group.children.filter((c) => !c.data?.splitGuide);
+      if (!group.matrix.isIdentity()) lines.forEach((c) => c.transform(group.matrix));
+      group.parent.insertChildren(group.index, lines);
+      group.remove();
+    }
+    for (const item of target.getItems({ match: (i: paper.Item) => typeof i.data?.splitSource === "string" })) {
+      delete item.data.splitSource;
+    }
+    target.visible = true;
   }
-  for (const path of target.getItems({ match: (i: paper.Item) => !!i.data?.closedBySplit })) {
-    (path as paper.Path).closed = false;
-    delete path.data.closedBySplit;
-  }
-  for (const group of target.getItems({ match: (i: paper.Item) => !!i.data?.madeBySplit })) {
-    const lines = group.children.filter((c) => !c.data?.splitGuide);
-    if (!group.matrix.isIdentity()) lines.forEach((c) => c.transform(group.matrix));
-    group.parent.insertChildren(group.index, lines);
-    group.remove();
-  }
+  const target = targets.get(names.find((n) => targets.has(n)) ?? fallback) ?? targetFor(null);
 
   const removedNames = new Set(splitLayers.map((l) => l.name));
   settings.hiddenPieceNames = (settings.hiddenPieceNames || []).filter((n) => !removedNames.has(n));
-  target.visible = true;
   target.activate();
   settings.activeLayerName = target.name;
   return target;

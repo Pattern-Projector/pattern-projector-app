@@ -121,6 +121,15 @@ export const SHORTCUTS = [
     id: "nudgeFine", group: "pattern", scopes: PROJECT, display: "alt+arrows",
     keys: [k("ArrowUp", { alt: true }), k("ArrowDown", { alt: true }), k("ArrowLeft", { alt: true }), k("ArrowRight", { alt: true })],
   },
+  // Edit: what's picked (a line, a piece, a point), not the pattern.
+  {
+    id: "nudgeSelection", group: "general", scopes: EDIT, display: "arrows",
+    keys: [k("ArrowUp"), k("ArrowDown"), k("ArrowLeft"), k("ArrowRight")],
+  },
+  {
+    id: "nudgeSelectionLarge", group: "general", scopes: EDIT, display: "shift+arrows",
+    keys: [k("ArrowUp", { shift: true }), k("ArrowDown", { shift: true }), k("ArrowLeft", { shift: true }), k("ArrowRight", { shift: true })],
+  },
 
   // Guideline (with a guideline selected)
   { id: "alignCenter", labelKey: "Guideline.align", group: "guideline", scopes: PROJECT, context: "guidelineSelected", keys: [k("a", { shift: true })] },

@@ -105,7 +105,7 @@ describe("edit view UX decisions", () => {
     const line = new scope.Path.Line({ from: [10, 10], to: [80, 10], strokeColor: "black" });
 
     expect(Engine.getCutChoice(markings)).toBe("skip");
-    expect(Engine.getCutChoice(front)).toBe("one");
+    expect(Engine.getCutChoice(front)).toBe("pair");
 
     markings.activate();
     scope.project.deselectAll();

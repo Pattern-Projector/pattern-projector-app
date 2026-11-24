@@ -129,10 +129,47 @@ export function samePattern(a: HistoryEntry, b: HistoryEntry): boolean {
  * yet recorded. */
 let pendingLabel: string | null = null;
 
+/**
+ * Whether two steps differ only in what Lay out notes for itself: where a piece lies on a fabric
+ * (`origins`, which follows the pattern), and where the copies of a piece go when the piece had
+ * none noted before (new pieces, or copies shown for the first time). Moving a copy changes one
+ * already noted, and is a step.
+ */
+function onlyLayoutNotes(a: HistoryEntry, b: HistoryEntry): boolean {
+  if (a.paperJSON !== b.paperJSON && patternKey(a) !== patternKey(b)) return false;
+  let before: Record<string, unknown>;
+  let after: Record<string, unknown>;
+  try {
+    before = JSON.parse(a.patternRest);
+    after = JSON.parse(b.patternRest);
+  } catch {
+    return false;
+  }
+  for (const k of Object.keys({ ...before, ...after })) {
+    if (k !== "fabrics" && JSON.stringify(before[k]) !== JSON.stringify(after[k])) return false;
+  }
+  type Noted = { id?: string; placements?: Record<string, unknown>; origins?: unknown };
+  const was = (before.fabrics ?? []) as Noted[];
+  const now = (after.fabrics ?? []) as Noted[];
+  if (was.length !== now.length) return false;
+  const withoutNotes = (f: Noted) => JSON.stringify(f, (k, v) => (k === "placements" || k === "origins" ? undefined : v));
+  return was.every((f, i) => {
+    if (withoutNotes(f) !== withoutNotes(now[i])) return false;
+    return Object.entries(f.placements ?? {}).every(([name, at]) => JSON.stringify(now[i].placements?.[name]) === JSON.stringify(at));
+  });
+}
+
 function append(label: string): boolean {
   const next = capture(label);
   const top = historyStack[historyIndex];
   if (historyIndex >= 0 && top && samePattern(top, next)) return false;
+  // Lay out's own notes go with the step they follow from (a split while laying out, say), not
+  // in a step of their own that Undo would take back with nothing to see.
+  if (historyIndex >= 0 && top && onlyLayoutNotes(top, next)) {
+    historyStack[historyIndex] = { ...next, label: top.label };
+    hooks.onChange?.();
+    return false;
+  }
   historyStack = historyStack.slice(0, historyIndex + 1);
   historyStack.push(next);
   if (historyStack.length > 50) historyStack.shift();

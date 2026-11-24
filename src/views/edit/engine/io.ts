@@ -194,10 +194,11 @@ function exportPatternSvg(): string {
 /**
  * What a piece keeps when the pattern is saved and opened again: its cutting note, how it's cut
  * (`layout` is how patterns saved before cutting rows kept it), and the layer it was split from
- * by Find pieces (so the split can be undone later); and which layers are the saved layout's
+ * by Find pieces (so the split can be undone later), whether it was traced with the pen (its label
+ * says how to cut it); and which layers are the saved layout's
  * copies and fabric (taken out on opening, see takeLayoutFromImport).
  */
-const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings", "isLeftovers"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings", "isLeftovers"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -383,8 +384,18 @@ export function nextPieceName(): string {
   return t("Edit.pieceName").replace("{n}", String(n));
 }
 
+/** Notes that a piece was made in the app (drawn, added, made from picked lines, duplicated), so Split leaves it alone. */
+export function markMadeByHand(layer: paper.Layer) {
+  layer.data = { ...layer.data, madeByHand: true };
+}
+
+/** Whether a piece was made in the app rather than coming with the pattern: Split doesn't take lines from it. */
+export function isMadeByHand(layer: paper.Layer): boolean {
+  return !!(layer.data?.madeByHand || layer.data?.traced || layer.data?.alterationRecord);
+}
+
 /** The inside label PointText of `layer` (`data.isPieceLabel`), if any. */
-function getPieceLabel(layer: paper.Layer | null | undefined): paper.PointText | null {
+export function getPieceLabel(layer: paper.Layer | null | undefined): paper.PointText | null {
   if (!layer) return null;
   const found = layer.getItem({
     match: (i: paper.Item) => i.className === "PointText" && !!i.data?.isPieceLabel,

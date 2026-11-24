@@ -9,7 +9,7 @@ import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
-import { describeCutting, getOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
@@ -476,6 +476,7 @@ function renderPieces(
     const name = Engine.nextPieceName();
     const layer = new Engine.paperScope.Layer();
     layer.name = name;
+    Engine.markMadeByHand(layer);
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
     Engine.saveSettings();
@@ -522,9 +523,11 @@ function renderPieces(
     };
 
     // Laying out: what it's cut as, at the end of the row (a hollow dot while it's a guess). A tap opens it under the row to change it.
+    // A traced piece shows it in any tool, as its label does, and opens the same way.
     const laying = Engine.settings.activeTool === "layout" && Engine.isCutPiece(layer);
-    const cutting = laying ? describeCutting(layer) : null;
-    const isOpen = laying && getOpenCuttingPiece() === layer;
+    const traced = !laying && isTracedPiece(layer);
+    const cutting = laying ? describeCutting(layer) : traced ? { text: cutLabelText(layer), guessed: !Engine.getCutting(layer).confirmed } : null;
+    const isOpen = (laying || traced) && getOpenCuttingPiece() === layer;
     const cuttingLine = cutting
       ? el("button", {
           type: "button",
@@ -773,6 +776,12 @@ async function importSvgAsPiece(file: File): Promise<void> {
   );
   const layer = empty || new scope.Layer();
   layer.name = Engine.paperSafeName(file.name);
+  // What's brought in is the pattern's, even in an empty piece made by hand: Split works on it.
+  if (layer.data?.madeByHand) {
+    const data = { ...layer.data };
+    delete data.madeByHand;
+    layer.data = data;
+  }
   layer.activate();
   await new Promise<void>((resolve, reject) => {
     scope.project.importSVG(finalSvg, {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { describeCutting, getOpenCuttingPiece, handleCuttingTap, openCuttingAt, renderCuttingChoices, renderCuttingEditor, setCuttingOpener, setOpenCuttingPiece } from "./cutting";
+import { cutLabelText, describeCutting, getCutLabel, getOpenCuttingPiece, handleCuttingTap, handleFoldPickTap, isPickingFold, openCuttingAt, renderCuttingChoices, renderCuttingEditor, setCuttingFromTyped, setCuttingOpener, setOpenCuttingPiece, syncCutLabels } from "./cutting";
 
 describe("Edit View: a piece's cutting, while laying out", () => {
   let scope: paper.PaperScope;
@@ -142,5 +142,85 @@ describe("Edit View: a piece's cutting, while laying out", () => {
     setOpenCuttingPiece(null);
     renderCuttingChoices(host);
     expect(count()).toBe(0);
+  });
+});
+
+describe("Edit View: a traced piece's label says how to cut it", () => {
+  let scope: paper.PaperScope;
+  const redraw = { refresh: vi.fn(), refreshCanvas: vi.fn() };
+
+  beforeEach(() => {
+    Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(scope);
+    scope.project.clear();
+    Engine.resetHistory("Opened");
+  });
+
+  function tracePiece(name: string, traced = true) {
+    const layer = new scope.Layer({ name, data: traced ? { traced: true } : {} });
+    new scope.Path.Rectangle({ from: [100, 100], to: [400, 600], strokeColor: "#000" });
+    Engine.ensurePieceLabel(layer, new scope.Point(250, 350));
+    return layer;
+  }
+
+  it("starts as a guess of Cut 2, muted, under the name", () => {
+    const piece = tracePiece("Piece 1");
+    syncCutLabels();
+    const cut = getCutLabel(piece)!;
+    const name = Engine.getPieceLabel(piece)!;
+    expect(cut.content).toBe("Cut 2");
+    expect(cut.opacity).toBeLessThan(1);
+    expect(cut.position.y).toBeGreaterThan(name.position.y);
+    expect(Math.abs(cut.position.x - name.position.x)).toBeLessThan(1);
+  });
+
+  it("follows the name when it moves", () => {
+    const piece = tracePiece("Piece 1");
+    syncCutLabels();
+    Engine.getPieceLabel(piece)!.translate(new scope.Point(50, 80));
+    syncCutLabels();
+    const name = Engine.getPieceLabel(piece)!;
+    const cut = getCutLabel(piece)!;
+    expect(Math.abs(cut.position.x - name.position.x)).toBeLessThan(1);
+    expect(cut.position.y).toBeGreaterThan(name.position.y);
+  });
+
+  it("isn't on pieces that weren't traced", () => {
+    const piece = tracePiece("Front", false);
+    syncCutLabels();
+    expect(getCutLabel(piece)).toBeNull();
+  });
+
+  it("reads what's typed like a printed note, and then it's the person's", () => {
+    const piece = tracePiece("Piece 1");
+    expect(setCuttingFromTyped(piece, "1 on fold", redraw)).toBe(true);
+    expect(Engine.getCutting(piece)).toMatchObject({ confirmed: true, rows: [{ fabric: "main", count: 1, onFold: true }] });
+    syncCutLabels();
+    expect(getCutLabel(piece)!.content).toBe("Cut 1 on fold");
+    expect(getCutLabel(piece)!.opacity).toBe(1);
+
+    expect(setCuttingFromTyped(piece, "4", redraw)).toBe(true);
+    expect(cutLabelText(piece)).toBe("Cut 4");
+
+    expect(setCuttingFromTyped(piece, "Cut 2 main, cut 2 interfacing", redraw)).toBe(true);
+    expect(cutLabelText(piece)).toBe("Cut 2 Main · 2 Interfacing");
+  });
+
+  it("changes nothing when what's typed can't be read", () => {
+    const piece = tracePiece("Piece 1");
+    expect(setCuttingFromTyped(piece, "hello", redraw)).toBe(false);
+    expect(Engine.getCutting(piece)).toMatchObject({ confirmed: false, rows: [{ count: 2 }] });
+  });
+
+  it("asks for the fold side when it's put on the fold", () => {
+    const piece = tracePiece("Piece 1");
+    Engine.settings.activeTool = "trace";
+    setCuttingFromTyped(piece, "1 on fold", redraw);
+    expect(isPickingFold()).toBe(true);
+    // A tap away stops asking.
+    handleFoldPickTap(new scope.Point(1500, 1200), 1, () => {});
+    expect(isPickingFold()).toBe(false);
   });
 });

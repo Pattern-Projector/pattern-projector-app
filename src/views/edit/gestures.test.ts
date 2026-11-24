@@ -793,4 +793,68 @@ describe("edit view gestures", () => {
     expect(Engine.activeTracePath).not.toBeNull();
     expect(Engine.activeTracePath!.segments.length).toBe(1);
   });
+
+  describe("arrow keys move what's picked", () => {
+    const press = (key: string, opts: KeyboardEventInit = {}) =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...opts }));
+
+    beforeEach(() => {
+      Engine.settings.activeTool = "select";
+    });
+
+    it("moves the line picked a pixel on screen, 10 with Shift", () => {
+      new scope.Layer({ name: "Piece 1" });
+      const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "#000" });
+      line.selected = true;
+      press("ArrowRight");
+      expect(line.firstSegment.point.x).toBeCloseTo(101);
+      press("ArrowDown", { shiftKey: true });
+      expect(line.firstSegment.point.y).toBeCloseTo(110);
+      // Zoomed in, a pixel is less of the pattern
+      Engine.settings.zoom = 4;
+      press("ArrowLeft");
+      expect(line.firstSegment.point.x).toBeCloseTo(100.75);
+      Engine.settings.zoom = 1;
+      // Each press is a step; holding one down is one step
+      press("ArrowUp", { repeat: false });
+      press("ArrowUp", { repeat: true });
+      press("ArrowUp", { repeat: true });
+      expect(line.firstSegment.point.y).toBeCloseTo(107);
+      Engine.commitHistory();
+      Engine.undo();
+      const back = scope.project.getItems({ match: (i: paper.Item) => i.className === "Path" && i.layer?.name === "Piece 1" })[0] as paper.Path;
+      expect(back.firstSegment.point.y).toBeCloseTo(110);
+    });
+
+    it("moves the whole piece picked", () => {
+      const piece = new scope.Layer({ name: "Piece 1" });
+      const a = new scope.Path.Rectangle({ from: [100, 100], to: [200, 200], strokeColor: "#000" });
+      const b = new scope.Path.Line({ from: [120, 150], to: [180, 150], strokeColor: "#000" });
+      piece.activate();
+      Engine.settings.activeLayerName = "Piece 1";
+      Engine.setPiecePicked(true);
+      press("ArrowLeft", { shiftKey: true });
+      expect(a.bounds.left).toBeCloseTo(90);
+      expect(b.bounds.left).toBeCloseTo(110);
+    });
+
+    it("moves the points picked on a line", () => {
+      new scope.Layer({ name: "Piece 1" });
+      const line = new scope.Path({ segments: [[100, 100], [200, 100], [300, 100]], strokeColor: "#000" });
+      Engine.settings.activeTool = "trace";
+      Engine.updatePathHandles(line);
+      Engine.selectNodesInPath(new scope.Path.Rectangle({ from: [150, 50], to: [350, 150], insert: false }), false);
+      expect(Engine.getSelectedSegmentsForHandles()).toHaveLength(2);
+      press("ArrowDown");
+      expect(line.segments.map((s) => Math.round(s.point.y))).toEqual([100, 101, 101]);
+    });
+
+    it("does nothing with nothing picked", () => {
+      new scope.Layer({ name: "Piece 1" });
+      const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "#000" });
+      press("ArrowRight");
+      expect(line.firstSegment.point.x).toBe(100);
+    });
+  });
 });
+

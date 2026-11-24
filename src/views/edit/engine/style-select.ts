@@ -1,7 +1,7 @@
 import { collectLeafItems, getStrokeStyleKeyAndSummary, getTextStyleKeyAndSummary } from "./piece-detect";
 
 /** Marks of the app's own (seam allowance, notches, grainlines, stamps…), which aren't in a style. */
-const OWN_MARKS = ["isHelper", "isSeamAllowance", "isNotch", "isGrainline", "isStamp", "isGuideline", "isPieceLabel", "isMarkings"];
+const OWN_MARKS = ["isHelper", "isSeamAllowance", "isNotch", "isGrainline", "isStamp", "isGuideline", "isPieceLabel", "isCutLabel", "isMarkings"];
 
 function isOwnMark(item: paper.Item): boolean {
   for (let cur: paper.Item | null = item; cur && cur.className !== "Layer"; cur = cur.parent) {
