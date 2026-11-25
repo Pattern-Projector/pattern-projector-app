@@ -292,23 +292,18 @@ export interface PieceItem {
 }
 
 /**
- * Which piece each item belongs to: the smallest piece whose outline holds most of it (so a notch
- * across the cut line still counts). Items in no piece map to null.
+ * Which piece each item belongs to: the smallest piece with an outline that holds most of it (so a
+ * notch across the cut line still counts). A piece joined from shapes side by side holds what's in
+ * any of them. Items in no piece map to null.
  */
 export function assignItemsToPieces(items: readonly PieceItem[], pieces: readonly DetectedPiece[]): Map<string, string | null> {
   const result = new Map<string, string | null>();
   const bySize = [...pieces].sort((a, b) => a.boundary.area - b.boundary.area);
   for (const item of items) {
-    let found: string | null = null;
-    for (const p of bySize) {
-      const b = p.boundary;
-      if (!item.points.some((pt) => bboxContainsPoint(b.bbox, pt, 1))) continue;
-      if (fractionInside(item.points, b.points, b.bbox) >= 0.5) {
-        found = p.id;
-        break;
-      }
-    }
-    result.set(item.id, found);
+    const found = bySize.find((p) =>
+      p.outlines.some((o) => item.points.some((pt) => bboxContainsPoint(o.bbox, pt, 1)) && fractionInside(item.points, o.points, o.bbox) >= 0.5),
+    );
+    result.set(item.id, found?.id ?? null);
   }
   return result;
 }

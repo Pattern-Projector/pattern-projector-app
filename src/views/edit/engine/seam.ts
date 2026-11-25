@@ -382,8 +382,11 @@ export function deleteActiveSeamAllowance(): boolean {
   return true;
 }
 
-/** Along each side, where its gap to the cut line is measured (not its ends, which turn corners). */
-const GAP_SAMPLES = [0.15, 0.27, 0.39, 0.5, 0.61, 0.73, 0.85];
+/**
+ * How far along each side (by length) its gap to the cut line is measured: its middle, not its
+ * ends, which are nearer the sides next to them (a side with no allowance, say) than the cut line.
+ */
+const GAP_SAMPLES = [0.25, 0.33, 0.42, 0.5, 0.58, 0.67, 0.75];
 
 /**
  * How far each side of a stitching line is from the printed cut line, in pixels: 0 where they run
@@ -395,7 +398,7 @@ function measureSideGaps(stitch: paper.Path, cut: paper.Path): { gap: number | n
   for (const c of stitch.curves) {
     if (c.length < 1e-3) continue;
     const gaps = GAP_SAMPLES.map((t) => {
-      const p = stitch.localToGlobal(c.getPointAtTime(t));
+      const p = stitch.localToGlobal(c.getPointAt(c.length * t));
       return cut.localToGlobal(cut.getNearestPoint(cut.globalToLocal(p))).getDistance(p);
     }).sort((a, b) => a - b);
     const middle = gaps[Math.floor(gaps.length / 2)];

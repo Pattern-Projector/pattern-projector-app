@@ -12,6 +12,7 @@ import {
   renderFindPiecesDiscoveryBanner,
   renderFindPiecesWizard,
   resetDiscoveryCache,
+  stopJoiningPieces,
 } from "./find-pieces";
 
 describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
@@ -533,6 +534,61 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     const merged = Engine.mergePiecesInPlan({ ...apart, seamAllowanceLines: true }, apart.pieces[1].id, apart.pieces[0].id);
     expect(merged.pieces).toHaveLength(1);
     expect(merged.pieces[0].stitchLine).toBeDefined();
+  });
+
+  it("joins the pieces tapped while joining, keeping what's in each and what was left out", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    // A piece with a seam allowance strip drawn beside it, a mark in the strip, and a piece apart.
+    new scope.Path.Rectangle({ from: [100, 100], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
+    new scope.Path.Rectangle({ from: [400, 100], to: [460, 500], strokeColor: "#111111", strokeWidth: 2 });
+    const mark = new scope.Path.Line({ from: [420, 290], to: [440, 310], strokeColor: "#222222", strokeWidth: 1 });
+    new scope.Path.Rectangle({ from: [700, 100], to: [900, 400], strokeColor: "#111111", strokeWidth: 2 });
+    Engine.resetHistory("Opened");
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    openFindPiecesWizard(actions);
+    const plan = findPiecesState.plan!;
+    expect(plan.pieces).toHaveLength(3);
+    // The piece apart is left out.
+    handleFindPiecesCanvasPick(new scope.Point(800, 250), 1);
+    expect(findPiecesState.plan!.pieces.filter((p) => !p.enabled)).toHaveLength(1);
+
+    (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
+    expect(findPiecesState.joining).toEqual([]);
+    let wizard = renderFindPiecesWizard(actions);
+    expect(wizard.textContent).toContain("Tap the pieces to join");
+    expect((wizard.querySelector(".edit-join-pieces-apply") as HTMLButtonElement).disabled).toBe(true);
+
+    // Taps pick pieces (and a second tap lets one go) rather than leaving them out.
+    expect(handleFindPiecesCanvasPick(new scope.Point(200, 300), 1)).toBe(true);
+    handleFindPiecesCanvasPick(new scope.Point(450, 200), 1);
+    handleFindPiecesCanvasPick(new scope.Point(450, 200), 1);
+    handleFindPiecesCanvasPick(new scope.Point(450, 450), 1);
+    expect(findPiecesState.joining).toHaveLength(2);
+    expect(findPiecesState.plan!.pieces.every((p) => p.enabled || p.boundary.bbox.minX >= 700)).toBe(true);
+    wizard = renderFindPiecesWizard(actions);
+    const apply = wizard.querySelector(".edit-join-pieces-apply") as HTMLButtonElement;
+    expect(apply.textContent).toContain("Join 2 pieces");
+    apply.click();
+
+    const joined = findPiecesState.plan!;
+    expect(findPiecesState.joining).toBeNull();
+    expect(joined.pieces).toHaveLength(2);
+    expect(joined.pieces[0].outlines).toHaveLength(2);
+    expect(joined.pieces[0].itemIds).toContain(mark.id);
+    expect(joined.pieces.map((p) => p.enabled)).toEqual([true, false]);
+  });
+
+  it("stops joining on Escape without closing the wizard", () => {
+    buildSamplePattern();
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    openFindPiecesWizard(actions);
+    (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
+    expect(stopJoiningPieces()).toBe(true);
+    expect(findPiecesState.joining).toBeNull();
+    expect(findPiecesState.active).toBe(true);
+    expect(stopJoiningPieces()).toBe(false);
   });
 
   it("remembers discovery banner dismissal per pattern", () => {

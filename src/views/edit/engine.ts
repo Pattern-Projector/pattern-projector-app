@@ -17,6 +17,7 @@ export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/focus";
 export * from "./engine/fabrics";
+export * from "./engine/join";
 export * from "./engine/tools";
 
 import {

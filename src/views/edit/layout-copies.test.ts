@@ -33,6 +33,27 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
   const placed = (l: paper.Layer) => Engine.getLayerContentBounds(l)!;
   const halves = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutHalf });
 
+  it("guesses a side with no seam allowance as the fold", () => {
+    // Taller than wide, no grainline: the longest side would be the guess. The top has no allowance.
+    const layer = new scope.Layer({ name: "Front", data: { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } } });
+    const cut = new scope.Path.Rectangle({ from: [100, 100], to: [460, 600], strokeColor: "#000" });
+    const stitch = new scope.Path.Rectangle({ from: [160, 100], to: [400, 540], strokeColor: "#000" });
+    expect(Engine.getFoldEdge(layer)!.a.y).not.toBe(Engine.getFoldEdge(layer)!.b.y);
+    Engine.adoptPrintedSeamAllowance(stitch, cut, true);
+    const fold = Engine.getFoldEdge(layer)!;
+    expect([fold.a.y, fold.b.y]).toEqual([100, 100]);
+  });
+
+  it("doesn't guess a dart as the fold, though it has no seam allowance either", () => {
+    // A long dart up from the bottom, drawn on both lines, longer than the top with no allowance.
+    const layer = new scope.Layer({ name: "Front", data: { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } } });
+    const cut = new scope.Path({ segments: [[100, 100], [460, 100], [460, 600], [320, 600], [280, 180], [240, 600], [100, 600]], closed: true, strokeColor: "#000" });
+    const stitch = new scope.Path({ segments: [[160, 100], [400, 100], [400, 540], [314.2857, 540], [280, 180], [245.7143, 540], [160, 540]], closed: true, strokeColor: "#000" });
+    Engine.adoptPrintedSeamAllowance(stitch, cut, true);
+    const fold = Engine.getFoldEdge(layer)!;
+    expect([fold.a.y, fold.b.y]).toEqual([100, 100]);
+  });
+
   it("starts each piece's cut choice from its cutting note, and guesses the fold", () => {
     const front = addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "Cut 1 on fold" }, true);
     const sleeve = addPiece("Sleeve", 400, 100, 200, 300, { count: 2, raw: "Cut 2" });

@@ -292,6 +292,8 @@
     "historyAddPiece": "Added a piece",
     "historyRename": "Renamed a piece",
     "historyDeletePiece": "Deleted a piece",
+    "historyJoinPieces": "Joined pieces",
+    "joinWithPieces": "Join with other pieces",
     "historyImport": "Added an SVG",
     "saveFailed": "The pattern couldn't be saved",
     "pen": "Pen",
@@ -383,6 +385,12 @@
     },
     "removeNestedPieces": "Ignore pieces inside others",
     "seamAllowanceLines": "Outer lines are seam allowance",
+    "joinPieces": "Join",
+    "joinPiecesHint": "Tap the pieces to join",
+    "joinNPieces": {
+      "one": "Join 1 piece",
+      "other": "Join {n} pieces"
+    },
     "autoStyles": "Auto",
     "layoutCopyName": "{name} ({n})",
     "historyCutChoice": "Changed how a piece is cut",

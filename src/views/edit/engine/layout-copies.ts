@@ -13,6 +13,7 @@ import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } from "./state";
 import { getFabricArea, getLayerContentBounds, translateLayerItems, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
+import { resolveSeamSourcePath } from "./seam";
 
 /** How a piece was cut before cutting rows, still the choices Lay out's menu offers. */
 type CutChoice = LegacyCutChoice;
@@ -144,10 +145,39 @@ function distanceToSide(side: StraightRun, pt: paper.Point): number {
   return side.from.add(along.multiply(t)).getDistance(pt);
 }
 
+/** Whether all of the outline is on one side of the line a side runs along, as it is of a fold (not of a dart). */
+function isEdge(outline: paper.Path, side: StraightRun): boolean {
+  const dir = side.to.subtract(side.from).normalize();
+  let below = false;
+  let above = false;
+  const count = 120;
+  for (let i = 0; i < count; i++) {
+    const off = outline.getPointAt((outline.length * i) / count).subtract(side.from).cross(dir);
+    if (off < -2) below = true;
+    if (off > 2) above = true;
+  }
+  return !(below && above);
+}
+
+/**
+ * Whether a side of a piece's seam allowance runs along its stitching line, at the edge of the
+ * piece: no allowance there, as on a fold. Its middle is looked at, as its ends can turn onto
+ * the sides next to it.
+ */
+function hasNoAllowance(outline: paper.Path, side: StraightRun): boolean {
+  if (!outline.data?.isSeamAllowance || side.length < 96 || !isEdge(outline, side)) return false;
+  const stitch = resolveSeamSourcePath(outline);
+  if (stitch === outline) return false;
+  return [0.25, 0.5, 0.75].every((t) => {
+    const pt = outline.localToGlobal(side.from.add(side.to.subtract(side.from).multiply(t)));
+    return stitch.localToGlobal(stitch.getNearestPoint(stitch.globalToLocal(pt))).getDistance(pt) <= 1.5;
+  });
+}
+
 /**
  * Guesses the fold: the straight side nearest a "fold" label beside it ("place on fold", not the
- * cutting note in the middle of the piece); otherwise the longest straight side running the same
- * way as the grainline; otherwise the longest straight side.
+ * cutting note in the middle of the piece); otherwise a side with no seam allowance, then one
+ * running the same way as the grainline; otherwise the longest straight side.
  */
 function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | null {
   const sides = straightSides(outline);
@@ -168,7 +198,9 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
       if (diff > 90) diff = 180 - diff;
       along = diff <= 5;
     }
-    return near + (along ? 1 : 0) + (side.length / longest) * 0.5;
+    // A fold has no seam allowance, so a side without any is likely it.
+    const bare = hasNoAllowance(outline, side) ? 1.5 : 0;
+    return near + bare + (along ? 1 : 0) + (side.length / longest) * 0.5;
   };
   return sides.reduce((a, b) => (score(b) > score(a) ? b : a));
 }

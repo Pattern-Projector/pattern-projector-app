@@ -518,6 +518,11 @@
   cursor: pointer;
 }
 
+/* Picked to join: in the colour it's outlined in on the canvas. */
+.view-edit .edit-piece.is-join-picked {
+  box-shadow: inset 0 0 0 2px var(--edit-annotation);
+}
+
 /* Beats the drawer's row padding, so a piece's buttons end where the header's and the section's do. */
 .view-edit .edit-drawer .menu-item.edit-piece {
   gap: var(--drawer-btn-gap);

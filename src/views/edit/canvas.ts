@@ -5,6 +5,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
 import { renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderLayoutChoices } from "./layout-pieces";
+import { renderJoinChoices } from "./join-pieces";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
@@ -397,6 +398,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
     renderLayoutChoices(fabricGroup);
     renderCuttingChoices(fabricGroup);
+    // Picking pieces to join: the ones picked, on top.
+    renderJoinChoices();
     // A traced piece's label says how to cut it, under its name.
     syncCutLabels();
     if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();

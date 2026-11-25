@@ -21,6 +21,7 @@ import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { fabricName, openCuttingAt } from "@/views/edit/cutting";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
+import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
@@ -457,6 +458,9 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   if (isFindPiecesWizardActive()) {
     // Splitting into pieces: its choices and Cancel and Split, along the top like any tool's.
     content.push(renderFindPiecesWizard(actions));
+  } else if (isJoiningPieces()) {
+    // Joining pieces from a piece's menu: Cancel, and Join with how many are picked.
+    content.push(renderJoinPiecesToolbar(actions));
   } else if (s.activeTool === "select") {
     const picked = selectedItems();
     const hasSelection = picked.length > 0;

@@ -116,6 +116,7 @@ const ICONS = {
   transform: "bounding-box",
   tune: "sliders-horizontal",
   undo: "arrow-u-up-left:regular",
+  unite: "unite",
   upload_file: "file-arrow-up",
   videocam: "video-camera",
   view_sidebar: "sidebar",

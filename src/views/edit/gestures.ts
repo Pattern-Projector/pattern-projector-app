@@ -3,12 +3,14 @@ import { drawMagnified, getMagnifierPosition, loupeSize, type MagnifierCallout }
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
+import { cancelJoiningPieces, handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
 import {
   closeFindPiecesWizard,
   handleFindPiecesCanvasPick,
   isFindPiecesWizardActive,
+  stopJoiningPieces,
 } from "@/views/edit/find-pieces";
 import paper from "paper";
 import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor";
@@ -1104,6 +1106,17 @@ export function setupEditGestures(
           deps.renderDrawings();
           deps.refreshUI?.();
         });
+        return;
+      }
+
+      // Picking pieces to join: a tap picks a piece or lets it go. A drag pans.
+      if (isJoiningPieces()) {
+        isDraggingCanvas = true;
+        pendingTapAction = () => {
+          handleJoinPiecesTap(pt, s.zoom);
+          deps.renderDrawings();
+          deps.refreshUI?.();
+        };
         return;
       }
 
@@ -3143,8 +3156,13 @@ export function setupEditGestures(
         if (deps.refreshUI) deps.refreshUI();
         return;
       }
+      if (cancelJoiningPieces()) {
+        deps.renderDrawings();
+        deps.refreshUI?.();
+        return;
+      }
       if (isFindPiecesWizardActive()) {
-        closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
+        if (!stopJoiningPieces()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
         return;
       }
       if (Engine.settings.activeTool === "layout") {

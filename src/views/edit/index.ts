@@ -16,6 +16,7 @@ import type { ShortcutId } from "@/lib/shortcuts";
 import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
+import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
@@ -507,6 +508,7 @@ export async function renderEditView(): Promise<ViewResult> {
     const s = Engine.settings;
     // Another tool from the rail: the split is left first, and no piece's cutting stays open.
     if (isFindPiecesWizardActive()) closeFindPiecesWizard();
+    cancelJoiningPieces();
     setOpenCuttingPiece(null);
     // A line being drawn is kept (finished) when the pen is put down.
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
@@ -801,6 +803,7 @@ export async function renderEditView(): Promise<ViewResult> {
       releaseProjectLock();
       unsubscribeSaveState();
       closeFindPiecesWizard();
+      cancelJoiningPieces();
       setCuttingOpener(null);
       setOpenCuttingPiece(null);
       if (pendingRefresh) cancelAnimationFrame(pendingRefresh);

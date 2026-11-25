@@ -501,30 +501,41 @@ export function mergePiecesInPlan(
   sourcePieceId: string,
   targetPieceId: string,
 ): PieceDetectionPlan {
-  if (sourcePieceId === targetPieceId) return plan;
-  const source = plan.pieces.find((p) => p.id === sourcePieceId);
-  const target = plan.pieces.find((p) => p.id === targetPieceId);
-  if (!source || !target) return plan;
+  return joinPiecesInPlan(plan, [targetPieceId, sourcePieceId]);
+}
 
-  const scene = extractScene();
-  const mergedOutlines = [...target.outlines, ...source.outlines].sort((a, b) => b.area - a.area);
+/**
+ * Makes the given pieces one piece, where the first of them is, and works out what's in each
+ * piece again. Two outlines one inside the other are a cut line and its stitching line. Pieces
+ * left out stay left out.
+ */
+export function joinPiecesInPlan(plan: PieceDetectionPlan, pieceIds: readonly string[]): PieceDetectionPlan {
+  const joining = plan.pieces.filter((p) => pieceIds.includes(p.id));
+  if (joining.length < 2) return plan;
+  const firstId = pieceIds.find((id) => joining.some((p) => p.id === id));
+
+  const outlines = joining.flatMap((p) => p.outlines).sort((a, b) => b.area - a.area);
   const nextDetected: DetectedPiece[] = [];
+  const enabled: boolean[] = [];
   let seq = 1;
   for (const p of plan.pieces) {
-    if (p.id === sourcePieceId) continue;
-    if (p.id === targetPieceId) {
+    if (p.id === firstId) {
       nextDetected.push({
         id: `piece${seq++}`,
-        boundary: mergedOutlines[0],
-        outlines: mergedOutlines,
+        boundary: outlines[0],
+        outlines,
         // A cut line joined to its stitching line: the gap is its seam allowance.
-        stitchLine: plan.seamAllowanceLines ? findStitchLine(mergedOutlines) : undefined,
+        stitchLine: plan.seamAllowanceLines ? findStitchLine(outlines) : undefined,
       });
-    } else {
+      enabled.push(true);
+    } else if (!pieceIds.includes(p.id)) {
       nextDetected.push(samePiece(p, seq++));
+      enabled.push(p.enabled);
     }
   }
-  return rebuildPlan(plan, scene, nextDetected);
+  const next = rebuildPlan(plan, extractScene(), nextDetected);
+  next.pieces.forEach((p, i) => (p.enabled = enabled[i]));
+  return next;
 }
 
 /** The items on hidden pattern layers (each one whole, not what's inside it). */

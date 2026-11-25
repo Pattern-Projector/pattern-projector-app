@@ -127,6 +127,8 @@
   --contrast-rgb: var(--color-blue-rgb);
   --accent: var(--color-yellow);
   --accent-ink: #1f1a24;
+  /* Lines and marks the edit view draws on the pattern (seam allowance, pieces picked to join). */
+  --edit-annotation: #d6246e;
   --hover-opacity: 8%;
   --active-opacity: 12%;
 

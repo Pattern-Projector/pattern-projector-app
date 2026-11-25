@@ -17,6 +17,7 @@ import {
   openFindPiecesWizard,
   renderFindPiecesDiscoveryBanner,
 } from "@/views/edit/find-pieces";
+import { isJoiningPieces, isPickedToJoin, startJoiningPieces, toggleJoinPiece } from "@/views/edit/join-pieces";
 import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -412,6 +413,18 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
     ...(pieceLayers().length > 1
       ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
       : []),
+    // Not while laying out or splitting, nor for an altered piece (its alteration couldn't be taken back).
+    ...(pieceLayers().length > 1 && Engine.canJoinPiece(layer) && !Engine.isLayerLocked(layer) && Engine.settings.activeTool !== "layout" && !findPiecesState.active
+      ? [{
+          icon: "unite" as const,
+          label: t("Edit.joinWithPieces"),
+          className: "edit-piece-join",
+          run: () => {
+            startJoiningPieces(layer);
+            redraw();
+          },
+        }]
+      : []),
     { icon: "edit", label: t("Common.rename"), className: "edit-piece-rename-item", run: rename },
     {
       icon: "delete",
@@ -544,12 +557,19 @@ function renderPieces(
       : null;
 
     const row = el("div", {
-      class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"}`.trim(),
+      class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
       role: "button",
       tabindex: "0",
       title: isActive ? t("Edit.activePiece") : t("Edit.pickPiece"),
       "aria-pressed": String(isActive),
       onclick: () => {
+        // Picking pieces to join: a tap picks this one, or lets it go.
+        if (isJoiningPieces()) {
+          toggleJoinPiece(layer);
+          actions.refresh();
+          actions.refreshCanvas();
+          return;
+        }
         // In Select, the piece is picked, to move or turn.
         const pickWhole = Engine.settings.activeTool === "select" && visible && !Engine.isLayerLocked(layer);
         if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) return;

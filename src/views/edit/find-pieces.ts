@@ -11,6 +11,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import type { DrawerActions } from "./drawer";
 import { icon } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
+import { renderJoinToolbar } from "./join-toolbar";
 
 /** Colours for pieces on the canvas, shared with Lay out's "Choose pieces". */
 export const PIECE_PALETTE = [
@@ -32,6 +33,8 @@ interface FindPiecesState {
   ignoreNestedPieces: boolean;
   /** A stitching line drawn inside a cut line is the piece's seam allowance, not another piece. */
   seamAllowanceLines: boolean;
+  /** While joining pieces: the ones tapped so far, in order. Null otherwise. */
+  joining: string[] | null;
 }
 
 /**
@@ -55,6 +58,7 @@ export const findPiecesState: FindPiecesState = {
   highlightedPieceId: null,
   ignoreNestedPieces: true,
   seamAllowanceLines: true,
+  joining: null,
 };
 
 /** Cached background piece count per pattern file name (`0` when checked and < 2 pieces). */
@@ -213,6 +217,15 @@ function renderFindPiecesOverlay(): void {
     }
     boundaryPath.strokeColor = strokeCol;
     boundaryPath.strokeWidth = !piece.enabled ? 1.5 : isHighlighted ? 3 : 2;
+    // Picked to be joined: all in one colour, so they read as one piece.
+    if (findPiecesState.joining?.includes(piece.id)) {
+      boundaryPath.strokeColor = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+      boundaryPath.strokeWidth = 4;
+      boundaryPath.dashArray = [];
+      const fill = new scope.Color(Engine.EDIT_ANNOTATION_COLOR);
+      fill.alpha = 0.18;
+      boundaryPath.fillColor = fill;
+    }
     boundaryPath.strokeScaling = false;
     group.addChild(boundaryPath);
 
@@ -365,6 +378,7 @@ export function openFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | "
   findPiecesState.active = true;
   findPiecesState.pickMode = "none";
   findPiecesState.highlightedPieceId = null;
+  findPiecesState.joining = null;
   findPiecesState.plan = null;
   tooManyPieces = 0;
   searchForPieces({ ignoreNestedPieces: findPiecesState.ignoreNestedPieces });
@@ -381,6 +395,7 @@ export function closeFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
   findPiecesState.plan = null;
   findPiecesState.pickMode = "none";
   findPiecesState.highlightedPieceId = null;
+  findPiecesState.joining = null;
   clearFindPiecesOverlay();
   actions?.refresh();
   actions?.refreshCanvas();
@@ -407,6 +422,36 @@ export function applyFindPiecesWizard(actions?: Pick<DrawerActions, "refresh" | 
 
 export function isFindPiecesWizardActive(): boolean {
   return findPiecesState.active;
+}
+
+/** Starts picking pieces to join, or stops without joining them. */
+function setJoining(on: boolean): void {
+  findPiecesState.joining = on ? [] : null;
+  renderFindPiecesOverlay();
+  wizardActions?.refresh();
+  wizardActions?.refreshCanvas();
+}
+
+/** Stops picking pieces to join (Escape), if that's what's happening. */
+export function stopJoiningPieces(): boolean {
+  if (!findPiecesState.joining) return false;
+  setJoining(false);
+  return true;
+}
+
+/** Makes the pieces picked one piece. */
+function joinPickedPieces(): void {
+  const plan = findPiecesState.plan;
+  const ids = findPiecesState.joining;
+  if (plan && ids && ids.length >= 2) findPiecesState.plan = Engine.joinPiecesInPlan(plan, ids);
+  setJoining(false);
+}
+
+/** The smallest piece with an outline around the point. */
+function pieceAt(plan: Engine.PieceDetectionPlan, pt: { x: number; y: number }): Engine.PieceDetectionPlan["pieces"][number] | undefined {
+  return [...plan.pieces]
+    .sort((a, b) => a.boundary.area - b.boundary.area)
+    .find((p) => p.outlines.some((o) => bboxContainsPoint(o.bbox, pt, 1) && pointInPolygon(pt, o.points)));
 }
 
 function canApplyFindPiecesWizard(): boolean {
@@ -449,6 +494,18 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
   }
   // A tap while the pieces are being worked out would be on what's about to change.
   if (searching) return true;
+
+  // Picking pieces to join: a tap inside one picks it, or lets it go.
+  const joining = findPiecesState.joining;
+  if (joining) {
+    const piece = pieceAt(plan, { x: pt.x, y: pt.y });
+    if (piece) {
+      findPiecesState.joining = joining.includes(piece.id) ? joining.filter((id) => id !== piece.id) : [...joining, piece.id];
+      renderFindPiecesOverlay();
+      wizardActions?.refresh();
+    }
+    return true;
+  }
 
   const tol = 22 / Math.max(0.05, zoom);
 
@@ -501,17 +558,11 @@ export function handleFindPiecesCanvasPick(pt: paper.Point, zoom: number): boole
   }
 
   // Otherwise, tapping inside a detected piece toggles whether that piece is included.
-  const pt2d = { x: pt.x, y: pt.y };
-  const bySmallest = [...plan.pieces].sort((a, b) => a.boundary.area - b.boundary.area);
-  for (const piece of bySmallest) {
-    if (bboxContainsPoint(piece.boundary.bbox, pt2d, 1) && pointInPolygon(pt2d, piece.boundary.points)) {
-      piece.enabled = !piece.enabled;
-      renderFindPiecesOverlay();
-      return true;
-    }
-  }
-
-  return false;
+  const piece = pieceAt(plan, { x: pt.x, y: pt.y });
+  if (!piece) return false;
+  piece.enabled = !piece.enabled;
+  renderFindPiecesOverlay();
+  return true;
 }
 
 /**
@@ -755,10 +806,25 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     },
   }, [t("Edit.cutLines"), icon("expand_more")]);
 
+  // Picking pieces to join: the rest of the toolbar waits.
+  const joining = findPiecesState.joining;
+  if (joining) return renderJoinToolbar(joining.length, () => setJoining(false), joinPickedPieces);
+
+  const joinButton = el("button", {
+    type: "button",
+    class: "btn-ghost edit-join-pieces-btn",
+    disabled: plan.pieces.length < 2,
+    onclick: () => {
+      cutLinesMenu.close();
+      setJoining(true);
+    },
+  }, [icon("unite"), t("Edit.joinPieces")]);
+
   const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
     cancel,
     menuButton,
+    joinButton,
     ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
     el("span", { class: "edit-find-pieces-spacer" }),
     el("button", {
