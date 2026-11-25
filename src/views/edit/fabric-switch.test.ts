@@ -8,6 +8,8 @@ describe("Edit View: laying out on more than one fabric", () => {
 
   beforeEach(() => {
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    // Laid out already (Fit on fabric used): Lay out shows the copies.
+    Engine.settings.fabrics.forEach((f) => (f.laidOut = true));
     scope = new paper.PaperScope();
     scope.setup(new paper.Size(3000, 2000));
     Engine.setPaperScope(scope);
@@ -29,7 +31,7 @@ describe("Edit View: laying out on more than one fabric", () => {
     const lining = addPiece("Lining", 800, [{ fabric: "lining", count: 2 }], false);
     const back = addPiece("Back", 1500, [{ fabric: "main", count: 1 }]);
     Engine.ensureFabricsFor([{ fabric: "interfacing", count: 1, onFold: false }, { fabric: "lining", count: 1, onFold: false }]);
-    for (const f of Engine.settings.fabrics) Object.assign(f, { width: 45, length: 60, unit: "in" });
+    for (const f of Engine.settings.fabrics) Object.assign(f, { width: 45, length: 60, unit: "in", laidOut: true });
     return { front, lining, back };
   }
 

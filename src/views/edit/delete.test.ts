@@ -18,6 +18,8 @@ describe("Edit view: one Delete on the rail", () => {
 
   beforeEach(() => {
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    // Laid out already (Fit on fabric used): Lay out shows the copies.
+    Engine.settings.fabrics.forEach((f) => (f.laidOut = true));
     scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);

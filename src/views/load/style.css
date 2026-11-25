@@ -878,7 +878,8 @@ html[data-theme="green"] .view-load {
 
 /* On a narrow screen the buttons keep just their icons. */
 @media (max-width: 640px) {
-  .library-action span {
+  /* The label only: the icon is a span too. */
+  .library-action > span:not(.icon) {
     display: none;
   }
 

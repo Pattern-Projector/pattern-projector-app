@@ -31,7 +31,7 @@ import {
   activeTracePath,
   activeFabric,
 } from "./engine/state";
-import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, setAfterLayoutSync, syncLayoutCopies } from "./engine/layout-copies";
+import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, setAfterLayoutSync, startLayingOut, syncLayoutCopies } from "./engine/layout-copies";
 import { syncFocus } from "./engine/focus";
 import {
   pushHistory,
@@ -301,6 +301,7 @@ setLayoutHooks({
   isLayerLocked,
   isLayerVisible,
   syncGrainlineDataInItem,
+  startLayingOut,
 });
 
 setTransformHooks({

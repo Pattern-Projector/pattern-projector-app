@@ -59,6 +59,8 @@ export interface Fabric {
    * its copy (paper.js Matrix values), one for each copy Lay out shows.
    */
   placements: Record<string, number[][]>;
+  /** Set by Fit on fabric: from then on, Lay out shows the copies each piece needs. */
+  laidOut?: boolean;
   /** Where each piece itself lay on this fabric (the first point of its outline), so switching fabrics puts it back. */
   origins?: Record<string, [number, number]>;
 }
@@ -129,7 +131,12 @@ export function fabricsFromSaved(saved: { fabrics?: unknown; fabricDimensions?: 
   return list;
 }
 
+/** Whether the pieces have been fitted on the fabric (older patterns: it has copies placed on it). */
+export function isLaidOut(fabric: Fabric): boolean {
+  return !!fabric.laidOut || Object.keys(fabric.placements).length > 0;
+}
+
 /** Whether the fabrics hold anything worth saving: a size, a placement, or more than Main. */
 export function fabricsWorthSaving(fabrics: readonly Fabric[]): boolean {
-  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || Object.keys(f.placements).length > 0 || Object.keys(f.origins ?? {}).length > 0);
+  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || !!f.laidOut || Object.keys(f.placements).length > 0 || Object.keys(f.origins ?? {}).length > 0);
 }

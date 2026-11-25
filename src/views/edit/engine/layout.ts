@@ -11,6 +11,8 @@ interface LayoutHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
+  /** Makes the copies the pieces need before they're fitted (layout-copies.ts). */
+  startLayingOut?: () => void;
 }
 
 let layoutHooks: LayoutHooks = {};
@@ -638,13 +640,16 @@ export function autofitPieces(): AutofitResult {
     return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
   }
 
-  const layers = layoutLayers();
+  let layers = layoutLayers();
   const fab = activeFabric();
   if (layers.length === 0 || !(fab.width > 0)) {
     return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   pushHistory();
+  // The copies each piece needs are made now, and fitted with it.
+  layoutHooks.startLayingOut?.();
+  layers = layoutLayers();
 
   // Laid out on fabric long enough for every piece one below the other, however it's turned: what
   // fits goes on the fabric there is first, and the rest past its end.

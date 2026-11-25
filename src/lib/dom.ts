@@ -285,6 +285,9 @@ function isMobileOS(): boolean {
  */
 export function canUseFullscreen(): boolean {
   if (!isFullscreenSupported()) return false;
+  // Already full screen: there's always a way out. (A phone's browser says display-mode
+  // fullscreen then, which would look like an installed app.)
+  if (isFullscreen()) return true;
   if (isNativeApp()) return false;
   if (isStandalonePWA() && isMobileOS()) return false;
   return true;

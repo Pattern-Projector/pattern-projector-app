@@ -11,6 +11,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
   beforeEach(() => {
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+    // Laid out already (Fit on fabric used): Lay out shows the copies.
+    Engine.settings.fabrics.forEach((f) => (f.laidOut = true));
     scope = new paper.PaperScope();
     scope.setup(new paper.Size(2000, 1500));
     Engine.setPaperScope(scope);
@@ -79,6 +81,24 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(Math.round(top.a.y)).toBe(100);
     expect(Math.round(top.b.y)).toBe(100);
     expect(Engine.setFoldEdgeAt(front, new scope.Point(200, 300), 10)).toBe(false);
+  });
+
+  it("adds the copies only once Fit on fabric is used", () => {
+    addPiece("Sleeve", 400, 100, 200, 300, { count: 2, raw: "" });
+    Object.assign(Engine.activeFabric(), { width: 45, length: 0, unit: "in", laidOut: false, placements: {} });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    expect(copyLayers()).toHaveLength(0);
+
+    const res = Engine.autofitPieces();
+    expect(res.placedCount).toBe(2);
+    expect(copyLayers().map((l) => l.name)).toEqual(["Sleeve (2)"]);
+    // Back in Lay out later: still laid out, with its copies
+    Engine.settings.activeTool = "select";
+    Engine.syncLayoutCopies();
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    expect(copyLayers()).toHaveLength(1);
   });
 
   it("shows copies only while laying out, and keeps them out of the pattern", () => {

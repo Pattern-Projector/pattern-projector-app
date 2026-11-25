@@ -522,10 +522,7 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
     s.currentTracePoints = [];
-    if (tool === "layout" && Engine.activeFabric().width > 0 && !(Engine.activeFabric().length > 0)) {
-      Engine.autofitPieces();
-    }
-    // Lay out's copies show only while laying out.
+    // Lay out's copies show only while laying out, once Fit on fabric has been used.
     Engine.syncLayoutCopies();
     Engine.saveSettings();
     afterChange();

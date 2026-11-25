@@ -2,7 +2,8 @@
  * How each piece is cut on the fabric layout, and the copies Lay out shows for it: a mirrored
  * copy for a pair, the other half of a piece cut on the fold, more copies for more pieces.
  *
- * The copies are made from their piece when Lay out opens and taken away when it closes. They're
+ * The copies are made from their piece when Lay out opens (once the pieces have been fitted on
+ * the fabric) and taken away when it closes. They're
  * never part of the pattern: not saved, not in the history, not downloaded (see
  * detachLayoutCopies). What is kept is each piece's cutting (its rows, in `data.cutting`), which
  * straight edge is its fold, and where its copies were put on each fabric (in the fabric), so the
@@ -10,7 +11,7 @@
  */
 import { t } from "@/lib/i18n";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
-import { MAIN_FABRIC_ID, clampCutCount, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
+import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rowsFromLegacyChoice, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, detachLayoutCopies } from "./state";
 import { getFabricArea, getLayerContentBounds, translateLayerItems, getLayerGrainInfo, getLayoutSummary, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
@@ -420,7 +421,18 @@ export function syncLayoutCopies() {
   moveLegacyLayoutData();
   removeLayoutCopies();
   afterLayoutSync?.();
-  if (settings.activeTool === "layout") addLayoutCopies();
+  if (settings.activeTool !== "layout") return;
+  layoutShown = true;
+  // The copies come once the pieces have been fitted on the fabric, not before.
+  if (isLaidOut(activeFabric())) addLayoutCopies();
+}
+
+/** Fit on fabric is starting: the fabric is laid out from now on, with the copies it needs. */
+export function startLayingOut() {
+  const fabric = activeFabric();
+  if (fabric.laidOut) return;
+  fabric.laidOut = true;
+  syncLayoutCopies();
 }
 
 function addLayoutCopies() {
@@ -449,6 +461,7 @@ import { readPatternBlock } from "@/lib/pattern-block";
 export function addLayoutForSaving(): () => void {
   const area = getFabricArea();
   if (!paperScope?.project || !area || !getLayoutSummary()) return detachLayoutCopies();
+  if (!isLaidOut(activeFabric())) return detachLayoutCopies();
   const madeCopies = settings.activeTool !== "layout";
   if (madeCopies) addLayoutCopies();
 

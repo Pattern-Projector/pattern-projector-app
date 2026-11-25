@@ -131,6 +131,16 @@ describe("canUseFullscreen: offered only where it makes a difference", () => {
     expect(canUseFullscreen()).toBe(false);
   });
 
+  it("in a phone's browser in full screen, so there's a way out", () => {
+    supportFullscreen();
+    setUA("Mozilla/5.0 (Linux; Android 15; Pixel 8a) Chrome/131 Mobile", "Linux armv8l", 5);
+    // A phone's browser says display-mode fullscreen once it's full screen.
+    setDisplayMode("fullscreen");
+    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
+    expect(canUseFullscreen()).toBe(true);
+    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+  });
+
   it("not in an app installed on a phone or tablet (Android, iPad)", () => {
     supportFullscreen();
     setUA("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile", "Linux armv8l", 5);

@@ -24,6 +24,13 @@ html, body {
     filter: url(#image-erode) !important;
 } */
 
+/* The Show bar's list takes the room its chips need, not the whole bar: at 100% it pushed the
+   bar's end handle off its end. */
+.view-project .layers-toolbar .shared-tab-container {
+  width: auto;
+  flex-shrink: 0;
+}
+
 .view-project:focus {
   outline: none;
 }
