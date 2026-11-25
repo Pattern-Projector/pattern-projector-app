@@ -472,6 +472,69 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(withoutNested.pieces[0].itemIds).toContain(innerBox.id);
   });
 
+  it("makes a cut line drawn around a stitching line the piece's seam allowance", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    // 5/8 in all round, but none along the fold on the left.
+    const cut = new scope.Path.Rectangle({ from: [100, 100], to: [460, 560], strokeColor: "#111111", strokeWidth: 2 });
+    const stitch = new scope.Path.Rectangle({ from: [100, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
+    Engine.resetHistory("Opened");
+
+    expect(Engine.runPieceDetection({ seamAllowanceLines: false }).pieces).toHaveLength(2);
+    const plan = Engine.runPieceDetection();
+    expect(plan.pieces).toHaveLength(1);
+    expect(plan.pieces[0].stitchLine).toBeDefined();
+
+    const [piece] = Engine.applyPieceDetectionPlan(plan);
+    expect(Engine.settings.seamAllowanceDistance).toBe("0.625");
+    expect(cut.data.isSeamAllowance).toBe(true);
+    expect(cut.data.seamLinkId).toBe(stitch.data.seamLinkId);
+    expect(Engine.resolveSeamSourcePath(cut)).toBe(stitch);
+    // Only the fold side differs from the pattern's 5/8 in.
+    expect(Object.values(stitch.data.segmentOverrides)).toEqual([0]);
+    expect(cut.layer).toBe(piece);
+    expect(stitch.layer).toBe(piece);
+
+    // Undoing the split leaves two plain lines.
+    Engine.unsplitPieces();
+    expect(cut.data.isSeamAllowance).toBeUndefined();
+    expect(stitch.data.seamLinkId).toBeUndefined();
+    expect(cut.parent).toBe(stitch.parent);
+    expect(cut.parent?.className).toBe("Layer");
+  });
+
+  it("doesn't change the pattern's seam allowance when it has some already", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    Engine.settings.seamAllowanceDistance = "0.5";
+    new scope.Path.Rectangle({ from: [100, 100], to: [460, 560], strokeColor: "#111111", strokeWidth: 2 });
+    const stitch = new scope.Path.Rectangle({ from: [160, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
+    const other = new scope.Path.Rectangle({ from: [700, 100], to: [900, 400], strokeColor: "#111111", strokeWidth: 2 });
+    Engine.applySeamAllowanceToPath(other);
+    Engine.resetHistory("Opened");
+
+    Engine.applyPieceDetectionPlan(Engine.runPieceDetection());
+    expect(Engine.settings.seamAllowanceDistance).toBe("0.5");
+    expect(Object.values(stitch.data.segmentOverrides)).toEqual([0.625, 0.625, 0.625, 0.625]);
+  });
+
+  it("joins a stitching line to its cut line when they're merged by hand", () => {
+    const layer = new scope.Layer({ name: "Base Pattern" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Base Pattern";
+    new scope.Path.Rectangle({ from: [100, 100], to: [460, 560], strokeColor: "#111111", strokeWidth: 2 });
+    new scope.Path.Rectangle({ from: [160, 160], to: [400, 500], strokeColor: "#111111", strokeWidth: 2 });
+    Engine.resetHistory("Opened");
+
+    const apart = Engine.runPieceDetection({ seamAllowanceLines: false, ignoreNestedPieces: false });
+    expect(apart.pieces).toHaveLength(2);
+    const merged = Engine.mergePiecesInPlan({ ...apart, seamAllowanceLines: true }, apart.pieces[1].id, apart.pieces[0].id);
+    expect(merged.pieces).toHaveLength(1);
+    expect(merged.pieces[0].stitchLine).toBeDefined();
+  });
+
   it("remembers discovery banner dismissal per pattern", () => {
     buildSamplePattern();
     expect(isFindPiecesDiscoveryDismissed("test.svg")).toBe(false);

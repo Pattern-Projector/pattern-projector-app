@@ -3,7 +3,7 @@
  * piece in different sizes, and which piece everything else (text, markings) belongs to.
  */
 import { buildLoops, closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
-import { bboxOf, bboxContainsPoint, fractionInside, pointInPolygon, polygonCentroid, polylineLength, type BBox } from "./polygon";
+import { bboxOf, bboxContainsPoint, distanceToPolygon, fractionInside, pointInPolygon, polygonCentroid, polylineLength, samplePolyline, type BBox } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
 export interface StyleInfo {
@@ -50,6 +50,8 @@ export interface DetectedPiece {
   outlines: Loop[];
   /** Set when the piece sits inside another piece (a pocket drawn on a front, say). */
   parentId?: string;
+  /** The stitching line, when it's drawn inside the cut line (seam allowance included). */
+  stitchLine?: Loop;
 }
 
 interface PieceDetection {
@@ -75,6 +77,19 @@ function isSamePieceOtherSize(a: Loop, b: Loop, options: PieceOptions = DEFAULT_
   if (bboxIoU(big.bbox, small.bbox) >= options.sizeOverlapRatio) return true;
   const c = polygonCentroid(small.points);
   return small.area / big.area >= options.sizeAreaRatio && bboxContainsPoint(big.bbox, c) && pointInPolygon(c, big.points);
+}
+
+/**
+ * Whether one outline lies inside another, touching it in places (a stitching line along a fold).
+ * Its outline is looked at, not its centre, which can be in a dart.
+ */
+function isInside(inner: Loop, outer: Loop, tolerance: number): boolean {
+  const b = outer.bbox;
+  if (inner.bbox.minX < b.minX - tolerance || inner.bbox.minY < b.minY - tolerance) return false;
+  if (inner.bbox.maxX > b.maxX + tolerance || inner.bbox.maxY > b.maxY + tolerance) return false;
+  const pts = samplePolyline([...inner.points, inner.points[0]], 64);
+  const inside = pts.filter((pt) => pointInPolygon(pt, outer.points) || distanceToPolygon(pt, outer.points) <= tolerance);
+  return inside.length >= pts.length * 0.95;
 }
 
 /** Whether an outline is big enough to be a piece. */
@@ -190,12 +205,11 @@ export function detectPieces(
 
   // A piece inside another piece's outline.
   for (const p of pieces) {
-    const c = polygonCentroid(p.boundary.points);
     let best: DetectedPiece | null = null;
     for (const q of pieces) {
       if (q === p || q.boundary.area <= p.boundary.area) continue;
-      if (!bboxContainsPoint(q.boundary.bbox, c) || !pointInPolygon(c, q.boundary.points)) continue;
-      if (!best || q.boundary.area < best.boundary.area) best = q;
+      if (best && q.boundary.area >= best.boundary.area) continue;
+      if (isInside(p.boundary, q.boundary, options.loop.overlapTolerance)) best = q;
     }
     if (best) p.parentId = best.id;
   }

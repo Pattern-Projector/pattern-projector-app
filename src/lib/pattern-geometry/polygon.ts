@@ -115,6 +115,16 @@ export function pointToSegment(p: Point2D, a: Point2D, b: Point2D): { distSq: nu
   return { distSq: dx * dx + dy * dy, t };
 }
 
+/** How far a point is from the outline of a closed polygon. */
+export function distanceToPolygon(p: Point2D, poly: readonly Point2D[]): number {
+  let best = Infinity;
+  for (let i = 0, n = poly.length; i < n; i++) {
+    const d = pointToSegment(p, poly[i], poly[(i + 1) % n]).distSq;
+    if (d < best) best = d;
+  }
+  return Math.sqrt(best);
+}
+
 /** Evenly spaced points along a polyline (at least its ends), for "how much of it is inside" checks. */
 export function samplePolyline(points: readonly Point2D[], count: number): Point2D[] {
   if (points.length <= 1 || count <= 1) return points.slice(0, 1);

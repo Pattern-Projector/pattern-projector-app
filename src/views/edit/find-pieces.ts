@@ -30,6 +30,8 @@ interface FindPiecesState {
   pickMode: "none" | "cut" | "name";
   highlightedPieceId: string | null;
   ignoreNestedPieces: boolean;
+  /** A stitching line drawn inside a cut line is the piece's seam allowance, not another piece. */
+  seamAllowanceLines: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export const findPiecesState: FindPiecesState = {
   pickMode: "none",
   highlightedPieceId: null,
   ignoreNestedPieces: true,
+  seamAllowanceLines: true,
 };
 
 /** Cached background piece count per pattern file name (`0` when checked and < 2 pieces). */
@@ -141,7 +144,7 @@ function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string)
     }
     // Found in a worker; only the count is needed, and not even that past the most offered.
     Engine.findPiecesInBackground(
-      { ignoreNestedPieces: findPiecesState.ignoreNestedPieces },
+      { ignoreNestedPieces: findPiecesState.ignoreNestedPieces, seamAllowanceLines: findPiecesState.seamAllowanceLines },
       (result) => {
         discoveryInFlight.delete(key);
         const count = result?.count ?? 0;
@@ -327,7 +330,7 @@ function renderFindPiecesOverlay(): void {
 function searchForPieces(options: Engine.PieceDetectionOptions): void {
   searching = true;
   Engine.findPiecesInBackground(
-    options,
+    { seamAllowanceLines: findPiecesState.seamAllowanceLines, ...options },
     (result) => {
       searching = false;
       if (!findPiecesState.active) return;
@@ -349,6 +352,7 @@ function choicesOf(plan: Engine.PieceDetectionPlan): Engine.PieceDetectionOption
     cutStyleKeys: plan.selectedCutStyleKeys,
     nameStyleKey: plan.selectedNameStyleKey,
     ignoreNestedPieces: plan.ignoreNestedPieces,
+    seamAllowanceLines: plan.seamAllowanceLines,
     grainlineChoices: plan.grainlineChoices,
   };
 }
@@ -676,6 +680,11 @@ function fillCutLinesMenu(menu: HTMLElement, actions: Pick<DrawerActions, "refre
       const next = !plan.ignoreNestedPieces;
       findPiecesState.ignoreNestedPieces = next;
       searchForPieces({ ...choicesOf(plan), ignoreNestedPieces: next });
+    }),
+    menuCheck("edit-seam-allowance-lines-check", plan.seamAllowanceLines, [t("Edit.seamAllowanceLines")], () => {
+      const next = !plan.seamAllowanceLines;
+      findPiecesState.seamAllowanceLines = next;
+      searchForPieces({ ...choicesOf(plan), seamAllowanceLines: next });
     }),
   ];
   // Pieces split before (in this visit or an earlier one) can be put back together, keeping

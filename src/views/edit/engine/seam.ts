@@ -381,3 +381,70 @@ export function deleteActiveSeamAllowance(): boolean {
   seamHooks.saveSettings?.();
   return true;
 }
+
+/** Along each side, where its gap to the cut line is measured (not its ends, which turn corners). */
+const GAP_SAMPLES = [0.15, 0.27, 0.39, 0.5, 0.61, 0.73, 0.85];
+
+/**
+ * How far each side of a stitching line is from the printed cut line, in pixels: 0 where they run
+ * together (a fold, a dart), null where the gap isn't steady (a dart drawn only on the stitching
+ * line). Sides as `pathToEditLines` gives them, which is how seam allowance numbers its sides.
+ */
+function measureSideGaps(stitch: paper.Path, cut: paper.Path): { gap: number | null; length: number }[] {
+  const out: { gap: number | null; length: number }[] = [];
+  for (const c of stitch.curves) {
+    if (c.length < 1e-3) continue;
+    const gaps = GAP_SAMPLES.map((t) => {
+      const p = stitch.localToGlobal(c.getPointAtTime(t));
+      return cut.localToGlobal(cut.getNearestPoint(cut.globalToLocal(p))).getDistance(p);
+    }).sort((a, b) => a - b);
+    const middle = gaps[Math.floor(gaps.length / 2)];
+    const steady = gaps[gaps.length - 1] - gaps[0] <= Math.max(4, middle * 0.25);
+    out.push({ gap: middle <= 2 ? 0 : steady ? middle : null, length: c.length });
+  }
+  return out;
+}
+
+/**
+ * Makes a printed cut line the seam allowance of the stitching line inside it: each side gets the
+ * gap measured to the cut line, rounded to 1/16 in (or 1 mm), and the cut line stays as printed
+ * until the allowance is changed. With `setDefault`, the most common gap becomes the pattern's
+ * seam allowance, so most sides don't need their own.
+ */
+export function adoptPrintedSeamAllowance(stitch: paper.Path, cut: paper.Path, setDefault: boolean): void {
+  if (!paperScope) return;
+  const unit = settings.seamAllowanceUnit === "cm" ? "cm" : "in";
+  const pxPerUnit = parseDistanceToPixels(`1${unit}`, activeFabric());
+  const step = unit === "cm" ? 10 : 16;
+  const round = (px: number) => Math.round((px / pxPerUnit) * step) / step;
+  const sides = measureSideGaps(stitch, cut).map((s) => ({ ...s, width: s.gap === null ? null : round(s.gap) }));
+
+  // The width most of the outline has.
+  const byWidth = new Map<number, number>();
+  for (const s of sides) if (s.width) byWidth.set(s.width, (byWidth.get(s.width) ?? 0) + s.length);
+  const common = [...byWidth].sort((a, b) => b[1] - a[1])[0]?.[0];
+  if (common === undefined) return;
+  if (setDefault) settings.seamAllowanceDistance = String(common);
+  const fallback = parseFloat(settings.seamAllowanceDistance) || common;
+
+  const segmentOverrides: Record<number, number> = {};
+  sides.forEach((s, i) => {
+    const width = s.width ?? common;
+    if (Math.abs(width - fallback) > 1e-6) segmentOverrides[i] = width;
+  });
+
+  const seamLinkId = "sa_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7);
+  const group = getOrCreateGroupForPath(stitch);
+  group.data = { ...group.data, madeBySplit: true };
+  group.addChild(cut);
+  stitch.data = { ...stitch.data, seamLinkId, segmentOverrides, seamAllowancePathId: cut.id, seamFromSplit: true };
+  cut.data = { ...cut.data, isSeamAllowance: true, sourcePathId: stitch.id, seamLinkId, seamFromSplit: true };
+}
+
+/** Takes back `adoptPrintedSeamAllowance`: the two lines are plain lines again. */
+export function forgetPrintedSeamAllowance(path: paper.Item): void {
+  if (!path.data?.seamFromSplit) return;
+  for (const key of ["seamFromSplit", "isSeamAllowance", "sourcePathId", "seamLinkId", "segmentOverrides", "seamAllowancePathId"]) {
+    delete path.data[key];
+  }
+}

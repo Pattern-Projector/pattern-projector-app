@@ -24,6 +24,12 @@ import {
   type PatternTextItem,
 } from "@/lib/pattern-geometry/annotations";
 import { parseCutInfo, type CutInfo } from "@/lib/pattern-geometry/cut-notes";
+import {
+  DEFAULT_SEAM_ALLOWANCE_OPTIONS,
+  isStitchLineOf,
+  joinStitchLines,
+  scaleSeamAllowanceOptions,
+} from "@/lib/pattern-geometry/seam-allowance";
 import type { Loop, OpenChain } from "@/lib/pattern-geometry/loops";
 import type { Stroke } from "@/lib/pattern-geometry/types";
 
@@ -52,6 +58,8 @@ export interface DetectedPiecePlan {
   boundary: Loop;
   outlines: Loop[];
   parentId?: string;
+  /** The stitching line drawn inside the cut line (the boundary): the gap is the seam allowance. */
+  stitchLine?: Loop;
   /** All Paper.js item IDs assigned to this piece (outlines + interior contents). */
   itemIds: number[];
   /** Paper.js item IDs that form the piece outlines. */
@@ -71,6 +79,8 @@ export interface PieceDetectionPlan {
   selectedCutStyleKeys: string[];
   selectedNameStyleKey: string | null;
   ignoreNestedPieces: boolean;
+  /** A stitching line drawn inside a cut line is joined to it, as its seam allowance. */
+  seamAllowanceLines: boolean;
   /** Lines the person chose as grainlines or removed; kept when the plan is worked out again. */
   grainlineChoices: GrainlineChoices;
   confidence: number;
@@ -81,6 +91,14 @@ const NO_GRAINLINE_CHOICES: GrainlineChoices = { chosen: [], removed: [] };
 /** Scale from 72pt defaults to 96 PPI CSS pixels used in the edit view. */
 const PX_SCALE = 96 / 72;
 const EDIT_PIECE_OPTIONS: PieceOptions = scalePieceOptions(DEFAULT_PIECE_OPTIONS, PX_SCALE);
+const EDIT_SEAM_OPTIONS = scaleSeamAllowanceOptions(DEFAULT_SEAM_ALLOWANCE_OPTIONS, PX_SCALE);
+
+/** Of a piece's outlines, the stitching line inside its cut line, if one of them is. */
+export function findStitchLine(outlines: readonly Loop[]): Loop | undefined {
+  if (outlines.length !== 2) return undefined;
+  const [outer, inner] = outlines[0].area >= outlines[1].area ? outlines : [outlines[1], outlines[0]];
+  return isStitchLineOf(outer, inner, EDIT_SEAM_OPTIONS) ? inner : undefined;
+}
 
 export function buildPlanFromPieces(
   scene: PieceScene,
@@ -92,6 +110,7 @@ export function buildPlanFromPieces(
   ignoreNestedPieces = false,
   grainlineChoices: GrainlineChoices = NO_GRAINLINE_CHOICES,
   piecePrefix = "Piece",
+  seamAllowanceLines = true,
 ): PieceDetectionPlan {
   const autoNameStyle =
     selectedNameStyleKey === undefined ? guessNameStyle(scene.texts, detectedPieces) : selectedNameStyleKey;
@@ -167,6 +186,7 @@ export function buildPlanFromPieces(
       boundary: p.boundary,
       outlines: p.outlines,
       parentId: p.parentId,
+      stitchLine: p.stitchLine,
       itemIds: [...(itemsByPiece.get(p.id) || [])],
       outlineItemIds: [...(outlinesByPiece.get(p.id) || [])],
       grainline,
@@ -184,6 +204,7 @@ export function buildPlanFromPieces(
     selectedCutStyleKeys,
     selectedNameStyleKey: autoNameStyle,
     ignoreNestedPieces,
+    seamAllowanceLines,
     grainlineChoices,
     confidence,
   };
@@ -204,6 +225,8 @@ export interface PiecePlanRequest {
   cutStyleKeys?: string[];
   nameStyleKey?: string | null;
   ignoreNestedPieces?: boolean;
+  /** Join stitching lines to their cut lines (on unless said otherwise). */
+  seamAllowanceLines?: boolean;
   grainlineChoices?: GrainlineChoices;
   /** What a piece with no printed name is called, before its number. */
   piecePrefix: string;
@@ -231,7 +254,10 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
   }
 
   const ignoreNestedPieces = req.ignoreNestedPieces ?? false;
-  const { pieces: rawPieces, openChains } = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS);
+  const seamAllowanceLines = req.seamAllowanceLines ?? true;
+  const found = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS);
+  const rawPieces = seamAllowanceLines ? joinStitchLines(found.pieces, EDIT_SEAM_OPTIONS) : found.pieces;
+  const openChains = found.openChains;
   const detected = ignoreNestedPieces ? rawPieces.filter((p) => !p.parentId) : rawPieces;
   if (req.maxPieces !== undefined && detected.length > req.maxPieces) {
     return { plan: null, count: detected.length };
@@ -246,6 +272,7 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
     ignoreNestedPieces,
     req.grainlineChoices,
     req.piecePrefix,
+    seamAllowanceLines,
   );
   return { plan, count: detected.length };
 }

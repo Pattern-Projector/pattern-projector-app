@@ -4,12 +4,14 @@
  */
 import { t } from "@/lib/i18n";
 import type { DetectedPiece, PieceItem } from "@/lib/pattern-geometry/pieces";
+import type { Loop } from "@/lib/pattern-geometry/loops";
 import type { GrainlineChoices, PatternTextItem } from "@/lib/pattern-geometry/annotations";
 import { bboxOf, pointInPolygon, polygonArea, polylineLength, samplePolyline } from "@/lib/pattern-geometry/polygon";
 import type { Point2D, Polyline, Stroke } from "@/lib/pattern-geometry/types";
 import {
   buildPlanFromPieces,
   computePiecePlan,
+  findStitchLine,
   type DetectedPiecePlan,
   type PieceDetectionPlan,
   type PieceScene,
@@ -22,6 +24,7 @@ import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { isMadeByHand, paperSafeName } from "./io";
 import { keepLayer } from "./layers";
+import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 
 export type { PieceDetectionPlan } from "./piece-plan";
 
@@ -371,6 +374,7 @@ export interface PieceDetectionOptions {
   cutStyleKeys?: string[];
   nameStyleKey?: string | null;
   ignoreNestedPieces?: boolean;
+  seamAllowanceLines?: boolean;
   grainlineChoices?: GrainlineChoices;
 }
 
@@ -462,15 +466,15 @@ export function splitPieceInPlan(plan: PieceDetectionPlan, pieceId: string): Pie
         });
       }
     } else {
-      nextDetected.push({
-        id: `piece${seq++}`,
-        boundary: p.boundary,
-        outlines: p.outlines,
-        parentId: p.parentId,
-      });
+      nextDetected.push(samePiece(p, seq++));
     }
   }
   return rebuildPlan(plan, scene, nextDetected);
+}
+
+/** A piece of the plan as it was, numbered again. */
+function samePiece(p: DetectedPiecePlan, seq: number): DetectedPiece {
+  return { id: `piece${seq}`, boundary: p.boundary, outlines: p.outlines, parentId: p.parentId, stitchLine: p.stitchLine };
 }
 
 /** The same plan with a new set of pieces, keeping its other choices. */
@@ -485,6 +489,7 @@ function rebuildPlan(plan: PieceDetectionPlan, scene: ReturnType<typeof extractS
     plan.ignoreNestedPieces,
     plan.grainlineChoices,
     t("Edit.piece"),
+    plan.seamAllowanceLines,
   ));
 }
 
@@ -512,14 +517,11 @@ export function mergePiecesInPlan(
         id: `piece${seq++}`,
         boundary: mergedOutlines[0],
         outlines: mergedOutlines,
+        // A cut line joined to its stitching line: the gap is its seam allowance.
+        stitchLine: plan.seamAllowanceLines ? findStitchLine(mergedOutlines) : undefined,
       });
     } else {
-      nextDetected.push({
-        id: `piece${seq++}`,
-        boundary: p.boundary,
-        outlines: p.outlines,
-        parentId: p.parentId,
-      });
+      nextDetected.push(samePiece(p, seq++));
     }
   }
   return rebuildPlan(plan, scene, nextDetected);
@@ -611,6 +613,8 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   // (a piece made by hand stays that piece), with what the piece kept (its cutting, say).
   const splitSources = splitSourcesOf(sourceLayers);
   markSplitSources(sourceLayers);
+  // The first printed seam allowance sets the pattern's, unless it has some already.
+  let setSeamDefault = project.getItems({ match: (i: paper.Item) => !!i.data?.isSeamAllowance }).length === 0;
 
   for (const piece of enabledPieces) {
     const layer = new paperScope.Layer({ name: paperSafeName(piece.name) });
@@ -710,6 +714,16 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
       }
     }
 
+    // A stitching line drawn inside the cut line: the cut line becomes its seam allowance.
+    if (piece.stitchLine) {
+      const stitch = onlyPath(piece.stitchLine, itemById);
+      const cut = onlyPath(piece.boundary, itemById);
+      if (stitch && cut && stitch !== cut) {
+        adoptPrintedSeamAllowance(stitch, cut, setSeamDefault);
+        setSeamDefault = false;
+      }
+    }
+
     layer.visible = true;
     createdLayers.push(layer);
   }
@@ -775,6 +789,15 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   }
 
   return createdLayers;
+}
+
+/** The one path an outline was drawn as, or null when it's made of several lines. */
+function onlyPath(loop: Loop, itemById: Map<number, paper.Item>): paper.Path | null {
+  if (loop.strokeIds.length !== 1) return null;
+  const item = itemById.get(Number(loop.strokeIds[0]));
+  if (item?.className === "Path") return item as paper.Path;
+  if (item?.className === "CompoundPath" && item.children.length === 1) return item.children[0] as paper.Path;
+  return null;
 }
 
 function isHelperHierarchy(item: paper.Item | null | undefined): boolean {
@@ -1007,6 +1030,9 @@ export function unsplitPieces(): paper.Layer | null {
     for (const path of target.getItems({ match: (i: paper.Item) => !!i.data?.closedBySplit })) {
       (path as paper.Path).closed = false;
       delete path.data.closedBySplit;
+    }
+    for (const path of target.getItems({ match: (i: paper.Item) => !!i.data?.seamFromSplit })) {
+      forgetPrintedSeamAllowance(path);
     }
     for (const group of target.getItems({ match: (i: paper.Item) => !!i.data?.madeBySplit })) {
       const lines = group.children.filter((c) => !c.data?.splitGuide);

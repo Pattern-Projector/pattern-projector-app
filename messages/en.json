@@ -382,6 +382,7 @@
       "other": "Found {n} shapes, too many to be pieces. Lines that cross the whole pattern, like a grid, can do this. Trace the pieces with the pen tool instead."
     },
     "removeNestedPieces": "Ignore pieces inside others",
+    "seamAllowanceLines": "Outer lines are seam allowance",
     "autoStyles": "Auto",
     "layoutCopyName": "{name} ({n})",
     "historyCutChoice": "Changed how a piece is cut",
