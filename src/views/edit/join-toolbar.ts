@@ -19,7 +19,7 @@ export function renderJoinToolbar(picked: number, onCancel: () => void, onJoin: 
     el("span", { class: "edit-find-pieces-spacer" }),
     el("button", {
       type: "button",
-      class: "btn-primary edit-join-pieces-apply",
+      class: "btn-primary btn-done edit-join-pieces-apply",
       disabled: picked < 2,
       onclick: onJoin,
     }, [icon("unite"), tCount("Edit.joinNPieces", picked)]),

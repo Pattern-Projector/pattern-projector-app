@@ -378,6 +378,7 @@
     "previewPieces": "Preview",
     "rasterOnlyHint": "This pattern is an image. Trace its pieces with the pen tool: a point at each corner. Then drag from a curved edge onto the printed line to bend it there.",
     "noClosedPieces": "No closed outlines found yet. Select a cut line on the pattern.",
+    "splitAllHidden": "Every piece is hidden. Show the pieces to split them.",
     "findingPieces": "Finding pieces…",
     "findPiecesFailed": "Couldn't find the pieces. The pattern may have too many lines.",
     "tooManyPieces": {

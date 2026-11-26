@@ -1163,10 +1163,26 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .edit-fabric-options-menu { display: flex; flex-direction: column; align-items: stretch; gap: 0.4rem; }
 .view-edit .edit-fabric-options.has-set { background: color-mix(in srgb, var(--border-main) 45%, transparent); }
 
-/* With labels on, any button in the top strip with a label and an icon puts the label under the icon. */
+/* With labels on, any button in the top strip with a label and an icon puts the label under the
+   icon, in the rail's label size, so the strip reads like the rail. */
 html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
+}
+html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger):has(> .icon) {
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.1;
+}
+
+/* Cut lines: its label and the arrow that says it opens a menu, on one line under its icon. */
+.view-edit .edit-cut-lines-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.view-edit .edit-cut-lines-label .icon {
+  font-size: 1em;
 }

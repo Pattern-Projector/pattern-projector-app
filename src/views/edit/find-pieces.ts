@@ -129,6 +129,12 @@ function patternPieceLayers(): paper.Layer[] {
   return Engine.getPatternLayers().filter((l) => !l.data?.isMarkings && l.name !== "Markings");
 }
 
+/** Every piece is hidden: Split only looks at pieces that are shown, so it has nothing to split. */
+function allPiecesHidden(): boolean {
+  const layers = patternPieceLayers();
+  return layers.length > 0 && layers.every((l) => l.visible === false || !!Engine.settings.hiddenPieceNames?.includes(l.name));
+}
+
 function scheduleFindPiecesDiscovery(onDetected: () => void, patternId?: string): void {
   const key = getPatternKey(patternId);
   if (findPiecesState.active || isFindPiecesDiscoveryDismissed(key)) return;
@@ -780,7 +786,7 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     ? t("Edit.findingPieces")
     : !plan
       ? tooManyPieces ? tCount("Edit.tooManyPieces", tooManyPieces) : t("Edit.findPiecesFailed")
-      : plan.pieces.length === 0 ? t("Edit.noClosedPieces") : null;
+      : plan.pieces.length === 0 ? (allPiecesHidden() ? t("Edit.splitAllHidden") : t("Edit.noClosedPieces")) : null;
   if (!plan) {
     return el("div", { class: "edit-find-pieces-wizard" }, [
       cancel,
@@ -804,7 +810,7 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
         refillCutLines = null;
       });
     },
-  }, [t("Edit.cutLines"), icon("expand_more")]);
+  }, [icon("select_styles"), el("span", { class: "edit-cut-lines-label" }, [t("Edit.cutLines"), icon("expand_more")])]);
 
   // Picking pieces to join: the rest of the toolbar waits.
   const joining = findPiecesState.joining;
@@ -829,7 +835,7 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     el("span", { class: "edit-find-pieces-spacer" }),
     el("button", {
       type: "button",
-      class: "btn-primary edit-find-pieces-apply",
+      class: "btn-primary btn-done edit-find-pieces-apply",
       disabled: !canApplyFindPiecesWizard(),
       onclick: () => {
         cutLinesMenu.close();

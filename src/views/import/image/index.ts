@@ -974,7 +974,7 @@ export function renderImageImportView(): ViewResult {
   const doneTitle = t(peekPendingImportTarget() === "project" ? "Import.doneProject" : "Import.doneEdit");
   const doneGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
-      class: "btn-ghost import-rail-done",
+      class: "btn-ghost btn-done import-rail-done",
       title: doneTitle,
       "aria-label": doneTitle,
       "data-label": t("Common.done"),

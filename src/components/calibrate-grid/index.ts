@@ -33,7 +33,7 @@ export function renderCalibrateControls(
   if (onSaveAndProject) {
     controls.push(
       el("button", {
-        class: "rail-btn-labeled btn-primary btn-save-project-calibrate",
+        class: "rail-btn-labeled btn-primary btn-done btn-save-project-calibrate",
         title: t("Core.saveAndProject"),
         "aria-label": t("Core.saveAndProject"),
         "data-label": t("Core.saveAndProject"),

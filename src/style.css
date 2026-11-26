@@ -824,6 +824,40 @@ html[data-theme="green"] .btn-primary.btn-danger {
   pointer-events: none;
 }
 
+/* The way out of a mode, once it's done: Done in calibration, Save in import, Split and Join in
+   the edit view. Yellow (the accent), not the purple that means "on". The edge is a darker yellow
+   so it holds on light themes. !important beats the themes' ghost-button hovers. */
+.btn-done {
+  --done-edge: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  border: 1.5px solid var(--done-edge) !important;
+}
+
+@media (hover: hover) {
+  /* The dark and green themes turn every ghost button's hover purple with !important at
+     html[data-theme] .btn-ghost:not(.active):hover, so this repeats that selector's weight. */
+  html[data-theme] .btn-ghost.btn-done:not(.active):hover,
+  .btn-done:hover {
+    background: var(--accent) !important;
+    color: var(--accent-ink) !important;
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--done-edge);
+  }
+}
+
+.btn-done:active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+/* Not yet (Split with every piece left out): unfilled and muted, like any primary button. */
+.btn-done:disabled {
+  background: transparent !important;
+  border-color: var(--disabled-fg) !important;
+  color: var(--disabled-fg) !important;
+}
+
 .icon-only {
   padding: 0.5rem !important;
   width: 44px;

@@ -296,7 +296,7 @@ export function renderImportToolbar(
   const doneTitle = t(doneTarget === "edit" ? "Import.doneEdit" : "Import.doneProject");
   const doneGroup = el("div", { class: "toolbar-group" }, [
     el("button", {
-      class: "btn-ghost import-rail-done",
+      class: "btn-ghost btn-done import-rail-done",
       title: doneTitle,
       "aria-label": doneTitle,
       "data-label": t("Common.done"),

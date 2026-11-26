@@ -74,59 +74,12 @@
   transform: translate(-2px, -2px);
 }
 
-/* Done: the one way out of calibration, so it's yellow (the accent), not the purple that means
-   "on" everywhere else on the rail. The edge is a darker yellow so it holds on light themes. */
+/* Done in calibration (yellow, from .btn-done): as tall as its label needs. */
 .app-rail.is-calibrating .btn-save-project-calibrate,
 .btn-save-project-calibrate.btn-primary {
-  --done-edge: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
   height: auto !important;
   min-height: 44px !important;
   padding: 0.35rem 0.15rem !important;
-  background: var(--accent) !important;
-  color: var(--accent-ink) !important;
-  border: 1.5px solid var(--done-edge);
-}
-
-@media (hover: hover) {
-  .app-rail.is-calibrating .btn-save-project-calibrate:hover,
-  .btn-save-project-calibrate.btn-primary:hover {
-    background: var(--accent) !important;
-    color: var(--accent-ink) !important;
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--done-edge);
-  }
-}
-
-.app-rail.is-calibrating .btn-save-project-calibrate:active,
-.btn-save-project-calibrate.btn-primary:active {
-  transform: translate(0, 0);
-  box-shadow: none;
-}
-
-/* Save in PDF and photo import: the way out of the import, so it's yellow like Done in
-   calibration. !important beats the ghost button's theme hovers. */
-.import-rail-done {
-  --done-edge: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
-  background: var(--accent) !important;
-  color: var(--accent-ink) !important;
-  border: 1.5px solid var(--done-edge) !important;
-}
-
-@media (hover: hover) {
-  /* The dark and green themes turn every ghost button's hover purple with !important at
-     html[data-theme] .btn-ghost:not(.active):hover, so this repeats that selector's weight. */
-  html[data-theme] .btn-ghost.import-rail-done:not(.active):hover,
-  .import-rail-done:hover {
-    background: var(--accent) !important;
-    color: var(--accent-ink) !important;
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--done-edge);
-  }
-}
-
-.import-rail-done:active {
-  transform: translate(0, 0);
-  box-shadow: none;
 }
 
 .rail-btn-labeled .icon {

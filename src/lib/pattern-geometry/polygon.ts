@@ -30,7 +30,7 @@ export function bboxContainsPoint(b: BBox, p: Point2D, margin = 0): boolean {
 }
 
 /** Positive for one winding, negative for the other. */
-function signedArea(poly: readonly Point2D[]): number {
+export function signedArea(poly: readonly Point2D[]): number {
   let a = 0;
   for (let i = 0, n = poly.length; i < n; i++) {
     const p = poly[i];

@@ -78,6 +78,78 @@ describe("detectPieces", () => {
   });
 });
 
+describe("pieces whose lines cross instead of meeting", () => {
+  // A panel drawn as a solid U, closed by a dashed line that the sides run on past.
+  const panel = [
+    open("sides", "solid", [P(0, 400), P(0, 0), P(600, 0), P(600, 400)]),
+    open("hem", "dashed", [P(-10, 340), P(610, 330)]),
+  ];
+  // A piece on the fold, drawn in three styles: its top and bottom run past the dashed fold line.
+  const folded = [
+    open("top", "heavy", [P(1200, 0), P(800, 40)]),
+    open("side", "solid", [P(800, 40), P(850, 600)]),
+    open("bottom", "solid", [P(850, 600), P(1250, 600)]),
+    open("fold", "dashed", [P(1150, 620), P(1140, 0)]),
+  ];
+
+  it("closes them where the lines cross, leaving off the bits past the corners", () => {
+    const { pieces, openChains } = detectPieces([...panel, ...folded], ["solid", "dashed", "heavy"]);
+    expect(pieces).toHaveLength(2);
+    const [a, b] = pieces;
+    expect(a.boundary.strokeIds.sort()).toEqual(["hem", "sides"]);
+    expect(a.boundary.bbox.maxY).toBeLessThan(345);
+    expect(b.boundary.strokeIds.sort()).toEqual(["bottom", "fold", "side", "top"]);
+    expect(b.boundary.bbox.maxX).toBeLessThan(1155);
+    expect(openChains).toHaveLength(0);
+  });
+
+  it("takes all the styles they're drawn in as cut lines", () => {
+    const guess = guessCutStyles(
+      [...panel, ...folded, ...rect("other", "solid", 0, 800, 300, 300)],
+      [
+        { key: "solid", dashed: false },
+        { key: "dashed", dashed: true },
+        { key: "heavy", dashed: false },
+      ],
+    );
+    expect(guess.styleKeys.sort()).toEqual(["dashed", "heavy", "solid"]);
+  });
+
+  it("finds them when no style closes on its own", () => {
+    const guess = guessCutStyles([...panel, ...folded], [
+      { key: "solid", dashed: false },
+      { key: "dashed", dashed: true },
+      { key: "heavy", dashed: false },
+    ]);
+    expect(guess.styleKeys.sort()).toEqual(["dashed", "heavy", "solid"]);
+    expect(guess.confidence).toBeGreaterThan(0.5);
+  });
+
+  it("doesn't take dashed lines crossing each other as a piece", () => {
+    const guess = guessCutStyles(
+      [
+        ...rect("a", "cut", 0, 0, 300, 300),
+        open("d1", "stitch", [P(400, 0), P(400, 400)]),
+        open("d2", "stitch", [P(700, 0), P(700, 400)]),
+        open("d3", "stitch", [P(350, 50), P(750, 50)]),
+        open("d4", "stitch", [P(350, 350), P(750, 350)]),
+      ],
+      [
+        { key: "cut", dashed: false },
+        { key: "stitch", dashed: true },
+      ],
+    );
+    expect(guess.styleKeys).toEqual(["cut"]);
+  });
+
+  it("doesn't split a piece with a line drawn across it", () => {
+    const strokes = [...rect("a", "cut", 0, 0, 400, 400), open("x", "cut", [P(-20, 200), P(420, 200)])];
+    const { pieces } = detectPieces(strokes, ["cut"]);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0].boundary.area).toBeCloseTo(160000);
+  });
+});
+
 describe("guessCutStyles", () => {
   it("picks the style that closes into pieces over loose markings", () => {
     const strokes = [

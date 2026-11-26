@@ -3,6 +3,7 @@
  * piece in different sizes, and which piece everything else (text, markings) belongs to.
  */
 import { buildLoops, closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
+import { loopsAtCrossings } from "./crossings";
 import { bboxOf, bboxContainsPoint, distanceToPolygon, fractionInside, pointInPolygon, polygonCentroid, polylineLength, samplePolyline, type BBox } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
@@ -98,6 +99,32 @@ function isPieceSized(l: Loop, options: PieceOptions): boolean {
   return l.area >= options.minPieceArea && longer >= options.minPieceSize;
 }
 
+/** Whether a new outline is only part of one already found (a line drawn across a piece). */
+function isWithinFound(l: Loop, found: readonly Loop[]): boolean {
+  const c = polygonCentroid(l.points);
+  return found.some((f) => f.area > l.area && bboxContainsPoint(f.bbox, c) && pointInPolygon(c, f.points));
+}
+
+/**
+ * Outlines from open lines that cross instead of meeting: sides that run on past a corner, or a
+ * fold line drawn across them. `keep` says which are pieces. Returns them and the lines left open.
+ */
+function closeAtCrossings(
+  chains: OpenChain[],
+  found: readonly Loop[],
+  options: PieceOptions,
+  keep: (l: Loop, lengths: Map<number, number>) => boolean = () => true,
+): { loops: Loop[]; open: OpenChain[] } {
+  const loops: Loop[] = [];
+  const used = new Set<number>();
+  for (const { loop, lengths } of loopsAtCrossings(chains, options.loop.endpointTolerance)) {
+    if (!isPieceSized(loop, options) || isWithinFound(loop, found) || !keep(loop, lengths)) continue;
+    loops.push(loop);
+    for (const c of lengths.keys()) used.add(c);
+  }
+  return { loops, open: chains.filter((_, i) => !used.has(i)) };
+}
+
 /** The outlines in the strokes of one style, closing up what's nearly closed. */
 function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions) {
   const { loops, openChains } = buildLoops(strokes, options.loop);
@@ -164,6 +191,12 @@ export function detectPieces(
       loops.push(host);
       return false;
     });
+  }
+  // Still open: lines that cross instead of meeting at a corner.
+  if (leftover.length > 1) {
+    const crossed = closeAtCrossings(leftover, loops, options);
+    loops.push(...crossed.loops);
+    leftover = crossed.open;
   }
 
   // Group sizes: largest first, joined only with outlines of styles not already in the group.
@@ -260,29 +293,54 @@ export function guessCutStyles(
     closedShare: number;
   }
   const scored: Scored[] = [];
+  const openChains: OpenChain[] = [];
   for (const [key, list] of byStyle) {
     const totalLen = list.reduce((s, st) => s + st.polylines.reduce((t, p) => t + polylineLength(p.points, p.closed), 0), 0);
     if (totalLen <= 0) continue;
+    const r = loopsForStyle(list, options);
+    openChains.push(...r.openChains);
     // A frame round the whole drawing isn't a piece.
-    const loops = loopsForStyle(list, options).loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
+    const loops = r.loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
     if (loops.length === 0) continue;
     const area = loops.reduce((s, l) => s + l.area, 0);
     const loopLen = loops.reduce((s, l) => s + polylineLength(l.points, true), 0);
     const closedShare = Math.min(1, loopLen / totalLen);
     scored.push({ key, loops, score: area * Math.sqrt(loops.length) * closedShare, closedShare });
   }
-  if (scored.length === 0) return { styleKeys: [], confidence: 0 };
-
   scored.sort((a, b) => b.score - a.score);
-  const main = scored[0];
-  const keys = [main.key];
-  const mainDashed = !!dashed.get(main.key);
+  const main = scored[0] as Scored | undefined;
+  const keys = main ? [main.key] : [];
+  const mainDashed = !!main && !!dashed.get(main.key);
+  const mainLoops = main?.loops ?? [];
   for (const other of scored.slice(1)) {
     if (!mainDashed && dashed.get(other.key)) continue;
-    const matched = other.loops.filter((l) => main.loops.some((m) => isSamePieceOtherSize(m, l, options))).length;
-    if (matched / other.loops.length >= 0.5 && matched >= Math.min(2, main.loops.length)) keys.push(other.key);
+    const matched = other.loops.filter((l) => mainLoops.some((m) => isSamePieceOtherSize(m, l, options))).length;
+    if (matched / other.loops.length >= 0.5 && matched >= Math.min(2, mainLoops.length)) keys.push(other.key);
   }
-  return { styleKeys: keys, confidence: main.closedShare };
+  // Pieces drawn in lines that cross instead of meeting, often in more than one style (a solid
+  // outline closed by a dashed fold line): their styles are cut lines too. Mostly solid, so
+  // stitching lines crossing each other don't count.
+  const crossed = closeAtCrossings(
+    openChains,
+    scored.filter((s) => keys.includes(s.key)).flatMap((s) => s.loops),
+    options,
+    (l, lengths) => {
+      if (drawingArea && l.area >= 0.8 * drawingArea) return false;
+      let solid = 0;
+      let all = 0;
+      for (const [c, len] of lengths) {
+        all += len;
+        if (!openChains[c].styleKeys.some((k) => dashed.get(k))) solid += len;
+      }
+      return solid >= 0.5 * all;
+    },
+  );
+  for (const k of crossed.loops.flatMap((l) => l.styleKeys)) if (!keys.includes(k)) keys.push(k);
+  if (main) return { styleKeys: keys, confidence: main.closedShare };
+  // Only crossing lines close: how much of those lines went into outlines.
+  const usedLen = crossed.loops.reduce((s, l) => s + polylineLength(l.points, true), 0);
+  const openLen = openChains.filter((c) => !crossed.open.includes(c)).reduce((s, c) => s + polylineLength(c.points), 0);
+  return { styleKeys: keys, confidence: openLen > 0 ? Math.min(1, usedLen / openLen) : 0 };
 }
 
 export interface PieceItem {

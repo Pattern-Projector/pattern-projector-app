@@ -374,6 +374,15 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     expect(Engine.getPatternLayers().length).toBe(3);
   });
 
+  it("says when every piece is hidden, rather than that nothing closes", () => {
+    buildSamplePattern();
+    Engine.settings.hiddenPieceNames = ["Base Pattern"];
+    scope.project.layers.forEach((l) => (l.visible = false));
+    const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
+    openFindPiecesWizard(actions);
+    expect(renderFindPiecesWizard(actions).textContent).toContain("Every piece is hidden");
+  });
+
   it("has no grainline mode", () => {
     buildSamplePattern();
     const actions = { close: vi.fn(), refresh: vi.fn(), refreshCanvas: vi.fn() };
