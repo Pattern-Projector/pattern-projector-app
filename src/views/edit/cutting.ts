@@ -140,7 +140,7 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], a: Redraw):
       title: t("Edit.onFold"),
       "aria-label": t("Edit.onFold"),
       onclick: () => change((r) => (r.onFold = !r.onFold)),
-    }, [icon("flip")]),
+    }, [icon("folded")]),
     el("button", {
       type: "button",
       class: "btn-ghost icon-only edit-cutting-remove",
@@ -173,6 +173,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
         }, [icon("add"), t("Edit.addFabric")])]
       : []),
     ...(needsFold ? [note("edit-cutting-pick-fold", t("Edit.tapFoldSide"))] : []),
+    ...(!needsFold && rows.some((r) => r.onFold) ? [note("edit-cutting-move-fold", t("Edit.tapToMoveFold"))] : []),
     // The grainline is chosen on the fabric: only asked for while laying out.
     ...(Engine.settings.activeTool === "layout" && !Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
     // A guess that's right: Looks right keeps it as it is, and goes on to the next guess.
@@ -258,10 +259,20 @@ export function handleCuttingTap(pt: paper.Point, zoom: number, onChange: () => 
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return false;
   const tolerance = 12 / Math.max(0.05, zoom);
-  const hit = Engine.findLineAt(piece, pt, tolerance);
+  // While laying out, the tap can be on the piece's other half or a copy: read on the piece.
+  const places = Engine.settings.activeTool === "layout" ? Engine.layoutPlaces(piece) : [];
+  let at = pt;
+  let hit = Engine.findLineAt(piece, pt, tolerance);
+  for (const place of places) {
+    if (hit) break;
+    const inverse = place.inverted();
+    if (!inverse) continue;
+    at = inverse.transform(pt);
+    hit = Engine.findLineAt(piece, at, tolerance);
+  }
   if (!hit) return false;
   Engine.pushHistory(hit.kind === "fold" ? t("Edit.historyFoldSide") : t("Edit.historyGrain"));
-  const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, pt, tolerance) : Engine.setGrainlineAt(piece, hit.a, hit.b);
+  const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, at, tolerance) : Engine.setGrainlineAt(piece, hit.a, hit.b);
   if (!done) return false;
   Engine.syncLayoutCopies();
   Engine.saveSettings();
@@ -352,13 +363,13 @@ export function setCuttingFromTyped(piece: paper.Layer, typed: string, a: Redraw
 // ---- Choosing the fold outside Lay out ----
 
 /**
- * Outside Lay out, a traced piece open in the drawer that's cut on the fold with no fold side yet:
- * its sides are drawn on the canvas, and a tap on one chooses it.
+ * Outside Lay out, a traced piece open in the drawer that's cut on the fold: its sides are drawn
+ * on the canvas, and a tap on one makes it the fold (again and again, till it's closed).
  */
 export function isPickingFold(): boolean {
   if (Engine.settings.activeTool === "layout") return false;
   const piece = getOpenCuttingPiece();
-  return !!piece && Engine.getCutting(piece).rows.some((r) => r.onFold) && !Engine.isFoldPicked(piece);
+  return !!piece && Engine.getCutting(piece).rows.some((r) => r.onFold);
 }
 
 /** Outside Lay out, a traced piece just put on the fold with no fold side opens in the drawer, which asks for one. */
@@ -368,7 +379,7 @@ function askForFoldSide(piece: paper.Layer) {
   openCuttingAt(piece.name);
 }
 
-/** A tap while choosing a fold outside Lay out: on a side of the piece, it's chosen; anywhere else, the piece's cutting closes. */
+/** A tap while choosing a fold outside Lay out: on a side of the piece, it's the fold; anywhere else, the piece's cutting closes. */
 export function handleFoldPickTap(pt: paper.Point, zoom: number, onChange: () => void) {
   if (!isPickingFold()) return;
   if (handleCuttingTap(pt, zoom, onChange)) return;

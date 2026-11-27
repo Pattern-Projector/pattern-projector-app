@@ -1142,6 +1142,42 @@ html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .ic
   margin: 0;
 }
 
+/* Pattern size dialog (src/components/svg-scale-modal.ts): one row per size, the likely one first. */
+.svg-scale-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.svg-scale-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  height: auto;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.svg-scale-option.btn-ghost {
+  border-color: var(--primary-contrast);
+}
+
+.svg-scale-note {
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.svg-scale-other {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.svg-scale-other input {
+  width: 6rem;
+}
+
 /* Error dialog (src/lib/error-handler.ts). The copy button sits over the error text, so it has
    its own background to stand out from it. */
 .error-copy-btn {

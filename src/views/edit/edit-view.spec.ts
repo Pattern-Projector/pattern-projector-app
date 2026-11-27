@@ -263,8 +263,13 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-cutting .edit-cutting-count input").first()).toHaveValue(String(before + 1));
     await expect(page.locator(".edit-drawer .edit-piece-cutting-line").first()).not.toHaveClass(/is-guessed/);
 
-    // Closed again; and gone with another tool.
+    // Closed again, and opened with a tap on the row itself; and gone with another tool.
     await page.locator(".edit-drawer .edit-piece-cutting-line").first().click();
+    await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
+    await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
+    await expect(page.locator(".edit-drawer .edit-cutting")).toBeVisible();
+    await expect(page.locator(".edit-drawer .edit-piece-cutting-line [data-icon=\"seal_check\"]").first()).toBeVisible();
+    await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
     await page.locator(".btn-edit-select").click();
     await expect(page.locator(".edit-drawer .edit-piece-cutting-line")).toHaveCount(0);

@@ -55,6 +55,7 @@ import {
   markMadeByHand,
   nextPieceName,
   paperSafeName,
+  uniquePieceName,
   setIOHooks,
 } from "./engine/io";
 import { showPatternLayers } from "./engine/layers";
@@ -216,12 +217,8 @@ export function moveSelectionToGroup(targetGroupName: string, newName?: string):
   let targetLayer: paper.Layer | undefined;
   if (targetGroupName === "new") {
     // A name another piece has gets a number after it.
-    const base = paperSafeName(newName?.trim() || "") || nextPieceName();
-    const taken = new Set(paperScope.project.layers.map((l) => l.name));
-    let name = base;
-    for (let n = 2; taken.has(name); n++) name = `${base} ${n}`;
     targetLayer = new paperScope.Layer();
-    targetLayer.name = name;
+    targetLayer.name = uniquePieceName(paperSafeName(newName?.trim() || "") || nextPieceName(), [targetLayer]);
     markMadeByHand(targetLayer);
   } else {
     targetLayer = paperScope.project.layers.find(l => l.name === targetGroupName && l.name !== "Background");

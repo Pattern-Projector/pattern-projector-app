@@ -232,7 +232,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   if (layerGroups.length > 0) {
     layerGroups.forEach((group, idx) => {
       const rawName = group.name || (group.data && group.data.groupName);
-      const groupName = rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1));
+      const groupName = uniquePieceName(rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1)), importedRoot.layer ? [importedRoot.layer] : []);
       const layer = new paperScope!.Layer({ name: groupName });
       const kept = keptLayerData(group.data);
       if (groupName === "Markings") kept.isMarkings = true;
@@ -259,7 +259,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
            (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0) || c.className === 'Group' || c.className === 'Raster' || c.className === 'PointText')
     );
     if (remainingChildren.length > 0) {
-      const looseLayer = new paperScope!.Layer({ name: fallbackName || "Base Pattern" });
+      const looseLayer = new paperScope!.Layer({ name: uniquePieceName(fallbackName || "Base Pattern", importedRoot.layer ? [importedRoot.layer] : []) });
       remainingChildren.forEach(child => {
         if (!rootMatrix.isIdentity()) {
           child.transform(rootMatrix);
@@ -376,6 +376,19 @@ export function paperSafeName(name: string): string {
   return name.replace(/^layer\s*(\d+)$/i, (_m, num) => t("Edit.pieceName").replace("{n}", num));
 }
 
+/**
+ * `name`, or with a number after it ("Front 2") when another piece has it already: pieces are
+ * found by name, so two with one name would be taken as one. `except` are pieces whose names
+ * don't count (the piece being renamed, or those a split empties).
+ */
+export function uniquePieceName(name: string, except: Iterable<paper.Layer> = []): string {
+  const skip = new Set(except);
+  const taken = new Set(paperScope?.project?.layers.filter((l) => !skip.has(l)).map((l) => l.name) ?? []);
+  let next = name;
+  for (let n = 2; taken.has(next); n++) next = `${name} ${n}`;
+  return next;
+}
+
 /** A name for a new piece: "Piece 1", "Piece 2"…, the first no piece has yet. */
 export function nextPieceName(): string {
   const taken = new Set(paperScope?.project?.layers.map((l) => l.name) ?? []);
@@ -427,8 +440,9 @@ export function ensurePieceLabel(layer: paper.Layer, at?: paper.Point): paper.Po
 
 /** Renames `layer` and keeps its inside label and active/hidden piece state in sync. */
 export function renamePiece(layer: paper.Layer, rawName: string, opts: { syncLabel?: boolean } = {}): string | null {
-  const next = paperSafeName(rawName.trim());
-  if (!next) return null;
+  const typed = paperSafeName(rawName.trim());
+  if (!typed) return null;
+  const next = uniquePieceName(typed, [layer]);
   const old = layer.name;
   if (next !== old) {
     layer.name = next;
@@ -550,6 +564,8 @@ export function prepareSvgForPaperImport(
   // Hidden pieces are kept, hidden (by name, as the pieces are named below).
   const hiddenPieces = readPieces(svgEl).filter((p) => !p.visible).map((p) => paperSafeName(p.name));
   svgEl.querySelector("style#pp-piece-visibility")?.remove();
+  // Two pieces with one name would come in as one: the second is numbered ("Front 2").
+  const pieceNames = new Set<string>();
   Array.from(doc.querySelectorAll("g")).forEach(g => {
     const isLayer = g.hasAttribute("data-piece") || g.getAttribute("data-groupmode") === "layer";
     if (isLayer) {
@@ -562,7 +578,10 @@ export function prepareSvgForPaperImport(
       g.setAttribute("data-paper-data", JSON.stringify({ ...keptLayerData(saved), isLayer: true }));
       const label = g.getAttribute("data-piece") || g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
       if (label) {
-        const layerName = paperSafeName(label);
+        const base = paperSafeName(label);
+        let layerName = base;
+        for (let n = 2; pieceNames.has(layerName); n++) layerName = `${base} ${n}`;
+        pieceNames.add(layerName);
         g.setAttribute("id", layerName);
         g.setAttribute("data-group-name", layerName);
       }

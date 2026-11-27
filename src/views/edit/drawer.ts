@@ -9,7 +9,7 @@ import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
-import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
@@ -535,12 +535,22 @@ function renderPieces(
       holdTimer = null;
     };
 
-    // Laying out: what it's cut as, at the end of the row (a hollow dot while it's a guess). A tap opens it under the row to change it.
+    // Laying out: what it's cut as, at the end of the row (a seal with a question mark while it's a guess, a tick once it's the person's). A tap opens it under the row to change it.
     // A traced piece shows it in any tool, as its label does, and opens the same way.
     const laying = Engine.settings.activeTool === "layout" && Engine.isCutPiece(layer);
     const traced = !laying && isTracedPiece(layer);
     const cutting = laying ? describeCutting(layer) : traced ? { text: cutLabelText(layer), guessed: !Engine.getCutting(layer).confirmed } : null;
     const isOpen = (laying || traced) && getOpenCuttingPiece() === layer;
+    // Opened, it's scrolled into view whole; closed, the row stays.
+    const toggleCutting = () => {
+      if (isOpen) {
+        setOpenCuttingPiece(null);
+        actions.refresh();
+        actions.refreshCanvas();
+      } else {
+        openCuttingAt(layer.name);
+      }
+    };
     const cuttingLine = cutting
       ? el("button", {
           type: "button",
@@ -549,11 +559,9 @@ function renderPieces(
           "aria-expanded": String(isOpen),
           onclick: (e: Event) => {
             e.stopPropagation();
-            setOpenCuttingPiece(isOpen ? null : layer.name);
-            actions.refresh();
-            actions.refreshCanvas();
+            toggleCutting();
           },
-        }, [el("span", { class: "edit-piece-cutting-dot", "aria-hidden": "true" }), cutting.text])
+        }, [icon(cutting.guessed ? "seal_question" : "seal_check", { class: "edit-piece-cutting-mark" }), cutting.text])
       : null;
 
     const row = el("div", {
@@ -562,7 +570,7 @@ function renderPieces(
       tabindex: "0",
       title: isActive ? t("Edit.activePiece") : t("Edit.pickPiece"),
       "aria-pressed": String(isActive),
-      onclick: () => {
+      onclick: (e: MouseEvent) => {
         // Picking pieces to join: a tap picks this one, or lets it go.
         if (isJoiningPieces()) {
           toggleJoinPiece(layer);
@@ -570,9 +578,15 @@ function renderPieces(
           actions.refreshCanvas();
           return;
         }
+        // With what it's cut as on the row, a tap on the row opens that too (or closes it), as a
+        // tap on what it's cut as does. Not the second tap of a double-click, which renames.
+        const cutting = cuttingLine && e.detail < 2;
         // In Select, the piece is picked, to move or turn.
         const pickWhole = Engine.settings.activeTool === "select" && visible && !Engine.isLayerLocked(layer);
-        if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) return;
+        if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
+          if (cutting) toggleCutting();
+          return;
+        }
         layer.activate();
         Engine.settings.activeLayerName = layer.name;
         if (pickWhole) {
@@ -582,6 +596,10 @@ function renderPieces(
           Engine.updateLayoutSelectionBoxes();
         }
         Engine.saveSettings();
+        if (cutting) {
+          toggleCutting();
+          return;
+        }
         actions.refresh();
         actions.refreshCanvas();
       },
@@ -795,7 +813,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
     (l) => l.name !== "Background" && l.children.filter((c) => c.name !== "fabricBoundary" && !c.data?.isHelper).length === 0,
   );
   const layer = empty || new scope.Layer();
-  layer.name = Engine.paperSafeName(file.name);
+  layer.name = Engine.uniquePieceName(Engine.paperSafeName(file.name), [layer]);
   // What's brought in is the pattern's, even in an empty piece made by hand: Split works on it.
   if (layer.data?.madeByHand) {
     const data = { ...layer.data };

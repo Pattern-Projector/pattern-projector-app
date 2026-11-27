@@ -438,6 +438,7 @@
     "cutLabel": "Cut {rows}",
     "cutLabelOnFold": "on fold",
     "tapFoldSide": "Tap the side that goes on the fold.",
+    "tapToMoveFold": "Tap another side to move the fold.",
     "noGrainline": "No grainline. Tap a line inside the piece to make it the grainline.",
     "fabricTab": "{name} · {n}",
     "guessedCutting": {
@@ -668,6 +669,21 @@
       "waist_darted": "Side + waist darts",
       "princess": "Princess seam (armhole)",
       "princess_shoulder": "Princess seam (shoulder)"
+    }
+  },
+  "SvgScale": {
+    "title": "How big is this pattern?",
+    "body": "This file doesn't say what size it is. Pick the size that matches. The test square is the easiest thing to check.",
+    "sizeIn": "{w} × {h} in",
+    "sizeCm": "{w} × {h} cm",
+    "dpi": "{n} DPI",
+    "otherDpi": "Other DPI",
+    "reason": {
+      "testSquare": "Matches the test square",
+      "affinity": "Usual for Affinity",
+      "illustrator": "Usual for Illustrator",
+      "usual72": "Usual for Affinity and Illustrator",
+      "standard": "The SVG standard"
     }
   }
 }

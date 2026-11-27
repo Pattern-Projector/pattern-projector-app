@@ -175,10 +175,49 @@ function hasNoAllowance(outline: paper.Path, side: StraightRun): boolean {
   });
 }
 
+/** How far in from a side a "place on fold" bracket is drawn, at most: two inches. */
+const BRACKET_INSET_PX = 192;
+
+/** The open lines drawn on a piece, not its grainline: where a "place on fold" bracket would be. */
+function openLines(layer: paper.Layer): paper.Path[] {
+  return (layer.getItems({ match: (i: paper.Item) => i.className === "Path" && !(i as paper.Path).closed }) as paper.Path[]).filter((path) => {
+    if (path.segments.length < 3 || isInHalf(path, layer)) return false;
+    for (let cur: paper.Item | null = path; cur && cur !== layer; cur = cur.parent) {
+      if (cur.data?.isGrainline || cur.data?.isHelper) return false;
+    }
+    return true;
+  });
+}
+
 /**
- * Guesses the fold: the straight side nearest a "fold" label beside it ("place on fold", not the
- * cutting note in the middle of the piece); otherwise a side with no seam allowance, then one
- * running the same way as the grainline; otherwise the longest straight side.
+ * Whether a "place on fold" bracket is drawn beside a side: an open line with a long stretch
+ * running along the side, a little in from it, and ends that turn out to reach it (the bracket's
+ * legs, often with arrowheads).
+ */
+function hasFoldBracket(side: StraightRun, lines: paper.Path[]): boolean {
+  const along = side.to.subtract(side.from);
+  const dir = along.normalize();
+  const span = along.length;
+  const offLine = (pt: paper.Point) => Math.abs(pt.subtract(side.from).cross(dir));
+  return lines.some((line) => {
+    const beside = straightRuns(line).some((run) => {
+      if (run.length < 48) return false;
+      const runDir = run.to.subtract(run.from).normalize();
+      if (Math.abs(runDir.cross(dir)) > Math.sin((5 * Math.PI) / 180)) return false;
+      const mid = run.from.add(run.to).divide(2);
+      const t = mid.subtract(side.from).dot(dir);
+      const inset = offLine(mid);
+      return t > 0 && t < span && inset >= 16 && inset <= BRACKET_INSET_PX;
+    });
+    return beside && [line.firstSegment.point, line.lastSegment.point].every((end) => distanceToSide(side, end) <= 16);
+  });
+}
+
+/**
+ * Guesses the fold: the straight side with a "place on fold" bracket drawn beside it, or nearest
+ * a "fold" label beside it (not the cutting note in the middle of the piece); otherwise a side
+ * with no seam allowance, then one running the same way as the grainline; otherwise the longest
+ * straight side.
  */
 function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | null {
   const sides = straightSides(outline);
@@ -186,6 +225,7 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
   const foldTexts = (layer.getItems({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText[])
     .filter((txt) => isFoldLabel(txt.content))
     .map((txt) => txt.bounds.center);
+  const lines = openLines(layer);
   const grainAngle = getLayerGrainInfo(layer).axisAngle;
   const longest = Math.max(...sides.map((s) => s.length));
   const score = (side: StraightRun) => {
@@ -201,7 +241,8 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
     }
     // A fold has no seam allowance, so a side without any is likely it.
     const bare = hasNoAllowance(outline, side) ? 1.5 : 0;
-    return near + bare + (along ? 1 : 0) + (side.length / longest) * 0.5;
+    const bracket = hasFoldBracket(side, lines) ? 3 : 0;
+    return near + bracket + bare + (along ? 1 : 0) + (side.length / longest) * 0.5;
   };
   return sides.reduce((a, b) => (score(b) > score(a) ? b : a));
 }
@@ -212,14 +253,33 @@ function guessFoldSide(layer: paper.Layer, outline: paper.Path): StraightRun | n
  */
 function pieceLines(layer: paper.Layer): { item: paper.Item; side: StraightRun }[] {
   const lines: { item: paper.Item; side: StraightRun }[] = [];
+  const outline = findOutline(layer);
+  const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
   for (const { item, path } of getPieceShapes(layer)) {
     if (item.data?.isNotch || isInHalf(item, layer)) continue;
     const parts = path.className === "CompoundPath" ? (path.children as paper.Path[]) : [path as paper.Path];
     for (const part of parts) {
-      for (const side of straightSides(part)) lines.push({ item: path.className === "CompoundPath" ? part : item, side });
+      const owner = path.className === "CompoundPath" ? part : item;
+      for (const side of straightSides(part)) lines.push({ item: owner, side });
+      const gap = openSide(part);
+      if (gap && onOutline(gap.from.add(gap.to).divide(2))) lines.push({ item: owner, side: gap });
     }
   }
   return lines;
+}
+
+/**
+ * The side an outline drawn open leaves out (often its fold, which some patterns don't draw):
+ * from its last point back to its first, as the curve that would close it. Null for a closed path.
+ */
+function openSide(path: paper.Path): StraightRun | null {
+  if (path.closed || path.segments.length < 3) return null;
+  const from = path.lastSegment.point;
+  const to = path.firstSegment.point;
+  const length = from.getDistance(to);
+  if (length < 96) return null;
+  const index = path.curves.length;
+  return { length, from: from.clone(), to: to.clone(), first: index, last: index };
 }
 
 /** The fold picked for a piece (a line tapped on it), or null. */
@@ -268,9 +328,41 @@ export function isFoldPicked(layer: paper.Layer): boolean {
 export function getStraightLines(layer: paper.Layer): { a: paper.Point; b: paper.Point; outline: boolean }[] {
   const outline = findOutline(layer);
   const onOutline = (pt: paper.Point) => !!outline && outline.getNearestPoint(pt).getDistance(pt) < 0.5;
-  return pieceLines(layer)
-    .filter(({ side }) => side.length >= 96)
-    .map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
+  const lines = pieceLines(layer).map(({ side }) => ({ a: side.from.clone(), b: side.to.clone(), outline: onOutline(side.from) && onOutline(side.to) }));
+  const inside = joinInLine(lines.filter((l) => !l.outline && l.a.getDistance(l.b) >= 32));
+  return [...lines.filter((l) => l.outline), ...inside].filter((l) => l.a.getDistance(l.b) >= 96);
+}
+
+/**
+ * Lines inside a piece that run on from each other along one line, made one: a grainline printed
+ * in two halves with the piece's name between them. Up to four inches apart, and an eighth of an inch
+ * to one side (printing doesn't keep them quite in line).
+ */
+function joinInLine<T extends { a: paper.Point; b: paper.Point }>(lines: T[]): T[] {
+  const left = [...lines];
+  const joined: T[] = [];
+  while (left.length > 0) {
+    const line = { ...left.shift()! };
+    for (let i = 0; i < left.length; i++) {
+      const other = left[i];
+      const dir = line.b.subtract(line.a).normalize();
+      const otherDir = other.b.subtract(other.a).normalize();
+      const offLine = (pt: paper.Point) => Math.abs(pt.subtract(line.a).cross(dir));
+      if (Math.abs(dir.cross(otherDir)) > Math.sin((2 * Math.PI) / 180) || offLine(other.a) > 12 || offLine(other.b) > 12) continue;
+      const at = (pt: paper.Point) => pt.subtract(line.a).dot(dir);
+      const ends = [0, at(line.b), at(other.a), at(other.b)];
+      const lo = Math.min(...ends);
+      const hi = Math.max(...ends);
+      const gap = hi - lo - line.a.getDistance(line.b) - other.a.getDistance(other.b);
+      if (gap > 384) continue;
+      line.a = line.a.add(dir.multiply(lo));
+      line.b = line.a.add(dir.multiply(hi - lo));
+      left.splice(i, 1);
+      i = -1;
+    }
+    joined.push(line);
+  }
+  return joined;
 }
 
 /**
@@ -555,21 +647,43 @@ export function recordLayoutCopyPlacements() {
   recordPieceOrigins();
   for (const copy of paperScope.project.layers.filter(isLayoutCopy)) {
     const piece = paperScope.project.layers.find((l) => l.name === copy.data.layoutCopyOf && !isLayoutCopy(l));
-    if (!piece) continue;
-    const piecePath = firstPath(copySource(piece));
-    const copyPath = firstPath(copy.children);
-    const indices = piecePath && referenceSegments(piecePath);
-    if (!piecePath || !copyPath || !indices || copyPath.segments.length !== piecePath.segments.length) continue;
-    const matrix = matrixFrom(
-      indices.map((i) => piecePath.segments[i].point),
-      indices.map((i) => copyPath.segments[i].point),
-    );
-    if (!matrix) continue;
+    const matrix = piece && copyMatrix(piece, copy);
+    if (!piece || !matrix) continue;
     const placements = activeFabric().placements;
     const copies = [...(placements[piece.name] ?? [])];
     copies[copy.data.layoutCopyIndex] = matrix.values.map((v) => Math.round(v * 1e6) / 1e6);
     if (JSON.stringify(copies) !== JSON.stringify(placements[piece.name])) placements[piece.name] = copies;
   }
+}
+
+/** Where a copy is, as the matrix from its piece to it (null when it can't be told). */
+function copyMatrix(piece: paper.Layer, copy: paper.Layer): paper.Matrix | null {
+  const piecePath = firstPath(copySource(piece));
+  const copyPath = firstPath(copy.children);
+  const indices = piecePath && referenceSegments(piecePath);
+  if (!piecePath || !copyPath || !indices || copyPath.segments.length !== piecePath.segments.length) return null;
+  return matrixFrom(
+    indices.map((i) => piecePath.segments[i].point),
+    indices.map((i) => copyPath.segments[i].point),
+  );
+}
+
+/**
+ * Everywhere a piece shows while laying out, as matrices from the piece to each: the piece, its
+ * other half (turned over its fold), and each of its copies (with their halves). A tap on any of
+ * them can be read as a tap on the piece.
+ */
+export function layoutPlaces(piece: paper.Layer): paper.Matrix[] {
+  const own = new paperScope!.Matrix();
+  if (!paperScope?.project) return [own];
+  const fold = piece.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutHalf }).length > 0 ? getFoldEdge(piece) : null;
+  const flip = fold ? reflectionAcross(fold.a, fold.b) : null;
+  const places = [own];
+  for (const copy of paperScope.project.layers.filter((l) => isLayoutCopy(l) && l.data.layoutCopyOf === piece.name)) {
+    const matrix = copyMatrix(piece, copy);
+    if (matrix) places.push(matrix);
+  }
+  return flip ? places.flatMap((m) => [m, m.appended(flip)]) : places;
 }
 
 /**

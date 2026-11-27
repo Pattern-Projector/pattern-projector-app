@@ -46,6 +46,49 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect([fold.a.y, fold.b.y]).toEqual([100, 100]);
   });
 
+  it("guesses the side with a \"place on fold\" bracket beside it as the fold", () => {
+    // Taller than wide, with a grainline down it: a long side would be the guess. The bracket is by the top.
+    const layer = addPiece("Front", 100, 100, 400, 800, { count: 1, onFold: true, raw: "Cut 1 on fold" });
+    const sideFold = Engine.getFoldEdge(layer)!;
+    expect(Math.round(sideFold.a.x)).toBe(Math.round(sideFold.b.x));
+    new scope.Path({ segments: [[160, 102], [160, 150], [440, 150], [440, 102]], strokeColor: "#000", parent: layer });
+    const fold = Engine.getFoldEdge(layer)!;
+    expect([fold.a.y, fold.b.y]).toEqual([100, 100]);
+  });
+
+  it("a piece drawn as PDFs do: sides that are curves straight to the eye, the fold left undrawn, and a grainline in two halves", () => {
+    // As a "Skirt lower panel" came from a PDF: three sides in one open line, the left and right
+    // drawn as curves along the side, and the bottom (the fold) not drawn.
+    const layer = new scope.Layer({ name: "Lower panel", data: { cutting: { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true } } });
+    new scope.Path({ pathData: "M200,1300c-11.10756,-167.12299 -70.30092,-1057.81411 -70.30092,-1057.81411l1968.74362,-130.83916c0,0 59.36895,893.31571 70.35014,1058.54707", strokeColor: "#000" });
+    // The grainline's two halves, with the name between them, not quite in line.
+    new scope.Path({ pathData: "M300,1000l-6.45303,-93.42993", strokeColor: "#000" });
+    new scope.Path({ pathData: "M275,560l5.98345,93.46052", strokeColor: "#000" });
+    const lines = Engine.getStraightLines(layer);
+    // All four sides can be the fold, the one not drawn too.
+    expect(lines.filter((l) => l.outline)).toHaveLength(4);
+    const fold = Engine.getFoldEdge(layer)!;
+    const bottom = fold.a.add(fold.b).divide(2);
+    expect(Engine.findLineAt(layer, bottom, 12)?.kind).toBe("fold");
+    expect(Engine.setFoldEdgeAt(layer, bottom, 12)).toBe(true);
+    expect(Engine.isFoldPicked(layer)).toBe(true);
+    // The left side, though it's a curve.
+    expect(Engine.setFoldEdgeAt(layer, new scope.Point(165, 771), 12)).toBe(true);
+    const left = Engine.getFoldEdge(layer)!;
+    expect(Math.round(Math.min(left.a.x, left.b.x))).toBe(130);
+    // The grainline's halves are one line to pick.
+    const grain = Engine.findLineAt(layer, new scope.Point(297, 950), 12)!;
+    expect(grain.kind).toBe("grain");
+    expect(grain.a.getDistance(grain.b)).toBeGreaterThan(400);
+  });
+
+  it("doesn't take a line along a side that doesn't reach it as a fold bracket", () => {
+    const layer = addPiece("Front", 100, 100, 400, 800, { count: 1, onFold: true, raw: "Cut 1 on fold" });
+    new scope.Path({ segments: [[160, 180], [160, 150], [440, 150], [440, 180]], strokeColor: "#000", parent: layer });
+    const fold = Engine.getFoldEdge(layer)!;
+    expect(Math.round(fold.a.x)).toBe(Math.round(fold.b.x));
+  });
+
   it("doesn't guess a dart as the fold, though it has no seam allowance either", () => {
     // A long dart up from the bottom, drawn on both lines, longer than the top with no allowance.
     const layer = new scope.Layer({ name: "Front", data: { cutInfo: { count: 1, onFold: true, raw: "Cut 1 on fold" } } });
@@ -225,6 +268,36 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     const b = placed(back);
     expect(a.width).toBeCloseTo(400, 0); // unfolded
     expect(a.intersects(b.expand(-2))).toBe(false);
+  });
+
+  it("a tap on a side of a piece's other half, or of its copy, moves the piece's fold there", () => {
+    // Front is cut twice on the fold, so it's opened out and has a copy, also opened out.
+    const front = addPiece("Front", 100, 100, 200, 400, { count: 2, onFold: true, raw: "" }, true);
+    Object.assign(Engine.activeFabric(), { width: 30, length: 20, unit: "in" });
+    Engine.settings.activeTool = "layout";
+    Engine.syncLayoutCopies();
+    setOpenCuttingPiece("Front");
+    const onChange = vi.fn();
+    const foldX = () => Math.round(Engine.getFoldEdge(front)!.a.x);
+    const isFoldTop = () => {
+      const f = Engine.getFoldEdge(front)!;
+      return Math.round(f.a.y) === Math.round(f.b.y);
+    };
+    expect(foldX()).toBe(100);
+
+    // The half's top runs along the top of the piece, turned over the fold: the piece's top.
+    const half = halves().find((h) => h.layer === front)!;
+    expect(handleLayoutChoiceTap(new scope.Point(half.bounds.center.x, half.bounds.top), 1, onChange)).toBe(true);
+    expect(isFoldTop()).toBe(true);
+    Engine.syncLayoutCopies();
+
+    // The copy's left side (wherever it went): the piece's left side again.
+    const copy = copyLayers().find((l) => l.data.layoutCopyOf === "Front")!;
+    const outline = Engine.getPieceOutline(copy)!;
+    const side = Engine.straightRuns(outline).sort((a, b) => b.length - a.length)[0];
+    const mid = side.from.add(side.to).divide(2);
+    expect(handleLayoutChoiceTap(mid, 1, onChange)).toBe(true);
+    expect(isFoldTop()).toBe(false);
   });
 
   it("choosing pieces: a tap on a piece or its copy opens its cutting, and a tap away closes it", () => {

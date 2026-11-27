@@ -1064,12 +1064,11 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .view-edit .edit-cutting .stepper button { padding: 0 0.3rem; }
 .view-edit .edit-cutting .stepper-input { width: 2.2ch; min-width: 2.2ch; }
 .view-edit .edit-cutting-row .icon-only { min-width: 32px; min-height: 32px; padding: 0 0.3rem; }
-.view-edit .edit-cutting-fold.active { background: color-mix(in srgb, var(--border-main) 70%, transparent); }
 .view-edit .edit-cutting-add { align-self: flex-start; font-size: 0.85rem; }
 .view-edit .edit-cutting-confirm { align-self: stretch; justify-content: center; margin-top: 0.15rem; }
 .view-edit .edit-cutting-note { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 
-/* What a piece is cut as, at the end of its row, small and quiet. A hollow dot while it's a guess. */
+/* What a piece is cut as, at the end of its row, small and quiet. A seal with a question mark while it's a guess. */
 .view-edit .edit-piece-cutting-line {
   flex-shrink: 0;
   display: inline-flex;
@@ -1090,17 +1089,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 }
 .view-edit .edit-piece-cutting-line:hover { color: var(--text-main); }
 .view-edit .edit-piece.active .edit-piece-cutting-line { color: inherit; opacity: 0.85; }
-.view-edit .edit-piece-cutting-dot {
-  flex-shrink: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  border: 1.5px solid currentColor;
-  box-sizing: border-box;
-}
-.view-edit .is-guessed .edit-piece-cutting-dot,
-.view-edit .edit-fabric-guesses .edit-piece-cutting-dot { background: transparent; }
+.view-edit .edit-piece-cutting-mark { flex-shrink: 0; font-size: 1.2em; }
 
 /* Laying out with no fabric width yet: at the bottom of the canvas, clear of the pattern. */
 .view-edit .edit-layout-hint {

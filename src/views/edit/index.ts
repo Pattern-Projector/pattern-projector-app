@@ -632,7 +632,7 @@ export async function renderEditView(): Promise<ViewResult> {
     isDirty,
   };
 
-  // A piece tapped on the fabric: its cutting opens under its row in the drawer, which opens if it's closed.
+  // A piece's cutting opens under its row in the drawer (tapped on the fabric or in the drawer), which opens if it's closed.
   setCuttingOpener((name) => {
     setOpenCuttingPiece(name);
     if (!drawerOpen) {
@@ -641,7 +641,8 @@ export async function renderEditView(): Promise<ViewResult> {
     }
     refreshUI();
     canvas.renderDrawings();
-    requestAnimationFrame(() => drawerSlot.querySelector(".edit-cutting")?.scrollIntoView({ block: "nearest" }));
+    // All of it in view, with its row: what's under it can be cut off at the bottom of the drawer.
+    requestAnimationFrame(() => drawerSlot.querySelector(".edit-piece-open")?.scrollIntoView({ block: "nearest" }));
   });
 
   // Switching to Project from the rail keeps the changes first, without asking for a file.

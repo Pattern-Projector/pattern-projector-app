@@ -345,6 +345,24 @@ export interface StraightRun {
   last: number;
 }
 
+/**
+ * A curve that's straight to the eye: its handles lie along the line between its ends, to within
+ * half a pixel. PDFs often draw a straight side as a curve like this.
+ */
+function isNearlyStraight(c: paper.Curve): boolean {
+  const along = c.point2.subtract(c.point1);
+  if (along.length < 1) return false;
+  const dir = along.normalize();
+  const off = (pt: paper.Point) => Math.abs(pt.subtract(c.point1).cross(dir));
+  const inside = (pt: paper.Point) => {
+    const t = pt.subtract(c.point1).dot(dir);
+    return t >= -0.5 && t <= along.length + 0.5;
+  };
+  const h1 = c.point1.add(c.handle1);
+  const h2 = c.point2.add(c.handle2);
+  return off(h1) <= 0.5 && off(h2) <= 0.5 && inside(h1) && inside(h2);
+}
+
 /** The straight stretches of a path, each as long as it goes (a notch or a page join in a side
  * doesn't split it). */
 export function straightRuns(path: paper.Path): StraightRun[] {
@@ -353,7 +371,7 @@ export function straightRuns(path: paper.Path): StraightRun[] {
     Math.abs(run.to.subtract(run.from).getDirectedAngle(dir)) < 3 && run.to.getDistance(from) < 1;
   let run: StraightRun | null = null;
   path.curves.forEach((c, i) => {
-    const straight = c.isStraight() || (c.handle1.length < 2 && c.handle2.length < 2);
+    const straight = c.isStraight() || (c.handle1.length < 2 && c.handle2.length < 2) || isNearlyStraight(c);
     const dir = c.point2.subtract(c.point1);
     if (!straight || dir.length < 1e-3) {
       run = null;

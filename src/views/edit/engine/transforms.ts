@@ -1,7 +1,7 @@
 import { paperScope, settings, getTopLevelItems } from "./state";
 import { pushHistory } from "./history";
 import { isPiecePicked, setPiecePicked } from "./tools/handles";
-import { markMadeByHand, renamePiece } from "./io";
+import { markMadeByHand, renamePiece, uniquePieceName } from "./io";
 
 interface TransformHooks {
   getActiveLayer?: () => paper.Layer | null;
@@ -207,13 +207,8 @@ export function duplicateSelection(): paper.Item[] {
     if (!activeLayer || activeLayer.name === "Background") return [];
     const items = activeLayer.children.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper);
     if (items.length === 0) return [];
-    const taken = new Set(paperScope.project.layers.map((l) => l.name));
-    let n = 2;
-    let copyName = `${activeLayer.name} ${n}`;
-    while (taken.has(copyName)) {
-      n++;
-      copyName = `${activeLayer.name} ${n}`;
-    }
+    // A copy is numbered, even the first: "Front 2".
+    const copyName = uniquePieceName(activeLayer.name);
     pushHistory();
     paperScope.project.deselectAll();
     const newLayer = new paperScope.Layer({ name: copyName });

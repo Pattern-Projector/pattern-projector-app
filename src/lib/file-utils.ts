@@ -9,6 +9,7 @@ import {
   type ProjectRecord,
 } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
+import { guessSvgPerInch, setSvgPerInch, svgSizeIsUncertain } from "@/lib/svg-scale";
 import { preRenderPDF, resetSession } from "@/views/import/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
@@ -155,6 +156,14 @@ export async function handleFileSelection(
     }
   }
 
+  // A file that doesn't say how big it is (Affinity and Illustrator save 72 to the inch, not 96):
+  // ask the first time, then keep the answer with the pattern.
+  let svgPerInch = existing?.svgPerInch;
+  if (!keepActiveCopy && !svgPerInch && svgSizeIsUncertain(svgText)) {
+    const { askSvgPerInch } = await import("@/components/svg-scale-modal");
+    svgPerInch = await askSvgPerInch(svgText, guessSvgPerInch(svgText));
+  }
+
   const now = Date.now();
   const id = existing?.id || generateProjectId();
   if (!existing) {
@@ -169,6 +178,10 @@ export async function handleFileSelection(
 
   let finalSvgText = svgText;
   let finalEncoded = encoded;
+  if (svgPerInch && !keepActiveCopy && svgSizeIsUncertain(svgText)) {
+    finalSvgText = setSvgPerInch(svgText, svgPerInch);
+    finalEncoded = new TextEncoder().encode(finalSvgText).buffer;
+  }
   // The card's preview is drawn when the cards are shown (see the load view).
   const finalThumb = existing?.thumbnail || "";
   if (keepActiveCopy && existing) {
@@ -206,6 +219,7 @@ export async function handleFileSelection(
         // The file's own pattern may differ from the one the preview was drawn from.
         thumbnailRevision: keepActiveCopy ? existing.thumbnailRevision : undefined,
         home: homeFromOpen ?? existing.home,
+        svgPerInch,
       }
     : {
         id,
@@ -218,6 +232,7 @@ export async function handleFileSelection(
         // Opened from a file it can't write back to (Safari, Firefox): it's in that file until
         // it's changed, so closing it doesn't ask.
         exportedRevision: homeFromOpen ? undefined : revision,
+        svgPerInch,
       };
 
   await saveProject(record, finalEncoded);

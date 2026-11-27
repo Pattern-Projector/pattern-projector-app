@@ -6,6 +6,7 @@ import {
   processSvgContent
 } from "./svg-processor";
 import { parseSvgLengthToPixels } from "../lib/unit-utils";
+import { readSvgRoot } from "../lib/svg-scale";
 
 export interface WorkerContext {
   postMessage: (msg: any, transfer?: Transferable[]) => void;
@@ -18,16 +19,18 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
   let width = 600, height = 800; // Default dimensions
 
   // Extract dimensions from SVG string
-  const vbMatch = text.match(/viewBox\s*=\s*"\s*([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)\s*"/i);
-  const wMatch = text.match(/width\s*=\s*"([^"]+)"/i);
-  const hMatch = text.match(/height\s*=\s*"([^"]+)"/i);
+  // Only the outer <svg> tag's own size: a stroke-width further in isn't the page's width.
+  const root = readSvgRoot(text);
+  const svgWidth = root?.width;
+  const svgHeight = root?.height;
+  const viewBox = root?.viewBox;
 
-  if (wMatch && hMatch && wMatch[1] && hMatch[1] && !wMatch[1].includes("%") && !hMatch[1].includes("%")) {
-    width = parseSvgLengthToPixels(wMatch[1], width);
-    height = parseSvgLengthToPixels(hMatch[1], height);
-  } else if (vbMatch) {
-    width = parseFloat(vbMatch[3]);
-    height = parseFloat(vbMatch[4]);
+  if (svgWidth && svgHeight && !svgWidth.includes("%") && !svgHeight.includes("%")) {
+    width = parseSvgLengthToPixels(svgWidth, width);
+    height = parseSvgLengthToPixels(svgHeight, height);
+  } else if (viewBox) {
+    width = viewBox[2];
+    height = viewBox[3];
   }
 
   const pageRotation = eventData.pageRotation || 0;
@@ -46,9 +49,9 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
     }
     text = text.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/i, (_: string, start: string, content: string, end: string) => {
       let newStart = start;
-      if (wMatch) newStart = newStart.replace(/width\s*=\s*"[^"]*"/i, `width="${rotatedWidth}"`);
-      if (hMatch) newStart = newStart.replace(/height\s*=\s*"[^"]*"/i, `height="${rotatedHeight}"`);
-      if (vbMatch) newStart = newStart.replace(/viewBox\s*=\s*"[^"]*"/i, `viewBox="0 0 ${rotatedWidth} ${rotatedHeight}"`);
+      if (svgWidth) newStart = newStart.replace(/width\s*=\s*"[^"]*"/i, `width="${rotatedWidth}"`);
+      if (svgHeight) newStart = newStart.replace(/height\s*=\s*"[^"]*"/i, `height="${rotatedHeight}"`);
+      if (viewBox) newStart = newStart.replace(/viewBox\s*=\s*"[^"]*"/i, `viewBox="0 0 ${rotatedWidth} ${rotatedHeight}"`);
       return `${newStart}<g transform="${transform}">${content}</g>${end}`;
     });
     width = rotatedWidth;

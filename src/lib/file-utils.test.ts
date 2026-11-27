@@ -1,5 +1,5 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
-import { describe, test, expect, it } from "vitest";
+import { describe, test, expect, it, vi } from "vitest";
 import { sniffMimeType } from "./file-utils";
 
 describe("sniffMimeType", () => {
@@ -77,7 +77,7 @@ describe("handleFileSelection", () => {
     state.view = "load";
     state.currentFileName = "";
 
-    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><circle r="50"/></svg>';
+    const svgContent = '<svg xmlns="http://www.w3.org/2000/svg" width="1in" height="1in" viewBox="0 0 100 100"><circle r="50"/></svg>';
     const file = new File([svgContent], "my-pattern.svg", { type: "image/svg+xml" });
 
     let notified = false;
@@ -102,6 +102,37 @@ describe("handleFileSelection", () => {
     await handleFileSelection(file, () => {});
 
     expect(isProjectInFile(await getProject(state.currentProjectId!))).toBe(true);
+  });
+
+  it("asks how big an SVG is when the file doesn't say, and keeps the answer", async () => {
+    const { handleFileSelection } = await import("./file-utils");
+    const { state } = await import("@/state");
+    const { getProject, getProjectWithContent } = await import("./storage");
+    state.view = "load";
+
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:affinity="https://www.affinity.studio/" width="100%" height="100%" viewBox="0 0 720 360"><g/></svg>';
+    const opening = handleFileSelection(new File([svg], "affinity.svg", { type: "image/svg+xml" }), () => {});
+
+    // Affinity's 72 to the inch is the one suggested.
+    const option = await vi.waitFor(() => {
+      const button = document.querySelector<HTMLButtonElement>('.svg-scale-option[data-per-inch="72"]');
+      if (!button) throw new Error("no dialog yet");
+      return button;
+    });
+    expect(option.classList.contains("btn-primary")).toBe(true);
+    expect(option.textContent).toContain("10 × 5 in");
+    option.click();
+    await opening;
+
+    const id = state.currentProjectId!;
+    expect((await getProject(id))?.svgPerInch).toBe(72);
+    const saved = new TextDecoder().decode((await getProjectWithContent(id))!.data);
+    expect(saved).toContain('width="10in" height="5in"');
+
+    // Opening the same pattern again doesn't ask.
+    await handleFileSelection(new File([svg], "affinity.svg", { type: "image/svg+xml" }), () => {}, true, { projectId: id });
+    expect(document.querySelector(".svg-scale-option")).toBeNull();
+    expect(state.currentSvg).toContain('width="10in"');
   });
 
   it("rejects .webp files without opening import", async () => {

@@ -52,6 +52,8 @@ export interface ProjectRecord {
   exportedRevision?: number;
   exportedAt?: number;
   view?: ProjectViewState;
+  /** Units per inch the person picked for an SVG that doesn't say how big it is (lib/svg-scale.ts). */
+  svgPerInch?: number;
 }
 
 interface ProjectWithContent {

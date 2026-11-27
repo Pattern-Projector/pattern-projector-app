@@ -54,6 +54,10 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
     added.push({ ...layer, id });
   }
 
+  // The layer each piece's group was saved in: one piece's parts are each in a different layer.
+  for (const g of Array.from(svg.querySelectorAll("g[data-piece]"))) {
+    g.setAttribute(PART_LAYER, g.parentElement?.closest("g[data-layer]")?.getAttribute("data-layer") ?? "");
+  }
   const groups = Array.from(svg.querySelectorAll("g[data-layer]"));
   // Outer layers first, so an element in a nested layer ends up with the inner one.
   for (const g of groups) {
@@ -85,18 +89,29 @@ export function liftLayers(svg: Element, existing: PatternLayer[] = []): Pattern
   return [...existing, ...added];
 }
 
-/** A piece saved as one group per layer: its groups made one again. */
+/** Where liftLayers notes the layer a piece's group was in, until mergeSplitPieces has used it. */
+const PART_LAYER = "data-pp-part-layer";
+
+/**
+ * A piece saved as one group per layer: its groups made one again. Two groups with one name in
+ * the same layer are two pieces (prepareSvgForPaperImport numbers the second).
+ */
 function mergeSplitPieces(svg: Element) {
-  const first = new Map<string, Element>();
+  const pieces = new Map<string, { group: Element; layers: Set<string> }[]>();
   for (const g of Array.from(svg.querySelectorAll("g[data-piece]"))) {
+    const layer = g.getAttribute(PART_LAYER) ?? "";
+    g.removeAttribute(PART_LAYER);
     if (g.parentElement !== svg || g.hasAttribute("transform")) continue;
     const name = g.getAttribute("data-piece")!;
-    const into = first.get(name);
+    const same = pieces.get(name) ?? [];
+    pieces.set(name, same);
+    const into = layer ? same.find((p) => !p.layers.has(layer)) : undefined;
     if (!into) {
-      first.set(name, g);
+      same.push({ group: g, layers: new Set([layer]) });
       continue;
     }
-    into.append(...Array.from(g.childNodes));
+    into.layers.add(layer);
+    into.group.append(...Array.from(g.childNodes));
     g.remove();
   }
 }

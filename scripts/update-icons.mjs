@@ -103,6 +103,9 @@ const ICONS = {
   resize: "resize",
   restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
+  // How a piece's cutting stands: a guess, or the person's.
+  seal_check: "seal-check",
+  seal_question: "seal-question",
   save: "floppy-disk",
   select_all: "selection-all",
   south: "arrow-down:regular",
@@ -127,12 +130,14 @@ const ICONS = {
 };
 
 // Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
-// notch, piece, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
+// folded, notch, piece, select_paths and select_styles are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
   // The circle with a cross through it, as the stamp is drawn.
   stamp_circle_cross: { viewBox: "0 0 256 256", body: '<circle cx="128" cy="128" r="96" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M128 32A96 96 0 1 1 127.9 32ZM32 128H224M128 32V224"/>' },
   // A notch as patterns mark it: a triangle standing on the cutting line, pointing out from it.
   notch: { viewBox: "0 0 256 256", body: '<path d="M72 184H184L128 64Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 184H224M72 184L128 64L184 184"/>' },
+  // Fabric folded in half: Phosphor's blueprint with its rolled edge folded further over (the tone).
+  folded: { viewBox: "0 0 256 256", body: '<path d="M56 40H112V176H56a32 32 0 0 0-32 32V72a32 32 0 0 1 32-32Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M112 56H232V208H56a32 32 0 0 1-32-32V72a32 32 0 0 1 32-32H112V176H56a32 32 0 0 0-32 32"/>' },
   // A pattern piece: the right half of Phosphor's t-shirt without its sleeve, as a bodice is cut.
   piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z"/>' },
   // Three lines, one picked (the tone band) under a pointer.

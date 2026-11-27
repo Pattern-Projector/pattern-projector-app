@@ -1116,7 +1116,7 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
       class: "btn-ghost edit-fabric-guesses",
       title: t("Edit.guessedCuttingTitle"),
       onclick: () => openCuttingAt(guessed[0]),
-    }, [el("span", { class: "edit-piece-cutting-dot", "aria-hidden": "true" }), tCount("Edit.guessedCutting", guessed.length)]));
+    }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
   }
   // With one fabric, Add fabric is a small + at the end (with more, it's beside the tabs).
   const addAtEnd = fabrics.length <= 1 && nextKind ? addFabric(true) : null;
@@ -1158,7 +1158,7 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
         fab.folded = !fab.folded;
         Engine.syncLayoutCopies();
       }),
-    }, [icon("flip"), t("Edit.folded")]),
+    }, [icon("folded"), t("Edit.folded")]),
     size("gap"),
   );
   // Drawn again after a change: what's open shows the fabric as it is now.

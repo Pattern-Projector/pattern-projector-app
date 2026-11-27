@@ -22,7 +22,7 @@ import {
 } from "./piece-plan";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
-import { isMadeByHand, paperSafeName } from "./io";
+import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
 import { keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 
@@ -628,7 +628,8 @@ export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[]
   let setSeamDefault = project.getItems({ match: (i: paper.Item) => !!i.data?.isSeamAllowance }).length === 0;
 
   for (const piece of enabledPieces) {
-    const layer = new paperScope.Layer({ name: paperSafeName(piece.name) });
+    // Two pieces printed with one name ("Front" in two views) stay two: the second is numbered.
+    const layer = new paperScope.Layer({ name: uniquePieceName(paperSafeName(piece.name), sourceLayers) });
     layer.data = { ...layer.data, splitFrom, splitSources, ...(piece.cutInfo ? { cutInfo: piece.cutInfo } : {}) };
 
     const glShaftId = piece.grainline ? Number(piece.grainline.strokeId) : NaN;
