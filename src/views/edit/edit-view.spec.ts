@@ -167,6 +167,7 @@ test.describe("Edit view", () => {
 
     // Fabric 45 in wide and 2 1/2 yd long (a fraction, in yards: the length's unit), then the pieces fitted on it.
     // Typed a key at a time, as people do: the field keeps every digit. The fabric's picked in the drawer.
+    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
     await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
     const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
     const width = fabricControls.locator('input[aria-label="Fabric width"]');
@@ -189,6 +190,7 @@ test.describe("Edit view", () => {
   test("fabrics: picked in the drawer, the width first, and another fabric with its own size", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
+    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
     const main = page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]');
     await main.click();
     await expect(main).toHaveClass(/active/);
@@ -228,6 +230,7 @@ test.describe("Edit view", () => {
   test("fabrics: laid out in Edit, then shown one page at a time in Project", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
+    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
     await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
     const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
     const width = fabricControls.locator('input[aria-label="Fabric width"]');

@@ -24,37 +24,31 @@ import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
-import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
 import { icon, type IconName } from "@/lib/icons";
 import { warningIcon } from "@/components/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
-type DrawerSectionId = "pieces" | "fabrics" | "layers";
+type DrawerTabId = "pieces" | "fabrics" | "layers";
 
-const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
-  pieces: false,
-  fabrics: false,
-  layers: false,
-};
+function isDrawerTabId(value: unknown): value is DrawerTabId {
+  return value === "pieces" || value === "fabrics" || value === "layers";
+}
 
 const drawerOpenByPattern = new Map<string, boolean>();
-const collapsedByPattern = new Map<string, Record<DrawerSectionId, boolean>>();
+const activeTabByPattern = new Map<string, DrawerTabId>();
 
 function resolvePatternKey(patternId?: string): string {
   return patternId || state.currentProjectId || state.currentFileName || (state.fileData as File)?.name || "default";
 }
 
-export function hydrateDrawerViewState(patternId: string, view?: { drawerOpen?: boolean; collapsed?: string[] }): void {
+export function hydrateDrawerViewState(patternId: string, view?: { drawerOpen?: boolean; drawerTab?: string }): void {
   if (!view) return;
   if (typeof view.drawerOpen === "boolean") {
     drawerOpenByPattern.set(patternId, view.drawerOpen);
   }
-  if (Array.isArray(view.collapsed)) {
-    const sections = { ...DEFAULT_COLLAPSED_SECTIONS };
-    (Object.keys(sections) as DrawerSectionId[]).forEach((k) => {
-      sections[k] = view.collapsed!.includes(k);
-    });
-    collapsedByPattern.set(patternId, sections);
+  if (isDrawerTabId(view.drawerTab)) {
+    activeTabByPattern.set(patternId, view.drawerTab);
   }
 }
 
@@ -77,41 +71,37 @@ export function savePatternDrawerOpen(open: boolean, patternId?: string): void {
   }
 }
 
-export function loadCollapsedSections(patternId?: string): Record<DrawerSectionId, boolean> {
-  const defaults = { ...DEFAULT_COLLAPSED_SECTIONS };
+export function loadDrawerTab(patternId?: string): DrawerTabId {
   const key = resolvePatternKey(patternId);
-  const cached = collapsedByPattern.get(key);
-  if (cached) return { ...defaults, ...cached };
+  const cached = activeTabByPattern.get(key);
+  if (cached) return cached;
 
-  if (Engine.settings?.drawerCollapsedSections) {
-    return { ...defaults, ...Engine.settings.drawerCollapsedSections };
+  if (isDrawerTabId(Engine.settings?.drawerActiveTab)) {
+    return Engine.settings.drawerActiveTab;
   }
 
-  return defaults;
+  return "pieces";
 }
 
-function saveCollapsedSections(sections: Record<DrawerSectionId, boolean>, patternId?: string): void {
+function saveDrawerTab(tab: DrawerTabId, patternId?: string): void {
   const key = resolvePatternKey(patternId);
-  collapsedByPattern.set(key, { ...sections });
+  activeTabByPattern.set(key, tab);
 
   if (state.currentProjectId) {
-    const collapsed = (Object.keys(sections) as DrawerSectionId[]).filter((k) => sections[k]);
     void import("@/lib/storage").then(({ updateProjectView }) =>
-      updateProjectView(state.currentProjectId!, { collapsed }),
+      updateProjectView(state.currentProjectId!, { drawerTab: tab }),
     );
   }
 
   if (Engine.settings) {
-    Engine.settings.drawerCollapsedSections = { ...sections };
+    Engine.settings.drawerActiveTab = tab;
     Engine.saveSettings();
   }
 }
 
-export function expandDrawerSection(id: DrawerSectionId): void {
-  const collapsed = loadCollapsedSections();
-  if (!collapsed[id]) return;
-  collapsed[id] = false;
-  saveCollapsedSections(collapsed);
+export function selectDrawerTab(id: DrawerTabId): void {
+  if (loadDrawerTab() === id) return;
+  saveDrawerTab(id);
 }
 
 export function getPatternDrawerScrollKey(patternId?: string): string {
@@ -133,43 +123,12 @@ export interface DrawerActions {
   pickFabric?: (id: string) => void;
 }
 
-function renderCollapsibleSection(
-  id: DrawerSectionId,
-  titleText: string,
-  bodyElements: (HTMLElement | Node)[],
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-  extraActions: HTMLElement[] = [],
-): HTMLElement {
-  const chevron = icon("expand_more", { class: "edit-drawer-section-chevron" });
-  const toggleBtn = el(
-    "button",
-    {
-      class: "edit-drawer-section-toggle",
-      type: "button",
-      "aria-expanded": String(!isCollapsed),
-      onclick: () => onToggle(id, sectionEl, toggleBtn),
-    },
-    [chevron, el("span", { class: "edit-drawer-section-heading menu-section-title" }, [titleText])],
-  );
-
-  const header = el("div", { class: "edit-drawer-section-title edit-drawer-section-header" }, [
-    toggleBtn,
-    ...(extraActions.length ? [el("div", { class: "edit-drawer-section-actions" }, extraActions)] : []),
-  ]);
-
-  const body = el("div", { class: "edit-drawer-section-body" }, bodyElements);
-
-  const sectionEl: HTMLElement = el(
-    "div",
-    {
-      class: `edit-drawer-section edit-drawer-section-${id} ${isCollapsed ? "is-collapsed" : ""}`.trim(),
-      "data-section": id,
-    },
-    [header, body],
-  );
-
-  return sectionEl;
+interface DrawerTabSpec {
+  id: DrawerTabId;
+  label: string;
+  actions: HTMLElement[];
+  body: (HTMLElement | Node)[];
+  hasWarning?: boolean;
 }
 
 
@@ -479,11 +438,7 @@ function keepInView(field: HTMLElement) {
 }
 
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
-function renderPieces(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
+function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
   fileInput.onchange = async () => {
     const file = fileInput.files?.[0];
@@ -577,7 +532,11 @@ function renderPieces(
             e.stopPropagation();
             toggleCutting();
           },
-        }, [icon(cutting.guessed ? "seal_question" : "seal_check", { class: "edit-piece-cutting-mark" }), cutting.text])
+        }, [
+          icon(cutting.guessed ? "seal_question" : "seal_check", { class: "edit-piece-cutting-mark" }),
+          el("span", { class: "edit-piece-cutting-text" }, [cutting.text]),
+          icon("expand_more", { class: "edit-row-chevron" }),
+        ])
       : null;
 
     const row = el("div", {
@@ -659,17 +618,10 @@ function renderPieces(
   // Splitting is done in the top toolbar, not here.
   const bannerOrWizard = findPiecesState.active ? null : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
 
-  return renderCollapsibleSection(
-    "pieces",
-    t("Edit.pieces"),
-    [
-      ...(bannerOrWizard ? [bannerOrWizard] : []),
-      el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
-      fileInput,
-    ],
-    isCollapsed,
-    onToggle,
-    [
+  return {
+    id: "pieces",
+    label: t("Edit.pieces"),
+    actions: [
       ...(allLayers.length > 0
         ? [
             smallButton(
@@ -684,7 +636,12 @@ function renderPieces(
       smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Common.add") }),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
-  );
+    body: [
+      ...(bannerOrWizard ? [bannerOrWizard] : []),
+      el("div", { class: "edit-pieces" }, rows.length ? rows : [el("p", { class: "edit-drawer-empty" }, [t("Edit.noPieces")])]),
+      fileInput,
+    ],
+  };
 }
 
 /**
@@ -882,11 +839,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
  * The fabrics: one row each (its name and size), which picks it and expands its controls under it.
  * The header adds a fabric and shows or hides them all (hidden while tracing, say).
  */
-function renderFabrics(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement {
+function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   const shown = Engine.settings.showFabrics !== false;
   const picked = Engine.getSelectedFabric()?.id;
   if (fabricOptionsMenu.isOpen() && (!picked || fabricOptionsId !== picked)) {
@@ -896,7 +849,12 @@ function renderFabrics(
     actions.refresh();
     actions.refreshCanvas();
   };
+  let hasWarning = false;
   const rows = Engine.settings.fabrics.map((fabric) => {
+    const summary = Engine.getLayoutSummary(fabric);
+    if (summary && (summary.moreLength > 0 || summary.offNames.length > 0)) {
+      hasWarning = true;
+    }
     const isPicked = fabric.id === picked;
     const sizeEl = el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]);
     const row = el("button", {
@@ -908,6 +866,7 @@ function renderFabrics(
     }, [
       el("span", { class: "edit-fabric-row-name" }, [Engine.fabricName(fabric.id)]),
       sizeEl,
+      icon("expand_more", { class: "edit-row-chevron" }),
     ]);
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;
   });
@@ -927,14 +886,16 @@ function renderFabrics(
         }, { className: "edit-fabrics-add", row: false })]
       : []),
   ];
-  return renderCollapsibleSection("fabrics", t("Edit.fabrics"), rows, isCollapsed, onToggle, extra);
+  return {
+    id: "fabrics",
+    label: t("Edit.fabrics"),
+    actions: extra,
+    body: rows,
+    hasWarning,
+  };
 }
 
-function renderLayers(
-  actions: DrawerActions,
-  isCollapsed: boolean,
-  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
-): HTMLElement | null {
+function renderLayers(actions: DrawerActions): DrawerTabSpec | null {
   const layers = Engine.settings.patternLayers || [];
   if (layers.length === 0) return null;
   const changed = () => {
@@ -950,20 +911,17 @@ function renderLayers(
     Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
     changed();
   };
-  // Show all / Hide all is in the section's heading, not again above the sizes.
+  // Show all / Hide all is in the tab's action bar, not again above the sizes.
   const list = createLayerList(
     () => Engine.settings.patternLayers || [],
     changed,
     undefined,
     { showToggleAll: false },
   );
-  return renderCollapsibleSection(
-    "layers",
-    t("Core.layers"),
-    [el("div", { class: "edit-drawer-layers" }, [list.container])],
-    isCollapsed,
-    onToggle,
-    [
+  return {
+    id: "layers",
+    label: t("Core.layers"),
+    actions: [
       smallButton(
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
@@ -971,7 +929,8 @@ function renderLayers(
         { label: allVisible ? t("Common.hideAll") : t("Common.showAll") },
       ),
     ],
-  );
+    body: [el("div", { class: "edit-drawer-layers" }, [list.container])],
+  };
 }
 
 /** Download, in the drawer's header: the edited pattern as an SVG or a PDF. */
@@ -995,23 +954,78 @@ function downloadMenuButton(): HTMLElement {
 }
 
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
-  const collapsed = loadCollapsedSections();
-  const onToggle = (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => {
-    collapsed[id] = !collapsed[id];
-    saveCollapsedSections(collapsed);
-    const nowCollapsed = !!collapsed[id];
-    sectionEl.classList.toggle("is-collapsed", nowCollapsed);
-    toggleBtn.setAttribute("aria-expanded", String(!nowCollapsed));
+  const piecesTab = renderPieces(actions);
+  const fabricsTab = renderFabrics(actions);
+  const layersTab = renderLayers(actions);
+  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, ...(layersTab ? [layersTab] : [])];
+
+  const savedTab = loadDrawerTab();
+  let currentTabId: DrawerTabId = tabs.some((tab) => tab.id === savedTab) ? savedTab : "pieces";
+  const initialTab = tabs.find((tab) => tab.id === currentTabId) ?? piecesTab;
+
+  const actionsBarEl = el("div", { class: "edit-drawer-tab-actions" }, initialTab.actions);
+  const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, initialTab.body);
+  const scrollKey = getPatternDrawerScrollKey();
+  attachScrollPersistence(contentEl, scrollKey, "y");
+
+  const panelEl = el("div", {
+    id: "edit-drawer-tabpanel",
+    class: "edit-drawer-panel",
+    role: "tabpanel",
+    "aria-labelledby": `edit-drawer-tab-${initialTab.id}`,
+    "data-tab": initialTab.id,
+  }, [actionsBarEl, contentEl]);
+
+  const tabButtons: HTMLButtonElement[] = [];
+  const switchTab = (tab: DrawerTabSpec) => {
+    if (tab.id === currentTabId) return;
+    currentTabId = tab.id;
+    saveDrawerTab(tab.id);
+    for (const btn of tabButtons) {
+      const selected = btn.dataset.tab === tab.id;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-selected", String(selected));
+    }
+    panelEl.setAttribute("aria-labelledby", `edit-drawer-tab-${tab.id}`);
+    panelEl.setAttribute("data-tab", tab.id);
+    actionsBarEl.replaceChildren(...tab.actions);
+    contentEl.replaceChildren(...tab.body);
+    contentEl.scrollTop = 0;
+    saveScrollPosition(scrollKey, 0, 0);
+    actions.refresh();
   };
 
-  const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
-  const fabricsSection = renderFabrics(actions, !!collapsed.fabrics, onToggle);
-  const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
+  tabs.forEach((tab, idx) => {
+    const isActive = tab.id === currentTabId;
+    const btn = el("button", {
+      type: "button",
+      role: "tab",
+      id: `edit-drawer-tab-${tab.id}`,
+      class: `edit-drawer-tab ${isActive ? "active" : ""}`.trim(),
+      "data-tab": tab.id,
+      "aria-selected": String(isActive),
+      "aria-controls": "edit-drawer-tabpanel",
+      title: tab.label,
+      onclick: () => switchTab(tab),
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        e.preventDefault();
+        const nextIdx = (idx + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        switchTab(tabs[nextIdx]);
+        tabButtons[nextIdx]?.focus();
+      },
+    }, [
+      el("span", { class: "edit-drawer-tab-label" }, [tab.label]),
+      ...(tab.hasWarning ? [el("span", { class: "edit-drawer-tab-dot", "aria-hidden": "true" })] : []),
+    ]) as HTMLButtonElement;
+    tabButtons.push(btn);
+  });
 
-  const sections = [piecesSection, fabricsSection, ...(layersSection ? [layersSection] : [])];
-
-  const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
-  attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");
+  const tabsEl = el("div", {
+    class: "edit-drawer-tabs",
+    role: "tablist",
+    "aria-label": t("Edit.pieces"),
+  }, tabButtons);
 
   const shouldAnimate = options?.animate !== false;
   const redraw = () => {
@@ -1051,7 +1065,8 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
         drawerToggle,
       ]),
     ]),
-    contentEl,
+    tabsEl,
+    panelEl,
   ]);
 }
 

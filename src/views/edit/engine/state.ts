@@ -166,7 +166,7 @@ export interface EditSettings {
   /** Whether the fabrics are shown beside the pattern (unset: shown). */
   showFabrics?: boolean;
 
-  drawerCollapsedSections?: Record<string, boolean>;
+  drawerActiveTab?: "pieces" | "fabrics" | "layers";
   svgBounds?: { x: number; y: number; width: number; height: number } | null;
   svgBackgroundColor?: string | null;
   hasFittedInitialPattern?: boolean;
@@ -218,12 +218,7 @@ export const defaultSettings: EditSettings = {
 
   fabrics: [newFabric("main")],
   activeFabricId: MAIN_FABRIC_ID,
-  drawerCollapsedSections: {
-    pieces: false,
-    fabric: true,
-    history: true,
-    download: true,
-  },
+  drawerActiveTab: "pieces",
 };
 
 export const settings: EditSettings = JSON.parse(JSON.stringify(defaultSettings));

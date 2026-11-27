@@ -2040,36 +2040,58 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.project.clear();
   });
 
-  it('renders drawer sections as collapsible, default collapsed except pieces, and saves state to local storage', async () => {
+  it('renders drawer tabs, switches panels, includes layers when present, and saves active tab state', async () => {
     const { state } = await import('@/state');
     const origFileName = state.currentFileName;
+    const origPatternLayers = Engine.settings.patternLayers;
     state.currentFileName = "test-pattern.svg";
     localStorage.clear();
 
     try {
-      const { renderEditDrawer, loadCollapsedSections } = await import('./drawer');
+      const { renderEditDrawer, loadDrawerTab, selectDrawerTab } = await import('./drawer');
+      selectDrawerTab('pieces');
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
-      const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect([...sections].map((section) => section.dataset.section)).toEqual(['pieces', 'fabrics']);
+      const tabs = drawer.querySelectorAll<HTMLElement>('.edit-drawer-tab');
+      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics']);
 
-      const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
+      const piecesTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="pieces"]')!;
+      const fabricsTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="fabrics"]')!;
+      const panel = drawer.querySelector<HTMLElement>('.edit-drawer-panel')!;
 
-      // Initial state: pieces is expanded
-      expect(piecesSection.classList.contains('is-collapsed')).toBe(false);
+      // Initial state: pieces tab is active
+      expect(piecesTab.classList.contains('active')).toBe(true);
+      expect(piecesTab.getAttribute('aria-selected')).toBe('true');
+      expect(panel.dataset.tab).toBe('pieces');
+      expect(drawer.querySelector('.edit-pieces')).not.toBeNull();
+      expect(drawer.querySelector('.edit-fabric-row')).toBeNull();
 
-      // Toggle pieces to collapsed
-      const piecesToggle = piecesSection.querySelector<HTMLButtonElement>('.edit-drawer-section-toggle')!;
-      piecesToggle.click();
-      expect(piecesSection.classList.contains('is-collapsed')).toBe(true);
+      // Switch to fabrics tab
+      fabricsTab.click();
+      expect(fabricsTab.classList.contains('active')).toBe(true);
+      expect(fabricsTab.getAttribute('aria-selected')).toBe('true');
+      expect(piecesTab.classList.contains('active')).toBe(false);
+      expect(panel.dataset.tab).toBe('fabrics');
+      expect(drawer.querySelector('.edit-fabric-row')).not.toBeNull();
+      expect(loadDrawerTab("test-pattern.svg")).toBe('fabrics');
 
-      const stored2 = loadCollapsedSections("test-pattern.svg");
-      expect(stored2.pieces).toBe(true);
-
-      // Re-rendering drawer respects saved local storage states
+      // Re-rendering drawer respects saved active tab
       const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-section-pieces')!.classList.contains('is-collapsed')).toBe(true);
+      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-tab[data-tab="fabrics"]')!.classList.contains('active')).toBe(true);
+      expect(drawer2.querySelector<HTMLElement>('.edit-drawer-panel')!.dataset.tab).toBe('fabrics');
+
+      // Layers tab appears when pattern has layers
+      Engine.settings.patternLayers = [{ id: 'size-m', name: 'Size M', visible: true }];
+      const drawer3 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      expect([...drawer3.querySelectorAll<HTMLElement>('.edit-drawer-tab')].map((tab) => tab.dataset.tab)).toEqual([
+        'pieces',
+        'fabrics',
+        'layers',
+      ]);
+
+      selectDrawerTab('pieces');
     } finally {
+      Engine.settings.patternLayers = origPatternLayers;
       state.currentFileName = origFileName;
     }
   });
@@ -2183,9 +2205,10 @@ describe('Edit Engine (Paper.js version)', () => {
       const toggle = header.querySelector('.btn-edit-drawer');
       expect(toggle?.querySelector('.icon')?.getAttribute('data-icon')).toBe('view_sidebar');
 
-      // Section headings use proper typography class
-      const heading = drawerStatic.querySelector('.edit-drawer-section-heading');
-      expect(heading).not.toBeNull();
+      // Folder tabs render with an active tab
+      const tabs = drawerStatic.querySelector('.edit-drawer-tabs');
+      expect(tabs).not.toBeNull();
+      expect(tabs!.querySelector('.edit-drawer-tab.active')).not.toBeNull();
 
       // The drawer opens from its own floating button, not the top toolbar
       const { renderEditToolbar, renderDrawerToggle } = await import('./toolbar');
@@ -3145,8 +3168,9 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       Engine.activeFabric().width = 45;
       Engine.setSelectedFabric(null);
 
-      const { renderEditDrawer } = await import("./drawer");
+      const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
       const { renderEditToolbar } = await import("./toolbar");
+      selectDrawerTab("fabrics");
       const pickFabric = vi.fn((id: string) => Engine.setSelectedFabric(id));
       const drawerBefore = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
       expect(drawerBefore.querySelector(".edit-fabric-controls")).toBeNull();
@@ -3182,6 +3206,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(toolbar.querySelector(".edit-autofit")).toBeNull();
       Engine.setSelectedFabric(null);
       Engine.activeFabric().width = 0;
+      selectDrawerTab("pieces");
     });
 
     it("D1 & E3: Select toolbar shows Select more toggle and Alter button when a whole piece is picked", async () => {

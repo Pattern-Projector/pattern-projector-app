@@ -237,11 +237,12 @@
 }
 
 .view-edit .edit-drawer {
+  --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
   width: 100%;
   max-height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg-header);
+  background: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
   border: 2px solid var(--border-main);
   border-radius: 12px;
   box-shadow: 0 8px 24px var(--shadow-color);
@@ -250,6 +251,11 @@
   pointer-events: auto;
   transform-origin: bottom right;
   animation: editDrawerIn 0.2s ease-out;
+}
+
+html[data-theme="green"] .view-edit .edit-drawer {
+  --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 14%, var(--bg-header));
+  background: var(--bg-header);
 }
 
 .view-edit .edit-drawer-slot.is-dragging .edit-drawer {
@@ -295,7 +301,6 @@
   display: flex;
   align-items: center;
   padding: 0.25rem var(--drawer-edge) 0.25rem 0.15rem;
-  border-bottom: 2px solid var(--border-main);
   min-height: 52px;
   box-sizing: border-box;
   gap: 0.25rem;
@@ -348,11 +353,103 @@
 }
 
 .view-edit .edit-drawer-header .btn-ghost:not(.active) {
-  background: var(--bg-header);
+  background: transparent;
+}
+
+/* Folder tabs matching the edit/project rail's mode tabs. */
+.view-edit .edit-drawer-tabs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: 2px;
+  padding: 2px 6px 0;
+  flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-tab {
+  height: 36px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.view-edit .edit-drawer-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.view-edit .edit-drawer-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--warning, #d97706);
+  flex-shrink: 0;
+}
+
+@media (hover: hover) {
+  .view-edit .edit-drawer-tab:not(.active):hover {
+    color: var(--primary-contrast);
+    background: color-mix(in srgb, var(--primary-contrast) 10%, transparent);
+  }
+}
+
+.view-edit .edit-drawer-tab:focus-visible {
+  outline: 2px solid var(--primary-contrast);
+  outline-offset: -2px;
+}
+
+.view-edit .edit-drawer-tab.active {
+  background: var(--drawer-panel-bg);
+  color: var(--primary-contrast);
+  font-weight: 700;
+  box-shadow: inset 0 2px 0 var(--primary-contrast);
+}
+
+.view-edit .edit-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--drawer-panel-bg);
+}
+
+.view-edit .edit-drawer-tab-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--drawer-btn-gap);
+  padding: 0.25rem var(--drawer-edge);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-main) 65%, transparent);
+  flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-tab-actions:empty {
+  display: none;
+}
+
+.view-edit .edit-drawer-tab-actions .btn-ghost {
+  color: var(--primary-contrast);
+  background: transparent;
 }
 
 .view-edit .edit-drawer-content {
-  padding: 0;
+  padding: 0.35rem 0 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -363,135 +460,18 @@
   -webkit-overflow-scrolling: touch;
 }
 
-/* Full-width sections inside the drawer, separated by subtle dividers. */
-.view-edit .edit-drawer-section {
-  display: flex;
-  flex-direction: column;
-  background: color-mix(in srgb, var(--primary) 6%, var(--bg-header));
-  border: none;
-  border-bottom: 1px solid var(--border-main);
-  border-radius: 0;
-  overflow: hidden;
-  box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.view-edit .edit-drawer-section:last-child {
-  border-bottom: none;
-}
-
-.view-edit .edit-drawer-section-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0;
-  min-height: 40px;
-  padding: 0 var(--drawer-edge) 0 0.75rem;
-  box-sizing: border-box;
-}
-
-.view-edit .edit-drawer-section:not(.is-collapsed) .edit-drawer-section-title {
-  border-bottom: 1px solid var(--border-main);
-}
-
-.view-edit .edit-drawer-section:first-child .edit-drawer-section-title,
-.view-edit .edit-drawer-section-title:first-child {
-  margin-top: 0;
-}
-
-.view-edit .edit-drawer-section-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  background: none;
-  border: none;
-  padding: 0.35rem 0.25rem;
-  margin: 0;
-  cursor: pointer;
-  color: var(--text-main);
-  font: inherit;
-  text-align: left;
-  border-radius: var(--radius-sm);
-  transition: background 0.15s ease, opacity 0.15s ease;
-  min-width: 0;
-  flex: 1;
-}
-
-.view-edit .edit-drawer-section-toggle:hover {
-  background: var(--bg-hover);
-}
-
-.view-edit .edit-drawer-section-toggle:focus-visible {
-  outline: 2px solid var(--primary-contrast);
-  outline-offset: 2px;
-}
-
-.view-edit .edit-drawer-section-heading {
-  font-size: 0.9rem;
-  font-weight: 700;
-  line-height: 1.25;
-  color: var(--text-main);
-  letter-spacing: 0.01em;
-  user-select: none;
-  /* Not the menu title's padding, which sits it low next to the chevron. */
-  padding: 0;
-}
-
-.view-edit .edit-drawer-section-chevron {
-  font-size: 1.25rem;
-  color: var(--text-muted);
-  transition: transform 0.2s ease;
-  transform: rotate(0deg);
-  margin-left: 0;
-  flex-shrink: 0;
-}
-
-.view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-chevron {
-  transform: rotate(-90deg);
-}
-
-.view-edit .edit-drawer-section-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0.35rem 0;
-}
-
-.view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-body {
-  display: none;
-}
-
-/* A collapsed section's buttons go with its contents. */
-.view-edit .edit-drawer-section.is-collapsed .edit-drawer-section-actions {
-  display: none;
-}
-
-.view-edit .edit-drawer-section-actions {
-  display: flex;
-  gap: var(--drawer-btn-gap);
-  margin-left: auto;
-}
-
-/* When a section's buttons don't fit beside its title (a tablet's bigger buttons), they go on a
-   row of their own under it rather than over the title. */
-.view-edit .edit-drawer-section-title {
-  flex-wrap: wrap;
-  row-gap: 0.15rem;
-}
-
-.view-edit .edit-drawer-section-title > .edit-drawer-section-toggle {
-  flex: 1 0 auto;
-}
-
-/* Rows inside drawer sections */
+/* Rows inside drawer tabs */
 .view-edit .edit-drawer .menu-item {
-  padding: 0 0.75rem;
+  align-self: stretch;
+  width: auto;
+  margin: 0 6px;
+  padding: 0 0.35rem 0 0.65rem;
+  min-height: 40px;
   gap: 0.65rem;
   font-size: 0.95rem;
   text-align: left;
   background: transparent;
-  border-radius: 0;
+  border-radius: 8px;
   border: 1px solid transparent;
 }
 
@@ -500,8 +480,10 @@
 }
 
 .view-edit .edit-drawer .menu-item.active {
-  background: var(--primary);
-  color: var(--btn-text);
+  background: color-mix(in srgb, var(--primary-contrast) 18%, var(--bg-header));
+  color: var(--text-main);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--primary-contrast);
 }
 
 .view-edit .edit-drawer .menu-item .btn-ghost {
@@ -523,7 +505,7 @@
   box-shadow: inset 0 0 0 2px var(--edit-annotation);
 }
 
-/* Beats the drawer's row padding, so a piece's buttons end where the header's and the section's do. */
+/* Beats the drawer's row padding, so a piece's buttons end where the header's and the tab's do. */
 .view-edit .edit-drawer .menu-item.edit-piece {
   gap: var(--drawer-btn-gap);
   padding-right: var(--drawer-edge);
@@ -577,7 +559,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 
 /* A fabric in the drawer: its name, then its size */
 .view-edit .edit-drawer .menu-item.edit-fabric-row {
-  width: 100%;
   gap: var(--drawer-btn-gap);
   padding-right: var(--drawer-edge);
   text-align: left;
@@ -598,7 +579,20 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 .view-edit .edit-fabric-row.active .edit-fabric-row-size {
-  color: inherit;
+  color: var(--text-main);
+  opacity: 0.85;
+}
+
+.view-edit .edit-row-chevron {
+  font-size: 1rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.view-edit .edit-piece-cutting-line[aria-expanded="true"] .edit-row-chevron,
+.view-edit .edit-fabric-row[aria-expanded="true"] .edit-row-chevron {
+  transform: rotate(180deg);
 }
 
 .view-edit .edit-piece-name {
@@ -638,10 +632,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 .view-edit .menu-item.active .edit-row-btn {
-  color: var(--btn-text);
-}
-
-.view-edit .edit-drawer-section-actions .edit-row-btn {
   color: var(--primary-contrast);
 }
 
@@ -652,7 +642,11 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 @media (pointer: coarse) {
-  .view-edit .edit-drawer-section-title {
+  .view-edit .edit-drawer-tab {
+    height: 44px;
+  }
+
+  .view-edit .edit-drawer .menu-item {
     min-height: 44px;
   }
 }
@@ -814,9 +808,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  margin: 4px 6px;
   padding-bottom: 0.5rem;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--border-main) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-contrast) 35%, var(--border-main));
+  background: var(--bg-header);
+  overflow: hidden;
 }
 
 .view-edit .edit-fabric-controls {
@@ -1032,19 +1029,14 @@ html:not([data-show-labels="true"]) .view-edit .edit-drawer-header {
   padding-block: 0;
 }
 
-/* Section titles and rows. */
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-section-title {
+/* Tab action bar and piece rows: 44px touch area when labels are off. */
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-tab-actions {
   min-height: 44px;
-  row-gap: 0;
-}
-
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-section:not(.is-collapsed) .edit-drawer-section-title {
-  min-height: 45px;
-}
-
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-section-toggle {
-  align-self: stretch;
   padding-block: 0;
+}
+
+html:not([data-show-labels="true"]) .view-edit .edit-drawer .menu-item {
+  min-height: 44px;
 }
 
 html:not([data-show-labels="true"]) .view-edit .edit-pieces {
@@ -1147,13 +1139,22 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .view-edit .edit-piece-open {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.35rem;
+  margin: 4px 6px;
   padding-bottom: 0.5rem;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--border-main) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-contrast) 35%, var(--border-main));
+  background: var(--bg-header);
+  overflow: hidden;
+}
+.view-edit .edit-piece-open > .menu-item,
+.view-edit .edit-fabric-open > .menu-item {
+  margin: 0;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-main) 55%, transparent);
 }
 .view-edit .edit-cutting { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0.5rem; }
-.view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--bg-panel); }
+.view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--border-main); border-radius: var(--radius); background: color-mix(in srgb, var(--border-main) 14%, var(--bg-header)); }
 .view-edit .edit-cutting-row-top { display: flex; align-items: center; gap: 0.25rem; }
 .view-edit .edit-cutting-counts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .view-edit .edit-cutting-way-menu .dropdown-trigger { height: 32px; padding: 0 0.4rem; font-size: 0.85rem; color: var(--text-muted); }
@@ -1180,7 +1181,8 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  max-width: 45%;
+  max-width: 52%;
+  min-width: 0;
   padding: 0.1rem 0.3rem;
   border: 0;
   border-radius: 6px;
@@ -1189,12 +1191,15 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
   font-size: 0.75rem;
   color: var(--text-muted);
   cursor: pointer;
+}
+.view-edit .edit-piece-cutting-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 .view-edit .edit-piece-cutting-line:hover { color: var(--text-main); }
-.view-edit .edit-piece.active .edit-piece-cutting-line { color: inherit; opacity: 0.85; }
+.view-edit .edit-piece.active .edit-piece-cutting-line { color: var(--text-main); opacity: 0.85; }
 .view-edit .edit-piece-cutting-mark { flex-shrink: 0; font-size: 1.2em; }
 
 /* Laying out with no fabric width yet: at the bottom of the canvas, clear of the pattern. */

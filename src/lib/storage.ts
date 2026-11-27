@@ -36,6 +36,7 @@ export interface ProjectViewState {
   editPanX?: number;
   editPanY?: number;
   drawerOpen?: boolean;
+  drawerTab?: "pieces" | "fabrics" | "layers";
   collapsed?: string[];
   dismissed?: string[];
 }

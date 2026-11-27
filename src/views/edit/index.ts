@@ -13,7 +13,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer, expandDrawerSection, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { renderEditDrawer, selectDrawerTab, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
@@ -217,7 +217,7 @@ export async function renderEditView(): Promise<ViewResult> {
         drawerOpen = true;
         savePatternDrawerOpen(drawerOpen, fileName);
       }
-      expandDrawerSection("fabrics");
+      selectDrawerTab("fabrics");
       requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
     },
   });
@@ -646,6 +646,7 @@ export async function renderEditView(): Promise<ViewResult> {
   // A piece's cutting opens under its row in the drawer (tapped on the fabric or in the drawer), which opens if it's closed.
   setCuttingOpener((name) => {
     setOpenCuttingPiece(name);
+    selectDrawerTab("pieces");
     if (!drawerOpen) {
       drawerOpen = true;
       savePatternDrawerOpen(drawerOpen, fileName);
@@ -730,7 +731,7 @@ export async function renderEditView(): Promise<ViewResult> {
               if (Engine.settings.activeTool !== "select") setTool("select");
               Engine.setSelectedCopy(null);
               Engine.setSelectedFabric(id);
-              expandDrawerSection("fabrics");
+              selectDrawerTab("fabrics");
               // Its page in view, once it has one.
               const page = Engine.fabricPages().find((p) => p.fabric.id === id);
               if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
