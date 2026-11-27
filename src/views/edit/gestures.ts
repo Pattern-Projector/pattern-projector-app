@@ -45,6 +45,7 @@ export function setupEditGestures(
     onSave?: () => void;
     /** A shortcut from the registry (src/lib/shortcuts.ts) for the view to handle: true if it did. */
     onShortcut?: (id: ShortcutId) => boolean;
+    onFabricPicked?: () => void;
     updateCursor?: () => void;
   }
 ) {
@@ -1836,6 +1837,7 @@ export function setupEditGestures(
               Engine.setSelectedCopy(copy);
               Engine.setSelectedFabric(copy ? (copy.data.layoutFabric as string) : fabricHit!.id);
               Engine.updateLayoutSelectionBoxes();
+              if (!copy && fabricHit) deps.onFabricPicked?.();
               deps.renderDrawings();
               deps.refreshUI?.();
             };
@@ -2623,6 +2625,7 @@ export function setupEditGestures(
       dragStartPt = null;
       hideMagnifier();
       Engine.saveSettings();
+      if (path.isInserted()) Engine.updatePathHandles(path);
       deps.renderDrawings();
       if (deps.refreshUI) deps.refreshUI();
     }

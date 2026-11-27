@@ -457,7 +457,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         "button",
         {
           class: `btn-ghost icon-only toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
-          title: t("StitchMenu.advancedOptions"),
+          title: t("Common.options"),
           onclick: () => {
             s.showAdvancedStitch = !s.showAdvancedStitch;
             actions.refreshView();

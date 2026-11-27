@@ -102,7 +102,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   const isCustomAngle = s.rotation % 90 !== 0;
   const rotateEllipsis = el("span", {
     class: "rotate-btn-ellipsis",
-    title: t("Project.rotationOptions"),
+    title: t("Common.options"),
     "aria-hidden": "true",
   });
   rotateEllipsis.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="4" viewBox="0 0 12 4" fill="currentColor"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="10" cy="2" r="1.3"/></svg>`;

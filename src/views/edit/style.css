@@ -798,12 +798,7 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   padding: 0 0.25rem;
 }
 
-/* Layout controls in the top toolbar */
-.view-edit .edit-toolbar .edit-fabric-warn {
-  font-size: 0.8rem;
-  white-space: nowrap;
-}
-
+/* Fabric controls in the drawer */
 .view-edit .edit-fabric-warn {
   display: flex;
   align-items: center;
@@ -813,6 +808,64 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 .view-edit .edit-fabric-warn .warning-icon {
   flex-shrink: 0;
   margin-top: 1px;
+}
+
+.view-edit .edit-fabric-open {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-bottom: 0.5rem;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--border-main) 22%, transparent);
+}
+
+.view-edit .edit-fabric-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0 0.5rem;
+}
+
+.view-edit .edit-fabric-controls .stepper {
+  width: 100%;
+  max-width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+}
+
+.view-edit .edit-fabric-controls .stepper-input {
+  max-width: none;
+}
+
+.view-edit .edit-fabric-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.view-edit .edit-fabric-actions .edit-autofit {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.view-edit .edit-fabric-controls .edit-fabric-options {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0 0.45rem;
+  flex-shrink: 0;
+}
+
+.view-edit .edit-fabric-controls .edit-fabric-guesses {
+  align-self: flex-start;
+  min-height: 34px;
+}
+
+.view-edit .edit-fabric-controls .edit-fabric-warn {
+  font-size: 0.8rem;
+  line-height: 1.3;
+  white-space: normal;
+  align-items: flex-start;
 }
 
 .view-edit .edit-remove-nested-check.menu-item {
@@ -914,6 +967,17 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
     min-width: 44px !important;
     min-height: 44px !important;
     height: 44px !important;
+  }
+
+  .view-edit .edit-fabric-controls .stepper,
+  .view-edit .edit-fabric-actions .edit-autofit,
+  .view-edit .edit-fabric-controls .edit-fabric-options {
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .view-edit .edit-fabric-controls .edit-fabric-options {
+    min-width: 44px;
   }
 }
 
@@ -1195,6 +1259,9 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-
   font-size: var(--label-font-size);
   font-weight: var(--label-font-weight);
   line-height: 1.1;
+}
+html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .dropdown-trigger {
+  flex-direction: column-reverse;
 }
 
 /* Cut lines: its label and the arrow that says it opens a menu, on one line under its icon. */

@@ -6,6 +6,8 @@ import { finishTextEditing } from "./text-editor";
 import * as Engine from "./engine";
 import * as AlterEngine from "./alter";
 import { deleteForTool } from "./delete";
+import { renderEditToolbar } from "./toolbar";
+import { state } from "@/state";
 
 const pointer = (type: string, x: number, y: number, pointerType = "mouse") =>
   new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType, bubbles: true });
@@ -482,11 +484,15 @@ describe("edit view gestures", () => {
     expect(copy().bounds.center.y).toBeCloseTo(at.y + 60, 0);
     expect(Engine.getLayerContentBounds(front)!.left).toBeCloseTo(20);
 
-    // A tap on the fabric away from the copies: the fabric, no copy.
+    // A tap on the fabric away from the copies: the fabric, no copy, and notifies onFabricPicked.
+    const onFabricPicked = vi.fn();
+    cleanup?.();
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {}, onFabricPicked });
     const page = Engine.fabricPages()[0].rect;
     tap(page.left + 10, page.bottom - 10);
     expect(Engine.getSelectedCopy()).toBeNull();
     expect(Engine.getSelectedFabric()?.id).toBe(fabric);
+    expect(onFabricPicked).toHaveBeenCalledTimes(1);
 
     // Off the fabric: neither.
     tap(page.left - 100, page.bottom - 10);
@@ -944,6 +950,32 @@ describe("edit view gestures", () => {
       press("ArrowRight");
       expect(line.firstSegment.point.x).toBe(100);
     });
+  });
+
+  it("pen: keeps a node selected on pointerup when a file is open", () => {
+    const origFileName = state.currentFileName;
+    state.currentFileName = "test.svg";
+    try {
+      new scope.Layer({ name: "Piece 1" });
+      const path = new scope.Path({ segments: [[100, 100], [200, 100], [200, 200]], strokeColor: "#000" });
+      Engine.settings.activeTool = "trace";
+      Engine.settings.nodeSelectTool = "pointer";
+      Engine.updatePathHandles(path);
+
+      wrapper.dispatchEvent(pointer("pointerdown", 100, 100));
+      expect(Engine.getSelectedSegmentsForHandles()).toEqual([path.segments[0]]);
+      wrapper.dispatchEvent(pointer("pointerup", 100, 100));
+      expect(Engine.getSelectedSegmentsForHandles()).toEqual([path.segments[0]]);
+
+      const noop = () => {};
+      const toolbar = renderEditToolbar({
+        setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+      });
+      expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["X", "Y"]);
+    } finally {
+      state.currentFileName = origFileName;
+    }
   });
 });
 

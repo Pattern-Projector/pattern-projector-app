@@ -373,7 +373,7 @@ export async function saveSettings(alreadySnapshotted = false) {
     const prevHandlesPath = selectedPathForHandles;
     if (!alreadySnapshotted) {
       clearTraceNodeMarkers();
-      clearPathHandles();
+      clearPathHandles(false);
       clearSeamSegmentHighlight();
       clearLayoutSelectionBoxes();
       snapshotProject();

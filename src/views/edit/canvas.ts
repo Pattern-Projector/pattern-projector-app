@@ -26,7 +26,7 @@ interface EditCanvasContext {
   cleanup: () => void;
 }
 
-export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean }): EditCanvasContext {
+export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void }): EditCanvasContext {
   const workspace = el("div", {
     class: "edit-workspace",
     style: "flex: 1; position: relative; overflow: hidden; background: transparent; cursor: default; touch-action: none; min-height: 0; min-width: 0;",
@@ -309,6 +309,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     refreshUI: opts?.onUIUpdate,
     onSave: opts?.onSave,
     onShortcut: opts?.onShortcut,
+    onFabricPicked: opts?.onFabricPicked,
   });
 
   return {

@@ -168,20 +168,21 @@ test.describe("Edit view", () => {
     // Fabric 45 in wide and 2 1/2 yd long (a fraction, in yards: the length's unit), then the pieces fitted on it.
     // Typed a key at a time, as people do: the field keeps every digit. The fabric's picked in the drawer.
     await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
-    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
+    const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
+    const width = fabricControls.locator('input[aria-label="Fabric width"]');
     await width.selectText();
     await width.pressSequentially("45");
     await expect(width).toHaveValue("45");
     await width.press("Enter");
-    const length = page.locator('.edit-toolbar input[aria-label="Fabric length"]');
+    const length = fabricControls.locator('input[aria-label="Fabric length"]');
     await length.selectText();
     await length.pressSequentially("2 1/2");
     await expect(length).toHaveValue("2 1/2");
     await length.press("Enter");
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toHaveValue("2 1/2");
-    await expect(page.locator('.edit-toolbar select[aria-label="Unit"]').last()).toHaveValue("yd");
-    await page.locator(".edit-autofit").click();
+    await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
+    await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toHaveValue("2 1/2");
+    await expect(fabricControls.locator('select[aria-label="Unit"]').last()).toHaveValue("yd");
+    await fabricControls.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
 
@@ -193,14 +194,15 @@ test.describe("Edit view", () => {
     await expect(main).toHaveClass(/active/);
 
     // No width yet: just the width, empty, and a line on the canvas saying to set it.
+    const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
     await expect(page.locator(".edit-layout-hint")).toBeVisible();
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toHaveCount(0);
-    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
+    await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toHaveCount(0);
+    const width = fabricControls.locator('input[aria-label="Fabric width"]');
     await expect(width).toHaveValue("");
     await width.fill("45");
     await width.press("Enter");
     await expect(page.locator(".edit-layout-hint")).toBeHidden();
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toBeVisible();
+    await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toBeVisible();
     await expect(main.locator(".edit-fabric-row-size")).toHaveText("45 in");
 
     // Another fabric, from the drawer: it's picked, with its own width; the first keeps its.
@@ -208,26 +210,33 @@ test.describe("Edit view", () => {
     const rows = page.locator(".edit-drawer .edit-fabric-row");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(1)).toHaveClass(/active/);
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("");
+    await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("");
     await main.click();
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
+    await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
 
-    // Escape lets the fabric go: Select's own bar again.
+    // Re-clicking the active fabric row toggles its controls closed, and clicking again reopens them.
+    await main.click();
+    await expect(fabricControls).toHaveCount(0);
+    await main.click();
+    await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
+
+    // Escape lets the fabric go.
     await page.keyboard.press("Escape");
-    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveCount(0);
+    await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveCount(0);
   });
 
   test("fabrics: laid out in Edit, then shown one page at a time in Project", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
     await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
-    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
+    const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
+    const width = fabricControls.locator('input[aria-label="Fabric width"]');
     await width.fill("20");
     await width.press("Enter");
-    const length = page.locator('.edit-toolbar input[aria-label="Fabric length"]');
+    const length = fabricControls.locator('input[aria-label="Fabric length"]');
     await length.fill("1");
     await length.press("Enter");
-    await page.locator(".edit-autofit").click();
+    await fabricControls.locator(".edit-autofit").click();
     await expect(page.locator(".toast")).toContainText("Laid out");
 
     // Project: the pattern loads (leaving Edit saves it once, not again after Project has it).

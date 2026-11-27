@@ -3136,37 +3136,50 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
   });
 
   describe("UX to-do behaviours (D1, D2, E3, E4)", () => {
-    it("D2: a fabric, picked in the drawer or on the canvas, shows its settings in the top toolbar", async () => {
+    it("D2: a fabric, picked in the drawer or on the canvas, expands its settings in the drawer with embedded W/L steppers", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();
       scope.setup(new paper.Size(800, 600));
       Engine.setPaperScope(scope);
       Engine.settings.activeTool = "select";
       Engine.activeFabric().width = 45;
+      Engine.setSelectedFabric(null);
 
       const { renderEditDrawer } = await import("./drawer");
       const { renderEditToolbar } = await import("./toolbar");
       const pickFabric = vi.fn((id: string) => Engine.setSelectedFabric(id));
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      const drawerBefore = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      expect(drawerBefore.querySelector(".edit-fabric-controls")).toBeNull();
       // The drawer lists the fabrics; a tap on one picks it.
-      const row = drawer.querySelector<HTMLElement>(`.edit-fabric-row[data-fabric="${Engine.activeFabric().id}"]`)!;
+      const row = drawerBefore.querySelector<HTMLElement>(`.edit-fabric-row[data-fabric="${Engine.activeFabric().id}"]`)!;
       expect(row.textContent).toContain("45 in");
       row.click();
       expect(pickFabric).toHaveBeenCalledWith(Engine.activeFabric().id);
 
+      const drawerAfter = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      const open = drawerAfter.querySelector(".edit-fabric-open");
+      expect(open).not.toBeNull();
+      expect(open!.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
+      expect(open!.querySelector('input[aria-label="Fabric length"]')).not.toBeNull();
+      expect(open!.querySelector(".edit-autofit")).not.toBeNull();
+      expect([...open!.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["W", "L"]);
+      expect(open!.querySelectorAll(".control-group label")).toHaveLength(0);
+
+      const noop = () => {};
       const toolbar = renderEditToolbar({
-        setTool: () => {},
-        setSelectMode: () => {},
-        setSelectMore: () => {},
-        refresh: () => {},
-        refreshCanvas: () => {},
-        undo: () => {},
-        redo: () => {},
-        save: async () => true,
-        toggleDrawer: () => {},
+        setTool: noop,
+        undo: noop,
+        redo: noop,
+        flipH: noop,
+        flipV: noop,
+        rotate: noop,
+        toggleDrawer: noop,
+        save: noop,
+        refresh: noop,
+        refreshCanvas: noop,
       });
-      expect(toolbar.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
-      expect(toolbar.querySelector(".edit-autofit")).not.toBeNull();
+      expect(toolbar.querySelector('input[aria-label="Fabric width"]')).toBeNull();
+      expect(toolbar.querySelector(".edit-autofit")).toBeNull();
       Engine.setSelectedFabric(null);
       Engine.activeFabric().width = 0;
     });

@@ -4,8 +4,8 @@
  * the right (src/views/edit/drawer.ts).
  */
 import { state } from "@/state";
-import { el, showToast } from "@/lib/dom";
-import { t, tCount } from "@/lib/i18n";
+import { el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
@@ -16,10 +16,8 @@ import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
 import { icon, type IconName } from "@/lib/icons";
-import { warningIcon } from "@/components/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
-import { openCuttingAt } from "@/views/edit/cutting";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
@@ -428,9 +426,6 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
 
 /** The top toolbar: the active tool's options. */
 const selectAlterPopover = anchoredPopover();
-/** A fabric's options (Nap, Folded, the gap), and the menu showing them while it's open. */
-const fabricOptionsMenu = anchoredPopover();
-let fabricOptionsEl: HTMLElement | null = null;
 
 function selectMoreButton(actions: EditActions): HTMLElement {
   const active = Engine.isSelectMore();
@@ -463,9 +458,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     content.push(renderJoinPiecesToolbar(actions));
   } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
     renderCopyControls(Engine.getSelectedCopy()!, actions, content);
-  } else if (s.activeTool === "select" && Engine.getSelectedFabric()) {
-    // A fabric picked on the canvas (or in the drawer): its settings.
-    renderLayoutControls(actions, content);
   } else if (s.activeTool === "select") {
     const picked = selectedItems();
     const hasSelection = picked.length > 0;
@@ -1000,13 +992,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
   }
 }
 
-function fabricShort(summary: { moreLength: number }): string {
-  const needed = Engine.activeFabric().length + summary.moreLength;
-  return t("Edit.fabricShort")
-    .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up"))
-    .replace("{needed}", Engine.formatFabricLength(needed, "up"));
-}
-
 /** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
 function renderCopyControls(copy: paper.Group, actions: EditActions, content: HTMLElement[]) {
   content.push(
@@ -1034,188 +1019,4 @@ function renderCopyControls(copy: paper.Group, actions: EditActions, content: HT
       },
     }),
   );
-}
-
-function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
-  const fab = Engine.activeFabric();
-  const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
-  const change = (fn: () => void) => {
-    Engine.pushHistory(t("Edit.historyFabric"));
-    fn();
-    Engine.saveSettings();
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const units = Engine.getFabricUnits();
-  const toggleUnit = () => change(() => Engine.setFabricUnit("width", unit === "in" ? "cm" : "in"));
-  const hasFabric = fab.width > 0;
-  const STEP: Record<Engine.FabricUnit, number> = { in: 1, yd: 0.125, cm: 5, m: 0.1 };
-  const SIZE_FIELDS = {
-    width: { labelKey: "Common.width", ariaKey: "Edit.fabricWidth", unit: units.width },
-    length: { labelKey: "Common.length", ariaKey: "Edit.fabricLength", unit: units.length },
-    gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", unit },
-  } as const;
-  const size = (which: keyof typeof SIZE_FIELDS) => {
-    const field = SIZE_FIELDS[which];
-    const shownIn: Engine.FabricUnit = field.unit;
-    const value = Engine.toFabricUnit(fab[which] || 0, shownIn);
-    const stepper = renderStepper(
-      value,
-      0,
-      null,
-      (val, typing) => {
-        if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
-        fab[which] = Engine.fromFabricUnit(val, shownIn);
-        Engine.saveSettings();
-        actions.refreshCanvas();
-        if (!typing && hasFabric !== fab.width > 0) actions.refresh();
-      },
-      which === "gap" ? (unit === "cm" ? 0.25 : 0.125) : STEP[shownIn],
-      false,
-      (v) => Engine.formatFabricSize(v, shownIn),
-      which === "gap"
-        ? { unit, onToggleUnit: toggleUnit }
-        : {
-            unit: shownIn,
-            unitChoices: Engine.FABRIC_UNITS,
-            unitLabel: t("Common.unit"),
-            onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
-            // W or L in the box: the label above it only shows with button labels on.
-            prefix: which === "width" ? "W" : "L",
-          },
-    );
-    stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
-    return el("div", { class: "control-group edit-layout-field" }, [
-      el("label", {}, [t(field.labelKey)]),
-      stepper,
-    ]);
-  };
-
-  // Another fabric: Lining, Interfacing… (the next kind the pattern doesn't have).
-  const nextKind = Engine.nextFabricKind();
-  const addFabric = (iconOnly: boolean) =>
-    el("button", {
-      type: "button",
-      class: `btn-ghost edit-fabric-add ${iconOnly ? "icon-only" : ""}`.trim(),
-      title: t("Edit.addFabric"),
-      "aria-label": t("Edit.addFabric"),
-      onclick: () => change(() => {
-        const id = Engine.addFabricOfKind(nextKind!).id;
-        Engine.setActiveFabric(id);
-        // Picked on the canvas: the new one is picked instead.
-        if (Engine.getSelectedFabric()) Engine.setSelectedFabric(id);
-      }),
-    }, iconOnly ? [icon("add")] : [icon("add"), t("Edit.addFabric")]);
-
-  // The width first: nothing can be laid out without it (the canvas says so). Empty, not 0, until it's set.
-  const width = size("width");
-  if (!hasFabric) {
-    const input = width.querySelector<HTMLInputElement>("input");
-    if (input) input.value = "";
-    content.push(width);
-    return;
-  }
-  content.push(width, size("length"));
-
-  // Pieces on this fabric whose cutting is a guess (dashed on the fabric): a tap opens the first.
-  const guessed = Engine.getGuessedPieceNames(fab.id);
-  if (guessed.length > 0) {
-    content.push(el("button", {
-      type: "button",
-      class: "btn-ghost edit-fabric-guesses",
-      title: t("Edit.guessedCuttingTitle"),
-      onclick: () => openCuttingAt(guessed[0]),
-    }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
-  }
-  // With one fabric, Add fabric is a small + at the end (with more, it's beside the tabs).
-  const addAtEnd = nextKind ? addFabric(true) : null;
-
-  const fit = () => {
-    Engine.pushHistory(t("Edit.historyLayout"));
-    const res = Engine.autofitPieces();
-    Engine.saveSettings();
-    actions.refresh();
-    actions.refreshCanvas();
-    const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
-    const done = res.unplacedNames.length > 0
-      ? t("Edit.autofitPartial").replace("{n}", String(res.placedCount)).replace("{names}", res.unplacedNames.join(", "))
-      : t(res.placedCount === 1 ? "Edit.autofitDoneOne" : "Edit.autofitDone")
-          .replace("{n}", String(res.placedCount))
-          .replace("{length}", Engine.formatFabricLength(res.usedLengthPx / (Engine.getFabricArea()?.ppi ?? 96), "up"));
-    const short = Engine.getLayoutSummary();
-    const more = short && short.moreLength > 0 ? ` ${fabricShort(short)}` : "";
-    showToast(done + more + notOnFold, more ? 6000 : undefined);
-  };
-
-  // Nap, Folded and the gap, behind one button: they're set once for a fabric.
-  const fillOptions = (menu: HTMLElement) => menu.replaceChildren(
-    el("button", {
-      type: "button",
-      class: `btn-ghost edit-fabric-nap ${fab.nap ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!fab.nap),
-      title: t("Edit.napTitle"),
-      onclick: () => change(() => {
-        fab.nap = !fab.nap;
-      }),
-    }, [icon("south"), t("Edit.nap")]),
-    el("button", {
-      type: "button",
-      class: `btn-ghost edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!fab.folded),
-      title: t("Edit.foldedTitle"),
-      onclick: () => change(() => {
-        fab.folded = !fab.folded;
-        Engine.syncLayoutCopies();
-      }),
-    }, [icon("folded"), t("Edit.folded")]),
-    size("gap"),
-  );
-  // Drawn again after a change: what's open shows the fabric as it is now.
-  if (fabricOptionsMenu.isOpen() && fabricOptionsEl) fillOptions(fabricOptionsEl);
-  const optionsButton: HTMLElement = el("button", {
-    type: "button",
-    class: `btn-ghost edit-fabric-options ${fab.nap || fab.folded ? "has-set" : ""}`.trim(),
-    title: t("Edit.fabricOptions"),
-    "aria-label": t("Edit.fabricOptions"),
-    "aria-haspopup": "dialog",
-    onclick: () => {
-      if (fabricOptionsMenu.isOpen()) {
-        fabricOptionsMenu.close();
-        return;
-      }
-      const menu = el("div", { class: "dropdown-menu edit-fabric-options-menu", role: "dialog", "aria-label": t("Edit.fabricOptions") });
-      fabricOptionsEl = menu;
-      fillOptions(menu);
-      fabricOptionsMenu.show(menu, optionsButton, () => {
-        fabricOptionsEl = null;
-      });
-    },
-  }, [icon("tune")]);
-
-  content.push(
-    optionsButton,
-    el("button", {
-      type: "button",
-      class: "btn-primary edit-autofit",
-      title: t("Edit.autofitTitle"),
-      onclick: fit,
-    }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
-  );
-
-  // How much is used is beside the fabric's size on the canvas; only what's wrong is said here.
-  const summary = Engine.getLayoutSummary();
-  if (summary) {
-    if (summary.moreLength > 0) {
-      content.push(el("span", { class: "edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(summary)]));
-    }
-    if (summary.offNames.length > 0) {
-      content.push(
-        el("span", { class: "edit-fabric-warn", role: "alert" }, [
-          warningIcon(),
-          tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
-        ]),
-      );
-    }
-  }
-  if (addAtEnd) content.push(addAtEnd);
 }

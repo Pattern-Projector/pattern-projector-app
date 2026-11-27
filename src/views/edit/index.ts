@@ -13,7 +13,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderEditRail, renderEditToolbar, renderDrawerToggle, type EditActions } from "@/views/edit/toolbar";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { renderEditDrawer, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
+import { renderEditDrawer, expandDrawerSection, getPatternDrawerScrollKey, loadPatternDrawerOpen, savePatternDrawerOpen } from "@/views/edit/drawer";
 import { placeEditDrawer } from "@/views/edit/drawer-place";
 import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPiecesWizardActive, resetDiscoveryCache } from "@/views/edit/find-pieces";
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
@@ -212,6 +212,14 @@ export async function renderEditView(): Promise<ViewResult> {
     onUIUpdate: () => refreshUI(),
     onSave: () => void handleManualSave(),
     onShortcut: (id) => handleShortcut(id),
+    onFabricPicked: () => {
+      if (!drawerOpen) {
+        drawerOpen = true;
+        savePatternDrawerOpen(drawerOpen, fileName);
+      }
+      expandDrawerSection("fabrics");
+      requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
+    },
   });
 
   /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
@@ -713,14 +721,22 @@ export async function renderEditView(): Promise<ViewResult> {
             isDirty,
             selectPenTool: () => setTool("trace"),
             pickFabric: (id) => {
+              if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {
+                Engine.setSelectedFabric(null);
+                refreshUI();
+                canvas.renderDrawings();
+                return;
+              }
               if (Engine.settings.activeTool !== "select") setTool("select");
               Engine.setSelectedCopy(null);
               Engine.setSelectedFabric(id);
+              expandDrawerSection("fabrics");
               // Its page in view, once it has one.
               const page = Engine.fabricPages().find((p) => p.fabric.id === id);
               if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
               refreshUI();
               canvas.renderDrawings();
+              requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
             },
           }, { animate })]
         : []),

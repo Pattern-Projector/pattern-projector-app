@@ -441,8 +441,8 @@ function renderCard(file: ProjectRecord) {
     {
       type: "button",
       class: "btn-ghost icon-only btn-card-menu",
-      title: t("Core.patternOptions"),
-      "aria-label": t("Core.patternOptions"),
+      title: t("Common.options"),
+      "aria-label": t("Common.options"),
       onclick: (e: Event) => {
         e.stopPropagation();
         if (menuEl) {
