@@ -180,6 +180,11 @@ describe("ShowHideBar", () => {
     expect(renderShowButton({ active: false, onClick }).classList.contains("active")).toBe(false);
   });
 
+  it("does not render a link pages button in path mode", () => {
+    const bar = createShowHideBar(createCallbacks());
+    expect(bar.container.querySelector(".btn-link-pages")).toBeNull();
+  });
+
   it("names the selection count in a translatable phrase", () => {
     const bar = createShowHideBar(createCallbacks({ getSelectedCount: () => 3 }));
     expect(bar.container.querySelector(".chip-text")?.textContent).toBe("3 selected");

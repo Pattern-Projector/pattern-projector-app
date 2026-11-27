@@ -36,7 +36,7 @@
   line-height: 1;
 }
 
-html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .stepper-prefix {
+html[data-show-labels="true"] .control-group:has(> label) .stepper-prefix {
   display: none;
 }
 

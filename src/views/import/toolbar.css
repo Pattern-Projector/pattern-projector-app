@@ -183,19 +183,6 @@
   flex: 1;
 }
 
-.styles-inspector {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
-
-.styles-inspector .reset-btn {
-  height: 44px;
-  width: 44px;
-  display: grid;
-  place-content: center;
-}
-
 .keep-selected-btn {
   height: 44px;
   padding: 0 12px;

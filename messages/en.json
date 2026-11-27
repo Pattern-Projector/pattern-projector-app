@@ -46,7 +46,6 @@
     "show": "Show",
     "showAll": "Show all",
     "showOnly": "Show only",
-    "size": "Size",
     "straighten": "Straighten",
     "undo": "Undo",
     "unit": "Unit"
@@ -133,8 +132,6 @@
     "instagramTitle": "Follow us on Instagram",
     "emailTitle": "Email courtney@patternprojector.com",
     "email": "Email",
-    "fontSize": "Font size",
-    "resetToDefault": "Reset to default",
     "offlineReady": "Ready to use offline",
     "menu": "Menu",
     "display": "Display"
@@ -620,9 +617,6 @@
     "preparing": "Preparing the PDF…",
     "exportFailed": "Export failed: {error}",
     "unknownError": "Unknown error",
-    "linkPagesTitle": "Select a line across all stitched pages",
-    "linkPagesOn": "Link pages: on",
-    "linkPagesOff": "Link pages: off",
     "hideCount": "Hide ({n})",
     "stitch": "Stitch",
     "printTitle": "Download a PDF to print, without hidden lines",

@@ -15,6 +15,7 @@ import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor,
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
+  closeFindPiecesWizard,
   findPiecesState,
   openFindPiecesWizard,
   renderFindPiecesDiscoveryBanner,
@@ -605,6 +606,13 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
 
   // Splitting is done in the top toolbar, not here.
   const bannerOrWizard = findPiecesState.active ? null : renderFindPiecesDiscoveryBanner(actions, actions.selectPenTool);
+  const splitBtn = smallButton(
+    "auto_fix_high",
+    t("Edit.findPiecesTitle"),
+    () => (findPiecesState.active ? closeFindPiecesWizard(actions) : openFindPiecesWizard(actions)),
+    { label: t("Edit.split"), className: findPiecesState.active ? "active" : "" },
+  );
+  splitBtn.setAttribute("aria-pressed", String(findPiecesState.active));
 
   return {
     id: "pieces",
@@ -620,7 +628,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
             ),
           ]
         : []),
-      smallButton("auto_fix_high", t("Edit.findPiecesTitle"), () => openFindPiecesWizard(actions), { label: t("Edit.split") }),
+      splitBtn,
       smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Common.add") }),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],

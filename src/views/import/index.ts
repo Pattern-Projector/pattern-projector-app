@@ -7,7 +7,7 @@ import { el, showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions, renderSelectionDetails, stepIndexForTab
+  renderImportToolbar, ToolbarActions, stepIndexForTab
 } from "@/views/import/toolbar";
 import { createUnusedPages } from "./hidden-pages";
 import { getWizardSteps } from "./wizard-steps";
@@ -390,149 +390,6 @@ export function renderImportView(): ViewResult {
     Engine.debouncedPersist();
   };
 
-  const updateElementFontSize = (val: number) => {
-    if (!settings.elementOverrides) settings.elementOverrides = {};
-    for (const id of vs.selectedElementIds) {
-      settings.elementOverrides[id] = {
-        ...(settings.elementOverrides[id] || {}),
-        fontSize: val,
-      };
-    }
-    elementsHistory.push(getSnapshot());
-    applyHighlightToSVGs();
-    elementsComponent.update();
-    Engine.debouncedPersist();
-  };
-
-  const resetElementOverrides = () => {
-    if (!settings.elementOverrides) return;
-    for (const id of vs.selectedElementIds) {
-      delete settings.elementOverrides[id];
-    }
-    elementsHistory.push(getSnapshot());
-    applyHighlightToSVGs();
-    elementsComponent.update();
-    Engine.debouncedPersist();
-  };
-
-  const getSelectedElementDetails = () => {
-    const selectedEls = Array.from(vs.selectedElementIds)
-      .map((id) => pageGrid.querySelector(`[data-element-id="${id}"]`))
-      .filter(Boolean) as SVGElement[];
-
-    const hasText = selectedEls.some((el) => el.tagName.toLowerCase() === "text");
-    const hasPath = selectedEls.some(
-      (el) => el.tagName.toLowerCase() !== "text" && el.tagName.toLowerCase() !== "image"
-    );
-
-    const activeEl = vs.selectedElementId
-      ? (pageGrid.querySelector(`[data-element-id="${vs.selectedElementId}"]`) as SVGElement | null)
-      : null;
-    const prioritizedEls = activeEl ? [activeEl, ...selectedEls.filter((el) => el !== activeEl)] : selectedEls;
-
-    let currentStrokeWidth: number | undefined;
-    let currentFontSize: number | undefined;
-    let hasOverride = false;
-
-    if (vs.selectedElementId && settings.elementOverrides?.[vs.selectedElementId]) {
-      const override = settings.elementOverrides[vs.selectedElementId];
-      if (override?.strokeWidth !== undefined) {
-        currentStrokeWidth = override.strokeWidth;
-        hasOverride = true;
-      }
-      if (override?.fontSize !== undefined) {
-        currentFontSize = override.fontSize;
-        hasOverride = true;
-      }
-    }
-
-    if (!hasOverride) {
-      for (const id of vs.selectedElementIds) {
-        const override = settings.elementOverrides?.[id];
-        if (override?.strokeWidth !== undefined) {
-          currentStrokeWidth = override.strokeWidth;
-          hasOverride = true;
-        }
-        if (override?.fontSize !== undefined) {
-          currentFontSize = override.fontSize;
-          hasOverride = true;
-        }
-      }
-    }
-
-    if (currentStrokeWidth === undefined && hasPath) {
-      const firstPath = prioritizedEls.find((el) => el.tagName.toLowerCase() !== "text");
-      if (firstPath) {
-        const gid = firstPath.getAttribute("data-style-group-id")?.replace("#", "");
-        const gStyle = (Engine.cachedPrepData?.lineStyles || []).find(
-          (s: any) => s.id.split(":::")[0].replace("#", "") === gid
-        );
-        if (gStyle?.strokeWidthOverride !== undefined) {
-          currentStrokeWidth = Number(gStyle.strokeWidthOverride);
-        } else if (gStyle?.width !== undefined) {
-          const parsed = parseFloat(String(gStyle.width));
-          currentStrokeWidth = !isNaN(parsed) ? parsed : 2;
-        } else {
-          const rawAttr = firstPath.getAttribute("stroke-width") || firstPath.style.strokeWidth;
-          const parsed = rawAttr ? parseFloat(rawAttr) : NaN;
-          currentStrokeWidth = !isNaN(parsed) ? parsed : 2;
-        }
-      } else {
-        currentStrokeWidth = 2;
-      }
-    }
-
-    if (currentFontSize === undefined && hasText) {
-      const firstText = prioritizedEls.find((el) => el.tagName.toLowerCase() === "text");
-      if (firstText) {
-        const gid = firstText.getAttribute("data-style-group-id")?.replace("#", "");
-        const gStyle = (Engine.cachedPrepData?.lineStyles || []).find(
-          (s: any) => s.id.split(":::")[0].replace("#", "") === gid
-        );
-        if (gStyle?.fontSizeOverride !== undefined) {
-          currentFontSize = Number(gStyle.fontSizeOverride);
-        } else if (gStyle?.fontSize !== undefined) {
-          currentFontSize = parseFloat(String(gStyle.fontSize)) || 12;
-        } else {
-          const rawAttr = firstText.getAttribute("font-size") || firstText.style.fontSize;
-          currentFontSize = rawAttr ? parseFloat(rawAttr) || 12 : 12;
-        }
-      } else {
-        currentFontSize = 12;
-      }
-    }
-
-    return {
-      hasPath,
-      hasText,
-      strokeWidth: currentStrokeWidth,
-      fontSize: currentFontSize,
-      hasOverride,
-    };
-  };
-
-  const liveUpdateStyle = (styleGroupId: string, isText: boolean, val: number) => {
-    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-    allSvgElements.forEach((svgEl) => {
-      const cleanId = styleGroupId.replace("#", "");
-      const elements = svgEl.querySelectorAll(`[data-style-group-id="${cleanId}"], [data-style-group-id="#${cleanId}"]`);
-      elements.forEach((el) => {
-        if (el.closest(".hit-targets-group")) return;
-        const elementId = el.getAttribute("data-element-id");
-        if (elementId && settings.elementOverrides?.[elementId]) {
-          return;
-        }
-        if (isText) {
-          (el as SVGElement).style.fontSize = `${val}px`;
-          el.querySelectorAll("tspan").forEach((t) => ((t as SVGElement).style.fontSize = `${val}px`));
-        } else {
-          (el as SVGElement).style.strokeWidth = `${val}px`;
-        }
-      });
-    });
-    adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
-  };
-
   const hasLayersNow = () => (Engine.cachedPrepData?.layers?.length || 0) > 0;
   /** Opens the wizard step for a show/hide tab. */
   const goToAppearanceTab = (tab: AppearanceTab) => {
@@ -556,22 +413,6 @@ export function renderImportView(): ViewResult {
     onRedo,
     hasLayers: hasLayersNow,
     onSelectLayers: () => goToAppearanceTab("layers"),
-    getMergeConnected: () => vs.mergeConnectedPaths,
-    onToggleMergeConnected: () => {
-      vs.mergeConnectedPaths = !vs.mergeConnectedPaths;
-      elementsComponent.update();
-    },
-    getSelectionDetails: () => renderSelectionDetails({
-      getMode: () => vs.elementsMode,
-      getSelectedCount: () => vs.selectedElementIds.size,
-      getSelectedElementDetails,
-      onUpdateElementFontSize: updateElementFontSize,
-      onResetElementOverrides: resetElementOverrides,
-      getStyles: () => Engine.cachedPrepData?.lineStyles || [],
-      getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
-      onStyleChange: handleStyleChange,
-      onLiveUpdateStyle: liveUpdateStyle,
-    }, () => elementsComponent.update()),
   });
 
   const pathListComponent = elementsComponent;

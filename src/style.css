@@ -964,8 +964,8 @@ html[data-show-labels="true"] .movement-pad .move-cycle::after {
 }
 
 /* Buttons already named by their control group's label (e.g. "Drag", "More") need no second label. */
-html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) [data-icon-only="true"]::before,
-html[data-show-labels="true"] .control-group:has(> label:not(.label-spacer)) .icon-only::before {
+html[data-show-labels="true"] .control-group:has(> label) [data-icon-only="true"]::before,
+html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
   content: none;
   display: none;
 }

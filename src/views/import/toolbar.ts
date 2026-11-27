@@ -8,7 +8,6 @@ import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
-import { fontSizeLimits, renderResetSize, renderStyleInspector, type LineStyle } from "@/components/style-inspector";
 import { renderShowButton } from "@/components/show-hide-bar";
 import {
   renderAppearanceTabs,
@@ -51,8 +50,6 @@ interface PathListCallbacks {
   getSelectedCount: () => number;
   getDeletedCount: () => number;
   canUndo: () => boolean;
-  getMergeConnected?: () => boolean;
-  onToggleMergeConnected?: () => void;
   onDeleteSelected: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
@@ -71,17 +68,6 @@ export function createPathList(callbacks: PathListCallbacks) {
     const selectedCount = callbacks.getSelectedCount();
     const deletedCount = callbacks.getDeletedCount();
     const canUndo = callbacks.canUndo();
-    const mergeConnected = callbacks.getMergeConnected ? callbacks.getMergeConnected() : true;
-
-    const mergeBtn = el("button", {
-      class: `layer-chip ${mergeConnected ? "active" : ""}`,
-      style: "height: 44px;",
-      title: t("Import.linkPagesTitle"),
-      onclick: () => callbacks.onToggleMergeConnected?.(),
-    }, [
-      icon(mergeConnected ? "link" : "link_off", { style: "font-size: 16px;" }),
-      mergeConnected ? t("Import.linkPagesOn") : t("Import.linkPagesOff"),
-    ]);
 
     const hideBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
@@ -117,7 +103,7 @@ export function createPathList(callbacks: PathListCallbacks) {
       onclick: () => callbacks.onRestoreAll(),
     }, [icon("restart_alt")]);
 
-    const stickyChildren: HTMLElement[] = [selectedGroup, mergeBtn, undoBtn, restoreBtn];
+    const stickyChildren: HTMLElement[] = [selectedGroup, undoBtn, restoreBtn];
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
     container.appendChild(stickyControls);
@@ -137,63 +123,6 @@ export function createPathList(callbacks: PathListCallbacks) {
     list,
     update: render,
   };
-}
-
-interface SelectionDetailsCallbacks {
-  getMode: () => "style" | "path";
-  getSelectedCount: () => number;
-  getSelectedElementDetails: () => {
-    hasText: boolean;
-    fontSize?: number;
-    hasOverride?: boolean;
-  };
-  onUpdateElementFontSize: (val: number) => void;
-  onResetElementOverrides: () => void;
-  getStyles: () => LineStyle[];
-  getSelectedStyleGroupId: () => string | null;
-  onStyleChange: () => void;
-  onLiveUpdateStyle: (styleGroupId: string, isText: boolean, val: number) => void;
-}
-
-/**
- * Text size for what's selected: the selected text style in Style mode, or the selected text in
- * Path mode. Null when nothing selected has a size to change.
- */
-export function renderSelectionDetails(
-  callbacks: SelectionDetailsCallbacks,
-  rerender: () => void,
-): HTMLElement | null {
-  if (callbacks.getMode() === "style") {
-    const selectedId = callbacks.getSelectedStyleGroupId();
-    if (!selectedId) return null;
-    const cleanId = selectedId.split(":::")[0].replace("#", "");
-    const selectedStyle = callbacks.getStyles().find((s) => s.id.split(":::")[0].replace("#", "") === cleanId);
-    return selectedStyle ? renderStyleInspector(selectedStyle, selectedId, callbacks, rerender) : null;
-  }
-
-  if (callbacks.getSelectedCount() === 0) return null;
-  const details = callbacks.getSelectedElementDetails();
-  const inspector = el("div", { class: "styles-inspector" });
-
-  if (details.hasText && details.fontSize !== undefined) {
-    const limits = fontSizeLimits(details.fontSize);
-    const stepper = renderStepper(details.fontSize, limits.min, limits.max, (val) => {
-      callbacks.onUpdateElementFontSize(val);
-    }, 1, false, undefined, { prefix: t("Common.size") });
-    inspector.appendChild(el("div", { class: "control-group" }, [
-      el("label", {}, [t("Core.fontSize")]),
-      stepper
-    ]));
-  }
-
-  if (details.hasOverride) {
-    inspector.appendChild(renderResetSize(t("Core.resetToDefault"), () => {
-      callbacks.onResetElementOverrides();
-      rerender();
-    }));
-  }
-
-  return inspector.children.length > 0 ? inspector : null;
 }
 
 import { getWizardSteps } from "./wizard-steps";

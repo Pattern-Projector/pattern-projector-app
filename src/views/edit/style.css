@@ -451,7 +451,7 @@ html[data-theme="green"] .view-edit .edit-drawer {
   display: none;
 }
 
-.view-edit .edit-drawer-tab-actions .btn-ghost {
+.view-edit .edit-drawer-tab-actions .btn-ghost:not(.active) {
   color: var(--primary-contrast);
   background: transparent;
 }
@@ -724,6 +724,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 .view-edit .edit-panel-strip:has(.edit-toolbar[data-alter]) {
   border-color: var(--color-purple);
   box-shadow: 0 0 0 3px rgba(var(--color-purple-rgb), 0.18);
+}
+
+/* Auto-splitting into pieces: highlight the top toolbar so the mode switch is unmistakable. */
+.view-edit .edit-panel-strip:has(.edit-find-pieces-wizard) {
+  border-color: var(--primary-contrast);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-contrast) 22%, transparent);
 }
 
 /* Find pieces discovery card and wizard */

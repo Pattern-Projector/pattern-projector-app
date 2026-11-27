@@ -1,7 +1,6 @@
-import type { LineStyle } from "@/components/style-inspector";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
-import { createPathList, renderSelectionDetails, renderImportToolbar } from "./toolbar";
+import { createPathList, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { state } from "@/state";
 import { showPageMenu } from "./actions";
@@ -25,7 +24,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
       let selectedCount = 0;
       let deletedCount = 0;
       let undoAvailable = false;
-      let mergeConnected = true;
 
       const onDeleteSelected = vi.fn(() => {
         deletedCount += selectedCount;
@@ -48,11 +46,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
         getSelectedCount: () => selectedCount,
         getDeletedCount: () => deletedCount,
         canUndo: () => undoAvailable,
-        getMergeConnected: () => mergeConnected,
-        onToggleMergeConnected: () => {
-          mergeConnected = !mergeConnected;
-          pathList.update();
-        },
         onDeleteSelected,
         onClearSelection,
         onUndo,
@@ -532,68 +525,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
     });
   });
 
-  describe("renderSelectionDetails", () => {
-    const styles: LineStyle[] = [
-      { id: "s1", type: "path", width: 2, visible: true, bookmarked: true },
-      { id: "s2", type: "text", fontSize: 12, visible: true },
-    ];
-    const base = () => ({
-      getMode: () => "style" as "style" | "path",
-      getSelectedCount: () => 0,
-      getSelectedElementDetails: () => ({ hasText: false, hasOverride: false }),
-      onUpdateElementFontSize: vi.fn(),
-      onResetElementOverrides: vi.fn(),
-      getStyles: () => styles,
-      getSelectedStyleGroupId: () => null as string | null,
-      onStyleChange: vi.fn(),
-      onLiveUpdateStyle: vi.fn(),
-    });
-
-    it("shows the text size for a selected text style, and nothing for a line style", () => {
-      expect(renderSelectionDetails({ ...base(), getSelectedStyleGroupId: () => "s2" }, vi.fn())?.classList.contains("styles-inspector")).toBe(true);
-      expect(renderSelectionDetails({ ...base(), getSelectedStyleGroupId: () => "s1" }, vi.fn())).toBeNull();
-      expect(renderSelectionDetails(base(), vi.fn())).toBeNull();
-    });
-
-    it("shows a selected text's size and a reset for its own size", () => {
-      const callbacks = {
-        ...base(),
-        getMode: () => "path" as const,
-        getSelectedCount: () => 1,
-        getSelectedElementDetails: () => ({ hasText: true, fontSize: 14, hasOverride: true }),
-      };
-      const rerender = vi.fn();
-      const details = renderSelectionDetails(callbacks, rerender)!;
-      expect(details.querySelector("input.stepper-input")).toBeTruthy();
-      (details.querySelector(".reset-btn") as HTMLButtonElement).click();
-      expect(callbacks.onResetElementOverrides).toHaveBeenCalledTimes(1);
-      expect(rerender).toHaveBeenCalledTimes(1);
-      expect(renderSelectionDetails({ ...callbacks, getSelectedCount: () => 0 }, rerender)).toBeNull();
-    });
-
-    it("steps small text up and back down without jumping to 4", () => {
-      const onUpdate = vi.fn();
-      const callbacks = {
-        ...base(),
-        getMode: () => "path" as const,
-        getSelectedCount: () => 1,
-        getSelectedElementDetails: () => ({ hasText: true, fontSize: 1, hasOverride: false }),
-        onUpdateElementFontSize: onUpdate,
-      };
-      const details = renderSelectionDetails(callbacks, vi.fn())!;
-      document.body.appendChild(details);
-      const [minus, plus] = Array.from(details.querySelectorAll<HTMLButtonElement>(".stepper-btn"));
-      const press = (b: HTMLButtonElement) => {
-        b.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 1, button: 0, bubbles: true }));
-        window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
-      };
-      press(plus);
-      expect(onUpdate).toHaveBeenLastCalledWith(2);
-      press(minus);
-      expect(onUpdate).toHaveBeenLastCalledWith(1);
-    });
-  });
-
   describe("Elements highlight and selection styling", () => {
     it("should apply bookmarked-line to all selected elements and currently-selected-line to the active one", async () => {
       const { renderImportView } = await import("./index");
@@ -764,7 +695,8 @@ describe("Import Wizard Steps & Path Deletion", () => {
       tEl.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
 
       expect(Engine.cachedPrepData?.lineStyles?.[0].bookmarked).toBe(true);
-      expect(view.element.querySelector(".styles-inspector .stepper-input")).not.toBeNull();
+      expect(view.element.querySelector(".styles-inspector")).toBeNull();
+      expect(view.element.querySelector(".show-hide-bar .stepper-input")).toBeNull();
       view.destroy();
     });
 
@@ -805,7 +737,66 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const textStyle = Engine.cachedPrepData?.lineStyles?.find((s: any) => s.type === "text");
       expect(textStyle).toBeDefined();
       expect(textStyle?.bookmarked).toBe(true);
-      expect(view.element.querySelector(".styles-inspector .stepper-input")).not.toBeNull();
+      expect(view.element.querySelector(".styles-inspector")).toBeNull();
+      expect(view.element.querySelector(".show-hide-bar .stepper-input")).toBeNull();
+      view.destroy();
+    });
+
+    it("does not show link pages button or font size change in import Show bar", async () => {
+      const { renderImportView } = await import("./index");
+      const { state } = await import("@/state");
+      const Engine = await import("./engine");
+
+      state.view = "load";
+      state.view = "import";
+      state.currentFileName = "test-no-link-or-font.pdf";
+      state.fileData = new Blob(["%PDF-1.4"], { type: "application/pdf" });
+      Engine.setCachedPrepData({
+        fileName: "test-no-link-or-font.pdf",
+        pdfBuffer: new ArrayBuffer(8),
+        layers: [],
+        pageCount: 2,
+        lineStyles: [
+          { id: "text__12", type: "text", fontSize: 12, visible: true, bookmarked: false },
+        ],
+        dimensions: { width: 500, height: 500 },
+        svgs: [
+          `<svg viewBox="0 0 500 500"><text data-style-group-id="text__12" data-element-id="e1" font-size="12"><tspan>Size 10</tspan></text></svg>`,
+          `<svg viewBox="0 0 500 500"><path data-element-id="e2" d="M0 0 L10 10"/></svg>`,
+        ],
+        viewTransform: null,
+      });
+      Engine.updateCurrentSVGs([
+        `<svg viewBox="0 0 500 500"><text data-style-group-id="text__12" data-element-id="e1" font-size="12"><tspan>Size 10</tspan></text></svg>`,
+        `<svg viewBox="0 0 500 500"><path data-element-id="e2" d="M0 0 L10 10"/></svg>`,
+      ]);
+
+      let view = renderImportView();
+      const visBtn = state.headerToolbar?.querySelector(".import-rail-visibility") as HTMLButtonElement;
+      expect(visBtn).toBeTruthy();
+      visBtn.click();
+      view.destroy();
+
+      view = renderImportView();
+      const pathTab = view.element.querySelector('.show-hide-mode-control .segmented-option[data-value="path"]') as HTMLButtonElement;
+      expect(pathTab).toBeTruthy();
+      pathTab.click();
+      view.destroy();
+
+      view = renderImportView();
+      expect(view.element.querySelector(".show-hide-bar")).toBeTruthy();
+      expect(view.element.querySelector(".btn-link-pages")).toBeNull();
+
+      if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+      if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+      const tEl = (view.element.querySelector('text[data-element-id="e1"] tspan') ||
+        view.element.querySelector('text[data-element-id="e1"]')) as SVGElement;
+      expect(tEl).toBeTruthy();
+      tEl.dispatchEvent(new PointerEvent("pointerdown", { clientX: 10, clientY: 10, bubbles: true }));
+      tEl.dispatchEvent(new PointerEvent("pointerup", { clientX: 10, clientY: 10, bubbles: true }));
+
+      expect(view.element.querySelector(".styles-inspector")).toBeNull();
+      expect(view.element.querySelector(".show-hide-bar .stepper-input")).toBeNull();
       view.destroy();
     });
 
