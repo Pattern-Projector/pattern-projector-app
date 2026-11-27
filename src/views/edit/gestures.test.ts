@@ -21,6 +21,8 @@ describe("edit view gestures", () => {
     Engine.setPaperScope(scope);
     Engine.setActiveTracePath(null);
     Engine.setPiecePicked(false);
+    Engine.setSelectedCopy(null);
+    Engine.setSelectedFabric(null);
     Engine.settings.currentTracePoints = [];
     Engine.settings.zoom = 1;
     Engine.resetHistory("Opened");
@@ -424,12 +426,19 @@ describe("edit view gestures", () => {
     expect(line.firstSegment.point.y).toBeCloseTo(100);
   });
 
-  it("layout: the button above a piece moves that piece", () => {
-    new scope.Layer({ name: "Front" });
-    const front = new scope.Path.Rectangle({ point: [100, 300], size: [100, 100], strokeColor: "black" });
-    new scope.Layer({ name: "Back" });
-    const back = new scope.Path.Rectangle({ point: [300, 300], size: [100, 100], strokeColor: "black" });
-    Engine.settings.activeTool = "layout";
+  it("select: the button above a copy picked on a fabric moves that copy", () => {
+    const copies = Engine.layoutCopiesGroup(true)!;
+    const copy = (name: string, point: [number, number]) => {
+      const group = new scope.Group({ name: `${name} (1)`, data: { isLayoutCopy: true, layoutCopyOf: name, layoutCopyIndex: 0, layoutFabric: "main" } });
+      const shape = new scope.Path.Rectangle({ point, size: [100, 100], strokeColor: "black" });
+      group.addChild(shape);
+      copies.addChild(group);
+      return shape;
+    };
+    new scope.Layer({ name: "Pattern" }).activate();
+    const front = copy("Front", [100, 300]);
+    const back = copy("Back", [300, 300]);
+    Engine.settings.activeTool = "select";
     wrapper.dispatchEvent(pointer("pointerdown", 101, 350));
     wrapper.dispatchEvent(pointer("pointerup", 101, 350));
     const move = Engine.layoutSelectionGroup?.children.find((c) => c.data?.isMoveHandle);
@@ -442,6 +451,58 @@ describe("edit view gestures", () => {
     wrapper.dispatchEvent(pointer("pointerup", at.x + 20, at.y));
     expect(front.bounds.left).toBeGreaterThan(100);
     expect(back.bounds.left).toBeCloseTo(300);
+  });
+
+  it("select: a tap on a copy on a fabric picks it, a press on it then moves it, and a tap on the fabric picks the fabric", () => {
+    const front = new scope.Layer({ name: "Front" });
+    new scope.Path.Rectangle({ point: [20, 20], size: [50, 50], strokeColor: "black" });
+    const fabric = Engine.activeFabric().id;
+    Engine.setCutting(front, { rows: [{ fabric, count: 1, onFold: false }], confirmed: true });
+    Object.assign(Engine.activeFabric(), { width: 3, length: 4, unit: "in", laidOut: true, placements: {} });
+    Engine.settings.activeTool = "select";
+    Engine.syncLayoutCopies();
+    const copy = () => Engine.layoutCopies()[0];
+    const at = copy().bounds.center.clone();
+    const tap = (x: number, y: number) => {
+      wrapper.dispatchEvent(pointer("pointerdown", x, y));
+      wrapper.dispatchEvent(pointer("pointerup", x, y));
+    };
+
+    // A tap on the copy: it's picked, with its fabric.
+    tap(at.x, at.y);
+    expect(Engine.getSelectedCopy()).toBe(copy());
+    expect(Engine.getSelectedFabric()?.id).toBe(fabric);
+    expect(Engine.layoutSelectionGroup?.children.some((c) => c.data?.isMoveHandle)).toBe(true);
+
+    // Pressed again and dragged: it moves, and the piece stays.
+    wrapper.dispatchEvent(pointer("pointerdown", at.x, at.y));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 10, at.y + 30));
+    wrapper.dispatchEvent(pointer("pointermove", at.x + 20, at.y + 60));
+    wrapper.dispatchEvent(pointer("pointerup", at.x + 20, at.y + 60));
+    expect(copy().bounds.center.y).toBeCloseTo(at.y + 60, 0);
+    expect(Engine.getLayerContentBounds(front)!.left).toBeCloseTo(20);
+
+    // A tap on the fabric away from the copies: the fabric, no copy.
+    const page = Engine.fabricPages()[0].rect;
+    tap(page.left + 10, page.bottom - 10);
+    expect(Engine.getSelectedCopy()).toBeNull();
+    expect(Engine.getSelectedFabric()?.id).toBe(fabric);
+
+    // Off the fabric: neither.
+    tap(page.left - 100, page.bottom - 10);
+    expect(Engine.getSelectedFabric()).toBeNull();
+    Object.assign(Engine.activeFabric(), { width: 0, length: 0, laidOut: false, placements: {} });
+  });
+
+  it("layout: a drag on a piece itself pans, and leaves it where the pattern has it", () => {
+    new scope.Layer({ name: "Front" });
+    const front = new scope.Path.Rectangle({ point: [100, 300], size: [100, 100], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+    wrapper.dispatchEvent(pointer("pointerdown", 150, 350));
+    wrapper.dispatchEvent(pointer("pointermove", 170, 350));
+    wrapper.dispatchEvent(pointer("pointermove", 190, 350));
+    wrapper.dispatchEvent(pointer("pointerup", 190, 350));
+    expect(front.bounds.left).toBeCloseTo(100);
   });
 
   it("select: a press on a line picks it on its own, in whichever piece it's in, and a drag moves just it", () => {

@@ -1,19 +1,18 @@
 /**
- * How each piece is cut, while laying out. A piece's row in the drawer sums it up ("2 Main · 1
- * Interfacing", dashed while it's a guess) and opens to edit it: one row for each fabric (how many,
- * on the fold or not). While a piece is open, the canvas shows its grainline and fold in their own
- * colours (dashed while guessed) and a tap on its lines chooses them. Tapping a piece on the fabric
- * opens it. Before Lay out none of this is shown: only the outline and what's inside matter there.
+ * How each piece is cut. A piece's row in the drawer sums it up ("2 Main · 1 Interfacing", with a
+ * question mark while it's a guess) and opens to edit it: one row for each fabric (how many, which
+ * way, on the fold or not). While a piece is open, the canvas shows its grainline and fold in their
+ * own colours (dashed while guessed), and a tap on its lines, or on a copy's on a fabric, chooses
+ * them.
  *
- * The one exception is a piece traced with the pen. It has no printed note, so its label says how
- * to cut it, under its name ("Piece 3", "Cut 2"), muted while it's a guess. Its cut line can be
- * typed (after the name, with Enter or Tab), or tapped to open its cutting under its row in the
- * drawer, as in Lay out, whatever the tool.
+ * A piece traced with the pen has no printed note, so its label says how to cut it, under its name
+ * ("Piece 3", "Cut 2"), muted while it's a guess. Its cut line can be typed (after the name, with
+ * Enter or Tab), or tapped to open its cutting under its row in the drawer.
  */
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icons";
-import { MAIN_FABRIC_ID, MAX_CUT_COUNT, guessCutting, type CutRow, type FabricKind } from "@/lib/cutting";
+import { MAIN_FABRIC_ID, MAX_CUT_COUNT, guessCutting, isUsualTurn, rightWayUp, turnedOver, withTurns, type CutRow, type FabricKind } from "@/lib/cutting";
 import { parseCutInfo } from "@/lib/pattern-geometry/cut-notes";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
@@ -48,16 +47,21 @@ export function describeCutting(piece: paper.Layer): { text: string; guessed: bo
   return { text, guessed: !cutting.confirmed };
 }
 
+/** After a row's count on a piece's label, when it isn't cut in pairs: ", same way" or ", 2 turned". Nothing for the usual. */
+function turnNote(row: CutRow): string {
+  if (isUsualTurn(row)) return "";
+  const over = turnedOver(row);
+  return `, ${over === 0 ? t("Edit.cutSameWayShort") : t("Edit.cutTurnsShort").replace("{n}", String(over))}`;
+}
+
 // ---- Which piece is open ----
 
-/** The piece whose cutting is open in the drawer, by name. While laying out any piece; otherwise a traced one (its label says how to cut it). */
+/** The piece whose cutting is open in the drawer, by name. */
 let openName: string | null = null;
 
 export function getOpenCuttingPiece(): paper.Layer | null {
   if (!openName) return null;
-  const piece = Engine.getLayoutPieces().find((l) => l.name === openName) ?? null;
-  if (Engine.settings.activeTool === "layout") return piece;
-  return piece && isTracedPiece(piece) ? piece : null;
+  return Engine.getLayoutPieces().find((l) => l.name === openName) ?? null;
 }
 
 export function setOpenCuttingPiece(name: string | null) {
@@ -110,37 +114,17 @@ function changeRows(piece: paper.Layer, a: Redraw, change: (rows: CutRow[]) => C
   a.refreshCanvas();
 }
 
-function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], a: Redraw): HTMLElement {
+function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold: boolean, a: Redraw): HTMLElement {
   const taken = new Set(rows.filter((r) => r !== row).map((r) => r.fabric));
-  const mine = (next: CutRow[]) => next.find((r) => r.fabric === row.fabric);
-  const change = (apply: (r: CutRow) => void) => changeRows(piece, a, (next) => {
-    const r = mine(next);
-    if (r) apply(r);
-    return next;
-  });
+  const replace = (make: (r: CutRow) => CutRow) => changeRows(piece, a, (next) => next.map((r) => (r.fabric === row.fabric ? make(r) : r)));
   const options = fabricChoices(taken);
   const fabric = renderDropdown(options, choiceOf(row.fabric), (value) => {
-    if (value !== choiceOf(row.fabric)) change((r) => (r.fabric = resolveChoice(value)));
+    if (value !== choiceOf(row.fabric)) replace((r) => ({ ...r, fabric: resolveChoice(value) }));
   });
   fabric.classList.add("edit-cutting-fabric");
   fabric.title = t("Edit.fabric");
-  const count = renderStepper(row.count, 1, MAX_CUT_COUNT, (value, typing) => {
-    if (typing || value === row.count) return;
-    change((r) => (r.count = value));
-  });
-  count.classList.add("edit-cutting-count");
-  count.querySelector("input")?.setAttribute("aria-label", t("Edit.cutCount"));
-  return el("div", { class: "edit-cutting-row", "data-fabric": row.fabric }, [
+  const top = el("div", { class: "edit-cutting-row-top" }, [
     fabric,
-    count,
-    el("button", {
-      type: "button",
-      class: `btn-ghost icon-only edit-cutting-fold ${row.onFold ? "active" : ""}`.trim(),
-      "aria-pressed": String(row.onFold),
-      title: t("Edit.onFold"),
-      "aria-label": t("Edit.onFold"),
-      onclick: () => change((r) => (r.onFold = !r.onFold)),
-    }, [icon("folded")]),
     el("button", {
       type: "button",
       class: "btn-ghost icon-only edit-cutting-remove",
@@ -149,6 +133,80 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], a: Redraw):
       onclick: () => changeRows(piece, a, (next) => next.filter((r) => r.fabric !== row.fabric)),
     }, [icon("close")]),
   ]);
+  // On the fold for the whole piece; with more than one fabric, one can be the exception.
+  const notOnFold = pieceOnFold && rows.length > 1
+    ? [el("button", {
+        type: "button",
+        class: `btn-ghost edit-cutting-not-fold ${row.onFold ? "" : "active"}`.trim(),
+        "aria-pressed": String(!row.onFold),
+        onclick: () => replace((r) => ({ ...r, onFold: !r.onFold })),
+      }, [t("Edit.notOnFold")])]
+    : [];
+  return el("div", { class: "edit-cutting-row", "data-fabric": row.fabric }, [top, el("div", { class: "edit-cutting-counts" }, [...countControls(piece, row, replace, a), ...notOnFold])]);
+}
+
+/** Which way a row's pieces go: mirrored pairs (as nearly every pattern means), all the same way, or each counted. */
+type Way = "pairs" | "same" | "each";
+
+/** Rows showing their two counts because "Choose each" was picked, by piece and fabric. */
+const choosingEach = new Set<string>();
+
+function wayOf(piece: paper.Layer, row: CutRow): Way {
+  if (row.onFold) return "pairs";
+  if (choosingEach.has(`${piece.name}\n${row.fabric}`)) return "each";
+  if (isUsualTurn(row)) return "pairs";
+  return turnedOver(row) === 0 ? "same" : "each";
+}
+
+/**
+ * How many to cut: one count, cut as mirrored pairs unless the row says otherwise (all the same
+ * way); "Choose each" shows how many the right way up and how many turned over. On the fold, one count.
+ */
+function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutRow) => CutRow) => void, a: Redraw): HTMLElement[] {
+  const stepper = (value: number, min: number, max: number, label: string, set: (value: number) => void, iconEl: Element | null) => {
+    const s = renderStepper(value, min, max, (next, typing) => {
+      if (!typing && next !== value) set(next);
+    });
+    s.classList.add("edit-cutting-count");
+    s.querySelector("input")?.setAttribute("aria-label", label);
+    s.title = label;
+    if (iconEl) s.prepend(iconEl);
+    return s;
+  };
+  if (row.onFold) return [stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => ({ ...r, count: n })), null)];
+  const key = `${piece.name}\n${row.fabric}`;
+  const way = wayOf(piece, row);
+  const pairs = (r: CutRow, n: number) => withTurns(r, n - Math.floor(n / 2), Math.floor(n / 2));
+  const menu = renderDropdown([
+    { value: "pairs", label: t("Edit.cutWayPairs") },
+    { value: "same", label: t("Edit.cutWaySame") },
+    { value: "each", label: t("Edit.cutWayEach") },
+  ], way, (value) => {
+    if (value === way) return;
+    if (value === "each") {
+      choosingEach.add(key);
+      a.refresh();
+      return;
+    }
+    choosingEach.delete(key);
+    replace((r) => (value === "same" ? withTurns(r, r.count, 0) : pairs(r, r.count)));
+  });
+  menu.classList.add("edit-cutting-way-menu");
+  if (way !== "pairs") menu.classList.add("is-unusual");
+  menu.title = t("Edit.cutWay");
+  if (way !== "each") {
+    const count = stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => (way === "same" ? withTurns(r, n, 0) : pairs(r, n))), null);
+    // One piece is cut as drawn: which way only matters for two or more.
+    return row.count > 1 ? [count, menu] : [count];
+  }
+  const up = rightWayUp(row);
+  const over = turnedOver(row);
+  const flag = (turned: boolean) => icon("flag", { class: `edit-cutting-way ${turned ? "is-turned" : ""}`.trim() });
+  return [
+    stepper(up, over > 0 ? 0 : 1, MAX_CUT_COUNT - over, t("Edit.rightWayUp"), (n) => replace((r) => withTurns(r, n, over)), flag(false)),
+    stepper(over, up > 0 ? 0 : 1, MAX_CUT_COUNT - up, t("Edit.turnedOver"), (n) => replace((r) => withTurns(r, up, n)), flag(true)),
+    menu,
+  ];
 }
 
 /** A piece's cutting, opened under its row in the drawer: what the pattern said, its rows, and Add fabric. */
@@ -156,11 +214,21 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
   const cutting = Engine.getCutting(piece);
   const rows = cutting.rows;
   const more = fabricChoices(new Set(rows.map((r) => r.fabric)))[0];
-  const needsFold = rows.some((r) => r.onFold) && !Engine.isFoldPicked(piece);
+  const onFold = rows.some((r) => r.onFold);
+  const needsFold = onFold && !Engine.isFoldPicked(piece);
   const note = (cls: string, text: string) => el("p", { class: `edit-cutting-note ${cls}` }, [text]);
   return el("div", { class: "edit-cutting", role: "group", "aria-label": t("Edit.cutting") }, [
     ...(cutting.source ? [note("edit-cutting-source", t("Edit.fromPattern").replace("{note}", cutting.source))] : []),
-    ...rows.map((row) => rowElement(piece, row, rows, a)),
+    // On the fold is for the whole piece: every fabric it's cut from.
+    ...(rows.length > 0
+      ? [el("button", {
+          type: "button",
+          class: `btn-ghost edit-cutting-piece-fold ${onFold ? "active" : ""}`.trim(),
+          "aria-pressed": String(onFold),
+          onclick: () => changeRows(piece, a, (next) => next.map((r) => ({ ...r, onFold: !onFold }))),
+        }, [icon("folded"), t("Edit.onFold")])]
+      : []),
+    ...rows.map((row) => rowElement(piece, row, rows, onFold, a)),
     ...(rows.length === 0 ? [note("edit-cutting-left-out", t("Edit.leftOut"))] : []),
     ...(more
       ? [el("button", {
@@ -168,14 +236,14 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
           class: "btn-ghost edit-cutting-add",
           onclick: () => {
             const fabric = resolveChoice(more.value);
-            changeRows(piece, a, (next) => [...next, { fabric, count: 1, onFold: false }]);
+            changeRows(piece, a, (next) => [...next, { fabric, count: 1, onFold }]);
           },
         }, [icon("add"), t("Edit.addFabric")])]
       : []),
     ...(needsFold ? [note("edit-cutting-pick-fold", t("Edit.tapFoldSide"))] : []),
     ...(!needsFold && rows.some((r) => r.onFold) ? [note("edit-cutting-move-fold", t("Edit.tapToMoveFold"))] : []),
-    // The grainline is chosen on the fabric: only asked for while laying out.
-    ...(Engine.settings.activeTool === "layout" && !Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
+    // No grainline: the copies on the fabrics can't be lined up with its grain.
+    ...(!Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
     // A guess that's right: Looks right keeps it as it is, and goes on to the next guess.
     ...(isGuess(piece)
       ? [el("button", {
@@ -194,19 +262,14 @@ function isGuess(piece: paper.Layer): boolean {
 
 /**
  * Keeps a piece's cutting as it is, then opens the next guess on this fabric (or closes, with none
- * left). Outside Lay out, the next guess is the next traced piece's.
+ * left).
  */
 function looksRight(piece: paper.Layer, a: Redraw) {
   Engine.pushHistory(t("Edit.historyChecked"));
   Engine.confirmPiece(piece);
   Engine.syncLayoutCopies();
   Engine.saveSettings();
-  const laying = Engine.settings.activeTool === "layout";
-  const next = Engine.getGuessedPieceNames(Engine.activeFabric().id).find((name) => {
-    if (name === piece.name) return false;
-    const other = Engine.getLayoutPieces().find((l) => l.name === name);
-    return laying || (!!other && isTracedPiece(other));
-  }) ?? null;
+  const next = Engine.getGuessedPieceNames(Engine.activeFabric().id).find((name) => name !== piece.name) ?? null;
   setOpenCuttingPiece(next);
   a.refresh();
   a.refreshCanvas();
@@ -259,8 +322,8 @@ export function handleCuttingTap(pt: paper.Point, zoom: number, onChange: () => 
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return false;
   const tolerance = 12 / Math.max(0.05, zoom);
-  // While laying out, the tap can be on the piece's other half or a copy: read on the piece.
-  const places = Engine.settings.activeTool === "layout" ? Engine.layoutPlaces(piece) : [];
+  // The tap can be on a copy of the piece on a fabric, or its other half: read on the piece.
+  const places = Engine.layoutPlaces(piece);
   let at = pt;
   let hit = Engine.findLineAt(piece, pt, tolerance);
   for (const place of places) {
@@ -292,7 +355,7 @@ export function cutLabelText(piece: paper.Layer): string {
   const { rows } = Engine.getCutting(piece);
   if (rows.length === 0) return t("Edit.leftOut");
   const named = rows.length > 1 || rows[0].fabric !== MAIN_FABRIC_ID;
-  const parts = rows.map((r) => [String(r.count), ...(named ? [fabricName(r.fabric)] : []), ...(r.onFold ? [t("Edit.cutLabelOnFold")] : [])].join(" "));
+  const parts = rows.map((r) => [String(r.count), ...(named ? [fabricName(r.fabric)] : []), ...(r.onFold ? [t("Edit.cutLabelOnFold")] : [])].join(" ") + turnNote(r));
   return t("Edit.cutLabel").replace("{rows}", parts.join(" · "));
 }
 
@@ -360,26 +423,25 @@ export function setCuttingFromTyped(piece: paper.Layer, typed: string, a: Redraw
   return true;
 }
 
-// ---- Choosing the fold outside Lay out ----
+// ---- Choosing the fold ----
 
 /**
- * Outside Lay out, a traced piece open in the drawer that's cut on the fold: its sides are drawn
- * on the canvas, and a tap on one makes it the fold (again and again, till it's closed).
+ * A piece open in the drawer that's cut on the fold: its sides are drawn on the canvas, and a tap
+ * on one (or on a copy's) makes it the fold (again and again, till it's closed).
  */
 export function isPickingFold(): boolean {
-  if (Engine.settings.activeTool === "layout") return false;
   const piece = getOpenCuttingPiece();
   return !!piece && Engine.getCutting(piece).rows.some((r) => r.onFold);
 }
 
-/** Outside Lay out, a traced piece just put on the fold with no fold side opens in the drawer, which asks for one. */
+/** A traced piece just put on the fold with no fold side opens in the drawer, which asks for one. */
 function askForFoldSide(piece: paper.Layer) {
-  if (Engine.settings.activeTool === "layout" || !isTracedPiece(piece)) return;
+  if (!isTracedPiece(piece)) return;
   if (!Engine.getCutting(piece).rows.some((r) => r.onFold) || Engine.isFoldPicked(piece)) return;
   openCuttingAt(piece.name);
 }
 
-/** A tap while choosing a fold outside Lay out: on a side of the piece, it's the fold; anywhere else, the piece's cutting closes. */
+/** A tap while choosing a fold: on a side of the piece, it's the fold; anywhere else, the piece's cutting closes. */
 export function handleFoldPickTap(pt: paper.Point, zoom: number, onChange: () => void) {
   if (!isPickingFold()) return;
   if (handleCuttingTap(pt, zoom, onChange)) return;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { MAX_CUT_COUNT, MAIN_FABRIC_ID, clampCutCount, fabricIdForKind, fabricsFromSaved, fabricsWorthSaving, guessCutting, newFabric, rowsFromLegacyChoice } from "./cutting";
+import { MAX_CUT_COUNT, MAIN_FABRIC_ID, clampCutCount, fabricIdForKind, fabricsFromSaved, fabricsWorthSaving, guessCutting, isUsualTurn, newFabric, rightWayUp, rowsFromLegacyChoice, turnedOver, withTurns } from "./cutting";
 
 describe("cutting info", () => {
   it("maps each old cut choice to rows on the main fabric", () => {
@@ -54,5 +54,27 @@ describe("cutting info", () => {
     expect(fabricsWorthSaving([newFabric("main")])).toBe(false);
     expect(fabricsWorthSaving([{ ...newFabric("main"), width: 45, length: 60 }])).toBe(true);
     expect(fabricsWorthSaving([newFabric("main"), newFabric("lining", "l")])).toBe(true);
+  });
+
+  describe("which way pieces are cut", () => {
+    const row = (count: number, extra: object = {}) => ({ fabric: MAIN_FABRIC_ID, count, onFold: false, ...extra });
+
+    it("cuts pairs when nothing says otherwise, as patterns saved before the choice were", () => {
+      expect([rightWayUp(row(2)), turnedOver(row(2))]).toEqual([1, 1]);
+      expect([rightWayUp(row(3)), turnedOver(row(3))]).toEqual([2, 1]);
+      expect(isUsualTurn(row(3))).toBe(true);
+    });
+
+    it("keeps how many are turned over, and writes it down only when it isn't pairs", () => {
+      expect(withTurns(row(2), 2, 0)).toEqual({ fabric: MAIN_FABRIC_ID, count: 2, mirrored: 0, onFold: false });
+      expect(withTurns(row(2, { mirrored: 0 }), 1, 1)).toEqual({ fabric: MAIN_FABRIC_ID, count: 2, onFold: false });
+      expect(isUsualTurn(row(2, { mirrored: 0 }))).toBe(false);
+      expect(withTurns(row(2), 0, 0).count).toBe(1);
+    });
+
+    it("doesn't turn pieces over on the fold", () => {
+      expect(turnedOver(row(2, { onFold: true, mirrored: 2 }))).toBe(0);
+      expect(isUsualTurn(row(2, { onFold: true }))).toBe(true);
+    });
   });
 });

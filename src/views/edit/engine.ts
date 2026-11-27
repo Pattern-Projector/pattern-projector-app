@@ -15,7 +15,6 @@ export * from "./engine/piece-detect";
 export * from "./engine/style-select";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
-export * from "./engine/focus";
 export * from "./engine/fabrics";
 export * from "./engine/join";
 export * from "./engine/tools";
@@ -29,10 +28,8 @@ import {
   setBeforeSnapshot,
   isLayoutCopy,
   activeTracePath,
-  activeFabric,
 } from "./engine/state";
-import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, setAfterLayoutSync, startLayingOut, syncLayoutCopies } from "./engine/layout-copies";
-import { syncFocus } from "./engine/focus";
+import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, startLayingOut, syncLayoutCopies } from "./engine/layout-copies";
 import {
   pushHistory,
   resetHistory,
@@ -85,13 +82,6 @@ import {
 
 
 function getWorkspaceCenter(): paper.Point {
-  const w = activeFabric().width;
-  const l = activeFabric().length;
-  if (w > 0 && l > 0) {
-    const wPx = activeFabric().unit === "in" ? w * 96 : (w / 2.54) * 96;
-    const lPx = activeFabric().unit === "in" ? l * 96 : (l / 2.54) * 96;
-    return new paperScope!.Point(wPx / 2, lPx / 2);
-  }
   if (paperScope && paperScope.project) {
     const active = getActiveLayer();
     const activeBounds = active ? getLayerContentBounds(active) : null;
@@ -161,7 +151,7 @@ export function setLayersVisible(layers: paper.Layer[], visible: boolean) {
   }
   if (activeTracePath) updateTraceNodeMarkers();
   // A hidden piece isn't laid out: nor are its copies.
-  if (settings.activeTool === "layout") syncLayoutCopies();
+  syncLayoutCopies();
   updateLayoutSelectionBoxes();
   saveSettings();
 }
@@ -262,11 +252,7 @@ setHistoryHooks({
     // Only the points drawn: the line whose points they are stays picked (saving draws them
     // again), so a press on a point that doesn't move it doesn't lose them.
     clearPathHandles(false);
-    if (settings.activeTool === "layout") {
-      updateLayoutSelectionBoxes();
-    } else {
-      clearLayoutSelectionBoxes();
-    }
+    clearLayoutSelectionBoxes();
   },
   onRestored: () => {
     // Going back or forward replaces the pattern: the line that was picked isn't in it now.
@@ -275,6 +261,8 @@ setHistoryHooks({
     showPatternLayers();
     syncLayoutCopies();
   },
+  // The copies on the fabrics follow the pieces: made again once a change is finished.
+  onCommitted: syncLayoutCopies,
   saveSettings: (alreadySnapshotted?: boolean) => {
     saveSettings(alreadySnapshotted);
   },
@@ -283,7 +271,6 @@ setHistoryHooks({
 });
 
 setBeforeSnapshot(recordLayoutCopyPlacements);
-setAfterLayoutSync(syncFocus);
 
 setSeamHooks({
   saveSettings,

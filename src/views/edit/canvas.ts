@@ -4,8 +4,8 @@ import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
 import { renderCuttingChoices, syncCutLabels } from "./cutting";
-import { renderLayoutChoices } from "./layout-pieces";
 import { renderJoinChoices } from "./join-pieces";
+import { drawFabricPages, fabricPagesKey } from "./fabric-pages";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
@@ -71,13 +71,13 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   });
   resizeObserver.observe(workspace);
 
-  /** What the pan keeps in view: the pattern's pieces (and the fabric, while laying out). */
+  /** What the pan keeps in view: the pattern's pieces and the fabrics beside them. */
   let panBounds: { at: number; rect: paper.Rectangle | null } = { at: 0, rect: null };
-  const currentPanBounds = (wPx: number, lPx: number): paper.Rectangle | null => {
+  const currentPanBounds = (): paper.Rectangle | null => {
     const now = performance.now();
     if (now - panBounds.at < 400) return panBounds.rect;
-    let rect: paper.Rectangle | null =
-      Engine.settings.activeTool === "layout" && wPx > 0 && lPx > 0 ? new paper.Rectangle(0, 0, wPx, lPx) : null;
+    let rect: paper.Rectangle | null = null;
+    for (const page of Engine.fabricPages()) rect = rect ? rect.unite(page.rect) : page.rect.clone();
     scope.project?.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
       const lb = Engine.getLayerContentBounds(layer);
@@ -92,35 +92,30 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
    * across, stays on screen however far you pan.
    */
   const KEEP_IN_VIEW = 120;
-  const clampPan = (wPx: number, lPx: number, zoom: number) => {
+  const clampPan = (zoom: number) => {
     const s = Engine.settings;
-    const bounds = scope.view ? currentPanBounds(wPx, lPx) : null;
+    const bounds = scope.view ? currentPanBounds() : null;
     if (!bounds) return;
     const keep = Math.min(KEEP_IN_VIEW, scope.view.viewSize.width / 2 - 1, scope.view.viewSize.height / 2 - 1);
     if (keep <= 0) return;
     const reachX = (scope.view.viewSize.width / 2 - keep) / zoom;
     const reachY = (scope.view.viewSize.height / 2 - keep) / zoom;
     // The pattern point at the middle of the screen has to stay within reach of the pattern.
-    const cx = Math.min(Math.max(wPx / 2 - s.panX / zoom, bounds.left - reachX), bounds.right + reachX);
-    const cy = Math.min(Math.max(lPx / 2 - s.panY / zoom, bounds.top - reachY), bounds.bottom + reachY);
-    s.panX = (wPx / 2 - cx) * zoom;
-    s.panY = (lPx / 2 - cy) * zoom;
+    const cx = Math.min(Math.max(-s.panX / zoom, bounds.left - reachX), bounds.right + reachX);
+    const cy = Math.min(Math.max(-s.panY / zoom, bounds.top - reachY), bounds.bottom + reachY);
+    s.panX = -cx * zoom;
+    s.panY = -cy * zoom;
   };
 
   const updateTransform = () => {
     const s = Engine.settings;
-    
-    const w = Engine.activeFabric().width;
-    const l = Engine.activeFabric().length;
-    const unit = Engine.activeFabric().unit || "in";
-    const wPx = unit === "in" ? w * 96 : (w / 2.54) * 96;
-    const lPx = unit === "in" ? l * 96 : (l / 2.54) * 96;
     const zoom = s.zoom || 1;
-    clampPan(wPx, lPx, zoom);
+    clampPan(zoom);
 
     const zoomChanged = !!scope.view && Math.abs(scope.view.zoom - zoom) > 1e-9;
     if (scope.view) {
-      const center = new paper.Point(wPx / 2 - s.panX / zoom, lPx / 2 - s.panY / zoom);
+      // Pan is how far the canvas's origin is from the middle of the screen.
+      const center = new paper.Point(-s.panX / zoom, -s.panY / zoom);
       if (zoomChanged || !center.isClose(scope.view.center, 1e-6)) {
         panSnapshot.beforeMove();
       }
@@ -177,29 +172,17 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
   };
 
-  // While laying out, how long the fabric would need to be for the pieces past its end (worked
-  // out when the pattern's drawn, not on every pan and zoom).
-  let needed = { px: 0, more: 0 };
-  // How much of the fabric the layout uses, beside its size on the canvas (when it all fits).
-  let usedText = "";
   /** The page behind the pattern as last made, and what it was made from (see drawFabricBoundary). */
   let backgroundGroup: paper.Group | null = null;
   let backgroundKey: string | null = null;
+  /** The fabrics' pages, and what they were drawn from. */
+  const pagesGroup = new scope.Group({ insert: false });
+  pagesGroup.data = { isHelper: true };
+  let pagesKey: string | null = null;
+  let pagesQuickKey: string | null = null;
   const drawFabricBoundary = () => {
     if (!scope.project) return;
     const s = Engine.settings;
-    const w = Engine.activeFabric().width;
-    const l = Engine.activeFabric().length;
-    // The fabric shows only while laying out: the rest of the time it's the pattern alone.
-    const showFabric = s.activeTool === "layout" && w > 0 && l > 0;
-    // The fabric's size as typed: 60 in × 3 yd.
-    const units = Engine.getFabricUnits();
-    const size = `${Engine.formatFabricSize(Engine.toFabricUnit(w, units.width), units.width)} ${units.width} × ${Engine.formatFabricSize(Engine.toFabricUnit(l, units.length), units.length)} ${units.length}`;
-    // Folded: the half next to the fold (see getFabricArea).
-    const area = Engine.getFabricArea();
-    const folded = !!area?.folded;
-    const wPx = area?.width ?? 0;
-    const lPx = area?.length ?? 0;
     const zoom = s.zoom || 1;
 
     const prevActive = scope.project.activeLayer;
@@ -223,19 +206,27 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
     });
-    if (showFabric) {
-      const fabricRect = new scope.Rectangle(0, 0, wPx, lPx);
-      b = b ? b.unite(fabricRect) : fabricRect;
+
+    // The fabrics' pages are drawn again only when they'd differ. Working that out is slow with
+    // many copies, so it's only done when the fabrics or copies have changed.
+    const quick = JSON.stringify([zoom, Engine.layoutCopiesVersion(), Engine.getSelectedFabric()?.id, s.showFabrics, s.fabrics.map((f) => ({ ...f, placements: null }))]);
+    if (quick !== pagesQuickKey) {
+      pagesQuickKey = quick;
+      const nextPagesKey = fabricPagesKey(zoom);
+      if (nextPagesKey !== pagesKey) {
+        pagesKey = nextPagesKey;
+        drawFabricPages(pagesGroup, zoom);
+      }
     }
 
     // The page behind the pattern is made again only when it would differ. Making it again
     // every time counts as a change to the pattern, which is then all drawn again (see
     // pan-snapshot): slow for a big pattern, and this runs on every pointer move with the pen.
     const page = b as paper.Rectangle | null;
-    const key = showFabric
-      ? null
-      : `${page ? [page.x, page.y, page.width, page.height].join(",") : ""}|${s.svgBackgroundColor || "#ffffff"}`;
-    if (key !== null && key === backgroundKey && backgroundGroup?.parent === bg && fabricGroup.parent === bg && !fabricGroup.children.length) {
+    const key = `${page ? [page.x, page.y, page.width, page.height].join(",") : ""}|${s.svgBackgroundColor || "#ffffff"}`;
+    const copies = Engine.layoutCopiesGroup(true)!;
+    const inOrder = [backgroundGroup, pagesGroup, copies, fabricGroup].every((item, i) => item?.parent === bg && item.index === i);
+    if (key === backgroundKey && inOrder && !fabricGroup.children.length) {
       if (prevActive && prevActive !== bg && prevActive.project === scope.project) prevActive.activate();
       return;
     }
@@ -259,127 +250,12 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       bgGroup.addChild(bgRect);
     }
 
-    bg.addChild(bgGroup);
-    bg.addChild(fabricGroup);
+    // The pattern's page, the fabrics' pages, the copies on them, then the open piece's lines on top.
+    bg.addChildren([bgGroup, pagesGroup, copies, fabricGroup]);
     if (prevActive && prevActive !== bg && prevActive.project === scope.project) {
       prevActive.activate();
     }
-
     fabricGroup.removeChildren();
-    if (showFabric) {
-      const rect = new scope.Path.Rectangle({
-        point: [0, 0],
-        size: [wPx, lPx],
-        name: "fabricBoundary",
-        fillColor: new scope.Color(0.2, 0.5, 0.9, 0.1),
-        strokeColor: new scope.Color(0.15, 0.4, 0.85, 0.75),
-        strokeWidth: 2,
-        strokeScaling: false,
-      });
-      rect.data = { isHelper: true };
-      fabricGroup.addChild(rect);
-
-      // The more fabric the pieces past the end need, dashed, with how much.
-      if (needed.more > 0) {
-        const more = new scope.Path.Rectangle({
-          point: [0, lPx],
-          size: [wPx, Math.max(1, needed.px - lPx)],
-          fillColor: new scope.Color(0.85, 0.45, 0.1, 0.08),
-          strokeColor: new scope.Color(0.85, 0.45, 0.1, 0.8),
-          strokeWidth: 2,
-          dashArray: [10, 6],
-          strokeScaling: false,
-        });
-        more.data = { isHelper: true };
-        fabricGroup.addChild(more);
-        const moreLabel = new scope.PointText({
-          point: new scope.Point(wPx - 8 / zoom, lPx + 18 / zoom),
-          content: t("Edit.fabricMoreLabel").replace("{more}", Engine.formatFabricLength(needed.more, "up")),
-          fillColor: new scope.Color(0.7, 0.35, 0.05, 0.95),
-          fontSize: 12 / zoom,
-          fontWeight: "600",
-          fontFamily: "sans-serif",
-          justification: "right",
-        });
-        moreLabel.data = { isHelper: true };
-        fabricGroup.addChild(moreLabel);
-      }
-
-      if (folded) {
-        const foldEnd = new scope.Point(0, lPx);
-        const foldLine = new scope.Path.Line(new scope.Point(0, 0), foldEnd);
-        foldLine.strokeColor = new scope.Color(0.15, 0.4, 0.85, 0.9);
-        foldLine.strokeWidth = 5;
-        foldLine.dashArray = [12, 8];
-        foldLine.strokeScaling = false;
-        foldLine.data = { isHelper: true };
-        fabricGroup.addChild(foldLine);
-        const foldLabel = new scope.PointText({
-          point: new scope.Point(8 / zoom, lPx / 2),
-          content: t("Edit.fabricFold"),
-          fillColor: new scope.Color(0.15, 0.35, 0.7, 0.85),
-          fontSize: 12 / zoom,
-          fontWeight: "600",
-          fontFamily: "sans-serif",
-          justification: "left",
-        });
-        foldLabel.data = { isHelper: true };
-        fabricGroup.addChild(foldLabel);
-      }
-
-      // Draw grainline / nap indicator in top-left corner of fabric rectangle
-      const isDirectional = !!Engine.activeFabric().nap;
-      const pad = 20 / zoom;
-      const arrowLen = 36 / zoom;
-      const headSize = 6 / zoom;
-      const indicatorCol = new scope.Color(0.15, 0.35, 0.7, 0.85);
-
-      // Cross-grain is horizontal (width); lengthwise grain is vertical (top-to-bottom)
-      const p1 = new scope.Point(pad, pad);
-      const p2 = new scope.Point(pad, pad + arrowLen);
-      const line = new scope.Path.Line(p1, p2);
-      line.strokeColor = indicatorCol;
-      line.strokeWidth = 2;
-      line.strokeScaling = false;
-      line.data = { isHelper: true };
-      fabricGroup.addChild(line);
-
-      // Bottom arrowhead (always present: top-to-bottom)
-      const botHead = new scope.Path([
-        new scope.Point(p2.x - headSize, p2.y - headSize),
-        p2,
-        new scope.Point(p2.x + headSize, p2.y - headSize)
-      ]);
-      botHead.strokeColor = indicatorCol;
-      botHead.strokeWidth = 2;
-      botHead.strokeScaling = false;
-      botHead.data = { isHelper: true };
-      fabricGroup.addChild(botHead);
-
-      if (!isDirectional) {
-        const topHead = new scope.Path([
-          new scope.Point(p1.x - headSize, p1.y + headSize),
-          p1,
-          new scope.Point(p1.x + headSize, p1.y + headSize)
-        ]);
-        topHead.strokeColor = indicatorCol;
-        topHead.strokeWidth = 2;
-        topHead.strokeScaling = false;
-        topHead.data = { isHelper: true };
-        fabricGroup.addChild(topHead);
-      }
-
-      const lbl = new scope.PointText({
-        point: new scope.Point(pad + 10 / zoom, pad + arrowLen / 2 + 4 / zoom),
-        content: `${isDirectional ? `GRAIN / NAP ↓ (${size})` : `STRAIGHT GRAIN ↕ (${size})`}${usedText ? `  ·  ${usedText}` : ""}`,
-        fillColor: indicatorCol,
-        fontSize: 12 / zoom,
-        fontWeight: "600",
-        fontFamily: "sans-serif"
-      });
-      lbl.data = { isHelper: true };
-      fabricGroup.addChild(lbl);
-    }
   };
 
   // The pen's loupe with arrows: drawn again with the pattern (made just below).
@@ -387,22 +263,15 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   // The notch tool's − and + by the picked notch: moved with the pattern (made just below).
   let notchCount: NotchCount | null = null;
   const renderDrawings = () => {
-    const summary = Engine.settings.activeTool === "layout" ? Engine.getLayoutSummary() : null;
-    needed = { px: summary?.neededPx ?? 0, more: summary?.moreLength ?? 0 };
-    usedText = summary && !(summary.moreLength > 0)
-      ? t("Edit.fabricUsed")
-          .replace("{used}", Engine.formatFabricLength(summary.usedLength, "up"))
-          .replace("{left}", Engine.formatFabricLength(summary.leftLength, "down"))
-      : "";
     drawFabricBoundary();
-    // Under the pattern, like the fabric: each piece's colour and cut choice while laying out.
-    renderLayoutChoices(fabricGroup);
+    // Under the pattern, like the fabric: the open piece's sides and lines to choose from.
     renderCuttingChoices(fabricGroup);
     // Picking pieces to join: the ones picked, on top.
     renderJoinChoices();
     // A traced piece's label says how to cut it, under its name.
     syncCutLabels();
-    if (Engine.settings.activeTool === "layout") Engine.updateLayoutSelectionBoxes();
+    // A copy picked on a fabric: its box, round the copy as made again.
+    if (Engine.getSelectedCopy()) Engine.updateLayoutSelectionBoxes();
     updateCursor();
     if (scope.view) {
       // Changed: drawn properly, not as a moved picture.

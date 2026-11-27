@@ -88,7 +88,7 @@ export function flipHorizontal() {
     item.scale(-1, 1, target.center);
     syncGrainlineDataInItem(item);
   });
-  if (settings.activeTool === "layout" || settings.activeTool === "select") {
+  if (settings.activeTool === "select") {
     transformHooks.updateLayoutSelectionBoxes?.();
   }
   transformHooks.saveSettings?.();
@@ -103,7 +103,7 @@ export function flipVertical() {
     item.scale(1, -1, target.center);
     syncGrainlineDataInItem(item);
   });
-  if (settings.activeTool === "layout" || settings.activeTool === "select") {
+  if (settings.activeTool === "select") {
     transformHooks.updateLayoutSelectionBoxes?.();
   }
   transformHooks.saveSettings?.();
@@ -118,7 +118,7 @@ export function rotate90() {
     item.rotate(90, target.center);
     syncGrainlineDataInItem(item);
   });
-  if (settings.activeTool === "layout" || settings.activeTool === "select") {
+  if (settings.activeTool === "select") {
     transformHooks.updateLayoutSelectionBoxes?.();
   }
   transformHooks.saveSettings?.();

@@ -166,8 +166,8 @@ test.describe("Edit view", () => {
     await expect(page.locator(".btn-node-arrow-start")).toBeVisible();
 
     // Fabric 45 in wide and 2 1/2 yd long (a fraction, in yards: the length's unit), then the pieces fitted on it.
-    // Typed a key at a time, as people do: the field keeps every digit.
-    await page.locator(".btn-edit-layout").click();
+    // Typed a key at a time, as people do: the field keeps every digit. The fabric's picked in the drawer.
+    await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
     const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
     await width.selectText();
     await width.pressSequentially("45");
@@ -185,9 +185,12 @@ test.describe("Edit view", () => {
     await expect(page.locator(".toast")).toContainText("Laid out");
   });
 
-  test("lay out: the width first, then a tab for each fabric once there are two, each with its own size", async ({ page }) => {
+  test("fabrics: picked in the drawer, the width first, and another fabric with its own size", async ({ page }) => {
     await openInEditView(page);
-    await page.locator(".btn-edit-layout").click();
+    await openDrawer(page);
+    const main = page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]');
+    await main.click();
+    await expect(main).toHaveClass(/active/);
 
     // No width yet: just the width, empty, and a line on the canvas saying to set it.
     await expect(page.locator(".edit-layout-hint")).toBeVisible();
@@ -198,18 +201,20 @@ test.describe("Edit view", () => {
     await width.press("Enter");
     await expect(page.locator(".edit-layout-hint")).toBeHidden();
     await expect(page.locator('.edit-toolbar input[aria-label="Fabric length"]')).toBeVisible();
+    await expect(main.locator(".edit-fabric-row-size")).toHaveText("45 in");
 
-    // One fabric: no tabs, and Add fabric is a + at the end.
-    const tabs = page.locator(".edit-fabric-tabs .edit-fabric-tab");
-    await expect(tabs).toHaveCount(0);
-    await page.locator(".edit-fabric-add").click();
-
-    // Two: a tab each. The new one is shown, with its own width; the first keeps its.
-    await expect(tabs).toHaveCount(2);
-    await expect(tabs.nth(1)).toHaveClass(/active/);
+    // Another fabric, from the drawer: it's picked, with its own width; the first keeps its.
+    await page.locator(".edit-drawer .edit-fabrics-add").click();
+    const rows = page.locator(".edit-drawer .edit-fabric-row");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(1)).toHaveClass(/active/);
     await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("");
-    await tabs.first().click();
+    await main.click();
     await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveValue("45");
+
+    // Escape lets the fabric go: Select's own bar again.
+    await page.keyboard.press("Escape");
+    await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveCount(0);
   });
 
   test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {
@@ -239,14 +244,9 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
   });
 
-  test("cutting: shown only while laying out, opened under a piece's row to change it", async ({ page }) => {
+  test("cutting: on each piece's row, opened under it to change it", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
-    const piece = page.locator(".edit-drawer .edit-piece").first();
-    // Before Lay out: just the name.
-    await expect(piece.locator(".edit-piece-cutting-line")).toHaveCount(0);
-
-    await page.locator(".btn-edit-layout").click();
     const line = page.locator(".edit-drawer .edit-piece").first().locator(".edit-piece-cutting-line");
     await expect(line).toBeVisible();
     await expect(line).toHaveAttribute("aria-expanded", "false");
@@ -271,8 +271,9 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-piece-cutting-line [data-icon=\"seal_check\"]").first()).toBeVisible();
     await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
-    await page.locator(".btn-edit-select").click();
-    await expect(page.locator(".edit-drawer .edit-piece-cutting-line")).toHaveCount(0);
+    // Whatever the tool.
+    await linesMode(page, "trace");
+    await expect(page.locator(".edit-drawer .edit-piece-cutting-line").first()).toBeVisible();
   });
 
   test("bust adjustment: the waist dart style is offered, chosen, and applied", async ({ page }) => {

@@ -13,8 +13,8 @@ import { icon } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderJoinToolbar } from "./join-toolbar";
 
-/** Colours for pieces on the canvas, shared with Lay out's "Choose pieces". */
-export const PIECE_PALETTE = [
+/** Colours for pieces on the canvas. */
+const PIECE_PALETTE = [
   "#2563eb",
   "#059669",
   "#d97706",

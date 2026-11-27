@@ -117,7 +117,7 @@ export interface EditSettings {
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
 
-  activeTool: "select" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter" | "layout";
+  activeTool: "select" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
   selectTool?: "pointer" | "lasso" | "style";
   nodeSelectTool?: "pointer" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
@@ -161,8 +161,10 @@ export interface EditSettings {
 
   /** The fabrics the pattern is cut from. The first is Main. */
   fabrics: Fabric[];
-  /** The fabric Lay out is working on. */
+  /** The fabric being laid out: its settings are in the top bar, and Fit on fabric fits its copies. */
   activeFabricId: string;
+  /** Whether the fabrics are shown beside the pattern (unset: shown). */
+  showFabrics?: boolean;
 
   drawerCollapsedSections?: Record<string, boolean>;
   svgBounds?: { x: number; y: number; width: number; height: number } | null;
@@ -226,7 +228,7 @@ export const defaultSettings: EditSettings = {
 
 export const settings: EditSettings = JSON.parse(JSON.stringify(defaultSettings));
 
-/** The fabric Lay out is working on (Main when the saved one is gone). */
+/** The fabric being laid out (Main when the saved one is gone). */
 export function activeFabric(): Fabric {
   return settings.fabrics.find((f) => f.id === settings.activeFabricId) ?? settings.fabrics[0];
 }
@@ -250,8 +252,7 @@ export function getTopLevelItems(items: paper.Item[]): paper.Item[] {
   return Array.from(topItems);
 }
 
-/** Lay out's copies of pieces (see layout-copies.ts): shown while laying out, never part of the
- * pattern, so not saved, not in the history and not downloaded. */
+/** A copy of a piece on a fabric (see layout-copies.ts), or what's in one. */
 export function isLayoutCopy(item: paper.Item | null | undefined): boolean {
   return !!item?.data?.isLayoutCopy;
 }
@@ -266,21 +267,69 @@ export function getTopVisibleLayer(): paper.Layer | null {
   return layers[layers.length - 1] || null;
 }
 
-/** Takes Lay out's copies out of the project, and returns what puts them back where they were. */
-export function detachLayoutCopies(): () => void {
+/**
+ * The group the copies on the fabrics are in (see layout-copies.ts): in the Background layer, so
+ * they're never part of the pattern (not saved, not in the history, not downloaded) and the
+ * drawing tools pass them by. Made when `create` is set and it isn't there.
+ */
+export function layoutCopiesGroup(create = false): paper.Group | null {
   const project = paperScope?.project;
-  if (!project) return () => {};
-  const layers = project.layers.filter(isLayoutCopy).map((layer) => ({ layer, index: layer.index }));
-  const items = project
-    .getItems({ match: (i: paper.Item) => i.className !== "Layer" && isLayoutCopy(i) && !isLayoutCopy(i.layer) })
-    .map((item) => ({ item, parent: item.parent, index: item.index }));
-  if (layers.length === 0 && items.length === 0) return () => {};
-  items.forEach(({ item }) => item.remove());
-  layers.forEach(({ layer }) => layer.remove());
-  return () => {
-    layers.forEach(({ layer, index }) => project.insertLayer(Math.min(index, project.layers.length), layer));
-    items.forEach(({ item, parent, index }) => parent?.insertChild(Math.min(index, parent.children.length), item));
-  };
+  if (!project) return null;
+  let bg = project.layers.find((l) => l.name === "Background");
+  if (!bg) {
+    if (!create) return null;
+    const active = project.activeLayer;
+    bg = new paperScope!.Layer({ name: "Background", locked: true });
+    project.insertLayer(0, bg);
+    if (active && active !== bg) active.activate();
+  }
+  let group = bg.children.find((c) => c.data?.isLayoutCopies) as paper.Group | undefined;
+  if (!group && create) {
+    group = new paperScope!.Group({ insert: false });
+    group.data = { isLayoutCopies: true };
+    bg.addChild(group);
+  }
+  return group ?? null;
+}
+
+/** The copies on the fabrics, every fabric's. */
+export function layoutCopies(): paper.Group[] {
+  return (layoutCopiesGroup()?.children.filter(isLayoutCopy) ?? []) as paper.Group[];
+}
+
+/** The copy picked on a fabric, as which fabric, piece and copy it is (the copies are made afresh often). */
+let selectedCopyKey: string | null = null;
+const copyKey = (copy: paper.Item) => `${copy.data.layoutFabric}\n${copy.data.layoutCopyOf}\n${copy.data.layoutCopyIndex}`;
+
+export function setSelectedCopy(copy: paper.Item | null) {
+  selectedCopyKey = copy ? copyKey(copy) : null;
+}
+
+/** The copy picked on a fabric, if it's still there. */
+export function getSelectedCopy(): paper.Group | null {
+  if (!selectedCopyKey) return null;
+  return layoutCopies().find((c) => copyKey(c) === selectedCopyKey) ?? null;
+}
+
+/** The fabric picked on the canvas (its page or its tab): its settings are in the top bar. */
+let selectedFabricId: string | null = null;
+
+export function setSelectedFabric(id: string | null) {
+  selectedFabricId = id;
+  if (id && settings.fabrics.some((f) => f.id === id)) settings.activeFabricId = id;
+}
+
+export function getSelectedFabric(): Fabric | null {
+  return (selectedFabricId && settings.fabrics.find((f) => f.id === selectedFabricId)) || null;
+}
+
+/** Takes the copies on the fabrics out while saving, and returns what puts them back. */
+export function detachLayoutCopies(): () => void {
+  const group = layoutCopiesGroup();
+  const parent = group?.parent;
+  if (!group || !parent) return () => {};
+  group.remove();
+  return () => parent.addChild(group);
 }
 
 /** Takes transient helpers (handles, previews, highlight paths) out of non-Background layers during
@@ -316,35 +365,14 @@ function detachHelpers(): () => void {
   };
 }
 
-/** Run first when the project is saved: Lay out records where its copies are (on their pieces). */
+/** Run first when the project is saved: where the copies on the fabrics are is recorded. */
 let beforeSnapshot: (() => void) | null = null;
 export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
-/** Saves the project into settings.paperJSON, leaving out the background layer, helpers, and Lay out's
- * copies. */
-/** Pieces hidden only on screen (in Lay out, the ones not cut from the fabric shown). They aren't hidden in the pattern: shown while it's saved or kept in the history. */
-let focusHidden: paper.Layer[] = [];
-
-export function setFocusHidden(layers: paper.Layer[]) {
-  focusHidden = layers;
-}
-
-export function getFocusHidden(): paper.Layer[] {
-  return focusHidden;
-}
-
-export function withFocusShown<T>(fn: () => T): T {
-  const hidden = focusHidden.filter((l) => l.isInserted() && l.visible === false);
-  hidden.forEach((l) => (l.visible = true));
-  try {
-    return fn();
-  } finally {
-    hidden.forEach((l) => (l.visible = false));
-  }
-}
-
+/** Saves the project into settings.paperJSON, leaving out the background layer (and the copies
+ * on the fabrics in it) and helpers. */
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
@@ -354,11 +382,9 @@ export function snapshotProject() {
   beforeSnapshot?.();
   const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
   bgLayers.forEach(l => l.remove());
-  const reattachCopies = detachLayoutCopies();
   const reattachHelpers = detachHelpers();
-  settings.paperJSON = withFocusShown(() => paperScope!.project.exportJSON({ asString: true }));
+  settings.paperJSON = paperScope.project.exportJSON({ asString: true });
   reattachHelpers();
-  reattachCopies();
   bgLayers.forEach(l => {
     paperScope!.project.insertLayer(0, l);
   });

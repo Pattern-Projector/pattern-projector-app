@@ -68,7 +68,7 @@ export async function renderEditView(): Promise<ViewResult> {
   let notInFile = false;
   const releaseProjectLock = acquireProjectLock(state.currentProjectId);
   const statusSlot = el("div", { class: "edit-status-slot" });
-  // Laying out with no fabric width yet: a faint line in the middle of the canvas says what to do first.
+  // A fabric picked with no width yet: a faint line in the middle of the canvas says what to do first.
   const layoutHint = el("div", { class: "edit-layout-hint", "aria-live": "polite" });
 
   /** The dot on Save: there are changes that aren't in a file yet. */
@@ -214,7 +214,6 @@ export async function renderEditView(): Promise<ViewResult> {
   /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
   const pickTool = (tool: Engine.EditSettings["activeTool"]) => {
     const inMode =
-      Engine.settings.activeTool === "layout" ||
       (Engine.settings.activeTool === "alter" && AlterEngine.alterState.mode !== "none") ||
       isFindPiecesWizardActive();
     if (inMode) return;
@@ -266,20 +265,15 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.settings.activeTool = "trace";
   }
 
-  /** The whole pattern (and the fabric, when set) in view. */
-  const fitToScreen = () => {
+  /** The whole pattern and the fabrics beside it in view, or just `target`. */
+  const fitToScreen = (target?: paper.Rectangle) => {
     const ws = canvas.workspace;
     const vw = ws.clientWidth || 800;
     const vh = ws.clientHeight || 600;
-    const fab = Engine.activeFabric();
-    const ppi = fab.unit === "in" ? 96 : 96 / 2.54;
-    const hasFabric = fab.width > 0 && fab.length > 0;
-    const fw = hasFabric ? fab.width * ppi : 0;
-    const fh = hasFabric ? fab.length * ppi : 0;
-    // The fabric's in view only while laying out (it's shown only then).
-    const showsFabric = hasFabric && Engine.settings.activeTool === "layout";
-    let bounds: paper.Rectangle | null = showsFabric && Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
-    Engine.paperScope?.project?.layers.forEach((layer) => {
+    // The pattern and the fabrics beside it.
+    let bounds: paper.Rectangle | null = target?.clone() ?? null;
+    if (!target) for (const { rect } of Engine.fabricPages()) bounds = bounds ? bounds.unite(rect) : rect.clone();
+    if (!target) Engine.paperScope?.project?.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
       const lb = Engine.getLayerContentBounds(layer);
       if (lb && lb.width > 0 && lb.height > 0) bounds = bounds ? bounds.unite(lb) : lb.clone();
@@ -297,18 +291,18 @@ export async function renderEditView(): Promise<ViewResult> {
     const insetRight = drawerOpen ? drawerSlot.getBoundingClientRect().width : 0;
     const availW = Math.max(100, vw - insetLeft - insetRight);
     const availH = Math.max(100, vh - insetTop);
-    const targetW = b ? Math.max(100, b.width) : fw || 100;
-    const targetH = b ? Math.max(100, b.height) : fh || 100;
-    const cx = b ? b.center.x : fw / 2;
-    const cy = b ? b.center.y : fh / 2;
+    const targetW = b ? Math.max(100, b.width) : 100;
+    const targetH = b ? Math.max(100, b.height) : 100;
+    const cx = b ? b.center.x : 0;
+    const cy = b ? b.center.y : 0;
     const zoom = Math.max(0.02, Math.min((availW * 0.9) / targetW, (availH * 0.9) / targetH, 2));
     const s = Engine.settings;
     s.zoom = Math.round(zoom * 1000) / 1000;
     // The canvas centre, shifted to the middle of the space left.
     const offsetX = (insetLeft - insetRight) / 2;
     const offsetY = insetTop / 2;
-    s.panX = (fw / 2 - cx) * s.zoom + offsetX;
-    s.panY = (fh / 2 - cy) * s.zoom + offsetY;
+    s.panX = -cx * s.zoom + offsetX;
+    s.panY = -cy * s.zoom + offsetY;
     Engine.saveSettings();
     canvas.updateTransform();
     canvas.renderDrawings();
@@ -367,22 +361,14 @@ export async function renderEditView(): Promise<ViewResult> {
             };
           }
           Engine.normalizeImportedStrokes(item, scope);
-          const fab = Engine.activeFabric();
-          // Saved with a layout: the pieces go back where they were on the fabric.
+          // Laid out before the fabric was a page of its own: the pieces go back to where the
+          // copies' places were measured from.
           const fabricCorner = Engine.takeLayoutFromImport(item);
           if (fabricCorner) {
             item.translate(fabricCorner.multiply(-1));
             if (Engine.settings.svgBounds) {
               Engine.settings.svgBounds.x -= fabricCorner.x;
               Engine.settings.svgBounds.y -= fabricCorner.y;
-            }
-          } else if (fab.width > 0 && fab.length > 0) {
-            const shiftX = (fab.width * 96) / 2 - item.position.x;
-            const shiftY = (fab.length * 96) / 2 - item.position.y;
-            item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
-            if (Engine.settings.svgBounds) {
-              Engine.settings.svgBounds.x += shiftX;
-              Engine.settings.svgBounds.y += shiftY;
             }
           }
           Engine.settings.hiddenPieceNames = hiddenPieces;
@@ -401,7 +387,7 @@ export async function renderEditView(): Promise<ViewResult> {
             });
           });
 
-          // Opened in Lay out: its copies.
+          // The copies on its fabrics.
           Engine.syncLayoutCopies();
           // Saved first: the history starts from the pattern as it is (saveSettings keeps it in the settings).
           Engine.saveSettings();
@@ -487,13 +473,16 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.settings.activeTool = "trace";
   }
 
-  // The pattern comes back without Lay out's copies (they're never saved): made again if it's
-  // still laying out, back from another view too.
+  // The pattern comes back without the copies on its fabrics (they're never saved): made again,
+  // back from another view too.
   Engine.syncLayoutCopies();
   if (historyFile !== fileName) {
     closeFindPiecesWizard();
     resetDiscoveryCache(fileName);
     Engine.resetHistory(t("Edit.historyOpened"));
+    // Nothing picked on the fabrics of another pattern.
+    Engine.setSelectedCopy(null);
+    Engine.setSelectedFabric(null);
     historyFile = fileName;
   }
 
@@ -521,9 +510,10 @@ export async function renderEditView(): Promise<ViewResult> {
     if (tool === "trace") s.nodeSelectTool = "pointer";
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
+    // What was picked on the fabrics is let go with Select.
+    Engine.setSelectedCopy(null);
+    Engine.setSelectedFabric(null);
     s.currentTracePoints = [];
-    // Lay out's copies show only while laying out, once Fit on fabric has been used.
-    Engine.syncLayoutCopies();
     Engine.saveSettings();
     afterChange();
   };
@@ -609,7 +599,10 @@ export async function renderEditView(): Promise<ViewResult> {
       if (Engine.redo()) afterChange();
     },
     flipH: () => {
-      Engine.flipHorizontal();
+      // A copy picked on a fabric: it's turned over.
+      const copy = Engine.getSelectedCopy();
+      if (copy) Engine.turnCopy(copy, "over");
+      else Engine.flipHorizontal();
       afterChange();
     },
     flipV: () => {
@@ -617,7 +610,9 @@ export async function renderEditView(): Promise<ViewResult> {
       afterChange();
     },
     rotate: () => {
-      Engine.rotate90();
+      const copy = Engine.getSelectedCopy();
+      if (copy) Engine.turnCopy(copy, "quarter");
+      else Engine.rotate90();
       afterChange();
     },
     toggleDrawer: () => {
@@ -629,6 +624,7 @@ export async function renderEditView(): Promise<ViewResult> {
     project: () => void openPatternMode("project", { replace: true }),
     refresh: () => refreshUI(),
     refreshCanvas: () => canvas.renderDrawings(),
+    showRect: (rect) => fitToScreen(rect),
     isDirty,
   };
 
@@ -709,6 +705,16 @@ export async function renderEditView(): Promise<ViewResult> {
             save: () => actions.save(),
             isDirty,
             selectPenTool: () => setTool("trace"),
+            pickFabric: (id) => {
+              if (Engine.settings.activeTool !== "select") setTool("select");
+              Engine.setSelectedCopy(null);
+              Engine.setSelectedFabric(id);
+              // Its page in view, once it has one.
+              const page = Engine.fabricPages().find((p) => p.fabric.id === id);
+              if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
+              refreshUI();
+              canvas.renderDrawings();
+            },
           }, { animate })]
         : []),
     );
@@ -719,7 +725,8 @@ export async function renderEditView(): Promise<ViewResult> {
     // A change made since the last redraw goes in the history (not an alteration being set
     // up: that's one step, when it's applied).
     if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
-    const needsWidth = Engine.settings.activeTool === "layout" && !(Engine.activeFabric().width > 0);
+    const picked = Engine.getSelectedFabric();
+    const needsWidth = !!picked && !(picked.width > 0);
     layoutHint.textContent = needsWidth ? t("Edit.setFabricWidth") : "";
     layoutHint.hidden = !needsWidth;
     const existingContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");

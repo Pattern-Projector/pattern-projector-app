@@ -196,9 +196,10 @@ function exportPatternSvg(): string {
  * (`layout` is how patterns saved before cutting rows kept it), and the layer it was split from
  * by Find pieces (so the split can be undone later), whether it was traced with the pen (its label
  * says how to cut it); and which layers are the saved layout's
- * copies and fabric (taken out on opening, see takeLayoutFromImport).
+ * copies and fabric (taken out on opening, see takeLayoutFromImport), and whether the fabric is a
+ * page beside the pattern.
  */
-const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isMarkings", "isLeftovers"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isLayoutPage", "isMarkings", "isLeftovers"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -219,7 +220,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       )
     : []) as paper.Group[];
 
-  // A saved layout's copies and fabric aren't pieces: Lay out makes them afresh (see
+  // A saved layout's copies and fabric aren't pieces: they're made afresh (see
   // takeLayoutFromImport, which reads where the fabric was first).
   allChildGroups.filter(g => g.data?.isLayoutCopy || g.data?.isLayoutFabric).forEach(g => g.remove());
   const layerGroups = allChildGroups.filter(

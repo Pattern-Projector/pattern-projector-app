@@ -2,7 +2,7 @@ import { findShortcut, type ShortcutId } from "@/lib/shortcuts";
 import { drawMagnified, getMagnifierPosition, loupeSize, type MagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { handleLayoutChoiceTap, isChoosingPieces, layoutLayerAt } from "@/views/edit/layout-pieces";
+import { layoutLayerAt } from "@/views/edit/layout-pieces";
 import { cancelJoiningPieces, handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { deleteForTool } from "@/views/edit/delete";
 import { t } from "@/lib/i18n";
@@ -213,8 +213,8 @@ export function setupEditGestures(
   let isDraggingActiveGroup = false;
   /** Select tool: clicked an already-picked piece, so a release without dragging deselects it. */
   let pendingDeselectPiece = false;
-  /** The piece or copy being dragged while laying out. */
-  let layoutDragLayer: paper.Layer | null = null;
+  /** The copy on a fabric being dragged. */
+  let layoutDragLayer: paper.Group | null = null;
   let didPushDragGroupHistory = false;
   let activeSlashHandle: "start" | "end" | null = null;
   /** Adding a seam: the point of it pressed (moved if dragged, picked if not), and whether it was a double tap (which deletes it). */
@@ -1127,7 +1127,7 @@ export function setupEditGestures(
       }
 
       // Check if clicking rotation or scaling handle on selection bounding box
-      if ((s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
+      if ((s.activeTool === "select" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
         // The move button: drags what's picked, the piece or the items in it.
         const hitMove = Engine.layoutSelectionGroup.hitTest(pt, {
           fill: true,
@@ -1139,8 +1139,8 @@ export function setupEditGestures(
           didPushDragGroupHistory = false;
           if (hitMove.item.data.moveItems) isDraggingItems = true;
           else isDraggingActiveGroup = true;
-          // Laying out, the button moves its own piece, as dragging the piece does.
-          if (s.activeTool === "layout" && hitMove.item.data.layer) layoutDragLayer = hitMove.item.data.layer;
+          // A copy on a fabric: the button moves it, as dragging it does.
+          if (hitMove.item.data.layer?.data?.isLayoutCopy) layoutDragLayer = hitMove.item.data.layer;
           applyHandleCursor("move");
           return;
         }
@@ -1373,7 +1373,7 @@ export function setupEditGestures(
         if (!Engine.activeTracePath && grabShownPoint(pt, e, lasso, isDoubleTap)) return;
         // Tapping a piece label renames it (and its piece) without starting a line. Tapping a traced
         // piece's cut line changes how it's cut: typed with a mouse; on touch, it opens under the
-        // piece's row in the drawer, as in Lay out.
+        // piece's row in the drawer.
         if (!Engine.activeTracePath && !lasso) {
           const hitLabel = Engine.paperScope.project.hitTest(pt, {
             fill: true,
@@ -1797,29 +1797,6 @@ export function setupEditGestures(
         return;
       }
 
-      // --- 7.5 LAYOUT / FABRIC TOOL ---
-      // A drag moves a piece; a tap (on release, below) opens its menu.
-      if (s.activeTool === "layout") {
-        Engine.paperScope.project.deselectAll();
-        Engine.clearPathHandles();
-        const hitLayer = layoutLayerAt(pt, (e.pointerType === "touch" ? 16 : 8) / s.zoom);
-        if (hitLayer) {
-          hitLayer.activate();
-          s.activeLayerName = hitLayer.name;
-          // This one moves, even if another has the same name.
-          layoutDragLayer = hitLayer;
-          isDraggingActiveGroup = true;
-          didPushDragGroupHistory = false;
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        } else {
-          // Off the pieces: the canvas pans.
-          isDraggingCanvas = true;
-        }
-        return;
-      }
-
       // --- 9. SELECT TOOL (V) ---
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso") {
@@ -1836,6 +1813,41 @@ export function setupEditGestures(
           const selectTolerance = (e.pointerType === "touch" ? 20 : 12) / s.zoom;
 
           const isDoubleTap = isSecondTap(e);
+
+          // On a fabric: a tap on a copy picks it (a press on the picked one moves it), and a tap
+          // anywhere else on the fabric's page or its tab picks the fabric. A drag pans.
+          const copy = layoutLayerAt(pt, selectTolerance, true);
+          const fabricHit = copy ? null : Engine.fabricPageAt(pt, s.zoom);
+          if (copy || fabricHit) {
+            Engine.paperScope.project.deselectAll();
+            Engine.setPiecePicked(false);
+            Engine.clearPathHandles();
+            if (copy && copy === Engine.getSelectedCopy()) {
+              layoutDragLayer = copy;
+              isDraggingActiveGroup = true;
+              didPushDragGroupHistory = false;
+              return;
+            }
+            isDraggingCanvas = true;
+            pendingTapAction = () => {
+              Engine.setPickedPath(null);
+              Engine.setActiveStampItem(null);
+              Engine.setActiveGrainlineItem(null);
+              Engine.setSelectedCopy(copy);
+              Engine.setSelectedFabric(copy ? (copy.data.layoutFabric as string) : fabricHit!.id);
+              Engine.updateLayoutSelectionBoxes();
+              deps.renderDrawings();
+              deps.refreshUI?.();
+            };
+            return;
+          }
+          // Off the fabrics: what was picked on them is let go.
+          if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
+            Engine.setSelectedCopy(null);
+            Engine.setSelectedFabric(null);
+            Engine.updateLayoutSelectionBoxes();
+            deps.refreshUI?.();
+          }
 
           // A line picked on its own: a press on it again moves just it, even where another's nearer.
           const picked = Engine.getPickedPath();
@@ -2085,7 +2097,7 @@ export function setupEditGestures(
         }
       }
 
-      if (!isSpacePressed && (s.activeTool === "select" || s.activeTool === "layout" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
+      if (!isSpacePressed && (s.activeTool === "select" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
         const tol = 14 / s.zoom;
         const hitHandle = Engine.layoutSelectionGroup.hitTest(pt, {
           fill: true,
@@ -2659,8 +2671,8 @@ export function setupEditGestures(
       if (didPushDragGroupHistory) {
         pendingDeselectPiece = false;
         Engine.saveSettings();
-        // Laying out: the drawer's fabric used and left follows the piece moved.
-        if (s.activeTool === "layout" && deps.refreshUI) deps.refreshUI();
+        // A copy moved on a fabric: what the fabric's tab says follows it.
+        if (layoutDragLayer && deps.refreshUI) deps.refreshUI();
       } else if (pendingDeselectPiece) {
         pendingDeselectPiece = false;
         Engine.setPiecePicked(false);
@@ -2810,13 +2822,6 @@ export function setupEditGestures(
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
         }
-      }
-
-      if (isChoosingPieces() && !hadMultiplePointers && !isDragThresholdExceeded) {
-        handleLayoutChoiceTap(pt, s.zoom, () => {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        });
       }
 
       // A quick tap with two fingers undoes, with three redoes.
@@ -3165,10 +3170,11 @@ export function setupEditGestures(
         if (!stopJoiningPieces()) closeFindPiecesWizard({ refresh: () => deps.refreshUI?.(), refreshCanvas: deps.renderDrawings });
         return;
       }
-      if (Engine.settings.activeTool === "layout") {
-        Engine.settings.activeTool = "select";
-        Engine.syncLayoutCopies();
-        Engine.saveSettings();
+      // A copy or a fabric picked: let go.
+      if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
+        Engine.setSelectedCopy(null);
+        Engine.setSelectedFabric(null);
+        Engine.updateLayoutSelectionBoxes();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
         return;

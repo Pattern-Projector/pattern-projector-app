@@ -1,8 +1,9 @@
-import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { holdWaypoints, setSelectedWaypoint, splitLineAt, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
+import { getLayerContentBounds } from "../layout";
 
 interface HandlesHooks {
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -568,7 +569,7 @@ function selectedGrainlineGroup(): paper.Group | null {
 
 export function updateLayoutSelectionBoxes() {
   clearLayoutSelectionBoxes();
-  if (!paperScope || !paperScope.project || (settings.activeTool !== "layout" && settings.activeTool !== "select" && settings.activeTool !== "stamp" && settings.activeTool !== "text")) return;
+  if (!paperScope || !paperScope.project || (settings.activeTool !== "select" && settings.activeTool !== "stamp" && settings.activeTool !== "text")) return;
 
   const group = new paperScope.Group();
   group.data = { isHelper: true };
@@ -637,6 +638,16 @@ export function updateLayoutSelectionBoxes() {
         startBounds: box.clone(),
       }),
     );
+    bringSelectionToFront(group);
+    return;
+  }
+
+  // A copy picked on its fabric: it, to move and turn. The pieces stay where they are.
+  const copy = settings.activeTool === "select" ? getSelectedCopy() : null;
+  if (copy) {
+    const bounds = getLayerContentBounds(copy);
+    if (!bounds) return;
+    drawSelectionBox(group, bounds, zoom, { isItemRotateHandle: true, targetItem: copy, center: bounds.center }, { layer: copy }, null);
     bringSelectionToFront(group);
     return;
   }

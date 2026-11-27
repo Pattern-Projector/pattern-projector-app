@@ -22,6 +22,8 @@ interface HistoryHooks {
   onPostRestore?: () => void;
   /** After going back or forward to another state (not after recording one). */
   onRestored?: () => void;
+  /** After a finished change is recorded. */
+  onCommitted?: () => void;
   saveSettings?: (alreadySnapshotted?: boolean) => void;
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
@@ -65,7 +67,7 @@ function getDefaultActionLabel(tool: string): string {
 /** What the history is about: the pattern, not the tools' settings or the view. A change to
  * anything else alone isn't a step, and going back keeps where the view is. */
 const PATTERN_KEYS = ["paperJSON", "guidelines", "hiddenPieceNames", "fabrics", "groups"];
-const KEPT_ON_RESTORE = ["zoom", "panX", "panY"];
+const KEPT_ON_RESTORE = ["zoom", "panX", "panY", "showFabrics"];
 
 /** paper.js's exported JSON without the on-screen helpers (handles, guideline overlays) or what's
  * selected: neither is part of the pattern. Items are ["ClassName", { ...props, children }]. */
@@ -130,7 +132,7 @@ export function samePattern(a: HistoryEntry, b: HistoryEntry): boolean {
 let pendingLabel: string | null = null;
 
 /**
- * Whether two steps differ only in what Lay out notes for itself: where a piece lies on a fabric
+ * Whether two steps differ only in what laying out notes for itself: where a piece lies on a fabric
  * (`origins`, which follows the pattern), and where the copies of a piece go when the piece had
  * none noted before (new pieces, or copies shown for the first time). Moving a copy changes one
  * already noted, and is a step.
@@ -163,7 +165,7 @@ function append(label: string): boolean {
   const next = capture(label);
   const top = historyStack[historyIndex];
   if (historyIndex >= 0 && top && samePattern(top, next)) return false;
-  // Lay out's own notes go with the step they follow from (a split while laying out, say), not
+  // Laying out's own notes go with the step they follow from (a piece split, say), not
   // in a step of their own that Undo would take back with nothing to see.
   if (historyIndex >= 0 && top && onlyLayoutNotes(top, next)) {
     historyStack[historyIndex] = { ...next, label: top.label };
@@ -210,6 +212,7 @@ export function commitHistory(): boolean {
   const added = append(pendingLabel || getDefaultActionLabel(settings.activeTool));
   // Either way the gesture's over: a label kept for a change that never came is dropped.
   pendingLabel = null;
+  if (added) hooks.onCommitted?.();
   return added;
 }
 

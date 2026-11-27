@@ -1,6 +1,6 @@
 /**
  * The lines on a piece that decide how it's laid out: its grainline, and the side that goes on the
- * fold. Lay out shows them for the piece whose cutting is open in the drawer, and a tap chooses them.
+ * fold. They're shown for the piece whose cutting is open in the drawer, and a tap chooses them.
  */
 import { renderGrainlineContent } from "./tools/grainline";
 import { confirmCutting, getCutting, getStraightLines, isFoldPicked, keepGuessedFold } from "./layout-copies";

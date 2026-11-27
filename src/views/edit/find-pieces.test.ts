@@ -232,7 +232,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
 
   it("is undone in one step while laying out, though Lay out then notes where the new pieces are", () => {
     buildSamplePattern();
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     Object.assign(Engine.activeFabric(), { width: 60, length: 40, unit: "in" });
     Engine.syncLayoutCopies();
     // (What saving does in the app, which keeps the pattern in the settings)

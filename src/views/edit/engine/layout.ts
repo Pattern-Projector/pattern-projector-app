@@ -1,11 +1,11 @@
-import { paperScope, activeFabric, isLayoutCopy, type FabricUnit, type GrainlineArrowMode } from "./state";
+import { paperScope, settings, activeFabric, layoutCopies, type FabricUnit, type GrainlineArrowMode } from "./state";
 import { pushHistory } from "./history";
-import type { CutRow } from "@/lib/cutting";
+import type { CutRow, Fabric } from "@/lib/cutting";
 
 interface LayoutHooks {
   /** How a piece is cut from the fabric being laid out (null: not at all), and its fold line (layout-copies.ts, which uses this module). */
-  getCutRow?: (layer: paper.Layer) => CutRow | null;
-  getFoldEdge?: (layer: paper.Layer) => { a: paper.Point; b: paper.Point } | null;
+  getCutRow?: (layer: paper.Layer, fabricId?: string) => CutRow | null;
+  getFoldEdge?: (layer: paper.Group) => { a: paper.Point; b: paper.Point } | null;
   saveSettings?: () => void;
   getSelectedLayers?: () => paper.Layer[];
   isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
@@ -28,7 +28,7 @@ interface LayerGrainInfo {
   axisAngle: number | null;
 }
 
-export function getLayerGrainInfo(layer: paper.Layer): LayerGrainInfo {
+export function getLayerGrainInfo(layer: paper.Group): LayerGrainInfo {
   if (!paperScope) return { glGroup: null, arrows: "both", oneWayVector: null, axisAngle: null };
 
   const gls = layer.getItems({
@@ -77,7 +77,7 @@ export function getLayerGrainInfo(layer: paper.Layer): LayerGrainInfo {
   };
 }
 
-export function rotateLayerItems(layer: paper.Layer, angleDeg: number, pivot?: paper.Point) {
+export function rotateLayerItems(layer: paper.Group, angleDeg: number, pivot?: paper.Point) {
   if (!paperScope || Math.abs(angleDeg) < 1e-4) return;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper);
   if (realChildren.length === 0) return;
@@ -97,7 +97,7 @@ export function rotateLayerItems(layer: paper.Layer, angleDeg: number, pivot?: p
   });
 }
 
-export function translateLayerItems(layer: paper.Layer, delta: paper.Point) {
+export function translateLayerItems(layer: paper.Group, delta: paper.Point) {
   if (!paperScope || (Math.abs(delta.x) < 1e-4 && Math.abs(delta.y) < 1e-4)) return;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper);
   realChildren.forEach(child => {
@@ -325,7 +325,7 @@ function cutShapes(root: paper.Item): paper.Path[] {
  * Where a piece's cut shapes are (its outline, without the labels and fold arrows drawn outside
  * it), or all of it when it has none.
  */
-function getCutBounds(layer: paper.Layer): paper.Rectangle | null {
+function getCutBounds(layer: paper.Group): paper.Rectangle | null {
   if (layer.visible === false) return null;
   let bounds: paper.Rectangle | null = null;
   for (const path of cutShapes(layer)) {
@@ -401,7 +401,7 @@ function shapeAsPath(shape: paper.Shape): paper.Path {
   return path;
 }
 
-export function getLayerContentBounds(layer: paper.Layer): paper.Rectangle | null {
+export function getLayerContentBounds(layer: paper.Group): paper.Rectangle | null {
   if (!paperScope || layer.visible === false) return null;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false);
   if (realChildren.length === 0) return null;
@@ -419,7 +419,7 @@ export function getLayerContentBounds(layer: paper.Layer): paper.Rectangle | nul
  * Turns a piece so its grainline runs down the fabric's length. With a nap or one-way print, its
  * one-way arrow (or the grainline's start to end) points down; otherwise whichever way is nearer.
  */
-export function snapLayerToGrain(layer: paper.Layer): void {
+export function snapLayerToGrain(layer: paper.Group): void {
   const info = getLayerGrainInfo(layer);
   if (info.axisAngle === null) return;
 
@@ -459,8 +459,7 @@ function isMetric(unit: FabricUnit): boolean {
 }
 
 /** The units the fabric's width and length are typed in: inches and yards, or centimetres and metres, unless chosen. */
-export function getFabricUnits(): { width: FabricUnit; length: FabricUnit } {
-  const fab = activeFabric();
+export function getFabricUnits(fab: Fabric = activeFabric()): { width: FabricUnit; length: FabricUnit } {
   const metric = fab.unit === "cm";
   const fits = (u: FabricUnit | undefined) => (u && isMetric(u) === metric ? u : undefined);
   return { width: fits(fab.widthUnit) ?? (metric ? "cm" : "in"), length: fits(fab.lengthUnit) ?? (metric ? "m" : "yd") };
@@ -519,8 +518,8 @@ export function formatFabricSize(value: number, unit: FabricUnit): string {
  * A length of fabric (in the fabric's `unit`) as it's bought: in yards to the eighth, or metres
  * to the tenth, rounded up (enough) or down (no more than there is).
  */
-export function formatFabricLength(value: number, round: "up" | "down"): string {
-  const metric = activeFabric().unit === "cm";
+export function formatFabricLength(value: number, round: "up" | "down", fab: Fabric = activeFabric()): string {
+  const metric = fab.unit === "cm";
   const unit: FabricUnit = metric ? "m" : "yd";
   const steps = metric ? 10 : 8;
   const fit = round === "up" ? Math.ceil : Math.floor;
@@ -536,8 +535,8 @@ function roundUpLength(value: number): number {
 }
 
 /** Pattern units in one of the fabric's units. */
-function fabricPpi(): number {
-  return activeFabric().unit === "cm" ? 96 / 2.54 : 96;
+function fabricPpi(fab: Fabric = activeFabric()): number {
+  return fab.unit === "cm" ? 96 / 2.54 : 96;
 }
 
 /**
@@ -545,10 +544,9 @@ function fabricPpi(): number {
  * the half next to the fold, on the left), its full width (selvedge to selvedge), and the space
  * between pieces. Null with no fabric size.
  */
-export function getFabricArea(): { width: number; length: number; fullWidth: number; folded: boolean; gap: number; ppi: number } | null {
-  const fab = activeFabric();
+export function getFabricArea(fab: Fabric = activeFabric()): { width: number; length: number; fullWidth: number; folded: boolean; gap: number; ppi: number } | null {
   if (!(fab.width > 0 && fab.length > 0)) return null;
-  const ppi = fabricPpi();
+  const ppi = fabricPpi(fab);
   const fullWidth = fab.width * ppi;
   const folded = !!fab.folded;
   return {
@@ -561,22 +559,87 @@ export function getFabricArea(): { width: number; length: number; fullWidth: num
   };
 }
 
-/** The layers laid out: the pieces shown and not locked, and Lay out's copies. */
-function layoutLayers(): paper.Layer[] {
-  return paperScope?.project?.layers.filter(
-    l => l.name !== 'Background' &&
-    (layoutHooks.isLayerVisible ? layoutHooks.isLayerVisible(l) : l.visible !== false) &&
-    !(layoutHooks.isLayerLocked ? layoutHooks.isLayerLocked(l) : l.locked) &&
-    l.children.some(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false)
-  ) ?? [];
+/** Room between the pattern and the fabric beside it, and between fabrics: two inches. */
+const PAGE_GAP_PX = 192;
+
+/** The fabrics shown as pages beside the pattern: those with a width. */
+export function pageFabrics(): Fabric[] {
+  return settings.fabrics.filter((f) => f.width > 0);
+}
+
+/** How wide a fabric's page is: the part pieces go on (folded, the half by the fold). */
+function pageWidth(fab: Fabric): number {
+  const full = fab.width * fabricPpi(fab);
+  return fab.folded ? full / 2 : full;
+}
+
+/**
+ * Where a fabric is (the one being laid out when none is given): its top-left corner. The fabrics
+ * are pages in a row to the right of the pattern, level with its top. The pieces stay where the
+ * pattern has them; each fabric holds their copies, placed from its corner.
+ */
+export function fabricOrigin(fab: Fabric = activeFabric()): paper.Point {
+  let bounds: paper.Rectangle | null = null;
+  for (const layer of paperScope?.project?.layers ?? []) {
+    if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric) continue;
+    const b = getLayerContentBounds(layer);
+    if (b) bounds = bounds ? bounds.unite(b) : b;
+  }
+  let x = bounds ? bounds.right + PAGE_GAP_PX : 0;
+  for (const other of pageFabrics()) {
+    if (other.id === fab.id) break;
+    x += pageWidth(other) + PAGE_GAP_PX;
+  }
+  return new paperScope!.Point(x, bounds?.top ?? 0);
+}
+
+/**
+ * The fabrics' pages as they're shown beside the pattern (none while they're hidden): each one's
+ * rectangle, as long as the fabric (or, with no length yet, as long as it's wide).
+ */
+export function fabricPages(): { fabric: Fabric; rect: paper.Rectangle }[] {
+  if (!paperScope || settings.showFabrics === false) return [];
+  return pageFabrics().map((fabric) => {
+    const width = pageWidth(fabric);
+    const length = fabric.length > 0 ? fabric.length * fabricPpi(fabric) : width;
+    return { fabric, rect: new paperScope!.Rectangle(fabricOrigin(fabric), new paperScope!.Size(width, length)) };
+  });
+}
+
+/** The fabric whose page (or the tab above it, its name and size) is at a point, at this zoom. */
+export function fabricPageAt(pt: paper.Point, zoom: number): Fabric | null {
+  const tab = 24 / Math.max(0.01, zoom);
+  for (const { fabric, rect } of fabricPages()) {
+    if (rect.contains(pt)) return fabric;
+    const above = new paperScope!.Rectangle(rect.left, rect.top - tab, Math.max(rect.width, 240 / Math.max(0.01, zoom)), tab);
+    if (above.contains(pt)) return fabric;
+  }
+  return null;
+}
+
+/** The copies on a fabric (the one being laid out when none is given) that are shown. */
+function layoutLayers(fab: Fabric = activeFabric()): paper.Group[] {
+  return layoutCopies().filter(
+    (l) => l.data.layoutFabric === fab.id && l.visible !== false &&
+      l.children.some((c) => c.name !== "fabricBoundary" && !c.data?.isHelper && c.visible !== false),
+  );
+}
+
+/** What a copy is called in the summary: its piece's name, numbered when the piece has more than one. */
+function layoutName(layer: paper.Group): string {
+  if (!layer.data?.isLayoutCopy) return layer.name;
+  const of = layer.data.layoutCopyOf as string;
+  const several = layoutCopies().filter((l) => l.data.layoutFabric === layer.data.layoutFabric && l.data.layoutCopyOf === of).length > 1;
+  return several ? layer.name : of;
 }
 
 /** The row a piece (or a copy of it) has on the fabric being laid out; one on the main fabric when there's no way to tell. */
-function cutRowOf(layer: paper.Layer): CutRow | null {
-  const piece = isLayoutCopy(layer)
-    ? paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && !isLayoutCopy(l))
+function cutRowOf(layer: paper.Group): CutRow | null {
+  const fabric = (layer.data?.layoutFabric as string | undefined) ?? activeFabric().id;
+  const piece = layer.data?.isLayoutCopy
+    ? paperScope!.project.layers.find((l) => l.name === layer.data.layoutCopyOf && l.name !== "Background")
     : layer;
-  return piece && layoutHooks.getCutRow ? layoutHooks.getCutRow(piece) : { fabric: activeFabric().id, count: 1, onFold: false };
+  return piece && layoutHooks.getCutRow ? layoutHooks.getCutRow(piece as paper.Layer, fabric) : { fabric, count: 1, onFold: false };
 }
 
 /**
@@ -585,23 +648,26 @@ function cutRowOf(layer: paper.Layer): CutRow | null {
  * the pieces past its end need, and the pieces to cut that aren't across it. `neededPx` is the
  * length used, in pattern units. Null with no fabric size, or no piece on it yet.
  */
-export function getLayoutSummary(): { usedLength: number; leftLength: number; moreLength: number; neededPx: number; offNames: string[] } | null {
-  const area = getFabricArea();
+export function getLayoutSummary(fab: Fabric = activeFabric()): { usedLength: number; leftLength: number; moreLength: number; neededPx: number; offNames: string[] } | null {
+  const area = getFabricArea(fab);
   if (!area) return null;
   // Across the fabric, and down it as far as it goes or further: more fabric would hold it.
   const fabric = new paperScope!.Rectangle(0, 0, area.width, Number.MAX_SAFE_INTEGER).expand(1);
+  const corner = fabricOrigin(fab);
   let usedPx = 0;
   let anyOn = false;
   const offNames: string[] = [];
-  for (const layer of layoutLayers()) {
+  for (const layer of layoutLayers(fab)) {
     if (!cutRowOf(layer)) continue;
-    const b = getCutBounds(layer);
-    if (!b) continue;
+    const onPage = getCutBounds(layer);
+    if (!onPage) continue;
+    // From the fabric's corner.
+    const b = new paperScope!.Rectangle(onPage.point.subtract(corner), onPage.size);
     if (fabric.contains(b)) {
       anyOn = true;
       usedPx = Math.max(usedPx, b.bottom);
     } else {
-      offNames.push(layer.name);
+      offNames.push(layoutName(layer));
     }
   }
   if (!anyOn) return null;
@@ -629,7 +695,7 @@ interface AutofitResult {
  * with the piece beside it. A quarter turn at most to line it up, and a half turn to bring the
  * piece to the right side if `allow180`. Returns false when it can't.
  */
-function turnFoldToSide(layer: paper.Layer, allow180: boolean): boolean {
+function turnFoldToSide(layer: paper.Group, allow180: boolean): boolean {
   const fold = () => layoutHooks.getFoldEdge?.(layer) ?? null;
   const edge = fold();
   if (!edge) return false;
@@ -658,16 +724,19 @@ export function autofitPieces(): AutofitResult {
     return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
   }
 
-  let layers = layoutLayers();
   const fab = activeFabric();
-  if (layers.length === 0 || !(fab.width > 0)) {
-    return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
+  if (!(fab.width > 0)) {
+    return { placedCount: 0, unplacedNames: layoutLayers().map(layoutName), usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   pushHistory();
-  // The copies each piece needs are made now, and fitted with it.
+  // The copies each piece needs are made now, and fitted.
   layoutHooks.startLayingOut?.();
-  layers = layoutLayers();
+  const layers = layoutLayers();
+  if (layers.length === 0) return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
+  // Fitted from the fabric's corner, then put back beside the pattern.
+  const corner = fabricOrigin();
+  layers.forEach((l) => translateLayerItems(l, corner.multiply(-1)));
 
   // Laid out on fabric long enough for every piece one below the other, however it's turned: what
   // fits goes on the fabric there is first, and the rest past its end.
@@ -680,12 +749,13 @@ export function autofitPieces(): AutofitResult {
   fab.length = Math.max(length || 0, Math.ceil(stacked / fabricPpi()) + 1);
   // The grid's as fine as for the fabric there is (or as wide as it is long, with no length).
   const result = placePieces(layers, getFabricArea()!, (length || fab.width) * fabricPpi());
+  layers.forEach((l) => translateLayerItems(l, corner));
   fab.length = !fillLength ? length : result.placedCount > 0 ? roundUpLength(result.usedLengthPx / fabricPpi()) : 0;
   layoutHooks.saveSettings?.();
   return result;
 }
 
-function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof getFabricArea>>, gridLength: number): AutofitResult {
+function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof getFabricArea>>, gridLength: number): AutofitResult {
   const scope = paperScope!;
 
   const fabricW = Math.max(1, area.fullWidth);
@@ -706,7 +776,7 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
   const padCells = Math.ceil(gapPx / 2 / cellPx - 1e-6);
 
   interface Piece {
-    layer: paper.Layer;
+    layer: paper.Group;
     onFold: boolean;
     /** The grid's corner (in pattern units) the masks are from: centred on the piece, so turning
      * the mask is turning the piece about its centre. */
@@ -717,7 +787,7 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
   }
 
   const pieces: Piece[] = [];
-  const skipped: paper.Layer[] = [];
+  const skipped: paper.Group[] = [];
   const notOnFoldNames: string[] = [];
   for (const layer of layers) {
     const row = cutRowOf(layer);
@@ -728,7 +798,7 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
     snapLayerToGrain(layer);
     const wantsFold = folded && row.onFold;
     const onFold = wantsFold && turnFoldToSide(layer, allow180);
-    if (wantsFold && !onFold) notOnFoldNames.push(layer.name);
+    if (wantsFold && !onFold) notOnFoldNames.push(layoutName(layer));
     const bounds = getCutBounds(layer);
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) continue;
     const { mask, origin } = rasterizePiece(layer, bounds, cellPx, padCells);
@@ -790,7 +860,7 @@ function placePieces(layers: paper.Layer[], area: NonNullable<ReturnType<typeof 
       maxRightPx = Math.max(maxRightPx, placed.right);
       maxBottomPx = Math.max(maxBottomPx, placed.bottom);
     } else {
-      unplacedNames.push(piece.layer.name || "Piece");
+      unplacedNames.push(layoutName(piece.layer) || "Piece");
       const b = getCutBounds(piece.layer)!;
       translateLayerItems(piece.layer, new scope.Point(fabricW + gapPx + 24 - b.left, overflowCursorY - b.top));
       overflowCursorY += b.height + gapPx + 16;
@@ -850,7 +920,7 @@ function seededRandom(seed: number): () => number {
  * A piece on a grid of `cell`-sized squares centred on it, with `pad` cells round it for the gap:
  * a cell's filled if its centre is inside the piece or its outline crosses it.
  */
-function rasterizePiece(layer: paper.Layer, bounds: paper.Rectangle, cell: number, pad: number): { mask: Mask; origin: paper.Point } {
+function rasterizePiece(layer: paper.Group, bounds: paper.Rectangle, cell: number, pad: number): { mask: Mask; origin: paper.Point } {
   const scope = paperScope!;
   const rawW = Math.max(1, Math.ceil(bounds.width / cell));
   const rawH = Math.max(1, Math.ceil(bounds.height / cell));

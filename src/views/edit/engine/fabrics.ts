@@ -2,7 +2,7 @@
  * The pattern's fabrics: finding one by its kind, naming the kinds a cutting row can be on, and
  * adding the ones a piece's rows need. The names shown for them are the views' (they translate).
  */
-import { MAIN_FABRIC_ID, newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
+import { newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
 import { getCutRow, getCutting, getLayoutPieces } from "./layout-copies";
 import { settings } from "./state";
 
@@ -42,13 +42,6 @@ export function nextFabricKind(): FabricKind | null {
 /** The pieces cut from a fabric (they have a row on it), by name. */
 function getPiecesOnFabric(fabricId: string): paper.Layer[] {
   return getLayoutPieces().filter((l) => !!getCutRow(l, fabricId));
-}
-
-/** What Lay out offers to switch between: the fabrics a piece is cut from, and the one being laid out, with how many pieces go on each. */
-export function getLayoutFabrics(): { fabric: Fabric; pieces: number }[] {
-  return settings.fabrics
-    .map((fabric) => ({ fabric, pieces: getPiecesOnFabric(fabric.id).length }))
-    .filter(({ fabric, pieces }) => pieces > 0 || fabric.id === settings.activeFabricId || fabric.id === MAIN_FABRIC_ID);
 }
 
 /** The pieces on a fabric whose cutting is still a guess. */

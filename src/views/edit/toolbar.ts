@@ -50,6 +50,8 @@ export interface EditActions {
   refresh: () => void;
   /** Redraws the pattern. */
   refreshCanvas: () => void;
+  /** Pans and zooms to show this part of the canvas. */
+  showRect?: (rect: paper.Rectangle) => void;
   /** Whether there are unsaved edits to the pattern. */
   isDirty?: boolean;
 }
@@ -145,7 +147,6 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     : active === "text" ? 3
     : active === "stamp" ? 4
     : active === "guideline" ? 5
-    : active === "layout" ? 6
     : -1;
   const tools = el("div", {
     class: "toolbar-group edit-rail-tools",
@@ -159,7 +160,6 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
     toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
     toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
-    toolButton("layout", "auto_awesome_mosaic", t("Edit.layout"), t("Edit.layout"), "btn-edit-layout"),
   ]);
 
   // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
@@ -428,7 +428,7 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
 
 /** The top toolbar: the active tool's options. */
 const selectAlterPopover = anchoredPopover();
-/** Lay out's fabric options (Nap, Folded, the gap), and the menu showing them while it's open. */
+/** A fabric's options (Nap, Folded, the gap), and the menu showing them while it's open. */
 const fabricOptionsMenu = anchoredPopover();
 let fabricOptionsEl: HTMLElement | null = null;
 
@@ -461,6 +461,11 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (isJoiningPieces()) {
     // Joining pieces from a piece's menu: Cancel, and Join with how many are picked.
     content.push(renderJoinPiecesToolbar(actions));
+  } else if (s.activeTool === "select" && Engine.getSelectedCopy()) {
+    renderCopyControls(Engine.getSelectedCopy()!, actions, content);
+  } else if (s.activeTool === "select" && Engine.getSelectedFabric()) {
+    // A fabric picked on the canvas (or in the drawer): its settings.
+    renderLayoutControls(actions, content);
   } else if (s.activeTool === "select") {
     const picked = selectedItems();
     const hasSelection = picked.length > 0;
@@ -601,8 +606,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
   } else if (s.activeTool === "alter" && AlterEngine.alterState.mode !== "none") {
     renderAlterControls(actions, content);
     content.unshift(alterModeButtons(actions));
-  } else if (s.activeTool === "layout") {
-    renderLayoutControls(actions, content);
   }
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
@@ -1004,6 +1007,35 @@ function fabricShort(summary: { moreLength: number }): string {
     .replace("{needed}", Engine.formatFabricLength(needed, "up"));
 }
 
+/** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
+function renderCopyControls(copy: paper.Group, actions: EditActions, content: HTMLElement[]) {
+  content.push(
+    el("span", { class: "edit-copy-name" }, [`${copy.name} · ${fabricName(copy.data.layoutFabric)}`]),
+    iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
+    iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
+    iconButton({
+      icon: "near_me",
+      title: t("Edit.goToPiece"),
+      label: t("Edit.goToPiece"),
+      className: "edit-copy-piece",
+      onclick: () => {
+        const piece = Engine.pieceOfCopy(copy);
+        if (!piece) return;
+        Engine.setSelectedCopy(null);
+        Engine.setSelectedFabric(null);
+        piece.activate();
+        Engine.settings.activeLayerName = piece.name;
+        Engine.setPiecePicked(true);
+        const bounds = Engine.getLayerContentBounds(piece);
+        if (bounds) actions.showRect?.(bounds.expand(bounds.width * 0.5, bounds.height * 0.5));
+        Engine.updateLayoutSelectionBoxes();
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }),
+  );
+}
+
 function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
   const fab = Engine.activeFabric();
   const unit: "in" | "cm" = fab.unit === "cm" ? "cm" : "in";
@@ -1068,35 +1100,12 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
       title: t("Edit.addFabric"),
       "aria-label": t("Edit.addFabric"),
       onclick: () => change(() => {
-        Engine.setActiveFabric(Engine.addFabricOfKind(nextKind!).id);
+        const id = Engine.addFabricOfKind(nextKind!).id;
+        Engine.setActiveFabric(id);
+        // Picked on the canvas: the new one is picked instead.
+        if (Engine.getSelectedFabric()) Engine.setSelectedFabric(id);
       }),
     }, iconOnly ? [icon("add")] : [icon("add"), t("Edit.addFabric")]);
-
-  // Which fabric is laid out: a tab for each, once there's more than one.
-  const fabrics = Engine.getLayoutFabrics();
-  if (fabrics.length > 1) {
-    content.push(
-      el("div", { class: "edit-fabric-tabs", role: "tablist", "aria-label": t("Edit.fabric") }, [
-        ...fabrics.map(({ fabric, pieces }) =>
-          el("button", {
-            type: "button",
-            role: "tab",
-            class: `btn-ghost edit-fabric-tab ${fabric.id === fab.id ? "active" : ""}`.trim(),
-            "aria-selected": String(fabric.id === fab.id),
-            "data-fabric": fabric.id,
-            onclick: () => {
-              if (fabric.id === fab.id) return;
-              Engine.setActiveFabric(fabric.id);
-              Engine.saveSettings();
-              actions.refresh();
-              actions.refreshCanvas();
-            },
-          }, [t("Edit.fabricTab").replace("{name}", fabricName(fabric.id)).replace("{n}", String(pieces))]),
-        ),
-        ...(nextKind ? [addFabric(false)] : []),
-      ]),
-    );
-  }
 
   // The width first: nothing can be laid out without it (the canvas says so). Empty, not 0, until it's set.
   const width = size("width");
@@ -1119,7 +1128,7 @@ function renderLayoutControls(actions: EditActions, content: HTMLElement[]) {
     }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
   }
   // With one fabric, Add fabric is a small + at the end (with more, it's beside the tabs).
-  const addAtEnd = fabrics.length <= 1 && nextKind ? addFabric(true) : null;
+  const addAtEnd = nextKind ? addFabric(true) : null;
 
   const fit = () => {
     Engine.pushHistory(t("Edit.historyLayout"));

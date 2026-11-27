@@ -1,6 +1,6 @@
 /**
  * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces and layers, with Download, Undo and Redo in its header. The canvas stays usable
+ * pattern's pieces, its fabrics and its layers, with Download, Undo and Redo in its header. The canvas stays usable
  * while it's open.
  */
 import { el } from "@/lib/dom";
@@ -9,7 +9,8 @@ import { state } from "@/state";
 import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
-import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { sizeText } from "@/views/edit/fabric-pages";
+import { cutLabelText, describeCutting, fabricName, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
@@ -24,10 +25,11 @@ import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { icon, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
-type DrawerSectionId = "pieces" | "layers";
+type DrawerSectionId = "pieces" | "fabrics" | "layers";
 
 const DEFAULT_COLLAPSED_SECTIONS: Record<DrawerSectionId, boolean> = {
   pieces: false,
+  fabrics: false,
   layers: false,
 };
 
@@ -116,6 +118,8 @@ export interface DrawerActions {
   save?: () => void;
   isDirty?: boolean;
   selectPenTool?: () => void;
+  /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
+  pickFabric?: (id: string) => void;
 }
 
 function renderCollapsibleSection(
@@ -413,8 +417,8 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
     ...(pieceLayers().length > 1
       ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
       : []),
-    // Not while laying out or splitting, nor for an altered piece (its alteration couldn't be taken back).
-    ...(pieceLayers().length > 1 && Engine.canJoinPiece(layer) && !Engine.isLayerLocked(layer) && Engine.settings.activeTool !== "layout" && !findPiecesState.active
+    // Not while splitting, nor for an altered piece (its alteration couldn't be taken back).
+    ...(pieceLayers().length > 1 && Engine.canJoinPiece(layer) && !Engine.isLayerLocked(layer) && !findPiecesState.active
       ? [{
           icon: "unite" as const,
           label: t("Edit.joinWithPieces"),
@@ -437,7 +441,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
         layer.remove();
         if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
         // Its copies on the layout go too.
-        if (Engine.settings.activeTool === "layout") Engine.syncLayoutCopies();
+        Engine.syncLayoutCopies();
         Engine.saveSettings();
         redraw();
       },
@@ -535,12 +539,13 @@ function renderPieces(
       holdTimer = null;
     };
 
-    // Laying out: what it's cut as, at the end of the row (a seal with a question mark while it's a guess, a tick once it's the person's). A tap opens it under the row to change it.
-    // A traced piece shows it in any tool, as its label does, and opens the same way.
-    const laying = Engine.settings.activeTool === "layout" && Engine.isCutPiece(layer);
-    const traced = !laying && isTracedPiece(layer);
-    const cutting = laying ? describeCutting(layer) : traced ? { text: cutLabelText(layer), guessed: !Engine.getCutting(layer).confirmed } : null;
-    const isOpen = (laying || traced) && getOpenCuttingPiece() === layer;
+    // What it's cut as, at the end of the row (a seal with a question mark while it's a guess, a
+    // tick once it's the person's); a traced piece's as its label says it. A tap opens it under the
+    // row to change it.
+    const traced = isTracedPiece(layer);
+    const cuts = traced || Engine.isCutPiece(layer);
+    const cutting = traced ? { text: cutLabelText(layer), guessed: !Engine.getCutting(layer).confirmed } : cuts ? describeCutting(layer) : null;
+    const isOpen = cuts && getOpenCuttingPiece() === layer;
     // Opened, it's scrolled into view whole; closed, the row stays.
     const toggleCutting = () => {
       if (isOpen) {
@@ -675,6 +680,51 @@ function renderPieces(
  * The pattern's layers (sizes, views): shown or hidden across every piece. Only for a pattern
  * that has them.
  */
+/**
+ * The fabrics: one row each (its name and size), which picks it and shows its page. The header
+ * adds a fabric and shows or hides them all (hidden while tracing, say).
+ */
+function renderFabrics(
+  actions: DrawerActions,
+  isCollapsed: boolean,
+  onToggle: (id: DrawerSectionId, sectionEl: HTMLElement, toggleBtn: HTMLElement) => void,
+): HTMLElement {
+  const shown = Engine.settings.showFabrics !== false;
+  const picked = Engine.getSelectedFabric()?.id;
+  const redraw = () => {
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const rows = Engine.settings.fabrics.map((fabric) =>
+    el("button", {
+      type: "button",
+      class: `menu-item edit-fabric-row ${fabric.id === picked ? "active" : ""}`.trim(),
+      "data-fabric": fabric.id,
+      onclick: () => actions.pickFabric?.(fabric.id),
+    }, [
+      el("span", { class: "edit-fabric-row-name" }, [fabricName(fabric.id)]),
+      el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]),
+    ]),
+  );
+  const nextKind = Engine.nextFabricKind();
+  const extra = [
+    smallButton(shown ? "visibility" : "visibility_off", shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), () => {
+      Engine.settings.showFabrics = !shown;
+      Engine.syncLayoutCopies();
+      Engine.saveSettings();
+      redraw();
+    }, { className: "edit-fabrics-shown", row: false }),
+    ...(nextKind
+      ? [smallButton("add", t("Edit.addFabric"), () => {
+          Engine.pushHistory(t("Edit.addFabric"));
+          const id = Engine.addFabricOfKind(nextKind).id;
+          actions.pickFabric?.(id);
+        }, { className: "edit-fabrics-add", row: false })]
+      : []),
+  ];
+  return renderCollapsibleSection("fabrics", t("Edit.fabrics"), rows, isCollapsed, onToggle, extra);
+}
+
 function renderLayers(
   actions: DrawerActions,
   isCollapsed: boolean,
@@ -750,9 +800,10 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   };
 
   const piecesSection = renderPieces(actions, !!collapsed.pieces, onToggle);
+  const fabricsSection = renderFabrics(actions, !!collapsed.fabrics, onToggle);
   const layersSection = renderLayers(actions, !!collapsed.layers, onToggle);
 
-  const sections = [piecesSection, ...(layersSection ? [layersSection] : [])];
+  const sections = [piecesSection, fabricsSection, ...(layersSection ? [layersSection] : [])];
 
   const contentEl = el("div", { class: "sidebar-content edit-drawer-content" }, sections);
   attachScrollPersistence(contentEl, getPatternDrawerScrollKey(), "y");
@@ -840,8 +891,6 @@ async function importSvgAsPiece(file: File): Promise<void> {
           (g as paper.Group).clipped = false;
         });
         Engine.normalizeImportedStrokes(item, scope);
-        const fab = Engine.activeFabric();
-        if (fab.width > 0 && fab.length > 0) item.position = new scope.Point((fab.width * 96) / 2, (fab.length * 96) / 2);
         Engine.unpackImportedSvgLayers(item, file.name);
         Engine.showPatternLayers();
         Engine.saveSettings();

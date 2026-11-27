@@ -60,32 +60,27 @@ describe("Edit view: one Delete on the rail", () => {
     expect(railDelete().disabled).toBe(true);
   });
 
-  it("deletes the piece in Lay out (not one of its copies)", () => {
+  it("deletes a piece picked whole, not a copy picked on a fabric", () => {
     const front = new scope.Layer({ name: "Front", data: { cutInfo: { count: 2, raw: "" } } });
     new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
     new scope.Layer({ name: "Back" });
     new scope.Path.Rectangle({ point: [100, 10], size: [50, 80], strokeColor: "#000" });
-    Engine.settings.activeTool = "layout";
+    Object.assign(Engine.activeFabric(), { width: 45, unit: "in", laidOut: true });
+    Engine.settings.activeTool = "select";
     Engine.syncLayoutCopies();
 
-    // In Lay out, the rail keeps Delete and highlights the Layout tool.
-    renderEditRail(actions);
-    expect(state.headerToolbar!.querySelector(".btn-edit-delete")).not.toBeNull();
-    expect(state.headerToolbar!.querySelector(".btn-edit-layout")?.classList.contains("active")).toBe(true);
-
-    // A copy picked: nothing to delete; the piece itself: deletes it and its copies.
-    const pick = (layer: paper.Layer) => {
-      layer.activate();
-      Engine.settings.activeLayerName = layer.name;
-    };
-    pick(scope.project.layers.find((l) => Engine.isLayoutCopy(l))!);
+    // A copy picked: nothing to delete; the piece picked whole: deletes it and its copies.
+    Engine.setSelectedCopy(Engine.layoutCopies()[0]);
     expect(canDeleteForTool()).toBe(false);
 
-    pick(front);
+    Engine.setSelectedCopy(null);
+    front.activate();
+    Engine.settings.activeLayerName = front.name;
+    Engine.setPiecePicked(true);
     expect(canDeleteForTool()).toBe(true);
     expect(deleteForTool()).toBe(true);
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Back"]);
     // Its mirrored copy went with it
-    expect(scope.project.layers.some((l) => Engine.isLayoutCopy(l) && l.data.layoutCopyOf === "Front")).toBe(false);
+    expect(Engine.layoutCopies().some((l) => l.data.layoutCopyOf === "Front")).toBe(false);
   });
 });

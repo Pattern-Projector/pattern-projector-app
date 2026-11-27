@@ -106,6 +106,8 @@ const ICONS = {
   // How a piece's cutting stands: a guess, or the person's.
   seal_check: "seal-check",
   seal_question: "seal-question",
+  // A cut piece the right way up; turned over, it's shown mirrored.
+  flag: "flag-pennant",
   save: "floppy-disk",
   select_all: "selection-all",
   south: "arrow-down:regular",

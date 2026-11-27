@@ -673,6 +673,10 @@ describe('Edit Engine (Paper.js version)', () => {
     const hiddenRect = new scope.Path.Rectangle(new scope.Rectangle(2000, 2000, 200, 200));
     Engine.setLayerVisible(hiddenLayer, false);
 
+    // One of each, so both fit on the small fabric.
+    for (const layer of [layer1, layer2]) Engine.setCutting(layer, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+    Engine.settings.activeTool = "select";
+    const pieceAt = Engine.getLayerContentBounds(layer1)!.topLeft.clone();
     const res = Engine.autofitPieces();
     expect(res.placedCount).toBe(2);
     expect(res.unplacedNames.length).toBe(0);
@@ -680,9 +684,13 @@ describe('Edit Engine (Paper.js version)', () => {
     // Hidden group must remain at its original position
     expect(hiddenRect.bounds.left).toBeCloseTo(2000);
     expect(hiddenRect.bounds.top).toBeCloseTo(2000);
+    // The pieces stay where they are: their copies go on the fabric beside the pattern.
+    expect(Engine.getLayerContentBounds(layer1)!.topLeft.getDistance(pieceAt)).toBeLessThan(1);
 
-    const b1 = Engine.getLayerContentBounds(layer1)!;
-    const b2 = Engine.getLayerContentBounds(layer2)!;
+    const copyOf = (name: string) => Engine.layoutCopies().find((l) => l.data.layoutCopyOf === name)!;
+    const corner = Engine.fabricOrigin();
+    const b1 = Engine.getLayerContentBounds(copyOf("Bodice Front"))!; b1.point = b1.point.subtract(corner);
+    const b2 = Engine.getLayerContentBounds(copyOf("Sleeve"))!; b2.point = b2.point.subtract(corner);
 
     // Both visible pieces should be inside the 960x960 fabric rectangle
     expect(b1.left).toBeGreaterThanOrEqual(0);
@@ -699,8 +707,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(b1.intersects(b2)).toBe(false);
 
     // Piece 1's single arrow must point top-to-bottom (+90 deg)
-    const info1 = Engine.getLayerGrainInfo(layer1);
+    const info1 = Engine.getLayerGrainInfo(copyOf("Bodice Front"));
     expect(Math.round(info1.oneWayVector!.angle)).toBe(90);
+    Engine.settings.activeTool = "select";
   });
 
   it('selects paths, text, and images within the lasso area', () => {
@@ -2042,7 +2051,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
 
       const sections = drawer.querySelectorAll<HTMLElement>('.edit-drawer-section');
-      expect(sections.length).toBe(1);
+      expect([...sections].map((section) => section.dataset.section)).toEqual(['pieces', 'fabrics']);
 
       const piecesSection = drawer.querySelector<HTMLElement>('.edit-drawer-section-pieces')!;
 
@@ -3127,18 +3136,23 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
   });
 
   describe("UX to-do behaviours (D1, D2, E3, E4)", () => {
-    it("D2: Layout tool on the rail shows Fabric controls in the top toolbar, and keeps them out of the drawer", async () => {
+    it("D2: a fabric, picked in the drawer or on the canvas, shows its settings in the top toolbar", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();
       scope.setup(new paper.Size(800, 600));
       Engine.setPaperScope(scope);
-      Engine.settings.activeTool = "layout";
+      Engine.settings.activeTool = "select";
       Engine.activeFabric().width = 45;
 
       const { renderEditDrawer } = await import("./drawer");
       const { renderEditToolbar } = await import("./toolbar");
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      expect(drawer.querySelector(".edit-drawer-section-fabric")).toBeNull();
+      const pickFabric = vi.fn((id: string) => Engine.setSelectedFabric(id));
+      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      // The drawer lists the fabrics; a tap on one picks it.
+      const row = drawer.querySelector<HTMLElement>(`.edit-fabric-row[data-fabric="${Engine.activeFabric().id}"]`)!;
+      expect(row.textContent).toContain("45 in");
+      row.click();
+      expect(pickFabric).toHaveBeenCalledWith(Engine.activeFabric().id);
 
       const toolbar = renderEditToolbar({
         setTool: () => {},
@@ -3153,6 +3167,8 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       });
       expect(toolbar.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
       expect(toolbar.querySelector(".edit-autofit")).not.toBeNull();
+      Engine.setSelectedFabric(null);
+      Engine.activeFabric().width = 0;
     });
 
     it("D1 & E3: Select toolbar shows Select more toggle and Alter button when a whole piece is picked", async () => {

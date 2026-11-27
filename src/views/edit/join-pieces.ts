@@ -47,7 +47,7 @@ export function toggleJoinPiece(layer: paper.Layer): void {
 export function handleJoinPiecesTap(pt: paper.Point, zoom: number): boolean {
   if (!picked) return false;
   const layer = layoutLayerAt(pt, 8 / Math.max(0.05, zoom));
-  if (layer && !Engine.isLayoutCopy(layer)) toggleJoinPiece(layer);
+  if (layer && layer.className === "Layer") toggleJoinPiece(layer as paper.Layer);
   return true;
 }
 

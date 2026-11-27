@@ -3,7 +3,7 @@ import paper from "paper";
 import * as Engine from "./engine";
 import { cutLabelText, describeCutting, getCutLabel, getOpenCuttingPiece, handleCuttingTap, handleFoldPickTap, isPickingFold, openCuttingAt, renderCuttingChoices, renderCuttingEditor, setCuttingFromTyped, setCuttingOpener, setOpenCuttingPiece, syncCutLabels } from "./cutting";
 
-describe("Edit View: a piece's cutting, while laying out", () => {
+describe("Edit View: a piece's cutting", () => {
   let scope: paper.PaperScope;
   const redraw = { refresh: vi.fn(), refreshCanvas: vi.fn() };
 
@@ -13,7 +13,6 @@ describe("Edit View: a piece's cutting, while laying out", () => {
     scope.setup(new paper.Size(2000, 1500));
     Engine.setPaperScope(scope);
     scope.project.clear();
-    Engine.setFocusHidden([]);
     setOpenCuttingPiece(null);
     setCuttingOpener(null);
     redraw.refresh.mockClear();
@@ -53,27 +52,48 @@ describe("Edit View: a piece's cutting, while laying out", () => {
     expect(Engine.getCutting(leftovers).rows).toEqual([]);
   });
 
-  it("is open only while laying out", () => {
+  it("opens for any piece, whatever the tool", () => {
     addPiece("Front", 100);
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     openCuttingAt("Front");
     expect(getOpenCuttingPiece()?.name).toBe("Front");
+    Engine.settings.activeTool = "trace";
+    expect(getOpenCuttingPiece()?.name).toBe("Front");
     Engine.settings.activeTool = "select";
-    expect(getOpenCuttingPiece()).toBeNull();
   });
 
   it("changes the count and the fold, adds a fabric and takes a row away; each change is the person's", () => {
     const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "Cut 2" });
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     expect(editor(sleeve).querySelector(".edit-cutting-source")?.textContent).toBe("From the pattern: Cut 2");
-    const count = editor(sleeve).querySelector<HTMLInputElement>(".edit-cutting-count input")!;
-    count.value = "3";
-    count.dispatchEvent(new Event("input"));
-    count.dispatchEvent(new Event("change"));
-    expect(Engine.getCutting(sleeve).rows[0].count).toBe(3);
+    const type = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event("input"));
+      input.dispatchEvent(new Event("change"));
+    };
+    // One count, cut as mirrored pairs.
+    expect(editor(sleeve).querySelector(".edit-cutting-way-menu .dropdown-label")?.textContent).toBe("Mirrored");
+    type(editor(sleeve).querySelector<HTMLInputElement>(".edit-cutting-count input")!, "3");
+    expect(Engine.getCutting(sleeve).rows[0]).toEqual({ fabric: "main", count: 3, onFold: false });
     expect(Engine.getCutting(sleeve).confirmed).toBe(true);
-    editor(sleeve).querySelector<HTMLButtonElement>(".edit-cutting-fold")!.click();
+    // All the same way: the label says so; the row keeps it short.
+    const pick = (label: string) => {
+      editor(sleeve).querySelector<HTMLElement>(".edit-cutting-way-menu .dropdown-trigger")!.click();
+      [...document.querySelectorAll<HTMLElement>(".dropdown-item")].find((i) => i.textContent === label)!.click();
+    };
+    pick("All the same way");
+    expect(Engine.getCutting(sleeve).rows[0]).toMatchObject({ count: 3, mirrored: 0 });
+    expect(describeCutting(sleeve).text).toBe("3 Main");
+    expect(cutLabelText(sleeve)).toBe("Cut 3, same way");
+    // Choose each: how many the right way up and how many turned over.
+    pick("Choose each");
+    type(editor(sleeve).querySelectorAll<HTMLInputElement>(".edit-cutting-count input")[1], "1");
+    expect(Engine.getCutting(sleeve).rows[0]).toMatchObject({ count: 4, mirrored: 1 });
+    expect(editor(sleeve).querySelector(".edit-cutting-way-menu.is-unusual .dropdown-label")?.textContent).toBe("Choose each");
+    // On the fold is for the whole piece.
+    editor(sleeve).querySelector<HTMLButtonElement>(".edit-cutting-piece-fold")!.click();
     expect(Engine.getCutting(sleeve).rows[0].onFold).toBe(true);
+    expect(editor(sleeve).querySelectorAll(".edit-cutting-count")).toHaveLength(1);
     expect(editor(sleeve).querySelector(".edit-cutting-pick-fold")).not.toBeNull();
     editor(sleeve).querySelector<HTMLButtonElement>(".edit-cutting-add")!.click();
     expect(Engine.getCutting(sleeve).rows.map((r) => r.fabric)).toEqual(["main", "contrast"]);
@@ -87,7 +107,7 @@ describe("Edit View: a piece's cutting, while laying out", () => {
   it("keeps a right guess with Looks right, and opens the next guess", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "Cut 1 on fold" });
     const back = addPiece("Back", 400, { count: 2, raw: "" });
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     setOpenCuttingPiece("Front");
     editor(front).querySelector<HTMLButtonElement>(".edit-cutting-confirm")!.click();
     expect(Engine.getCutting(front)).toMatchObject({ confirmed: true, rows: [{ fabric: "main", count: 1, onFold: true }] });
@@ -108,7 +128,7 @@ describe("Edit View: a piece's cutting, while laying out", () => {
   it("makes a tapped side of the open piece the fold and a line inside it the grainline", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
     new scope.Path.Line({ from: [150, 300], to: [250, 300], strokeColor: "#000", parent: front });
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     const onChange = vi.fn();
     // Nothing open: taps aren't for lines
     expect(handleCuttingTap(new scope.Point(300, 300), 1, onChange)).toBe(false);
@@ -130,7 +150,7 @@ describe("Edit View: a piece's cutting, while laying out", () => {
 
   it("draws the open piece's lines as helpers, and not twice", () => {
     addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     setOpenCuttingPiece("Front");
     const host = new scope.Group();
     const count = () => host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;

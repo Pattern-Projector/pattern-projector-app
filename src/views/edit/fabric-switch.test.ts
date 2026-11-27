@@ -14,7 +14,6 @@ describe("Edit View: laying out on more than one fabric", () => {
     scope.setup(new paper.Size(3000, 2000));
     Engine.setPaperScope(scope);
     scope.project.clear();
-    Engine.setFocusHidden([]);
   });
 
   function addPiece(name: string, x: number, rows: { fabric: string; count: number; onFold?: boolean }[], confirmed = true) {
@@ -23,9 +22,9 @@ describe("Edit View: laying out on more than one fabric", () => {
     Engine.setCutting(layer, { rows: rows.map((r) => ({ onFold: false, ...r })), confirmed });
     return layer;
   }
-  const visibleNames = () => scope.project.layers.filter((l) => l.visible && !Engine.isLayoutCopy(l)).map((l) => l.name);
-  const copies = () => scope.project.layers.filter((l) => Engine.isLayoutCopy(l));
-
+  const visibleNames = () => scope.project.layers.filter((l) => l.visible && l.name !== "Background").map((l) => l.name);
+  /** The copies on a fabric, as the pieces they're of. */
+  const copiesOn = (fabric: string) => Engine.layoutCopies().filter((c) => c.data.layoutFabric === fabric).map((c) => c.data.layoutCopyOf);
   function setUp() {
     const front = addPiece("Front", 100, [{ fabric: "main", count: 2 }, { fabric: "interfacing", count: 1 }]);
     const lining = addPiece("Lining", 800, [{ fabric: "lining", count: 2 }], false);
@@ -35,75 +34,81 @@ describe("Edit View: laying out on more than one fabric", () => {
     return { front, lining, back };
   }
 
-  it("lists the fabrics pieces are cut from, with how many pieces go on each", () => {
+  it("adds the fabrics pieces are cut from, and knows which pieces' cutting is a guess", () => {
     setUp();
-    expect(Engine.getLayoutFabrics().map(({ fabric, pieces }) => [fabric.id, pieces])).toEqual([
-      ["main", 2],
-      ["interfacing", 1],
-      ["lining", 1],
-    ]);
+    expect(Engine.settings.fabrics.map((f) => f.id)).toEqual(["main", "interfacing", "lining"]);
     expect(Engine.nextFabricKind()).toBe("contrast");
     expect(Engine.getGuessedPieceNames("lining")).toEqual(["Lining"]);
     expect(Engine.getGuessedPieceNames("main")).toEqual([]);
   });
 
-  it("shows only the pieces cut from the fabric, with the copies its row asks for, and shows all again after", () => {
+  it("shows every fabric as a page beside the pattern, each with the copies its rows ask for", () => {
     setUp();
-    Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
-    expect(visibleNames()).toEqual(["Front", "Back"]);
-    // Front is a pair on main: one copy. Back is one.
-    expect(copies()).toHaveLength(1);
+    // The pieces all stay shown, whichever fabric is being laid out.
+    expect(visibleNames()).toEqual(["Front", "Lining", "Back"]);
+    // A copy on the fabric for each piece to cut: Front is a pair on main, Back is one.
+    expect(copiesOn("main")).toEqual(["Front", "Front", "Back"]);
+    expect(copiesOn("interfacing")).toEqual(["Front"]);
+    expect(copiesOn("lining")).toEqual(["Lining", "Lining"]);
 
+    // Pages in a row to the right of the pattern, apart, in the fabrics' order.
+    const pages = Engine.fabricPages();
+    expect(pages.map((p) => p.fabric.id)).toEqual(["main", "interfacing", "lining"]);
+    const patternRight = Math.max(...Engine.getPatternLayers().map((l) => Engine.getLayerContentBounds(l)!.right));
+    expect(pages[0].rect.left).toBeGreaterThan(patternRight);
+    expect(pages[1].rect.left).toBeGreaterThan(pages[0].rect.right);
+    expect(pages[2].rect.left).toBeGreaterThan(pages[1].rect.right);
+    // Each fabric's copies on its own page.
+    for (const { fabric, rect } of pages) {
+      for (const copy of Engine.layoutCopies().filter((c) => c.data.layoutFabric === fabric.id)) {
+        expect(rect.contains(Engine.getLayerContentBounds(copy)!.center)).toBe(true);
+      }
+    }
+
+    // Choosing another fabric doesn't change what's shown.
     Engine.setActiveFabric("lining");
     expect(Engine.activeFabric().id).toBe("lining");
-    expect(visibleNames()).toEqual(["Lining"]);
-    expect(copies().map((c) => c.data.layoutCopyOf)).toEqual(["Lining"]);
+    expect(copiesOn("main")).toEqual(["Front", "Front", "Back"]);
 
-    Engine.setActiveFabric("interfacing");
-    expect(visibleNames()).toEqual(["Front"]);
-    expect(copies()).toHaveLength(0);
-
-    Engine.settings.activeTool = "select";
+    // Hidden while tracing, and back again.
+    Engine.settings.showFabrics = false;
     Engine.syncLayoutCopies();
-    expect(visibleNames()).toEqual(["Front", "Lining", "Back"]);
+    expect(Engine.layoutCopies()).toHaveLength(0);
+    expect(Engine.fabricPages()).toHaveLength(0);
+    Engine.settings.showFabrics = true;
   });
 
-  it("keeps every piece in the saved pattern while some are hidden for the fabric", () => {
+  it("keeps every piece in the saved pattern, and the copies out of it", () => {
     setUp();
-    Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
     Engine.snapshotProject();
     expect(Engine.settings.paperJSON).toContain("Lining");
     expect(Engine.settings.paperJSON).not.toMatch(/"visible":false/);
-    expect(visibleNames()).toEqual(["Front", "Back"]);
+    expect(Engine.settings.paperJSON).not.toContain("isLayoutCopy");
   });
 
-  it("puts each piece back where it lay on a fabric when switching back", () => {
+  it("keeps the pieces where they are, and each fabric's copies where they were put", () => {
     const { front } = setUp();
-    Engine.settings.activeTool = "layout";
     Engine.syncLayoutCopies();
-    const at = () => Engine.getLayerContentBounds(front)!.topLeft.clone();
-    // Laid out on main: Front moved to a place there
-    front.translate(new scope.Point(-50, 300));
-    const onMain = at();
+    const pieceAt = Engine.getLayerContentBounds(front)!.topLeft.clone();
+    const firstCopy = (fabric: string) => Engine.layoutCopies().find((c) => c.data.layoutFabric === fabric && c.data.layoutCopyOf === "Front" && c.data.layoutCopyIndex === 0)!;
+    const at = (fabric: string) => Engine.getLayerContentBounds(firstCopy(fabric))!.topLeft.clone();
+    firstCopy("main").translate(new scope.Point(-50, 300));
+    firstCopy("interfacing").translate(new scope.Point(200, -20));
+    const onMain = at("main");
+    const onInterfacing = at("interfacing");
 
-    Engine.setActiveFabric("interfacing");
-    // Not placed on interfacing yet: stays where it is. Then moved there.
-    expect(at().getDistance(onMain)).toBeLessThan(1);
-    front.translate(new scope.Point(200, -20));
-    const onInterfacing = at();
-
-    Engine.setActiveFabric("main");
-    expect(at().getDistance(onMain)).toBeLessThan(1);
-    Engine.setActiveFabric("interfacing");
-    expect(at().getDistance(onInterfacing)).toBeLessThan(1);
-    expect(Engine.settings.fabrics.find((f) => f.id === "main")!.origins!.Front).toBeDefined();
+    Engine.syncLayoutCopies();
+    expect(at("main").getDistance(onMain)).toBeLessThan(1);
+    expect(at("interfacing").getDistance(onInterfacing)).toBeLessThan(1);
+    // The piece itself never moved.
+    expect(Engine.getLayerContentBounds(front)!.topLeft.getDistance(pieceAt)).toBeLessThan(1);
   });
 
   it("lays out and sums up one fabric at a time", () => {
     setUp();
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     Engine.syncLayoutCopies();
     Engine.autofitPieces();
     const main = Engine.getLayoutSummary();
@@ -121,7 +126,7 @@ describe("Edit View: laying out on more than one fabric", () => {
     setUp();
     const marks = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
     new scope.Path.Line({ from: [0, 0], to: [10, 10], strokeColor: "#000" });
-    Engine.settings.activeTool = "layout";
+    Engine.settings.activeTool = "select";
     Engine.syncLayoutCopies();
     expect(marks.visible).toBe(true);
   });

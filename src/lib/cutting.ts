@@ -17,12 +17,18 @@ export const MAX_CUT_COUNT = 8;
 /** How many to cut when nothing says: most pieces are a pair or on the fold, and a pair never leaves one short. */
 const DEFAULT_CUT_COUNT = 2;
 
-/** One fabric a piece is cut from. Two or more are cut as mirrored pairs (an odd one is a pair and one more). */
+/** One fabric a piece is cut from. */
 export interface CutRow {
   /** A fabric id from the pattern's fabrics. */
   fabric: string;
   /** How many pieces in all, 1 to 8. */
   count: number;
+  /**
+   * How many of them are turned over (cut as the piece's mirror image). Left out, it's half of
+   * them, rounded down: 2 is a pair, 3 a pair and one more. On the fold it doesn't apply (an
+   * opened-out piece is the same either way up).
+   */
+  mirrored?: number;
   onFold: boolean;
 }
 
@@ -61,17 +67,53 @@ export interface Fabric {
   placements: Record<string, number[][]>;
   /** Set by Fit on fabric: from then on, Lay out shows the copies each piece needs. */
   laidOut?: boolean;
-  /** Where each piece itself lay on this fabric (the first point of its outline), so switching fabrics puts it back. */
+  /**
+   * Set once `placements` hold every copy, the first too (the pieces stay where the pattern has
+   * them). Patterns laid out before moved the pieces onto the fabric and kept only the extra copies.
+   */
+  copiesAll?: boolean;
+  /** Patterns laid out before: where each piece itself lay on this fabric (the first point of its outline). */
   origins?: Record<string, [number, number]>;
 }
 
 /** A new fabric. Its id is its kind's name; a second fabric of a kind needs an id of its own. */
 export function newFabric(kind: FabricKind = "main", id: string = kind === "main" ? MAIN_FABRIC_ID : kind): Fabric {
-  return { id, kind, width: 0, length: 0, unit: "in", nap: false, folded: false, gap: 0, placements: {} };
+  return { id, kind, width: 0, length: 0, unit: "in", nap: false, folded: false, gap: 0, placements: {}, copiesAll: true };
 }
 
 export function clampCutCount(count: number): number {
   return Math.min(MAX_CUT_COUNT, Math.max(1, Math.round(Number.isFinite(count) ? count : 1)));
+}
+
+/** How many of a row's pieces are turned over: what it says, or half of them (pairs). None on the fold. */
+export function turnedOver(row: CutRow): number {
+  if (row.onFold) return 0;
+  const count = clampCutCount(row.count);
+  if (row.mirrored === undefined || !Number.isFinite(row.mirrored)) return Math.floor(count / 2);
+  return Math.min(count, Math.max(0, Math.round(row.mirrored)));
+}
+
+/** How many of a row's pieces are cut the right way up (as the piece is drawn). */
+export function rightWayUp(row: CutRow): number {
+  return clampCutCount(row.count) - turnedOver(row);
+}
+
+/** Whether a row is cut the usual way: in pairs (an odd one is a pair and one more), or on the fold. */
+export function isUsualTurn(row: CutRow): boolean {
+  return turnedOver(row) === (row.onFold ? 0 : Math.floor(clampCutCount(row.count) / 2));
+}
+
+/**
+ * A row with `up` pieces the right way up and `over` turned over (at least 1 and at most 8 in all).
+ * The usual split isn't written down, so a row stays as it was saved before there was a choice.
+ */
+export function withTurns(row: CutRow, up: number, over: number): CutRow {
+  const count = clampCutCount(up + over);
+  const mirrored = Math.min(count, Math.max(0, Math.round(over)));
+  const next: CutRow = { ...row, count };
+  delete next.mirrored;
+  if (mirrored !== Math.floor(count / 2)) next.mirrored = mirrored;
+  return next;
 }
 
 /** How a piece was cut before cutting rows: one choice for the whole piece. */
@@ -120,12 +162,12 @@ export function fabricsFromSaved(saved: { fabrics?: unknown; fabricDimensions?: 
   if (Array.isArray(saved?.fabrics)) {
     for (const raw of saved.fabrics as Partial<Fabric>[]) {
       if (!raw || typeof raw !== "object" || typeof raw.id !== "string" || list.some((f) => f.id === raw.id)) continue;
-      list.push({ ...newFabric(raw.kind ?? "main", raw.id), ...raw, placements: { ...(raw.placements ?? {}) }, ...(raw.origins ? { origins: { ...raw.origins } } : {}) });
+      list.push({ ...newFabric(raw.kind ?? "main", raw.id), copiesAll: false, ...raw, placements: { ...(raw.placements ?? {}) }, ...(raw.origins ? { origins: { ...raw.origins } } : {}) });
     }
   } else if (saved?.fabricDimensions && typeof saved.fabricDimensions === "object") {
     const old = saved.fabricDimensions as Partial<Fabric> & { directional?: boolean };
     const { directional, ...rest } = old;
-    list.push({ ...newFabric("main"), ...rest, nap: old.nap ?? !!directional, folded: !!old.folded, gap: old.gap ?? 0, placements: {} });
+    list.push({ ...newFabric("main"), copiesAll: false, ...rest, nap: old.nap ?? !!directional, folded: !!old.folded, gap: old.gap ?? 0, placements: {} });
   }
   if (!list.some((f) => f.id === MAIN_FABRIC_ID)) list.unshift(newFabric("main"));
   return list;
