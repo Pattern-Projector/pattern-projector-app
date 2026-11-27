@@ -7,6 +7,39 @@ import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
 import { markExtendStateDirty } from "@/lib/extend/controller";
+import { readPages, type SvgPage } from "@/lib/svg-pages";
+
+const pagesBySvg = new WeakMap<Element, SvgPage[]>();
+
+/** The pages of the pattern shown (see svg-pages.ts): none for a pattern without fabrics laid out. */
+export function patternPages(patternLayer: Element): SvgPage[] {
+  const svg = patternLayer.querySelector("svg");
+  if (!svg) return [];
+  let pages = pagesBySvg.get(svg);
+  if (!pages) {
+    pages = readPages(svg);
+    pagesBySvg.set(svg, pages);
+  }
+  return pages;
+}
+
+/** The page picked to show (the pattern's when none is, or it's gone), or null with no pages. */
+export function shownPage(patternLayer: Element, picked: string | undefined): SvgPage | null {
+  const pages = patternPages(patternLayer);
+  return pages.find((p) => p.id === (picked ?? "pattern")) ?? pages.find((p) => p.id === "pattern") ?? null;
+}
+
+/**
+ * The page picked, in pattern pixels (`width` across the whole SVG): where the rest isn't drawn.
+ * Null shows everything.
+ */
+function shownPageRect(patternLayer: Element, picked: string | undefined, width: number): { x: number; y: number; w: number; h: number } | null {
+  const page = shownPage(patternLayer, picked);
+  const vb = patternLayer.querySelector("svg")?.viewBox?.baseVal;
+  if (!page || !vb || !(vb.width > 0)) return null;
+  const k = width / vb.width;
+  return { x: (page.x - vb.x) * k, y: (page.y - vb.y) * k, w: page.width * k, h: page.height * k };
+}
 
 function getMirrorClipPolygon(
   p0: Point,
@@ -257,6 +290,9 @@ export function updateTransform(ctx: ProjectContext) {
   
   const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
   const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
+  // A pattern with pages shows one at a time: the rest isn't drawn, and the view centres on it.
+  const page = shownPageRect(dom.patternLayer, s.page, patternW_px);
+  s.pageRect = page && { x: page.x / Engine.PDF_TO_CSS_UNITS, y: page.y / Engine.PDF_TO_CSS_UNITS, w: page.w / Engine.PDF_TO_CSS_UNITS, h: page.h / Engine.PDF_TO_CSS_UNITS };
   
 
   const newLineWeight = `${s.lineWeight}px`;
@@ -294,10 +330,15 @@ export function updateTransform(ctx: ProjectContext) {
   const mirrorFlip = mirror ? Engine.getFlipAlongLineMatrix(mirror.line.points) : null;
   const clipLine: MirrorClipLine | null = mirror ? getMirrorClipLine(mirror.line.points[0], mirror.line.points[1], mirror.side) : null;
 
+  /** The SVG (non-WebGL) path's page: everything outside it clipped away. */
+  const pageClip = page
+    ? `inset(${page.y}px ${patternW_px - page.x - page.w}px ${patternH_px - page.y - page.h}px ${page.x}px)`
+    : "";
+
   /** The mirrored copy for the SVG (non-WebGL) path: clipped to the side being replaced. */
   const syncMirroredLayer = (mirroredMatrix3x3: Engine.Matrix3x3 | null, webglActive: boolean) => {
     if (!dom.mirroredLayer) {
-      dom.patternLayer.style.clipPath = "";
+      dom.patternLayer.style.clipPath = pageClip;
       return;
     }
     if (mirror && mirroredMatrix3x3) {
@@ -322,7 +363,7 @@ export function updateTransform(ctx: ProjectContext) {
         dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
       }
     } else {
-      dom.patternLayer.style.clipPath = "";
+      dom.patternLayer.style.clipPath = pageClip;
       dom.mirroredLayer.style.clipPath = "";
       dom.mirroredLayer.style.display = "none";
       dom.mirroredLayer.innerHTML = "";
@@ -340,6 +381,7 @@ export function updateTransform(ctx: ProjectContext) {
       matrix: zoomOutMatrix,
       mirroredMatrix: mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null,
       clipLine,
+      page,
       theme,
       lineWeight: s.lineWeight,
       visible: !s.isCalibrating,
@@ -385,6 +427,7 @@ export function updateTransform(ctx: ProjectContext) {
     matrix: finalMatrix3x3,
     mirroredMatrix: mirroredMatrix3x3,
     clipLine,
+    page,
     theme,
     lineWeight: s.lineWeight,
     visible: !s.isCalibrating,

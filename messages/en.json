@@ -494,7 +494,8 @@
     "lineColourStandard": "Standard",
     "lineColourGreen": "Green",
     "greenLines": "Green lines",
-    "lines": "Lines"
+    "lines": "Lines",
+    "page": "Page"
   },
   "Export": {
     "filename": "Filename",

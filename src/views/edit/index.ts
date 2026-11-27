@@ -63,6 +63,8 @@ export async function renderEditView(): Promise<ViewResult> {
   let isSaving = false;
   let saveQueued = false;
   let changesSinceFile = 0;
+  /** The changes the app's own copy has (changesSinceFile when it was saved): none newer, nothing to save on leaving. */
+  let keptChanges = -1;
   let firstUnsavedEditAt: number | null = null;
   /** The pattern's latest changes aren't in a file: the Save button shows its dot. */
   let notInFile = false;
@@ -130,6 +132,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const markClean = () => {
     isDirty = false;
     changesSinceFile = 0;
+    keptChanges = -1;
     firstUnsavedEditAt = null;
     if (autosaveTimer) {
       window.clearTimeout(autosaveTimer);
@@ -527,6 +530,7 @@ export async function renderEditView(): Promise<ViewResult> {
   /** Saves the edited pattern: the app's copy first, then its file. True once the file is written. */
   const save = async (options?: { silent?: boolean; workingCopyOnly?: boolean }): Promise<boolean> => {
     lastSaveKept = false;
+    const changesSaved = changesSinceFile;
     const silent = Boolean(options?.silent);
     const capturedProjectId = state.currentProjectId;
     const capturedFileName = state.currentFileName;
@@ -547,6 +551,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
       lastSaveKept = res.workingCopySaved;
       if (res.workingCopySaved) {
+        keptChanges = changesSaved;
         const { invalidateLoadViewCache } = await import("@/views/load");
         invalidateLoadViewCache();
         if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
@@ -804,7 +809,9 @@ export async function renderEditView(): Promise<ViewResult> {
         window.clearTimeout(nativeHomeTimer);
         nativeHomeTimer = null;
       }
-      if (isDirty) {
+      // Not again when leaving already saved it: that save, done after the next view has read the
+      // pattern, would start that view over (Project's "Getting your pattern ready" then never ends).
+      if (isDirty && changesSinceFile !== keptChanges) {
         void save({ silent: true, workingCopyOnly: isNativePlatform() });
       }
       releaseProjectLock();

@@ -30,6 +30,8 @@ export interface ProjectViewState {
   zoom?: number;
   panX?: number;
   panY?: number;
+  /** The page shown in Project: the pattern, or a fabric laid out beside it (see svg-pages.ts). */
+  page?: string;
   editZoom?: number;
   editPanX?: number;
   editPanY?: number;

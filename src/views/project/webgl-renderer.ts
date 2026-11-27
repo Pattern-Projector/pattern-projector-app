@@ -16,6 +16,8 @@ interface WebGLRenderParams {
   matrix: Matrix3x3;
   mirroredMatrix: Matrix3x3 | null;
   clipLine: MirrorClipLine | null;
+  /** The page shown, in pattern units (see svg-pages.ts): the rest isn't drawn. Null shows it all. */
+  page?: { x: number; y: number; w: number; h: number } | null;
   theme: string;
   lineWeight: number;
   visible: boolean;
@@ -117,6 +119,8 @@ const fragmentShaderSource = (mipmapped: boolean) => `
   uniform float u_hasClip;
   uniform vec2 u_clipOrigin;
   uniform vec2 u_clipNormal;
+  uniform float u_hasPage;
+  uniform vec4 u_page;
 ${mipmapped ? SAMPLE_MIPMAPPED : SAMPLE_FLAT}
   void main() {
     // Read before anything's discarded: the level comes from neighbouring pixels.
@@ -124,6 +128,12 @@ ${mipmapped ? SAMPLE_MIPMAPPED : SAMPLE_FLAT}
     if (u_hasClip > 0.5) {
       float d = dot(v_patternPos - u_clipOrigin, u_clipNormal);
       if (d < 0.0) {
+        discard;
+      }
+    }
+    if (u_hasPage > 0.5) {
+      vec2 inPage = (v_patternPos - u_page.xy) / u_page.zw;
+      if (inPage.x < 0.0 || inPage.y < 0.0 || inPage.x > 1.0 || inPage.y > 1.0) {
         discard;
       }
     }
@@ -275,6 +285,8 @@ export class WebGLPatternRenderer {
   private uHasClip: WebGLUniformLocation | null = null;
   private uClipOrigin: WebGLUniformLocation | null = null;
   private uClipNormal: WebGLUniformLocation | null = null;
+  private uHasPage: WebGLUniformLocation | null = null;
+  private uPage: WebGLUniformLocation | null = null;
   private uTexSize: WebGLUniformLocation | null = null;
   private uMaxLod: WebGLUniformLocation | null = null;
   /** Set (WebGL 2 only) when the pattern textures get min-pooled mipmaps. */
@@ -454,6 +466,8 @@ export class WebGLPatternRenderer {
     this.uHasClip = gl.getUniformLocation(program, "u_hasClip");
     this.uClipOrigin = gl.getUniformLocation(program, "u_clipOrigin");
     this.uClipNormal = gl.getUniformLocation(program, "u_clipNormal");
+    this.uHasPage = gl.getUniformLocation(program, "u_hasPage");
+    this.uPage = gl.getUniformLocation(program, "u_page");
     this.uTexSize = gl.getUniformLocation(program, "u_texSize");
     this.uMaxLod = gl.getUniformLocation(program, "u_maxLod");
 
@@ -846,7 +860,7 @@ export class WebGLPatternRenderer {
     const baseKey = this.baseKey(pw, ph, params.lineWeight);
     if (this.syncedKey !== baseKey) return;
 
-    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh);
+    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page);
     if (!plan) return;
 
     const constrained = this.isConstrainedDevice();
@@ -1265,6 +1279,12 @@ export class WebGLPatternRenderer {
     } else {
       gl.uniform1f(this.uHasClip, 0.0);
     }
+    if (params.page && params.page.w > 0 && params.page.h > 0) {
+      gl.uniform1f(this.uHasPage, 1.0);
+      gl.uniform4f(this.uPage, params.page.x, params.page.y, params.page.w, params.page.h);
+    } else {
+      gl.uniform1f(this.uHasPage, 0.0);
+    }
 
     gl.uniform1i(this.uTexture, 0);
     gl.uniform1i(this.uIdTexture, 1);
@@ -1347,7 +1367,9 @@ export function planDetailRegion(
   patternW: number,
   patternH: number,
   screenW: number,
-  screenH: number
+  screenH: number,
+  /** The page shown: nothing outside it is drawn, so nothing outside it needs detail. */
+  page?: { x: number; y: number; w: number; h: number } | null,
 ): { x: number; y: number; w: number; h: number; visX: number; visY: number; visW: number; visH: number; pxPerUnit: number } | null {
   const inv = invert3x3(m);
   if (!inv) return null;
@@ -1362,21 +1384,23 @@ export function planDetailRegion(
     return { x: (m[0] * x + m[1] * y + m[2]) / w, y: (m[3] * x + m[4] * y + m[5]) / w };
   };
 
+  const left = Math.max(0, page?.x ?? 0), top = Math.max(0, page?.y ?? 0);
+  const right = Math.min(patternW, page ? page.x + page.w : patternW), bottom = Math.min(patternH, page ? page.y + page.h : patternH);
   const corners = [toPattern(0, 0), toPattern(screenW, 0), toPattern(screenW, screenH), toPattern(0, screenH)];
-  let x0 = 0, y0 = 0, x1 = patternW, y1 = patternH;
+  let x0 = left, y0 = top, x1 = right, y1 = bottom;
   if (corners.every((c) => c)) {
     x0 = Math.min(...corners.map((c) => c!.x));
     x1 = Math.max(...corners.map((c) => c!.x));
     y0 = Math.min(...corners.map((c) => c!.y));
     y1 = Math.max(...corners.map((c) => c!.y));
   }
-  const visX = Math.max(0, x0), visY = Math.max(0, y0);
-  const visX1 = Math.min(patternW, x1), visY1 = Math.min(patternH, y1);
+  const visX = Math.max(left, x0), visY = Math.max(top, y0);
+  const visX1 = Math.min(right, x1), visY1 = Math.min(bottom, y1);
   if (visX1 <= visX || visY1 <= visY) return null;
 
   const mx = (x1 - x0) * 0.15, my = (y1 - y0) * 0.15;
-  const x = Math.max(0, x0 - mx), y = Math.max(0, y0 - my);
-  const w = Math.min(patternW, x1 + mx) - x, h = Math.min(patternH, y1 + my) - y;
+  const x = Math.max(left, x0 - mx), y = Math.max(top, y0 - my);
+  const w = Math.min(right, x1 + mx) - x, h = Math.min(bottom, y1 + my) - y;
 
   // Screen pixels per pattern unit, sampled across the visible part.
   let pxPerUnit = 0;

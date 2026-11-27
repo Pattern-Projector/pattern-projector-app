@@ -568,6 +568,13 @@ export interface ProjectSettings extends CalibrateSettings {
   isCalibrating: boolean;
   isMagnifying: boolean;
   showLayers: boolean;
+  /** The page shown, for a pattern with pages (fabrics laid out beside it): its id, "pattern" when unset. */
+  page?: string;
+  /**
+   * Where that page is in the pattern, in pattern pixels (set as it's drawn, see rendering.ts):
+   * the view is centred on it, not on the whole pattern. Unset for a pattern without pages.
+   */
+  pageRect?: { x: number; y: number; w: number; h: number } | null;
   activePointIndex: number | null;
   showGrid: boolean;
   showWrongSide: boolean;
@@ -737,6 +744,8 @@ function stripPatternSpecificFields(obj: any) {
   delete obj.zoom;
   delete obj.panX;
   delete obj.panY;
+  delete obj.page;
+  delete obj.pageRect;
   delete obj.selectedLineIndex;
   delete obj.selectedRectangleIndex;
   delete obj.selectedDraftingLineIndex;
@@ -811,6 +820,7 @@ export async function saveSettings() {
       zoom: 1,
       panX: settings.panX,
       panY: settings.panY,
+      page: settings.page,
     });
     if (state.currentSvg) {
       const { writePatternBlock } = await import("@/lib/pattern-block");
@@ -909,6 +919,7 @@ export async function loadPatternSettings(_fileName: string) {
   settings.zoom = 1;
   settings.panX = hasLegacyEditCamera ? 0 : (view?.panX ?? 0);
   settings.panY = hasLegacyEditCamera ? 0 : (view?.panY ?? 0);
+  settings.page = view?.page;
   settings.lineWeight = blockProject?.lineWeight ?? defaultLineWeight;
   settings.lines = (blockProject?.lines as any[]) ?? [];
   settings.rectangles = markings?.rectangles ?? (blockProject?.rectangles as any[]) ?? [];
@@ -1095,8 +1106,10 @@ export function getZoomedOutView(
   totalH: number,
   insets: Insets = getZoomOutInsets()
 ): { matrix: Matrix3x3; fitScale: number; center: Point } {
-  const w = totalW * PDF_TO_CSS_UNITS;
-  const h = totalH * PDF_TO_CSS_UNITS;
+  // Fits what's shown: the page, for a pattern with pages.
+  const area = shownArea(s, totalW, totalH);
+  const w = area.w * PDF_TO_CSS_UNITS;
+  const h = area.h * PDF_TO_CSS_UNITS;
   const rad = (s.rotation * Math.PI) / 180;
   const cos = Math.abs(Math.cos(rad)), sin = Math.abs(Math.sin(rad));
   // Fit the rotated pattern's bounding box.
@@ -1111,7 +1124,7 @@ export function getZoomedOutView(
     matTranslate(center.x, center.y),
     mmul(matScale(fitScale, fitScale),
       mmul(matRotate(s.rotation),
-        mmul(matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1), matTranslate(-w / 2, -h / 2))))
+        mmul(matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1), matTranslate(-(area.x * PDF_TO_CSS_UNITS + w / 2), -(area.y * PDF_TO_CSS_UNITS + h / 2)))))
   );
   return { matrix, fitScale, center };
 }
@@ -1120,8 +1133,6 @@ export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pxToUnits;
-  const pdfH_units = pdfH * pxToUnits;
 
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
@@ -1131,18 +1142,32 @@ export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
-  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
+  const middle = shownCenter(s, pdfW, pdfH);
+  const T_origin = matTranslate(-middle.x * pxToUnits, -middle.y * pxToUnits);
 
   const patternTransform = extraTransform ? mmul(S_to_units, extraTransform) : S_to_units;
   return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, patternTransform)))))));
+}
+
+/**
+ * The part of the pattern the view is centred on (in pattern pixels): the page shown, or all of
+ * it. With no pan, its middle is in the middle of the mat.
+ */
+export function shownArea(s: ProjectSettings, pdfW: number, pdfH: number): { x: number; y: number; w: number; h: number } {
+  const page = s.pageRect;
+  return page && page.w > 0 && page.h > 0 ? page : { x: 0, y: 0, w: pdfW, h: pdfH };
+}
+
+/** The middle of what's shown, in pattern pixels (see shownArea). */
+function shownCenter(s: ProjectSettings, pdfW: number, pdfH: number): Point {
+  const a = shownArea(s, pdfW, pdfH);
+  return { x: a.x + a.w / 2, y: a.y + a.h / 2 };
 }
 
 export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number, extraTransform?: Matrix3x3): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pxToUnits;
-  const pdfH_units = pdfH * pxToUnits;
 
   const invT_pan = matTranslate(-s.panX, -s.panY);
   const invT_mat_center = matTranslate(-mcx, -mcy);
@@ -1151,7 +1176,8 @@ export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const invF = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
   const scale = (s.patternScale || 100) / 100;
   const invS_patternScale = matScale(1 / scale, 1 / scale);
-  const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
+  const middle = shownCenter(s, pdfW, pdfH);
+  const invT_origin = matTranslate(middle.x * pxToUnits, middle.y * pxToUnits);
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
 
   let baseMatToPattern = mmul(invS_to_units, mmul(invT_origin, mmul(invS_patternScale, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan)))))));
@@ -1165,11 +1191,10 @@ export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: numb
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pxToUnits;
-  const pdfH_units = pdfH * pxToUnits;
 
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
-  const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
+  const middle = shownCenter(s, pdfW, pdfH);
+  const invT_origin = matTranslate(middle.x * pxToUnits, middle.y * pxToUnits);
   const scale = (s.patternScale || 100) / 100;
   const invS_patternScale = matScale(1 / scale, 1 / scale);
   const invC = mmul(invS_to_units, mmul(invT_origin, invS_patternScale));

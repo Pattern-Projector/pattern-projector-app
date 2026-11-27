@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mmul, transformPoint, getPerspectiveTransform, Point, Matrix3x3 } from "./engine";
+import { mmul, transformPoint, getPerspectiveTransform, Point, Matrix3x3, getMatToPatternMatrix, getPatternToMatMatrix, settings } from "./engine";
 
 describe("project-engine matrix math", () => {
   it("multiplies 3x3 matrices correctly", () => {
@@ -94,6 +94,26 @@ describe("project-engine matrix math", () => {
     expect(settings.rectangles).toEqual([]);
     expect(settings.draftingLines).toEqual([]);
     expect(settings.draftingTexts).toEqual([]);
+  });
+});
+
+describe("showing a page", () => {
+  it("centres the view on the page shown: with no pan its middle is in the middle of the mat, however it's turned", () => {
+    for (const [rotation, flipH, flipV, unit] of [[0, false, false, "in"], [90, false, false, "cm"], [33, true, false, "in"], [180, false, true, "cm"]] as const) {
+      const s = { ...settings, width: 24, height: 18, unit, rotation, flipH, flipV, zoom: 1, panX: 0, panY: 0, patternScale: 100, pageRect: { x: 2000, y: 0, w: 800, h: 600 } };
+      const at = transformPoint({ x: s.width / 2, y: s.height / 2 }, getMatToPatternMatrix(s, 3000, 1200));
+      expect(at.x).toBeCloseTo(2400, 6);
+      expect(at.y).toBeCloseTo(300, 6);
+      // And back again.
+      const back = transformPoint(at, getPatternToMatMatrix(s, 3000, 1200));
+      expect(back.x).toBeCloseTo(12, 6);
+      expect(back.y).toBeCloseTo(9, 6);
+    }
+    // No page: the middle of the whole pattern, as always.
+    const s = { ...settings, width: 24, height: 18, unit: "in" as const, rotation: 0, flipH: false, flipV: false, zoom: 1, panX: 0, panY: 0, patternScale: 100, pageRect: null };
+    const at = transformPoint({ x: 12, y: 9 }, getMatToPatternMatrix(s, 3000, 1200));
+    expect(at.x).toBeCloseTo(1500, 6);
+    expect(at.y).toBeCloseTo(600, 6);
   });
 });
 

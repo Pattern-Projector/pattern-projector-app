@@ -24,7 +24,7 @@ import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
-import { updateTransform, getStitchedDimensions } from "./rendering";
+import { updateTransform, getStitchedDimensions, patternPages, shownPage } from "./rendering";
 import { initPattern } from "./init";
 import { writeMarkingsToSvgEl } from "./edits";
 import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
@@ -611,9 +611,10 @@ export function renderProjectView(): ViewResult {
     }
   };
 
-  /** Whether there's anything for the Show toolbar: layers, or pieces from the edit view. */
+  /** Whether there's anything for the Show toolbar: layers, pieces from the edit view, or pages (fabrics laid out). */
   const hasShowList = () =>
-    (PrepEngine.cachedPrepData?.layers?.length || 0) > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0;
+    (PrepEngine.cachedPrepData?.layers?.length || 0) > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0 ||
+    patternPages(patternLayer).length > 1;
 
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg, callout },
@@ -836,6 +837,17 @@ export function renderProjectView(): ViewResult {
       onToggleAll: (targetVisible: boolean) => {
         patternPieces().forEach((p) => (p.visible = targetVisible));
         onPieceChange();
+      },
+    },
+    pages: {
+      getPages: () => patternPages(patternLayer),
+      current: () => shownPage(patternLayer, Engine.settings.page)?.id ?? null,
+      // Shown at true size, its middle in the middle of the mat (the view centres on the page shown).
+      pick: (id: string) => {
+        Object.assign(Engine.settings, { page: id, zoom: 1, panX: 0, panY: 0 });
+        Engine.saveSettings();
+        updateTransform(ctx);
+        ctx.refreshView();
       },
     },
     refresh: () => ctx.refreshView(),

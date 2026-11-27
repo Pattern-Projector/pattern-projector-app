@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openPattern, scrollRailTo } from "../../e2e/helpers";
+import { openPattern, scrollRailTo, switchMode } from "../../e2e/helpers";
 
 /** Opens tests/fixtures/layered-pattern.svg in the edit view. */
 async function openInEditView(page: Page) {
@@ -215,6 +215,37 @@ test.describe("Edit view", () => {
     // Escape lets the fabric go: Select's own bar again.
     await page.keyboard.press("Escape");
     await expect(page.locator('.edit-toolbar input[aria-label="Fabric width"]')).toHaveCount(0);
+  });
+
+  test("fabrics: laid out in Edit, then shown one page at a time in Project", async ({ page }) => {
+    await openInEditView(page);
+    await openDrawer(page);
+    await page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]').click();
+    const width = page.locator('.edit-toolbar input[aria-label="Fabric width"]');
+    await width.fill("20");
+    await width.press("Enter");
+    const length = page.locator('.edit-toolbar input[aria-label="Fabric length"]');
+    await length.fill("1");
+    await length.press("Enter");
+    await page.locator(".edit-autofit").click();
+    await expect(page.locator(".toast")).toContainText("Laid out");
+
+    // Project: the pattern loads (leaving Edit saves it once, not again after Project has it).
+    await switchMode(page, "project");
+    await expect(page.locator(".pattern-page use")).toHaveCount(2);
+    // Calibrated (the default corners), then projecting.
+    await page.locator(".btn-save-project-calibrate").click();
+    await expect(page.locator(".full-page-loader")).toBeHidden({ timeout: 20000 });
+    const show = page.locator('.btn-appearance[data-label="Show"]').first();
+    await expect(show).toBeVisible();
+    await show.click();
+    // The pattern's page first, then the fabric's.
+    const pages = page.locator(".show-pages button");
+    await expect(pages).toHaveText(["Pattern", "Main"]);
+    await expect(pages.first()).toHaveAttribute("aria-pressed", "true");
+    await pages.nth(1).click();
+    await expect(page.locator(".show-pages button").nth(1)).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".full-page-loader")).toBeHidden();
   });
 
   test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {

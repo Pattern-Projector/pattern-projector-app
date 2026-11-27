@@ -724,11 +724,11 @@ export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: strin
   if (isNaN(numW) || isNaN(numH) || numW <= 0 || numH <= 0) return;
 
   const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
-  const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-  const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
 
-  const cx = patternW_px / 2;
-  const cy = patternH_px / 2;
+  // The middle of what's shown (the page, for a pattern with pages).
+  const area = Engine.shownArea(Engine.settings, totalW, totalH);
+  const cx = (area.x + area.w / 2) * Engine.PDF_TO_CSS_UNITS;
+  const cy = (area.y + area.h / 2) * Engine.PDF_TO_CSS_UNITS;
 
   // In the unit picked next to the sizes (it used to use the calibration unit regardless).
   const w_px = numW * 96 * (unit === "cm" ? 1 / 2.54 : 1);

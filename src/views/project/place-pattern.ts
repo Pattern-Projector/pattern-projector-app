@@ -13,8 +13,9 @@ function svgSize(svgEl: SVGSVGElement): { width: number; height: number } {
 }
 
 /**
- * A pattern with pages (fabrics laid out beside it, see svg-pages.ts) shows them all, the pattern
- * where it always was: its viewBox is only the pattern's page.
+ * A pattern with pages (fabrics laid out beside it, see svg-pages.ts) is placed with all of them,
+ * the pattern where it always was (its viewBox is only the pattern's page): one is shown at a time,
+ * picked in Show (see shownPage in rendering.ts).
  */
 function withAllPages(text: string): string {
   if (!/<view[\s>]/.test(text)) return text;

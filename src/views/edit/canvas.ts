@@ -5,7 +5,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
 import { renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderJoinChoices } from "./join-pieces";
-import { drawFabricPages, fabricPagesKey } from "./fabric-pages";
+import { drawFabricPages, fabricPagesKey, tabInkColour } from "./fabric-pages";
 import paper from "paper";
 import { setupEditGestures } from "./gestures";
 import { t } from "@/lib/i18n";
@@ -209,7 +209,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
     // The fabrics' pages are drawn again only when they'd differ. Working that out is slow with
     // many copies, so it's only done when the fabrics or copies have changed.
-    const quick = JSON.stringify([zoom, Engine.layoutCopiesVersion(), Engine.getSelectedFabric()?.id, s.showFabrics, s.fabrics.map((f) => ({ ...f, placements: null }))]);
+    const quick = JSON.stringify([zoom, Engine.layoutCopiesVersion(), Engine.getSelectedFabric()?.id, s.svgBackgroundColor, tabInkColour(), s.showFabrics, s.fabrics.map((f) => ({ ...f, placements: null }))]);
     if (quick !== pagesQuickKey) {
       pagesQuickKey = quick;
       const nextPagesKey = fabricPagesKey(zoom);

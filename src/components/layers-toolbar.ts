@@ -15,9 +15,17 @@ interface ShowListActions {
   onToggleAll: (targetVisible: boolean) => void;
 }
 
+/** The pages of a pattern with fabrics laid out beside it: one is shown at a time. */
+interface ShowPageActions {
+  getPages: () => { id: string; title: string }[];
+  current: () => string | null;
+  pick: (id: string) => void;
+}
+
 interface LayersToolbarActions {
   layers: ShowListActions;
   pieces: ShowListActions;
+  pages?: ShowPageActions;
   /** Draws the toolbar again, after switching lists. */
   refresh: () => void;
 }
@@ -25,7 +33,10 @@ interface LayersToolbarActions {
 // The list last shown, when the pattern has both.
 let shown: ShowList = "layers";
 
-/** The project view's Show toolbar: layers or pieces to show or hide (a choice when there are both). */
+/**
+ * The project view's Show toolbar: which page is shown (the pattern, or a fabric laid out beside
+ * it), then layers or pieces to show or hide (a choice when there are both).
+ */
 export function renderLayersToolbar(
   settings: ProjectSettings,
   actions: LayersToolbarActions
@@ -39,8 +50,21 @@ export function renderLayersToolbar(
   const current: ShowList = hasLayers && hasPieces ? shown : hasPieces ? "pieces" : "layers";
   const list = actions[current];
   const listComponent = createLayerList(list.getItems, list.onChange, list.onToggleAll);
+  const pages = actions.pages?.getPages() ?? [];
+  const page = actions.pages?.current() ?? null;
 
   const toolbar = el("div", { class: "line-settings-toolbar layers-toolbar" }, [
+    ...(pages.length > 1 && actions.pages
+      ? [el("div", { class: "appearance-tabs-slot show-pages" }, [
+          renderSegmentedControl<string>({
+            options: pages.map((p) => ({ value: p.id, label: p.title })),
+            value: page ?? pages[0].id,
+            onChange: (next) => actions.pages!.pick(next),
+            ariaLabel: t("Project.page"),
+            labels: "always",
+          }),
+        ])]
+      : []),
     ...(hasLayers && hasPieces
       ? [el("div", { class: "appearance-tabs-slot" }, [
           renderSegmentedControl<ShowList>({
@@ -58,7 +82,7 @@ export function renderLayersToolbar(
           }),
         ])]
       : []),
-    listComponent.container,
+    ...(hasLayers || hasPieces ? [listComponent.container] : []),
   ]);
 
   makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
