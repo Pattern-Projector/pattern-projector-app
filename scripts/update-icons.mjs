@@ -103,8 +103,7 @@ const ICONS = {
   resize: "resize",
   restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
-  // How a piece's cutting stands: a guess, or the person's.
-  seal_check: "seal-check",
+  // How a piece's cutting stands: a guess.
   seal_question: "seal-question",
   // A cut piece the right way up; turned over, it's shown mirrored.
   flag: "flag-pennant",

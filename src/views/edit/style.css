@@ -238,6 +238,8 @@
 
 .view-edit .edit-drawer {
   --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
+  --cutting-badge: #c2410c;
+  --cutting-badge-bg: color-mix(in srgb, #ea580c 14%, transparent);
   width: 100%;
   max-height: 100%;
   display: flex;
@@ -251,6 +253,12 @@
   pointer-events: auto;
   transform-origin: bottom right;
   animation: editDrawerIn 0.2s ease-out;
+}
+
+html[data-theme="dark"] .view-edit .edit-drawer,
+html[data-theme="green"] .view-edit .edit-drawer {
+  --cutting-badge: #fb923c;
+  --cutting-badge-bg: color-mix(in srgb, #f97316 20%, transparent);
 }
 
 html[data-theme="green"] .view-edit .edit-drawer {
@@ -480,8 +488,8 @@ html[data-theme="green"] .view-edit .edit-drawer {
 }
 
 .view-edit .edit-drawer .menu-item.active {
-  background: color-mix(in srgb, var(--primary-contrast) 18%, var(--bg-header));
-  color: var(--text-main);
+  background-color: color-mix(in srgb, var(--primary-contrast) 18%, var(--bg-header)) !important;
+  color: var(--text-main) !important;
   font-weight: 700;
   box-shadow: inset 3px 0 0 var(--primary-contrast);
 }
@@ -590,9 +598,13 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   transition: transform 0.15s ease;
 }
 
-.view-edit .edit-piece-cutting-line[aria-expanded="true"] .edit-row-chevron,
 .view-edit .edit-fabric-row[aria-expanded="true"] .edit-row-chevron {
   transform: rotate(180deg);
+}
+
+.view-edit .edit-fabric-row.active .edit-row-chevron {
+  color: var(--text-main);
+  opacity: 0.75;
 }
 
 .view-edit .edit-piece-name {
@@ -1175,32 +1187,33 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .view-edit .edit-cutting-confirm { align-self: stretch; justify-content: center; margin-top: 0.15rem; }
 .view-edit .edit-cutting-note { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 
-/* What a piece is cut as, at the end of its row, small and quiet. A seal with a question mark while it's a guess. */
-.view-edit .edit-piece-cutting-line {
+/* Eye-catching orange ? badge for pieces whose cutting hasn't been opened yet. */
+.view-edit .edit-piece-guessed {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  max-width: 52%;
-  min-width: 0;
-  padding: 0.1rem 0.3rem;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: 0.75rem;
-  color: var(--text-muted);
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--cutting-badge) 35%, transparent);
+  border-radius: 999px;
+  background: var(--cutting-badge-bg);
+  color: var(--cutting-badge);
   cursor: pointer;
+  transition: background 0.15s ease;
 }
-.view-edit .edit-piece-cutting-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.view-edit .edit-piece-guessed:hover {
+  background: color-mix(in srgb, var(--cutting-badge) 28%, transparent);
 }
-.view-edit .edit-piece-cutting-line:hover { color: var(--text-main); }
-.view-edit .edit-piece.active .edit-piece-cutting-line { color: var(--text-main); opacity: 0.85; }
-.view-edit .edit-piece-cutting-mark { flex-shrink: 0; font-size: 1.2em; }
+.view-edit .edit-piece-guessed .edit-piece-cutting-mark {
+  font-size: 1.1rem;
+}
+.view-edit .edit-fabric-guesses .edit-piece-cutting-mark {
+  color: var(--cutting-badge);
+  flex-shrink: 0;
+  font-size: 1.2em;
+}
 
 /* Laying out with no fabric width yet: at the bottom of the canvas, clear of the pattern. */
 .view-edit .edit-layout-hint {

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
-import { cutLabelText, describeCutting, getCutLabel, getOpenCuttingPiece, handleCuttingTap, handleFoldPickTap, isPickingFold, openCuttingAt, renderCuttingChoices, renderCuttingEditor, setCuttingFromTyped, setCuttingOpener, setOpenCuttingPiece, syncCutLabels } from "./cutting";
+import { cutLabelText, getCutLabel, getOpenCuttingPiece, handleCuttingTap, handleFoldPickTap, isPickingFold, openCuttingAt, renderCuttingChoices, renderCuttingEditor, setCuttingFromTyped, setCuttingOpener, setOpenCuttingPiece, syncCutLabels } from "./cutting";
 
 describe("Edit View: a piece's cutting", () => {
   let scope: paper.PaperScope;
@@ -33,13 +33,6 @@ describe("Edit View: a piece's cutting", () => {
     return el;
   };
 
-  it("sums up a piece's cutting, and says when it's a guess", () => {
-    const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "Cut 2" });
-    expect(describeCutting(sleeve)).toEqual({ text: "2 Main", guessed: true });
-    Engine.setCutting(sleeve, { rows: [], confirmed: true });
-    expect(describeCutting(sleeve)).toEqual({ text: "Left out", guessed: false });
-  });
-
   it("doesn't count Leftovers or Markings as pieces to cut", () => {
     const leftovers = new scope.Layer({ name: "Leftovers" });
     const marks = new scope.Layer({ name: "Markings", data: { isMarkings: true } });
@@ -52,11 +45,13 @@ describe("Edit View: a piece's cutting", () => {
     expect(Engine.getCutting(leftovers).rows).toEqual([]);
   });
 
-  it("opens for any piece, whatever the tool", () => {
-    addPiece("Front", 100);
+  it("opens for any piece, whatever the tool, and marks cutting as opened", () => {
+    const front = addPiece("Front", 100, { count: 2, raw: "Cut 2" });
+    expect(Engine.getCutting(front).confirmed).toBe(false);
     Engine.settings.activeTool = "select";
     openCuttingAt("Front");
     expect(getOpenCuttingPiece()?.name).toBe("Front");
+    expect(Engine.getCutting(front).confirmed).toBe(true);
     Engine.settings.activeTool = "trace";
     expect(getOpenCuttingPiece()?.name).toBe("Front");
     Engine.settings.activeTool = "select";
@@ -83,7 +78,6 @@ describe("Edit View: a piece's cutting", () => {
     };
     pick("All the same way");
     expect(Engine.getCutting(sleeve).rows[0]).toMatchObject({ count: 3, mirrored: 0 });
-    expect(describeCutting(sleeve).text).toBe("3 Main");
     expect(cutLabelText(sleeve)).toBe("Cut 3, same way");
     // Choose each: how many the right way up and how many turned over.
     pick("Choose each");

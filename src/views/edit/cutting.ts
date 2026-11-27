@@ -27,13 +27,6 @@ interface Redraw {
 }
 
 
-/** What a piece is cut as, in a few words ("2 Main · 2 Interfacing", or "Left out"), and whether it's still a guess. */
-export function describeCutting(piece: paper.Layer): { text: string; guessed: boolean } {
-  const cutting = Engine.getCutting(piece);
-  const text = cutting.rows.length === 0 ? t("Edit.leftOut") : cutting.rows.map((r) => `${r.count} ${Engine.fabricName(r.fabric)}`).join(" · ");
-  return { text, guessed: !cutting.confirmed };
-}
-
 /** After a row's count on a piece's label, when it isn't cut in pairs: ", same way" or ", 2 turned". Nothing for the usual. */
 function turnNote(row: CutRow): string {
   if (isUsualTurn(row)) return "";
@@ -61,6 +54,12 @@ export function setCuttingOpener(fn: ((name: string) => void) | null) {
   opener = fn;
 }
 export function openCuttingAt(name: string) {
+  const piece = Engine.getLayoutPieces().find((l) => l.name === name);
+  if (piece && !Engine.getCutting(piece).confirmed) {
+    Engine.confirmCutting(piece);
+    Engine.syncLayoutCopies();
+    Engine.saveSettings();
+  }
   if (opener) opener(name);
   else openName = name;
 }
@@ -109,7 +108,7 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold
     if (value !== choiceOf(row.fabric)) replace((r) => ({ ...r, fabric: resolveChoice(value) }));
   });
   fabric.classList.add("edit-cutting-fabric");
-  fabric.title = t("Edit.fabric");
+  fabric.querySelector(".dropdown-trigger")?.setAttribute("aria-label", t("Edit.fabric"));
   const top = el("div", { class: "edit-cutting-row-top" }, [
     fabric,
     el("button", {
@@ -156,7 +155,6 @@ function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutR
     });
     s.classList.add("edit-cutting-count");
     s.querySelector("input")?.setAttribute("aria-label", label);
-    s.title = label;
     if (iconEl) s.prepend(iconEl);
     return s;
   };
@@ -180,7 +178,7 @@ function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutR
   });
   menu.classList.add("edit-cutting-way-menu");
   if (way !== "pairs") menu.classList.add("is-unusual");
-  menu.title = t("Edit.cutWay");
+  menu.querySelector(".dropdown-trigger")?.setAttribute("aria-label", t("Edit.cutWay"));
   if (way !== "each") {
     const count = stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => (way === "same" ? withTurns(r, n, 0) : pairs(r, n))), null);
     // One piece is cut as drawn: which way only matters for two or more.

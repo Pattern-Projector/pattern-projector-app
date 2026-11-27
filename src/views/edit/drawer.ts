@@ -11,7 +11,7 @@ import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
-import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
@@ -174,7 +174,7 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
   let held = false;
   const btn = smallButton(
     visible ? "visibility" : "visibility_off",
-    canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Common.hide") : t("Common.show"),
+    canShowOnly ? t("Edit.hidePieceOrShowOnly") : visible ? t("Edit.hidePiece") : t("Edit.showPiece"),
     () => {
       if (held) return;
       Engine.setLayerVisible(layer, !visible);
@@ -251,7 +251,7 @@ export function openMenuPopover(
       role: "menuitem",
       tabindex: "0",
       ...(item.disabled ? { "aria-disabled": "true" } : {}),
-      title: item.title ?? "",
+      ...(item.title ? { title: item.title } : {}),
       onclick: (e: Event) => {
         e.stopPropagation();
         choose();
@@ -290,7 +290,7 @@ function menuButton(
 }
 
 /** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
-export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, redraw: () => void): DrawerMenuItem[] {
+export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
   const pick = () => {
     if (layer === Engine.getActiveLayer()) return;
     layer.activate();
@@ -304,7 +304,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, 
     {
       icon: "call_split",
       label: t("Edit.slashSpread"),
-      title: t("Edit.slashSpreadTitle").replace("{piece}", name),
       className: "edit-start-slash",
       disabled: locked,
       run: () => {
@@ -318,7 +317,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, 
     {
       icon: "add_seam",
       label: t("Edit.addSeam"),
-      title: t("Edit.addSeamTitle").replace("{piece}", name),
       className: "edit-start-seam",
       disabled: locked,
       run: () => {
@@ -331,7 +329,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, 
     {
       icon: "tune",
       label: t("Edit.bustAdjustment"),
-      title: t("Edit.bustAdjustmentTitle").replace("{piece}", name),
       className: "edit-start-bust",
       disabled: locked,
       run: () => {
@@ -357,7 +354,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, name: string, 
           {
             icon: "undo",
             label: t("Edit.revertAlteration"),
-            title: t("Edit.revertAlteration"),
             className: "edit-alteration-revert",
             run: () => {
               Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
@@ -382,7 +378,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   };
 
   const items: (DrawerMenuItem | "divider")[] = [
-    ...buildPieceAlterationMenuItems(layer, name, redraw),
+    ...buildPieceAlterationMenuItems(layer, redraw),
     "divider",
     ...(pieceLayers().length > 1
       ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
@@ -505,12 +501,9 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       holdTimer = null;
     };
 
-    // What it's cut as, at the end of the row (a seal with a question mark while it's a guess, a
-    // tick once it's the person's); a traced piece's as its label says it. A tap opens it under the
-    // row to change it.
-    const traced = isTracedPiece(layer);
-    const cuts = traced || Engine.isCutPiece(layer);
-    const cutting = traced ? { text: cutLabelText(layer), guessed: !Engine.getCutting(layer).confirmed } : cuts ? describeCutting(layer) : null;
+    // A question mark while cutting hasn't been opened yet; disappears once opened.
+    const cuts = isTracedPiece(layer) || Engine.isCutPiece(layer);
+    const isGuessed = cuts && !Engine.getCutting(layer).confirmed;
     const isOpen = cuts && getOpenCuttingPiece() === layer;
     // Opened, it's scrolled into view whole; closed, the row stays.
     const toggleCutting = () => {
@@ -522,29 +515,25 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         openCuttingAt(layer.name);
       }
     };
-    const cuttingLine = cutting
+    const guessedBadge = isGuessed
       ? el("button", {
           type: "button",
-          class: `edit-piece-cutting-line ${cutting.guessed ? "is-guessed" : ""}`.trim(),
-          title: cutting.guessed ? t("Edit.cuttingGuessed") : t("Edit.cutting"),
-          "aria-expanded": String(isOpen),
+          class: "edit-piece-guessed",
+          title: t("Edit.cuttingGuessed"),
+          "aria-label": t("Edit.cuttingGuessed"),
           onclick: (e: Event) => {
             e.stopPropagation();
             toggleCutting();
           },
-        }, [
-          icon(cutting.guessed ? "seal_question" : "seal_check", { class: "edit-piece-cutting-mark" }),
-          el("span", { class: "edit-piece-cutting-text" }, [cutting.text]),
-          icon("expand_more", { class: "edit-row-chevron" }),
-        ])
+        }, [icon("seal_question", { class: "edit-piece-cutting-mark" })])
       : null;
 
     const row = el("div", {
       class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
       role: "button",
       tabindex: "0",
-      title: isActive ? t("Edit.activePiece") : t("Edit.pickPiece"),
       "aria-pressed": String(isActive),
+      ...(cuts ? { "aria-expanded": String(isOpen) } : {}),
       onclick: (e: MouseEvent) => {
         // Picking pieces to join: a tap picks this one, or lets it go.
         if (isJoiningPieces()) {
@@ -553,9 +542,8 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           actions.refreshCanvas();
           return;
         }
-        // With what it's cut as on the row, a tap on the row opens that too (or closes it), as a
-        // tap on what it's cut as does. Not the second tap of a double-click, which renames.
-        const cutting = cuttingLine && e.detail < 2;
+        // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
+        const cutting = cuts && e.detail < 2;
         // In Select, the piece is picked, to move or turn.
         const pickWhole = Engine.settings.activeTool === "select" && visible && !Engine.isLayerLocked(layer);
         if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
@@ -599,7 +587,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       },
     }, [
       nameEl,
-      ...(cuttingLine ? [cuttingLine] : []),
+      ...(guessedBadge ? [guessedBadge] : []),
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);
@@ -715,7 +703,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
         stepper,
       ]);
     }
-    stepper.title = t(field.ariaKey);
+    stepper.querySelector<HTMLElement>(".stepper-prefix")?.setAttribute("title", t(field.ariaKey));
     return stepper;
   };
 
@@ -785,7 +773,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
   const optionsButton: HTMLElement = el("button", {
     type: "button",
     class: `btn-ghost edit-fabric-options ${fab.nap || fab.folded ? "has-set" : ""}`.trim(),
-    title: t("Common.options"),
+    title: t("Edit.fabricOptionsTitle"),
     "aria-label": t("Common.options"),
     "aria-haspopup": "dialog",
     onclick: () => {
@@ -810,7 +798,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       el("button", {
         type: "button",
         class: "btn-primary edit-autofit",
-        title: t("Edit.autofitTitle"),
         onclick: fit,
       }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
     ]),
@@ -872,18 +859,18 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   });
   const nextKind = Engine.nextFabricKind();
   const extra = [
-    smallButton(shown ? "visibility" : "visibility_off", shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), () => {
+    smallButton(shown ? "visibility" : "visibility_off", shown ? t("Edit.hideFabricsTitle") : t("Edit.showFabricsTitle"), () => {
       Engine.settings.showFabrics = !shown;
       Engine.syncLayoutCopies();
       Engine.saveSettings();
       redraw();
-    }, { className: "edit-fabrics-shown", row: false }),
+    }, { label: shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), className: "edit-fabrics-shown", row: false }),
     ...(nextKind
-      ? [smallButton("add", t("Edit.addFabric"), () => {
+      ? [smallButton("add", t("Edit.addFabricTitle"), () => {
           Engine.pushHistory(t("Edit.addFabric"));
           const id = Engine.addFabricOfKind(nextKind).id;
           actions.pickFabric?.(id);
-        }, { className: "edit-fabrics-add", row: false })]
+        }, { label: t("Edit.addFabric"), className: "edit-fabrics-add", row: false })]
       : []),
   ];
   return {
@@ -1005,7 +992,6 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       "data-tab": tab.id,
       "aria-selected": String(isActive),
       "aria-controls": "edit-drawer-tabpanel",
-      title: tab.label,
       onclick: () => switchTab(tab),
       onkeydown: (e: KeyboardEvent) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -1051,8 +1037,8 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     "aria-label": t("Edit.pieces"),
   }, [
     // The header is where it's dragged from, like the other floating panels.
-    el("div", { class: "edit-drawer-header", title: t("Common.dragToMove") }, [
-      el("span", { class: "floating-drag-handle floating-drag-handle-horizontal edit-drawer-grip", "aria-hidden": "true" }, [
+    el("div", { class: "edit-drawer-header" }, [
+      el("span", { class: "floating-drag-handle floating-drag-handle-horizontal edit-drawer-grip", title: t("Common.dragToMove"), "aria-hidden": "true" }, [
         el("span", { class: "floating-drag-pill" }),
       ]),
       el("div", { class: "edit-drawer-header-actions" }, [

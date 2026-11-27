@@ -499,7 +499,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     if (!hasSelection && Engine.isPiecePicked()) {
       const layer = Engine.getActiveLayer();
       if (layer) {
-        const pieceName = layer.name || t("Edit.piece");
         const alterBtn = textButton({
           icon: "tune",
           text: t("Edit.alter"),
@@ -511,7 +510,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
               alterBtn,
               t("Edit.alter"),
               "edit-piece-menu edit-select-alter-menu",
-              buildPieceAlterationMenuItems(layer, pieceName, () => {
+              buildPieceAlterationMenuItems(layer, () => {
                 actions.refresh();
                 actions.refreshCanvas();
               }),

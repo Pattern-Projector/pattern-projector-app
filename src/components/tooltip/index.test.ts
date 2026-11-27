@@ -195,4 +195,74 @@ describe("Tooltip Component", () => {
 
     delete document.documentElement.dataset.showLabels;
   });
+
+  it("places drawer tooltips to the left (or right) of the drawer when space allows", () => {
+    const targetRect = {
+      left: 720,
+      top: 200,
+      right: 760,
+      bottom: 232,
+      width: 40,
+      height: 32,
+      x: 720,
+      y: 200,
+      toJSON: () => {},
+    };
+    const tooltipRect = {
+      left: 0,
+      top: 0,
+      right: 120,
+      bottom: 28,
+      width: 120,
+      height: 28,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    };
+    const viewport = { width: 1000, height: 700 };
+
+    const rightDrawer = { ...targetRect, left: 710, right: 990, width: 280 };
+    const leftPos = calculateTooltipPosition(targetRect, tooltipRect, viewport, null, rightDrawer);
+    expect(leftPos.placement).toBe("left");
+    expect(leftPos.left).toBe(710 - 120 - 8);
+    expect(leftPos.top).toBe(200 + (32 - 28) / 2);
+
+    const leftDrawer = { ...targetRect, left: 8, right: 288, width: 280 };
+    const rightPos = calculateTooltipPosition(targetRect, tooltipRect, viewport, null, leftDrawer);
+    expect(rightPos.placement).toBe("right");
+    expect(rightPos.left).toBe(288 + 8);
+
+    // Full-width bottom sheet falls back to top/bottom
+    const fullSheet = { ...targetRect, left: 0, right: 1000, width: 1000 };
+    const fallbackPos = calculateTooltipPosition(targetRect, tooltipRect, viewport, null, fullSheet);
+    expect(fallbackPos.placement).toBe("top");
+  });
+
+  it("disables warm-hop inside .edit-drawer-content", () => {
+    const drawerContent = document.createElement("div");
+    drawerContent.className = "edit-drawer-content";
+    const rowBtn1 = document.createElement("button");
+    rowBtn1.setAttribute("title", "First row");
+    const rowBtn2 = document.createElement("button");
+    rowBtn2.setAttribute("title", "Second row");
+    drawerContent.append(rowBtn1, rowBtn2);
+    document.body.appendChild(drawerContent);
+
+    const tooltip = document.getElementById("app-tooltip");
+
+    rowBtn1.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(300);
+    expect(tooltip?.classList.contains("visible")).toBe(true);
+
+    rowBtn1.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" }));
+    vi.advanceTimersByTime(50);
+    rowBtn2.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+
+    // Should NOT appear immediately via warm-hop
+    expect(tooltip?.classList.contains("visible")).toBe(false);
+
+    vi.advanceTimersByTime(300);
+    expect(tooltip?.classList.contains("visible")).toBe(true);
+    expect(tooltip?.textContent).toBe("Second row");
+  });
 });

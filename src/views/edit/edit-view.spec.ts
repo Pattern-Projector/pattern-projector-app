@@ -290,33 +290,40 @@ test.describe("Edit view", () => {
   test("cutting: on each piece's row, opened under it to change it", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
-    const line = page.locator(".edit-drawer .edit-piece").first().locator(".edit-piece-cutting-line");
-    await expect(line).toBeVisible();
-    await expect(line).toHaveAttribute("aria-expanded", "false");
-    await line.click();
+    const firstRow = page.locator(".edit-drawer .edit-piece").first();
+    const badge = firstRow.locator(".edit-piece-guessed");
+    await expect(badge).toBeVisible();
+    await expect(badge.locator('[data-icon="seal_question"]')).toBeVisible();
+    await expect(firstRow).toHaveAttribute("aria-expanded", "false");
+    await badge.click();
     const editor = page.locator(".edit-drawer .edit-cutting");
     await expect(editor).toBeVisible();
+    await expect(firstRow).toHaveAttribute("aria-expanded", "true");
+    // Opening the piece clears the ? badge.
+    await expect(firstRow.locator(".edit-piece-guessed")).toHaveCount(0);
     await expect(editor.locator(".edit-cutting-fabric .dropdown-label")).toHaveText("Main");
 
-    // One more: the summary says so, and it isn't a guess any more.
+    // One more: the change persists, and the badge stays gone.
     const count = editor.locator(".edit-cutting-count input").first();
     const before = Number(await count.inputValue());
     await count.fill(String(before + 1));
     await count.press("Enter");
     await expect(page.locator(".edit-drawer .edit-cutting .edit-cutting-count input").first()).toHaveValue(String(before + 1));
-    await expect(page.locator(".edit-drawer .edit-piece-cutting-line").first()).not.toHaveClass(/is-guessed/);
+    await expect(firstRow.locator(".edit-piece-guessed")).toHaveCount(0);
 
-    // Closed again, and opened with a tap on the row itself; and gone with another tool.
-    await page.locator(".edit-drawer .edit-piece-cutting-line").first().click();
+    // Closed again, and reopened with a tap on the row itself; and works with any tool.
+    await firstRow.locator(".edit-piece-name").click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
-    await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
+    await expect(firstRow).toHaveAttribute("aria-expanded", "false");
+    await firstRow.locator(".edit-piece-name").click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toBeVisible();
-    await expect(page.locator(".edit-drawer .edit-piece-cutting-line [data-icon=\"seal_check\"]").first()).toBeVisible();
-    await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
+    await expect(firstRow.locator(".edit-piece-guessed")).toHaveCount(0);
+    await firstRow.locator(".edit-piece-name").click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toHaveCount(0);
     // Whatever the tool.
     await linesMode(page, "trace");
-    await expect(page.locator(".edit-drawer .edit-piece-cutting-line").first()).toBeVisible();
+    await firstRow.locator(".edit-piece-name").click();
+    await expect(page.locator(".edit-drawer .edit-cutting")).toBeVisible();
   });
 
   test("bust adjustment: the waist dart style is offered, chosen, and applied", async ({ page }) => {
@@ -414,10 +421,12 @@ test.describe("Edit view", () => {
       await page.waitForTimeout(350);
     }
     await expect(page.locator(".edit-text-on-pattern")).toBeVisible();
-    const line = page.locator(".edit-drawer .edit-piece", { hasText: "Piece 1" }).locator(".edit-piece-cutting-line");
-    await expect(line).toHaveText("Cut 2");
-    await line.click();
+    const row = page.locator(".edit-drawer .edit-piece", { hasText: "Piece 1" });
+    const badge = row.locator(".edit-piece-guessed");
+    await expect(badge).toBeVisible();
+    await badge.click();
     await expect(page.locator(".edit-drawer .edit-cutting")).toBeVisible();
+    await expect(row.locator(".edit-piece-guessed")).toHaveCount(0);
     await expect(page.locator(".edit-text-on-pattern")).toHaveCount(0);
   });
 
@@ -443,9 +452,7 @@ test.describe("Edit view", () => {
     await expect(input).toHaveCount(0);
 
     const row = page.locator(".edit-drawer .edit-piece", { hasText: "Piece 1" });
-    const line = row.locator(".edit-piece-cutting-line");
-    await expect(line).toHaveText("Cut 1 on fold");
-    await expect(line).not.toHaveClass(/is-guessed/);
+    await expect(row.locator(".edit-piece-guessed")).toHaveCount(0);
 
     // On the fold with no fold side: its cutting opens under its row, as in Lay out though Pen is
     // the tool, and asks for the side.
@@ -453,11 +460,11 @@ test.describe("Edit view", () => {
     await expect(editor).toBeVisible();
     await expect(editor.locator(".edit-cutting-count input")).toHaveValue("1");
     await expect(editor.locator(".edit-cutting-pick-fold")).toBeVisible();
-    await expect(line).toHaveAttribute("aria-expanded", "true");
+    await expect(row).toHaveAttribute("aria-expanded", "true");
     // The row closes it and opens it again.
-    await line.click();
+    await row.locator(".edit-piece-name").click();
     await expect(editor).toHaveCount(0);
-    await line.click();
+    await row.locator(".edit-piece-name").click();
     await expect(editor).toBeVisible();
   });
 });

@@ -48,13 +48,14 @@ export function calculateTooltipPosition(
   targetRect: DOMRect,
   tooltipRect: DOMRect,
   viewport: { width: number; height: number },
-  touchPoint?: { x: number; y: number } | null
-): { left: number; top: number; placement: "top" | "bottom" } {
+  touchPoint?: { x: number; y: number } | null,
+  sideContainerRect?: DOMRect | null
+): { left: number; top: number; placement: "top" | "bottom" | "left" | "right" } {
   const margin = 8;
 
   if (touchPoint) {
     let top = touchPoint.y - tooltipRect.height - 16;
-    let placement: "top" | "bottom" = "top";
+    let placement: "top" | "bottom" | "left" | "right" = "top";
     if (top < margin) {
       top = touchPoint.y + 24;
       placement = "bottom";
@@ -64,8 +65,24 @@ export function calculateTooltipPosition(
     return { left, top, placement };
   }
 
+  if (sideContainerRect) {
+    const top = Math.max(
+      margin,
+      Math.min(
+        viewport.height - tooltipRect.height - margin,
+        targetRect.top + (targetRect.height - tooltipRect.height) / 2
+      )
+    );
+    if (sideContainerRect.left - tooltipRect.width - margin >= margin) {
+      return { left: sideContainerRect.left - tooltipRect.width - margin, top, placement: "left" };
+    }
+    if (sideContainerRect.right + margin + tooltipRect.width <= viewport.width - margin) {
+      return { left: sideContainerRect.right + margin, top, placement: "right" };
+    }
+  }
+
   // Desktop / focus calculation
-  let placement: "top" | "bottom" = "top";
+  let placement: "top" | "bottom" | "left" | "right" = "top";
   let top = targetRect.top - tooltipRect.height - margin;
 
   if (top < margin) {
@@ -108,11 +125,16 @@ function showTooltip(
   const tooltipRect = el.getBoundingClientRect();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
 
+  const drawerContent = target.closest(".edit-drawer-content");
+  const drawerRect = drawerContent ? target.closest(".edit-drawer")?.getBoundingClientRect() ?? null : null;
+  const sideContainerRect = drawerRect && drawerRect.width < viewport.width * 0.75 ? drawerRect : null;
+
   const { left, top, placement } = calculateTooltipPosition(
     targetRect,
     tooltipRect,
     viewport,
-    touchPoint
+    touchPoint,
+    sideContainerRect
   );
 
   el.style.left = `${Math.round(left)}px`;
@@ -206,7 +228,8 @@ export function initTooltip(): () => void {
       clearTimeout(tooltipState.showTimeout);
     }
 
-    const isWarm = Date.now() - tooltipState.lastHideTimestamp < WARM_GRACE_PERIOD;
+    const inDrawerList = Boolean(target.closest(".edit-drawer-content"));
+    const isWarm = !inDrawerList && Date.now() - tooltipState.lastHideTimestamp < WARM_GRACE_PERIOD;
     const delay = isWarm ? 0 : HOVER_DELAY;
 
     if (delay === 0) {
