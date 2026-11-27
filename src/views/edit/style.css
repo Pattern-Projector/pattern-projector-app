@@ -255,15 +255,9 @@
   animation: editDrawerIn 0.2s ease-out;
 }
 
-html[data-theme="dark"] .view-edit .edit-drawer,
-html[data-theme="green"] .view-edit .edit-drawer {
+html[data-theme="dark"] .view-edit .edit-drawer {
   --cutting-badge: #fb923c;
   --cutting-badge-bg: color-mix(in srgb, #f97316 20%, transparent);
-}
-
-html[data-theme="green"] .view-edit .edit-drawer {
-  --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 14%, var(--bg-header));
-  background: var(--bg-header);
 }
 
 .view-edit .edit-drawer-slot.is-dragging .edit-drawer {
@@ -852,6 +846,32 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
   max-width: none;
 }
 
+.view-edit .edit-fabric-controls .stepper-prefix {
+  white-space: nowrap;
+}
+
+.view-edit .edit-fabric-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.view-edit .edit-fabric-hint {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.view-edit .edit-fabric-warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.view-edit .edit-fabric-warnings:empty {
+  display: none;
+}
+
 .view-edit .edit-fabric-actions {
   display: flex;
   align-items: center;
@@ -1220,23 +1240,6 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
   flex-shrink: 0;
   font-size: 1.2em;
 }
-
-/* Laying out with no fabric width yet: at the bottom of the canvas, clear of the pattern. */
-.view-edit .edit-layout-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 5.5rem !important;
-  pointer-events: none;
-  z-index: 5;
-  color: var(--text-muted);
-  font-size: 1rem;
-  text-align: center;
-  padding: 0 2rem;
-}
-.view-edit .edit-layout-hint[hidden] { display: none; }
 
 .edit-fabric-guesses {
   display: inline-flex;

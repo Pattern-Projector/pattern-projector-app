@@ -10,6 +10,7 @@
  */
 import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
 import type { CalibrationContext } from "@/lib/calibration-context";
+import type { LineColour } from "@/lib/theme";
 
 export const PROJECTOR_PARAM = "projector";
 export const PROJECTOR_WINDOW_NAME = "pattern-projector-projector";
@@ -47,7 +48,7 @@ export interface Size {
 export type ToProjector =
   | { type: "controller-hello" }
   /** `active`: the controller is on the project view (the projector shows nothing otherwise). */
-  | { type: "state"; active: boolean; settings: Record<string, unknown>; theme: string; fileName: string; calibrationFocus: number[] }
+  | { type: "state"; active: boolean; settings: Record<string, unknown>; theme: string; projectionColour?: LineColour; fileName: string; calibrationFocus: number[] }
   | { type: "pattern"; svg: string; totalW: number; totalH: number; isSVG: boolean; fileName: string }
   /** Where the pointer is, in the projector window's pixels (null: not over the pattern). */
   | { type: "cursor"; at: Point | null; kind: CursorKind }

@@ -372,26 +372,6 @@ function draftingSegmentControls(line: DraftingLine, i: number): { c1: Point; c2
   };
 }
 
-/** Makes segment i straight again (removes its waymarks and the handles on its side of each end). */
-export function straightenDraftingSegment(line: DraftingLine, i: number): void {
-  setDraftingWaymarks(line, i, []);
-}
-
-/** Straightens every segment on `line`. */
-export function straightenDraftingLine(line: DraftingLine): void {
-  for (let i = 0; i < draftingSegmentCount(line); i++) {
-    straightenDraftingSegment(line, i);
-  }
-}
-
-/** Whether any segment on `line` is curved (has handles or waymarks). */
-export function draftingLineHasCurves(line: DraftingLine): boolean {
-  for (let i = 0; i < draftingSegmentCount(line); i++) {
-    if (!draftingSegment(line, i).straight) return true;
-  }
-  return false;
-}
-
 /** Splits segment `i` at `t` (0–1), inserting a new node and returning its index. */
 export function addDraftingNodeAt(line: DraftingLine, i: number, t: number): number {
   const count = draftingSegmentCount(line);

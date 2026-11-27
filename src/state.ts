@@ -1,6 +1,6 @@
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-export type ViewMode = "load" | "import" | "edit" | "project" | "info";
+type ViewMode = "load" | "import" | "edit" | "project" | "info";
 
 /**
  * Returned by each view's render function.

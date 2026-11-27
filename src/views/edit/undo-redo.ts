@@ -19,7 +19,8 @@ export function undoRedoButtons(undo: () => void, redo: () => void): HTMLElement
       disabled: !canDo,
       onclick: (e: Event) => {
         e.stopPropagation();
-        if (canDo) run();
+        const enabled = name === "undo" ? Engine.canUndo() : Engine.canRedo();
+        if (enabled) run();
       },
     }, [icon(name)]);
   };

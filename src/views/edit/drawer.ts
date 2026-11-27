@@ -12,7 +12,7 @@ import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
-import { renameInput } from "@/views/edit/rename-input";
+import { renameInput, fabricRenameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
   closeFindPiecesWizard,
@@ -425,7 +425,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
 function keepInView(field: HTMLElement) {
   const vv = window.visualViewport;
   const show = () => {
-    if (field.isConnected) field.scrollIntoView({ block: "nearest" });
+    if (field.isConnected) field.scrollIntoView?.({ block: "nearest" });
   };
   show();
   if (!vv) return;
@@ -667,28 +667,77 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
   };
   const units = Engine.getFabricUnits(fab);
   const toggleUnit = () => change(() => Engine.setFabricUnit("width", unit === "in" ? "cm" : "in"));
-  const hasFabric = fab.width > 0;
   const STEP: Record<Engine.FabricUnit, number> = { in: 1, yd: 0.125, cm: 5, m: 0.1 };
   const SIZE_FIELDS = {
     width: { ariaKey: "Edit.fabricWidth", unit: units.width },
     length: { ariaKey: "Edit.fabricLength", unit: units.length },
     gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", unit },
   } as const;
+
+  const warningsEl = el("div", { class: "edit-fabric-warnings" });
+  const syncWarnings = () => {
+    const items: HTMLElement[] = [];
+    const summary = Engine.getLayoutSummary(fab);
+    if (summary) {
+      if (summary.moreLength > 0) {
+        items.push(el("span", { class: "edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(fab, summary)]));
+      }
+      if (summary.offNames.length > 0) {
+        items.push(
+          el("span", { class: "edit-fabric-warn", role: "alert" }, [
+            warningIcon(),
+            tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
+          ]),
+        );
+      }
+    }
+    warningsEl.replaceChildren(...items);
+
+    const fabricsTab = document.getElementById("edit-drawer-tab-fabrics");
+    if (fabricsTab) {
+      const anyWarning = Engine.settings.fabrics.some((f) => {
+        const s = Engine.getLayoutSummary(f);
+        return !!s && (s.moreLength > 0 || s.offNames.length > 0);
+      });
+      const existingDot = fabricsTab.querySelector(".edit-drawer-tab-dot");
+      if (anyWarning && !existingDot) {
+        fabricsTab.appendChild(el("span", { class: "edit-drawer-tab-dot", "aria-hidden": "true" }));
+      } else if (!anyWarning && existingDot) {
+        existingDot.remove();
+      }
+    }
+  };
+
+  let showingFull = fab.width > 0;
+  const restEl = el("div", { class: "edit-fabric-rest" });
+
   const size = (which: keyof typeof SIZE_FIELDS) => {
     const field = SIZE_FIELDS[which];
     const shownIn: Engine.FabricUnit = field.unit;
     const value = Engine.toFabricUnit(fab[which] || 0, shownIn);
+    let typingHistoryPushed = false;
     const stepper = renderStepper(
       value,
       0,
       null,
       (val, typing) => {
-        if (!typing) Engine.pushHistory(t("Edit.historyFabric"));
+        if (!typingHistoryPushed) {
+          Engine.pushHistory(t("Edit.historyFabric"));
+          typingHistoryPushed = typing;
+        } else if (!typing) {
+          typingHistoryPushed = false;
+        }
         fab[which] = Engine.fromFabricUnit(val, shownIn);
         sizeEl.textContent = fab.width > 0 ? sizeText(fab) : t("Edit.fabricNoSize");
+        if (which === "width" && showingFull !== fab.width > 0) {
+          showingFull = fab.width > 0;
+          renderRest(showingFull);
+        } else if (showingFull) {
+          syncWarnings();
+        }
         Engine.saveSettings();
+        if (!typing) Engine.commitHistory();
         actions.refreshCanvas();
-        if (!typing && hasFabric !== fab.width > 0) actions.refresh();
       },
       which === "gap" ? (unit === "cm" ? 0.25 : 0.125) : STEP[shownIn],
       false,
@@ -700,8 +749,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
             unitChoices: Engine.FABRIC_UNITS,
             unitLabel: t("Common.unit"),
             onUnitChange: (next) => change(() => Engine.setFabricUnit(which, next as Engine.FabricUnit)),
-            // W and L are embedded in the stepper without an external label.
-            prefix: which === "width" ? "W" : "L",
+            prefix: t(which === "width" ? "Edit.width" : "Edit.length"),
           },
     );
     stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
@@ -714,27 +762,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     stepper.querySelector<HTMLElement>(".stepper-prefix")?.setAttribute("title", t(field.ariaKey));
     return stepper;
   };
-
-  // The width first: nothing can be laid out without it (the canvas says so). Empty, not 0, until it's set.
-  const width = size("width");
-  if (!hasFabric) {
-    const input = width.querySelector<HTMLInputElement>("input");
-    if (input) input.value = "";
-    return el("div", { class: "edit-fabric-controls", role: "group", "aria-label": Engine.fabricName(fab.id) }, [width]);
-  }
-
-  const children: HTMLElement[] = [width, size("length")];
-
-  // Pieces on this fabric whose cutting is a guess (dashed on the fabric): a tap opens the first.
-  const guessed = Engine.getGuessedPieceNames(fab.id);
-  if (guessed.length > 0) {
-    children.push(el("button", {
-      type: "button",
-      class: "btn-ghost edit-fabric-guesses",
-      title: t("Edit.guessedCuttingTitle"),
-      onclick: () => openCuttingAt(guessed[0]),
-    }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
-  }
 
   const fit = () => {
     Engine.pushHistory(t("Edit.historyLayout"));
@@ -800,35 +827,50 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     },
   }, [icon("tune")]);
 
-  children.push(
-    el("div", { class: "edit-fabric-actions" }, [
-      optionsButton,
-      el("button", {
+  const renderRest = (full: boolean) => {
+    if (!full) {
+      if (fabricOptionsMenu.isOpen() && fabricOptionsId === fab.id) fabricOptionsMenu.close();
+      restEl.replaceChildren(el("p", { class: "edit-fabric-hint" }, [t("Edit.setFabricWidth")]));
+      return;
+    }
+    const restChildren: HTMLElement[] = [size("length")];
+    // Pieces on this fabric whose cutting is a guess (dashed on the fabric): a tap opens the first.
+    const guessed = Engine.getGuessedPieceNames(fab.id);
+    if (guessed.length > 0) {
+      restChildren.push(el("button", {
         type: "button",
-        class: "btn-primary edit-autofit",
-        onclick: fit,
-      }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
-    ]),
-  );
+        class: "btn-ghost edit-fabric-guesses",
+        title: t("Edit.guessedCuttingTitle"),
+        onclick: () => openCuttingAt(guessed[0]),
+      }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
+    }
+    restChildren.push(
+      el("div", { class: "edit-fabric-actions" }, [
+        optionsButton,
+        el("button", {
+          type: "button",
+          class: "btn-primary edit-autofit",
+          onclick: fit,
+        }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
+      ]),
+      warningsEl,
+    );
+    restEl.replaceChildren(...restChildren);
+    syncWarnings();
+  };
 
-  // How much is used is beside the fabric's size on the canvas; only what's wrong is said here.
-  const summary = Engine.getLayoutSummary(fab);
-  if (summary) {
-    if (summary.moreLength > 0) {
-      children.push(el("span", { class: "edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(fab, summary)]));
-    }
-    if (summary.offNames.length > 0) {
-      children.push(
-        el("span", { class: "edit-fabric-warn", role: "alert" }, [
-          warningIcon(),
-          tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
-        ]),
-      );
-    }
+  // The width first: nothing can be laid out without it. Empty, not 0, until it's set.
+  const width = size("width");
+  if (!showingFull) {
+    const input = width.querySelector<HTMLInputElement>("input");
+    if (input) input.value = "";
   }
+  renderRest(showingFull);
 
-  return el("div", { class: "edit-fabric-controls", role: "group", "aria-label": Engine.fabricName(fab.id) }, children);
+  return el("div", { class: "edit-fabric-controls", role: "group", "aria-label": Engine.fabricName(fab.id) }, [width, restEl]);
 }
+
+let lastFabricNameClick: { id: string; at: number } | null = null;
 
 /**
  * The fabrics: one row each (its name and size), which picks it and expands its controls under it.
@@ -852,14 +894,95 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     }
     const isPicked = fabric.id === picked;
     const sizeEl = el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]);
-    const row = el("button", {
-      type: "button",
+    const currentName = Engine.fabricName(fabric.id);
+    const nameEl = el("span", { class: "edit-fabric-row-name" }, [currentName]);
+
+    const rename = () => {
+      if (!nameEl.isConnected) return;
+      const input = fabricRenameInput(fabric, Engine.fabricName(fabric.id), actions, "edit-piece-rename");
+      input.onclick = (e) => e.stopPropagation();
+      drawerMenu.close();
+      fabricOptionsMenu.close();
+      nameEl.replaceWith(input);
+      input.focus();
+      input.select();
+      keepInView(input);
+    };
+
+    let holdTimer: number | null = null;
+    let held = false;
+    let holdStart = { x: 0, y: 0 };
+    const clearHold = () => {
+      if (holdTimer !== null) window.clearTimeout(holdTimer);
+      holdTimer = null;
+    };
+    nameEl.ondblclick = (e) => {
+      e.stopPropagation();
+      lastFabricNameClick = null;
+      rename();
+    };
+    nameEl.onpointerdown = (e) => {
+      if (e.pointerType !== "mouse") {
+        held = false;
+        holdStart = { x: e.clientX, y: e.clientY };
+        clearHold();
+        holdTimer = window.setTimeout(() => {
+          holdTimer = null;
+          held = true;
+          rename();
+        }, 500);
+      }
+    };
+    nameEl.onpointermove = (e) => {
+      if (holdTimer !== null && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) clearHold();
+    };
+    nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = clearHold;
+
+    let pressedWith = "mouse";
+    const row = el("div", {
+      role: "button",
+      tabindex: "0",
       class: `menu-item edit-fabric-row ${isPicked ? "active" : ""}`.trim(),
       "data-fabric": fabric.id,
       "aria-expanded": String(isPicked),
-      onclick: () => actions.pickFabric?.(fabric.id),
+      onclick: (e: MouseEvent) => {
+        if (held) {
+          held = false;
+          return;
+        }
+        if ((e.target as HTMLElement).closest("input")) return;
+        if ((e.target as HTMLElement).closest(".edit-fabric-row-name")) {
+          const now = Date.now();
+          if (e.detail >= 2 || (lastFabricNameClick?.id === fabric.id && now - lastFabricNameClick.at < 400)) {
+            lastFabricNameClick = null;
+            rename();
+            return;
+          }
+          lastFabricNameClick = { id: fabric.id, at: now };
+        } else {
+          lastFabricNameClick = null;
+        }
+        actions.pickFabric?.(fabric.id);
+      },
+      onkeydown: (e: KeyboardEvent) => {
+        if ((e.target as HTMLElement).closest("input")) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).click();
+        } else if (e.key === "F2") {
+          e.preventDefault();
+          rename();
+        }
+      },
+      onpointerdown: (e: PointerEvent) => {
+        pressedWith = e.pointerType;
+      },
+      oncontextmenu: (e: MouseEvent) => {
+        if ((e.target as HTMLElement).closest("input")) return;
+        if (pressedWith !== "mouse") e.preventDefault();
+      },
     }, [
-      el("span", { class: "edit-fabric-row-name" }, [Engine.fabricName(fabric.id)]),
+      nameEl,
       sizeEl,
       icon("expand_more", { class: "edit-row-chevron" }),
     ]);

@@ -199,7 +199,6 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     toggleDraftingToolbar: () => Actions.toggleDraftingToolbar(ctx),
     setDraftingMode: (mode: "none" | "rectangle" | "line" | "text") => Actions.setDraftingMode(ctx, mode),
     deleteSelected: () => Actions.deleteSelected(ctx),
-    straightenSelected: () => Actions.straightenSelected(ctx),
     duplicateSelected: () => Actions.duplicateSelected(ctx),
     addRectangleAtCenter: (w: string, h: string, unit?: "in" | "cm") => Actions.addRectangleAtCenter(ctx, w, h, unit),
     updateRectangleDimensions: (w: string, h: string) => Actions.updateRectangleDimensions(ctx, w, h),

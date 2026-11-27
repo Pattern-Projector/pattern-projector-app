@@ -3186,7 +3186,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(open!.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
       expect(open!.querySelector('input[aria-label="Fabric length"]')).not.toBeNull();
       expect(open!.querySelector(".edit-autofit")).not.toBeNull();
-      expect([...open!.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["W", "L"]);
+      expect([...open!.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["Width", "Length"]);
       expect(open!.querySelectorAll(".control-group label")).toHaveLength(0);
 
       const noop = () => {};
@@ -3259,6 +3259,124 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       solo.click();
       expect(Engine.isLayerVisible(front)).toBe(true);
       expect(Engine.isLayerVisible(back)).toBe(false);
+    });
+
+    it("records X/Y node movements in undo history immediately and restores on undo", () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      const layer = new scope.Layer({ name: "Front" });
+      Engine.settings.activeLayerName = "Front";
+      Engine.settings.activeTool = "trace";
+      layer.activate();
+
+      const path = new scope.Path([new scope.Point(10, 20), new scope.Point(50, 20), new scope.Point(50, 80)]);
+      Engine.snapshotProject();
+      Engine.resetHistory("Opened");
+      Engine.setSelectedSegmentsForHandles([path.segments[0]]);
+      Engine.updatePathHandles(path);
+
+      expect(Engine.canUndo()).toBe(false);
+      Engine.moveSelectedNodes(12, -5);
+      expect(path.segments[0].point.x).toBe(22);
+      expect(path.segments[0].point.y).toBe(15);
+      expect(Engine.canUndo()).toBe(true);
+      expect(Engine.getHistoryList().map((h) => h.label)).toEqual(["Opened", "Moved points"]);
+
+      expect(Engine.undo()).toBe(true);
+      const restored = scope.project.layers.find((l: paper.Layer) => l.name === "Front")!.children.find((c: paper.Item) => c.className === "Path") as paper.Path;
+      expect(restored.segments[0].point.x).toBe(10);
+      expect(restored.segments[0].point.y).toBe(20);
+    });
+
+    it("shows fabric width hint in drawer, updates width/length live as you type without losing focus, and renames fabrics on double-click or long press", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      const { fabricsWorthSaving, newFabric } = await import("@/lib/cutting");
+      Engine.settings.fabrics = [{ ...newFabric("main"), width: 0, length: 0 }];
+      Engine.setSelectedFabric("main");
+      Engine.snapshotProject();
+      Engine.resetHistory("Opened");
+
+      const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
+      selectDrawerTab("fabrics");
+
+      let drawer!: HTMLElement;
+      const redraw = () => {
+        const next = renderEditDrawer({
+          close: () => {},
+          refresh: redraw,
+          refreshCanvas: () => {},
+          pickFabric: (id: string) => {
+            Engine.setSelectedFabric(id);
+            redraw();
+          },
+        });
+        drawer.replaceWith(next);
+        drawer = next;
+      };
+      drawer = renderEditDrawer({
+        close: () => {},
+        refresh: redraw,
+        refreshCanvas: () => {},
+        pickFabric: (id: string) => {
+          Engine.setSelectedFabric(id);
+          redraw();
+        },
+      });
+      document.body.replaceChildren(drawer);
+
+      // With no width, the hint sits in the drawer and length is hidden.
+      expect(drawer.querySelector(".edit-fabric-hint")?.textContent).toBe("Set the fabric width to lay out the pieces");
+      expect(drawer.querySelector('input[aria-label="Fabric length"]')).toBeNull();
+
+      // Typing width updates immediately without pressing Enter and keeps focus on the input.
+      const widthInput = drawer.querySelector<HTMLInputElement>('input[aria-label="Fabric width"]')!;
+      widthInput.focus();
+      widthInput.value = "45";
+      widthInput.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(Engine.activeFabric().width).toBe(45);
+      expect(drawer.querySelector(".edit-fabric-hint")).toBeNull();
+      expect(document.activeElement).toBe(widthInput);
+      expect(drawer.querySelector(".edit-fabric-row-size")?.textContent).toBe("45 in");
+
+      // Typing length also updates immediately without pressing Enter.
+      const lengthInput = drawer.querySelector<HTMLInputElement>('input[aria-label="Fabric length"]')!;
+      lengthInput.value = "2";
+      lengthInput.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(Engine.activeFabric().length).toBeGreaterThan(0);
+      expect(drawer.querySelector(".edit-fabric-row-size")?.textContent).toBe("45 in × 2 yd");
+      lengthInput.blur();
+
+      // Double-clicking fabric name opens inline rename; Escape cancels, Enter commits & records undoable history.
+      const nameSpan = drawer.querySelector<HTMLElement>(".edit-fabric-row-name")!;
+      nameSpan.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      const renameBox1 = drawer.querySelector<HTMLInputElement>(".edit-piece-rename")!;
+      expect(renameBox1).not.toBeNull();
+      renameBox1.value = "Silk";
+      renameBox1.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(Engine.fabricName("main")).toBe("Main");
+
+      // Long-press on touch also opens inline rename.
+      vi.useFakeTimers();
+      const nameSpan2 = drawer.querySelector<HTMLElement>(".edit-fabric-row-name")!;
+      nameSpan2.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "touch", clientX: 10, clientY: 10, bubbles: true }));
+      vi.advanceTimersByTime(550);
+      vi.useRealTimers();
+      const renameBox2 = drawer.querySelector<HTMLInputElement>(".edit-piece-rename")!;
+      expect(renameBox2).not.toBeNull();
+      renameBox2.value = "Linen";
+      renameBox2.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expect(Engine.fabricName("main")).toBe("Linen");
+      expect(fabricsWorthSaving(Engine.settings.fabrics)).toBe(true);
+      expect(Engine.getHistoryList().map((h) => h.label)).toContain("Renamed a fabric");
+
+      Engine.setSelectedFabric(null);
+      selectDrawerTab("pieces");
+      document.body.replaceChildren();
     });
   });
 });

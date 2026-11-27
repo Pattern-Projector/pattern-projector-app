@@ -1,14 +1,13 @@
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import type { ViewMode } from "@/state";
 
 /** The app's own colours, chosen in the menu. */
 export type AppTheme = "light" | "dark";
-/** How the pattern's lines are projected, chosen in the projection's Display panel. */
-export type LineColour = "standard" | "green";
+/** How the pattern's lines and background are projected in Project view. */
+export type LineColour = "light" | "dark" | "green";
 
 /**
- * "Green" used to be a third app theme. It only ever showed while projecting, so it's now the
- * projection's line colour, with the app dark around it.
+ * "Green" used to be a third app theme. It only ever showed while projecting, so it's now a
+ * projection colour mode, with the app keeping its own light/dark theme around it.
  */
 function moveGreenTheme() {
   try {
@@ -38,10 +37,10 @@ export function setAppTheme(theme: AppTheme) {
 export function getLineColour(): LineColour {
   moveGreenTheme();
   try {
-    return localStorage.getItem(STORAGE_KEYS.LINE_COLOUR) === "green" ? "green" : "standard";
-  } catch {
-    return "standard";
-  }
+    const saved = localStorage.getItem(STORAGE_KEYS.LINE_COLOUR);
+    if (saved === "light" || saved === "dark" || saved === "green") return saved;
+  } catch {}
+  return getAppTheme();
 }
 
 export function setLineColour(colour: LineColour) {
@@ -50,8 +49,13 @@ export function setLineColour(colour: LineColour) {
   } catch {}
 }
 
-/** Sets the page's colours for a view: green lines only show while projecting. */
-export function applyTheme(view: ViewMode) {
-  const theme = view === "project" && getLineColour() === "green" ? "green" : getAppTheme();
-  document.documentElement.dataset.theme = theme;
+export function nextLineColour(colour: LineColour): LineColour {
+  if (colour === "light") return "dark";
+  if (colour === "dark") return "green";
+  return "light";
+}
+
+/** Sets the app UI theme (always light or dark; projection line/background colour is separate). */
+export function applyTheme() {
+  document.documentElement.dataset.theme = getAppTheme();
 }

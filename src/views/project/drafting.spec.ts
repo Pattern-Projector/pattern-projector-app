@@ -45,21 +45,62 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(page.locator(".drafting-overlay path").first()).toBeAttached();
   });
 
-  test("should toggle overlays from the Display panel", async ({ page }) => {
+  test("should toggle overlays and colour modes from the Display panel without jumping the pattern", async ({ page }) => {
     await page.goto("/");
     await openPattern(page, "tests/fixtures/1inch-grid-pattern.svg");
     await page.locator(".btn-save-project-calibrate").click();
     await page.waitForSelector(".pattern-layer svg", { state: "attached" });
 
+    // Move and rotate the pattern so any view reset / jump is immediately visible.
+    await page.locator(".btn-rotate").click();
+    const ws = page.locator(".project-workspace");
+    const box = (await ws.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 80, { steps: 5 });
+    await page.mouse.up();
+
+    const transformBefore = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+      (el) => (el as HTMLElement).style.transform,
+    );
+    const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme);
+
     // Open the Display panel
     await page.locator(".btn-display").click();
     await page.waitForSelector(".display-panel");
 
-    // Toggle grid overlay
+    // Toggle grid overlay on and off, and wrong-side overlay off and on: pattern transform must not jump.
     const gridBtn = page.locator(".display-panel .display-showGrid");
+    const wrongSideBtn = page.locator(".display-panel .display-showWrongSide");
     await expect(gridBtn).toBeVisible();
     await gridBtn.click();
     await expect(gridBtn).toHaveClass(/active/);
+    await expect(page.locator(".pattern-layer:not(.magnifier-content)")).toHaveJSProperty("style.transform", transformBefore);
+
+    await wrongSideBtn.click();
+    await gridBtn.click();
+    await wrongSideBtn.click();
+    await page.waitForTimeout(150);
+    const transformAfterOverlays = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+      (el) => (el as HTMLElement).style.transform,
+    );
+    expect(transformAfterOverlays).toBe(transformBefore);
+
+    // Cycle through the 3 projection colour modes without changing the app UI theme.
+    for (const [mode, expectedBg] of [
+      ["light", "rgb(255, 255, 255)"],
+      ["dark", "rgb(0, 0, 0)"],
+      ["green", "rgb(0, 0, 0)"],
+    ] as const) {
+      await page.locator(`.display-panel .line-colour-toggle .segmented-option[data-value="${mode}"]`).click();
+      await expect(page.locator(".view-project")).toHaveAttribute("data-projection-colour", mode);
+      await expect(ws).toHaveCSS("background-color", expectedBg);
+      expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(themeBefore);
+    }
+    const transformAfterColours = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+      (el) => (el as HTMLElement).style.transform,
+    );
+    expect(transformAfterColours).toBe(transformBefore);
   });
 
   test("should support changing pattern scale and show warning banner", async ({ page }) => {

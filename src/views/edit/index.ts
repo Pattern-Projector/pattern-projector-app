@@ -70,8 +70,6 @@ export async function renderEditView(): Promise<ViewResult> {
   let notInFile = false;
   const releaseProjectLock = acquireProjectLock(state.currentProjectId);
   const statusSlot = el("div", { class: "edit-status-slot" });
-  // A fabric picked with no width yet: a faint line in the middle of the canvas says what to do first.
-  const layoutHint = el("div", { class: "edit-layout-hint", "aria-live": "polite" });
 
   /** The dot on Save: there are changes that aren't in a file yet. */
   const syncSaveDot = () => {
@@ -81,6 +79,20 @@ export async function renderEditView(): Promise<ViewResult> {
     [document, container].forEach((root) =>
       root.querySelectorAll(".btn-edit-save").forEach((btn) => btn.classList.toggle("is-dirty", show)),
     );
+  };
+
+  /** Keeps the Undo and Redo buttons enabled/disabled without rebuilding the drawer or toggle bar. */
+  const syncUndoRedoButtons = () => {
+    const undoDisabled = !Engine.canUndo();
+    const redoDisabled = !Engine.canRedo();
+    [document, container].forEach((root) => {
+      root.querySelectorAll<HTMLButtonElement>(".btn-edit-undo").forEach((btn) => {
+        btn.disabled = undoDisabled;
+      });
+      root.querySelectorAll<HTMLButtonElement>(".btn-edit-redo").forEach((btn) => {
+        btn.disabled = redoDisabled;
+      });
+    });
   };
 
   /** Shown only when saving has gone wrong. Otherwise the dot on Save says enough. */
@@ -205,6 +217,7 @@ export async function renderEditView(): Promise<ViewResult> {
   Engine.setHistoryHooks({
     onChange: () => {
       markDirty();
+      syncUndoRedoButtons();
     },
   });
 
@@ -749,10 +762,6 @@ export async function renderEditView(): Promise<ViewResult> {
     // A change made since the last redraw goes in the history (not an alteration being set
     // up: that's one step, when it's applied).
     if (AlterEngine.alterState.mode === "none") Engine.commitHistory();
-    const picked = Engine.getSelectedFabric();
-    const needsWidth = !!picked && !(picked.width > 0);
-    layoutHint.textContent = needsWidth ? t("Edit.setFabricWidth") : "";
-    layoutHint.hidden = !needsWidth;
     const existingContent = drawerSlot.querySelector<HTMLElement>(".edit-drawer-content");
     if (existingContent) {
       saveScrollPosition(getPatternDrawerScrollKey(), existingContent.scrollLeft, existingContent.scrollTop);
@@ -785,7 +794,7 @@ export async function renderEditView(): Promise<ViewResult> {
   canvas.workspace.addEventListener("pointerup", refreshAfterGesture);
   canvas.workspace.addEventListener("pointercancel", refreshAfterGesture);
 
-  container.append(canvas.workspace, layoutHint, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
+  container.append(canvas.workspace, strip, statusSlot, drawerToggleSlot, drawerSlot, status);
   void refreshSaveStatusChip();
   if (requestedTool === "split") {
     autoOpenFindPiecesWizardIfEligible(actions, () => !destroyed);

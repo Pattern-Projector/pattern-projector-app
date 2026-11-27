@@ -76,6 +76,7 @@ export function setupEditGestures(
    * Turning the bust template by its Turn button: what it turns about, the pointer's last angle
    * round it, how far it's been dragged round, and how far the template's turned (snapped).
    */
+  let bustMove: { last: paper.Point; moved: boolean } | null = null;
   let bustTurn: { centre: paper.Point; lastAngle: number; raw: number; applied: number } | null = null;
   /** The bust template's Flip button is pressed: it flips when let go, unless dragged. */
   let pendingBustFlip = false;
@@ -114,6 +115,18 @@ export function setupEditGestures(
       wrapper.style.cursor = "";
       if (deps.canvas) deps.canvas.style.cursor = "";
     }
+  };
+
+  /** Lets go of the bust template's Move button: the piece is cut again where the template is now. */
+  const endBustMove = () => {
+    if (!bustMove) return;
+    const moved = bustMove.moved;
+    bustMove = null;
+    restoreCursor();
+    if (!moved) return;
+    AlterEngine.refreshBustWorkflow();
+    deps.renderDrawings();
+    if (deps.refreshUI) deps.refreshUI();
   };
 
   /** Lets go of the bust template's Turn button: the piece is cut again where the template is now. */
@@ -1045,6 +1058,7 @@ export function setupEditGestures(
         selectionPath.remove();
         selectionPath = null;
       }
+      endBustMove();
       endBustTurn();
       pendingBustFlip = false;
       const pts = Array.from(pointers.values());
@@ -1272,12 +1286,17 @@ export function setupEditGestures(
             return;
           }
 
-          // Turn and Flip, above the template.
+          // Move, Turn and Flip, above the template.
           const hitButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
             fill: true,
             tolerance: (e.pointerType === "touch" ? 8 : 4) / s.zoom,
-            match: (hit: paper.HitResult) => !!(hit.item?.data?.isBustTurn || hit.item?.data?.isBustFlip),
+            match: (hit: paper.HitResult) => !!(hit.item?.data?.isBustMove || hit.item?.data?.isBustTurn || hit.item?.data?.isBustFlip),
           });
+          if (hitButton?.item?.data?.isBustMove) {
+            bustMove = { last: pt.clone(), moved: false };
+            applyHandleCursor("move");
+            return;
+          }
           const area = hitButton?.item?.data?.isBustTurn ? AlterEngine.bustTemplateArea() : null;
           if (area) {
             const centre = area.bounds.center.clone();
@@ -2123,15 +2142,16 @@ export function setupEditGestures(
           restoreCursor();
         }
       } else if (!isSpacePressed && s.activeTool === "alter" && AlterEngine.alterState.mode === "bust_adjustment") {
-        // The bust template's Turn button shows it turns.
-        const onTurn = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+        // The bust template's Move and Turn buttons show they move or turn it.
+        const onButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
           fill: true,
           tolerance: 4 / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isBustTurn,
+          match: (h: paper.HitResult) => !!(h.item?.data?.isBustMove || h.item?.data?.isBustTurn),
         });
-        if (onTurn) {
-          hoveringHandleCursor = "rotate";
-          applyRotateCursor();
+        if (onButton) {
+          const kind = onButton.item?.data?.isBustMove ? "move" : "rotate";
+          hoveringHandleCursor = kind;
+          applyHandleCursor(kind);
         } else if (hoveringHandleCursor) {
           hoveringHandleCursor = null;
           restoreCursor();
@@ -2495,6 +2515,18 @@ export function setupEditGestures(
         return;
       }
 
+      // Moving the bust template by its Move button.
+      if (s.activeTool === "alter" && bustMove) {
+        const delta = pt.subtract(bustMove.last);
+        if (delta.length > 1e-6) {
+          bustMove.last = pt.clone();
+          bustMove.moved = true;
+          AlterEngine.translateBustTemplate(delta, false);
+          deps.renderDrawings();
+        }
+        return;
+      }
+
       // Turning the bust template round by its Turn button.
       if (s.activeTool === "alter" && bustTurn) {
         const angle = pt.subtract(bustTurn.centre).angle;
@@ -2789,6 +2821,7 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
+    endBustMove();
     endBustTurn();
     if (pendingBustFlip) {
       pendingBustFlip = false;
@@ -3050,6 +3083,7 @@ export function setupEditGestures(
       activeBustHandle = null;
       deps.renderDrawings();
     }
+    endBustMove();
     endBustTurn();
     pendingBustFlip = false;
 

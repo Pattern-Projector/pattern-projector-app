@@ -31,6 +31,7 @@ import {
 } from "./engine/state";
 import { getCutRow, getFoldEdge, recordLayoutCopyPlacements, startLayingOut, syncLayoutCopies } from "./engine/layout-copies";
 import {
+  commitHistory,
   pushHistory,
   resetHistory,
   setHistoryHooks,
@@ -319,6 +320,7 @@ setHandlesHooks({
   syncGrainlineDataInItem,
   saveSettings,
   pushHistory,
+  commitHistory,
 });
 
 setGuidelineHooks({

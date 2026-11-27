@@ -13,6 +13,7 @@ interface HandlesHooks {
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
   pushHistory?: (label?: string) => void;
+  commitHistory?: () => boolean;
   onUpdateHandles?: (path: paper.Path) => void;
 }
 
@@ -247,6 +248,7 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   if (handlesHooks.saveSettings) {
     handlesHooks.saveSettings();
   }
+  handlesHooks.commitHistory?.();
   return true;
 }
 
@@ -451,6 +453,21 @@ function buttonRadius(zoom: number): number {
   return (isCoarsePointer() ? 17 : 11) / zoom;
 }
 
+/** A round Move button, drawn with four-way arrows: `data` says what it moves. */
+export function drawMoveButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>) {
+  const scope = paperScope!;
+  const px = (n: number) => n / zoom;
+  const r = buttonRadius(zoom);
+  selectionButton(group, center, r, data);
+  const arm = r * 0.55;
+  for (const angle of [0, 90, 180, 270]) {
+    const dir = new scope.Point({ length: 1, angle });
+    const tip = center.add(dir.multiply(arm));
+    buttonMark(group, new scope.Path.Line(center.subtract(dir.multiply(arm - px(3))), center.add(dir.multiply(arm - px(3)))));
+    buttonMark(group, arrowHead(tip, dir, px(3)), true);
+  }
+}
+
 /** A round Turn button, drawn with a curved arrow: `data` says what it turns. */
 export function drawTurnButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>) {
   const scope = paperScope!;
@@ -519,19 +536,12 @@ function drawSelectionBox(
   outline.strokeScaling = false;
   group.addChild(outline);
 
-  const { r, y: topY, spacing: pairSpacing } = topButtonRow(bounds, zoom);
+  const { y: topY, spacing: pairSpacing } = topButtonRow(bounds, zoom);
 
   // Move (left) and Turn (right): side by side above the box.
   if (moveData) {
     const moveCenter = new scope.Point(bounds.center.x - pairSpacing, topY);
-    selectionButton(group, moveCenter, r, { ...moveData, isMoveHandle: true });
-    const arm = r * 0.55;
-    for (const angle of [0, 90, 180, 270]) {
-      const dir = new scope.Point({ length: 1, angle });
-      const tip = moveCenter.add(dir.multiply(arm));
-      buttonMark(group, new scope.Path.Line(moveCenter.subtract(dir.multiply(arm - px(3))), moveCenter.add(dir.multiply(arm - px(3)))));
-      buttonMark(group, arrowHead(tip, dir, px(3)), true);
-    }
+    drawMoveButton(group, moveCenter, zoom, { ...moveData, isMoveHandle: true });
   }
 
   // Turn: above the box (to the right of Move when Move is present, or centered).

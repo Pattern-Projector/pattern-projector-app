@@ -195,15 +195,14 @@ test.describe("Edit view", () => {
     await main.click();
     await expect(main).toHaveClass(/active/);
 
-    // No width yet: just the width, empty, and a line on the canvas saying to set it.
+    // No width yet: just the width, empty, and a line in the drawer saying to set it.
     const fabricControls = page.locator(".edit-drawer .edit-fabric-controls");
-    await expect(page.locator(".edit-layout-hint")).toBeVisible();
+    await expect(page.locator(".edit-drawer .edit-fabric-hint")).toBeVisible();
     await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toHaveCount(0);
     const width = fabricControls.locator('input[aria-label="Fabric width"]');
     await expect(width).toHaveValue("");
     await width.fill("45");
-    await width.press("Enter");
-    await expect(page.locator(".edit-layout-hint")).toBeHidden();
+    await expect(page.locator(".edit-drawer .edit-fabric-hint")).toBeHidden();
     await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toBeVisible();
     await expect(main.locator(".edit-fabric-row-size")).toHaveText("45 in");
 

@@ -111,6 +111,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   const calibrateGrid = renderCalibrateGrid(Engine.settings, {
     onUpdate: () => {},
     isOverlay: () => !Engine.settings.isCalibrating,
+    getTheme: () => (container.dataset.projectionColour as any) || "light",
     isLoaded: () => false, // never makes corners of its own
     hideWarning: true,
   });
@@ -153,6 +154,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
       Engine.settings.zoom = 1;
       state.currentFileName = m.fileName;
       if (document.documentElement.dataset.theme !== m.theme) document.documentElement.dataset.theme = m.theme;
+      container.dataset.projectionColour = m.projectionColour ?? (m.theme === "dark" || m.theme === "green" ? m.theme : "light");
       (calibrateGrid as any).setFocusIndices?.(m.calibrationFocus);
       (calibrateGrid as any).updateHandlesVisibility?.();
       hasState = true;

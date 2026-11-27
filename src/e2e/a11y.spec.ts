@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test.describe("Accessibility (A11y) Checks", () => {
-  const themes = ["light", "dark", "green"];
+  const themes = ["light", "dark"];
 
   for (const theme of themes) {
     test(`should meet contrast requirements in ${theme} mode`, async ({

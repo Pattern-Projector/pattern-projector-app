@@ -52,30 +52,47 @@ describe("renderProjectToolbar when isCalibrating", () => {
     };
   });
 
-  it("takes over the rail while calibrating: Green lines, Reset and Done, in one group", () => {
+  it("takes over the rail while calibrating: line colour cycler, Reset and Done, in one group", () => {
     // Project on only shows where a second display can be opened: not without a BroadcastChannel.
     vi.stubGlobal("BroadcastChannel", undefined);
+    localStorage.setItem("theme", "light");
+    localStorage.removeItem("line-colour");
+    applyTheme();
     renderProjectToolbar(settings, mockActions);
     vi.unstubAllGlobals();
     const rail = state.headerToolbar!;
     const groups = Array.from(rail.querySelectorAll(".toolbar-group"));
     expect(groups).toHaveLength(1);
     const order = Array.from(groups[0].querySelectorAll("button")).map((b) =>
-      ["btn-green-lines", "btn-extend", "btn-reset-calibrate", "btn-save-project-calibrate"].find((c) => b.classList.contains(c)),
+      ["btn-line-colour", "btn-extend", "btn-reset-calibrate", "btn-save-project-calibrate"].find((c) => b.classList.contains(c)),
     );
-    expect(order).toEqual(["btn-green-lines", "btn-reset-calibrate", "btn-save-project-calibrate"]);
+    expect(order).toEqual(["btn-line-colour", "btn-reset-calibrate", "btn-save-project-calibrate"]);
     // None of the projection tools are there.
     for (const gone of [".btn-rotate", ".btn-magnify", ".btn-guideline", ".btn-pen", ".btn-recalibrate"]) {
       expect(rail.querySelector(gone)).toBeNull();
     }
 
-    // Green lines is a switch: it sets the line colour and redraws.
-    localStorage.removeItem("line-colour");
-    (rail.querySelector(".btn-green-lines") as HTMLButtonElement).click();
+    // Line colour cycles light -> dark -> green -> light without changing the app UI theme.
+    const colourBtn = rail.querySelector(".btn-line-colour") as HTMLButtonElement;
+    expect(colourBtn.querySelector('[data-icon="drop_half"]')).not.toBeNull();
+    colourBtn.click();
+    expect(localStorage.getItem("line-colour")).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(mockActions.refreshView).toHaveBeenCalledTimes(1);
+
+    renderProjectToolbar(settings, mockActions);
+    (state.headerToolbar!.querySelector(".btn-line-colour") as HTMLButtonElement).click();
     expect(localStorage.getItem("line-colour")).toBe("green");
-    expect(mockActions.refreshView).toHaveBeenCalled();
+    expect(document.documentElement.dataset.theme).toBe("light");
+
+    renderProjectToolbar(settings, mockActions);
+    (state.headerToolbar!.querySelector(".btn-line-colour") as HTMLButtonElement).click();
+    expect(localStorage.getItem("line-colour")).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+
     localStorage.removeItem("line-colour");
-    applyTheme("project");
+    localStorage.removeItem("theme");
+    applyTheme();
 
     const doneBtn = rail.querySelector(".btn-save-project-calibrate") as HTMLButtonElement;
     expect(doneBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("check");
@@ -109,10 +126,15 @@ describe("renderProjectToolbar when isCalibrating", () => {
     expect(mockActions.recalibrate).toHaveBeenCalled();
   });
 
-  it("opens the Display panel with the overlays and line colour, and keeps each change", () => {
+  it("opens the Display panel with overlays and 3 line colour modes, refreshing without triggering a view reload", () => {
     settings.isCalibrating = false;
     Engine.settings.showGrid = false;
+    Engine.settings.showWrongSide = false;
+    localStorage.setItem("theme", "light");
     localStorage.removeItem("line-colour");
+    applyTheme();
+    const onViewChange = vi.fn();
+    const unsub = state.onViewChange(onViewChange);
     const bars = createValueToolbars(Engine.settings, { updateTransform: vi.fn(), refreshView: vi.fn(), recenter: vi.fn() });
     setDisplaySteppers([bars.lineWeight, bars.scale]);
     renderProjectToolbar(settings, mockActions);
@@ -127,17 +149,37 @@ describe("renderProjectToolbar when isCalibrating", () => {
     (panel.querySelector(".display-showGrid") as HTMLButtonElement).click();
     expect(Engine.settings.showGrid).toBe(true);
     expect(panel.querySelector(".display-showGrid")?.getAttribute("aria-checked")).toBe("true");
+    (panel.querySelector(".display-showWrongSide") as HTMLButtonElement).click();
+    expect(Engine.settings.showWrongSide).toBe(true);
     expect(Array.from(panel.querySelectorAll(".display-panel-title")).map((h) => h.textContent)).toEqual(["Lines", "Overlays", "Scale"]);
     expect(panel.querySelector(".display-lines-row .line-weight-toolbar")).not.toBeNull();
+
+    const colourOptions = Array.from(panel.querySelectorAll(".line-colour-toggle .segmented-option")) as HTMLButtonElement[];
+    expect(colourOptions.map((o) => o.dataset.value)).toEqual(["light", "dark", "green"]);
+    expect(colourOptions.every((o) => o.querySelector('[data-icon="drop_half"]') !== null)).toBe(true);
+
+    const dark = panel.querySelector('.line-colour-toggle .segmented-option[data-value="dark"]') as HTMLButtonElement;
+    expect(dark.getAttribute("aria-label")).toBe("White on black");
+    dark.click();
+    expect(localStorage.getItem("line-colour")).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("light");
+
     const green = panel.querySelector('.line-colour-toggle .segmented-option[data-value="green"]') as HTMLButtonElement;
-    expect(green.getAttribute("aria-label")).toBe("Green");
+    expect(green.getAttribute("aria-label")).toBe("Green on black");
     green.click();
     expect(localStorage.getItem("line-colour")).toBe("green");
-    expect(document.documentElement.dataset.theme).toBe("green");
+    expect(document.documentElement.dataset.theme).toBe("light");
+
+    expect(mockActions.refreshView).toHaveBeenCalledTimes(4);
+    expect(onViewChange).not.toHaveBeenCalled();
+
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(document.querySelector(".display-panel")).toBeNull();
+    unsub();
     Engine.settings.showGrid = false;
     localStorage.removeItem("line-colour");
+    localStorage.removeItem("theme");
+    applyTheme();
   });
 
   it("renders Reset button with restart_alt icon on the calibration rail, triggering resetSession and refreshView", () => {

@@ -388,12 +388,6 @@ html[data-theme="dark"] .app-rail .btn-ghost.has-mode.active::after {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 0 6px color-mix(in srgb, var(--accent) 85%, transparent);
 }
 
-html[data-theme="green"] .app-rail .btn-ghost.has-mode.active::after {
-  background: var(--btn-text);
-  border-color: var(--btn-text);
-  box-shadow: 0 0 6px var(--btn-text);
-}
-
 /* When labels are shown below the icon, anchor cues to the bottom-right of the icon so wide
    labels never overrun them. */
 html[data-show-labels="true"] .app-rail .btn-ghost.has-popover::after,

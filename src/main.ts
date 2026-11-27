@@ -170,7 +170,7 @@ async function bootstrap() {
     }).catch(() => {});
   }
 
-  applyTheme(state.view);
+  applyTheme();
 
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
   initLabelIntro();
@@ -225,9 +225,6 @@ async function bootstrap() {
     state.headerActions = null;
     headerContainer.classList.remove("idle-hidden");
     document.documentElement.classList.remove("project-idle");
-
-    // Green lines (the projection's line colour) only show while projecting.
-    applyTheme(state.view);
 
     // Only the edit view and the photo import load anything first. The rest are drawn at once,
     // so two redraws in a row can't overlap and have the older one clear what the newer one set.

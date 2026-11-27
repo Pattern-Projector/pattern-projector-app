@@ -709,16 +709,31 @@ describe("edit view gestures", () => {
     expect(Engine.canUndo()).toBe(true);
   });
 
-  it("bust template: its Flip button flips it, and dragging its Turn button turns it, settling on a quarter turn", () => {
+  it("bust template: its Move button moves it, its Flip button flips it, and dragging its Turn button turns it, settling on a quarter turn", () => {
     const layer = new scope.Layer({ name: "Bodice" });
     layer.activate();
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
     AlterEngine.startAlteration("bust_adjustment");
     const button = (key: string) => AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.[key])!;
+    expect(button("isBustMove")).toBeDefined();
     expect(button("isBustTurn")).toBeDefined();
     expect(button("isBustFlip")).toBeDefined();
     const t = () => AlterEngine.alterState.bustTemplate!;
     const along = () => t().waistSide.subtract(t().waistCenter);
+
+    // Dragging Move translates the whole template by the drag delta without panning the canvas.
+    const moveStart = button("isBustMove").bounds.center;
+    const apexBeforeMove = t().apex.clone();
+    const waistBeforeMove = t().waistCenter.clone();
+    const panBeforeMove = Engine.settings.panX;
+    wrapper.dispatchEvent(pointer("pointerdown", moveStart.x, moveStart.y));
+    wrapper.dispatchEvent(pointer("pointermove", moveStart.x + 25, moveStart.y - 15));
+    wrapper.dispatchEvent(pointer("pointerup", moveStart.x + 25, moveStart.y - 15));
+    expect(t().apex.x - apexBeforeMove.x).toBeCloseTo(25, 3);
+    expect(t().apex.y - apexBeforeMove.y).toBeCloseTo(-15, 3);
+    expect(t().waistCenter.x - waistBeforeMove.x).toBeCloseTo(25, 3);
+    expect(t().waistCenter.y - waistBeforeMove.y).toBeCloseTo(-15, 3);
+    expect(Engine.settings.panX).toBe(panBeforeMove);
 
     // A tap on Flip turns the waist round the other way.
     const flip = button("isBustFlip").bounds.center;
@@ -743,7 +758,7 @@ describe("edit view gestures", () => {
 
     // Adjusted, the template's put on: no buttons.
     AlterEngine.applyBustAdjust(1);
-    expect(AlterEngine.alterState.helperGroup!.children.some((c) => c.data?.isBustTurn || c.data?.isBustFlip)).toBe(false);
+    expect(AlterEngine.alterState.helperGroup!.children.some((c) => c.data?.isBustMove || c.data?.isBustTurn || c.data?.isBustFlip)).toBe(false);
 
     AlterEngine.cancelAlteration();
   });

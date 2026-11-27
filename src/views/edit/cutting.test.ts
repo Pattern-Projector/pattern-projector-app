@@ -157,6 +157,27 @@ describe("Edit View: a piece's cutting", () => {
     renderCuttingChoices(host);
     expect(count()).toBe(0);
   });
+
+  it("marks the selected fold line with a Fold badge and bracket, and omits it when not on fold", () => {
+    const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
+    Engine.settings.activeTool = "select";
+    setOpenCuttingPiece("Front");
+    const host = new scope.Group();
+    renderCuttingChoices(host);
+    const foldLabel = host.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel }) as paper.PointText | null;
+    expect(foldLabel).not.toBeNull();
+    expect(foldLabel!.content).toBe("Fold");
+    const withFoldCount = host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
+    expect(withFoldCount).toBeGreaterThan(5);
+
+    Engine.setCutting(front, { rows: [{ fabric: "main", count: 2, onFold: false }], confirmed: true });
+    renderCuttingChoices(host);
+    expect(host.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel })).toBeNull();
+
+    setOpenCuttingPiece(null);
+    renderCuttingChoices(host);
+    expect(host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice })).toHaveLength(0);
+  });
 });
 
 describe("Edit View: a traced piece's label says how to cut it", () => {

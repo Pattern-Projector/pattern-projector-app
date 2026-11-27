@@ -158,7 +158,7 @@ describe("drafted lines (the pen)", () => {
   });
 
   it("bends a segment through waymarks, keeps them with its ends, and takes them away", async () => {
-    const { addDraftingWaymark, moveDraftingWaymark, removeDraftingWaymark, draftingWaymarks, nearestOnDraftingLine, moveDraftingNode, draftingSegment, straightenDraftingSegment, normalizeDraftingLines } = await import("./engine");
+    const { addDraftingWaymark, moveDraftingWaymark, removeDraftingWaymark, draftingWaymarks, nearestOnDraftingLine, moveDraftingNode, draftingSegment, normalizeDraftingLines } = await import("./engine");
     const l = line([[0, 0], [90, 0], [90, 90]]);
     expect(addDraftingWaymark(l, 0, { x: 45, y: 30 })).toBe(0);
     // The segment goes through it; the other segment's straight and has none.
@@ -184,7 +184,7 @@ describe("drafted lines (the pen)", () => {
 
     removeDraftingWaymark(l, 0, 0);
     expect(draftingWaymarks(l, 0)).toHaveLength(1);
-    straightenDraftingSegment(l, 0);
+    removeDraftingWaymark(l, 0, 0);
     expect(draftingSegment(l, 0).straight).toBe(true);
     expect(l.waymarks).toBeUndefined();
   });

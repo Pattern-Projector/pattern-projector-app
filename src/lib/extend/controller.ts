@@ -16,6 +16,7 @@ import { setCalibrationNudgeScale } from "@/components/movement-pad";
 import { exitFullscreen, isFullscreen, showToast } from "@/lib/dom";
 import { setSessionCalibration } from "@/lib/calibration-session";
 import { t } from "@/lib/i18n";
+import { getLineColour } from "@/lib/theme";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { getConfig, setConfig } from "@/lib/storage";
 import {
@@ -624,8 +625,9 @@ function sendState(active: boolean) {
   const s = Engine.settings as unknown as Record<string, any>;
   const calibrationNode = document.querySelector(".view-project .calibrate-workspace") as any;
   const theme = document.documentElement.dataset.theme || "light";
+  const projectionColour = getLineColour();
   const calibrationFocus: number[] = calibrationNode?.getFocusIndices?.() ?? [];
-  const meta = `${active}|${theme}|${state.currentFileName}|${calibrationFocus.join(",")}`;
+  const meta = `${active}|${theme}|${projectionColour}|${state.currentFileName}|${calibrationFocus.join(",")}`;
   if (!stateDirty && meta === lastSentMeta) return;
   stateDirty = false;
   lastSentMeta = meta;
@@ -637,6 +639,7 @@ function sendState(active: boolean) {
     active,
     settings,
     theme,
+    projectionColour,
     fileName: state.currentFileName,
     calibrationFocus,
   });

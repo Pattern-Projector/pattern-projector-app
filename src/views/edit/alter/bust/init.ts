@@ -307,3 +307,35 @@ export function rotateBustTemplate(deg = 90, center?: paper.Point, refresh = tru
   if (refresh) refreshBustWorkflow();
   else drawBustTemplateHelpers();
 }
+
+/**
+ * Moves the whole template by `delta`. While it's being dragged, `refresh` is false: only the
+ * template is drawn, and the piece is cut again once it's let go (`refreshBustWorkflow`).
+ */
+export function translateBustTemplate(delta: paper.Point, refresh = true) {
+  if (!alterState.bustTemplate) return;
+  const t = alterState.bustTemplate;
+
+  t.apex = t.apex.add(delta);
+  t.waistPoint = t.waistPoint.add(delta);
+  t.armholePoint1 = t.armholePoint1.add(delta);
+  if (t.armscyeSide) t.armscyeSide = t.armscyeSide.add(delta);
+  t.shoulderPoint = t.shoulderPoint.add(delta);
+  t.neckPoint = t.neckPoint.add(delta);
+  t.armholePoint4 = t.armholePoint4.add(delta);
+  t.armholePoint5 = t.armholePoint5.add(delta);
+  if (t.waistSide) t.waistSide = t.waistSide.add(delta);
+  if (t.waistCenter) t.waistCenter = t.waistCenter.add(delta);
+  if (t.sideSeamControl) t.sideSeamControl = t.sideSeamControl.add(delta);
+  if (t.sideSeamControlUpper) t.sideSeamControlUpper = t.sideSeamControlUpper.add(delta);
+  if (t.sideSeamControlLower) t.sideSeamControlLower = t.sideSeamControlLower.add(delta);
+  for (const k of Object.keys(t.extraPoints || {})) t.extraPoints![k] = t.extraPoints![k].add(delta);
+  t.waistSlashStart = t.waistSlashStart.add(delta);
+  t.waistSlashEnd = t.waistSlashEnd.add(delta);
+  alterState.waistCutStart = t.waistSlashStart.clone();
+  alterState.waistCutEnd = t.waistSlashEnd.clone();
+
+  alterState.baseBustTemplate = null;
+  if (refresh) refreshBustWorkflow();
+  else drawBustTemplateHelpers();
+}

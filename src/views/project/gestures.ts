@@ -14,6 +14,7 @@ import { setMagnifierView } from "./rendering";
 import { draftingWaymarkState } from "@/components/drafting/overlay";
 import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
 import { el } from "@/lib/dom";
+import { getLineColour } from "@/lib/theme";
 
 /** Whether the magnifier marks its middle with a crosshair: with the guideline tool open. */
 export function magnifierCrosshairWanted(s: Pick<Engine.ProjectSettings, "showGuideline">): boolean {
@@ -121,7 +122,7 @@ let lineDrag: { index: number; part: LinePart; orig: Engine.DraftingLine; start:
  * line of 3+.
  */
 let penPress: { index: number; closes: boolean } | null = null;
-/** The last tap on a selected line's segment, to spot a double tap (straightens it). */
+/** The last tap on a selected line's segment, to spot a double tap (adds a point). */
 let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
@@ -246,7 +247,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       totalW: getStitchedDimensions().totalW,
       totalH: getStitchedDimensions().totalH,
       isSVG: getStitchedDimensions().isSVG,
-      themeFilter: Engine.getThemeFilter(document.documentElement.dataset.theme === "light" ? undefined : "#ffffff")
+      themeFilter: Engine.getThemeFilter((() => {
+        const colour = getLineColour();
+        return colour === "green" ? "#00ff00" : (colour === "dark" ? "#ffffff" : undefined);
+      })())
     };
     const overlayResult = renderDraftingOverlay(Engine.settings, ctx as any);
     const html = overlayResult.innerHTML + penPreviewLine(ctx.workspaceRect);

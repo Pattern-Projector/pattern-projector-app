@@ -178,7 +178,7 @@ export function isLaidOut(fabric: Fabric): boolean {
   return !!fabric.laidOut || Object.keys(fabric.placements).length > 0;
 }
 
-/** Whether the fabrics hold anything worth saving: a size, a placement, or more than Main. */
+/** Whether the fabrics hold anything worth saving: a name, a size, a placement, or more than Main. */
 export function fabricsWorthSaving(fabrics: readonly Fabric[]): boolean {
-  return fabrics.length > 1 || fabrics.some((f) => (f.width > 0 && f.length > 0) || !!f.laidOut || Object.keys(f.placements).length > 0 || Object.keys(f.origins ?? {}).length > 0);
+  return fabrics.length > 1 || fabrics.some((f) => !!f.name || (f.width > 0 && f.length > 0) || !!f.laidOut || Object.keys(f.placements).length > 0 || Object.keys(f.origins ?? {}).length > 0);
 }

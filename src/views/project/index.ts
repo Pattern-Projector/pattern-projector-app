@@ -1,5 +1,6 @@
 import * as PrepEngine from "@/views/import/engine";
-import { setDisplaySteppers } from "@/views/project/display-panel";
+import { closeDisplayPanel, setDisplaySteppers } from "@/views/project/display-panel";
+import { getLineColour } from "@/lib/theme";
 import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
@@ -90,6 +91,8 @@ export function renderProjectView(): ViewResult {
   bringPadOutOnCalibrate();
 
   const container = el("div", { class: "view-project" });
+  const initialColour = getLineColour();
+  container.dataset.projectionColour = initialColour;
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const mirroredLayer = el("div", { class: "pattern-layer mirrored-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none; pointer-events: none;" });
@@ -98,6 +101,7 @@ export function renderProjectView(): ViewResult {
   // The mirrored half of the pattern in the magnifier (see setMagnifierView).
   const magMirror = el("div", { class: "magnifier-content pattern-layer magnifier-mirror", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none;" });
   const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, magMirror, crosshair]);
+  magnifier.dataset.projectionColour = initialColour;
   const callout = createMagnifierCallout();
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
   const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
@@ -257,6 +261,9 @@ export function renderProjectView(): ViewResult {
 
   ctx.refreshView = () => {
     const s = Engine.settings;
+    const projectionColour = getLineColour();
+    container.dataset.projectionColour = projectionColour;
+    magnifier.dataset.projectionColour = projectionColour;
     bringPadOutOnCalibrate();
     const calibratingChanged = s.isCalibrating !== wasCalibrating;
     if (calibratingChanged) {
@@ -354,8 +361,8 @@ export function renderProjectView(): ViewResult {
   const calibrateGridNode = renderCalibrateGrid(Engine.settings, { 
     onUpdate: () => updateTransform(ctx), 
     isOverlay: () => !Engine.settings.isCalibrating, 
-    // Asked for on each redraw: the line colour (green) changes it while the grid is up.
-    getTheme: () => (document.documentElement.dataset.theme as any) || "light",
+    // Asked for on each redraw: the projection colour mode can change while the grid is up.
+    getTheme: () => getLineColour(),
     isLoaded: () => Engine.settingsLoaded,
     followsResize: () => Engine.settings.isCalibrating && !Extend.isExtended(),
     onSave: () => Engine.saveSettings(),
@@ -780,7 +787,6 @@ export function renderProjectView(): ViewResult {
     onAddDraftingTextAtCenter: interactions.addDraftingTextAtCenter,
     onEditDraftingText: interactions.editSelectedDraftingText,
     onDeleteSelected: interactions.deleteSelected,
-    onStraightenSelected: interactions.straightenSelected,
     onUpdateRectangleDimensions: (w: string, h: string) => interactions.updateRectangleDimensions(w, h),
     onUpdateRectangleUnit: interactions.updateRectangleUnit,
     onTurnOffMirror: () => interactions.turnOffMirror(),
@@ -1046,13 +1052,18 @@ export function renderProjectView(): ViewResult {
   const unsubUnit = state.onUnitChange(() => {
     ctx.refreshView();
   });
+  const unsubChrome = state.onChromeChange(() => {
+    ctx.refreshView();
+  });
 
   return {
     element: container,
     destroy: () => {
       projectDestroyed = true;
+      closeDisplayPanel();
       unsubSaveState?.();
       unsubUnit();
+      unsubChrome();
       unsubExtend();
       railPins?.stop();
       Extend.setViewListener(null);

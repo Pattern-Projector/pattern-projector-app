@@ -8,6 +8,7 @@ import type { ProjectContext } from "./types";
 import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
 import { markExtendStateDirty } from "@/lib/extend/controller";
 import { readPages, type SvgPage } from "@/lib/svg-pages";
+import { getLineColour, type LineColour } from "@/lib/theme";
 
 const pagesBySvg = new WeakMap<Element, SvgPage[]>();
 
@@ -179,17 +180,19 @@ export function setMagnifierView(
   mirrorEl.style.transform = prefix + toMatrix3dString(Engine.getProjectorMatrix3x3(s, totalW, totalH, true, flip));
 }
 
-let lastFilterTheme = "";
+function getProjectionColour(dom: ProjectContext["dom"]): LineColour {
+  const attr = dom.container.dataset.projectionColour;
+  if (attr === "light" || attr === "dark" || attr === "green") return attr;
+  return getLineColour();
+}
 
-function updateFilters(dom: ProjectContext["dom"]) {
-  const theme = document.documentElement.dataset.theme || "light";
-  if (theme === lastFilterTheme) return;
-  lastFilterTheme = theme;
-  
-  const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
+function updateFilters(dom: ProjectContext["dom"], colour: LineColour) {
+  const recolourHex = colour === "green" ? "#00ff00" : (colour === "dark" ? "#ffffff" : undefined);
   if (dom.recolorMatrixEl) {
     const matrixValues = recolourHex ? Engine.getRecolourMatrix(recolourHex) : "1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0";
-    dom.recolorMatrixEl.setAttribute("values", matrixValues);
+    if (dom.recolorMatrixEl.getAttribute("values") !== matrixValues) {
+      dom.recolorMatrixEl.setAttribute("values", matrixValues);
+    }
   }
 }
 
@@ -221,7 +224,11 @@ export function updateTransform(ctx: ProjectContext) {
     (dom.movementPad as any).updatePadState?.();
   }
 
-  updateFilters(dom);
+  const colour = getProjectionColour(dom);
+  if (dom.container.dataset.projectionColour !== colour) dom.container.dataset.projectionColour = colour;
+  if (dom.magnifier.dataset.projectionColour !== colour) dom.magnifier.dataset.projectionColour = colour;
+
+  updateFilters(dom, colour);
   if (dom.erodeMorphologyEl) {
     const currentRadius = dom.erodeMorphologyEl.getAttribute("radius");
     const newRadius = String(vs.isPanning ? 0 : Math.max(0, s.lineWeight - 1));
@@ -261,7 +268,7 @@ export function updateTransform(ctx: ProjectContext) {
       matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
       mirroredMatrix: null,
       clipLine: null,
-      theme: document.documentElement.dataset.theme || "light",
+      theme: colour,
       lineWeight: s.lineWeight,
       visible: false,
     });
@@ -273,7 +280,8 @@ export function updateTransform(ctx: ProjectContext) {
   
   if (!vs.isPanning) {
     if (!s.isCalibrating && s.showWrongSide && (s.flipH !== s.flipV)) {
-      dom.gridOverlay.style.backgroundImage = `radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%), radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%)`;
+      const dotRgb = colour === "light" ? "37, 99, 235" : "96, 165, 250";
+      dom.gridOverlay.style.backgroundImage = `radial-gradient(rgba(${dotRgb}, 0.4) 20%, transparent 21%), radial-gradient(rgba(${dotRgb}, 0.4) 20%, transparent 21%)`;
       dom.gridOverlay.style.backgroundSize = "30px 30px";
       dom.gridOverlay.style.backgroundPosition = "0 0, 15px 15px";
     } else {
@@ -283,8 +291,7 @@ export function updateTransform(ctx: ProjectContext) {
     }
   }
   
-  const theme = document.documentElement.dataset.theme || "light";
-  const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
+  const recolourHex = colour === "green" ? "#00ff00" : (colour === "dark" ? "#ffffff" : undefined);
 
   const { totalW, totalH, isSVG } = getStitchedDimensions();
   
@@ -382,7 +389,7 @@ export function updateTransform(ctx: ProjectContext) {
       mirroredMatrix: mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null,
       clipLine,
       page,
-      theme,
+      theme: colour,
       lineWeight: s.lineWeight,
       visible: !s.isCalibrating,
     });
@@ -428,7 +435,7 @@ export function updateTransform(ctx: ProjectContext) {
     mirroredMatrix: mirroredMatrix3x3,
     clipLine,
     page,
-    theme,
+    theme: colour,
     lineWeight: s.lineWeight,
     visible: !s.isCalibrating,
   });

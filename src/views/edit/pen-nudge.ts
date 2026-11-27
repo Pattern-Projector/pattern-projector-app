@@ -117,6 +117,7 @@ export function createPenNudge(deps: {
   const { buttons, stop } = createLoupeNudgeButtons(nudge, () => {
     moving = false;
     Engine.saveSettings();
+    Engine.commitHistory();
   });
 
   const container = el("div", { class: "loupe-container edit-pen-nudge", style: "display: none;" }, [magnifier, ...buttons]);

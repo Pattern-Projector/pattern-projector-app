@@ -18,7 +18,7 @@ import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import * as Engine from "./engine";
-import { INK_KEY } from "./engine/ink";
+import { INK_KEY, inkSurface } from "./engine/ink";
 import { isEditingText } from "./text-editor";
 
 interface Redraw {
@@ -271,15 +271,25 @@ export function renderCuttingChoices(host: paper.Group | paper.Layer) {
   const scope = Engine.paperScope;
   const piece = getOpenCuttingPiece();
   if (!scope || !piece || !piece.visible) return;
-  const line = (a: paper.Point, b: paper.Point, color: string, alpha: number, width: number, dashed: boolean) => {
+  const line = (
+    a: paper.Point,
+    b: paper.Point,
+    color: string,
+    alpha: number,
+    width: number,
+    dashed: boolean,
+    cap: "round" | "butt" = "butt",
+  ) => {
     const path = new scope.Path.Line(a, b);
     path.data = { isHelper: true, isCuttingChoice: true };
     host.addChild(path);
     path.strokeColor = new scope.Color(color);
     path.strokeColor.alpha = alpha;
     path.strokeWidth = width;
+    path.strokeCap = cap;
     path.strokeScaling = false;
     if (dashed) path.dashArray = [10, 6];
+    return path;
   };
   const onFold = Engine.getCutting(piece).rows.some((r) => r.onFold);
   const FOLD = Engine.EDIT_ANNOTATION_COLOR;
@@ -290,13 +300,77 @@ export function renderCuttingChoices(host: paper.Group | paper.Layer) {
   for (const choice of Engine.getStraightLines(piece)) {
     if (same(choice, fold) || same(choice, grain)) continue;
     if (choice.outline) {
-      if (onFold) line(choice.a, choice.b, FOLD, 0.25, 7, false);
+      if (onFold) line(choice.a, choice.b, FOLD, 0.22, 4, false);
     } else {
       line(choice.a, choice.b, INK_KEY, 0.25, 5, false);
     }
   }
   if (grain) line(grain.a, grain.b, INK_KEY, 0.8, 5, grain.guessed);
-  if (fold) line(fold.a, fold.b, FOLD, 0.9, 5, !Engine.isFoldPicked(piece));
+  if (fold) {
+    const zoom = Engine.settings.zoom || scope.view?.zoom || 1;
+    const picked = Engine.isFoldPicked(piece);
+    line(fold.a, fold.b, FOLD, 0.28, 16, false, "round");
+    line(fold.a, fold.b, FOLD, 1, 6, !picked, "round");
+
+    const delta = fold.b.subtract(fold.a);
+    const len = delta.length;
+    if (len > 1e-4) {
+      const dir = delta.divide(len);
+      const mid = fold.a.add(fold.b).divide(2);
+      let out = new scope.Point(-dir.y, dir.x);
+      if (piece.bounds.center.subtract(mid).dot(out) > 0) out = out.multiply(-1);
+
+      const offset = 14 / zoom;
+      if (len > 24 / zoom) {
+        const inset = Math.min(len * 0.15, 18 / zoom);
+        const start = fold.a.add(dir.multiply(inset));
+        const end = fold.b.subtract(dir.multiply(inset));
+        const startOut = start.add(out.multiply(offset));
+        const endOut = end.add(out.multiply(offset));
+        const styleBracket = (p: paper.Path, dashed: boolean) => {
+          p.data = { isHelper: true, isCuttingChoice: true };
+          p.strokeColor = new scope.Color(FOLD);
+          p.strokeWidth = 2;
+          p.strokeCap = "round";
+          p.strokeJoin = "round";
+          p.strokeScaling = false;
+          if (dashed) p.dashArray = [6, 4];
+          host.addChild(p);
+        };
+        styleBracket(new scope.Path.Line(startOut, endOut), !picked);
+        styleBracket(new scope.Path.Line(startOut, start), false);
+        styleBracket(new scope.Path.Line(endOut, end), false);
+        const head = 5 / zoom;
+        for (const tip of [start, end]) {
+          const base = tip.add(out.multiply(head));
+          styleBracket(new scope.Path([base.subtract(dir.multiply(head * 0.7)), tip, base.add(dir.multiply(head * 0.7))]), false);
+        }
+      }
+
+      const labelPt = mid.add(out.multiply(offset + 14 / zoom));
+      const label = new scope.PointText({
+        point: labelPt,
+        content: t("Edit.fabricFold"),
+        fillColor: new scope.Color(FOLD),
+        fontSize: 12 / zoom,
+        fontWeight: "700",
+        fontFamily: "'Atkinson Hyperlegible Next', system-ui, sans-serif",
+        justification: "center",
+      });
+      label.data = { isHelper: true, isCuttingChoice: true, isFoldLabel: true };
+      host.addChild(label);
+      const pill = new scope.Path.Rectangle(
+        label.bounds.expand(6 / zoom, 3 / zoom),
+        new scope.Size(4 / zoom, 4 / zoom),
+      );
+      pill.data = { isHelper: true, isCuttingChoice: true };
+      pill.fillColor = inkSurface();
+      pill.strokeColor = new scope.Color(FOLD);
+      pill.strokeWidth = 1.5;
+      pill.strokeScaling = false;
+      pill.insertBelow(label);
+    }
+  }
 }
 
 /**

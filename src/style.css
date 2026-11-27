@@ -164,13 +164,12 @@
   --radius: 8px;
 }
 
-[data-theme="light"], [data-theme="dark"], [data-theme="green"] {
+[data-theme="light"], [data-theme="dark"] {
   color: var(--text-main);
 }
 
 /* Theme overrides using higher specificity to ensure Axe-core detects them */
-html[data-theme="dark"],
-html[data-theme="green"] {
+html[data-theme="dark"] {
   --color-purple: #c3a2e6;
   --color-purple-rgb: 195, 162, 230;
   --color-lime: #00ff00;
@@ -237,15 +236,7 @@ html:has(#app[data-view="edit"]) {
   --primary-rgb: var(--color-denim-rgb);
 }
 
-html[data-theme="green"]:has(#app[data-view="edit"]) {
-  --border-main: rgba(141, 180, 220, 0.28);
-  --card-border: rgba(141, 180, 220, 0.28);
-  --border-color: rgba(141, 180, 220, 0.28);
-  --border: rgba(141, 180, 220, 0.28);
-}
-
-/* Dark theme: warm brown cards on the espresso page, like a workshop at night.
-   The green projector theme keeps pure black surfaces for zero ambient light spill. */
+/* Dark theme: warm brown cards on the espresso page, like a workshop at night. */
 html[data-theme="dark"] {
   --bg-app: #14110f;
   --bg-header: #26211d;
@@ -259,23 +250,16 @@ html[data-theme="dark"] {
   --border: #4a4137;
 }
 
-html[data-theme="green"] {
-  --card-shadow: none;
-}
-
 @media (hover: hover) {
   html[data-theme="dark"] .btn-ghost:not(.active):hover,
-  html[data-theme="green"] .btn-ghost:not(.active):hover,
-  html[data-theme="dark"] .menu-item:not(.active):hover,
-  html[data-theme="green"] .menu-item:not(.active):hover {
+  html[data-theme="dark"] .menu-item:not(.active):hover {
     background: var(--card-bg) !important;
     color: var(--primary-contrast) !important;
   }
 }
 
 @media (hover: hover) {
-  html[data-theme="dark"] .dropdown-item:not(.active):hover,
-  html[data-theme="green"] .dropdown-item:not(.active):hover {
+  html[data-theme="dark"] .dropdown-item:not(.active):hover {
     background: rgba(255, 255, 255, 0.1) !important;
   }
 }
@@ -756,8 +740,7 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
   color: var(--btn-danger-text);
 }
 
-html[data-theme="dark"] .btn-primary.btn-danger,
-html[data-theme="green"] .btn-primary.btn-danger {
+html[data-theme="dark"] .btn-primary.btn-danger {
   --btn-danger-bg: #f87171;
   --btn-danger-text: #000000;
 }

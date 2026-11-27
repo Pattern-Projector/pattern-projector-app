@@ -34,6 +34,15 @@ export function fabricName(id: string): string {
   return fabric.name ?? fabricKindName(fabric.kind);
 }
 
+/** Renames a fabric; passing its default kind name clears the custom name. */
+export function renameFabric(fabric: Fabric, nextName: string): string {
+  const trimmed = nextName.trim();
+  if (!trimmed) return fabricName(fabric.id);
+  if (trimmed === fabricKindName(fabric.kind)) delete fabric.name;
+  else fabric.name = trimmed;
+  return fabricName(fabric.id);
+}
+
 /** The fabric with this id; a kind's name with no fabric of it yet gives the one it would be (not added). */
 function findFabric(id: string): Fabric | null {
   const found = settings.fabrics.find((f) => f.id === id);

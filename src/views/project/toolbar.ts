@@ -4,10 +4,10 @@ import { renderToolbar } from "@/components/toolbar";
 import * as Engine from "@/views/project/engine";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
-import { renderDisplayButton, renderProjectOnButton } from "./display-panel";
+import { colourModeIcon, lineColourLabel, renderDisplayButton, renderProjectOnButton } from "./display-panel";
 import { bindHoldButton } from "./rail-button";
 import { icon } from "@/lib/icons";
-import { applyTheme, getLineColour, setLineColour } from "@/lib/theme";
+import { getLineColour, nextLineColour, setLineColour } from "@/lib/theme";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -48,25 +48,24 @@ function alignIcon(): HTMLElement {
   return span;
 }
 
-/** A switch for green lines, the one display option calibrating needs. */
-function greenLinesButton(actions: ProjectActions): HTMLElement {
-  const green = getLineColour() === "green";
+/** Cycles through the three projection colour modes (lines and background) while calibrating. */
+function lineColourButton(actions: ProjectActions): HTMLElement {
+  const colour = getLineColour();
+  const title = `${t("Project.lineColour")}: ${lineColourLabel(colour)}`;
   return el("button", {
-    class: `btn-ghost btn-green-lines ${green ? "active" : ""}`.trim(),
-    title: t("Project.greenLines"),
-    "aria-label": t("Project.greenLines"),
-    "aria-pressed": String(green),
-    "data-label": t("Project.greenLines"),
+    class: "btn-ghost btn-line-colour",
+    title,
+    "aria-label": title,
+    "data-label": t("Project.lineColour"),
     onclick: () => {
-      setLineColour(green ? "standard" : "green");
-      applyTheme("project");
+      setLineColour(nextLineColour(colour));
       actions.refreshView();
     },
-  }, [el("span", { class: "line-colour-swatch is-green", "aria-hidden": "true" })]);
+  }, [colourModeIcon(colour)]);
 }
 
 /**
- * The rail while calibrating: only what calibrating needs, in one group. Green lines (to see
+ * The rail while calibrating: only what calibrating needs, in one group. Line colour (to see
  * the grid on the mat), where to project (when a second display is available), Reset, and Done
  * to finish. The other tools come back with the pattern.
  */
@@ -74,7 +73,7 @@ function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions)
   const extendButton = renderProjectOnButton();
   return renderToolbar([
     el("div", { class: "toolbar-group" }, [
-      greenLinesButton(actions),
+      lineColourButton(actions),
       ...(extendButton ? [extendButton] : []),
       el("button", {
         class: "btn-ghost btn-reset-calibrate",
@@ -180,7 +179,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   // 4. Setup: Show (when pattern has layers), Display (popover), Calibrate (mode)
   const setupGroup = el("div", { class: "toolbar-group" }, [
     ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
-    renderDisplayButton(s.patternScale),
+    renderDisplayButton(s.patternScale, actions.refreshView),
     el("button", {
       class: "btn-ghost btn-recalibrate",
       title: t("Core.navCalibration"),

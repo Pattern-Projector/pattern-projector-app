@@ -30,8 +30,9 @@ describe("pen tool toolbar: selected line", () => {
     const a = actions();
     const bar = renderDraftingToolbar(s, a);
 
-    // No duplicate button
+    // No duplicate or straighten button
     expect(bar.querySelector('button[title^="Duplicate"]')).toBeNull();
+    expect(bar.querySelector('button[title="Straighten"], [data-icon="horizontal_rule"]')).toBeNull();
 
     // Delete button exists and triggers onDeleteSelected
     const delBtn = bar.querySelector('button[title*="Delete"]') as HTMLButtonElement;

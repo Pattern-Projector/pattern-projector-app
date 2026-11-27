@@ -99,8 +99,8 @@ export function updateSvgGrid(
   const dragList = Array.isArray(dragIdx) ? dragIdx : (dragIdx >= 0 ? [dragIdx] : []);
   const hoverList = Array.isArray(hoverIdx) ? hoverIdx : (hoverIdx >= 0 ? [hoverIdx] : []);
 
-  const gridColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "currentColor");
-  const perspectiveLineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "var(--text-main)");
+  const gridColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
+  const perspectiveLineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
   const globalAlpha = isOverlay ? 0.4 : 1.0;
   const sEng: any = s;
   const isConvex = isQuadConvex(pts);

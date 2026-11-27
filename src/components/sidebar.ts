@@ -83,7 +83,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             value: getAppTheme(),
             onChange: (th) => {
               setAppTheme(th);
-              applyTheme(state.view);
+              applyTheme();
               currentSidebarSection = "main";
               state.notifyChrome();
               updateSidebar();

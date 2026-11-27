@@ -3,7 +3,7 @@ import { el } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
-import { renderCuttingChoices, syncCutLabels } from "./cutting";
+import { getOpenCuttingPiece, renderCuttingChoices, syncCutLabels } from "./cutting";
 import { renderJoinChoices } from "./join-pieces";
 import { drawFabricPages, fabricPagesKey, tabInkColour } from "./fabric-pages";
 import paper from "paper";
@@ -132,6 +132,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
+    if (zoomChanged && getOpenCuttingPiece()) {
+      renderCuttingChoices(fabricGroup);
+    }
 
     if (Engine.activeTracePath) {
       Engine.updateTraceNodeMarkers();
@@ -226,7 +229,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const key = `${page ? [page.x, page.y, page.width, page.height].join(",") : ""}|${s.svgBackgroundColor || "#ffffff"}`;
     const copies = Engine.layoutCopiesGroup(true)!;
     const inOrder = [backgroundGroup, pagesGroup, copies, fabricGroup].every((item, i) => item?.parent === bg && item.index === i);
-    if (key === backgroundKey && inOrder && !fabricGroup.children.length) {
+    if (key === backgroundKey && inOrder) {
       if (prevActive && prevActive !== bg && prevActive.project === scope.project) prevActive.activate();
       return;
     }
@@ -255,7 +258,6 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     if (prevActive && prevActive !== bg && prevActive.project === scope.project) {
       prevActive.activate();
     }
-    fabricGroup.removeChildren();
   };
 
   // The pen's loupe with arrows: drawn again with the pattern (made just below).

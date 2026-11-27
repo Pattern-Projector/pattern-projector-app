@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import type { ProjectSettings } from "@/views/project/engine";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
-import { draftingLineHasCurves, getActiveMirror } from "@/views/project/engine";
+import { getActiveMirror } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { icon, type IconName } from "@/lib/icons";
 
@@ -13,7 +13,6 @@ export interface DraftingToolbarActions {
   onAddDraftingTextAtCenter?: (text: string) => void;
   onEditDraftingText?: () => void;
   onDeleteSelected: () => void;
-  onStraightenSelected?: () => void;
   onDuplicateSelected?: () => void;
   /** The selected rectangle's size, in its unit ("" leaves that side as it is). */
   onUpdateRectangleDimensions?: (w: string, h: string) => void;
@@ -59,9 +58,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     container.append(delBtn());
   } else if (selectedLine) {
     // Its length and unit are edited beside the line (src/components/measure-inputs).
-    const straightenBtn = iconBtn("horizontal_rule", t("Common.straighten"), () => actions.onStraightenSelected?.(), t("Common.straighten")) as HTMLButtonElement;
-    straightenBtn.disabled = !draftingLineHasCurves(selectedLine);
-    container.append(straightenBtn, delBtn());
+    container.append(delBtn());
   } else if (s.selectedDraftingTextIndex >= 0) {
     container.append(delBtn());
   } else if (s.draftingMode === "line") {

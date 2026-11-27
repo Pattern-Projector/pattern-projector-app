@@ -274,6 +274,24 @@ describe("Sidebar Component", () => {
     localStorage.removeItem("line-colour");
   });
 
+  it("keeps an explicitly chosen projection colour mode when switching app theme", async () => {
+    const { getLineColour, setLineColour } = await import("@/lib/theme");
+    localStorage.setItem("theme", "light");
+    setLineColour("green");
+    state.silentSetView("project");
+    toggleSidebar();
+
+    const chips = Array.from(document.querySelectorAll(".theme-toggle .segmented-option")) as HTMLButtonElement[];
+    chips[1].click();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(getLineColour()).toBe("green");
+
+    chips[0].click();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(getLineColour()).toBe("green");
+    localStorage.removeItem("line-colour");
+  });
+
   it("does not render a standalone unit switcher in sidebar", () => {
     state.unit = "in";
     toggleSidebar();

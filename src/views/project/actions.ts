@@ -547,21 +547,6 @@ function cancelPen(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
-/** Straightens the picked segment (if a waymark is selected) or every segment on the selected line. */
-export function straightenSelected(ctx: ProjectInteractionContext) {
-  const s = Engine.settings;
-  const line = s.selectedDraftingLineIndex >= 0 ? s.draftingLines[s.selectedDraftingLineIndex] : null;
-  if (!line) return;
-  if (draftingWaymarkState.line === s.selectedDraftingLineIndex && draftingWaymarkState.segment >= 0) {
-    Engine.straightenDraftingSegment(line, draftingWaymarkState.segment);
-    Object.assign(draftingWaymarkState, { line: -1, segment: -1, index: -1 });
-  } else {
-    Engine.straightenDraftingLine(line);
-  }
-  Engine.saveSettings();
-  ctx.callbacks.refreshView();
-}
-
 export function deleteSelected(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   let changed = false;

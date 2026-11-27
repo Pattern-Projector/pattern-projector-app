@@ -65,7 +65,6 @@
 /* The arrows: bare, in the key colour, on the band. Each is a finger-sized circle to press,
    though only the arrow shows; held, it fills in. */
 html[data-theme="dark"] .loupe-nudge-btn,
-html[data-theme="green"] .loupe-nudge-btn,
 html[data-theme] .loupe-nudge-btn,
 html .loupe-nudge-btn,
 .loupe-nudge-btn {
@@ -100,7 +99,6 @@ html .loupe-nudge-btn,
 
 @media (hover: hover) {
   html[data-theme="dark"] .loupe-nudge-btn:not(.active):hover,
-  html[data-theme="green"] .loupe-nudge-btn:not(.active):hover,
   html[data-theme] .loupe-nudge-btn:hover,
   html .loupe-nudge-btn:hover,
   .loupe-nudge-btn:hover {
@@ -112,7 +110,6 @@ html .loupe-nudge-btn,
 }
 
 html[data-theme="dark"] .loupe-nudge-btn:active,
-html[data-theme="green"] .loupe-nudge-btn:active,
 html[data-theme] .loupe-nudge-btn:active,
 html .loupe-nudge-btn:active,
 .loupe-nudge-btn:active {
