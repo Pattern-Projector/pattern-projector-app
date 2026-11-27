@@ -1,9 +1,8 @@
-import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { clearViewArea, renderOriginalGhost } from "../utils";
-import { getBustVariant, hasBustCut, trueDart } from "./variants";
+import { bustFrame, getBustVariant, hasBustCut, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
@@ -24,6 +23,7 @@ export function bustTemplateArea(): paper.Path | null {
     t.armholePoint4,
     t.shoulderPoint,
     t.neckPoint,
+    t.cfNeck,
   ].filter((p): p is paper.Point => Boolean(p));
   if (pts.length < 3) return null;
   return new scope.Path({ segments: pts, closed: true, insert: false });
@@ -55,21 +55,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const wCenter = t.waistCenter || t.waistSlashStart;
   const wSide = t.waistSide || t.waistSlashEnd;
 
-  // The centre front neck: on the centre front line (square to the waist), a little below the
-  // neckline's landmark, in proportion to the shoulder above it and the bust below.
-  const waistDir = wSide.subtract(wCenter).length > 1e-4 ? wSide.subtract(wCenter).normalize() : new scope.Point(1, 0);
-  let upDir = new scope.Point(-waistDir.y, waistDir.x);
-  if (upDir.dot(t.apex.subtract(wCenter)) < 0) upDir = upDir.multiply(-1);
-  const heightOf = (p: paper.Point) => p.subtract(wCenter).dot(upDir);
-  const cfNeckDrop = Math.max(
-    8 / zoom,
-    0.35 * Math.max(0, heightOf(t.shoulderPoint) - heightOf(t.neckPoint)) + 0.06 * Math.max(0, heightOf(t.neckPoint) - heightOf(t.apex)),
-  );
-  const cfNeck = wCenter.add(upDir.multiply(Math.max(0, heightOf(t.neckPoint) - cfNeckDrop)));
-
-  const cfVec = wCenter.subtract(cfNeck).length > 1e-4 ? wCenter.subtract(cfNeck).normalize() : new scope.Point(0, 1);
-  let uSide = new scope.Point(-cfVec.y, cfVec.x);
-  if (uSide.dot(wSide.subtract(wCenter)) < 0) uSide = uSide.multiply(-1);
+  // The centre front line (`cfNeck -> waistCenter`) sets the orientation frame, independent of waist slope.
+  const { cfNeck, cfDown: cfVec, uSide } = bustFrame(t);
 
   const d5 = t.armholePoint5.subtract(wCenter).dot(uSide);
   const dW = wSide.subtract(wCenter).dot(uSide);
@@ -354,7 +341,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   const sqSize = 6 / zoom;
   const dirToApex = t.apex.subtract(cfApexPt).normalize(sqSize);
-  const dirAlongCf = (cfApexPt.y < wCenter.y ? wCenter.subtract(cfNeck) : cfNeck.subtract(wCenter)).normalize(sqSize);
+  const dirAlongCf = (wCenter.subtract(cfApexPt).dot(cfVec) >= 0 ? cfVec : cfVec.multiply(-1)).normalize(sqSize);
   const sqCorner = cfApexPt.add(dirToApex).add(dirAlongCf);
   const rightAnglePath = new scope.Path([
     cfApexPt.add(dirToApex),
@@ -500,15 +487,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
 
     const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
-    const isCfL = baseT.neckPoint.x <= baseT.armholePoint1.x;
-    const cfWaistPtHelper = alterState.cfWaistPoint || (isCfL
-      ? new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y)
-      : new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y));
-    const sideWaistPtHelper = alterState.sideWaistPoint || (isCfL
-      ? new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y)
-      : new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y));
-    const waistVecHelper = sideWaistPtHelper.subtract(cfWaistPtHelper);
-    const waistDirHelper = waistVecHelper.length > 1e-4 ? waistVecHelper.normalize() : new paper.Point(isCfL ? 1 : -1, 0);
+    const sideWaistPtHelper = alterState.sideWaistPoint || baseT.waistSide || baseT.waistSlashEnd;
+    const { uSide: waistDirHelper } = bustFrame(baseT);
     const waistDeltaHelper = isRemove ? waistDirHelper.multiply(-amountPx) : waistDirHelper.multiply(amountPx);
     const vHingeToWaistHelper = sideWaistPtHelper.subtract(baseT[variant.lengthRef]);
     const crossHelper = vHingeToWaistHelper.x * waistDeltaHelper.y - vHingeToWaistHelper.y * waistDeltaHelper.x;
@@ -635,6 +615,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   };
 
   addHandle(t.apex, "apex", i18n("Bust.marks.apex"), blue, 8.5, new scope.Point(0, -14 / zoom));
+  if (!isPrincess) addHandle(cfNeck, "cfNeck", i18n("Bust.marks.cfNeck"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (hasBustCut(variant, "shoulderPoint")) addHandle(t.shoulderPoint, "shoulderPoint", i18n("Bust.marks.shoulderPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (hasBustCut(variant, "neckPoint")) addHandle(t.neckPoint, "neckPoint", i18n("Bust.marks.neckPoint"), blue, 6.5, new scope.Point(0, -14 / zoom));
   if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", i18n("Bust.marks.armholePoint4"), blue, 6.5, new scope.Point(0, -14 / zoom));
@@ -717,18 +698,18 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     let rLeg = extras.waistDartRight;
 
     if (alterState.autoTrueDart) {
-      const truedW = trueDart(dPt, lLeg, rLeg);
-      lLeg = truedW.upperLeg;
-      rLeg = truedW.lowerLeg;
+      const truedW = trueWaistDart(dPt, lLeg, rLeg, wCenter, wSide);
+      lLeg = truedW.leftLeg;
+      rLeg = truedW.rightLeg;
 
-      const capW1 = new scope.Path.Line(truedW.upperLeg, truedW.capPoint);
+      const capW1 = new scope.Path.Line(truedW.leftLeg, truedW.capPoint);
       capW1.strokeColor = new scope.Color(LABEL_INK);
       capW1.strokeWidth = 1.5;
       capW1.strokeScaling = false;
       capW1.data = { isHelper: true };
       hGroup.addChild(capW1);
 
-      const capW2 = new scope.Path.Line(truedW.capPoint, truedW.lowerLeg);
+      const capW2 = new scope.Path.Line(truedW.capPoint, truedW.rightLeg);
       capW2.strokeColor = new scope.Color(LABEL_INK);
       capW2.strokeWidth = 1.5;
       capW2.strokeScaling = false;
@@ -864,6 +845,7 @@ function getBustLandmarkLocations() {
       height: Number(h.toFixed(1)),
     },
     apex: calcRel(t.apex),
+    cfNeck: calcRel(t.cfNeck),
     neckPoint: calcRel(t.neckPoint),
     shoulderPoint: calcRel(t.shoulderPoint),
     armholePoint4: calcRel(t.armholePoint4),

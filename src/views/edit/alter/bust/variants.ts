@@ -109,6 +109,48 @@ interface TruedDartResult {
   capPoint: paper.Point;
 }
 
+/** Fallback Centre Front neck (square to the waist), used only when `t.cfNeck` is missing or degenerate. */
+function fallbackCfNeck(t: BustTemplate): paper.Point {
+  const wCenter = t.waistCenter || t.waistSlashStart;
+  const wSide = t.waistSide || t.waistSlashEnd;
+  const waistVec = wSide.subtract(wCenter);
+  const waistDir = waistVec.length > 1e-4 ? waistVec.normalize() : new paper.Point(1, 0);
+  let upDir = new paper.Point(-waistDir.y, waistDir.x);
+  if (upDir.dot(t.apex.subtract(wCenter)) < 0) upDir = upDir.multiply(-1);
+  const heightOf = (p: paper.Point) => p.subtract(wCenter).dot(upDir);
+  const cfNeckDrop = Math.max(
+    8,
+    0.35 * Math.max(0, heightOf(t.shoulderPoint) - heightOf(t.neckPoint)) +
+      0.06 * Math.max(0, heightOf(t.neckPoint) - heightOf(t.apex)),
+  );
+  return wCenter.add(upDir.multiply(Math.max(0, heightOf(t.neckPoint) - cfNeckDrop)));
+}
+
+/**
+ * Orientation frame of the bust template derived from its Centre Front line (`cfNeck -> waistCenter`),
+ * rather than assuming the waist is square to Centre Front.
+ */
+export function bustFrame(t: BustTemplate): { cfNeck: paper.Point; cfDown: paper.Point; uSide: paper.Point } {
+  const wCenter = t.waistCenter || t.waistSlashStart;
+  const wSide = t.waistSide || t.waistSlashEnd;
+  const cfNeck = t.cfNeck && wCenter.getDistance(t.cfNeck) > 1e-4 ? t.cfNeck.clone() : fallbackCfNeck(t);
+  const cfVec = wCenter.subtract(cfNeck);
+  const cfDown = cfVec.length > 1e-4 ? cfVec.normalize() : new paper.Point(0, 1);
+  const rawSide = wSide.subtract(wCenter);
+  const sideRef = rawSide.length > 1e-4 ? rawSide : t.apex.subtract(wCenter);
+  let uSide = new paper.Point(-cfDown.y, cfDown.x);
+  if (uSide.dot(sideRef) < 0) uSide = uSide.multiply(-1);
+  return { cfNeck, cfDown, uSide };
+}
+
+/** Unit normal to `edge` pointing away from `awayFrom` (dot with `origin.subtract(awayFrom) >= 0`). */
+export function outwardNormal(edge: paper.Point, awayFrom: paper.Point, origin: paper.Point): paper.Point {
+  const dir = edge.length > 1e-4 ? edge.normalize() : new paper.Point(1, 0);
+  let norm = new paper.Point(-dir.y, dir.x);
+  if (norm.dot(origin.subtract(awayFrom)) < 0) norm = norm.multiply(-1);
+  return norm;
+}
+
 export function trueDart(
   dartPoint: paper.Point,
   upperLeg: paper.Point,
@@ -129,17 +171,32 @@ export function trueDart(
   const truedUpper = dartPoint.add(uNorm.multiply(truedLength));
   const truedLower = dartPoint.add(lNorm.multiply(truedLength));
 
-  const bisect = uNorm.add(lNorm).normalize();
+  const rawBisect = uNorm.add(lNorm);
+  const bisect = rawBisect.length > 1e-4 ? rawBisect.normalize() : uNorm;
   const cosHalf = Math.max(bisect.dot(uNorm), 0.2);
   const baseCapDist = (truedLength / cosHalf) * 1.03;
 
-  let capPoint = dartPoint.add(bisect.multiply(baseCapDist));
+  let capPoint: paper.Point | null = null;
+  const seamDir = pressDirection === "up" ? upperSeamDir : lowerSeamDir;
+  if (seamDir && seamDir.length > 1e-4) {
+    const pressNorm = pressDirection === "up" ? uNorm : lNorm;
+    const uCrease = pressNorm.multiply(2 * pressNorm.dot(bisect)).subtract(bisect);
+    const denom = uCrease.x * seamDir.y - uCrease.y * seamDir.x;
+    const num = pressNorm.x * seamDir.y - pressNorm.y * seamDir.x;
+    if (Math.abs(denom) > 1e-4 && num / denom > 0) {
+      const r = Math.min(Math.max(truedLength * (num / denom), truedLength * 0.96), truedLength * 1.35);
+      capPoint = dartPoint.add(bisect.multiply(r));
+    }
+  }
 
-  const midLegs = truedUpper.add(truedLower).multiply(0.5);
-  const outwardDist = capPoint.subtract(midLegs).dot(bisect);
-  const minOutward = Math.max((baseCapDist - truedLength * cosHalf) * 1.2, 10);
-  if (outwardDist < minOutward) {
-    capPoint = capPoint.add(bisect.multiply(minOutward - outwardDist));
+  if (!capPoint) {
+    capPoint = dartPoint.add(bisect.multiply(baseCapDist));
+    const midLegs = truedUpper.add(truedLower).multiply(0.5);
+    const outwardDist = capPoint.subtract(midLegs).dot(bisect);
+    const minOutward = Math.max((baseCapDist - truedLength * cosHalf) * 1.2, 10);
+    if (outwardDist < minOutward) {
+      capPoint = capPoint.add(bisect.multiply(minOutward - outwardDist));
+    }
   }
 
   return {
@@ -148,6 +205,37 @@ export function trueDart(
     lowerLeg: truedLower,
     truedLength,
     capPoint,
+  };
+}
+
+/** Trues a waist dart pressed toward Centre Front using the waist seam angle on either side. */
+export function trueWaistDart(
+  dartPoint: paper.Point,
+  leftLeg: paper.Point,
+  rightLeg: paper.Point,
+  wCenter: paper.Point,
+  wSide: paper.Point,
+): {
+  dartPoint: paper.Point;
+  leftLeg: paper.Point;
+  rightLeg: paper.Point;
+  capPoint: paper.Point;
+  truedLength: number;
+} {
+  const waistVec = wSide.subtract(wCenter);
+  const waistDir = waistVec.length > 1e-4 ? waistVec.normalize() : new paper.Point(1, 0);
+  const leftIsCf = leftLeg.subtract(wCenter).dot(waistDir) <= rightLeg.subtract(wCenter).dot(waistDir);
+  const cfLeg = leftIsCf ? leftLeg : rightLeg;
+  const sideLeg = leftIsCf ? rightLeg : leftLeg;
+  const cfSeamDir = wCenter.subtract(cfLeg);
+  const sideSeamDir = wSide.subtract(sideLeg);
+  const trued = trueDart(dartPoint, cfLeg, sideLeg, "up", cfSeamDir, sideSeamDir);
+  return {
+    dartPoint: trued.dartPoint,
+    leftLeg: leftIsCf ? trued.upperLeg : trued.lowerLeg,
+    rightLeg: leftIsCf ? trued.lowerLeg : trued.upperLeg,
+    capPoint: trued.capPoint,
+    truedLength: trued.truedLength,
   };
 }
 

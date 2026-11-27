@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import * as Engine from "./engine";
+import * as AlterEngine from "./alter-engine";
 
 describe("Edit View: laying out on more than one fabric", () => {
   let scope: paper.PaperScope;
@@ -129,5 +130,27 @@ describe("Edit View: laying out on more than one fabric", () => {
     Engine.settings.activeTool = "select";
     Engine.syncLayoutCopies();
     expect(marks.visible).toBe(true);
+  });
+
+  it("keeps fabric pages to the right of svgBounds and hidden pieces when layers are hidden or bust adjustment starts", () => {
+    const { front, back } = setUp();
+    Engine.settings.svgBounds = { x: 0, y: 0, width: 2200, height: 1000 };
+    const initialOrigin = Engine.fabricOrigin();
+    expect(initialOrigin.x).toBeGreaterThan(2200);
+
+    // Hiding pieces on the right keeps the fabric page anchored past svgBounds and all pieces.
+    back.visible = false;
+    expect(Engine.fabricOrigin().x).toBe(initialOrigin.x);
+    expect(Engine.fabricPages()[0].rect.left).toBe(initialOrigin.x);
+    back.visible = true;
+
+    // Starting a bust adjustment on a left-side piece hides other pieces without pulling fabricOrigin onto the canvas.
+    front.activate();
+    Engine.settings.activeLayerName = front.name;
+    AlterEngine.startBustAdjustment();
+    expect(back.visible).toBe(false);
+    expect(Engine.fabricOrigin().x).toBeGreaterThanOrEqual(initialOrigin.x);
+    expect(Engine.fabricPages()[0].rect.left).toBeGreaterThan(2200);
+    AlterEngine.cancelAlteration();
   });
 });

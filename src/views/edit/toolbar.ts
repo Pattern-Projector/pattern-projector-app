@@ -975,7 +975,23 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
 
     content.push(
       style,
-      ...(princess ? centreFrontControls(redraw) : []),
+      ...(princess
+        ? centreFrontControls(redraw)
+        : [
+            renderSegmentedControl<"waist" | "below">({
+              options: [
+                { value: "waist", text: t("Bust.endsAtWaistShort"), label: t("Bust.endsAtWaist") },
+                { value: "below", text: t("Bust.belowWaistShort"), label: t("Bust.belowWaist") },
+              ],
+              value: alter.bustEndsAtWaist ? "waist" : "below",
+              onChange: (v) => {
+                AlterEngine.setBustEndsAtWaist(v === "waist");
+                redraw();
+              },
+              ariaLabel: t("Bust.pieceLength"),
+              className: "edit-bust-ends-at-waist",
+            }),
+          ]),
       alterAmount(applyBust, redraw),
       ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
       alterDirection(

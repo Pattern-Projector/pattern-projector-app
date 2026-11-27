@@ -401,8 +401,8 @@ function shapeAsPath(shape: paper.Shape): paper.Path {
   return path;
 }
 
-export function getLayerContentBounds(layer: paper.Group): paper.Rectangle | null {
-  if (!paperScope || layer.visible === false) return null;
+export function getLayerContentBounds(layer: paper.Group, includeHidden = false): paper.Rectangle | null {
+  if (!paperScope || (!includeHidden && layer.visible === false)) return null;
   const realChildren = layer.children.filter(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false);
   if (realChildren.length === 0) return null;
   let bounds: paper.Rectangle | null = null;
@@ -579,10 +579,12 @@ function pageWidth(fab: Fabric): number {
  * pattern has them; each fabric holds their copies, placed from its corner.
  */
 export function fabricOrigin(fab: Fabric = activeFabric()): paper.Point {
-  let bounds: paper.Rectangle | null = null;
+  const sb = settings.svgBounds;
+  let bounds: paper.Rectangle | null =
+    sb && sb.width > 0 && sb.height > 0 ? new paperScope!.Rectangle(sb.x, sb.y, sb.width, sb.height) : null;
   for (const layer of paperScope?.project?.layers ?? []) {
     if (layer.name === "Background" || layer.data?.isHelper || layer.data?.isLayoutFabric) continue;
-    const b = getLayerContentBounds(layer);
+    const b = getLayerContentBounds(layer, true);
     if (b) bounds = bounds ? bounds.unite(b) : b;
   }
   let x = bounds ? bounds.right + PAGE_GAP_PX : 0;

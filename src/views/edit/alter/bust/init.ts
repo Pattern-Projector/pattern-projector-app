@@ -177,8 +177,9 @@ export function initBustTemplate(box?: paper.Rectangle) {
 
   const waistCenter = at(BODICE_AT.waistCenter);
   const waistSide = at(BODICE_AT.waistSide);
+  const cfNeck = at(BODICE_AT.cfNeck);
   const apex = at(BODICE_AT.apex);
-  const waistPoint = computeWaistPointFromCf(apex, at(BODICE_AT.cfNeck), waistCenter, waistSide);
+  const waistPoint = computeWaistPointFromCf(apex, cfNeck, waistCenter, waistSide);
   const neckPoint = at(BODICE_AT.neckPoint);
   const shoulderPoint = at(BODICE_AT.shoulderPoint);
   const armholePoint4 = at(BODICE_AT.armholePoint4);
@@ -193,6 +194,7 @@ export function initBustTemplate(box?: paper.Rectangle) {
   alterState.baseBustTemplate = null;
   alterState.bustTemplate = {
     apex,
+    cfNeck,
     waistPoint,
     neckPoint,
     shoulderPoint,
@@ -230,7 +232,7 @@ export function initBustTemplate(box?: paper.Rectangle) {
 
 /** The middle of the template, which it's flipped and turned about, so it stays where it is. */
 function templateCentre(t: BustTemplate): paper.Point {
-  const pts = [t.apex, t.neckPoint, t.shoulderPoint, t.armholePoint4, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
+  const pts = [t.apex, t.cfNeck, t.neckPoint, t.shoulderPoint, t.armholePoint4, t.armholePoint5, t.armscyeSide || t.armholePoint1, t.waistCenter, t.waistSide].filter(Boolean);
   let min = pts[0].clone();
   let max = pts[0].clone();
   for (const p of pts) {
@@ -252,6 +254,7 @@ export function flipBustTemplate() {
   const centerX = templateCentre(t).x;
 
   t.apex.x = 2 * centerX - t.apex.x;
+  if (t.cfNeck) t.cfNeck.x = 2 * centerX - t.cfNeck.x;
   t.waistPoint.x = 2 * centerX - t.waistPoint.x;
   t.armholePoint1.x = 2 * centerX - t.armholePoint1.x;
   if (t.armscyeSide) t.armscyeSide.x = 2 * centerX - t.armscyeSide.x;
@@ -285,6 +288,7 @@ export function rotateBustTemplate(deg = 90, center?: paper.Point, refresh = tru
   center ??= templateCentre(t);
 
   t.apex = t.apex.rotate(deg, center);
+  if (t.cfNeck) t.cfNeck = t.cfNeck.rotate(deg, center);
   t.waistPoint = t.waistPoint.rotate(deg, center);
   t.armholePoint1 = t.armholePoint1.rotate(deg, center);
   if (t.armscyeSide) t.armscyeSide = t.armscyeSide.rotate(deg, center);
@@ -317,6 +321,7 @@ export function translateBustTemplate(delta: paper.Point, refresh = true) {
   const t = alterState.bustTemplate;
 
   t.apex = t.apex.add(delta);
+  if (t.cfNeck) t.cfNeck = t.cfNeck.add(delta);
   t.waistPoint = t.waistPoint.add(delta);
   t.armholePoint1 = t.armholePoint1.add(delta);
   if (t.armscyeSide) t.armscyeSide = t.armscyeSide.add(delta);

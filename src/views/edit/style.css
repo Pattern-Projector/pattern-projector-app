@@ -544,9 +544,9 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   }
 }
 
-/* A piece's show/hide and ⋮ buttons say what they do: no label over them, even with button
-   labels on (the row's too narrow for them). */
-html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn::before {
+/* A piece's show/hide, ⋮ and unchecked-cut buttons say what they do: no label over them, even
+   with button labels on (the row's too narrow for them). */
+html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece :is(.edit-row-btn, .edit-piece-guessed)::before {
   content: none;
   display: none;
 }
@@ -554,6 +554,14 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn:
 html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn {
   width: var(--drawer-btn) !important;
   height: var(--drawer-btn) !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-guessed {
+  width: 26px !important;
+  height: 26px !important;
   min-height: 0 !important;
   min-width: 0 !important;
   padding: 0 !important;

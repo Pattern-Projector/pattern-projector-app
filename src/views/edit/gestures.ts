@@ -1328,6 +1328,7 @@ export function setupEditGestures(
           if (t && !princess) {
             const handles: Array<[string, paper.Point | null | undefined]> = [
               ["apex", t.apex],
+              ["cfNeck", t.cfNeck],
               ["waistSlashStart", t.waistSlashStart],
               ["waistSlashEnd", t.waistSlashEnd],
               ["waistCenter", t.waistCenter],

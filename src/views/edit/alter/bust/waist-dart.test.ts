@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter";
+import { trueWaistDart } from "./variants";
 
 const IN = 96;
 const at = (x: number, y: number) => new paper.Point(60 + x * IN, 60 + y * IN);
@@ -13,6 +14,27 @@ function waistDartBodice(scope: paper.PaperScope) {
   const outline: [number, number][] = [[0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [4.3, 17.5], [0, 17.5]];
   new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
   new scope.Path({ segments: [at(3.2, 17.5), at(3.75, 11.5), at(4.3, 17.5)], strokeColor: "black" });
+  Engine.settings.activeLayerName = layer.name;
+}
+
+/** A bodice front finishing at an angled, curved waist (CF vertical at x = 0, waist sloping up to the side and dipping around the dart). */
+function curvedWaistBodice(scope: paper.PaperScope) {
+  const layer = new scope.Layer({ name: "CurvedBodice" });
+  layer.activate();
+  const outline: [number, number][] = [
+    [0, 3.5],
+    [2.1, 2.5],
+    [5.35, 0.9],
+    [7.3, 3.8],
+    [7.6, 6.6],
+    [10, 8.5],
+    [10, 14.9],
+    [4.4, 17.2],
+    [3.1, 17.1],
+    [0, 17.0],
+  ];
+  new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
+  new scope.Path({ segments: [at(3.1, 17.1), at(3.75, 11.5), at(4.4, 17.2)], strokeColor: "black" });
   Engine.settings.activeLayerName = layer.name;
 }
 
@@ -68,5 +90,308 @@ describe("bust adjustment: waist dart only", () => {
     AlterEngine.commitBustAlteration();
     const legs = Engine.paperScope!.project.getItems({ match: (i: paper.Item) => !!i.data?.isDartLeg });
     expect(legs.map((l) => l.data.dartType).sort()).toEqual(["waist", "waist"]);
+  });
+});
+
+describe("bust adjustment: angled/curved waist & ends at waist", () => {
+  let scope: paper.PaperScope;
+
+  beforeEach(() => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2000));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    curvedWaistBodice(scope);
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+  });
+
+  const placeCurvedMarks = () => {
+    AlterEngine.updateBustHandle("cfNeck", at(0, 3.5));
+    AlterEngine.updateBustHandle("waistCenter", at(0, 17.0));
+    AlterEngine.updateBustHandle("waistSide", at(10, 14.9));
+    AlterEngine.updateBustHandle("apex", at(3.75, 10));
+    AlterEngine.updateBustHandle("waistDartPoint", at(3.75, 11.5));
+    AlterEngine.updateBustHandle("waistDartLeft", at(3.1, 17.1));
+    AlterEngine.updateBustHandle("waistDartRight", at(4.4, 17.2));
+  };
+
+  it("uses cfNeck to keep CF vertical and bust-to-waist slash parallel to CF on an angled waist", () => {
+    placeCurvedMarks();
+    const t = AlterEngine.alterState.bustTemplate!;
+    // CF line is vertical even though the waist slopes ~11.9 deg up toward the side seam.
+    expect(t.cfNeck.x).toBeCloseTo(t.waistCenter.x, 2);
+    expect(t.waistPoint.x).toBeCloseTo(t.apex.x, 1);
+
+    const base = AlterEngine.alterState.baseBustTemplate!;
+    const baseWaistChord = base.waistSide.subtract(base.waistCenter);
+    const baseDartSep = base.extraPoints!.waistDartLeft.getDistance(base.extraPoints!.waistDartRight);
+    const baseSewn =
+      base.waistCenter.getDistance(base.extraPoints!.waistDartLeft) +
+      base.extraPoints!.waistDartRight.getDistance(base.waistSide);
+    const baseNormal = new paper.Point(-baseWaistChord.y, baseWaistChord.x).normalize();
+    const normalSign = baseNormal.dot(base.waistCenter.subtract(base.apex)) >= 0 ? 1 : -1;
+    const baseLeftPerp = base.extraPoints!.waistDartLeft.subtract(base.waistCenter).dot(baseNormal) * normalSign;
+
+    AlterEngine.applyBustAdjust(1, "in", "add");
+    const after = AlterEngine.alterState.bustTemplate!;
+    // FBA spreads horizontally along uSide (perpendicular to CF) and drops waistCenter straight down CF.
+    expect(after.waistCenter.x).toBeCloseTo(base.waistCenter.x, 2);
+    expect(after.waistCenter.y).toBeGreaterThan(base.waistCenter.y);
+    expect(after.apex.x - base.apex.x).toBeCloseTo(1 * IN, 1);
+    expect(after.apex.y).toBeCloseTo(base.apex.y, 1);
+
+    // Dart widens and preserves its legs' offset below the waist chord.
+    const afterDartSep = after.extraPoints!.waistDartLeft.getDistance(after.extraPoints!.waistDartRight);
+    expect(afterDartSep).toBeGreaterThan(baseDartSep + 0.8 * IN);
+    const afterChord = after.waistSide.subtract(after.waistCenter);
+    const afterNormal = new paper.Point(-afterChord.y, afterChord.x).normalize();
+    const afterSign = afterNormal.dot(after.waistCenter.subtract(after.apex)) >= 0 ? 1 : -1;
+    const afterLeftPerp = after.extraPoints!.waistDartLeft.subtract(after.waistCenter).dot(afterNormal) * afterSign;
+    expect(afterLeftPerp).toBeGreaterThan(baseLeftPerp - 5);
+    expect(afterLeftPerp).toBeLessThan(baseLeftPerp + 15);
+    const afterSewn =
+      after.waistCenter.getDistance(after.extraPoints!.waistDartLeft) +
+      after.extraPoints!.waistDartRight.getDistance(after.waistSide);
+    expect(afterSewn).toBeCloseTo(baseSewn, -1);
+  });
+
+  it("keeps the curved waist hem solid when bustEndsAtWaist is enabled, commits cleanly, and reopens with state", () => {
+    placeCurvedMarks();
+    AlterEngine.setBustEndsAtWaist(true);
+
+    const waistHem = AlterEngine.alterState.lowerSectionItems.find((i) => i.data?.isWaistHem) as paper.Path | undefined;
+    expect(waistHem).toBeDefined();
+    expect(waistHem!.opacity).toBe(1);
+    expect(waistHem!.dashArray).toEqual([]);
+
+    AlterEngine.applyBustAdjust(1, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.name === "CurvedBodice (Altered)");
+    expect(alteredLayer).toBeDefined();
+    expect(alteredLayer!.data?.alterationRecord?.bustEndsAtWaist).toBe(true);
+    const closedOutlines = alteredLayer!.children.filter(
+      (c): c is paper.Path => c instanceof scope.Path && c.closed && !c.data?.isHelper
+    );
+    expect(closedOutlines.length).toBe(1);
+    // The waist hem dip near x = 4.4 in is still preserved on the committed closed outline.
+    expect(closedOutlines[0].bounds.bottom).toBeGreaterThan(at(0, 17.0).y);
+
+    AlterEngine.reopenAlteration(alteredLayer!);
+    expect(AlterEngine.alterState.bustEndsAtWaist).toBe(true);
+    expect(AlterEngine.alterState.bustTemplate?.cfNeck.x).toBeCloseTo(at(0, 3.5).x, 1);
+    expect(AlterEngine.alterState.bustTemplate?.cfNeck.y).toBeCloseTo(at(0, 3.5).y, 1);
+  });
+
+  it("trueWaistDart aligns cap with sloped waist seam without excessive symmetric overshoot", () => {
+    const wCenter = at(0, 17.0);
+    const wSide = at(10, 14.9);
+    const dPt = at(3.75, 11.5);
+    const lLeg = at(3.1, 17.1);
+    const rLeg = at(4.4, 17.2);
+    const trued = trueWaistDart(dPt, lLeg, rLeg, wCenter, wSide);
+    const bisect = trued.leftLeg.subtract(dPt).normalize().add(trued.rightLeg.subtract(dPt).normalize()).normalize();
+    const capDist = trued.capPoint.getDistance(dPt);
+    expect(capDist).toBeGreaterThanOrEqual(trued.truedLength * 0.95);
+    expect(capDist).toBeLessThanOrEqual(trued.truedLength * 1.15);
+    expect(trued.capPoint.subtract(dPt).normalize().dot(bisect)).toBeCloseTo(1, 3);
+  });
+});
+
+function createOutlinesBodice(scope: paper.PaperScope, name: string, insetPx: number) {
+  const layer = new scope.Layer({ name });
+  layer.activate();
+  const outerCoords: [number, number][] = [
+    [0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [0, 17.5],
+  ];
+  const outer = new scope.Path({
+    segments: outerCoords.map(([x, y]) => at(x, y)),
+    closed: true,
+    strokeColor: "black",
+    data: { isSeamAllowance: true, seamLinkId: "bodice-sa" },
+  });
+  const innerCoords: [number, number][] = [
+    [0, 3.5 + insetPx / IN],
+    [2.1, 2.5 + insetPx / IN],
+    [5.35, 0.9 + insetPx / IN],
+    [7.3 - insetPx / IN, 3.8],
+    [7.6 - insetPx / IN, 6.6],
+    [10 - insetPx / IN, 8.5 + insetPx / IN],
+    [10 - insetPx / IN, 17.5 - insetPx / IN],
+    [0, 17.5 - insetPx / IN],
+  ];
+  const stitch = new scope.Path({
+    segments: innerCoords.map(([x, y]) => at(x, y)),
+    closed: true,
+    strokeColor: "black",
+    dashArray: [6, 4],
+    data: { seamLinkId: "bodice-sa" },
+  });
+  new scope.Group({ children: [stitch, outer] });
+  Engine.settings.activeLayerName = layer.name;
+  return { outerRight: outer.bounds.right, outerBottom: outer.bounds.bottom, stitchRight: stitch.bounds.right, stitchBottom: stitch.bounds.bottom };
+}
+
+describe("bust adjustment: cutting and stitching outlines together", () => {
+  let scope: paper.PaperScope;
+
+  beforeEach(() => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1400, 2200));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+  });
+
+  it("alters both solid cutting and dashed stitching outlines when bustEndsAtWaist is enabled", () => {
+    const initial = createOutlinesBodice(scope, "SaEndsWaist", 36);
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.setBustEndsAtWaist(true);
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    AlterEngine.updateBustHandle("waistCenter", at(0, 17.5));
+    AlterEngine.updateBustHandle("waistSide", at(10, 17.5));
+
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.name === "SaEndsWaist (Altered)")!;
+    expect(alteredLayer).toBeDefined();
+    const outlines = alteredLayer.getItems({
+      match: (i: paper.Item) => i instanceof scope.Path && i.closed && !i.data?.isHelper && !i.parent?.data?.isBustPointMark,
+    }) as paper.Path[];
+    expect(outlines.length).toBe(2);
+
+    outlines.sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height);
+    const [cutLine, stitchLine] = outlines;
+    expect(cutLine.dashArray).toEqual([]);
+    expect(stitchLine.dashArray).toEqual([6, 4]);
+    expect(cutLine.bounds.right).toBeGreaterThan(initial.outerRight + 0.5 * IN);
+    expect(stitchLine.bounds.right).toBeGreaterThan(initial.stitchRight + 0.5 * IN);
+    expect(stitchLine.bounds.right).toBeLessThan(cutLine.bounds.right);
+    expect(cutLine.bounds.bottom).toBeGreaterThan(initial.outerBottom + 0.2 * IN);
+    expect(stitchLine.bounds.bottom).toBeGreaterThan(initial.stitchBottom + 0.2 * IN);
+    expect(stitchLine.bounds.bottom).toBeLessThan(cutLine.bounds.bottom);
+
+    const strayGhosts = scope.project.getItems({ match: (i: paper.Item) => Boolean(i.data?.isOriginalGhost) });
+    expect(strayGhosts.length).toBe(0);
+  });
+
+  it("alters and reconnects both cutting and stitching outlines when continuing past waist with a side dart", () => {
+    const initial = createOutlinesBodice(scope, "SaPastWaist", 36);
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("darted");
+    AlterEngine.setBustEndsAtWaist(false);
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    AlterEngine.updateBustHandle("waistCenter", at(0, 17.0));
+    AlterEngine.updateBustHandle("waistSide", at(10, 17.0));
+
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.name === "SaPastWaist (Altered)")!;
+    expect(alteredLayer).toBeDefined();
+    const outlines = alteredLayer.getItems({
+      match: (i: paper.Item) => i instanceof scope.Path && i.closed && !i.data?.isHelper && !i.parent?.data?.isBustPointMark,
+    }) as paper.Path[];
+    expect(outlines.length).toBe(2);
+
+    outlines.sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height);
+    const [cutLine, stitchLine] = outlines;
+    expect(cutLine.dashArray).toEqual([]);
+    expect(stitchLine.dashArray).toEqual([6, 4]);
+    expect(cutLine.bounds.right).toBeGreaterThan(initial.outerRight + 0.5 * IN);
+    expect(stitchLine.bounds.right).toBeGreaterThan(initial.stitchRight + 0.5 * IN);
+    expect(stitchLine.bounds.right).toBeLessThan(cutLine.bounds.right);
+    expect(cutLine.bounds.bottom).toBeGreaterThan(initial.outerBottom + 0.2 * IN);
+    expect(stitchLine.bounds.bottom).toBeGreaterThan(initial.stitchBottom + 0.2 * IN);
+    expect(stitchLine.bounds.bottom).toBeLessThan(cutLine.bounds.bottom);
+
+    const openPieces = alteredLayer.getItems({
+      match: (i: paper.Item) =>
+        i instanceof scope.Path && !i.closed && !i.data?.isHelper && !i.data?.isDartLeg && !i.parent?.data?.isBustPointMark,
+    });
+    expect(openPieces.length).toBe(0);
+  });
+});
+
+
+describe("bust adjustment: the waist dart is drawn once", () => {
+  let scope: paper.PaperScope;
+
+  beforeEach(() => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2000));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+  });
+
+  const markDart = (tip: [number, number], left: [number, number], right: [number, number]) => {
+    AlterEngine.updateBustHandle("waistDartPoint", at(...tip));
+    AlterEngine.updateBustHandle("waistDartLeft", at(...left));
+    AlterEngine.updateBustHandle("waistDartRight", at(...right));
+  };
+
+  /** Loose lines on the piece other than the new dart's legs. */
+  const looseLines = (name: string) =>
+    scope.project.layers.find((l) => l.name === name)!.getItems({
+      match: (i: paper.Item) =>
+        i instanceof scope.Path && !i.closed && !i.data?.isHelper && !i.data?.isDartLeg && !i.parent?.data?.isBustPointMark,
+    });
+  const legs = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isDartLeg });
+
+  for (const endsAtWaist of [false, true]) {
+    it(`replaces the pattern's own dart lines (${endsAtWaist ? "ends at the waist" : "continues past it"})`, () => {
+      waistDartBodice(scope);
+      AlterEngine.startBustAdjustment();
+      AlterEngine.setBustPatternType("waist_dart");
+      AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+      if (endsAtWaist) {
+        AlterEngine.updateBustHandle("waistCenter", at(0, 17.5));
+        AlterEngine.updateBustHandle("waistSide", at(10, 17.5));
+      }
+      markDart([3.75, 11.5], [3.2, 17.5], [4.3, 17.5]);
+      AlterEngine.setBustEndsAtWaist(endsAtWaist);
+      AlterEngine.applyBustAdjust(1, "in", "add");
+      AlterEngine.commitBustAlteration();
+
+      expect(looseLines("Bodice (Altered)")).toHaveLength(0);
+      expect(legs()).toHaveLength(2);
+    });
+  }
+
+  it("moves a dart that's a notch in the outline, and draws no second one", () => {
+    const layer = new scope.Layer({ name: "Notch" });
+    layer.activate();
+    const o: [number, number][] = [
+      [0, 3.5], [2.1, 2.5], [5.35, 0.9], [7.3, 3.8], [7.6, 6.6], [10, 8.5], [10, 14.9],
+      [4.4, 17.2], [3.75, 11.5], [3.1, 17.1], [0, 17.0],
+    ];
+    new scope.Path({ segments: o.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    AlterEngine.updateBustHandle("cfNeck", at(0, 3.5));
+    AlterEngine.updateBustHandle("waistCenter", at(0, 17.0));
+    AlterEngine.updateBustHandle("waistSide", at(10, 14.9));
+    AlterEngine.updateBustHandle("apex", at(3.75, 10));
+    markDart([3.75, 11.5], [3.1, 17.1], [4.4, 17.2]);
+    AlterEngine.setBustEndsAtWaist(true);
+    AlterEngine.applyBustAdjust(1, "in", "add");
+    const tip = AlterEngine.alterState.bustTemplate!.extraPoints!.waistDartPoint.clone();
+    AlterEngine.commitBustAlteration();
+
+    expect(legs()).toHaveLength(0);
+    expect(looseLines("Notch (Altered)")).toHaveLength(0);
+    const outline = scope.project.layers.find((l) => l.name === "Notch (Altered)")!.getItems({
+      match: (i: paper.Item) => i instanceof scope.Path && i.closed && !i.data?.isHelper && !i.parent?.data?.isBustPointMark,
+    })[0] as paper.Path;
+    // The notch's tip is where the template's dart point is.
+    expect(Math.min(...outline.segments.map((s) => s.point.getDistance(tip)))).toBeLessThan(1);
   });
 });

@@ -10,6 +10,7 @@ export type ReconnectMethod = "auto_smooth" | "bridge_segment";
 
 export interface BustTemplate {
   apex: paper.Point;
+  cfNeck: paper.Point;
   waistPoint: paper.Point;
   armscyeSide: paper.Point;
   armholePoint1: paper.Point;
@@ -43,6 +44,7 @@ export interface AlterNodeBackup {
   handleIn: paper.Point;
   handleOut: paper.Point;
   spanIndex?: number;
+  outlineIndex?: number;
 }
 
 export interface InternalItemBackup {
@@ -81,6 +83,7 @@ export interface AlterState {
 
   // Bust adjustment state
   bustPatternType: BustPatternType;
+  bustEndsAtWaist: boolean;
   bustStep: BustStep;
   waistCutStart: paper.Point | null;
   waistCutEnd: paper.Point | null;

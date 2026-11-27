@@ -23,6 +23,7 @@ export const alterState: AlterState = {
   currentSpreadTranslation: null,
 
   bustPatternType: "dartless",
+  bustEndsAtWaist: false,
   bustStep: "adjust",
   waistCutStart: null,
   waistCutEnd: null,
@@ -78,5 +79,11 @@ export function clearHelpers() {
   if (alterState.helperGroup) {
     alterState.helperGroup.remove();
     alterState.helperGroup = null;
+  }
+  const project = Engine.paperScope?.project;
+  if (project) {
+    for (const item of project.getItems({ match: (i: paper.Item) => Boolean(i.data?.isOriginalGhost) })) {
+      item.remove();
+    }
   }
 }

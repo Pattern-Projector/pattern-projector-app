@@ -132,7 +132,7 @@ export function findCentreFrontSide(layer: paper.Layer): CentreFrontSide {
   if (!pieceBounds) return "left";
   const centre = pieceBounds.center;
 
-  const texts = layer.getItems({ match: (i: paper.Item) => i.className === "PointText" });
+  const texts = layer.getItems({ match: (i: paper.Item) => !i.data?.isHelper && i.className === "PointText" });
   for (const t of texts) {
     const content = ((t as paper.PointText).content || "").toLowerCase();
     if (/cent(er|re) front|\bcf\b|fold/.test(content)) {
@@ -301,18 +301,34 @@ export function splitPathAtCrossings(path: paper.Path, crossings: paper.CurveLoc
   return pieces;
 }
 
+/** All bodice outlines in the upper section, primary first, oriented from waist centre. */
+export function getUpperOutlines(): paper.Path[] {
+  const t = alterState.bustTemplate;
+  const scope = Engine.paperScope;
+  if (!t || !scope) return [];
+  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+  if (paths.length === 0) return [];
+
+  const tagged = paths
+    .filter((p) => typeof p.data?.bustOutlineIdx === "number")
+    .sort((a, b) => (a.data.bustOutlineIdx as number) - (b.data.bustOutlineIdx as number));
+
+  const outlines = tagged.length > 0
+    ? tagged
+    : [[...paths].sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height))[0]];
+
+  const wCenter = t.waistCenter || t.waistSlashStart;
+  for (const outline of outlines) {
+    if (!outline.closed && outline.segments.length > 1) {
+      const d0 = outline.firstSegment.point.getDistance(wCenter);
+      const dn = outline.lastSegment.point.getDistance(wCenter);
+      if (d0 > dn) outline.reverse();
+    }
+  }
+  return outlines;
+}
+
 /** The outline of the upper section: its largest path, running from the waist at centre. */
 export function getUpperMainOutline(): paper.Path | null {
-  const t = alterState.bustTemplate;
-  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope!.Path);
-  if (!t || paths.length === 0) return null;
-  paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-  const mainOutline = paths[0];
-  if (!mainOutline.closed && mainOutline.segments.length > 1) {
-    const wCenter = t.waistCenter || t.waistSlashStart;
-    const d0 = mainOutline.firstSegment.point.getDistance(wCenter);
-    const dn = mainOutline.lastSegment.point.getDistance(wCenter);
-    if (d0 > dn) mainOutline.reverse();
-  }
-  return mainOutline;
+  return getUpperOutlines()[0] ?? null;
 }

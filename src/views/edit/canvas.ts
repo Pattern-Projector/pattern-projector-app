@@ -77,7 +77,9 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const now = performance.now();
     if (now - panBounds.at < 400) return panBounds.rect;
     let rect: paper.Rectangle | null = null;
-    for (const page of Engine.fabricPages()) rect = rect ? rect.unite(page.rect) : page.rect.clone();
+    if (AlterEngine.alterState.mode === "none") {
+      for (const page of Engine.fabricPages()) rect = rect ? rect.unite(page.rect) : page.rect.clone();
+    }
     scope.project?.layers.forEach((layer) => {
       if (layer.name === "Background" || !layer.visible) return;
       const lb = Engine.getLayerContentBounds(layer);
@@ -210,10 +212,16 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       if (lb && lb.width > 0 && lb.height > 0) b = b ? b.unite(lb) : lb.clone();
     });
 
+    const altering = AlterEngine.alterState.mode !== "none";
+    const copies = Engine.layoutCopiesGroup(true)!;
+    pagesGroup.visible = !altering;
+    copies.visible = !altering;
+
     // The fabrics' pages are drawn again only when they'd differ. Working that out is slow with
     // many copies, so it's only done when the fabrics or copies have changed.
-    const quick = JSON.stringify([zoom, Engine.layoutCopiesVersion(), Engine.getSelectedFabric()?.id, s.svgBackgroundColor, tabInkColour(), s.showFabrics, s.fabrics.map((f) => ({ ...f, placements: null }))]);
-    if (quick !== pagesQuickKey) {
+    const origin = !altering && s.showFabrics !== false && s.fabrics.some((f) => f.width > 0) ? Engine.fabricOrigin() : null;
+    const quick = JSON.stringify([zoom, Engine.layoutCopiesVersion(), Engine.getSelectedFabric()?.id, s.svgBackgroundColor, tabInkColour(), s.showFabrics, origin ? [origin.x, origin.y] : null, s.fabrics.map((f) => ({ ...f, placements: null }))]);
+    if (!altering && quick !== pagesQuickKey) {
       pagesQuickKey = quick;
       const nextPagesKey = fabricPagesKey(zoom);
       if (nextPagesKey !== pagesKey) {
@@ -227,7 +235,6 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     // pan-snapshot): slow for a big pattern, and this runs on every pointer move with the pen.
     const page = b as paper.Rectangle | null;
     const key = `${page ? [page.x, page.y, page.width, page.height].join(",") : ""}|${s.svgBackgroundColor || "#ffffff"}`;
-    const copies = Engine.layoutCopiesGroup(true)!;
     const inOrder = [backgroundGroup, pagesGroup, copies, fabricGroup].every((item, i) => item?.parent === bg && item.index === i);
     if (key === backgroundKey && inOrder) {
       if (prevActive && prevActive !== bg && prevActive.project === scope.project) prevActive.activate();
