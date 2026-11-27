@@ -19,7 +19,7 @@ import { icon, type IconName } from "@/lib/icons";
 import { warningIcon } from "@/components/icons";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
 import { renderSelectionChip } from "@/components/selection-chip";
-import { fabricName, openCuttingAt } from "@/views/edit/cutting";
+import { openCuttingAt } from "@/views/edit/cutting";
 import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/find-pieces";
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
@@ -1010,7 +1010,7 @@ function fabricShort(summary: { moreLength: number }): string {
 /** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
 function renderCopyControls(copy: paper.Group, actions: EditActions, content: HTMLElement[]) {
   content.push(
-    el("span", { class: "edit-copy-name" }, [`${copy.name} · ${fabricName(copy.data.layoutFabric)}`]),
+    el("span", { class: "edit-copy-name" }, [`${copy.name} · ${Engine.fabricName(copy.data.layoutFabric)}`]),
     iconButton({ icon: "flip", title: withShortcut(t("Common.flipHorizontal"), "flipH"), label: t("Common.flipH"), className: "btn-edit-flip-h", onclick: actions.flipH }),
     iconButton({ icon: "rotate_right", title: withShortcut(t("Common.rotateRight"), "rotateCW"), label: t("Common.rotate"), className: "btn-edit-rotate", onclick: actions.rotate }),
     iconButton({

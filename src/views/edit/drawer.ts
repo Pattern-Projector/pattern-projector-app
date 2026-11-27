@@ -10,7 +10,7 @@ import { confirm } from "@/components/modal";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
-import { cutLabelText, describeCutting, fabricName, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { cutLabelText, describeCutting, getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import {
@@ -702,7 +702,7 @@ function renderFabrics(
       "data-fabric": fabric.id,
       onclick: () => actions.pickFabric?.(fabric.id),
     }, [
-      el("span", { class: "edit-fabric-row-name" }, [fabricName(fabric.id)]),
+      el("span", { class: "edit-fabric-row-name" }, [Engine.fabricName(fabric.id)]),
       el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]),
     ]),
   );

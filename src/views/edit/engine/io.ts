@@ -7,6 +7,7 @@ import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/li
 import { fabricsWorthSaving } from "@/lib/cutting";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
+import { removePages, writePages, type SvgPage } from "@/lib/svg-pages";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 
 interface IOHooks {
@@ -93,9 +94,11 @@ function exportPatternSvg(): string {
   // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
   // (putLayersOutside).
   const exported = withEverythingShown(() => {
-    // Calculate tight content bounds of all real pattern items
+    // Calculate tight content bounds of all real pattern items (and, apart, of the pattern
+    // without the fabrics laid out beside it: its page)
     let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
     let hasVisibleContent = false;
+    let pattern: paper.Rectangle | null = null;
     paperScope!.project.layers.forEach((layer) => {
       if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
         if (!hasVisibleContent) {
@@ -104,6 +107,7 @@ function exportPatternSvg(): string {
         } else {
           bounds = bounds.unite(layer.bounds);
         }
+        if (!layer.data?.isLayoutFabric) pattern = pattern ? pattern.unite(layer.strokeBounds) : layer.strokeBounds.clone();
       }
     });
 
@@ -112,7 +116,7 @@ function exportPatternSvg(): string {
     }
 
     // Export using Paper.js SVG exporter
-    return { bounds, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
+    return { bounds, pattern: pattern as paper.Rectangle | null, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
   });
   restyleDrawnLines(settings.zoom || 1);
   const bounds = exported.bounds;
@@ -159,7 +163,7 @@ function exportPatternSvg(): string {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svg, "image/svg+xml");
     if (doc.documentElement) {
-      doc.documentElement.setAttribute("xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
+      doc.documentElement.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
       doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
 
       const realLayers = paperScope.project.layers.filter(
@@ -168,17 +172,29 @@ function exportPatternSvg(): string {
       const topGroups = Array.from(doc.documentElement.children).filter(
         el => el.tagName.toLowerCase() === 'g'
       );
+      const ids = new Set<string>();
+      const pieceIds = new Map<string, string>();
+      const fabrics: { g: Element; layer: paper.Layer }[] = [];
       topGroups.forEach((g, idx) => {
         if (idx < realLayers.length) {
-          const layerName = realLayers[idx].name;
+          const layer = realLayers[idx];
+          if (layer.data?.isLayoutFabric) {
+            fabrics.push({ g, layer });
+            return;
+          }
+          const layerName = layer.name;
           if (layerName) {
-            g.setAttribute("id", layerName);
+            // An id copies of it on the fabrics can point to (a name can have spaces).
+            const id = svgId(layerName, ids);
+            pieceIds.set(layerName, id);
+            g.setAttribute("id", id);
             g.setAttribute("data-group-name", layerName);
             g.setAttribute("data-piece", layerName);
             g.setAttribute("inkscape:label", layerName);
           }
         }
       });
+      writeFabricPages(doc.documentElement, fabrics, pieceIds, ids, exported.pattern);
       putLayersOutside(doc.documentElement, settings.patternLayers || []);
       const hiddenPieces = new Set(settings.hiddenPieceNames || []);
       applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
@@ -189,6 +205,69 @@ function exportPatternSvg(): string {
   }
 
   return svg;
+}
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/** An id for a name, unique among `taken` (which it's added to): letters, digits, - _ and . only. */
+function svgId(name: string, taken: Set<string>): string {
+  let base = name.trim().replace(/[^A-Za-z0-9_.-]+/g, "_") || "piece";
+  if (!/^[A-Za-z_]/.test(base)) base = `_${base}`;
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}_${n}`;
+  taken.add(id);
+  return id;
+}
+
+/**
+ * Writes each fabric laid out as a page beside the pattern: its group (named, with a <title>)
+ * holds its outline and a <use> of each piece cut from it, where it lies (and of its other half,
+ * opened out over the fold); then the pages: the pattern's (the viewBox) and each fabric's, as
+ * views and Inkscape pages (see svg-pages.ts). Opened again, the copies are read back from where
+ * they are (see takeLayoutFromImport), so moves made in another app come back.
+ */
+function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Layer }[], pieceIds: Map<string, string>, ids: Set<string>, pattern: paper.Rectangle | null) {
+  const doc = svg.ownerDocument;
+  if (!fabrics.length || !pattern) {
+    removePages(svg);
+    return;
+  }
+  svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  const pages: SvgPage[] = [{ id: "pattern", title: t("Edit.pattern"), x: pattern.x, y: pattern.y, width: pattern.width, height: pattern.height }];
+  for (const { g, layer } of fabrics) {
+    const id = String(layer.data.layoutFabric);
+    const [x, y, width, height] = layer.data.page as number[];
+    g.setAttribute("id", svgId(`fabric-${id}`, ids));
+    g.setAttribute("data-fabric", id);
+    g.setAttribute("inkscape:label", layer.name);
+    const title = doc.createElementNS(SVG_NS, "title");
+    title.textContent = layer.name;
+    g.insertBefore(title, g.firstChild);
+    pages.push({ id, title: layer.name, x, y, width, height });
+
+    for (const copy of Array.from(g.querySelectorAll("g[data-paper-data]"))) {
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(copy.getAttribute("data-paper-data") || "{}");
+      } catch {
+        continue;
+      }
+      const href = pieceIds.get(String(data.layoutCopyOf));
+      if (!data.isLayoutCopy || data.isLayoutHalf || !Array.isArray(data.useMatrix) || !href) continue;
+      const marks = { isLayoutCopy: true, layoutCopyOf: data.layoutCopyOf, layoutCopyIndex: data.layoutCopyIndex };
+      const use = (matrix: unknown, extra: Record<string, unknown> = {}) => {
+        const el = doc.createElementNS(SVG_NS, "use");
+        el.setAttribute("href", `#${href}`);
+        el.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", `#${href}`);
+        el.setAttribute("transform", `matrix(${(matrix as number[]).map((n) => +n.toFixed(6)).join(" ")})`);
+        el.setAttribute("data-paper-data", JSON.stringify({ ...marks, ...extra }));
+        el.setAttribute("inkscape:label", copy.getAttribute("id") || String(data.layoutCopyOf));
+        return el;
+      };
+      copy.replaceWith(use(data.useMatrix), ...(Array.isArray(data.halfMatrix) ? [use(data.halfMatrix, { isLayoutHalf: true })] : []));
+    }
+  }
+  writePages(svg, pages);
 }
 
 /**
@@ -606,6 +685,9 @@ export function prepareSvgForPaperImport(
     });
   });
 
+  // The pages this app wrote: written again on saving.
+  removePages(svgEl);
+
   // 1. Resolve all <use> instances before stripping defs
   Array.from(doc.querySelectorAll("use")).forEach((useEl) => {
     const href = useEl.getAttribute("href") || useEl.getAttribute("xlink:href");
@@ -616,6 +698,13 @@ export function prepareSvgForPaperImport(
 
     const clone = target.cloneNode(true) as Element;
     clone.removeAttribute("id");
+    // A copy of a piece on a fabric: marked as one, not as the piece (read back after opening,
+    // see takeLayoutFromImport).
+    const copyData = useEl.getAttribute("data-paper-data");
+    if (copyData?.includes("isLayoutCopy")) {
+      ["data-piece", "data-group-name", "inkscape:label"].forEach((attr) => clone.removeAttribute(attr));
+      clone.setAttribute("data-paper-data", copyData);
+    }
 
     const x = useEl.getAttribute("x");
     const y = useEl.getAttribute("y");

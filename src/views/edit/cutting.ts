@@ -26,24 +26,11 @@ interface Redraw {
   refreshCanvas: () => void;
 }
 
-const KIND_NAMES: Record<FabricKind, string> = {
-  main: "Edit.fabricMain",
-  contrast: "Edit.fabricContrast",
-  lining: "Edit.fabricLining",
-  interfacing: "Edit.fabricInterfacing",
-};
-
-/** A fabric's name: the one it was given, otherwise its kind's. */
-export function fabricName(id: string): string {
-  const fabric = Engine.findFabric(id);
-  if (!fabric) return id;
-  return fabric.name ?? t(KIND_NAMES[fabric.kind]);
-}
 
 /** What a piece is cut as, in a few words ("2 Main · 2 Interfacing", or "Left out"), and whether it's still a guess. */
 export function describeCutting(piece: paper.Layer): { text: string; guessed: boolean } {
   const cutting = Engine.getCutting(piece);
-  const text = cutting.rows.length === 0 ? t("Edit.leftOut") : cutting.rows.map((r) => `${r.count} ${fabricName(r.fabric)}`).join(" · ");
+  const text = cutting.rows.length === 0 ? t("Edit.leftOut") : cutting.rows.map((r) => `${r.count} ${Engine.fabricName(r.fabric)}`).join(" · ");
   return { text, guessed: !cutting.confirmed };
 }
 
@@ -82,10 +69,10 @@ export function openCuttingAt(name: string) {
 
 /** The fabrics a row can be on: the pattern's own, and the kinds it doesn't have yet (picking one adds it). */
 function fabricChoices(taken: ReadonlySet<string>): { value: string; label: string }[] {
-  const choices = Engine.settings.fabrics.filter((f) => !taken.has(f.id)).map((f) => ({ value: f.id, label: fabricName(f.id) }));
+  const choices = Engine.settings.fabrics.filter((f) => !taken.has(f.id)).map((f) => ({ value: f.id, label: Engine.fabricName(f.id) }));
   for (const kind of Engine.FABRIC_KINDS) {
     if (Engine.settings.fabrics.some((f) => f.kind === kind) || taken.has(kind)) continue;
-    choices.push({ value: `new:${kind}`, label: t(KIND_NAMES[kind]) });
+    choices.push({ value: `new:${kind}`, label: Engine.fabricKindName(kind) });
   }
   return choices;
 }
@@ -355,7 +342,7 @@ export function cutLabelText(piece: paper.Layer): string {
   const { rows } = Engine.getCutting(piece);
   if (rows.length === 0) return t("Edit.leftOut");
   const named = rows.length > 1 || rows[0].fabric !== MAIN_FABRIC_ID;
-  const parts = rows.map((r) => [String(r.count), ...(named ? [fabricName(r.fabric)] : []), ...(r.onFold ? [t("Edit.cutLabelOnFold")] : [])].join(" ") + turnNote(r));
+  const parts = rows.map((r) => [String(r.count), ...(named ? [Engine.fabricName(r.fabric)] : []), ...(r.onFold ? [t("Edit.cutLabelOnFold")] : [])].join(" ") + turnNote(r));
   return t("Edit.cutLabel").replace("{rows}", parts.join(" · "));
 }
 

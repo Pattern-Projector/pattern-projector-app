@@ -1,4 +1,5 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { readPages, showAllPages } from "@/lib/svg-pages";
 import { mayHaveLayers, readLayers, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { mayHaveMarkings, readMarkingsFromSvgEl, tagSvgForEditing, type MarkingsData } from "./edits";
 
@@ -9,6 +10,19 @@ function svgSize(svgEl: SVGSVGElement): { width: number; height: number } {
     width: parseSvgLengthToPixels(svgEl.getAttribute("width"), vb.width || 1000),
     height: parseSvgLengthToPixels(svgEl.getAttribute("height"), vb.height || 800),
   };
+}
+
+/**
+ * A pattern with pages (fabrics laid out beside it, see svg-pages.ts) shows them all, the pattern
+ * where it always was: its viewBox is only the pattern's page.
+ */
+function withAllPages(text: string): string {
+  if (!/<view[\s>]/.test(text)) return text;
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const svg = doc.documentElement;
+  if (svg.localName !== "svg" || !readPages(svg).length) return text;
+  showAllPages(svg);
+  return new XMLSerializer().serializeToString(svg);
 }
 
 interface PlacedPattern {
@@ -30,6 +44,7 @@ const MARKINGS = 'g[data-piece="Markings"], g#Markings, .drafting-annotations';
  * second time only when it has never been tagged for editing, and then by the faster HTML reader.
  */
 export function placePatternSvg(text: string, host: HTMLElement, unit: "in" | "cm"): PlacedPattern {
+  text = withAllPages(text);
   const asPage = (svg: string) => svg.replace(/<svg\s/, '<svg class="pattern-page" ');
 
   if (!mayHaveLayers(text) && !mayHaveMarkings(text)) {

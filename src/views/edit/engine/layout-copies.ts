@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, detachLayoutCopies } from "./state";
+import { fabricName } from "./fabrics";
 import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
 import { pushHistory } from "./history";
@@ -569,7 +570,9 @@ import { readPatternBlock } from "@/lib/pattern-block";
 /**
  * Gets the pattern ready to save with its layout: for each fabric laid out with a size, a layer
  * beside the pattern with its outline (and fold) and its copies, so the projector shows the
- * layout and the fabric can be lined up with it. Returns what undoes it.
+ * layout and the fabric can be lined up with it. Each copy notes the matrix from its piece, so
+ * it's saved as a <use> of the piece (and its other half as another); each fabric notes its name
+ * and page (see io.ts). Returns what undoes it.
  */
 export function addLayoutForSaving(): () => void {
   if (!paperScope?.project) return () => {};
@@ -580,10 +583,10 @@ export function addLayoutForSaving(): () => void {
   for (const fab of pageFabrics()) {
     const area = getFabricArea(fab);
     if (!area || !isLaidOut(fab)) continue;
-    const fabric = new scope.Layer({ name: t("Edit.fabric"), insert: false });
-    // A page: the fabric beside the pattern, where its copies are (patterns saved before put the pieces on it).
-    fabric.data = { isLayoutFabric: true, isLayoutPage: true };
+    const fabric = new scope.Layer({ name: fabricName(fab.id), insert: false });
     const corner = fabricOrigin(fab);
+    // A page: the fabric beside the pattern, where its copies are (patterns saved before put the pieces on it).
+    fabric.data = { isLayoutFabric: true, isLayoutPage: true, layoutFabric: fab.id, page: [corner.x, corner.y, area.width, area.length] };
     const edge = new scope.Path.Rectangle({ point: corner, size: [area.width, area.length], insert: false });
     edge.strokeColor = new scope.Color("#2563eb");
     edge.strokeWidth = 2;
@@ -599,6 +602,14 @@ export function addLayoutForSaving(): () => void {
     const copies = new scope.Group({ insert: false });
     addFabricCopies(fab, copies);
     if (copies.children.length === 0) continue;
+    for (const copy of copies.children) {
+      const piece = pieceOfCopy(copy);
+      const matrix = piece && copyMatrix(piece, copy as paper.Group);
+      if (!piece || !matrix) continue;
+      const fold = getFoldEdge(piece);
+      const half = fold && copy.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutHalf }).length > 0;
+      copy.data = { ...copy.data, useMatrix: matrix.values, ...(half ? { halfMatrix: matrix.appended(reflectionAcross(fold.a, fold.b)).values } : {}) };
+    }
     fabric.addChildren(copies.removeChildren());
     project.insertLayer(layers.length, fabric);
     layers.push(fabric);
@@ -620,20 +631,60 @@ export function readLayoutMetadata(svg: string): { fabrics: Fabric[] } | null {
   return null;
 }
 
+/** The copies a pattern opened with, on each fabric's page, till the pieces are in (see takeImportedPlacements). */
+let importedCopies: { fabric: string; corner: paper.Point; copies: paper.Item[] }[] = [];
+
 /**
- * After opening a saved pattern: the corner of the fabric it was laid out on, when the pieces lay
- * on it (patterns saved before the fabric was a page of its own), so they can go back to where
- * the copies' places were measured from. Then takes the saved copies and fabric outline away
- * (Lay out makes them afresh from the pieces).
+ * Takes a saved layout out of a pattern being opened: its fabrics and copies aren't pieces (they're
+ * made afresh). A fabric saved as a page keeps its copies aside, to read where they are once the
+ * pieces are in (takeImportedPlacements). For a pattern saved before, with the pieces moved onto
+ * the fabric, returns the fabric's corner: the pieces go back from there.
  */
 export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
   const page = root.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutPage }).length > 0;
   const edge = root.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutFabricEdge })[0];
   const corner = edge && !page ? edge.bounds.topLeft.clone() : null;
+  importedCopies = root
+    .getItems({ match: (i: paper.Item) => !!i.data?.isLayoutPage && typeof i.data.layoutFabric === "string" })
+    .flatMap((fabric) => {
+      const fabricEdge = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutFabricEdge })[0];
+      if (!fabricEdge) return [];
+      const copies = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutCopy && !i.data.isLayoutHalf && typeof i.data.layoutCopyOf === "string" });
+      return [{ fabric: fabric.data.layoutFabric as string, corner: fabricEdge.bounds.topLeft.clone(), copies }];
+    });
   root
     .getItems({ match: (i: paper.Item) => !!i.data?.isLayoutFabric || !!i.data?.isLayoutCopy })
     .forEach((i) => i.remove());
   return corner;
+}
+
+/**
+ * Where the copies of a pattern just opened lie on their fabrics, read from the file: so a copy
+ * moved or turned in another app (Inkscape, say) comes back where it was put. Those the file has
+ * no copy for keep the places saved with the pattern.
+ */
+export function takeImportedPlacements() {
+  const found = importedCopies;
+  importedCopies = [];
+  for (const { fabric: id, corner, copies } of found) {
+    const fabric = settings.fabrics.find((f) => f.id === id);
+    if (!fabric) continue;
+    fabric.laidOut = true;
+    for (const copy of copies) {
+      const piece = pieceOfCopy(copy);
+      const index = Number(copy.data.layoutCopyIndex);
+      const onPage = piece && copyMatrix(piece, copy as paper.Group);
+      const anchor = piece && pieceAnchor(piece);
+      if (!piece || !onPage || !anchor || !Number.isInteger(index) || index < 0) continue;
+      const list = (fabric.placements[piece.name] ??= []);
+      list[index] = placementFrom(corner, onPage, anchor).values;
+    }
+  }
+}
+
+/** A copy's place as kept: from its piece's first point to the fabric's corner, so it holds wherever the pattern is. */
+function placementFrom(corner: paper.Point, onPage: paper.Matrix, anchor: paper.Point): paper.Matrix {
+  return new paperScope!.Matrix().translate(corner.multiply(-1)).append(onPage).append(new paperScope!.Matrix().translate(anchor));
 }
 
 /** The first path with three points or more, in the order a clone keeps. */
@@ -686,9 +737,7 @@ export function recordLayoutCopyPlacements() {
     const anchor = piece && pieceAnchor(piece);
     const [x, y] = (copy.data.layoutCorner as number[] | undefined) ?? [0, 0];
     if (!fabric || !piece || !onPage || !anchor) continue;
-    // From the piece's first point to the fabric's corner, so it holds wherever the pattern is.
-    const fromCorner = new paperScope.Matrix().translate(-x, -y);
-    const matrix = fromCorner.appended(onPage).appended(new paperScope.Matrix().translate(anchor));
+    const matrix = placementFrom(new paperScope.Point(x, y), onPage, anchor);
     const placements = fabric.placements;
     const copies = [...(placements[piece.name] ?? [])];
     copies[copy.data.layoutCopyIndex] = matrix.values.map((v) => Math.round(v * 1e6) / 1e6);

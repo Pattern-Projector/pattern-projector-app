@@ -373,6 +373,8 @@ export async function renderEditView(): Promise<ViewResult> {
           }
           Engine.settings.hiddenPieceNames = hiddenPieces;
           Engine.unpackImportedSvgLayers(item, name);
+          // The copies on the fabrics, where the file has them.
+          Engine.takeImportedPlacements();
           Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));
           Engine.showPatternLayers();
           unclipPieces();

@@ -418,6 +418,55 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(onFabric(reCopy[0]).topLeft.getDistance(copyAt)).toBeLessThan(1);
   });
 
+  it("saves each fabric as a page of <use>s of its pieces, and reads back where another app moved one", () => {
+    addPiece("Front", 100, 100, 200, 400, { count: 1, onFold: true, raw: "" }, true);
+    addPiece("Back", 400, 100, 200, 300, { count: 2, raw: "" });
+    Object.assign(Engine.activeFabric(), { width: 20, length: 12, unit: "in", gap: 0.5, folded: false, nap: true });
+    Engine.syncLayoutCopies();
+    Engine.autofitPieces();
+    const at = (name: string, index: number) => onFabric(copiesOf(name)[index]).center;
+    const backAt = at("Back", 1);
+    const frontAt = at("Front", 0);
+
+    const svg = Engine.exportSVG();
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    const root = doc.documentElement;
+    // The pattern is the viewBox; the fabric a page beside it, as a view and an Inkscape page.
+    const [, , vbWidth] = root.getAttribute("viewBox")!.split(" ").map(Number);
+    expect(vbWidth).toBeLessThan(600);
+    const views = Array.from(root.querySelectorAll("view")).map((v) => [v.id, v.querySelector("title")?.textContent]);
+    expect(views).toEqual([["page-pattern", "Pattern"], ["page-main", "Main"]]);
+    expect(Array.from(root.getElementsByTagName("inkscape:page")).map((p) => p.getAttribute("inkscape:label"))).toEqual(["Pattern", "Main"]);
+    // The fabric: its title, its outline, and a <use> for each copy (the front's other half too).
+    const fabric = root.querySelector('g[data-fabric="main"]')!;
+    expect(fabric.querySelector("title")?.textContent).toBe("Main");
+    const uses = Array.from(fabric.querySelectorAll("use")).map((u) => u.getAttribute("href"));
+    expect(uses).toEqual(["#Front", "#Front", "#Back", "#Back"]);
+    expect(fabric.querySelectorAll("[data-piece]")).toHaveLength(0);
+
+    // Moved in another app: Back's second copy 100 to the right.
+    const moved = Array.from(fabric.querySelectorAll("use")).find((u) => u.getAttribute("data-paper-data")!.includes('"layoutCopyIndex":1'))!;
+    moved.setAttribute("transform", `translate(100 0) ${moved.getAttribute("transform")}`);
+    const edited = new XMLSerializer().serializeToString(doc);
+
+    // Opened again, with the places it was saved with forgotten: read from the file.
+    Engine.activeFabric().placements = {};
+    const reopened = new paper.PaperScope();
+    reopened.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(reopened);
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(edited);
+    const imported = reopened.project.importSVG(prepared) as paper.Item;
+    expect(Engine.takeLayoutFromImport(imported)).toBeNull();
+    Engine.unpackImportedSvgLayers(imported, "pattern.svg");
+    imported.remove();
+    Engine.takeImportedPlacements();
+    expect(Engine.getPatternLayers().map((l) => l.name).sort()).toEqual(["Back", "Front"]);
+    Engine.syncLayoutCopies();
+    expect(at("Front", 0).getDistance(frontAt)).toBeLessThan(1);
+    expect(at("Back", 1).subtract(backAt).x).toBeCloseTo(100, 0);
+    expect(at("Back", 1).subtract(backAt).y).toBeCloseTo(0, 0);
+  });
+
   it("with only a width, laying out sets the length to what it uses", () => {
     addPiece("Front", 100, 100, 200, 400);
     addPiece("Back", 400, 100, 200, 300);

@@ -5,6 +5,7 @@
 import { newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
 import { getCutRow, getCutting, getLayoutPieces } from "./layout-copies";
 import { settings } from "./state";
+import { t } from "@/lib/i18n";
 
 /** The kinds of fabric, in the order they're offered. */
 export const FABRIC_KINDS: FabricKind[] = ["main", "contrast", "lining", "interfacing"];
@@ -14,8 +15,27 @@ function kindOfId(id: string): FabricKind | null {
   return (FABRIC_KINDS as string[]).includes(id) ? (id as FabricKind) : null;
 }
 
+const KIND_NAMES: Record<FabricKind, string> = {
+  main: "Edit.fabricMain",
+  contrast: "Edit.fabricContrast",
+  lining: "Edit.fabricLining",
+  interfacing: "Edit.fabricInterfacing",
+};
+
+/** What a kind of fabric is called ("Lining"). */
+export function fabricKindName(kind: FabricKind): string {
+  return t(KIND_NAMES[kind]);
+}
+
+/** A fabric's name: the one it was given, otherwise its kind's. */
+export function fabricName(id: string): string {
+  const fabric = findFabric(id);
+  if (!fabric) return id;
+  return fabric.name ?? fabricKindName(fabric.kind);
+}
+
 /** The fabric with this id; a kind's name with no fabric of it yet gives the one it would be (not added). */
-export function findFabric(id: string): Fabric | null {
+function findFabric(id: string): Fabric | null {
   const found = settings.fabrics.find((f) => f.id === id);
   if (found) return found;
   const kind = kindOfId(id);

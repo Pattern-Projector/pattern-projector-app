@@ -6,7 +6,6 @@
 import { t } from "@/lib/i18n";
 import type { Fabric } from "@/lib/cutting";
 import * as Engine from "./engine";
-import { fabricName } from "./cutting";
 
 const EDGE = "rgba(38, 102, 217, 0.75)";
 const INK = "rgba(38, 89, 179, 0.9)";
@@ -48,7 +47,7 @@ export function sizeText(fabric: Fabric): string {
 /** What the pages are drawn from: when it's the same, they needn't be drawn again. */
 export function fabricPagesKey(zoom: number): string {
   const picked = Engine.getSelectedFabric()?.id ?? null;
-  return JSON.stringify([zoom, picked, pages().map((p) => [p.fabric.id, fabricName(p.fabric.id), sizeText(p.fabric), p.rect.x, p.rect.y, p.rect.width, p.rect.height, !!p.fabric.folded, !!p.fabric.nap, p.used, p.needed.px])]);
+  return JSON.stringify([zoom, picked, pages().map((p) => [p.fabric.id, Engine.fabricName(p.fabric.id), sizeText(p.fabric), p.rect.x, p.rect.y, p.rect.width, p.rect.height, !!p.fabric.folded, !!p.fabric.nap, p.used, p.needed.px])]);
 }
 
 /** Draws every fabric's page into `group`, sized for `zoom` (text and marks stay the same size on screen). */
@@ -129,7 +128,7 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     // The tab above it: its name, its size, and how much is used.
     const name = add(new scope.PointText({
       point: rect.topLeft.add([0, -8 / zoom]),
-      content: fabricName(fabric.id),
+      content: Engine.fabricName(fabric.id),
       fillColor: INK,
       fontSize: 14 / zoom,
       fontWeight: "bold",
