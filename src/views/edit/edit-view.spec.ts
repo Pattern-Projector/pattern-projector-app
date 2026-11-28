@@ -206,18 +206,24 @@ test.describe("Edit view", () => {
     await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toBeVisible();
     await expect(main.locator(".edit-fabric-row-size")).toHaveText("45 in");
 
-    // Another fabric, from the drawer: it's picked, with its own width; the first keeps its.
-    await page.locator(".edit-drawer .edit-fabrics-add").click();
+    // Another fabric, from a piece's cutting: it's shown in Fabrics, with its own width; the first keeps its.
+    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="pieces"]').click();
+    await page.locator(".edit-drawer .edit-piece .edit-piece-name").first().click();
+    await page.locator(".edit-drawer .edit-cutting-add").click();
+    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
     const rows = page.locator(".edit-drawer .edit-fabric-row");
     await expect(rows).toHaveCount(2);
+    await rows.nth(1).click();
     await expect(rows.nth(1)).toHaveClass(/active/);
     await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("");
     await main.click();
     await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
 
     // Re-clicking the active fabric row toggles its controls closed, and clicking again reopens them.
+    await page.waitForTimeout(450); // not a double-click on the name
     await main.click();
     await expect(fabricControls).toHaveCount(0);
+    await page.waitForTimeout(450); // not a double-click on the name
     await main.click();
     await expect(fabricControls.locator('input[aria-label="Fabric width"]')).toHaveValue("45");
 

@@ -259,4 +259,56 @@ describe("two finger scrolling in project view", () => {
     expect(Engine.settings.panX).toBeCloseTo(-20, 3);
     expect(Engine.settings.panY).toBeCloseTo(-15, 3);
   });
+
+  it("keeps the align tool ready to draw another guideline after drawing one", () => {
+    Engine.settings.showGuideline = true;
+    Engine.settings.isWaitingToDrawNewLine = true;
+    Engine.settings.isMirroring = false;
+
+    const drawLine = (x1: number, y1: number, x2: number, y2: number) => {
+      workspace.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          pointerId: 1,
+          button: 0,
+          clientX: x1,
+          clientY: y1,
+          pointerType: "mouse",
+          isPrimary: true,
+          bubbles: true,
+        })
+      );
+      workspace.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerId: 1,
+          button: 0,
+          clientX: x2,
+          clientY: y2,
+          pointerType: "mouse",
+          isPrimary: true,
+          bubbles: true,
+        })
+      );
+      workspace.dispatchEvent(
+        new PointerEvent("pointerup", {
+          pointerId: 1,
+          button: 0,
+          clientX: x2,
+          clientY: y2,
+          pointerType: "mouse",
+          isPrimary: true,
+          bubbles: true,
+        })
+      );
+    };
+
+    drawLine(100, 100, 250, 100);
+    expect(Engine.settings.lines).toHaveLength(1);
+    expect(Engine.settings.showGuideline).toBe(true);
+    expect(Engine.settings.isWaitingToDrawNewLine).toBe(true);
+
+    drawLine(150, 200, 300, 250);
+    expect(Engine.settings.lines).toHaveLength(2);
+    expect(Engine.settings.showGuideline).toBe(true);
+    expect(Engine.settings.isWaitingToDrawNewLine).toBe(true);
+  });
 });

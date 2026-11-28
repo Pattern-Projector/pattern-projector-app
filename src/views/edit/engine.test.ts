@@ -3378,5 +3378,32 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       selectDrawerTab("pieces");
       document.body.replaceChildren();
     });
+
+    it("only shows fabrics used by pieces in the drawer and labels the add piece button 'Add piece'", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      const front = new scope.Layer({ name: "Front" });
+      front.activate();
+      new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
+      Engine.setCutting(front, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+      Engine.addFabricOfKind("contrast");
+      Engine.addFabricOfKind("lining");
+
+      const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
+      selectDrawerTab("pieces");
+      const piecesDrawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>('.edit-drawer-tab-actions button[title="New blank piece"]');
+      expect(addPieceBtn?.dataset.label).toBe("Add piece");
+
+      selectDrawerTab("fabrics");
+      const fabricsDrawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const fabricIds = [...fabricsDrawer.querySelectorAll<HTMLElement>(".edit-fabric-row")].map((row) => row.dataset.fabric);
+      expect(fabricIds).toEqual(["main"]);
+      expect(fabricsDrawer.querySelector(".edit-fabrics-add")).toBeNull();
+
+      selectDrawerTab("pieces");
+    });
   });
 });

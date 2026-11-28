@@ -431,6 +431,15 @@ export function setupEditGestures(
   /** Notch: where it would go, shown while the pointer's down. */
   let notchPreview: paper.Group | null = null;
 
+  const isHelperItem = (item: paper.Item | null | undefined): boolean => {
+    let curr: paper.Item | null | undefined = item;
+    while (curr && curr.className !== "Layer") {
+      if (curr.data?.isHelper || curr.data?.isHandle) return true;
+      curr = curr.parent;
+    }
+    return false;
+  };
+
   /** Notch: the nearest line to the pointer, and the place on it, if one's close enough. */
   const findNotchSpot = (pt: paper.Point): { path: paper.Path; loc: paper.CurveLocation } | null => {
     if (!Engine.paperScope) return null;
@@ -448,7 +457,10 @@ export function setupEditGestures(
         return item &&
           item.name !== 'fabricBoundary' &&
           !item.data?.isNotch &&
-          !item.data?.isHelper &&
+          !item.data?.isGrainline &&
+          !item.data?.isCenterLine &&
+          !item.data?.isMirrorLine &&
+          !isHelperItem(item) &&
           !Engine.isLayerLocked(item.layer);
       }
     });
@@ -473,7 +485,7 @@ export function setupEditGestures(
           item.className === 'Path' &&
           item.name !== 'fabricBoundary' &&
           !item.data?.isNotch &&
-          !item.data?.isHelper &&
+          !isHelperItem(item) &&
           !item.data?.isGrainline &&
           !item.data?.isSeamAllowance &&
           !item.data?.isCenterLine &&
@@ -504,8 +516,19 @@ export function setupEditGestures(
   const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
     const notchGroup = new Engine.paperScope!.Group();
     let inward = loc.normal.multiply(-1);
-    if (path.closed && !path.contains(loc.point.add(inward.multiply(4)))) {
-      inward = inward.multiply(-1);
+    if (path.closed) {
+      const posIn = path.contains(loc.point.add(inward.multiply(4)));
+      const negIn = path.contains(loc.point.add(inward.multiply(-4)));
+      if (negIn && !posIn) {
+        inward = inward.multiply(-1);
+      } else if (!posIn && !negIn && path.length > 0) {
+        const eps = Math.min(2, path.length / 4);
+        const nearOffset = loc.offset + eps <= path.length ? loc.offset + eps : Math.max(0, loc.offset - eps);
+        const nearPt = path.getPointAt(nearOffset);
+        if (nearPt && !path.contains(nearPt.add(inward.multiply(4)))) {
+          inward = inward.multiply(-1);
+        }
+      }
     }
     Engine.drawNotchMarks(notchGroup, loc.point, loc.tangent, inward, Engine.settings.notchType);
     return notchGroup;
@@ -1440,8 +1463,6 @@ export function setupEditGestures(
 
       // --- 2. NOTCH TOOL ---
       if (s.activeTool === "notch") {
-        // The points and waypoints of the line shown can be moved here too.
-        if (grabShownPoint(pt, e, false)) return;
         // A notch that's there already: pick it, so Delete can take it away.
         const notchHit = Engine.paperScope.project.hitTest(pt, {
           fill: true,

@@ -757,7 +757,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       addLineWithInfo(pt, t.apex, blue, [6, 3], false);
     }
     const r = def.key.toLowerCase().includes("point") ? 6 : 5;
-    addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), blue, r, new scope.Point(0, -14 / zoom));
+    const offset = def.key === "waistDartPoint" ? new scope.Point(0, 20 / zoom) : new scope.Point(0, -14 / zoom);
+    addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), blue, r, offset);
   }
 
   addHandle(armscyePt, "armscyeSide", i18n("Bust.marks.armscyeSide"), blue, 6.5, new scope.Point(0, -14 / zoom));

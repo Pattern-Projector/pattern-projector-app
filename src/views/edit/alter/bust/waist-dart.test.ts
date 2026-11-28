@@ -57,6 +57,22 @@ describe("bust adjustment: waist dart only", () => {
     expect(keys).toEqual(["waistDartCentre", "waistDartPoint", "waistDartLeft", "waistDartRight"]);
   });
 
+  it("uses short waist dart labels and places the dart point label below its node", () => {
+    const helperGroup = AlterEngine.alterState.helperGroup!;
+    const texts = helperGroup.getItems({ match: (i: paper.Item) => i instanceof paper.PointText }) as paper.PointText[];
+    const contents = texts.map((txt) => txt.content);
+    expect(contents).toContain("Dart centre");
+    expect(contents).toContain("Dart point");
+    expect(contents).toContain("Dart left");
+    expect(contents).toContain("Dart right");
+
+    const ep = AlterEngine.alterState.bustTemplate!.extraPoints!;
+    const pointLabel = texts.find((txt) => txt.content === "Dart point")!;
+    const centreLabel = texts.find((txt) => txt.content === "Dart centre")!;
+    expect(pointLabel.point.y).toBeGreaterThan(ep.waistDartPoint.y);
+    expect(centreLabel.point.y).toBeLessThan(ep.waistDartCentre.y);
+  });
+
   it("turns the side out by the amount, keeps the side seam's length, and puts what's added into the waist dart", () => {
     const base = AlterEngine.alterState.baseBustTemplate!;
     const baseSide = base.armscyeSide.getDistance(base.waistSide);

@@ -519,11 +519,11 @@ html.dragging-handle-active *,
 
 
 /* "Mirrored ×": shown whenever the pattern is mirrored across a guideline. */
-/* Bottom right: out of the way of the toolbars and of the guideline's measurements, which sit
-   past its ends (often the middle of the screen). */
+/* Bottom right, clear of the nudge pad when tucked into the corner, and out of the way of the
+   toolbars and of the guideline's measurements (often the middle of the screen). */
 .mirror-chip {
   position: absolute;
-  right: 1rem;
+  right: 4.75rem;
   bottom: 1rem;
   z-index: 40;
   display: inline-flex;

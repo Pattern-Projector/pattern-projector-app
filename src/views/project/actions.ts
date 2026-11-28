@@ -132,6 +132,7 @@ export function deleteLine(ctx: ProjectInteractionContext) {
       if (s.mirroredLineIndex === deletedIdx || s.selectedLineIndex < 0) {
         s.isMirroring = false;
         s.mirroredLineIndex = -1;
+        if (s.showGuideline) s.isWaitingToDrawNewLine = true;
       } else if (s.mirroredLineIndex !== undefined && s.mirroredLineIndex > deletedIdx) {
         s.mirroredLineIndex--;
       }
@@ -195,11 +196,13 @@ export function toggleMirror(ctx: ProjectInteractionContext, side: "left" | "rig
   if (targetIdx < 0 || targetIdx >= s.lines.length) {
     s.isMirroring = false;
     s.mirroredLineIndex = -1;
+    if (s.showGuideline) s.isWaitingToDrawNewLine = true;
   } else {
     // The same side of the same line again turns it off; another line or side switches to it.
     if (s.isMirroring && s.mirrorSide === side && s.mirroredLineIndex === targetIdx) {
       s.isMirroring = false;
       s.mirroredLineIndex = -1;
+      if (s.showGuideline) s.isWaitingToDrawNewLine = true;
     } else {
       s.isMirroring = true;
       s.mirrorSide = side;

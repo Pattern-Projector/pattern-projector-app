@@ -63,9 +63,15 @@ export function addFabricOfKind(kind: FabricKind): Fabric {
   return fabric;
 }
 
-/** The kind Add fabric adds: the first the pattern has no fabric of, or null when it has them all. */
-export function nextFabricKind(): FabricKind | null {
-  return FABRIC_KINDS.find((kind) => !settings.fabrics.some((f) => f.kind === kind)) ?? null;
+/** The fabrics used by at least one piece. */
+export function getUsedFabrics(): Fabric[] {
+  const used = new Set<string>();
+  for (const layer of getLayoutPieces()) {
+    for (const row of getCutting(layer).rows) {
+      used.add(row.fabric);
+    }
+  }
+  return settings.fabrics.filter((f) => used.has(f.id));
 }
 
 /** The pieces cut from a fabric (they have a row on it), by name. */

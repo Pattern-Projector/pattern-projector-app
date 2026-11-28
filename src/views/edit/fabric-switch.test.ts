@@ -38,7 +38,10 @@ describe("Edit View: laying out on more than one fabric", () => {
   it("adds the fabrics pieces are cut from, and knows which pieces' cutting is a guess", () => {
     setUp();
     expect(Engine.settings.fabrics.map((f) => f.id)).toEqual(["main", "interfacing", "lining"]);
-    expect(Engine.nextFabricKind()).toBe("contrast");
+    expect(Engine.getUsedFabrics().map((f) => f.id)).toEqual(["main", "interfacing", "lining"]);
+    Engine.addFabricOfKind("contrast");
+    expect(Engine.settings.fabrics.map((f) => f.id)).toEqual(["main", "interfacing", "lining", "contrast"]);
+    expect(Engine.getUsedFabrics().map((f) => f.id)).toEqual(["main", "interfacing", "lining"]);
     expect(Engine.getGuessedPieceNames("lining")).toEqual(["Lining"]);
     expect(Engine.getGuessedPieceNames("main")).toEqual([]);
   });

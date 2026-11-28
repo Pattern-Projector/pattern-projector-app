@@ -191,6 +191,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       vs.isDrawingNewLine = false;
       vs.dragLineIndex = -1;
       vs.dragHandleIndex = -1;
+      s.isWaitingToDrawNewLine = s.showGuideline && !s.isMirroring;
       hideMagnifier();
       workspace.classList.remove("dragging-handle");
       document.documentElement.classList.remove("dragging-handle-active");
@@ -307,14 +308,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const found = await callbacks.findPatternLineAt!(clientX, clientY).catch(() => null);
     if (!found) {
       showToast(t("Guideline.noLine"));
-      s.isWaitingToDrawNewLine = !s.isMirroring;
+      s.isWaitingToDrawNewLine = s.showGuideline && !s.isMirroring;
       refreshView();
       return;
     }
     const line = Engine.createLine(found.a, found.b, state.unit);
     s.lines.push(line);
     s.selectedLineIndex = s.lines.length - 1;
-    s.isWaitingToDrawNewLine = false;
+    s.isWaitingToDrawNewLine = s.showGuideline && !s.isMirroring;
     Engine.saveSettings();
     updateTransform();
     refreshView();
@@ -651,7 +652,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = true;
         s.showGuideline = true;
         s.showDraftingToolbar = false;
-        s.isWaitingToDrawNewLine = false;
+        s.isWaitingToDrawNewLine = !s.isMirroring;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
@@ -680,7 +681,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedLineIndex = lineIndex;
             s.showGuideline = true;
             s.showDraftingToolbar = false;
-            s.isWaitingToDrawNewLine = false;
+            s.isWaitingToDrawNewLine = !s.isMirroring;
             refreshView();
           }, !isSelected);
           return true;
@@ -919,7 +920,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
-      if (s.showGuideline && e.button === 0 && s.isWaitingToDrawNewLine && !s.isMirroring) {
+      if (s.showGuideline && (e.button === 0 || e.pointerType !== "mouse") && !s.isMirroring) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH } = getStitchedDimensions();
@@ -938,7 +939,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         vs.dragHandleIndex = 1;
         s.isDrawing = true;
         vs.isDrawingNewLine = true;
-        s.isWaitingToDrawNewLine = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
 
@@ -1349,6 +1349,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         vs.dragLineIndex = -1;
         vs.dragHandleIndex = -1;
+        s.isWaitingToDrawNewLine = !s.isMirroring;
         hideMagnifier();
         workspace.classList.remove("dragging-handle");
         document.documentElement.classList.remove("dragging-handle-active");
@@ -1446,7 +1447,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const penOut = s.showDraftingToolbar && s.draftingMode === "line" && !!Actions.getPenLine(s);
     setPenHover(penOut && e.pointerType === "mouse" && !s.isDrawing ? { x: e.clientX, y: e.clientY } : null);
   };
-  const onPointerLeave = () => setPenHover(null);
+  const onPointerLeave = () => {
+    setPenHover(null);
+    if (!Engine.settings.isDrawing && !Engine.settings.isMagnifying) hideMagnifier();
+  };
 
   const onTouch = (e: TouchEvent) => {
     const s = Engine.settings;

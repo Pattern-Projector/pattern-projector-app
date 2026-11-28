@@ -78,6 +78,53 @@ describe("edit view gestures", () => {
     expect(notches[0].bounds.center.x).toBeCloseTo(250, 0);
   });
 
+  it("notch: places a 28x12 notch on a node or waypoint without grabbing or moving it", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const rect = new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+    const curve = new scope.Path([new scope.Point(100, 400), new scope.Point(300, 400)]);
+    curve.strokeColor = new scope.Color("black");
+    Engine.addWaypoint(curve, 0, { x: 200, y: 360 });
+    const wp = Engine.waypointLines(curve).get(0)![0];
+
+    Engine.settings.activeTool = "notch";
+    Engine.settings.notchType = 1;
+    Engine.updatePathHandles(rect);
+
+    const placed = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isNotch && i.className === "Group" && !i.data?.isHelper });
+
+    // Place directly on a corner node of the closed rectangle.
+    wrapper.dispatchEvent(pointer("pointerdown", 100, 100, "mouse"));
+    wrapper.dispatchEvent(pointer("pointerup", 100, 100, "mouse"));
+
+    let notches = placed();
+    expect(notches).toHaveLength(1);
+    const cornerMark = notches[0].children[0] as paper.Path;
+    const [cLeft, cTip, cRight] = cornerMark.segments.map((s) => s.point);
+    const baseMid = cLeft.add(cRight).divide(2);
+    expect(baseMid.getDistance(new scope.Point(100, 100))).toBeLessThan(1);
+    expect(cLeft.getDistance(cRight)).toBeCloseTo(Engine.NOTCH_WIDTH, 1);
+    expect(baseMid.getDistance(cTip)).toBeCloseTo(Engine.NOTCH_LENGTH, 1);
+    expect(Engine.NOTCH_LENGTH).toBe(28);
+    expect(Engine.NOTCH_WIDTH).toBe(12);
+    // Node did not move, and inward tip points inside the closed rectangle.
+    expect(rect.segments[1].point.x).toBeCloseTo(100);
+    expect(rect.segments[1].point.y).toBeCloseTo(100);
+    expect(cTip.x).toBeGreaterThanOrEqual(100);
+    expect(cTip.y).toBeGreaterThanOrEqual(100);
+
+    // Show handles & waypoint on the curved path, then place a notch directly on the waypoint.
+    Engine.updatePathHandles(curve);
+    wrapper.dispatchEvent(pointer("pointerdown", wp.x, wp.y, "mouse"));
+    wrapper.dispatchEvent(pointer("pointerup", wp.x, wp.y, "mouse"));
+
+    notches = placed();
+    expect(notches).toHaveLength(2);
+    const wpMark = notches[1].children[0] as paper.Path;
+    const wpBase = wpMark.segments[0].point.add(wpMark.segments[2].point).divide(2);
+    expect(wpBase.getDistance(wp)).toBeLessThan(2);
+    expect(Engine.waypointLines(curve).get(0)![0].getDistance(wp)).toBeCloseTo(0);
+  });
+
   it("pen: the loupe's arrows move the point just dropped", () => {
     new scope.Layer({ name: "Piece 1" });
     Engine.settings.activeTool = "trace";

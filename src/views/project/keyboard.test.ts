@@ -317,6 +317,7 @@ describe("setupKeyboard", () => {
     expect(Engine.getActiveMirror(Engine.settings)?.index).toBe(1);
     toggleMirror(ctx, "left");
     expect(Engine.getActiveMirror(Engine.settings)).toBeNull();
+    expect(Engine.settings.isWaitingToDrawNewLine).toBe(true);
 
     toggleMirror(ctx, "right");
     turnOffMirror(ctx);

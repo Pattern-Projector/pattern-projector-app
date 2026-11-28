@@ -629,7 +629,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           ]
         : []),
       splitBtn,
-      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Common.add") }),
+      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
       smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
     body: [
@@ -695,7 +695,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
 
     const fabricsTab = document.getElementById("edit-drawer-tab-fabrics");
     if (fabricsTab) {
-      const anyWarning = Engine.settings.fabrics.some((f) => {
+      const anyWarning = Engine.getUsedFabrics().some((f) => {
         const s = Engine.getLayoutSummary(f);
         return !!s && (s.moreLength > 0 || s.offNames.length > 0);
       });
@@ -878,8 +878,9 @@ let lastFabricNameClick: { id: string; at: number } | null = null;
  */
 function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   const shown = Engine.settings.showFabrics !== false;
+  const usedFabrics = Engine.getUsedFabrics();
   const picked = Engine.getSelectedFabric()?.id;
-  if (fabricOptionsMenu.isOpen() && (!picked || fabricOptionsId !== picked)) {
+  if (fabricOptionsMenu.isOpen() && (!picked || fabricOptionsId !== picked || !usedFabrics.some((f) => f.id === picked))) {
     fabricOptionsMenu.close();
   }
   const redraw = () => {
@@ -887,7 +888,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     actions.refreshCanvas();
   };
   let hasWarning = false;
-  const rows = Engine.settings.fabrics.map((fabric) => {
+  const rows = usedFabrics.map((fabric) => {
     const summary = Engine.getLayoutSummary(fabric);
     if (summary && (summary.moreLength > 0 || summary.offNames.length > 0)) {
       hasWarning = true;
@@ -988,7 +989,6 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     ]);
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;
   });
-  const nextKind = Engine.nextFabricKind();
   const extra = [
     smallButton(shown ? "visibility" : "visibility_off", shown ? t("Edit.hideFabricsTitle") : t("Edit.showFabricsTitle"), () => {
       Engine.settings.showFabrics = !shown;
@@ -996,13 +996,6 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
       Engine.saveSettings();
       redraw();
     }, { label: shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), className: "edit-fabrics-shown", row: false }),
-    ...(nextKind
-      ? [smallButton("add", t("Edit.addFabricTitle"), () => {
-          Engine.pushHistory(t("Edit.addFabric"));
-          const id = Engine.addFabricOfKind(nextKind).id;
-          actions.pickFabric?.(id);
-        }, { label: t("Edit.addFabric"), className: "edit-fabrics-add", row: false })]
-      : []),
   ];
   return {
     id: "fabrics",

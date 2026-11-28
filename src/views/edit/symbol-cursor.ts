@@ -206,7 +206,7 @@ export function getSymbolCursor(
  * The cursor for the notch tool: a notch (a narrow triangle, its base on the line and its point
  * going in) the size it will be placed, with a small cross where its base will go.
  */
-export function getNotchCursor(zoom: number = 1, notchLength: number = 14, notchWidth: number = 6): string {
+export function getNotchCursor(zoom: number = 1, notchLength: number = 28, notchWidth: number = 12): string {
   const z = Math.max(0.01, zoom || 1);
   const len = Math.min(48, Math.max(10, Math.round(notchLength * z)));
   const half = Math.min(20, Math.max(3, Math.round((notchWidth * z) / 2)));
