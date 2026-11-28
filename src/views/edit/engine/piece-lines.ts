@@ -65,7 +65,7 @@ export function findLineAt(layer: paper.Layer, pt: paper.Point, tolerance: numbe
 }
 
 /**
- * "Looks right": the piece's cutting, its fold (if anything is cut on the fold) and its grainline
+ * Opening a piece's cutting checks it: the piece's cutting, its fold (if anything is cut on the fold) and its grainline
  * are the person's now, not guesses, as they are.
  */
 export function confirmPiece(layer: paper.Layer) {

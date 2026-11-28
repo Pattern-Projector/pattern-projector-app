@@ -135,7 +135,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
     if (zoomChanged && getOpenCuttingPiece()) {
-      renderCuttingChoices(fabricGroup);
+      renderCuttingChoices();
     }
 
     if (Engine.activeTracePath) {
@@ -260,7 +260,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       bgGroup.addChild(bgRect);
     }
 
-    // The pattern's page, the fabrics' pages, the copies on them, then the open piece's lines on top.
+    // The pattern's page, the fabrics' pages, the copies on them, then the fabric's edge.
     bg.addChildren([bgGroup, pagesGroup, copies, fabricGroup]);
     if (prevActive && prevActive !== bg && prevActive.project === scope.project) {
       prevActive.activate();
@@ -273,8 +273,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   let notchCount: NotchCount | null = null;
   const renderDrawings = () => {
     drawFabricBoundary();
-    // Under the pattern, like the fabric: the open piece's sides and lines to choose from.
-    renderCuttingChoices(fabricGroup);
+    // On top of the open piece: its sides and lines to choose from.
+    renderCuttingChoices();
     // Picking pieces to join: the ones picked, on top.
     renderJoinChoices();
     // A traced piece's label says how to cut it, under its name.

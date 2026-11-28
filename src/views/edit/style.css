@@ -1218,7 +1218,6 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .view-edit .edit-cutting .stepper-input { width: 2.2ch; min-width: 2.2ch; }
 .view-edit .edit-cutting-row .icon-only { min-width: 32px; min-height: 32px; padding: 0 0.3rem; }
 .view-edit .edit-cutting-add { align-self: flex-start; font-size: 0.85rem; }
-.view-edit .edit-cutting-confirm { align-self: stretch; justify-content: center; margin-top: 0.15rem; }
 .view-edit .edit-cutting-note { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 
 /* Eye-catching orange ? badge for pieces whose cutting hasn't been opened yet. */

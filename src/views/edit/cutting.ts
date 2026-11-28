@@ -54,9 +54,10 @@ export function setCuttingOpener(fn: ((name: string) => void) | null) {
   opener = fn;
 }
 export function openCuttingAt(name: string) {
+  // Opened is checked: its cutting, fold and grainline are the person's now, as they are.
   const piece = Engine.getLayoutPieces().find((l) => l.name === name);
-  if (piece && !Engine.getCutting(piece).confirmed) {
-    Engine.confirmCutting(piece);
+  if (piece && isGuess(piece)) {
+    Engine.confirmPiece(piece);
     Engine.syncLayoutCopies();
     Engine.saveSettings();
   }
@@ -229,14 +230,6 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
     ...(!needsFold && rows.some((r) => r.onFold) ? [note("edit-cutting-move-fold", t("Edit.tapToMoveFold"))] : []),
     // No grainline: the copies on the fabrics can't be lined up with its grain.
     ...(!Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
-    // A guess that's right: Looks right keeps it as it is, and goes on to the next guess.
-    ...(isGuess(piece)
-      ? [el("button", {
-          type: "button",
-          class: "btn-primary edit-cutting-confirm",
-          onclick: () => looksRight(piece, a),
-        }, [icon("check"), t("Edit.looksRight")])]
-      : []),
   ]);
 }
 
@@ -245,32 +238,22 @@ function isGuess(piece: paper.Layer): boolean {
   return !Engine.getCutting(piece).confirmed || !!Engine.getGrainline(piece)?.guessed;
 }
 
-/**
- * Keeps a piece's cutting as it is, then opens the next guess on this fabric (or closes, with none
- * left).
- */
-function looksRight(piece: paper.Layer, a: Redraw) {
-  Engine.pushHistory(t("Edit.historyChecked"));
-  Engine.confirmPiece(piece);
-  Engine.syncLayoutCopies();
-  Engine.saveSettings();
-  const next = Engine.getGuessedPieceNames(Engine.activeFabric().id).find((name) => name !== piece.name) ?? null;
-  setOpenCuttingPiece(next);
-  a.refresh();
-  a.refreshCanvas();
-}
-
 // ---- On the canvas ----
 
 /**
  * For the piece that's open: the sides a fold can be and the lines a grainline can be (faint), and
- * the grainline and the fold in their own colours (dashed while guessed). Under the pattern, like the fabric.
+ * the grainline and the fold in their own colours (dashed while guessed). On top of the piece, in
+ * its own layer: under it, a photo or a page's white paper in the piece would hide them.
  */
-export function renderCuttingChoices(host: paper.Group | paper.Layer) {
-  host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).forEach((i) => i.remove());
+export function renderCuttingChoices() {
   const scope = Engine.paperScope;
+  if (!scope?.project) return;
+  scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
   const piece = getOpenCuttingPiece();
-  if (!scope || !piece || !piece.visible) return;
+  if (!piece || !piece.visible) return;
+  const host = new scope.Group({ insert: false });
+  host.data = { isHelper: true, isCuttingChoices: true };
+  piece.addChild(host);
   const line = (
     a: paper.Point,
     b: paper.Point,

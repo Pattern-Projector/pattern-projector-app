@@ -455,8 +455,6 @@
       "one": "Split 1 piece",
       "other": "Split {n} pieces"
     },
-    "looksRight": "Looks right",
-    "historyChecked": "Checked a piece",
     "goToPiece": "Go to the piece",
     "fabrics": "Fabrics",
     "showFabrics": "Show fabrics",

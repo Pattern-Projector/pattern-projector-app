@@ -98,19 +98,16 @@ describe("Edit View: a piece's cutting", () => {
     expect(editor(sleeve).querySelector(".edit-cutting-left-out")).not.toBeNull();
   });
 
-  it("keeps a right guess with Looks right, and opens the next guess", () => {
+  it("checks a guessed piece when its cutting is opened, with no Looks right button", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "Cut 1 on fold" });
-    const back = addPiece("Back", 400, { count: 2, raw: "" });
     Engine.settings.activeTool = "select";
-    setOpenCuttingPiece("Front");
-    editor(front).querySelector<HTMLButtonElement>(".edit-cutting-confirm")!.click();
+    expect(Engine.getCutting(front).confirmed).toBe(false);
+    openCuttingAt("Front");
     expect(Engine.getCutting(front)).toMatchObject({ confirmed: true, rows: [{ fabric: "main", count: 1, onFold: true }] });
     // The guessed fold is kept as the fold
     expect(Engine.isFoldPicked(front)).toBe(true);
-    expect(getOpenCuttingPiece()).toBe(back);
+    expect(getOpenCuttingPiece()).toBe(front);
     expect(editor(front).querySelector(".edit-cutting-confirm")).toBeNull();
-    editor(back).querySelector<HTMLButtonElement>(".edit-cutting-confirm")!.click();
-    expect(getOpenCuttingPiece()).toBeNull();
   });
 
   it("shows the fabric's name in its menu", () => {
@@ -146,15 +143,19 @@ describe("Edit View: a piece's cutting", () => {
     addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
     Engine.settings.activeTool = "select";
     setOpenCuttingPiece("Front");
-    const host = new scope.Group();
-    const count = () => host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
-    renderCuttingChoices(host);
+    const count = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
+    renderCuttingChoices();
+    // On top of the piece, in its layer: a photo or white page in the piece can't hide them.
+    const front = Engine.getLayoutPieces().find((l) => l.name === "Front")!;
+    const group = front.lastChild;
+    expect(group?.data?.isCuttingChoices).toBe(true);
+    expect(group?.data?.isHelper).toBe(true);
     const n = count();
     expect(n).toBeGreaterThan(0);
-    renderCuttingChoices(host);
+    renderCuttingChoices();
     expect(count()).toBe(n);
     setOpenCuttingPiece(null);
-    renderCuttingChoices(host);
+    renderCuttingChoices();
     expect(count()).toBe(0);
   });
 
@@ -162,21 +163,20 @@ describe("Edit View: a piece's cutting", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
     Engine.settings.activeTool = "select";
     setOpenCuttingPiece("Front");
-    const host = new scope.Group();
-    renderCuttingChoices(host);
-    const foldLabel = host.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel }) as paper.PointText | null;
+    renderCuttingChoices();
+    const foldLabel = scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel }) as paper.PointText | null;
     expect(foldLabel).not.toBeNull();
     expect(foldLabel!.content).toBe("Fold");
-    const withFoldCount = host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
+    const withFoldCount = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
     expect(withFoldCount).toBeGreaterThan(5);
 
     Engine.setCutting(front, { rows: [{ fabric: "main", count: 2, onFold: false }], confirmed: true });
-    renderCuttingChoices(host);
-    expect(host.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel })).toBeNull();
+    renderCuttingChoices();
+    expect(scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel })).toBeNull();
 
     setOpenCuttingPiece(null);
-    renderCuttingChoices(host);
-    expect(host.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice })).toHaveLength(0);
+    renderCuttingChoices();
+    expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice })).toHaveLength(0);
   });
 });
 
