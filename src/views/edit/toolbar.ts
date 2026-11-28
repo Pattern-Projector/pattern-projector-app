@@ -702,6 +702,17 @@ function buttonholeIcon() {
   ]);
 }
 
+/** Letters a, b, c… (then aa, ab…) for a piece's sides in the seam allowance stepper. */
+function seamSideLabel(index: number): string {
+  let n = index;
+  let label = "";
+  do {
+    label = String.fromCharCode(97 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
+
 function renderPatternControls(actions: EditActions, content: HTMLElement[]): void {
   const s = Engine.settings;
   const tool = currentPatternTool()!;
@@ -713,6 +724,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
   if (tool === "seam_allowance") {
     const path = Engine.activeSeamAllowancePath;
     const side = path ? Engine.selectedSeamSegmentIndex : -1;
+    const sideLabel = side >= 0 ? seamSideLabel(side) : "SA";
     const unit: "in" | "cm" = s.seamAllowanceUnit === "cm" ? "cm" : "in";
     let value = parseFloat(s.seamAllowanceDistance) || (unit === "cm" ? 1.5 : 0.5);
     const override = side >= 0 ? path?.data?.segmentOverrides?.[side] : undefined;
@@ -735,13 +747,10 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
         apply(converted);
         actions.refresh();
       },
-      prefix: side >= 0 ? `S${side + 1}` : "SA",
+      prefix: sideLabel,
     });
-    stepper.querySelector("input")?.setAttribute("aria-label", t("Edit.seamAllowance"));
-    content.push(el("div", { class: "control-group" }, [
-      el("label", {}, [side >= 0 ? t("Edit.seamSide").replace("{n}", String(side + 1)) : t("Edit.seamAllSides")]),
-      stepper,
-    ]));
+    stepper.querySelector("input")?.setAttribute("aria-label", side >= 0 ? `${t("Edit.seamAllowance")} ${sideLabel}` : t("Edit.seamAllowance"));
+    content.push(stepper);
     // Like an aspect-ratio lock: linked, every side changes together. Unlinking picks the first
     // side to change on its own; picking a side on the pattern unlinks too.
     if (path) {

@@ -87,6 +87,80 @@ test.describe("Load View Integration", () => {
     }
   });
 
+  test("fits empty load view cleanly on mobile landscape without clipping or overlapping header", async ({ page }) => {
+    for (const scenario of [
+      { width: 844, height: 310, showLabels: true, showInstall: false },
+      { width: 667, height: 375, showLabels: false, showInstall: true },
+    ]) {
+      await page.setViewportSize({ width: scenario.width, height: scenario.height });
+      await page.goto("/");
+      await page.waitForSelector(".add-pattern-card.is-hero");
+
+      if (scenario.showLabels) {
+        await page.evaluate(() => {
+          document.documentElement.dataset.showLabels = "true";
+        });
+      } else {
+        await page.evaluate(() => {
+          delete document.documentElement.dataset.showLabels;
+        });
+      }
+
+      if (scenario.showInstall) {
+        await page.evaluate(() => {
+          const event = new Event("beforeinstallprompt") as any;
+          event.prompt = () => Promise.resolve();
+          event.userChoice = Promise.resolve({ outcome: "accepted" });
+          window.dispatchEvent(event);
+        });
+        await expect(page.locator("#btn-install")).toBeVisible();
+      }
+
+      const addCard = page.locator(".add-pattern-card.is-hero");
+      const menuBtn = page.locator(".library-header .btn-menu");
+      const tabbar = addCard.locator(".card-tabbar");
+      const badge = addCard.locator(".open-card-icon-badge");
+      const plus = addCard.locator(".add-pattern-plus");
+      const filetypes = addCard.locator(".open-card-filetypes");
+
+      await expect(addCard).toBeVisible();
+      const cardBox = (await addCard.boundingBox())!;
+      const menuBox = (await menuBtn.boundingBox())!;
+      const tabbarBox = (await tabbar.boundingBox())!;
+      const badgeBox = (await badge.boundingBox())!;
+      const plusBox = (await plus.boundingBox())!;
+      const filetypesBox = (await filetypes.boundingBox())!;
+
+      // Fits vertically in the viewport and rises into the header row.
+      expect(cardBox.y).toBeGreaterThanOrEqual(0);
+      expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(scenario.height);
+      expect(cardBox.y).toBeLessThan(menuBox.y + menuBox.height);
+
+      // Clears header controls horizontally.
+      expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(cardBox.x);
+      if (scenario.showInstall) {
+        const installBox = (await page.locator("#btn-install").boundingBox())!;
+        expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(installBox.x);
+      }
+
+      // Interior content is not clipped by the tabbar or card bottom.
+      expect(plusBox.y).toBeGreaterThanOrEqual(tabbarBox.y + tabbarBox.height - 1);
+      expect(badgeBox.y).toBeGreaterThanOrEqual(tabbarBox.y + tabbarBox.height);
+      expect(filetypesBox.y + filetypesBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+
+      // Card tabs and menu button remain clickable despite overlapping header row.
+      await addCard.locator(".card-mode-tab.is-edit").click();
+      await expect(addCard).toHaveClass(/is-mode-edit/);
+      await addCard.locator(".card-mode-tab.is-project").click();
+      await expect(addCard).toHaveClass(/is-mode-project/);
+
+      await menuBtn.click();
+      await expect(page.locator(".sidebar-overlay")).toBeVisible();
+      await page.locator(".sidebar-overlay").click({ position: { x: scenario.width - 20, y: 20 } });
+      await expect(page.locator(".sidebar-overlay")).toHaveCount(0);
+    }
+  });
+
   test("the x takes a pattern off the Patterns list, without asking", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");

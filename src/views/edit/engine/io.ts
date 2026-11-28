@@ -989,6 +989,22 @@ function moveOpacityToShapes(item: paper.Item, inherited = 1) {
 }
 
 /**
+ * Gives the shapes in an added SVG a blend mode (multiply by default) so white backgrounds and
+ * fills become see-through over what's already on the canvas. Applied to leaf shapes rather than
+ * groups or layers because paper.js allocates an offscreen canvas the size of the whole group on
+ * screen whenever a group has a non-normal blend mode (same reason as moveOpacityToShapes).
+ */
+export function applyBlendModeToShapes(item: paper.Item, blendMode = "multiply"): void {
+  if (item.children && item.className !== "CompoundPath") {
+    const inherited = item.blendMode && item.blendMode !== "normal" ? item.blendMode : blendMode;
+    item.blendMode = "normal";
+    item.children.forEach((c) => applyBlendModeToShapes(c, inherited));
+  } else if (!item.blendMode || item.blendMode === "normal") {
+    item.blendMode = blendMode;
+  }
+}
+
+/**
  * Gives every shape in an imported SVG a visible 1px stroke that doesn't scale with zoom, and
  * moves see-through groups' opacity onto their shapes so it pans smoothly.
  */

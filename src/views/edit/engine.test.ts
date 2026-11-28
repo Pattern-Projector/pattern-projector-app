@@ -3405,5 +3405,83 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       selectDrawerTab("pieces");
     });
+
+    it("shows SA or side letters inside the seam allowance stepper with no label above", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+
+      const layer = new scope.Layer({ name: "Front" });
+      layer.activate();
+      const path = new scope.Path.Rectangle({ point: [10, 10], size: [100, 100], strokeColor: "#000" });
+
+      Engine.settings.activeTool = "seam_allowance";
+      Engine.setActiveSeamAllowancePath(null, -1);
+
+      const { renderEditToolbar } = await import("./toolbar");
+      const noop = () => {};
+      const actions = {
+        setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+        toggleDrawer: noop, save: noop, project: noop, refresh: noop, refreshCanvas: noop,
+      };
+
+      const tbAll = renderEditToolbar(actions);
+      expect(tbAll.querySelector(".stepper-prefix")?.textContent).toBe("SA");
+      expect(tbAll.querySelector(".control-group label")).toBeNull();
+
+      for (const [idx, expected] of [[0, "a"], [1, "b"], [2, "c"], [26, "aa"]] as const) {
+        Engine.setActiveSeamAllowancePath(path, idx);
+        const tbSide = renderEditToolbar(actions);
+        expect(tbSide.querySelector(".stepper-prefix")?.textContent).toBe(expected);
+        expect(tbSide.querySelector(".control-group label")).toBeNull();
+      }
+
+      Engine.setActiveSeamAllowancePath(null, -1);
+      Engine.settings.activeTool = "select";
+    });
+
+    it("applies multiply blend mode to leaf shapes and serializes it on export", () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+
+      const layer = new scope.Layer({ name: "Overlay" });
+      layer.activate();
+
+      const outerGroup = new scope.Group();
+      const rect = new scope.Path.Rectangle({ point: [10, 10], size: [50, 50], fillColor: "#fff", strokeColor: "#000" });
+      const compound = new scope.CompoundPath({
+        children: [
+          new scope.Path.Rectangle({ point: [70, 10], size: [40, 40] }),
+          new scope.Path.Rectangle({ point: [80, 20], size: [20, 20] }),
+        ],
+        fillColor: "#fff",
+      });
+      const text = new scope.PointText({ point: [20, 90], content: "Cut 1", fillColor: "#000" });
+      const screenGroup = new scope.Group();
+      screenGroup.blendMode = "screen";
+      const screenPath = new scope.Path.Line({ from: [0, 0], to: [10, 10], strokeColor: "#000" });
+      screenGroup.addChild(screenPath);
+      const explicitLeaf = new scope.Path.Line({ from: [0, 10], to: [10, 20], strokeColor: "#000" });
+      explicitLeaf.blendMode = "darken";
+
+      outerGroup.addChildren([rect, compound, text, screenGroup, explicitLeaf]);
+
+      Engine.applyBlendModeToShapes(outerGroup, "multiply");
+
+      expect(outerGroup.blendMode).toBe("normal");
+      expect(screenGroup.blendMode).toBe("normal");
+      expect(rect.blendMode).toBe("multiply");
+      expect(compound.blendMode).toBe("multiply");
+      expect(text.blendMode).toBe("multiply");
+      expect(screenPath.blendMode).toBe("screen");
+      expect(explicitLeaf.blendMode).toBe("darken");
+
+      const exported = Engine.exportSVG();
+      expect(exported).toContain("mix-blend-mode");
+      expect(exported).toContain("multiply");
+    });
   });
 });

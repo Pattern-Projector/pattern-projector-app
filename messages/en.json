@@ -302,8 +302,6 @@
     "notchCount": "Notches at each mark",
     "seamAllowance": "Seam allowance",
     "seamShort": "Seam",
-    "seamAllSides": "All sides",
-    "seamSide": "Side {n}",
     "seamSameAllSides": "Same on all sides",
     "stamps": "Stamps",
     "stampsShort": "Stamp",

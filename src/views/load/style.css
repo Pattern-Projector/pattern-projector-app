@@ -58,6 +58,7 @@ html[data-theme="dark"] .view-load {
 @media (max-height: 560px) {
   .view-load {
     --load-pad-top: calc(1rem + env(safe-area-inset-top, 0px));
+    --load-pad-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
     --load-grid-gap: 1rem;
     --load-visible-rows: 1.42;
     --load-card-height: clamp(
@@ -784,6 +785,98 @@ html[data-theme="dark"] .view-load {
   }
 }
 
+/* Very short screens (e.g. phones in landscape): compact icon, badge, and spacing. */
+@media (max-height: 560px) {
+  .add-pattern-card.is-hero .open-card-body {
+    gap: 0.45rem;
+    padding: 1rem 1rem 0.75rem;
+  }
+
+  .add-pattern-card.is-hero .open-card-icon-badge {
+    width: clamp(48px, 22dvh, 88px);
+    height: clamp(48px, 22dvh, 88px);
+    flex-shrink: 0;
+  }
+
+  .add-pattern-card.is-hero .open-card-icon-badge .icon {
+    font-size: clamp(1.75rem, 12dvh, 3.25rem) !important;
+  }
+
+  .add-pattern-card.is-hero .open-card-icon-badge .add-pattern-plus {
+    width: clamp(22px, 8dvh, 32px);
+    height: clamp(22px, 8dvh, 32px);
+    padding: 4px;
+    top: -8px;
+    right: -8px;
+  }
+
+  .add-pattern-card.is-hero .open-card-title {
+    font-size: 1.2rem !important;
+  }
+
+  .add-pattern-card.is-hero .open-card-tagline {
+    font-size: 0.875rem;
+  }
+
+  .add-pattern-card.is-hero .open-card-filetypes,
+  .add-pattern-card.is-hero .open-card-subtitle {
+    font-size: 0.8rem;
+  }
+}
+
+/* Empty load view on mobile landscape: push the hero card up into the header row. */
+@media (max-height: 560px) and (min-width: 560px) {
+  .view-load:has(.empty-recent) {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .view-load:has(.empty-recent):has(> .idb-warning) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .view-load:has(.empty-recent) > .idb-warning {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .view-load:has(.empty-recent) > .library-header,
+  .view-load:has(.empty-recent) > .recent-projects.empty-recent {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .view-load:has(.empty-recent):has(> .idb-warning) > .library-header,
+  .view-load:has(.empty-recent):has(> .idb-warning) > .recent-projects.empty-recent {
+    grid-row: 2;
+  }
+
+  .view-load:has(.empty-recent) > .library-header {
+    align-self: start;
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .view-load:has(.empty-recent) > .library-header .library-menu,
+  .view-load:has(.empty-recent) > .library-header .library-header-actions {
+    pointer-events: auto;
+  }
+
+  .view-load:has(.empty-recent) > .recent-projects.empty-recent {
+    height: 100%;
+    justify-content: center;
+    padding: var(--load-pad-top) calc(var(--load-pad-right) + 64px) var(--load-pad-bottom) calc(var(--load-pad-left) + 64px);
+  }
+}
+
+@media (max-height: 560px) and (min-width: 641px) {
+  .view-load:has(.empty-recent):has(.library-header-actions:not(:empty)) > .recent-projects.empty-recent {
+    padding-left: calc(var(--load-pad-left) + 116px);
+    padding-right: calc(var(--load-pad-right) + 116px);
+  }
+}
+
 .add-pattern-card.is-hero .open-card-title {
   font-size: 1.35rem !important;
 }
@@ -840,6 +933,13 @@ html[data-theme="dark"] .view-load {
   padding: 0;
   margin: -4px 0 0 -6px;
   justify-content: center;
+  color: var(--text-main);
+}
+
+@media (hover: hover) {
+  html[data-theme] .library-header .library-menu:hover {
+    color: var(--text-main) !important;
+  }
 }
 
 .library-header-actions {
