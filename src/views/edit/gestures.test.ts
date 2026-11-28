@@ -1035,6 +1035,7 @@ describe("edit view gestures", () => {
         toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
       });
       expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["X", "Y"]);
+      expect(toolbar.querySelector(".control-group label")).toBeNull();
     } finally {
       state.currentFileName = origFileName;
     }

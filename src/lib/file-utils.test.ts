@@ -135,6 +135,20 @@ describe("handleFileSelection", () => {
     expect(state.currentSvg).toContain('width="10in"');
   });
 
+  it("does not ask how big a pattern is when it was saved by this app", async () => {
+    const { handleFileSelection } = await import("./file-utils");
+    const { writePatternBlock } = await import("./pattern-block");
+    const { state } = await import("@/state");
+    state.view = "load";
+
+    const appSavedSvg = writePatternBlock(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 800 600"><path d="M0 0 L100 100"/></svg>',
+      { id: "unrelated-edited-id", revision: 2 },
+    );
+    await handleFileSelection(new File([appSavedSvg], "edited.svg", { type: "image/svg+xml" }), () => {});
+    expect(document.querySelector(".svg-scale-option")).toBeNull();
+  });
+
   it("rejects .webp files without opening import", async () => {
     const { handleFileSelection, isRasterImageName } = await import("./file-utils");
     const { state } = await import("@/state");

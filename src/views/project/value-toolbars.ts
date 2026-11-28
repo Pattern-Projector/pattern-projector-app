@@ -10,6 +10,7 @@ interface ValueToolbarActions {
   refreshView: () => void;
   recenter: () => void;
   setRotation?: (angleDeg: number) => void;
+  toggleRotateMenu?: () => void;
 }
 
 interface ValueToolbar {
@@ -28,6 +29,8 @@ interface ValueToolbarOptions {
   apply: (val: number, typing: boolean) => void;
   /** A Reset button after the stepper ("Reset", or its own short text). */
   reset?: { title: string; text?: string; onClick: () => void; isDone?: () => boolean };
+  /** A Close button after Reset (for floating toolbars). */
+  onClose?: () => void;
   isShown: () => boolean;
   /** In the Display panel, with its name before it, instead of a toolbar beside the rail. */
   label?: string;
@@ -55,7 +58,17 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
         onclick: () => o.reset!.onClick(),
       }, [o.reset.text ?? t("Common.reset")]) as HTMLButtonElement
     : null;
-  const controls = resetBtn ? [stepper, resetBtn] : [stepper];
+  const closeBtn = o.onClose
+    ? el("button", {
+        class: "btn-ghost icon-only value-toolbar-close",
+        type: "button",
+        title: t("Common.close"),
+        "aria-label": t("Common.close"),
+        "data-label": t("Common.close"),
+        onclick: () => o.onClose!(),
+      }, [icon("close")]) as HTMLButtonElement
+    : null;
+  const controls = [stepper, ...(resetBtn ? [resetBtn] : []), ...(closeBtn ? [closeBtn] : [])];
   // In the Display panel the section's heading names it, so the stepper (and 1:1 before it,
   // for scale) stands alone; the name is its tooltip.
   const root = o.label
@@ -108,6 +121,13 @@ export function createValueToolbars(s: Engine.ProjectSettings, actions: ValueToo
     },
     // Back to no turn or flip, centred (as C does).
     reset: { title: withShortcut(t("Common.reset"), "recenter"), onClick: () => actions.recenter() },
+    onClose: () => {
+      if (actions.toggleRotateMenu) actions.toggleRotateMenu();
+      else {
+        s.showRotateMenu = false;
+        actions.refreshView();
+      }
+    },
     isShown: () => !!s.showRotateMenu && !s.isCalibrating,
   });
 

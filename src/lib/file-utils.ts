@@ -157,9 +157,12 @@ export async function handleFileSelection(
   }
 
   // A file that doesn't say how big it is (Affinity and Illustrator save 72 to the inch, not 96):
-  // ask the first time, then keep the answer with the pattern.
+  // ask the first time, then keep the answer with the pattern. Patterns saved by this app already
+  // carry their real size (unless opened and re-exported from Affinity/Illustrator).
+  const fromExternalVectorApp = /affinity\.studio|serif\.com|Adobe Illustrator/i.test(svgText.slice(0, 4000));
+  const fromThisApp = !!block && !fromExternalVectorApp;
   let svgPerInch = existing?.svgPerInch;
-  if (!keepActiveCopy && !svgPerInch && svgSizeIsUncertain(svgText)) {
+  if (!keepActiveCopy && !svgPerInch && !fromThisApp && svgSizeIsUncertain(svgText)) {
     const { askSvgPerInch } = await import("@/components/svg-scale-modal");
     svgPerInch = await askSvgPerInch(svgText, guessSvgPerInch(svgText));
   }

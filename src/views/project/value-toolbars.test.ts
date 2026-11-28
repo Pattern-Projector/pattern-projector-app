@@ -17,14 +17,14 @@ const press = (btn: Element) => {
 };
 
 describe("rotation, scale and line width toolbars", () => {
-  let actions: { updateTransform: any; refreshView: any; recenter: any; setRotation: any };
+  let actions: { updateTransform: any; refreshView: any; recenter: any; setRotation: any; toggleRotateMenu: any };
 
   beforeEach(() => {
     Object.assign(Engine.settings, {
       rotation: 0, patternScale: 100, lineWeight: 1, isCalibrating: false, showRotateMenu: false, showScaleMenu: false,
       showLineWeightMenu: false,
     });
-    actions = { updateTransform: vi.fn(), refreshView: vi.fn(), recenter: vi.fn(), setRotation: vi.fn() };
+    actions = { updateTransform: vi.fn(), refreshView: vi.fn(), recenter: vi.fn(), setRotation: vi.fn(), toggleRotateMenu: vi.fn() };
   });
 
   it("shows the rotation toolbar only while it's open; scale and line width are named, for the Display panel", () => {
@@ -77,6 +77,25 @@ describe("rotation, scale and line width toolbars", () => {
     const bars = make(actions);
     (bars.rotate.querySelector(".value-toolbar-reset") as HTMLButtonElement).click();
     expect(actions.recenter).toHaveBeenCalledTimes(1);
+  });
+
+  it("has a close button on the rotation toolbar only, and closes it on click", () => {
+    Engine.settings.showRotateMenu = true;
+    const bars = make(actions);
+    const closeBtn = bars.rotate.querySelector(".value-toolbar-close") as HTMLButtonElement | null;
+    expect(closeBtn).not.toBeNull();
+    expect(closeBtn?.getAttribute("aria-label")).toBe("Close");
+    expect(bars.scale.querySelector(".value-toolbar-close")).toBeNull();
+    expect(bars.lineWeight.querySelector(".value-toolbar-close")).toBeNull();
+
+    closeBtn!.click();
+    expect(actions.toggleRotateMenu).toHaveBeenCalledTimes(1);
+
+    const fallbackActions = { updateTransform: vi.fn(), refreshView: vi.fn(), recenter: vi.fn(), setRotation: vi.fn() };
+    const fallbackBars = make(fallbackActions);
+    (fallbackBars.rotate.querySelector(".value-toolbar-close") as HTMLButtonElement).click();
+    expect(Engine.settings.showRotateMenu).toBe(false);
+    expect(fallbackActions.refreshView).toHaveBeenCalledTimes(1);
   });
 
   it("resets the scale to 100%, and greys Reset out there", () => {

@@ -1221,8 +1221,8 @@ async function importSvgAsPiece(file: File): Promise<void> {
           (g as paper.Group).clipped = false;
         });
         Engine.normalizeImportedStrokes(item, scope);
-        Engine.applyBlendModeToShapes(item, "multiply");
-        Engine.unpackImportedSvgLayers(item, file.name);
+        const createdLayers = Engine.unpackImportedSvgLayers(item, file.name);
+        Engine.applyBlendModeToLayers(createdLayers, "multiply");
         Engine.showPatternLayers();
         Engine.saveSettings();
         scope.view.update();

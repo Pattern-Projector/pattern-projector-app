@@ -36,7 +36,7 @@ function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number,
     : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: size, magHeight: size });
 }
 
-function updateProjectMagnifier(
+export function updateProjectMagnifier(
   ctx: ProjectInteractionContext,
   clientX: number,
   clientY: number,
@@ -95,7 +95,7 @@ function updateProjectMagnifier(
       elements.callout?.hide();
     } else {
       // The magnify tool is for looking, not placing: no crosshair.
-      crosshair.style.display = s.isMagnifying ? "none" : "";
+      crosshair.style.display = s.isMagnifying ? "none" : "block";
       elements.callout?.update(clientX, clientY, magPos.left, magPos.top, magSize, 4);
     }
   } else {
@@ -406,7 +406,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const { totalW, totalH } = getStitchedDimensions();
     magnifier.style.display = "block";
     magnifier.classList.remove("magnifier-lens");
-    elements.crosshair.style.display = "";
+    elements.crosshair.style.display = "block";
     magnifier.style.width = `${size}px`;
     magnifier.style.height = `${size}px`;
     magnifier.style.left = `${pos.left}px`;

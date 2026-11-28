@@ -251,7 +251,7 @@ html[data-theme="dark"] {
 }
 
 @media (hover: hover) {
-  html[data-theme="dark"] .btn-ghost:not(.active):hover,
+  html[data-theme="dark"] .btn-ghost:not(.active):not(.btn-menu):hover,
   html[data-theme="dark"] .menu-item:not(.active):hover {
     background: var(--card-bg) !important;
     color: var(--primary-contrast) !important;
@@ -914,6 +914,14 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before,
   overflow-wrap: anywhere;
 }
 
+.btn-ghost.btn-menu,
+.btn-ghost.btn-menu::before,
+html[data-show-labels="true"] .btn-ghost.btn-menu::before,
+html[data-theme] .btn-ghost.btn-menu:not(.active):hover,
+html[data-theme] .btn-ghost.btn-menu:not(.active):hover::before {
+  color: var(--text-main) !important;
+}
+
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
    themselves; a label above each icon would overflow them. */
 html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,
@@ -1270,6 +1278,17 @@ html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
   box-shadow: none;
 }
 
+.magnifier-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  contain: paint;
+  isolation: isolate;
+  z-index: 0;
+  pointer-events: none;
+}
+
 .magnifier-content {
   position: absolute;
   top: 0;
@@ -1282,10 +1301,11 @@ html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 0);
   width: 40px;
   height: 40px;
   pointer-events: none;
+  isolation: isolate;
   z-index: 1001;
   filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
 }

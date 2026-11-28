@@ -5,7 +5,7 @@ import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
 import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
-import { getMirrorClipLine, type MirrorClipLine } from "./webgl-renderer";
+import { getMirrorClipLine, pageStrokeMargin, type MirrorClipLine } from "./webgl-renderer";
 import { markExtendStateDirty } from "@/lib/extend/controller";
 import { readPages, type SvgPage } from "@/lib/svg-pages";
 import { getLineColour, type LineColour } from "@/lib/theme";
@@ -338,8 +338,9 @@ export function updateTransform(ctx: ProjectContext) {
   const clipLine: MirrorClipLine | null = mirror ? getMirrorClipLine(mirror.line.points[0], mirror.line.points[1], mirror.side) : null;
 
   /** The SVG (non-WebGL) path's page: everything outside it clipped away. */
+  const clipPad = pageStrokeMargin(s.lineWeight);
   const pageClip = page
-    ? `inset(${page.y}px ${patternW_px - page.x - page.w}px ${patternH_px - page.y - page.h}px ${page.x}px)`
+    ? `inset(${page.y - clipPad}px ${patternW_px - page.x - page.w - clipPad}px ${patternH_px - page.y - page.h - clipPad}px ${page.x - clipPad}px)`
     : "";
 
   /** The mirrored copy for the SVG (non-WebGL) path: clipped to the side being replaced. */

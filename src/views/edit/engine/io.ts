@@ -142,20 +142,19 @@ function exportPatternSvg(): string {
   }
 
   // Set real-world physical dimensions in pt (72 DPI) so Inkscape and vector editors interpret 1:1 scale
-  const wPt = bounds.width * (72 / 96);
-  const hPt = bounds.height * (72 / 96);
+  const formatPt = (n: number) => `${Number(n.toFixed(4))}pt`;
+  const wPtStr = formatPt(bounds.width * (72 / 96));
+  const hPtStr = formatPt(bounds.height * (72 / 96));
 
-  if (svg.includes('width=')) {
-    svg = svg.replace(/\bwidth="[^"]+"/, `width="${wPt}pt"`);
-  } else {
-    svg = svg.replace(/<svg/, `<svg width="${wPt}pt"`);
-  }
-
-  if (svg.includes('height=')) {
-    svg = svg.replace(/\bheight="[^"]+"/, `height="${hPt}pt"`);
-  } else {
-    svg = svg.replace(/<svg/, `<svg height="${hPt}pt"`);
-  }
+  svg = svg.replace(/<svg\b[^>]*>/i, (rootTag) => {
+    let tag = /\swidth\s*=\s*(["'])[^"']*\1/i.test(rootTag)
+      ? rootTag.replace(/(\swidth\s*=\s*)(["'])[^"']*\2/i, `$1"${wPtStr}"`)
+      : rootTag.replace(/^<svg\b/i, `<svg width="${wPtStr}"`);
+    tag = /\sheight\s*=\s*(["'])[^"']*\1/i.test(tag)
+      ? tag.replace(/(\sheight\s*=\s*)(["'])[^"']*\2/i, `$1"${hPtStr}"`)
+      : tag.replace(/^<svg\b/i, `<svg height="${hPtStr}"`);
+    return tag;
+  });
 
   // Name each piece's group. Pieces aren't written as layers, so the project view doesn't list
   // them as layers; Inkscape still shows their names.
@@ -163,6 +162,8 @@ function exportPatternSvg(): string {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svg, "image/svg+xml");
     if (doc.documentElement) {
+      doc.documentElement.setAttribute("width", wPtStr);
+      doc.documentElement.setAttribute("height", hPtStr);
       doc.documentElement.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
       doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
 
@@ -314,6 +315,9 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
       const rawName = group.name || (group.data && group.data.groupName);
       const groupName = uniquePieceName(rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1)), importedRoot.layer ? [importedRoot.layer] : []);
       const layer = new paperScope!.Layer({ name: groupName });
+      if (group.blendMode && group.blendMode !== "normal") {
+        layer.blendMode = group.blendMode;
+      }
       const kept = keptLayerData(group.data);
       if (groupName === "Markings") kept.isMarkings = true;
       if (Object.keys(kept).length > 0) layer.data = kept;
@@ -358,6 +362,9 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   } else {
     // No explicit SVG layers: place all children in a single base layer, keeping groups intact
     const targetLayer = new paperScope!.Layer({ name: fallbackName || "Base Pattern" });
+    if (importedRoot.blendMode && importedRoot.blendMode !== "normal") {
+      targetLayer.blendMode = importedRoot.blendMode;
+    }
     const children = [...(importedRoot.children || [importedRoot])];
     children.forEach(child => {
       if (child !== importedRoot) {
@@ -375,6 +382,8 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
     targetLayer.visible = true;
     createdLayers.push(targetLayer);
   }
+
+  liftUniformBlendModeToLayers(createdLayers);
 
   // Remove any empty layers left behind (such as Paper.js initial default layer)
   const emptyLayers = project.layers.filter(
@@ -558,55 +567,149 @@ const LOOK_ATTRIBUTES = [
   "stroke-linejoin", "stroke-miterlimit", "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "style", "class",
 ];
 
-/** A path's drawing with its numbers rounded to a hundredth, so copies a hair apart match. */
-function roundedPathData(d: string): string {
-  return d.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, (n) => String(Math.round(parseFloat(n) * 100) / 100)).replace(/\s+/g, " ").trim();
+/**
+ * How far apart (in the SVG's units) two copies of a line can be and still be the same line. A
+ * pattern tiled onto pages draws a line on each page it crosses, and the pages, put back together,
+ * can be a few hundredths out.
+ */
+const SAME_PATH_TOLERANCE = 0.2;
+
+/** A path's drawing as its commands and its numbers, to compare with a little leeway. */
+function pathShape(d: string): { commands: string; numbers: number[] } {
+  const numbers = (d.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || []).map(parseFloat);
+  const commands = d.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, "").replace(/[\s,]+/g, "");
+  return { commands: `${commands}/${numbers.length}`, numbers };
 }
 
-/** Whether a path is see-through, so that drawing it twice isn't the same as once. */
+function sameNumbers(a: number[], b: number[]): boolean {
+  return a.length === b.length && a.every((n, i) => Math.abs(n - b[i]) <= SAME_PATH_TOLERANCE);
+}
+
+/** A colour that looks the same drawn twice over, even blended (multiply, screen...): black, white, none. */
+function isFlatColour(value: string | null): boolean {
+  if (value === null) return true;
+  return /^(none|transparent|black|white|#000|#000000|#fff|#ffffff|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i.test(value.trim());
+}
+
+/** A path's stroke or fill as it's drawn: its own, or what it takes from the groups it's in. */
+function paintOf(el: Element, name: "stroke" | "fill"): string | null {
+  for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
+    const inStyle = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(e.getAttribute("style") || "");
+    if (inStyle) return inStyle[1];
+    const attr = e.getAttribute(name);
+    if (attr !== null && attr !== "inherit") return attr;
+  }
+  return null;
+}
+
+/**
+ * Whether a path is see-through, so that drawing it twice isn't the same as once. Blended, a
+ * black or white line still looks the same drawn twice.
+ */
 function isSeeThrough(el: Element): boolean {
+  let blends = false;
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     for (const name of ["opacity", "fill-opacity", "stroke-opacity"]) {
       const v = e.getAttribute(name);
       if (v !== null && parseFloat(v) < 1) return true;
     }
-    if (/opacity\s*:\s*0?\.\d+|mix-blend-mode\s*:\s*(?!normal)\S/i.test(e.getAttribute("style") || "")) return true;
+    const style = e.getAttribute("style") || "";
+    if (/opacity\s*:\s*0?\.\d+/i.test(style)) return true;
+    if (/mix-blend-mode\s*:\s*(?!normal)\S/i.test(style)) blends = true;
+  }
+  return blends && !(isFlatColour(paintOf(el, "stroke")) && isFlatColour(paintOf(el, "fill")));
+}
+
+/** Whether a path is in the lines Split left over (not in any piece). */
+function isInLeftovers(el: Element): boolean {
+  for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+    if (/"isLeftovers"\s*:\s*true/.test(e.getAttribute("data-paper-data") || "")) return true;
   }
   return false;
 }
 
+/** What a path or text keeps for the app (a fold side, say): kept from a copy that's taken out. */
+function keepAppData(from: Element, to: Element) {
+  const raw = from.getAttribute("data-paper-data");
+  if (!raw) return;
+  try {
+    const kept = JSON.parse(raw);
+    const own = JSON.parse(to.getAttribute("data-paper-data") || "{}");
+    to.setAttribute("data-paper-data", JSON.stringify({ ...kept, ...own }));
+  } catch {
+    // Not data the app wrote: nothing to keep.
+  }
+}
+
+/** How a path or text looks and which piece it's in, apart from where it is. */
+function lookKey(el: Element, skip: string[]): string {
+  const parts: string[] = [];
+  for (const attr of Array.from(el.attributes).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+    if (!skip.includes(attr.name) && attr.name !== "id" && attr.name !== "data-paper-data") parts.push(`${attr.name}=${attr.value}`);
+  }
+  for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
+    parts.push(LOOK_ATTRIBUTES.map((name) => e.getAttribute(name) ?? "").join(","));
+    if (e.hasAttribute("data-piece") || e.getAttribute("data-groupmode") === "layer") parts.push(`piece=${e.getAttribute("id")}`);
+  }
+  return parts.join("|");
+}
+
+/** Of things drawn again the same (key) in about the same place (numbers), takes out all but the last. */
+function sameAgain() {
+  const lastOf = new Map<string, { numbers: number[]; el: Element }[]>();
+  return (key: string, numbers: number[], el: Element, removals: Set<Element>) => {
+    const drawn = lastOf.get(key) ?? [];
+    const earlier = drawn.findIndex((d) => sameNumbers(d.numbers, numbers));
+    if (earlier >= 0) {
+      keepAppData(drawn[earlier].el, el);
+      removals.add(drawn[earlier].el);
+      drawn.splice(earlier, 1);
+    }
+    drawn.push({ numbers, el });
+    lastOf.set(key, drawn);
+  };
+}
+
 /**
- * Takes out the paths that add nothing: ones that draw nothing, and ones drawn again, the same,
- * in the same place and piece, further up. Of those drawn again, the last stays, as it's the one on
- * top. PDFs often draw a line several times over. Returns how many were taken out.
+ * Takes out the paths and text that add nothing: paths that draw nothing, and ones drawn again,
+ * the same, in about the same place and piece, further up. Of those drawn again, the last stays,
+ * as it's the one on top. PDFs often draw a line several times over, and a pattern tiled onto
+ * pages draws a line (and a label) on each page it crosses. A line left over from Split that's
+ * drawn again in a piece goes too: it's the piece's line. Returns how many were taken out.
  */
 function removeRedundantPaths(doc: Document): number {
-  const paths = Array.from(doc.querySelectorAll("path"));
-  const lastOf = new Map<string, Element>();
-  const removals: Element[] = [];
-  for (const path of paths) {
-    const d = roundedPathData(path.getAttribute("d") || "");
+  const removals = new Set<Element>();
+  const pathAgain = sameAgain();
+  /** The lines in pieces, by where they are (not how they look), to find leftovers that repeat them. */
+  const inPieces = new Map<string, number[][]>();
+  const leftovers: { key: string; numbers: number[]; el: Element }[] = [];
+  for (const path of Array.from(doc.querySelectorAll("path"))) {
+    const { commands, numbers } = pathShape(path.getAttribute("d") || "");
     // A move and nothing after it draws nothing.
-    if (!/[lhvcsqta]/i.test(d)) {
-      removals.push(path);
+    if (!/[lhvcsqta]/i.test(commands)) {
+      removals.add(path);
       continue;
     }
+    const frame = [commands, path.getAttribute("transform") ?? ""];
+    for (let e = path.parentElement; e && e.nodeType === 1; e = e.parentElement) frame.push(e.getAttribute("transform") ?? "");
+    const frameKey = frame.join("|");
+    if (isInLeftovers(path)) leftovers.push({ key: frameKey, numbers, el: path });
+    else inPieces.set(frameKey, [...(inPieces.get(frameKey) ?? []), numbers]);
     if (isSeeThrough(path)) continue;
-    const parts: string[] = [d];
-    for (const attr of Array.from(path.attributes).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (attr.name !== "d" && attr.name !== "id") parts.push(`${attr.name}=${attr.value}`);
-    }
-    for (let e = path.parentElement; e && e.nodeType === 1; e = e.parentElement) {
-      parts.push(LOOK_ATTRIBUTES.map((name) => e.getAttribute(name) ?? "").join(","));
-      if (e.hasAttribute("data-piece") || e.getAttribute("data-groupmode") === "layer") parts.push(`piece=${e.getAttribute("id")}`);
-    }
-    const key = parts.join("|");
-    const earlier = lastOf.get(key);
-    if (earlier) removals.push(earlier);
-    lastOf.set(key, path);
+    pathAgain(`${commands}|${lookKey(path, ["d"])}`, numbers, path, removals);
+  }
+  for (const { key, numbers, el } of leftovers) {
+    if (inPieces.get(key)?.some((n) => sameNumbers(n, numbers))) removals.add(el);
+  }
+  const textAgain = sameAgain();
+  for (const text of Array.from(doc.querySelectorAll("text"))) {
+    if (isSeeThrough(text)) continue;
+    const at = [parseFloat(text.getAttribute("x") || "0"), parseFloat(text.getAttribute("y") || "0")];
+    if (at.some((n) => !isFinite(n))) continue;
+    textAgain(`${text.innerHTML}|${lookKey(text, ["x", "y"])}`, at, text, removals);
   }
   removals.forEach((el) => el.remove());
-  return removals.length;
+  return removals.size;
 }
 
 export function prepareSvgForPaperImport(
@@ -1001,6 +1104,48 @@ export function applyBlendModeToShapes(item: paper.Item, blendMode = "multiply")
     item.children.forEach((c) => applyBlendModeToShapes(c, inherited));
   } else if (!item.blendMode || item.blendMode === "normal") {
     item.blendMode = blendMode;
+  }
+}
+
+/**
+ * Gives added SVG layers a blend mode (multiply by default) so white fills become see-through
+ * without forcing per-shape blend mode switches across thousands of paths.
+ */
+export function applyBlendModeToLayers(layers: paper.Layer[], blendMode = "multiply"): void {
+  for (const layer of layers) {
+    if (!layer.blendMode || layer.blendMode === "normal") {
+      layer.blendMode = blendMode;
+    }
+  }
+}
+
+/**
+ * Upgrades layers whose leaf shapes all share the same non-normal blend mode (e.g. from older
+ * imports) to layer-level blending so drawing can composite the whole layer in a single pass.
+ */
+export function liftUniformBlendModeToLayers(layers: paper.Layer[]): void {
+  for (const layer of layers) {
+    if (layer.blendMode && layer.blendMode !== "normal") continue;
+    const leaves = layer.getItems({
+      match: (i: paper.Item) =>
+        !i.data?.isHelper &&
+        i.name !== "fabricBoundary" &&
+        (!i.parent || i.parent.className !== "CompoundPath") &&
+        (i.className === "Path" ||
+          i.className === "CompoundPath" ||
+          i.className === "Shape" ||
+          i.className === "PointText" ||
+          i.className === "Raster"),
+    });
+    if (leaves.length === 0) continue;
+    const firstMode = leaves[0].blendMode;
+    if (!firstMode || firstMode === "normal") continue;
+    if (leaves.every((leaf) => leaf.blendMode === firstMode)) {
+      layer.blendMode = firstMode;
+      leaves.forEach((leaf) => {
+        leaf.blendMode = "normal";
+      });
+    }
   }
 }
 

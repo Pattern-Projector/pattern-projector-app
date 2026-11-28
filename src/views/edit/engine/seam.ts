@@ -17,7 +17,7 @@ export function setSeamHooks(hooks: SeamHooks) {
 
 export let activeSeamAllowancePath: paper.Path | null = null;
 export let selectedSeamSegmentIndex: number = -1;
-let seamSegmentHighlightPath: paper.Path | null = null;
+let seamSegmentHighlightPath: paper.Item | null = null;
 
 export function clearSeamSegmentHighlight() {
   if (seamSegmentHighlightPath) {
@@ -26,29 +26,225 @@ export function clearSeamSegmentHighlight() {
   }
 }
 
+const SMOOTH_CORNER_COS = Math.cos((25 * Math.PI) / 180);
+const MICRO_SEGMENT_LEN = 8;
+const MAX_MICRO_CHAIN = 6;
+const MAX_MICRO_CHAIN_LEN = 24;
+const MICRO_CHORD_COS = Math.cos((45 * Math.PI) / 180);
+
+function curveTangent(curve: paper.Curve, atStart: boolean): paper.Point | null {
+  let v: paper.Point;
+  if (atStart) {
+    if (curve.handle1 && curve.handle1.length > 1e-4) {
+      v = curve.handle1;
+    } else {
+      const t = curve.getTangentAtTime?.(0.01);
+      v = t && t.length > 1e-4 ? t : curve.point2.subtract(curve.point1);
+    }
+  } else {
+    if (curve.handle2 && curve.handle2.length > 1e-4) {
+      v = curve.handle2.negate();
+    } else {
+      const t = curve.getTangentAtTime?.(0.99);
+      v = t && t.length > 1e-4 ? t : curve.point2.subtract(curve.point1);
+    }
+  }
+  return v.length > 1e-6 ? v.normalize() : null;
+}
+
+/**
+ * Returns all curve indices belonging to the same logical side as `curveIdx` (consecutive curves
+ * that meet smoothly within 25°, absorbing short micro-segments between close nodes).
+ */
+export function getSeamSideCurveIndices(path: paper.Path, curveIdx: number): number[] {
+  const curves = path.curves;
+  const n = curves.length;
+  if (curveIdx < 0 || curveIdx >= n) return [];
+
+  const nonDegenerateCount = curves.filter((c) => c.length >= 1e-3).length;
+  if (nonDegenerateCount === 0) return [];
+
+  const step = (idx: number, dir: 1 | -1): number => {
+    if (path.closed) return (idx + dir + n) % n;
+    const next = idx + dir;
+    return next >= 0 && next < n ? next : -1;
+  };
+
+  let anchor = curveIdx;
+  if (curves[anchor].length < 1e-3) {
+    // Find nearest non-degenerate curve.
+    let found = -1;
+    for (let d = 1; d < n; d++) {
+      const fwd = step(anchor, 1);
+      if (fwd >= 0 && curves[fwd].length >= 1e-3) {
+        found = fwd;
+        break;
+      }
+      anchor = fwd >= 0 ? fwd : anchor;
+    }
+    if (found < 0) {
+      for (let i = 0; i < n; i++) {
+        if (curves[i].length >= 1e-3) {
+          found = i;
+          break;
+        }
+      }
+    }
+    if (found < 0) return [];
+    anchor = found;
+  }
+
+  const walkSide = (startIdx: number): number[] => {
+    const visited = new Set<number>([startIdx]);
+
+    const walkDir = (dir: 1 | -1): number[] => {
+      const collected: number[] = [];
+      let curr = startIdx;
+      let refIdx = startIdx;
+
+      for (let guard = 0; guard < n; guard++) {
+        let next = step(curr, dir);
+        // Skip degenerate zero-length curves.
+        let degSteps = 0;
+        while (next >= 0 && !visited.has(next) && curves[next].length < 1e-3 && degSteps < n) {
+          visited.add(next);
+          next = step(next, dir);
+          degSteps++;
+        }
+        if (next < 0 || visited.has(next)) break;
+
+        const refTan = curveTangent(curves[refIdx], dir < 0);
+        const nextTan = curveTangent(curves[next], dir > 0);
+        if (refTan && nextTan && refTan.dot(nextTan) >= SMOOTH_CORNER_COS) {
+          visited.add(next);
+          collected.push(next);
+          curr = next;
+          if (curves[next].length >= MICRO_SEGMENT_LEN) refIdx = next;
+          continue;
+        }
+
+        // If `next` is a micro-segment between close nodes, peek ahead to see if the side continues smoothly.
+        if (curves[next].length < MICRO_SEGMENT_LEN && refTan) {
+          const bridge: number[] = [];
+          let probe = next;
+          let totalMicroLen = 0;
+          let substantialAfter = -1;
+          while (
+            probe >= 0 &&
+            !visited.has(probe) &&
+            !bridge.includes(probe) &&
+            bridge.length < MAX_MICRO_CHAIN
+          ) {
+            if (curves[probe].length < 1e-3) {
+              bridge.push(probe);
+              probe = step(probe, dir);
+              continue;
+            }
+            if (curves[probe].length < MICRO_SEGMENT_LEN && totalMicroLen + curves[probe].length <= MAX_MICRO_CHAIN_LEN) {
+              totalMicroLen += curves[probe].length;
+              bridge.push(probe);
+              probe = step(probe, dir);
+              continue;
+            }
+            substantialAfter = probe;
+            break;
+          }
+
+          if (substantialAfter >= 0 && !visited.has(substantialAfter) && !bridge.includes(substantialAfter)) {
+            const afterTan = curveTangent(curves[substantialAfter], dir > 0);
+            const bridgeStart = dir > 0 ? curves[next].point1 : curves[next].point2;
+            const bridgeEnd = dir > 0 ? curves[substantialAfter].point1 : curves[substantialAfter].point2;
+            const bridgeVec = bridgeEnd.subtract(bridgeStart);
+            const bridgeChordOk = bridgeVec.length < 1e-4 || bridgeVec.normalize().dot(refTan) >= MICRO_CHORD_COS;
+            if (afterTan && refTan.dot(afterTan) >= SMOOTH_CORNER_COS && bridgeChordOk) {
+              for (const bIdx of bridge) {
+                visited.add(bIdx);
+                if (curves[bIdx].length >= 1e-3) collected.push(bIdx);
+              }
+              visited.add(substantialAfter);
+              collected.push(substantialAfter);
+              curr = substantialAfter;
+              refIdx = substantialAfter;
+              continue;
+            }
+          }
+        }
+        break;
+      }
+      return collected;
+    };
+
+    const forward = walkDir(1);
+    const backward = walkDir(-1);
+    return [...backward.reverse(), startIdx, ...forward];
+  };
+
+  let side = walkSide(anchor);
+  if (curves[anchor].length < MICRO_SEGMENT_LEN) {
+    // If clicked on a micro-segment, see if an adjacent substantial curve owns it as part of its side.
+    for (const dir of [-1, 1] as const) {
+      let probe = step(anchor, dir);
+      let steps = 0;
+      while (probe >= 0 && steps < MAX_MICRO_CHAIN && curves[probe].length < MICRO_SEGMENT_LEN) {
+        probe = step(probe, dir);
+        steps++;
+      }
+      if (probe >= 0 && curves[probe].length >= MICRO_SEGMENT_LEN) {
+        const subSide = walkSide(probe);
+        if (subSide.includes(anchor)) {
+          side = subSide;
+          break;
+        }
+      }
+    }
+  }
+
+  // On a completely smooth closed loop (e.g. circle/oval with no corners), keep per-segment editing.
+  if (path.closed && side.length >= nonDegenerateCount && nonDegenerateCount > 1) {
+    return [anchor];
+  }
+  return side;
+}
+
+function makeHighlightStroke(curve: paper.Curve): paper.Path {
+  const p = new paperScope!.Path();
+  p.name = "seamSegmentHighlight";
+  p.strokeColor = inkKey(0.6);
+  p.strokeWidth = 5;
+  p.strokeScaling = false;
+  p.strokeCap = "round";
+  p.data = { isHelper: true };
+
+  const seg1 = p.add(curve.point1) as paper.Segment;
+  if (curve.handle1 && !curve.handle1.isZero()) {
+    seg1.handleOut = curve.handle1;
+  }
+  const seg2 = p.add(curve.point2) as paper.Segment;
+  if (curve.handle2 && !curve.handle2.isZero()) {
+    seg2.handleIn = curve.handle2;
+  }
+  return p;
+}
+
 function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
   clearSeamSegmentHighlight();
   if (!paperScope || !path || segIdx < 0 || !path.curves[segIdx]) return;
 
-  const curve = path.curves[segIdx];
-  const p1 = curve.point1;
-  const p2 = curve.point2;
+  const indices = getSeamSideCurveIndices(path, segIdx);
+  if (indices.length === 0) return;
 
-  seamSegmentHighlightPath = new paperScope.Path();
-  seamSegmentHighlightPath.name = "seamSegmentHighlight";
-  seamSegmentHighlightPath.strokeColor = inkKey(0.6);
-  seamSegmentHighlightPath.strokeWidth = 5;
-  seamSegmentHighlightPath.strokeScaling = false;
-  seamSegmentHighlightPath.strokeCap = "round";
-  seamSegmentHighlightPath.data = { isHelper: true };
-
-  const seg1 = seamSegmentHighlightPath.add(p1) as paper.Segment;
-  if (curve.handle1 && !curve.handle1.isZero()) {
-    seg1.handleOut = curve.handle1;
-  }
-  const seg2 = seamSegmentHighlightPath.add(p2) as paper.Segment;
-  if (curve.handle2 && !curve.handle2.isZero()) {
-    seg2.handleIn = curve.handle2;
+  if (indices.length === 1) {
+    seamSegmentHighlightPath = makeHighlightStroke(path.curves[indices[0]]);
+  } else {
+    const group = new paperScope.Group();
+    group.name = "seamSegmentHighlight";
+    group.data = { isHelper: true };
+    for (const idx of indices) {
+      if (path.curves[idx]) {
+        group.addChild(makeHighlightStroke(path.curves[idx]));
+      }
+    }
+    seamSegmentHighlightPath = group;
   }
 
   if (path.parent && path.parent.className === "Group") {
@@ -110,10 +306,12 @@ export function resolveSeamSourcePath(item: paper.Path): paper.Path {
   return item;
 }
 
-/** A path's curves as lines (with their control points), in pattern coordinates, for offsetting. */
-export function pathToEditLines(path: paper.Path): EditLine[] {
+/** A path's curves as lines (with their control points), in pattern coordinates, along with their curve indices. */
+export function pathToEditLinesWithIndices(path: paper.Path): { lines: EditLine[]; curveIndices: number[] } {
   const lines: EditLine[] = [];
-  for (const c of path.curves) {
+  const curveIndices: number[] = [];
+  for (let i = 0; i < path.curves.length; i++) {
+    const c = path.curves[i];
     if (c.length < 1e-3) continue;
     const p1 = path.localToGlobal(c.point1);
     const p2 = path.localToGlobal(c.point2);
@@ -129,8 +327,14 @@ export function pathToEditLines(path: paper.Path): EditLine[] {
       l.cy2 = h2.y;
     }
     lines.push(l);
+    curveIndices.push(i);
   }
-  return lines;
+  return { lines, curveIndices };
+}
+
+/** A path's curves as lines (with their control points), in pattern coordinates, for offsetting. */
+export function pathToEditLines(path: paper.Path): EditLine[] {
+  return pathToEditLinesWithIndices(path).lines;
 }
 
 /** Lines (from offsetting) back into a path, through `toLocal` (pattern coordinates by default). */
@@ -211,12 +415,13 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
     }
   }
 
-  const editLines = pathToEditLines(actualPath);
+  const { lines: editLines, curveIndices } = pathToEditLinesWithIndices(actualPath);
   if (editLines.length === 0) return null;
 
   const distancesPx: number[] = editLines.map((_, i) => {
-    if (existingOverrides[i] !== undefined) {
-      const segVal = existingOverrides[i];
+    const curveIdx = curveIndices[i];
+    if (existingOverrides[curveIdx] !== undefined) {
+      const segVal = existingOverrides[curveIdx];
       let sStr = String(segVal).trim();
       if (!/[a-zA-Z]$/.test(sStr)) {
         sStr += (settings.seamAllowanceUnit || "in");
@@ -267,7 +472,10 @@ export function updateSelectedSeamAllowanceSegment(distanceVal: number | string)
   pushHistory();
   const overrides = { ...(activeSeamAllowancePath.data?.segmentOverrides || {}) };
   if (selectedSeamSegmentIndex >= 0) {
-    overrides[selectedSeamSegmentIndex] = num;
+    const sideIndices = getSeamSideCurveIndices(activeSeamAllowancePath, selectedSeamSegmentIndex);
+    for (const idx of sideIndices.length > 0 ? sideIndices : [selectedSeamSegmentIndex]) {
+      overrides[idx] = num;
+    }
   } else {
     for (let i = 0; i < activeSeamAllowancePath.curves.length; i++) {
       delete overrides[i];

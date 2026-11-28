@@ -152,4 +152,41 @@ describe("offsetPath", () => {
     expect(out[1].x2).toBeCloseTo(out[2].x1, 6);
     expect(out[1].y2).toBeCloseTo(out[2].y1, 6);
   });
+
+  it("avoids spikes and bow-tie inversions on close nearly-collinear nodes with differing allowances", () => {
+    // Top side split into two nearly-collinear segments with a tiny 3px micro-segment between close nodes
+    const shape = poly([
+      [0, 0],
+      [98, 0],
+      [101, 0.15],
+      [200, 0],
+      [200, 100],
+      [0, 100],
+    ]);
+    const out = offsetPath(shape, [48, 24, 48, 24, 24, 24], true);
+    for (const seg of out) {
+      expect(seg.x1).toBeGreaterThanOrEqual(-40);
+      expect(seg.x1).toBeLessThanOrEqual(240);
+      expect(seg.y1).toBeGreaterThanOrEqual(-60);
+      expect(seg.y1).toBeLessThanOrEqual(140);
+      expect(seg.x2).toBeGreaterThanOrEqual(-40);
+      expect(seg.x2).toBeLessThanOrEqual(240);
+      expect(seg.y2).toBeGreaterThanOrEqual(-60);
+      expect(seg.y2).toBeLessThanOrEqual(140);
+    }
+
+    // Concave shallow bend with close nodes and differing allowances stays bounded (no bow-tie)
+    const concaveClose = poly([
+      [0, 0],
+      [98, 0],
+      [102, -0.4],
+      [200, 0],
+      [200, 100],
+      [0, 100],
+    ]);
+    const outConcave = offsetPath(concaveClose, [48, 48, 12, 24, 24, 24], true);
+    for (const seg of outConcave) {
+      expect(Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1)).toBeLessThan(260);
+    }
+  });
 });

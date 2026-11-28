@@ -68,37 +68,63 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     group.addChild(item);
     return item;
   };
+  const z = Math.max(0.01, zoom);
+  const strokeClear = 1 / z;
   for (const { fabric, rect, used, needed } of all) {
     // The fabric picked: a thicker edge, and a little more colour.
     const chosen = fabric.id === picked;
+    const edgeWidth = chosen ? 4 : 2;
+    const edgeOut = (edgeWidth / 2 + 1) / z;
     // The pattern's background under it, as under the pattern: its lines show whatever the theme.
     const ground = Engine.settings.svgBackgroundColor || "#ffffff";
-    add(new scope.Path.Rectangle({ rectangle: rect, fillColor: ground }));
-    if (needed.more > 0) add(new scope.Path.Rectangle({ point: rect.bottomLeft, size: [rect.width, Math.max(1, needed.px - rect.height)], fillColor: ground }));
+    add(new scope.Path.Rectangle({ rectangle: rect.expand(strokeClear * 2), fillColor: ground }));
+    if (needed.more > 0) {
+      const moreH = Math.max(1, needed.px - rect.height);
+      add(new scope.Path.Rectangle({
+        point: [rect.left - strokeClear, rect.bottom],
+        size: [rect.width + strokeClear * 2, moreH + strokeClear],
+        fillColor: ground,
+      }));
+    }
     add(new scope.Path.Rectangle({
       rectangle: rect,
       fillColor: chosen ? "rgba(51, 128, 230, 0.14)" : "rgba(51, 128, 230, 0.08)",
-      strokeColor: EDGE,
-      strokeWidth: chosen ? 4 : 2,
-      strokeScaling: false,
     }), { fabricPage: fabric.id });
+    add(new scope.Path.Rectangle({
+      rectangle: rect.expand(edgeOut * 2),
+      strokeColor: EDGE,
+      strokeWidth: edgeWidth,
+      strokeScaling: false,
+    }), { fabricBorder: fabric.id });
 
     // The more fabric the pieces past the end need, dashed, with how much.
     if (needed.more > 0) {
+      const moreH = Math.max(1, needed.px - rect.height);
+      const moreOut = (2 / 2 + 1) / z;
+      const moreBottom = rect.bottom + moreH + moreOut;
+      const moreTop = Math.min(moreBottom, rect.bottom + (edgeWidth + 1) / z);
       add(new scope.Path.Rectangle({
         point: rect.bottomLeft,
-        size: [rect.width, Math.max(1, needed.px - rect.height)],
+        size: [rect.width, moreH],
         fillColor: "rgba(217, 115, 26, 0.08)",
+      }));
+      add(new scope.Path({
+        segments: [
+          [rect.left - moreOut, moreTop],
+          [rect.left - moreOut, moreBottom],
+          [rect.right + moreOut, moreBottom],
+          [rect.right + moreOut, moreTop],
+        ],
         strokeColor: MORE,
         strokeWidth: 2,
         dashArray: [10, 6],
         strokeScaling: false,
-      }));
+      }), { fabricMoreBorder: fabric.id });
       add(new scope.PointText({
-        point: rect.bottomRight.add([-8 / zoom, 18 / zoom]),
+        point: rect.bottomRight.add([-8 / z, 18 / z]),
         content: t("Edit.fabricMoreLabel").replace("{more}", Engine.formatFabricLength(needed.more, "up", fabric)),
         fillColor: "rgba(179, 89, 13, 0.95)",
-        fontSize: 12 / zoom,
+        fontSize: 12 / z,
         fontWeight: "600",
         fontFamily: "sans-serif",
         justification: "right",
@@ -106,29 +132,30 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     }
 
     if (fabric.folded) {
+      const foldX = rect.left - (5 / 2 + 1) / z;
       add(new scope.Path.Line({
-        from: rect.topLeft,
-        to: rect.bottomLeft,
+        from: [foldX, rect.top],
+        to: [foldX, rect.bottom],
         strokeColor: INK,
         strokeWidth: 5,
         dashArray: [12, 8],
         strokeScaling: false,
-      }));
+      }), { fabricFold: fabric.id });
       add(new scope.PointText({
-        point: rect.leftCenter.add([8 / zoom, 0]),
+        point: rect.leftCenter.add([8 / z, 0]),
         content: t("Edit.fabricFold"),
         fillColor: INK,
-        fontSize: 12 / zoom,
+        fontSize: 12 / z,
         fontWeight: "600",
         fontFamily: "sans-serif",
       }));
     }
 
     // The grain, down the fabric: an arrow both ways, or one way with a nap.
-    const pad = 16 / zoom;
+    const pad = 16 / z;
     const from = rect.topRight.add([-pad, pad]);
-    const to = from.add([0, 36 / zoom]);
-    const head = 6 / zoom;
+    const to = from.add([0, 36 / z]);
+    const head = 6 / z;
     const arrow = (tip: paper.Point, dir: number) =>
       add(new scope.Path({ segments: [tip.add([-head, -head * dir]), tip, tip.add([head, -head * dir])], strokeColor: INK, strokeWidth: 2, strokeScaling: false }));
     add(new scope.Path.Line({ from, to, strokeColor: INK, strokeWidth: 2, strokeScaling: false }));
@@ -136,19 +163,20 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     if (!fabric.nap) arrow(from, -1);
 
     // The tab above it: its name, its size, and how much is used.
+    const tabY = -(8 + edgeWidth / 2) / z;
     const name = add(new scope.PointText({
-      point: rect.topLeft.add([0, -8 / zoom]),
+      point: rect.topLeft.add([0, tabY]),
       content: Engine.fabricName(fabric.id),
       fillColor: tabInk,
-      fontSize: 14 / zoom,
+      fontSize: 14 / z,
       fontWeight: "bold",
       fontFamily: "sans-serif",
     }));
     add(new scope.PointText({
-      point: new scope.Point(name.bounds.right + 10 / zoom, rect.top - 8 / zoom),
+      point: new scope.Point(name.bounds.right + 10 / z, rect.top + tabY),
       content: [sizeText(fabric), used].filter(Boolean).join("  ·  "),
       fillColor: tabInk,
-      fontSize: 12 / zoom,
+      fontSize: 12 / z,
       fontFamily: "sans-serif",
     }));
   }

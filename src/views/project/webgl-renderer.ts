@@ -222,6 +222,11 @@ const POOL_FRAGMENT_SRC = `#version 300 es
   }
 `;
 
+/** Room past a page's edge (in pattern units) so strokes right on the edge aren't clipped. */
+export function pageStrokeMargin(lineWeight: number): number {
+  return Math.min(32, Math.max(4, Math.ceil(lineWeight / 2) + 2));
+}
+
 /** How many levels below the full size a w × h texture's mipmaps go. */
 export function mipLevelCount(w: number, h: number): number {
   return Math.floor(Math.log2(Math.max(1, w, h)));
@@ -319,7 +324,7 @@ export class WebGLPatternRenderer {
   private detailCanvas: HTMLCanvasElement | null = null;
   private baseTexScale = 0;
   private detailViewKey = "";
-  private baseLayout: { cols: number; rows: number; tileW: number; tileH: number } | null = null;
+  private baseLayout: { cols: number; rows: number; tileW: number; tileH: number; rect: { x: number; y: number; w: number; h: number } } | null = null;
 
   /**
    * Highlighting the selected styles / paths without rasterizing the pattern again: an ID
@@ -644,6 +649,7 @@ export class WebGLPatternRenderer {
     const clone = svgEl.cloneNode(true) as SVGSVGElement;
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    clone.setAttribute("overflow", "visible");
     clone.setAttribute("width", String(patternW));
     clone.setAttribute("height", String(patternH));
     if (!clone.getAttribute("viewBox")) {
@@ -663,6 +669,7 @@ export class WebGLPatternRenderer {
         --line-weight: ${lineWeight}px;
         color: #000000;
         background-color: #ffffff;
+        overflow: visible;
       }
       path:not([data-seam-role]), line:not([data-seam-role]) {
         stroke-width: ${lineWeight}px !important;
@@ -706,7 +713,29 @@ export class WebGLPatternRenderer {
       return;
     }
 
-    const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+    const gl = this.gl!;
+    const pad = pageStrokeMargin(lineWeight);
+    const baseRect = { x: -pad, y: -pad, w: patternW + pad * 2, h: patternH + pad * 2 };
+    const constrained = this.isConstrainedDevice();
+    const maxGlTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, 4096);
+    const singleLimit = Math.min(constrained ? 1536 : 2500, maxGlTex);
+
+    const cols = baseRect.w > singleLimit ? 2 : 1;
+    const rows = baseRect.h > singleLimit ? 2 : 1;
+    const maxTileDim = constrained
+      ? Math.min(cols === 1 && rows === 1 ? 1536 : 1280, maxGlTex)
+      : cols === 1 && rows === 1 ? Math.min(3072, maxGlTex) : Math.min(2048, maxGlTex);
+
+    const scale = Math.min(
+      constrained ? (cols === 1 && rows === 1 ? 1.25 : 1) : (cols === 1 && rows === 1 ? 2 : 1.5),
+      (cols * maxTileDim) / Math.max(baseRect.w, 1),
+      (rows * maxTileDim) / Math.max(baseRect.h, 1)
+    );
+
+    const tileTexW = Math.max(1, Math.min(maxTileDim, Math.round((baseRect.w * scale) / cols)));
+    const tileTexH = Math.max(1, Math.min(maxTileDim, Math.round((baseRect.h * scale) / rows)));
+
+    const blob = new Blob([wrapRegion(serialized, baseRect, cols * tileTexW, rows * tileTexH)], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const img = new Image();
 
@@ -714,27 +743,8 @@ export class WebGLPatternRenderer {
       setTimeout(() => URL.revokeObjectURL(url), 10000);
       if (this.destroyed || loadId !== this.currentLoadId || !this.gl) return;
 
-      const gl = this.gl;
-      const constrained = this.isConstrainedDevice();
-      const maxGlTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, 4096);
-      const singleLimit = Math.min(constrained ? 1536 : 2500, maxGlTex);
-
-      const cols = patternW > singleLimit ? 2 : 1;
-      const rows = patternH > singleLimit ? 2 : 1;
-      const maxTileDim = constrained
-        ? Math.min(cols === 1 && rows === 1 ? 1536 : 1280, maxGlTex)
-        : cols === 1 && rows === 1 ? Math.min(3072, maxGlTex) : Math.min(2048, maxGlTex);
-
-      const scale = Math.min(
-        constrained ? (cols === 1 && rows === 1 ? 1.25 : 1) : (cols === 1 && rows === 1 ? 2 : 1.5),
-        (cols * maxTileDim) / Math.max(patternW, 1),
-        (rows * maxTileDim) / Math.max(patternH, 1)
-      );
-
       this.baseTexScale = scale;
-      const tileTexW = Math.max(1, Math.min(maxTileDim, Math.round((patternW * scale) / cols)));
-      const tileTexH = Math.max(1, Math.min(maxTileDim, Math.round((patternH * scale) / rows)));
-      this.baseLayout = { cols, rows, tileW: tileTexW, tileH: tileTexH };
+      this.baseLayout = { cols, rows, tileW: tileTexW, tileH: tileTexH, rect: baseRect };
 
       if (!this.offscreenCanvas) {
         this.offscreenCanvas = document.createElement("canvas");
@@ -771,10 +781,10 @@ export class WebGLPatternRenderer {
             texW: tileTexW,
             texH: tileTexH,
             maxLod: uploaded.maxLod,
-            x: (c * patternW) / cols,
-            y: (r * patternH) / rows,
-            w: patternW / cols,
-            h: patternH / rows,
+            x: baseRect.x + (c * baseRect.w) / cols,
+            y: baseRect.y + (r * baseRect.h) / rows,
+            w: baseRect.w / cols,
+            h: baseRect.h / rows,
           });
         }
       }
@@ -860,7 +870,7 @@ export class WebGLPatternRenderer {
     const baseKey = this.baseKey(pw, ph, params.lineWeight);
     if (this.syncedKey !== baseKey) return;
 
-    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page);
+    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page, pageStrokeMargin(params.lineWeight));
     if (!plan) return;
 
     const constrained = this.isConstrainedDevice();
@@ -1143,7 +1153,7 @@ export class WebGLPatternRenderer {
       const pw = p.patternWidth, ph = p.patternHeight;
       const built = this.buildIdMarkup(svgEl, pw, ph, p.lineWeight, 1.5 / Math.max(this.baseTexScale, 1e-6));
       if (!built) return;
-      loadSvgImage(built.markup).then((img) => {
+      loadSvgImage(wrapRegion(built.markup, layout.rect, layout.cols * layout.tileW, layout.rows * layout.tileH)).then((img) => {
         if (this.destroyed || loadId !== this.idLoadId || this.syncedKey !== baseKey || !this.gl) return;
         const textures: (WebGLTexture | null)[] = [];
         for (let r = 0; r < layout.rows; r++) {
@@ -1280,8 +1290,9 @@ export class WebGLPatternRenderer {
       gl.uniform1f(this.uHasClip, 0.0);
     }
     if (params.page && params.page.w > 0 && params.page.h > 0) {
+      const pad = pageStrokeMargin(params.lineWeight);
       gl.uniform1f(this.uHasPage, 1.0);
-      gl.uniform4f(this.uPage, params.page.x, params.page.y, params.page.w, params.page.h);
+      gl.uniform4f(this.uPage, params.page.x - pad, params.page.y - pad, params.page.w + pad * 2, params.page.h + pad * 2);
     } else {
       gl.uniform1f(this.uHasPage, 0.0);
     }
@@ -1370,6 +1381,8 @@ export function planDetailRegion(
   screenH: number,
   /** The page shown: nothing outside it is drawn, so nothing outside it needs detail. */
   page?: { x: number; y: number; w: number; h: number } | null,
+  /** Extra pattern units past the page (or pattern) edge, so strokes on the edge aren't clipped. */
+  margin = 0,
 ): { x: number; y: number; w: number; h: number; visX: number; visY: number; visW: number; visH: number; pxPerUnit: number } | null {
   const inv = invert3x3(m);
   if (!inv) return null;
@@ -1384,8 +1397,8 @@ export function planDetailRegion(
     return { x: (m[0] * x + m[1] * y + m[2]) / w, y: (m[3] * x + m[4] * y + m[5]) / w };
   };
 
-  const left = Math.max(0, page?.x ?? 0), top = Math.max(0, page?.y ?? 0);
-  const right = Math.min(patternW, page ? page.x + page.w : patternW), bottom = Math.min(patternH, page ? page.y + page.h : patternH);
+  const left = Math.max(-margin, (page?.x ?? 0) - margin), top = Math.max(-margin, (page?.y ?? 0) - margin);
+  const right = Math.min(patternW + margin, (page ? page.x + page.w : patternW) + margin), bottom = Math.min(patternH + margin, (page ? page.y + page.h : patternH) + margin);
   const corners = [toPattern(0, 0), toPattern(screenW, 0), toPattern(screenW, screenH), toPattern(0, screenH)];
   let x0 = left, y0 = top, x1 = right, y1 = bottom;
   if (corners.every((c) => c)) {
@@ -1522,7 +1535,7 @@ export function applyIdColors(svg: SVGSVGElement, strokeWidth: number): IdMaps {
   }
   const style = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "style");
   style.textContent = `
-    svg { shape-rendering: crispEdges; text-rendering: optimizeSpeed; background-color: transparent !important; }
+    svg { shape-rendering: crispEdges; text-rendering: optimizeSpeed; background-color: transparent !important; overflow: visible !important; }
     :not([data-element-id]):not([data-element-id] *):not(mask):not(mask *):not(clipPath):not(clipPath *) { fill: none !important; stroke: none !important; }
     [data-element-id]:not([data-seam-role]) { stroke-width: ${strokeWidth}px !important; }
     image { visibility: hidden !important; }

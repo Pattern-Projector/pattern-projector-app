@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planDetailRegion, mipLevelCount } from "./webgl-renderer";
+import { planDetailRegion, mipLevelCount, pageStrokeMargin } from "./webgl-renderer";
 
 describe("planDetailRegion", () => {
   it("covers what's on screen plus a margin, at the screen's resolution", () => {
@@ -32,6 +32,28 @@ describe("planDetailRegion", () => {
     // Largest at x = 0 (w = 1), where the far corner is also sheared: |(1, -0.5)| ≈ 1.118.
     expect(plan.pxPerUnit).toBeGreaterThan(1.1);
     expect(plan.pxPerUnit).toBeLessThan(1.12);
+  });
+
+  it("expands the region by margin so strokes on page or pattern edges aren't clipped", () => {
+    const pagePlan = planDetailRegion([0.2, 0, 0, 0, 0.2, 0, 0, 0, 1], 3000, 1000, 1000, 800, { x: 600, y: 0, w: 1200, h: 1000 }, 6)!;
+    expect(pagePlan.x).toBe(594);
+    expect(pagePlan.y).toBe(-6);
+    expect(pagePlan.x + pagePlan.w).toBe(1806);
+    expect(pagePlan.y + pagePlan.h).toBe(1006);
+
+    const fullPlan = planDetailRegion([1, 0, 0, 0, 1, 0, 0, 0, 1], 500, 400, 1000, 800, null, 6)!;
+    expect(fullPlan).toMatchObject({ x: -6, y: -6, w: 512, h: 412 });
+  });
+});
+
+describe("pageStrokeMargin", () => {
+  it("leaves enough room for strokes along page edges without reaching neighbouring pages", () => {
+    for (const weight of [1, 2, 6, 10]) {
+      const m = pageStrokeMargin(weight);
+      expect(m).toBeGreaterThanOrEqual(4);
+      expect(m).toBeGreaterThanOrEqual(Math.ceil(weight / 2) + 2);
+      expect(m).toBeLessThanOrEqual(32);
+    }
   });
 });
 

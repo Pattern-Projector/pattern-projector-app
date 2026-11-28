@@ -49,8 +49,8 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
     }
     text = text.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/i, (_: string, start: string, content: string, end: string) => {
       let newStart = start;
-      if (svgWidth) newStart = newStart.replace(/width\s*=\s*"[^"]*"/i, `width="${rotatedWidth}"`);
-      if (svgHeight) newStart = newStart.replace(/height\s*=\s*"[^"]*"/i, `height="${rotatedHeight}"`);
+      if (svgWidth) newStart = newStart.replace(/(\swidth\s*=\s*)"[^"]*"/i, `$1"${+(rotatedWidth / 96).toFixed(6)}in"`);
+      if (svgHeight) newStart = newStart.replace(/(\sheight\s*=\s*)"[^"]*"/i, `$1"${+(rotatedHeight / 96).toFixed(6)}in"`);
       if (viewBox) newStart = newStart.replace(/viewBox\s*=\s*"[^"]*"/i, `viewBox="0 0 ${rotatedWidth} ${rotatedHeight}"`);
       return `${newStart}<g transform="${transform}">${content}</g>${end}`;
     });

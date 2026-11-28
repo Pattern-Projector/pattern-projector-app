@@ -565,29 +565,29 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
         actions.refresh();
       };
       const step = unit === "in" ? 0.125 : 0.1;
-      const position = (axis: "x" | "y") =>
-        el("div", { class: "control-group" }, [
-          el("label", {}, [axis === "x" ? "X" : "Y"]),
-          renderStepper(
-            Number(Engine.projectToUnit(avg[axis], unit).toFixed(2)),
-            null,
-            null,
-            (val, typing) => {
-              // A number being typed isn't final: the point moves when it's entered, not on each digit.
-              if (typing) return;
-              const target = Engine.unitToProject(val, unit);
-              const delta = target - avg[axis];
-              if (Math.abs(delta) < 1e-6) return;
-              Engine.moveSelectedNodes(axis === "x" ? delta : 0, axis === "y" ? delta : 0);
-              avg[axis] = target;
-              actions.refreshCanvas();
-            },
-            step,
-            false,
-            undefined,
-            { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
-          ),
-        ]);
+      const position = (axis: "x" | "y") => {
+        const stepper = renderStepper(
+          Number(Engine.projectToUnit(avg[axis], unit).toFixed(2)),
+          null,
+          null,
+          (val, typing) => {
+            // A number being typed isn't final: the point moves when it's entered, not on each digit.
+            if (typing) return;
+            const target = Engine.unitToProject(val, unit);
+            const delta = target - avg[axis];
+            if (Math.abs(delta) < 1e-6) return;
+            Engine.moveSelectedNodes(axis === "x" ? delta : 0, axis === "y" ? delta : 0);
+            avg[axis] = target;
+            actions.refreshCanvas();
+          },
+          step,
+          false,
+          undefined,
+          { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
+        );
+        stepper.querySelector("input")?.setAttribute("aria-label", axis === "x" ? "X" : "Y");
+        return stepper;
+      };
       content.push(position("x"), position("y"));
     }
   } else if (s.activeTool === "rectangle") {

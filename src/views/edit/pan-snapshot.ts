@@ -56,10 +56,25 @@ interface ItemInternals {
   _data?: { isHelper?: boolean };
   _parent: paper.Item | null;
   _project: paper.Project;
+  _blendMode?: string;
+  _opacity?: number;
+  _visible?: boolean;
   isInserted: () => boolean;
 }
 const internals = (item: paper.Item) => item as unknown as ItemInternals;
 const isHelper = (item: paper.Item) => !!internals(item)._data?.isHelper;
+
+// Single reusable offscreen canvas for viewport/tile-clamped container blending.
+let sharedBlendCanvas: HTMLCanvasElement | null = null;
+let blendDepth = 0;
+let activeTileRect: { x: number; y: number; width: number; height: number } | null = null;
+
+function releaseSharedBlendCanvas() {
+  if (sharedBlendCanvas) {
+    sharedBlendCanvas.width = 0;
+    sharedBlendCanvas.height = 0;
+  }
+}
 
 /** What's changed in a project since its pattern's picture was taken. */
 interface ChangeTracker {
@@ -129,8 +144,9 @@ function helpersOnTop(project: paper.Project): { items: Set<paper.Item>; through
       items.add(layer);
       continue;
     }
-    // A see-through, blended or clipped layer is drawn as one: its helpers can't be drawn apart.
-    if (layer.opacity === 1 && layer.blendMode === "normal" && !layer.clipped) {
+    // A see-through, clipped, or blended layer: helpers on top of a blended layer can still be drawn
+    // separately over the composited result (leaveOut skips them during the layer's blend pass).
+    if (layer.opacity === 1 && !layer.clipped) {
       const children = layer.children;
       for (let j = children.length - 1; j >= 0 && isHelper(children[j]); j--) {
         items.add(children[j]);
@@ -146,6 +162,22 @@ function helpersOnTop(project: paper.Project): { items: Set<paper.Item>; through
 function installSkipOffscreen() {
   if (skipInstalled) return;
   skipInstalled = true;
+
+  // Let CompoundPath and PointText composite natively when they don't have both fill and stroke,
+  // avoiding per-item offscreen canvas allocations when a blend mode is used on shapes.
+  for (const Ctor of [paper.CompoundPath, paper.PointText]) {
+    const proto = Ctor?.prototype as unknown as {
+      _canComposite?: (this: paper.Item) => boolean;
+      hasFill: () => boolean;
+      hasStroke: () => boolean;
+    };
+    if (proto && !Object.prototype.hasOwnProperty.call(proto, "_canComposite")) {
+      proto._canComposite = function () {
+        return !(this.hasFill() && this.hasStroke());
+      };
+    }
+  }
+
   const proto = paper.Item.prototype as unknown as { draw: ItemDraw };
   const draw = proto.draw;
   proto.draw = function (ctx, param, parentStrokeMatrix) {
@@ -167,6 +199,83 @@ function installSkipOffscreen() {
       const parentMatrix = param.matrices[param.matrices.length - 1];
       if (parentMatrix.isIdentity() && !this.bounds.intersects(drawArea)) return;
     }
+
+    // Composite blended Layers/Groups in a single viewport/tile-clamped pass so children render
+    // directly with source-over and offscreen culling instead of allocating per-item canvases.
+    const itemInt = internals(this);
+    const blendMode = itemInt._blendMode;
+    const opacity = itemInt._opacity ?? 1;
+    const isContainer = this.className === "Layer" || this.className === "Group";
+    if (
+      isContainer &&
+      itemInt._visible !== false &&
+      opacity > 0 &&
+      blendMode &&
+      blendMode !== "normal" &&
+      !param.clip &&
+      !param.dontStart &&
+      insideDrawOnly === 0 &&
+      ctx?.canvas?.width > 0 &&
+      ctx?.canvas?.height > 0 &&
+      typeof ctx.getTransform === "function"
+    ) {
+      const cw = ctx.canvas.width;
+      const ch = ctx.canvas.height;
+      let offCanvas: HTMLCanvasElement;
+      if (blendDepth === 0) {
+        if (!sharedBlendCanvas) sharedBlendCanvas = document.createElement("canvas");
+        offCanvas = sharedBlendCanvas;
+      } else {
+        offCanvas = document.createElement("canvas");
+      }
+      if (offCanvas.width !== cw) offCanvas.width = cw;
+      if (offCanvas.height !== ch) offCanvas.height = ch;
+      const bctx = offCanvas.getContext("2d");
+      if (bctx) {
+        const cx = activeTileRect ? Math.max(0, Math.floor(activeTileRect.x)) : 0;
+        const cy = activeTileRect ? Math.max(0, Math.floor(activeTileRect.y)) : 0;
+        const cwidth = activeTileRect ? Math.min(cw - cx, Math.ceil(activeTileRect.width)) : cw;
+        const cheight = activeTileRect ? Math.min(ch - cy, Math.ceil(activeTileRect.height)) : ch;
+        if (cwidth > 0 && cheight > 0) {
+          bctx.save();
+          bctx.setTransform(1, 0, 0, 1, 0, 0);
+          bctx.clearRect(cx, cy, cwidth, cheight);
+          const t = ctx.getTransform();
+          bctx.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);
+
+          const savedBlend = itemInt._blendMode;
+          const savedOpacity = itemInt._opacity;
+          itemInt._blendMode = "normal";
+          itemInt._opacity = 1;
+          blendDepth++;
+          try {
+            draw.call(this, bctx, param, parentStrokeMatrix);
+          } finally {
+            blendDepth--;
+            itemInt._blendMode = savedBlend;
+            itemInt._opacity = savedOpacity;
+            bctx.restore();
+          }
+
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.globalAlpha = Math.max(0, Math.min(1, opacity));
+          ctx.globalCompositeOperation = blendMode as GlobalCompositeOperation;
+          ctx.drawImage(offCanvas, cx, cy, cwidth, cheight, cx, cy, cwidth, cheight);
+          ctx.restore();
+          if (blendDepth > 0) {
+            offCanvas.width = 0;
+            offCanvas.height = 0;
+          }
+          return;
+        }
+      }
+      if (blendDepth > 0) {
+        offCanvas.width = 0;
+        offCanvas.height = 0;
+      }
+    }
+
     draw.call(this, ctx, param, parentStrokeMatrix);
   };
 
@@ -494,6 +603,7 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
         return;
       }
       const project = v._project;
+      const t0 = performance.now();
       if (project) {
         bctx.save();
         bctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -502,13 +612,24 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
         bctx.clip();
         const area = tile.expand(CULL_MARGIN);
         const corners = [area.topLeft, area.topRight, area.bottomLeft, area.bottomRight].map((p) => toPattern.transform(p));
-        withDrawArea(new paper.Rectangle(corners[0], corners[3]).include(corners[1]).include(corners[2]), () => {
-          (project as unknown as { draw: ProjectDraw }).draw(bctx, pic.matrix, ratio);
-        });
-        bctx.restore();
+        activeTileRect = {
+          x: tile.x * ratio,
+          y: tile.y * ratio,
+          width: tile.width * ratio,
+          height: tile.height * ratio,
+        };
+        try {
+          withDrawArea(new paper.Rectangle(corners[0], corners[3]).include(corners[1]).include(corners[2]), () => {
+            (project as unknown as { draw: ProjectDraw }).draw(bctx, pic.matrix, ratio);
+          });
+        } finally {
+          activeTileRect = null;
+          bctx.restore();
+        }
       }
-      // The next tile after the browser's had a frame.
-      buildTimer = window.setTimeout(next, 0);
+      // Yield enough time between background tiles so user input and paints stay responsive.
+      const elapsed = performance.now() - t0;
+      buildTimer = window.setTimeout(next, Math.max(16, Math.min(200, Math.round(elapsed * 2))));
     };
     next();
   };
@@ -580,6 +701,7 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     wide = null;
     sharp.canvas.width = 0;
     pattern.canvas.width = 0;
+    releaseSharedBlendCanvas();
     trackers.delete(v._project);
     if (project) delete (project as Partial<typeof project>)._changed;
     // Back to paper.js's own drawing.

@@ -152,6 +152,18 @@ export function offsetPath(path: EditLine[], distancesPx: number | number[], isC
     const tCurr = { x: currStartNormal.y, y: -currStartNormal.x };
 
     // Intersect the two offset lines, cutting sharp convex corners square at the miter limit.
+    const det = tPrev.x * tCurr.y - tPrev.y * tCurr.x;
+    const sameDir = tPrev.x * tCurr.x + tPrev.y * tCurr.y > 0;
+    if (Math.abs(det) < 0.08 && sameDir) {
+      if (Math.abs(dPrev - dCurr) < 1e-3) {
+        const mid = { x: (pPrev.x + pCurr.x) / 2, y: (pPrev.y + pCurr.y) / 2 };
+        corners.push({ in: mid, out: mid });
+      } else {
+        corners.push({ in: pPrev, out: pCurr });
+      }
+      continue;
+    }
+
     const rawMiter = intersect(pPrev, tPrev, pCurr, tCurr);
     const cornerPt = { x: curr.x1, y: curr.y1 };
     const maxMiterDist = Math.max(Math.abs(dPrev), Math.abs(dCurr)) * MITER_LIMIT;
@@ -160,23 +172,62 @@ export function offsetPath(path: EditLine[], distancesPx: number | number[], isC
     const nPrev = { x: prevEndNormal.x * signPrev, y: prevEndNormal.y * signPrev };
     const isConvex = tCurr.x * nPrev.x + tCurr.y * nPrev.y < 0;
 
-    if (isConvex && miterDist > maxMiterDist && maxMiterDist > 0) {
-      const bx = (rawMiter.x - cornerPt.x) / miterDist;
-      const by = (rawMiter.y - cornerPt.y) / miterDist;
-      const dotPrev = tPrev.x * bx + tPrev.y * by;
-      const dotCurr = tCurr.x * bx + tCurr.y * by;
-      if (Math.abs(dotPrev) < 1e-6 || Math.abs(dotCurr) < 1e-6) {
+    if (miterDist > maxMiterDist && maxMiterDist > 0) {
+      if (isConvex) {
+        const bx = (rawMiter.x - cornerPt.x) / miterDist;
+        const by = (rawMiter.y - cornerPt.y) / miterDist;
+        const dotPrev = tPrev.x * bx + tPrev.y * by;
+        const dotCurr = tCurr.x * bx + tCurr.y * by;
+        if (Math.abs(dotPrev) < 0.05 || Math.abs(dotCurr) < 0.05) {
+          corners.push({ in: pPrev, out: pCurr });
+        } else {
+          const kPrev = (maxMiterDist - ((pPrev.x - cornerPt.x) * bx + (pPrev.y - cornerPt.y) * by)) / dotPrev;
+          const kCurr = (maxMiterDist - ((pCurr.x - cornerPt.x) * bx + (pCurr.y - cornerPt.y) * by)) / dotCurr;
+          corners.push({
+            in: { x: pPrev.x + tPrev.x * kPrev, y: pPrev.y + tPrev.y * kPrev },
+            out: { x: pCurr.x + tCurr.x * kCurr, y: pCurr.y + tCurr.y * kCurr },
+          });
+        }
+      } else if (Math.abs(det) < 0.15) {
         corners.push({ in: pPrev, out: pCurr });
       } else {
-        const kPrev = (maxMiterDist - ((pPrev.x - cornerPt.x) * bx + (pPrev.y - cornerPt.y) * by)) / dotPrev;
-        const kCurr = (maxMiterDist - ((pCurr.x - cornerPt.x) * bx + (pCurr.y - cornerPt.y) * by)) / dotCurr;
-        corners.push({
-          in: { x: pPrev.x + tPrev.x * kPrev, y: pPrev.y + tPrev.y * kPrev },
-          out: { x: pCurr.x + tCurr.x * kCurr, y: pCurr.y + tCurr.y * kCurr },
-        });
+        corners.push({ in: rawMiter, out: rawMiter });
       }
     } else {
       corners.push({ in: rawMiter, out: rawMiter });
+    }
+  }
+
+  // Collapse short segments whose offset inverted backward between close nodes.
+  for (let i = 0; i < path.length; i++) {
+    const curr = path[i];
+    const origDx = curr.x2 - curr.x1;
+    const origDy = curr.y2 - curr.y1;
+    const origLen = Math.hypot(origDx, origDy);
+    if (origLen < 1e-6) continue;
+    const prevIdx = (i - 1 + path.length) % path.length;
+    const nextIdx = (i + 1) % path.length;
+    const maxNeighborDist = Math.max(
+      Math.abs(dist(i)),
+      isClosed || i > 0 ? Math.abs(dist(prevIdx)) : 0,
+      isClosed || i < path.length - 1 ? Math.abs(dist(nextIdx)) : 0,
+    );
+    if (origLen >= maxNeighborDist * 2) continue;
+    const startCorner = corners[i];
+    const endCorner = isClosed ? corners[(i + 1) % corners.length] : corners[i + 1];
+    const offDx = endCorner.in.x - startCorner.out.x;
+    const offDy = endCorner.in.y - startCorner.out.y;
+    if (offDx * origDx + offDy * origDy < 0) {
+      const mid = {
+        x: (startCorner.out.x + endCorner.in.x) / 2,
+        y: (startCorner.out.y + endCorner.in.y) / 2,
+      };
+      const startShared = startCorner.in === startCorner.out;
+      const endShared = endCorner.in === endCorner.out;
+      startCorner.out = mid;
+      if (startShared) startCorner.in = mid;
+      endCorner.in = mid;
+      if (endShared) endCorner.out = mid;
     }
   }
 

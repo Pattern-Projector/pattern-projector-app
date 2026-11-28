@@ -409,6 +409,52 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance })).toHaveLength(1);
   });
 
+  it('adjusts the entire side when a side has intermediate close nodes and handles degenerate curves', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: 'SideWithCloseNodes' });
+    layer.activate();
+    // Rectangle whose top edge is split by two close collinear/near-collinear nodes plus a degenerate 0-length curve
+    const p = new scope.Path({
+      segments: [
+        [50, 50],
+        [120, 50],
+        [120, 50], // degenerate 0-length curve at index 1
+        [123, 50.2], // micro-segment (length ~3px) at index 2
+        [250, 50], // index 3
+        [250, 200], // right side, index 4
+        [50, 200], // bottom side, index 5
+      ],
+      closed: true,
+    });
+
+    const sa = Engine.applySeamAllowanceToPath(p);
+    expect(sa).not.toBeNull();
+
+    // Selecting any curve on the split top edge groups all non-degenerate curves of that side together
+    const topSideIndices = Engine.getSeamSideCurveIndices(p, 0);
+    expect(topSideIndices).toEqual([0, 2, 3]);
+    expect(Engine.getSeamSideCurveIndices(p, 3)).toEqual([0, 2, 3]);
+    expect(Engine.getSeamSideCurveIndices(p, 4)).toEqual([4]);
+
+    Engine.setActiveSeamAllowancePath(p, 0);
+    Engine.updateSelectedSeamAllowanceSegment(1.0);
+
+    expect(p.data.segmentOverrides[0]).toBe(1);
+    expect(p.data.segmentOverrides[2]).toBe(1);
+    expect(p.data.segmentOverrides[3]).toBe(1);
+    expect(p.data.segmentOverrides[4]).toBeUndefined();
+
+    // Changing the right side (after the degenerate curve) targets index 4 accurately, not shifted
+    Engine.setActiveSeamAllowancePath(p, 4);
+    Engine.updateSelectedSeamAllowanceSegment(0.25);
+    expect(p.data.segmentOverrides[4]).toBe(0.25);
+    expect(p.data.segmentOverrides[5]).toBeUndefined();
+  });
+
   it('duplicates what is selected, a little below and to the right in the same piece', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -3482,6 +3528,53 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const exported = Engine.exportSVG();
       expect(exported).toContain("mix-blend-mode");
       expect(exported).toContain("multiply");
+    });
+
+    it("applies multiply blend mode to layers, round-trips it, and lifts uniform leaf blend modes", async () => {
+      const paper = require("paper");
+      const { svgSizeIsUncertain } = await import("@/lib/svg-scale");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+
+      const layer = new scope.Layer({ name: "Overlay" });
+      layer.activate();
+      const rect = new scope.Path.Rectangle({ point: [10, 10], size: [50, 50], fillColor: "#fff", strokeColor: "#000" });
+      const label = new scope.PointText({ point: [20, 90], content: "Cut 1", fillColor: "#000" });
+
+      Engine.applyBlendModeToLayers([layer], "multiply");
+      expect(layer.blendMode).toBe("multiply");
+      expect(rect.blendMode).toBe("normal");
+      expect(label.blendMode).toBe("normal");
+
+      const exported = Engine.exportSVG();
+      expect(exported).toContain("mix-blend-mode");
+      expect(svgSizeIsUncertain(exported)).toBe(false);
+
+      // Re-import keeps layer-level blend mode
+      const { svg: prepared } = Engine.prepareSvgForPaperImport(exported);
+      scope.project.clear();
+      await new Promise<void>((resolve) => {
+        scope.project.importSVG(prepared, {
+          onLoad: (item: paper.Item) => {
+            const layers = Engine.unpackImportedSvgLayers(item, "Overlay");
+            expect(layers[0].blendMode).toBe("multiply");
+            resolve();
+          },
+        });
+      });
+
+      // Uniform leaf blend modes from older files are lifted to the layer
+      const legacyLayer = new scope.Layer({ name: "Legacy" });
+      legacyLayer.activate();
+      const p1 = new scope.Path.Line({ from: [0, 0], to: [10, 10], strokeColor: "#000" });
+      const p2 = new scope.PointText({ point: [10, 20], content: "Back", fillColor: "#000" });
+      p1.blendMode = "multiply";
+      p2.blendMode = "multiply";
+      Engine.liftUniformBlendModeToLayers([legacyLayer]);
+      expect(legacyLayer.blendMode).toBe("multiply");
+      expect(p1.blendMode).toBe("normal");
+      expect(p2.blendMode).toBe("normal");
     });
   });
 });

@@ -135,6 +135,10 @@ html, body {
   width: 80px;
 }
 
+.view-project .line-settings-toolbar.value-toolbar.is-pinned-vertical .value-toolbar-close {
+  align-self: center;
+}
+
 .line-settings-toolbar .control-group {
   flex-direction: row;
   align-items: center;
@@ -274,7 +278,7 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-gh
   pointer-events: none;
   white-space: nowrap;
   will-change: transform;
-  overflow: hidden;
+  overflow: visible;
   color: var(--color-black); /* Ensures currentColor lines are black for consistent color mapping */
 }
 

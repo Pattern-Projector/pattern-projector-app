@@ -100,7 +100,8 @@ export function renderProjectView(): ViewResult {
   const crosshair = el("div", { class: "magnifier-crosshair" });
   // The mirrored half of the pattern in the magnifier (see setMagnifierView).
   const magMirror = el("div", { class: "magnifier-content pattern-layer magnifier-mirror", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none;" });
-  const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, magMirror, crosshair]);
+  const magStage = el("div", { class: "magnifier-stage" }, [magContent, magMirror]);
+  const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magStage, crosshair]);
   magnifier.dataset.projectionColour = initialColour;
   const callout = createMagnifierCallout();
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
@@ -414,14 +415,19 @@ export function renderProjectView(): ViewResult {
       draftingTexts: Engine.settings.draftingTexts,
     }, { totalW, totalH });
 
+    const fmtIn = (n: number) => `${+n.toFixed(6)}in`;
     const newVbW = maxX - minX;
     const newVbH = maxY - minY;
     if (minX < vbMinX || minY < vbMinY || maxX > vbMinX + vbW || maxY > vbMinY + vbH) {
       svgEl.setAttribute("viewBox", `${minX} ${minY} ${newVbW} ${newVbH}`);
-      const newWidthIn = (newVbW / scaleX) / 96;
-      const newHeightIn = (newVbH / scaleY) / 96;
-      svgEl.setAttribute("width", `${newWidthIn}in`);
-      svgEl.setAttribute("height", `${newHeightIn}in`);
+      svgEl.setAttribute("width", fmtIn((newVbW / scaleX) / 96));
+      svgEl.setAttribute("height", fmtIn((newVbH / scaleY) / 96));
+    } else {
+      const realUnit = /^[\d.]+\s*(in|mm|cm|pt|pc)$/i;
+      if (!realUnit.test(svgEl.getAttribute("width") ?? "") || !realUnit.test(svgEl.getAttribute("height") ?? "")) {
+        svgEl.setAttribute("width", fmtIn((vbW / scaleX) / 96));
+        svgEl.setAttribute("height", fmtIn((vbH / scaleY) / 96));
+      }
     }
 
     let svgContent = "";
@@ -528,8 +534,8 @@ export function renderProjectView(): ViewResult {
       const newVbH = newH * scaleY;
 
       svgEl.setAttribute("viewBox", `${newMinX} ${newMinY} ${newVbW} ${newVbH}`);
-      svgEl.setAttribute("width", `${newW / 96}in`);
-      svgEl.setAttribute("height", `${newH / 96}in`);
+      svgEl.setAttribute("width", `${+(newW / 96).toFixed(6)}in`);
+      svgEl.setAttribute("height", `${+(newH / 96).toFixed(6)}in`);
       svgEl.setAttribute("data-offset-px-x", String(newOffsetPxX));
       svgEl.setAttribute("data-offset-px-y", String(newOffsetPxY));
 

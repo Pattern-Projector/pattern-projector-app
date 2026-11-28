@@ -1813,12 +1813,14 @@ export function setupEditGestures(
           );
 
           if (hasExistingSA && !actualPath.data?.isSeamAllowance) {
-            // Already has a seam allowance: clicking a segment selects that segment for editing
+            // Already has a seam allowance: clicking a segment selects its logical side for editing
             Engine.setActiveSeamAllowancePath(actualPath, clickedCurveIdx);
             Engine.paperScope.project.deselectAll();
             actualPath.selected = true;
-            if (actualPath.curves[clickedCurveIdx]) {
-              actualPath.curves[clickedCurveIdx].selected = true;
+            for (const idx of Engine.getSeamSideCurveIndices(actualPath, clickedCurveIdx)) {
+              if (actualPath.curves[idx]) {
+                actualPath.curves[idx].selected = true;
+              }
             }
             deps.renderDrawings();
             if (deps.refreshUI) deps.refreshUI();
