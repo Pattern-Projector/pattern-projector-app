@@ -9,6 +9,8 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { removePages, writePages, type SvgPage } from "@/lib/svg-pages";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { parsePathSubpaths } from "@/lib/pattern-geometry/svg-path";
+import { IDENTITY_MATRIX, type Point2D } from "@/lib/pattern-geometry/types";
 
 interface IOHooks {
   clearTraceNodeMarkers?: () => void;
@@ -591,8 +593,8 @@ function isFlatColour(value: string | null): boolean {
   return /^(none|transparent|black|white|#000|#000000|#fff|#ffffff|rgb\(\s*0\s*,\s*0\s*,\s*0\s*\)|rgb\(\s*255\s*,\s*255\s*,\s*255\s*\))$/i.test(value.trim());
 }
 
-/** A path's stroke or fill as it's drawn: its own, or what it takes from the groups it's in. */
-function paintOf(el: Element, name: "stroke" | "fill"): string | null {
+/** A path's stroke, fill or dashes as it's drawn: its own, or what it takes from the groups it's in. */
+function drawnStyle(el: Element, name: "stroke" | "fill" | "stroke-dasharray"): string | null {
   for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
     const inStyle = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, "i").exec(e.getAttribute("style") || "");
     if (inStyle) return inStyle[1];
@@ -617,7 +619,7 @@ function isSeeThrough(el: Element): boolean {
     if (/opacity\s*:\s*0?\.\d+/i.test(style)) return true;
     if (/mix-blend-mode\s*:\s*(?!normal)\S/i.test(style)) blends = true;
   }
-  return blends && !(isFlatColour(paintOf(el, "stroke")) && isFlatColour(paintOf(el, "fill")));
+  return blends && !(isFlatColour(drawnStyle(el, "stroke")) && isFlatColour(drawnStyle(el, "fill")));
 }
 
 /** Whether a path is in the lines Split left over (not in any piece). */
@@ -641,11 +643,14 @@ function keepAppData(from: Element, to: Element) {
   }
 }
 
+/** Attributes that name a path or keep the app's data on it, not how it looks. */
+const NOT_LOOK_ATTRIBUTES = ["id", "data-element-id", "data-paper-data"];
+
 /** How a path or text looks and which piece it's in, apart from where it is. */
 function lookKey(el: Element, skip: string[]): string {
   const parts: string[] = [];
   for (const attr of Array.from(el.attributes).sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (!skip.includes(attr.name) && attr.name !== "id" && attr.name !== "data-paper-data") parts.push(`${attr.name}=${attr.value}`);
+    if (!skip.includes(attr.name) && !NOT_LOOK_ATTRIBUTES.includes(attr.name)) parts.push(`${attr.name}=${attr.value}`);
   }
   for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
     parts.push(LOOK_ATTRIBUTES.map((name) => e.getAttribute(name) ?? "").join(","));
@@ -656,17 +661,22 @@ function lookKey(el: Element, skip: string[]): string {
 
 /** Of things drawn again the same (key) in about the same place (numbers), takes out all but the last. */
 function sameAgain() {
+  // Kept by where they start too, so a pattern with thousands of lines that look alike isn't slow.
   const lastOf = new Map<string, { numbers: number[]; el: Element }[]>();
+  const place = (key: string, numbers: number[], offset: number) => `${key}|${Math.round(numbers[0] / SAME_PATH_TOLERANCE) + offset}`;
   return (key: string, numbers: number[], el: Element, removals: Set<Element>) => {
-    const drawn = lastOf.get(key) ?? [];
-    const earlier = drawn.findIndex((d) => sameNumbers(d.numbers, numbers));
-    if (earlier >= 0) {
+    for (const offset of [-1, 0, 1]) {
+      const drawn = lastOf.get(place(key, numbers, offset));
+      const earlier = drawn?.findIndex((d) => sameNumbers(d.numbers, numbers)) ?? -1;
+      if (!drawn || earlier < 0) continue;
       keepAppData(drawn[earlier].el, el);
       removals.add(drawn[earlier].el);
       drawn.splice(earlier, 1);
+      break;
     }
-    drawn.push({ numbers, el });
-    lastOf.set(key, drawn);
+    const here = place(key, numbers, 0);
+    if (lastOf.has(here)) lastOf.get(here)!.push({ numbers, el });
+    else lastOf.set(here, [{ numbers, el }]);
   };
 }
 
@@ -694,7 +704,8 @@ function removeRedundantPaths(doc: Document): number {
     for (let e = path.parentElement; e && e.nodeType === 1; e = e.parentElement) frame.push(e.getAttribute("transform") ?? "");
     const frameKey = frame.join("|");
     if (isInLeftovers(path)) leftovers.push({ key: frameKey, numbers, el: path });
-    else inPieces.set(frameKey, [...(inPieces.get(frameKey) ?? []), numbers]);
+    else if (inPieces.has(frameKey)) inPieces.get(frameKey)!.push(numbers);
+    else inPieces.set(frameKey, [numbers]);
     if (isSeeThrough(path)) continue;
     pathAgain(`${commands}|${lookKey(path, ["d"])}`, numbers, path, removals);
   }
@@ -710,6 +721,110 @@ function removeRedundantPaths(doc: Document): number {
   }
   removals.forEach((el) => el.remove());
   return removals.size;
+}
+
+/** How close (in the SVG's units) one piece of a line has to end to where the next starts to be joined to it. */
+const JOIN_TOLERANCE = 0.01;
+
+/** How far a point can be off the straight line through its neighbours and still be left out. */
+const STRAIGHT_TOLERANCE = 0.01;
+
+/** A path's one open run of lines and curves, where it starts and ends, or null if it isn't one. */
+function openRun(d: string): { start: Point2D; end: Point2D; straight: boolean } | null {
+  const trimmed = d.trim();
+  // Starts with an absolute move, moves only once and isn't closed.
+  if (!trimmed.startsWith("M") || /[zZ]/.test(trimmed) || (trimmed.match(/[mM]/g) || []).length !== 1) return null;
+  const runs = parsePathSubpaths(trimmed, IDENTITY_MATRIX);
+  if (runs.length !== 1) return null;
+  const { points } = runs[0];
+  return { start: points[0], end: points[points.length - 1], straight: /^M[^a-zA-Z]*L[^a-zA-Z]*$/.test(trimmed) };
+}
+
+/** A path's drawing without its first move, to carry on from where the path before it ended. */
+function afterMove(d: string): string {
+  const rest = d.trim().replace(/^M[\s,]*[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?[\s,]*[-+]?(?:\d*\.\d+|\d+\.?)(?:e[-+]?\d+)?\s*/i, "");
+  // More numbers straight after a move are lines.
+  return /^[-+.\d]/.test(rest) ? `L${rest}` : rest;
+}
+
+/** Points along straight lines, without the ones in the middle of a straight stretch. */
+function withoutStraightMiddles(points: Point2D[]): Point2D[] {
+  const kept: Point2D[] = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = kept[kept.length - 1];
+    const b = points[i];
+    const c = points[i + 1];
+    const length = Math.hypot(c.x - a.x, c.y - a.y);
+    const off = length > 0 ? Math.abs((c.x - a.x) * (a.y - b.y) - (a.x - b.x) * (c.y - a.y)) / length : Infinity;
+    const between = (b.x - a.x) * (c.x - b.x) + (b.y - a.y) * (c.y - b.y) >= 0;
+    if (off > STRAIGHT_TOLERANCE || !between) kept.push(b);
+  }
+  kept.push(points[points.length - 1]);
+  return kept;
+}
+
+/**
+ * Joins lines drawn in pieces, end to end, into one path. Some PDFs draw a long line as hundreds
+ * of short ones, and each would be a path of its own to draw, pick and save. Only plain lines are
+ * joined: ones that look the same in the same group, with the same app data, no dashes (they'd
+ * start again at each piece), no fill and nothing see-through. Returns how many paths were joined into others.
+ */
+function joinLinePieces(doc: Document): number {
+  interface Piece { el: Element; key: string; d: string; start: Point2D; end: Point2D; straight: boolean; next?: Piece; joined?: boolean }
+  const groupIds = new Map<Element, number>();
+  const at = (key: string, p: Point2D, dx = 0, dy = 0) => `${key}|${Math.round(p.x / JOIN_TOLERANCE) + dx},${Math.round(p.y / JOIN_TOLERANCE) + dy}`;
+  /** The pieces that start at a point, looking in the cells around it too, as a point can be at a cell's edge. */
+  const startingAt = (key: string, p: Point2D) =>
+    [-1, 0, 1].flatMap((dx) => [-1, 0, 1].flatMap((dy) => byStart.get(at(key, p, dx, dy)) ?? []))
+      .filter((q) => Math.hypot(q.start.x - p.x, q.start.y - p.y) <= JOIN_TOLERANCE);
+  const pieces: Piece[] = [];
+  const byStart = new Map<string, Piece[]>();
+  for (const el of Array.from(doc.querySelectorAll("path"))) {
+    const dash = drawnStyle(el, "stroke-dasharray");
+    if (drawnStyle(el, "fill") !== "none" || (dash && dash !== "none") || isSeeThrough(el)) continue;
+    if (/marker/i.test(Array.from(el.attributes, (a) => `${a.name}=${a.value}`).join(" "))) continue;
+    const d = el.getAttribute("d") || "";
+    const run = openRun(d);
+    if (!run || !el.parentElement) continue;
+    if (!groupIds.has(el.parentElement)) groupIds.set(el.parentElement, groupIds.size);
+    // What the app keeps on a path (its layer, say) has to be the same too: the joined path keeps the first's.
+    const key = `${groupIds.get(el.parentElement)}|${lookKey(el, ["d"])}|${el.getAttribute("data-paper-data") ?? ""}`;
+    const piece: Piece = { el, key, d, ...run };
+    pieces.push(piece);
+    const startsHere = at(piece.key, piece.start);
+    if (byStart.has(startsHere)) byStart.get(startsHere)!.push(piece);
+    else byStart.set(startsHere, [piece]);
+  }
+  // Each piece is followed by the first piece that starts where it ends.
+  const followed = new Set<Piece>();
+  for (const piece of pieces) {
+    const next = startingAt(piece.key, piece.end).find((p) => p !== piece && !followed.has(p));
+    if (!next) continue;
+    piece.next = next;
+    followed.add(next);
+  }
+  let joined = 0;
+  // Lines are followed from their first piece; a loop of pieces, from wherever it's met.
+  for (const first of [...pieces.filter((p) => !followed.has(p)), ...pieces]) {
+    if (first.joined || !first.next) continue;
+    const line: Piece[] = [];
+    for (let p: Piece | undefined = first; p && !p.joined; p = p.next) {
+      p.joined = true;
+      line.push(p);
+    }
+    if (line.length < 2) continue;
+    let d: string;
+    if (line.every((p) => p.straight)) {
+      const points = withoutStraightMiddles([line[0].start, ...line.map((p) => p.end)]);
+      d = points.map((p, i) => `${i ? "L" : "M"}${+p.x.toFixed(3)} ${+p.y.toFixed(3)}`).join("");
+    } else {
+      d = [line[0].d.trim(), ...line.slice(1).map((p) => afterMove(p.d))].join(" ");
+    }
+    line[0].el.setAttribute("d", d);
+    line.slice(1).forEach((p) => p.el.remove());
+    joined += line.length - 1;
+  }
+  return joined;
 }
 
 export function prepareSvgForPaperImport(
@@ -989,7 +1104,11 @@ export function prepareSvgForPaperImport(
   });
 
   // 10b. Paths that draw nothing, or draw what's drawn again above.
-  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) removeRedundantPaths(doc);
+  if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+    removeRedundantPaths(doc);
+    // 10c. Lines drawn in pieces, end to end: one path each.
+    joinLinePieces(doc);
+  }
 
   // 11. Preserve data-style-group-id in data-paper-data so Paper.js retains it on item.data
   Array.from(doc.querySelectorAll("[data-style-group-id]")).forEach((el) => {

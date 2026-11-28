@@ -92,3 +92,44 @@ describe("clean-up of imported paths", () => {
     expect(paths).toHaveLength(2);
   });
 });
+
+describe("joining lines drawn in pieces", () => {
+  const line = (d: string, extra = "") => `<path d="${d}" fill="none" stroke="#000" ${extra}/>`;
+  const ds = (paths: Element[]) => paths.map((p) => p.getAttribute("d"));
+
+  it("joins straight pieces end to end into one line", () => {
+    const paths = prepare(line("M0 0L0 5", 'data-element-id="a"') + line("M0 5L0 10", 'data-element-id="b"') + line("M0 10L3 14", 'data-element-id="c"'));
+    expect(ds(paths)).toEqual(["M0 0L0 10L3 14"]);
+  });
+
+  it("joins pieces a hair apart, in any order", () => {
+    const paths = prepare(line("M0 5.004L0 10") + line("M0 0L0 5"));
+    expect(ds(paths)).toEqual(["M0 0L0 10"]);
+  });
+
+  it("joins curves without changing them", () => {
+    const paths = prepare(line("M0 0C5 0 10 5 10 10") + line("M10 10L20 10 30 10"));
+    expect(ds(paths)).toEqual(["M0 0C5 0 10 5 10 10 L20 10 30 10"]);
+  });
+
+  it("leaves dashed, filled and see-through pieces apart", () => {
+    expect(prepare(line("M0 0L0 5", 'stroke-dasharray="2 1"') + line("M0 5L0 10", 'stroke-dasharray="2 1"'))).toHaveLength(2);
+    expect(prepare(`<path d="M0 0L0 5" stroke="#000"/><path d="M0 5L0 10" stroke="#000"/>`)).toHaveLength(2);
+    expect(prepare(line("M0 0L0 5", 'stroke-opacity="0.5"') + line("M0 5L0 10", 'stroke-opacity="0.5"'))).toHaveLength(2);
+  });
+
+  it("leaves pieces apart that look different or are in different groups", () => {
+    expect(prepare(line("M0 0L0 5") + line("M0 5L0 10", 'stroke-width="3"'))).toHaveLength(2);
+    expect(prepare(`<g>${line("M0 0L0 5")}</g><g>${line("M0 5L0 10")}</g>`)).toHaveLength(2);
+  });
+
+  it("leaves closed shapes and paths with more than one part alone", () => {
+    expect(prepare(line("M0 0L0 5L5 5Z") + line("M0 0L0 -5"))).toHaveLength(2);
+    expect(prepare(line("M0 0L0 5M3 3L4 4") + line("M4 4L5 5"))).toHaveLength(2);
+  });
+
+  it("takes out a copy that's only named differently", () => {
+    const paths = prepare(`<path d="M0 0 L10 10" stroke="#000" data-element-id="p0_e1"/><path d="M0 0 L10 10" stroke="#000" data-element-id="p1_e1"/>`);
+    expect(paths).toHaveLength(1);
+  });
+});
