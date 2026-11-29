@@ -104,9 +104,6 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const len = vec.length;
     if (len < 5) return line;
 
-    let ang = Math.abs(vec.angle);
-    if (ang > 180) ang = 360 - ang;
-
     const pos = p1.multiply(1 - tParam).add(p2.multiply(tParam));
     let norm = new scope.Point(-vec.y, vec.x).normalize(10 / zoom);
     if (isAdjusted && alterState.baseBustTemplate) {
@@ -119,9 +116,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
     const labelPt = pos.add(norm);
 
-    const textContent = `${formatLength(len)} • ${ang.toFixed(1)}°`;
-
-    addHaloText(hGroup, labelPt, textContent, 9);
+    addHaloText(hGroup, labelPt, formatLength(len), 9);
 
     return line;
   };
@@ -354,7 +349,6 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   rightAnglePath.data = { isHelper: true };
   hGroup.addChild(rightAnglePath);
 
-  addLineWithInfo(t.apex, t.waistPoint, blue, [4, 4], true, isAdjusted ? 0.75 : 0.5);
   if (hasBustCut(variant, "shoulderPoint")) addLineWithInfo(t.apex, t.shoulderPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
   if (hasBustCut(variant, "neckPoint")) addLineWithInfo(t.apex, t.neckPoint, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
@@ -511,8 +505,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
     const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
     const cfApex = baseT.apex.add(cfShift);
-    const cfWaist = baseT.waistPoint.add(cfShift);
-    if (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1) {
+    if (!variant.rigidSide && (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1)) {
+      const cfWaist = baseT.waistPoint.add(cfShift);
       addSpreadWedge(hGroup, [baseT.apex, t.apex, t.waistPoint, cfWaist], isRemove);
     }
 
@@ -751,13 +745,15 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   for (const def of variant.extras) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
-    if (def.key === "sideDartCentre" || def.key === "waistDartCentre" || def.key === "sideSeamCut") {
+    if (def.key === "sideDartCentre" || def.key === "sideSeamCut") {
       addLineWithInfo(pt, t.apex, blue, [4, 4], false);
     } else if (def.rides !== "side" && def.rides !== "waist" && def.rides !== "centreline" && def.rides !== "centreline_waist") {
       addLineWithInfo(pt, t.apex, blue, [6, 3], false);
     }
     const r = def.key.toLowerCase().includes("point") ? 6 : 5;
-    const offset = def.key === "waistDartPoint" ? new scope.Point(0, 20 / zoom) : new scope.Point(0, -14 / zoom);
+    const offset = def.key.startsWith("waistDart")
+      ? new scope.Point(0, pt.y >= t.apex.y ? 20 / zoom : -14 / zoom)
+      : new scope.Point(0, -14 / zoom);
     addHandle(pt, def.key, i18n(`Bust.marks.${def.key}`), blue, r, offset);
   }
 

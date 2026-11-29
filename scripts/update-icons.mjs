@@ -139,7 +139,7 @@ const CUSTOM = {
   // A notch as patterns mark it: a triangle standing on the cutting line, pointing out from it.
   notch: { viewBox: "0 0 256 256", body: '<path d="M72 184H184L128 64Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 184H224M72 184L128 64L184 184"/>' },
   // Fabric folded in half: Phosphor's blueprint with its rolled edge folded further over (the tone).
-  folded: { viewBox: "0 0 256 256", body: '<path d="M56 40H112V176H56a32 32 0 0 0-32 32V72a32 32 0 0 1 32-32Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M112 56H232V208H56a32 32 0 0 1-32-32V72a32 32 0 0 1 32-32H112V176H56a32 32 0 0 0-32 32"/>' },
+  folded: { viewBox: "0 0 256 256", body: '<path d="M48 40H176V160H48a24 24 0 0 0-24 24V64a24 24 0 0 1 24-24Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M176 64H232V208H48a24 24 0 0 1-24-24V64a24 24 0 0 1 24-24H176V160H48a24 24 0 0 0-24 24"/>' },
   // A pattern piece (bodice shape) with a plus in the middle matching Phosphor's file-plus.
   add_piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54ZM104 152H152M128 128V176"/>' },
   // Three lines, one picked (the tone band) under a pointer.

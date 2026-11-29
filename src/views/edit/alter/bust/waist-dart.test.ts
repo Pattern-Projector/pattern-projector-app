@@ -57,7 +57,7 @@ describe("bust adjustment: waist dart only", () => {
     expect(keys).toEqual(["waistDartCentre", "waistDartPoint", "waistDartLeft", "waistDartRight"]);
   });
 
-  it("uses short waist dart labels and places the dart point label below its node", () => {
+  it("uses short waist dart labels and places all waist dart labels below their nodes", () => {
     const helperGroup = AlterEngine.alterState.helperGroup!;
     const texts = helperGroup.getItems({ match: (i: paper.Item) => i instanceof paper.PointText }) as paper.PointText[];
     const contents = texts.map((txt) => txt.content);
@@ -69,8 +69,39 @@ describe("bust adjustment: waist dart only", () => {
     const ep = AlterEngine.alterState.bustTemplate!.extraPoints!;
     const pointLabel = texts.find((txt) => txt.content === "Dart point")!;
     const centreLabel = texts.find((txt) => txt.content === "Dart centre")!;
+    const leftLabel = texts.find((txt) => txt.content === "Dart left")!;
+    const rightLabel = texts.find((txt) => txt.content === "Dart right")!;
     expect(pointLabel.point.y).toBeGreaterThan(ep.waistDartPoint.y);
-    expect(centreLabel.point.y).toBeLessThan(ep.waistDartCentre.y);
+    expect(centreLabel.point.y).toBeGreaterThan(ep.waistDartCentre.y);
+    expect(leftLabel.point.y).toBeGreaterThan(ep.waistDartLeft.y);
+    expect(rightLabel.point.y).toBeGreaterThan(ep.waistDartRight.y);
+  });
+
+  it("uses purple for the original outline ghost, omits angles, and omits extra bust-to-waist lines", () => {
+    const helperGroup = AlterEngine.alterState.helperGroup!;
+    const ghosts = helperGroup.getItems({
+      match: (i: paper.Item) => Boolean(i.data?.isOriginalGhost) && i instanceof paper.Path,
+    }) as paper.Path[];
+    expect(ghosts.length).toBeGreaterThan(0);
+    for (const ghost of ghosts) {
+      expect(ghost.strokeColor?.toCSS(true)).toBe("#7341a8");
+    }
+
+    const texts = helperGroup.getItems({ match: (i: paper.Item) => i instanceof paper.PointText }) as paper.PointText[];
+    expect(texts.some((txt) => /\bin\b|\bcm\b/.test(txt.content))).toBe(true);
+    expect(texts.some((txt) => txt.content.includes("°"))).toBe(false);
+
+    const t = AlterEngine.alterState.bustTemplate!;
+    const hasLineBetween = (a: paper.Point, b: paper.Point) =>
+      helperGroup.getItems({
+        match: (i: paper.Item) =>
+          i instanceof paper.Path &&
+          i.segments.length === 2 &&
+          ((i.firstSegment.point.getDistance(a) < 1 && i.lastSegment.point.getDistance(b) < 1) ||
+            (i.lastSegment.point.getDistance(a) < 1 && i.firstSegment.point.getDistance(b) < 1)),
+      }).length > 0;
+    expect(hasLineBetween(t.apex, t.waistPoint)).toBe(false);
+    expect(hasLineBetween(t.apex, t.extraPoints!.waistDartCentre)).toBe(false);
   });
 
   it("turns the side out by the amount, keeps the side seam's length, and puts what's added into the waist dart", () => {

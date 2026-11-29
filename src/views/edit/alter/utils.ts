@@ -1,4 +1,5 @@
 import * as Engine from "@/views/edit/engine";
+import { PATH_COLOR } from "@/views/edit/engine/ink";
 import { alterState, getHelperGroup } from "./state";
 
 export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): number {
@@ -228,7 +229,7 @@ export function renderOriginalGhost() {
     for (const outline of outlinesOf(layer)) {
       const ghost = outline.clone({ insert: false });
       ghost.data = { isHelper: true, isOriginalGhost: true };
-      ghost.strokeColor = new scope.Color("#3b82f6");
+      ghost.strokeColor = new scope.Color(PATH_COLOR);
       ghost.dashArray = [5, 4];
       ghost.strokeWidth = 1.5;
       ghost.strokeScaling = false;
