@@ -1,9 +1,10 @@
 /** Rectangle: a drag draws one, and a tap makes one the size showing in the toolbar. */
 import * as Engine from "@/views/edit/engine";
-import type { Drag, ToolContext } from "../drag";
+import type { Drag, Press, ToolContext } from "../drag";
+import { pressItem } from "./transform";
 
 /** Shows a size (in pattern units) in the toolbar's width and height. */
-export function showRectangleSize(width: number, height: number) {
+function showRectangleSize(width: number, height: number) {
   const s = Engine.settings;
   const ppi = (s.rectangleUnit || "in") === "in" ? 96 : 96 / 2.54;
   s.rectangleWidth = (width / ppi).toFixed(2);
@@ -31,7 +32,7 @@ function addRectangle(from: paper.Point, to: paper.Point) {
   Engine.saveSettings();
 }
 
-export function drawRectangle(ctx: ToolContext, start: paper.Point): Drag {
+function drawRectangle(ctx: ToolContext, start: paper.Point): Drag {
   Engine.paperScope!.project.deselectAll();
   Engine.setActiveRectangleItem(null);
   Engine.clearLayoutSelectionBoxes();
@@ -61,4 +62,32 @@ export function drawRectangle(ctx: ToolContext, start: paper.Point): Drag {
       ctx.deps.renderDrawings();
     },
   };
+}
+
+/** A press on a rectangle picks it; elsewhere a drag draws one. */
+export function pressRectangle(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
+  const { deps } = ctx;
+  const s = Engine.settings;
+  if (!Engine.paperScope) return null;
+  // Check if clicking an existing rectangle to select and drag it
+  const hit = Engine.paperScope.project.hitTest(pt, {
+    fill: true,
+    stroke: true,
+    tolerance: 16 / s.zoom,
+    match: (h: paper.HitResult) => !!h.item?.data?.isRectangle && !h.item?.data?.isHelper
+  });
+  if (hit && hit.item) {
+    const selectRect = () => {
+      Engine.paperScope!.project.deselectAll();
+      hit.item.selected = true;
+      Engine.setActiveRectangleItem(hit.item as paper.Path);
+      showRectangleSize(hit.item.bounds.width, hit.item.bounds.height);
+      Engine.updateLayoutSelectionBoxes();
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    };
+    return pressItem(ctx, e, hit.item.selected, selectRect);
+  }
+
+  return drawRectangle(ctx, pt);
 }

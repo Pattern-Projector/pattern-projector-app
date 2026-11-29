@@ -185,3 +185,14 @@ export function findStampAtPoint(pt: paper.Point, tolerance: number): paper.Item
   }
   return closestStamp;
 }
+
+/** The outermost group an item's in (a pattern piece's, say), so what's added beside it goes in too. */
+export function outermostGroupOf(item: paper.Item | undefined): paper.Item | null {
+  let group: paper.Item | null = null;
+  let parent = item?.parent;
+  while (parent && parent.className === "Group" && parent.name !== "Background") {
+    group = parent;
+    parent = parent.parent;
+  }
+  return group;
+}

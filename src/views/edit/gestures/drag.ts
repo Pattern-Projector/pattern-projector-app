@@ -16,17 +16,23 @@ export interface Drag {
   interrupt?: () => void;
   /** Follows every move from the first, not only once it's gone far enough to be a drag. */
   immediate?: boolean;
+  /** Carries on if the tool's switched (by key) part way through. */
+  anyTool?: boolean;
+  /** It's panning the canvas. */
+  isPan?: boolean;
   /** Enter or Escape cancels it. */
   cancelsOnKey?: boolean;
   /** It's moving one of the bust template's marks: undo takes the template away. */
   isBustMark?: boolean;
 }
 
-/** What a press did: started a drag, left it to pan the canvas, or (null) was all dealt with. */
-export type Press = Drag | "pan" | null;
+/** What a press did: started a drag, or (null) was all dealt with. */
+export type Press = Drag | null;
 
 /** What the tools get to work with. */
 export interface ToolContext {
+  /** The canvas's element. */
+  wrapper: HTMLElement;
   deps: EditGestureDeps;
   /** Draws the canvas again, and brings the toolbar and drawer up to date. */
   redraw: () => void;

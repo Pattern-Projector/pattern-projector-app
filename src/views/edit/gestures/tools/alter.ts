@@ -5,12 +5,13 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { Drag, Press, ToolContext } from "../drag";
+import { panDrag } from "./pan";
 
 export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
   const s = Engine.settings;
   const activeLayer = Engine.getActiveLayer();
   if (Engine.isLayerLocked(activeLayer)) {
-    return "pan";
+    return panDrag(ctx, e);
   }
   if (AlterEngine.alterState.mode === "slash_spread") {
     const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
@@ -33,7 +34,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
       return slashDrag(ctx, "end");
     }
 
-    return "pan";
+    return panDrag(ctx, e);
   } else if (AlterEngine.alterState.mode === "add_seam") {
     const hit = AlterEngine.seamHitAt(pt, (e.pointerType === "touch" ? 22 : 14) / s.zoom);
     if (hit?.kind === "point") {
@@ -43,7 +44,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
     if (hit?.kind === "line") {
       return seamLineDrag(ctx, hit.curve, pt.clone());
     }
-    return "pan";
+    return panDrag(ctx, e);
   } else if (AlterEngine.alterState.mode === "bust_adjustment") {
     const isAdjusted = Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4;
     const princess = AlterEngine.isPrincess(AlterEngine.alterState.bustPatternType);
@@ -64,7 +65,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
         return bustMarkDrag(ctx, hitHandle.item.data.isBustHandle);
       }
       if (princess) {
-        return "pan";
+        return panDrag(ctx, e);
       }
       const t = AlterEngine.alterState.bustTemplate;
       const armPt = t ? (t.armscyeSide || t.armholePoint1) : null;
@@ -80,7 +81,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
       if (t?.sideSeamControlLower && pt.getDistance(t.sideSeamControlLower) < 20 / s.zoom) {
         return bustMarkDrag(ctx, "sideSeamControlLower");
       }
-      return "pan";
+      return panDrag(ctx, e);
     }
 
     // Move, Turn and Flip, above the template.
@@ -138,7 +139,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
         }
       }
     }
-    return "pan";
+    return panDrag(ctx, e);
   }
   return null;
 }

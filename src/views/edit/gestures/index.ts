@@ -1,6 +1,5 @@
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { layoutLayerAt } from "@/views/edit/layout-pieces";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { t } from "@/lib/i18n";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
@@ -20,27 +19,23 @@ import {
 } from "../cutting";
 import { viewToProject, type EditGestureDeps } from "./context";
 import { createGestureCursor } from "./cursor";
-import { bendableCurveAt, distanceTo, findStampAtPoint, isBendable, lineTolerance, pathAt, type Bend } from "./hit-test";
+import { bendableCurveAt, lineTolerance, pathAt, type Bend } from "./hit-test";
 import { createGestureKeyboard } from "./keyboard";
 import { createGestureMagnifier } from "./magnifier";
-import { topPickedItems } from "./nudge";
+import { putOnTop } from "./on-top";
 import { scrollOrZoom, startPinch } from "./viewport";
 import type { Drag, Press, ToolContext } from "./drag";
 import { pressAlter } from "./tools/alter";
 import { createMeasureTool } from "./tools/measure";
 import { pressNotch } from "./tools/notch";
-import { drawRectangle, showRectangleSize } from "./tools/rectangle";
-
-/** Screen pixels between the lasso's points. */
-const LASSO_STEP_PX = 3;
-
-/** The size a text shows at: its font size times how much it's been resized. */
-function textSizeOf(text: paper.PointText): number {
-  const base = Number(text.fontSize) || 72;
-  const m = text.matrix;
-  const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
-  return Math.max(1, Math.round(base * scale));
-}
+import { panDrag } from "./tools/pan";
+import { pressRectangle } from "./tools/rectangle";
+import { pressSeamAllowance } from "./tools/seam-allowance";
+import { pressSelect } from "./tools/select";
+import { boxDrag, lassoDrag } from "./tools/selection-shape";
+import { placeStampAt, pressStamp } from "./tools/stamp";
+import { pressText } from "./tools/text";
+import { pressSelectionHandle, startTwist } from "./tools/transform";
 
 export function setupEditGestures(
   wrapper: HTMLElement,
@@ -48,42 +43,24 @@ export function setupEditGestures(
 ) {
   const pointers = new Map<number, PointerEvent>();
   const pointerStartPos = new Map<number, { clientX: number; clientY: number }>();
-  let lastPointerPos = { clientX: 0, clientY: 0 };
   let isDragThresholdExceeded = false;
   let touchStartTime = 0;
   let touchStartCount = 0;
   let hadMultiplePointers = false;
 
-  let isRotatingSelection = false;
-  let didPushRotateHistory = false;
-  let rotateCenter: paper.Point | null = null;
-  let rotateStartAngle = 0;
-  let rotateRawAngle = 0;
-  let rotateTargetItem: paper.Item | null = null;
-  let isScalingSelection = false;
-  let didPushScaleHistory = false;
-  let scaleCenter: paper.Point | null = null;
-  let scaleStartDistance = 0;
-  let scaleTargetItem: paper.Item | null = null;
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
   let hoveringHandleCursor: "move" | "rotate" | "resize" | null = null;
-  let isTwisting = false;
-  let twistLayer: paper.Layer | null = null;
-  let twistAngle = 0;
-  let twistRawTurn = 0;
-  let twistAppliedTurn = 0;
-  let twistMid: paper.Point | null = null;
-  let didPushTwistHistory = false;
-
   const { updateMagnifier, refreshMagnifier, hideMagnifier } = createGestureMagnifier(deps);
   const cursor = createGestureCursor(wrapper, deps);
-  const { applyHandleCursor, applyRotateCursor, restoreCursor } = cursor;
+  const { applyHandleCursor, restoreCursor } = cursor;
   const toPattern = (x: number, y: number) => viewToProject(wrapper, x, y);
-  /** Two fingers zooming and panning: moves the view with them. */
+  /** Two fingers zooming and panning, or turning the piece picked: one or the other. */
   let pinch: ReturnType<typeof startPinch> | null = null;
+  let twist: ReturnType<typeof startTwist> | null = null;
 
   const ctx: ToolContext = {
+    wrapper,
     deps,
     redraw: () => {
       deps.renderDrawings();
@@ -103,12 +80,14 @@ export function setupEditGestures(
   let drag: Drag | null = null;
   let dragTool = Engine.settings.activeTool;
 
+  const switchedTools = (d: Drag) => !d.anyTool && Engine.settings.activeTool !== dragTool;
+
   /** Stops hearing about the drag under way, and returns it to be ended or cancelled. */
   const takeDrag = (): Drag | null => {
     const taken = drag;
     drag = null;
     // Switching tools (by key) part way through cancels it.
-    if (taken && Engine.settings.activeTool !== dragTool) {
+    if (taken && switchedTools(taken)) {
       taken.cancel();
       return null;
     }
@@ -121,216 +100,11 @@ export function setupEditGestures(
     if (taken) (taken.interrupt ?? taken.cancel)();
   };
 
-  const normalizeAngleDelta = (deg: number) => ((deg + 540) % 360) - 180;
-  const finishTransform = (didPushHistory: boolean) => {
-    if (didPushHistory) Engine.saveSettings();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
-  };
-
   const endTwist = () => {
-    if (!isTwisting) return;
-    isTwisting = false;
-    twistLayer = null;
-    twistMid = null;
-    finishTransform(didPushTwistHistory);
-    didPushTwistHistory = false;
+    twist?.end();
+    twist = null;
   };
 
-  const endScale = () => {
-    if (!isScalingSelection) return;
-    isScalingSelection = false;
-    // Resizing a stamp sets the size for the next one.
-    if (scaleTargetItem && scaleTargetItem.data?.isStamp) {
-      Engine.settings.stampSize = Math.round(Engine.stampSizeOf(scaleTargetItem));
-    }
-    // Resizing text sets the size for the next one.
-    if (scaleTargetItem && scaleTargetItem.className === "PointText") {
-      Engine.settings.textSize = textSizeOf(scaleTargetItem as paper.PointText);
-    }
-    scaleCenter = null;
-    scaleTargetItem = null;
-    finishTransform(didPushScaleHistory);
-  };
-
-  const endRotate = () => {
-    if (!isRotatingSelection) return;
-    isRotatingSelection = false;
-    // Turning a stamp sets which way round the next one goes.
-    if (rotateTargetItem && rotateTargetItem.data?.isStamp) {
-      Engine.settings.stampRotation = rotateTargetItem.data.rotation || 0;
-    }
-    rotateCenter = null;
-    rotateTargetItem = null;
-    finishTransform(didPushRotateHistory);
-    restoreCursor();
-  };
-
-  const placeStampAt = (pt: paper.Point, iconName?: string): paper.Group | null => {
-    if (!Engine.paperScope || !Engine.paperScope.project) return null;
-    const s = Engine.settings;
-    const activeLayer = Engine.getActiveLayer();
-    if (Engine.isLayerLocked(activeLayer)) return null;
-
-    const icon = iconName || s.currentStampIcon || "svg-buttonhole";
-    Engine.pushHistory();
-
-    const hit = Engine.paperScope.project.hitTest(pt, {
-      fill: true,
-      stroke: true,
-      tolerance: 20,
-      match: (h: paper.HitResult) => !h.item?.data?.isHelper && !h.item?.data?.isStamp,
-    });
-    let targetGroup: paper.Item | null = null;
-    if (hit && hit.item) {
-      let curr = hit.item;
-      while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
-        targetGroup = curr.parent;
-        curr = curr.parent;
-      }
-    }
-
-    const stampGroup = new Engine.paperScope.Group();
-    // The same size and way round as the last stamp that was resized or turned.
-    const size = s.stampSize || 20;
-    const rotation = s.stampRotation || 0;
-    stampGroup.data = { isStamp: true, icon, size, rotation };
-
-    Engine.drawStampMarks(stampGroup, icon, pt, size);
-    if (rotation) stampGroup.rotate(rotation, pt);
-
-    if (targetGroup) {
-      targetGroup.addChild(stampGroup);
-    }
-    Engine.paperScope.project.deselectAll();
-    stampGroup.selected = true;
-    Engine.setActiveStampItem(stampGroup);
-    Engine.saveSettings();
-    Engine.updateLayoutSelectionBoxes();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
-    return stampGroup;
-  };
-
-  let isDraggingCanvas = false;
-  /** Pressed on an unselected item: a drag pans; a tap (on release) selects it. */
-  let pendingTapAction: (() => void) | null = null;
-  let isDraggingActiveGroup = false;
-  /** Select tool: clicked an already-picked piece, so a release without dragging deselects it. */
-  let pendingDeselectPiece = false;
-  /** The copy on a fabric being dragged. */
-  let layoutDragLayer: paper.Group | null = null;
-  let didPushDragGroupHistory = false;
-
-  let selectionPath: paper.Path | null = null;
-  let rectSelectStart: paper.Point | null = null;
-  let isDrawingSelection = false;
-
-  /**
-   * Puts a helper that follows the pointer at the very top, with the pen's points. There it's
-   * drawn apart from the pattern, which isn't drawn again each time it moves (see pan-snapshot).
-   */
-  const putOnTop = <T extends paper.Item>(item: T): T => {
-    const top = Engine.getTopVisibleLayer();
-    if (top && top.visible && item !== top.lastChild) {
-      if (item.parent !== top) top.addChild(item);
-      else item.bringToFront();
-    }
-    return item;
-  };
-
-  /**
-   * Starts drawing round or across things to choose them. Choosing isn't a change, so there's
-   * nothing for the history. The pointer is captured so letting go over a toolbar still finishes.
-   */
-  const startSelectionShape = (path: paper.Path, e: PointerEvent) => {
-    styleGuideLine(path);
-    path.fillColor = inkKey(0.06);
-    putOnTop(path);
-    selectionPath = path;
-    isDrawingSelection = true;
-    try {
-      wrapper.setPointerCapture(e.pointerId);
-    } catch {}
-  };
-
-  const startLasso = (pt: paper.Point, e: PointerEvent) => {
-    if (!Engine.paperScope) return;
-    const path = new Engine.paperScope.Path();
-    path.add(pt);
-    rectSelectStart = null;
-    startSelectionShape(path, e);
-  };
-
-  const startRectSelect = (pt: paper.Point, e: PointerEvent) => {
-    if (!Engine.paperScope) return;
-    const path = new Engine.paperScope.Path.Rectangle(pt, pt);
-    path.data = { isBox: true };
-    rectSelectStart = pt.clone();
-    startSelectionShape(path, e);
-  };
-  /** Lets go of everything picked, on the canvas and in the toolbar. */
-  const letGoOfEverything = () => {
-    if (!Engine.paperScope) return;
-    Engine.setPiecePicked(false);
-    Engine.setSelectMore(false);
-    Engine.paperScope.project.deselectAll();
-    Engine.clearPathHandles();
-    Engine.clearLayoutSelectionBoxes();
-    Engine.setActiveGrainlineItem(null);
-    Engine.setActiveStampItem(null);
-    Engine.setActiveSeamAllowancePath(null, -1);
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
-  };
-
-  /**
-   * Style: a tap on a line or text picks all the lines or texts drawn like it, in every piece
-   * (Select more or Shift adds another style). A drag pans, and a press on what's picked moves it.
-   */
-  const pickStyleAt = (pt: paper.Point, e: PointerEvent) => {
-    if (!Engine.paperScope) return;
-    const layers = Engine.paperScope.project.layers.filter(
-      (l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l),
-    );
-    const tolerance = (e.pointerType === "touch" ? 20 : 12) / Engine.settings.zoom;
-    let hit: paper.Item | null = null;
-    for (let i = layers.length - 1; i >= 0 && !hit; i--) {
-      hit = layers[i].hitTest(pt, {
-        fill: true,
-        stroke: true,
-        tolerance,
-        match: (h: paper.HitResult) => h.item?.name !== "fabricBoundary" && Engine.styleKeyOf(h.item) !== null,
-      })?.item ?? null;
-    }
-    isDraggingCanvas = true;
-    if (!hit) {
-      letGoOfEverything();
-      return;
-    }
-    const picked = hit;
-    const additive = e.shiftKey || Engine.isSelectMore();
-    if (picked.selected && !additive) {
-      isDraggingCanvas = false;
-      isDraggingItems = true;
-      didPushDragGroupHistory = false;
-      return;
-    }
-    pendingTapAction = () => {
-      Engine.setPiecePicked(false);
-      Engine.setActiveGrainlineItem(null);
-      Engine.setActiveStampItem(null);
-      Engine.pickStyleOf(layers, picked, additive);
-      if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
-      Engine.setPickedPath(null);
-      Engine.clearPathHandles();
-      Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    };
-  };
-
-  let isDraggingItems = false;
   let tracePreviewLine: paper.Path.Line | null = null;
   /** A point being dragged (with the others picked). */
   let dragHandle: { segment: paper.Segment; path: paper.Path } | null = null;
@@ -359,8 +133,6 @@ export function setupEditGestures(
   let heldWaypoints: { refit: () => void } | null = null;
   /** Pen: pressed, not on a line: a point's dropped where the pointer's let go. */
   let pendingTraceDrop = false;
-  /** A text pressed to write in: opened on the pattern when it's let go, unless it was dragged. */
-  let pendingTextEdit: paper.PointText | null = null;
   /** Pen: the ring round the first point when a select there would close the shape. */
   let closeRing: paper.Path | null = null;
 
@@ -375,22 +147,6 @@ export function setupEditGestures(
     lastTapTime = second ? -Infinity : now;
     lastTapPos = { clientX: e.clientX, clientY: e.clientY };
     return second;
-  };
-
-  /** Select: a whole piece picked, to move or turn (rather than lines of it). */
-  const pickPiece = (layer: paper.Layer) => {
-    Engine.paperScope?.project.deselectAll();
-    Engine.setActiveGrainlineItem(null);
-    Engine.setActiveStampItem(null);
-    Engine.setActiveSeamAllowancePath(null, -1);
-    Engine.setPickedPath(null);
-    layer.activate();
-    Engine.settings.activeLayerName = layer.name;
-    Engine.setPiecePicked(true);
-    Engine.clearPathHandles();
-    Engine.updateLayoutSelectionBoxes();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
   };
 
   const showBendHighlight = (bend: Bend | null) => {
@@ -697,26 +453,20 @@ export function setupEditGestures(
     return true;
   };
 
-  /** Takes up what a tool's press did. */
+  /** Takes up the drag a press started, if it did. */
   const startDrag = (press: Press) => {
-    if (press === "pan") {
-      isDraggingCanvas = true;
-      return;
-    }
     drag = press;
     dragTool = Engine.settings.activeTool;
   };
 
   const followDrag = (e: PointerEvent) => {
-    if (Engine.settings.activeTool !== dragTool) takeDrag();
+    if (drag && switchedTools(drag)) takeDrag();
     drag?.move(e, toPattern(e.clientX, e.clientY));
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    layoutDragLayer = null;
     pointers.set(e.pointerId, e);
     pointerStartPos.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
-    lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
     isDragThresholdExceeded = false;
 
     if (pointers.size > 1) {
@@ -730,21 +480,11 @@ export function setupEditGestures(
 
     if (pointers.size === 2) {
       hideMagnifier();
-      isDraggingActiveGroup = false;
-      pendingDeselectPiece = false;
-      isDraggingItems = false;
       dragHandle = null;
       pendingBend = null;
       pendingWaypoint = null;
       pendingTraceDrop = false;
-      pendingTextEdit = null;
       interruptDrag();
-      isDrawingSelection = false;
-      rectSelectStart = null;
-      if (selectionPath) {
-        selectionPath.remove();
-        selectionPath = null;
-      }
       const pts = Array.from(pointers.values());
       const s = Engine.settings;
       const activeLayer = Engine.paperScope?.project?.activeLayer ?? null;
@@ -753,24 +493,17 @@ export function setupEditGestures(
         const p1 = toPattern(pts[0].clientX, pts[0].clientY);
         const p2 = toPattern(pts[1].clientX, pts[1].clientY);
         if (bounds && bounds.contains(p1) && bounds.contains(p2)) {
-          isTwisting = true;
-          twistLayer = activeLayer;
-          twistAngle = p2.subtract(p1).angle;
-          twistRawTurn = 0;
-          twistAppliedTurn = 0;
-          twistMid = p1.add(p2).divide(2);
-          didPushTwistHistory = false;
+          pinch = null;
+          twist = startTwist(ctx, activeLayer, p1, p2);
           return;
         }
       }
-      isDraggingCanvas = true;
       pinch = startPinch(wrapper, pts[0], pts[1]);
       return;
     }
 
     if (pointers.size > 2) {
-      isDraggingCanvas = false;
-      isDraggingActiveGroup = false;
+      pinch = null;
       endTwist();
       return;
     }
@@ -778,24 +511,21 @@ export function setupEditGestures(
     if (pointers.size === 1) {
       deps.penNudge?.hide();
       finishTextEditing();
-      pendingTextEdit = null;
       if (keyboard.isSpacePressed() || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "trace" && Engine.settings.activeTool !== "node")) {
-        isDraggingCanvas = true;
+        startDrag(panDrag(ctx, e));
         return;
       }
       
       const s = Engine.settings;
       if (!Engine.paperScope) return;
-      pendingTapAction = null;
       const pt = toPattern(e.clientX, e.clientY);
 
       // Choosing a piece's grainline or fold side: a tap on a matching line chooses it, anywhere else exits pick mode. A drag pans.
       if (isPickingLine()) {
-        isDraggingCanvas = true;
-        pendingTapAction = () => handleCuttingLinePickTap(pt, s.zoom, () => {
+        startDrag(panDrag(ctx, e, () => handleCuttingLinePickTap(pt, s.zoom, () => {
           deps.renderDrawings();
           deps.refreshUI?.();
-        });
+        })));
         return;
       }
 
@@ -803,84 +533,38 @@ export function setupEditGestures(
       if (getOpenCuttingPiece()) {
         const pill = hitCuttingPill(pt, s.zoom);
         if (pill) {
-          isDraggingCanvas = true;
-          pendingTapAction = () => {
+          startDrag(panDrag(ctx, e, () => {
             setPickingLine(pill);
             deps.renderDrawings();
             deps.refreshUI?.();
-          };
+          }));
           return;
         }
       }
 
       // Picking pieces to join: a tap picks a piece or lets it go. A drag pans.
       if (isJoiningPieces()) {
-        isDraggingCanvas = true;
-        pendingTapAction = () => {
+        startDrag(panDrag(ctx, e, () => {
           handleJoinPiecesTap(pt, s.zoom);
           deps.renderDrawings();
           deps.refreshUI?.();
-        };
+        }));
         return;
       }
 
-      // --- FIND PIECES WIZARD / PICKER ---
+      // --- FIND PIECES WIZARD / PICKER: a tap picks. A drag pans. ---
       if (isFindPiecesWizardActive()) {
-        isDraggingCanvas = true;
+        startDrag(panDrag(ctx, e, (at) => {
+          if (handleFindPiecesCanvasPick(at, Engine.settings.zoom)) ctx.redraw();
+        }));
         return;
       }
 
-      // Check if clicking rotation or scaling handle on selection bounding box
-      if ((s.activeTool === "select" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
-        // The move button: drags what's picked, the piece or the items in it.
-        const hitMove = Engine.layoutSelectionGroup.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: (e.pointerType === "touch" ? 22 : 14) / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isMoveHandle,
-        });
-        if (hitMove && hitMove.item?.data?.isMoveHandle) {
-          didPushDragGroupHistory = false;
-          if (hitMove.item.data.moveItems) isDraggingItems = true;
-          else isDraggingActiveGroup = true;
-          // A copy on a fabric: the button moves it, as dragging it does.
-          if (hitMove.item.data.layer?.data?.isLayoutCopy) layoutDragLayer = hitMove.item.data.layer;
-          applyHandleCursor("move");
-          return;
-        }
-
-        const hitRotate = Engine.layoutSelectionGroup.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: (e.pointerType === "touch" ? 22 : 14) / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isRotateHandle,
-        });
-        if (hitRotate && hitRotate.item?.data?.isRotateHandle) {
-          isRotatingSelection = true;
-          didPushRotateHistory = false;
-          rotateCenter = hitRotate.item.data.center;
-          rotateStartAngle = pt.subtract(rotateCenter!).angle;
-          rotateTargetItem = hitRotate.item.data.targetItem || null;
-          rotateRawAngle = rotateTargetItem?.className === "PointText" ? (rotateTargetItem.rotation || 0) : 0;
-          applyRotateCursor();
-          return;
-        }
-
-        const hitScale = Engine.layoutSelectionGroup.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: (e.pointerType === "touch" ? 22 : 14) / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isScaleHandle,
-        });
-        if (hitScale && hitScale.item?.data?.isScaleHandle) {
-          isScalingSelection = true;
-          didPushScaleHistory = false;
-          scaleCenter = hitScale.item.data.center || hitScale.item.data.scaleOrigin || hitScale.item.data.targetItem?.bounds?.center;
-          scaleStartDistance = Math.max(5, pt.getDistance(scaleCenter!));
-          scaleTargetItem = hitScale.item.data.targetItem || null;
-          applyHandleCursor("resize");
-          return;
-        }
+      // The buttons of the box round what's picked: move, turn and resize.
+      const handleDrag = pressSelectionHandle(ctx, e, pt);
+      if (handleDrag) {
+        startDrag(handleDrag);
+        return;
       }
 
       // --- ALTER TOOL ---
@@ -893,7 +577,7 @@ export function setupEditGestures(
       if (s.activeTool === "trace") {
         const activeLayer = Engine.getActiveLayer();
         if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
+          startDrag(panDrag(ctx, e));
           return;
         }
         const isDoubleTap = isSecondTap(e);
@@ -940,12 +624,11 @@ export function setupEditGestures(
           if (hitLabel?.item) {
             const label = hitLabel.item as paper.PointText;
             const mouse = e.pointerType === "mouse";
-            isDraggingCanvas = true;
-            pendingTapAction = () => {
+            startDrag(panDrag(ctx, e, () => {
               if (!label.data?.isCutLabel) editPieceName(label);
               else if (mouse) editCutLine(label.layer);
               else openCuttingAt(label.layer.name);
-            };
+            }));
             return;
           }
         }
@@ -972,7 +655,7 @@ export function setupEditGestures(
       if (s.activeTool === "node") {
         const activeLayer = Engine.getActiveLayer();
         if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
+          startDrag(panDrag(ctx, e));
           return;
         }
         const isDoubleTap = isSecondTap(e);
@@ -997,15 +680,14 @@ export function setupEditGestures(
           return;
         }
         if (s.nodeSelectTool === "lasso") {
-          startLasso(pt, e);
+          startDrag(lassoDrag(ctx, e, pt));
           return;
         }
         if (s.nodeSelectTool === "rect") {
-          startRectSelect(pt, e);
+          startDrag(boxDrag(ctx, e, pt));
           return;
         }
-        isDraggingCanvas = true;
-        pendingTapAction = () => {
+        startDrag(panDrag(ctx, e, () => {
           Engine.setSelectedWaypoint(null);
           Engine.clearSelectedSegmentsForHandles();
           Engine.setSelectMore(false);
@@ -1013,7 +695,7 @@ export function setupEditGestures(
           Engine.paperScope?.project.deselectAll();
           deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
-        };
+        }));
         return;
       }
 
@@ -1029,576 +711,39 @@ export function setupEditGestures(
         return;
       }
 
+      // Rectangle, Text and Stamp add to the active layer: if it's locked, a drag only pans.
+      if (["rectangle", "text", "stamp"].includes(s.activeTool) && Engine.isLayerLocked(Engine.getActiveLayer())) {
+        startDrag(panDrag(ctx, e));
+        return;
+      }
+
       // --- RECTANGLE TOOL ---
       if (s.activeTool === "rectangle") {
-        const activeLayer = Engine.getActiveLayer();
-        if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
-          return;
-        }
-
-        // Check if clicking an existing rectangle to select and drag it
-        const hit = Engine.paperScope.project.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: 16 / s.zoom,
-          match: (h: paper.HitResult) => !!h.item?.data?.isRectangle && !h.item?.data?.isHelper
-        });
-        if (hit && hit.item) {
-          const selectRect = () => {
-            Engine.paperScope!.project.deselectAll();
-            hit.item.selected = true;
-            Engine.setActiveRectangleItem(hit.item as paper.Path);
-            showRectangleSize(hit.item.bounds.width, hit.item.bounds.height);
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          };
-          if (hit.item.selected) {
-            selectRect();
-            isDraggingItems = true;
-          } else {
-            isDraggingCanvas = true;
-            pendingTapAction = selectRect;
-          }
-          return;
-        }
-
-        startDrag(drawRectangle(ctx, pt));
+        startDrag(pressRectangle(ctx, e, pt));
         return;
       }
 
       // --- 4. TEXT TOOL ---
       if (s.activeTool === "text") {
-        const activeLayer = Engine.getActiveLayer();
-        if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
-          return;
-        }
-
-        // A text there already: the one picked (anywhere in its box), then one under the pointer.
-        // The box and its handles aren't text: a press on them mustn't add one.
-        const selectedText = Engine.getSelectedTextItem();
-        let existingText: paper.PointText | null =
-          selectedText && selectedText.bounds.expand(Math.max(6 / s.zoom, 3)).contains(pt) ? selectedText : null;
-        if (!existingText) {
-          const hitText = Engine.paperScope.project.hitTest(pt, {
-            fill: true,
-            stroke: true,
-            tolerance: 16 / s.zoom,
-            match: (h: paper.HitResult) => !h.item?.data?.isHelper && !Engine.isLayerLocked(h.item?.layer),
-          });
-          let curr: paper.Item | null = hitText?.item ?? null;
-          while (curr && curr.className !== 'PointText' && curr.parent && curr.parent.className !== 'Layer') {
-            curr = curr.parent;
-          }
-          if (curr && curr.className === 'PointText') {
-            existingText = curr as paper.PointText;
-          }
-        }
-
-        // Picked to move, or (let go where it was) to write in on the pattern.
-        if (existingText) {
-          const selectText = () => {
-            Engine.paperScope!.project.deselectAll();
-            existingText!.selected = true;
-            s.currentText = existingText!.content;
-            s.textSize = textSizeOf(existingText!);
-            pendingTextEdit = existingText;
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          };
-          if (existingText.selected) {
-            selectText();
-            isDraggingItems = true;
-          } else {
-            isDraggingCanvas = true;
-            pendingTapAction = selectText;
-          }
-          return;
-        }
-
-        Engine.pushHistory();
-        const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 20 });
-        let targetGroup: paper.Item | null = null;
-        if (hit && hit.item) {
-          let curr = hit.item;
-          while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
-            targetGroup = curr.parent;
-            curr = curr.parent;
-          }
-        }
-
-        // An empty text, written in where it's dropped (emptied, it goes when it's finished).
-        const textItem = new Engine.paperScope.PointText({
-          point: pt,
-          content: "",
-          fillColor: new Engine.paperScope.Color(Engine.EDIT_ANNOTATION_COLOR),
-          fontSize: s.textSize || 72,
-          fontFamily: 'sans-serif',
-          justification: 'center'
-        });
-        if (targetGroup) {
-          targetGroup.addChild(textItem);
-        }
-        Engine.paperScope.project.deselectAll();
-        textItem.selected = true;
-        pendingTextEdit = textItem;
-        // Not saved yet: it's a step in the history once something's written in it.
-        Engine.updateLayoutSelectionBoxes();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        startDrag(pressText(ctx, e, pt));
         return;
       }
 
       // --- 5. STAMP TOOL ---
       if (s.activeTool === "stamp") {
-        const activeLayer = Engine.getActiveLayer();
-        if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
-          return;
-        }
-
-        // First check if clicking an existing stamp to select and drag it
-        const stampTolerance = (e.pointerType === "touch" ? 22 : 14) / s.zoom;
-        const existingStamp = findStampAtPoint(pt, stampTolerance);
-        if (existingStamp) {
-          const selectStamp = () => {
-            Engine.paperScope!.project.deselectAll();
-            existingStamp.selected = true;
-            Engine.setActiveStampItem(existingStamp);
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          };
-          if (existingStamp.selected) {
-            selectStamp();
-            isDraggingItems = true;
-            didPushDragGroupHistory = false;
-          } else {
-            isDraggingCanvas = true;
-            pendingTapAction = selectStamp;
-          }
-          return;
-        }
-
-        // Clicked canvas: place stamp and allow immediate dragging
-        const newStamp = placeStampAt(pt);
-        if (newStamp) {
-          isDraggingItems = true;
-          didPushDragGroupHistory = false;
-        }
+        startDrag(pressStamp(ctx, e, pt));
         return;
       }
 
       // --- 6. SEAM ALLOWANCE TOOL ---
       if (s.activeTool === "seam_allowance") {
-        let targetPath: paper.Path | null = null;
-        let clickedCurveIdx: number = -1;
-
-        const hit = Engine.paperScope.project.hitTest(pt, {
-          stroke: true,
-          fill: true,
-          tolerance: 20 / s.zoom,
-          match: (h: paper.HitResult) =>
-            h.item &&
-            !Engine.isLayerLocked(h.item.layer) &&
-            h.item.name !== 'fabricBoundary' &&
-            !h.item.data?.isGrainline &&
-            !h.item.data?.isNotch &&
-            !h.item.data?.isHelper
-        });
-        if (hit && hit.item) {
-          let item = hit.item;
-          // If clicked the center/mirror line, redirect to the actual pattern piece
-          if (item.data?.isCenterLine || item.data?.isMirrorLine) {
-            const targetLayer = item.layer || Engine.getActiveLayer();
-            const piece = targetLayer?.getItems({
-              match: (i: paper.Item) =>
-                (i.className === 'Path' || i.className === 'CompoundPath') &&
-                !Engine.isLayerLocked(i.layer) &&
-                i.name !== 'fabricBoundary' &&
-                !i.data?.isGrainline &&
-                !i.data?.isNotch &&
-                !i.data?.isCenterLine &&
-                !i.data?.isMirrorLine &&
-                !i.data?.isHelper &&
-                !i.data?.isSeamAllowance
-            })[0];
-            if (piece) {
-              item = piece;
-            }
-          }
-          if (item.className === 'Path' && !item.data?.isCenterLine && !item.data?.isMirrorLine) {
-            targetPath = item as paper.Path;
-          } else if (item.className === 'CompoundPath' && (item as paper.CompoundPath).children.length > 0) {
-            targetPath = (item as paper.CompoundPath).children[0] as paper.Path;
-          }
-          if (hit.location) {
-            clickedCurveIdx = hit.location.index;
-          }
-        }
-
-        if (!targetPath) {
-          const paths = Engine.paperScope.project.getItems({
-            match: (item: paper.Item) =>
-              item.className === 'Path' &&
-              item.layer?.visible !== false &&
-              !Engine.isLayerLocked(item.layer) &&
-              item.name !== 'fabricBoundary' &&
-              !item.data?.isGrainline &&
-              !item.data?.isNotch &&
-              !item.data?.isCenterLine &&
-              !item.data?.isMirrorLine &&
-              !item.data?.isHelper &&
-              !item.data?.isSeamAllowance
-          }) as paper.Path[];
-          let minDist = Infinity;
-          for (const p of paths) {
-            const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
-            const loc = p.getNearestLocation(localCheckPt);
-            if (loc) {
-              const worldPt = p.localToGlobal(loc.point);
-              const d = worldPt.getDistance(pt);
-              if (d < minDist) {
-                minDist = d;
-                targetPath = p;
-                clickedCurveIdx = loc.index;
-              }
-            }
-          }
-          if (minDist > 150 / s.zoom) {
-            targetPath = null;
-            clickedCurveIdx = -1;
-          }
-        }
-
-        if (targetPath && targetPath.layer && targetPath.layer.name !== 'Background') {
-          targetPath.layer.activate();
-          s.activeLayerName = targetPath.layer.name;
-        }
-
-        if (targetPath) {
-          // If user clicked an existing seam allowance path, get its source path
-          let actualPath = targetPath;
-          if (targetPath.data?.isSeamAllowance) {
-            actualPath = Engine.resolveSeamSourcePath(targetPath);
-          }
-
-          // Recompute clickedCurveIdx on actualPath using nearest location to click point
-          const localPt = actualPath.parent ? actualPath.parent.globalToLocal(pt) : pt;
-          const nearestLoc = actualPath.getNearestLocation(localPt);
-          if (nearestLoc) {
-            clickedCurveIdx = nearestLoc.index;
-          }
-
-          const hasSiblingSA = actualPath.parent && actualPath.parent.className === 'Group' &&
-            actualPath.parent.children.some(c => !!c.data?.isSeamAllowance);
-          const hasExistingSA = !!(
-            actualPath.data?.seamAllowancePathId ||
-            actualPath.data?.seamLinkId ||
-            actualPath.data?.segmentOverrides ||
-            hasSiblingSA
-          );
-
-          if (hasExistingSA && !actualPath.data?.isSeamAllowance) {
-            // Already has a seam allowance: clicking a segment selects its logical side for editing
-            Engine.setActiveSeamAllowancePath(actualPath, clickedCurveIdx);
-            Engine.paperScope.project.deselectAll();
-            actualPath.selected = true;
-            for (const idx of Engine.getSeamSideCurveIndices(actualPath, clickedCurveIdx)) {
-              if (actualPath.curves[idx]) {
-                actualPath.curves[idx].selected = true;
-              }
-            }
-            deps.renderDrawings();
-            if (deps.refreshUI) deps.refreshUI();
-          } else if (!actualPath.data?.isSeamAllowance) {
-            // First click: apply seam allowance to the whole path
-            Engine.pushHistory();
-            const sa = Engine.applySeamAllowanceToPath(actualPath);
-            if (sa) {
-              Engine.setActiveSeamAllowancePath(actualPath, -1);
-              Engine.paperScope.project.deselectAll();
-              actualPath.selected = true;
-              Engine.saveSettings();
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
-            }
-          }
-        }
+        pressSeamAllowance(ctx, pt);
         return;
       }
 
       // --- 9. SELECT TOOL (V) ---
       if (s.activeTool === "select") {
-        if (s.selectTool === "lasso") {
-          startLasso(pt, e);
-        } else if (s.selectTool === "rect") {
-          startRectSelect(pt, e);
-        } else if (s.selectTool === "style") {
-          pickStyleAt(pt, e);
-        } else {
-          const unlockedLayers = Engine.paperScope.project.layers.filter(
-            l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
-          );
-
-          let hitItem: paper.Item | null = null;
-          let hitLayer: paper.Layer | null = null;
-          const selectTolerance = (e.pointerType === "touch" ? 20 : 12) / s.zoom;
-
-          const isDoubleTap = isSecondTap(e);
-
-          // On a fabric: a tap on a copy picks it (a press on the picked one moves it), and a tap
-          // anywhere else on the fabric's page or its tab picks the fabric. A drag pans.
-          const copy = layoutLayerAt(pt, selectTolerance, true);
-          const fabricHit = copy ? null : Engine.fabricPageAt(pt, s.zoom);
-          if (copy || fabricHit) {
-            Engine.paperScope.project.deselectAll();
-            Engine.setPiecePicked(false);
-            Engine.clearPathHandles();
-            if (copy && copy === Engine.getSelectedCopy()) {
-              layoutDragLayer = copy;
-              isDraggingActiveGroup = true;
-              didPushDragGroupHistory = false;
-              return;
-            }
-            isDraggingCanvas = true;
-            pendingTapAction = () => {
-              Engine.setPickedPath(null);
-              Engine.setActiveStampItem(null);
-              Engine.setActiveGrainlineItem(null);
-              Engine.setSelectedCopy(copy);
-              Engine.setSelectedFabric(copy ? (copy.data.layoutFabric as string) : fabricHit!.id);
-              Engine.updateLayoutSelectionBoxes();
-              if (!copy && fabricHit) deps.onFabricPicked?.();
-              deps.renderDrawings();
-              deps.refreshUI?.();
-            };
-            return;
-          }
-          // Off the fabrics: what was picked on them is let go.
-          if (Engine.getSelectedCopy() || Engine.getSelectedFabric()) {
-            Engine.setSelectedCopy(null);
-            Engine.setSelectedFabric(null);
-            Engine.updateLayoutSelectionBoxes();
-            deps.refreshUI?.();
-          }
-
-          // A line picked on its own: a press on it again moves just it, even where another's nearer.
-          const picked = Engine.getPickedPath();
-          if (picked && !isDoubleTap && pathAt(pt, lineTolerance(e)) === picked) {
-            Engine.paperScope.project.deselectAll();
-            picked.selected = true;
-            isDraggingItems = true;
-            didPushDragGroupHistory = false;
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-            return;
-          }
-
-          const clickedStamp = findStampAtPoint(pt, selectTolerance);
-          if (clickedStamp) {
-            const selectStamp = () => {
-              Engine.paperScope!.project.deselectAll();
-              clickedStamp.selected = true;
-              Engine.setActiveStampItem(clickedStamp);
-              Engine.clearPathHandles();
-              Engine.updateLayoutSelectionBoxes();
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
-            };
-            if (clickedStamp.selected) {
-              selectStamp();
-              isDraggingItems = true;
-              didPushDragGroupHistory = false;
-            } else {
-              isDraggingCanvas = true;
-              pendingTapAction = selectStamp;
-            }
-            return;
-          }
-
-          for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-            const ly = unlockedLayers[i];
-            const hit = ly.hitTest(pt, {
-              fill: true,
-              stroke: true,
-              segments: true,
-              tolerance: selectTolerance,
-              match: (h: paper.HitResult) => h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
-            });
-            if (hit && hit.item) {
-              hitItem = hit.item;
-              hitLayer = ly;
-              break;
-            }
-          }
-
-          // Fallback: check if tap is inside the content bounds of any visible, unlocked group
-          if (!hitLayer) {
-            for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-              const ly = unlockedLayers[i];
-              const bounds = Engine.getLayerContentBounds(ly);
-              if (bounds && bounds.contains(pt)) {
-                hitLayer = ly;
-                break;
-              }
-            }
-          }
-
-          if (hitLayer) {
-            // Double-click on a text: write in it, on the pattern. Only right on it: a small
-            // label next to a line mustn't get in the way of picking the line.
-            if (isDoubleTap && hitItem?.className === 'PointText' && hitItem.bounds.contains(pt)) {
-              Engine.paperScope.project.deselectAll();
-              hitItem.selected = true;
-              pendingTextEdit = hitItem as paper.PointText;
-              Engine.updateLayoutSelectionBoxes();
-              deps.renderDrawings();
-              return;
-            }
-
-            // Double-click (or double-tap) on a piece: all of it, to move or turn.
-            if (isDoubleTap) {
-              const layer = pathAt(pt, lineTolerance(e))?.layer || hitLayer;
-              const alreadyPicked = Engine.isPiecePicked() && layer === Engine.paperScope.project.activeLayer;
-              pickPiece(layer as paper.Layer);
-              if (alreadyPicked) {
-                isDraggingActiveGroup = true;
-                didPushDragGroupHistory = false;
-              }
-              return;
-            }
-
-            // A press on a line: that line on its own, to move or turn (the nearest line, in
-            // whichever piece it's in). With Shift, it's added to what's picked, or taken out.
-            const line = pathAt(pt, lineTolerance(e));
-            if (line && isBendable(line) && distanceTo(line, pt) <= lineTolerance(e)) {
-              const additive = e.shiftKey || Engine.isSelectMore();
-              const selectLine = () => {
-                hitLayer!.activate();
-                s.activeLayerName = hitLayer!.name;
-                Engine.setPiecePicked(false);
-                Engine.setActiveGrainlineItem(null);
-                Engine.setActiveStampItem(null);
-                if (additive) {
-                  line.selected = !line.selected;
-                } else if (!line.selected) {
-                  Engine.paperScope!.project.deselectAll();
-                  line.selected = true;
-                }
-                const lines = Engine.paperScope!.project.selectedItems.filter((i) => i.className === "Path" && !i.data?.isHelper);
-                if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
-                Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
-                Engine.clearPathHandles();
-                Engine.updateLayoutSelectionBoxes();
-                deps.renderDrawings();
-                if (deps.refreshUI) deps.refreshUI();
-              };
-              if (line.selected && !additive) {
-                selectLine();
-                isDraggingItems = true;
-                didPushDragGroupHistory = false;
-              } else {
-                isDraggingCanvas = true;
-                pendingTapAction = selectLine;
-              }
-              return;
-            }
-
-            const wasPiecePicked = Engine.isPiecePicked() && hitLayer === Engine.paperScope.project.activeLayer;
-            didPushDragGroupHistory = false;
-            pendingDeselectPiece = false;
-
-            if (hitItem) {
-              let target = hitItem;
-              let gl: paper.Item | null = hitItem;
-              while (gl && !gl.data?.isGrainline && !gl.data?.isStamp && gl.parent && gl.parent.className !== 'Layer') {
-                gl = gl.parent;
-              }
-              let pickSingleItem = false;
-              if (gl && gl.data?.isGrainline) {
-                target = gl;
-                pickSingleItem = true;
-              } else if (gl && gl.data?.isStamp) {
-                target = gl;
-                pickSingleItem = true;
-              } else if (target.className === 'PointText') {
-                pickSingleItem = true;
-              }
-
-              if (pickSingleItem) {
-                const additive = e.shiftKey || Engine.isSelectMore();
-                const selectTarget = () => {
-                  hitLayer!.activate();
-                  s.activeLayerName = hitLayer!.name;
-                  if (target.data?.isGrainline) {
-                    Engine.setActiveGrainlineItem(target as paper.Group);
-                    if (target.data.grainlineArrows) {
-                      Engine.settings.grainlineArrows = target.data.grainlineArrows;
-                    }
-                  } else if (target.data?.isStamp) {
-                    Engine.setActiveStampItem(target);
-                  }
-                  Engine.setPiecePicked(false);
-                  if (additive) {
-                    target.selected = !target.selected;
-                  } else if (!target.selected) {
-                    Engine.paperScope!.project.deselectAll();
-                    target.selected = true;
-                  }
-                  if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
-                  Engine.clearPathHandles();
-                  Engine.updateLayoutSelectionBoxes();
-                  deps.renderDrawings();
-                  if (deps.refreshUI) deps.refreshUI();
-                };
-                if (target.selected && !additive) {
-                  selectTarget();
-                  isDraggingItems = true;
-                } else {
-                  isDraggingCanvas = true;
-                  pendingTapAction = selectTarget;
-                }
-                return;
-              } else {
-                // Anything else of the piece's (its seam allowance, a notch): the piece.
-                if (wasPiecePicked) {
-                  isDraggingActiveGroup = true;
-                  pendingDeselectPiece = !isDoubleTap;
-                } else {
-                  isDraggingCanvas = true;
-                  pendingTapAction = () => {
-                    hitLayer!.activate();
-                    s.activeLayerName = hitLayer!.name;
-                    pickPiece(hitLayer!);
-                  };
-                }
-                return;
-              }
-            } else {
-              // Inside a piece, off its lines: the piece.
-              if (wasPiecePicked) {
-                isDraggingActiveGroup = true;
-                pendingDeselectPiece = !isDoubleTap;
-              } else {
-                isDraggingCanvas = true;
-                pendingTapAction = () => {
-                  hitLayer!.activate();
-                  s.activeLayerName = hitLayer!.name;
-                  pickPiece(hitLayer!);
-                };
-              }
-              return;
-            }
-          } else {
-            // Clicked empty canvas: deselect and pan canvas
-            isDraggingCanvas = true;
-            letGoOfEverything();
-          }
-        }
+        startDrag(pressSelect(ctx, e, pt, () => isSecondTap(e)));
       }
     }
   };
@@ -1687,34 +832,12 @@ export function setupEditGestures(
     }
 
     if (pointers.size === 2) {
-      const pts = Array.from(pointers.values());
-      if (isTwisting && twistLayer && twistMid) {
-        if (!isDragThresholdExceeded) return;
-        const p1 = toPattern(pts[0].clientX, pts[0].clientY);
-        const p2 = toPattern(pts[1].clientX, pts[1].clientY);
-        const newAngle = p2.subtract(p1).angle;
-        const newMid = p1.add(p2).divide(2);
-        if (!didPushTwistHistory) {
-          Engine.pushHistory();
-          didPushTwistHistory = true;
-        }
-        twistRawTurn += normalizeAngleDelta(newAngle - twistAngle);
-        const nearest90 = Math.round(twistRawTurn / 90) * 90;
-        const targetTurn = Math.abs(twistRawTurn - nearest90) <= 3 ? nearest90 : twistRawTurn;
-        const delta = targetTurn - twistAppliedTurn;
-        if (Math.abs(delta) > 1e-6) {
-          Engine.rotateLayerItems(twistLayer, delta, newMid);
-          twistAppliedTurn = targetTurn;
-        }
-        const move = newMid.subtract(twistMid);
-        if (move.length > 1e-6) Engine.translateLayerItems(twistLayer, move);
-        twistAngle = newAngle;
-        twistMid = newMid;
-        Engine.updateLayoutSelectionBoxes();
-        deps.renderDrawings();
+      const [first, second] = Array.from(pointers.values());
+      if (twist) {
+        if (isDragThresholdExceeded) twist.move(toPattern(first.clientX, first.clientY), toPattern(second.clientX, second.clientY));
         return;
       }
-      pinch?.(pts[0], pts[1]);
+      pinch?.(first, second);
 
       deps.updateTransform();
       refreshMagnifier();
@@ -1727,7 +850,7 @@ export function setupEditGestures(
         followDrag(e);
         return;
       }
-      const startPos = pointerStartPos.get(e.pointerId) || lastPointerPos;
+      const startPos = pointerStartPos.get(e.pointerId)!;
       const distFromStart = Math.hypot(e.clientX - startPos.clientX, e.clientY - startPos.clientY);
       const threshold = e.pointerType === "touch" ? 8 : 4;
 
@@ -1736,16 +859,12 @@ export function setupEditGestures(
           isDragThresholdExceeded = true;
           lastTapTime = -Infinity;
         } else {
-          if (s.activeTool === "trace" && !hadMultiplePointers && !isDraggingCanvas) {
+          if (s.activeTool === "trace" && !hadMultiplePointers && !drag?.isPan) {
             updateMagnifier(e);
           }
           return;
         }
       }
-
-      const dxScreen = e.clientX - lastPointerPos.clientX;
-      const dyScreen = e.clientY - lastPointerPos.clientY;
-      lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
 
       if (drag) {
         followDrag(e);
@@ -1781,142 +900,6 @@ export function setupEditGestures(
         Engine.updatePathHandles(pendingWaypoint.path);
         updateMagnifier(e);
         deps.renderDrawings();
-        return;
-      }
-
-      if (isRotatingSelection && rotateCenter) {
-        applyRotateCursor();
-        const pt = toPattern(e.clientX, e.clientY);
-        const currentAngle = pt.subtract(rotateCenter).angle;
-        let deltaAngle = currentAngle - rotateStartAngle;
-        while (deltaAngle > 180) deltaAngle -= 360;
-        while (deltaAngle < -180) deltaAngle += 360;
-
-        if (rotateTargetItem?.className === "PointText") {
-          rotateRawAngle += deltaAngle;
-          rotateStartAngle = currentAngle;
-          let targetAngle = rotateRawAngle;
-          if (e.shiftKey) {
-            targetAngle = Math.round(rotateRawAngle / 15) * 15;
-          } else {
-            const nearest45 = Math.round(rotateRawAngle / 45) * 45;
-            if (Math.abs(rotateRawAngle - nearest45) <= 5) {
-              targetAngle = nearest45;
-            }
-          }
-          const applyDelta = targetAngle - (rotateTargetItem.rotation || 0);
-          if (Math.abs(applyDelta) >= 0.05) {
-            if (!didPushRotateHistory) {
-              Engine.pushHistory();
-              didPushRotateHistory = true;
-            }
-            rotateTargetItem.rotate(applyDelta, rotateCenter!);
-            Engine.updateLayoutSelectionBoxes();
-            deps.renderDrawings();
-          }
-          return;
-        }
-
-        if (e.shiftKey) {
-          deltaAngle = Math.round(deltaAngle / 15) * 15;
-        }
-        if (Math.abs(deltaAngle) >= 0.5) {
-          if (!didPushRotateHistory) {
-            Engine.pushHistory();
-            didPushRotateHistory = true;
-          }
-          if (rotateTargetItem) {
-            rotateTargetItem.rotate(deltaAngle, rotateCenter!);
-            if (rotateTargetItem.data?.isStamp) Engine.noteStampTurned(rotateTargetItem, deltaAngle);
-            // A grainline remembers where its ends are: turned with it.
-            Engine.syncGrainlineDataInItem(rotateTargetItem);
-          } else {
-            const targetLayers = Engine.getSelectedLayers();
-            targetLayers.forEach(layer => {
-              Engine.rotateLayerItems(layer, deltaAngle, rotateCenter!);
-            });
-          }
-          rotateStartAngle = currentAngle;
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-        }
-        return;
-      }
-
-      if (isScalingSelection && scaleCenter) {
-        const pt = toPattern(e.clientX, e.clientY);
-        const currentDist = pt.getDistance(scaleCenter);
-        if (scaleStartDistance > 0) {
-          const factor = currentDist / scaleStartDistance;
-          if (factor > 0.05 && Math.abs(factor - 1) > 0.005) {
-            if (!didPushScaleHistory) {
-              Engine.pushHistory();
-              didPushScaleHistory = true;
-            }
-            if (scaleTargetItem) {
-              const curW = scaleTargetItem.bounds.width;
-              const curH = scaleTargetItem.bounds.height;
-              const newW = curW * factor;
-              const newH = curH * factor;
-              if ((curW === 0 || newW >= 6) && (curH === 0 || newH >= 6) && newW <= 600 && newH <= 600) {
-                if (scaleTargetItem.data?.isStamp) Engine.noteStampScaled(scaleTargetItem, factor);
-                scaleTargetItem.scale(factor, scaleCenter);
-                scaleStartDistance = currentDist;
-                Engine.updateLayoutSelectionBoxes();
-                deps.renderDrawings();
-              }
-            }
-          }
-        }
-        return;
-      }
-
-      if (isDraggingCanvas) {
-        Engine.settings.panX += dxScreen;
-        Engine.settings.panY += dyScreen;
-        deps.updateTransform();
-        refreshMagnifier();
-        return;
-      }
-
-      if (isDraggingActiveGroup) {
-        const targetLayers = layoutDragLayer?.isInserted() ? [layoutDragLayer] : Engine.getSelectedLayers();
-        if (targetLayers.length > 0) {
-          if (!didPushDragGroupHistory) {
-            Engine.pushHistory();
-            didPushDragGroupHistory = true;
-          }
-          const dx = dxScreen / Engine.settings.zoom;
-          const dy = dyScreen / Engine.settings.zoom;
-          const deltaPt = new Engine.paperScope!.Point(dx, dy);
-          targetLayers.forEach(layer => {
-            Engine.translateLayerItems(layer, deltaPt);
-          });
-          Engine.updatePathHandles();
-          Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-        }
-        return;
-      }
-
-      if (isDraggingItems) {
-        const topLevelItems = topPickedItems();
-        if (topLevelItems.length > 0) {
-          if (!didPushDragGroupHistory) {
-            Engine.pushHistory();
-            didPushDragGroupHistory = true;
-          }
-          const dx = dxScreen / s.zoom;
-          const dy = dyScreen / s.zoom;
-          const deltaPt = new Engine.paperScope!.Point(dx, dy);
-
-          topLevelItems.forEach(item => {
-            item.position = item.position.add(deltaPt);
-          });
-          Engine.updateLayoutSelectionBoxes();
-          Engine.updatePathHandles();
-          deps.renderDrawings();
-        }
         return;
       }
 
@@ -1964,32 +947,11 @@ export function setupEditGestures(
         }
         hideMagnifier();
       }
-
-      if ((s.activeTool === "select" || s.activeTool === "node") && isDrawingSelection && selectionPath) {
-        const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
-        if (toolMode === "lasso") {
-          // A point every few pixels is enough to follow the finger, and keeps choosing what's
-          // inside quick on slower devices.
-          const last = selectionPath.lastSegment?.point;
-          if (!last || last.getDistance(pt) * s.zoom >= LASSO_STEP_PX) selectionPath.add(pt);
-        } else if (toolMode === "rect" && rectSelectStart) {
-          const x1 = Math.min(rectSelectStart.x, pt.x);
-          const y1 = Math.min(rectSelectStart.y, pt.y);
-          const x2 = Math.max(rectSelectStart.x, pt.x);
-          const y2 = Math.max(rectSelectStart.y, pt.y);
-          selectionPath.segments[0].point.set(x1, y1);
-          selectionPath.segments[1].point.set(x2, y1);
-          selectionPath.segments[2].point.set(x2, y2);
-          selectionPath.segments[3].point.set(x1, y2);
-          deps.renderDrawings();
-        }
-      }
     }
   };
 
   const onPointerUp = (e: PointerEvent) => {
     const pt = toPattern(e.clientX, e.clientY);
-    const s = Engine.settings;
 
     // Points: a waypoint dropped where it's let go, or moved; then the arrows round a loupe on it,
     // on a touch screen. A press on a line that didn't move just picks its path.
@@ -2033,27 +995,6 @@ export function setupEditGestures(
     const ending = takeDrag();
     ending?.end(e, pt, !isDragThresholdExceeded);
 
-    if (pendingTapAction) {
-      const act = pendingTapAction;
-      pendingTapAction = null;
-      if (!hadMultiplePointers && !isDragThresholdExceeded) {
-        act();
-      }
-    }
-
-    if (pendingTextEdit) {
-      const text = pendingTextEdit;
-      pendingTextEdit = null;
-      // A new (empty) text is always written in; one that's there, unless it was dragged.
-      if ((!isDragThresholdExceeded || !text.content) && text.parent) {
-        editTextOnPattern(text, wrapper, {
-          renderDrawings: deps.renderDrawings,
-          updateTransform: deps.updateTransform,
-          onDone: () => deps.refreshUI?.(),
-        }, { isNew: !text.content });
-      }
-    }
-
     if (dragHandle) {
       // On a touch screen, arrows round a loupe on the point picked move it a pixel at a time.
       if (e.pointerType !== "mouse" && Engine.getSelectedSegmentsForHandles().length === 1) deps.penNudge?.show();
@@ -2076,65 +1017,22 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
-    if (isDraggingItems) {
-      isDraggingItems = false;
-      if (didPushDragGroupHistory) {
-        Engine.saveSettings();
-      }
-    }
-
-    endScale();
-    endRotate();
-
     if (hoveringHandleCursor) {
       hoveringHandleCursor = null;
       restoreCursor();
     }
 
-    if (isDraggingActiveGroup) {
-      isDraggingActiveGroup = false;
-      if (didPushDragGroupHistory) {
-        pendingDeselectPiece = false;
-        Engine.saveSettings();
-        // A copy moved on a fabric: what the fabric's tab says follows it.
-        if (layoutDragLayer && deps.refreshUI) deps.refreshUI();
-      } else if (pendingDeselectPiece) {
-        pendingDeselectPiece = false;
-        Engine.setPiecePicked(false);
-        Engine.paperScope?.project.deselectAll();
-        Engine.clearPathHandles();
-        Engine.clearLayoutSelectionBoxes();
-        Engine.setActiveGrainlineItem(null);
-        Engine.setActiveStampItem(null);
-        Engine.setActiveSeamAllowancePath(null, -1);
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
-    }
-    pendingDeselectPiece = false;
-
     pointers.delete(e.pointerId);
     pointerStartPos.delete(e.pointerId);
 
-    if (pointers.size < 2) endTwist();
-
-    if (pointers.size === 1) {
-      const remaining = Array.from(pointers.values())[0];
-      lastPointerPos = { clientX: remaining.clientX, clientY: remaining.clientY };
+    if (pointers.size < 2) {
+      endTwist();
+      // After zooming with two fingers, the one still down carries on panning.
+      if (pinch && pointers.size === 1) startDrag(panDrag(ctx, Array.from(pointers.values())[0]));
+      pinch = null;
     }
 
     if (pointers.size === 0) {
-      isDraggingCanvas = false;
-      isDraggingActiveGroup = false;
-      isDraggingItems = false;
-
-      if (isFindPiecesWizardActive() && !hadMultiplePointers && !isDragThresholdExceeded) {
-        if (handleFindPiecesCanvasPick(pt, s.zoom)) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        }
-      }
-
       // A quick tap with two fingers undoes, with three redoes.
       if (hadMultiplePointers && !isDragThresholdExceeded && (Date.now() - touchStartTime < 400)) {
         if (touchStartCount === 2) keyboard.undo();
@@ -2142,29 +1040,6 @@ export function setupEditGestures(
       }
       hadMultiplePointers = false;
       touchStartCount = 0;
-      
-      if (isDrawingSelection && selectionPath) {
-        selectionPath.closed = true;
-        const additive = e.shiftKey || Engine.isSelectMore();
-        if (s.activeTool === "node") {
-          Engine.selectNodesInPath(selectionPath, additive);
-        } else {
-          Engine.setPiecePicked(false);
-          if (!additive) {
-            Engine.setPickedPath(null);
-            Engine.setActiveGrainlineItem(null);
-            Engine.setActiveStampItem(null);
-          }
-          Engine.selectItemsInPath(selectionPath, additive);
-          Engine.updateLayoutSelectionBoxes();
-        }
-        selectionPath.remove();
-        selectionPath = null;
-        rectSelectStart = null;
-        isDrawingSelection = false;
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
     }
   };
 
@@ -2192,7 +1067,6 @@ export function setupEditGestures(
       Engine.saveSettings();
     }
     pendingTraceDrop = false;
-    pendingTextEdit = null;
 
     if (dragHandle) {
       dragHandle = null;
@@ -2204,44 +1078,14 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
-    if (isDraggingItems) {
-      isDraggingItems = false;
-      if (didPushDragGroupHistory) {
-        Engine.saveSettings();
-      }
-    }
-
     endTwist();
-    endScale();
-    endRotate();
+    pinch = null;
 
     if (hoveringHandleCursor) {
       hoveringHandleCursor = null;
       restoreCursor();
     }
 
-    if (isDraggingActiveGroup) {
-      isDraggingActiveGroup = false;
-      if (didPushDragGroupHistory) {
-        Engine.saveSettings();
-      }
-    }
-
-    // A press that hadn't become a drag does nothing.
-    pendingTapAction = null;
-
-    if (isDrawingSelection && selectionPath) {
-      selectionPath.remove();
-      selectionPath = null;
-      rectSelectStart = null;
-      isDrawingSelection = false;
-      deps.renderDrawings();
-    }
-
-    isDraggingCanvas = false;
-    isDraggingActiveGroup = false;
-    pendingDeselectPiece = false;
-    isDraggingItems = false;
     isDragThresholdExceeded = false;
     pointers.clear();
     pointerStartPos.clear();
@@ -2261,7 +1105,7 @@ export function setupEditGestures(
     const icon = e.dataTransfer?.getData("text/plain");
     if (!icon || !Engine.paperScope) return;
     const pt = toPattern(e.clientX, e.clientY);
-    placeStampAt(pt, icon);
+    placeStampAt(ctx, pt, icon);
   };
 
   const onWheel = (e: WheelEvent) => {

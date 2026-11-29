@@ -1,0 +1,80 @@
+/** Drawing a box or a loop round things to pick them, in Select and Points. */
+import * as Engine from "@/views/edit/engine";
+import { inkKey, styleGuideLine } from "../../engine/ink";
+import type { Drag, ToolContext } from "../drag";
+import { putOnTop } from "../on-top";
+
+/** Screen pixels between the lasso's points. */
+const LASSO_STEP_PX = 3;
+
+/** Picks what's inside the shape that's been drawn. */
+function pickInside(shape: paper.Path, additive: boolean) {
+  if (Engine.settings.activeTool === "node") {
+    Engine.selectNodesInPath(shape, additive);
+    return;
+  }
+  Engine.setPiecePicked(false);
+  if (!additive) {
+    Engine.setPickedPath(null);
+    Engine.setActiveGrainlineItem(null);
+    Engine.setActiveStampItem(null);
+  }
+  Engine.selectItemsInPath(shape, additive);
+  Engine.updateLayoutSelectionBoxes();
+}
+
+/**
+ * A drag drawing `shape`, which `follow` changes as the pointer moves. Choosing isn't a change,
+ * so there's nothing for the history. The pointer is captured so letting go over a toolbar still
+ * finishes.
+ */
+function selectionDrag(ctx: ToolContext, e: PointerEvent, shape: paper.Path, follow: (pt: paper.Point) => void): Drag {
+  styleGuideLine(shape);
+  shape.fillColor = inkKey(0.06);
+  putOnTop(shape);
+  ctx.capture(e);
+  return {
+    move: (_e, pt) => {
+      ctx.magnifier.hideMagnifier();
+      follow(pt);
+    },
+    end: (up) => {
+      shape.closed = true;
+      pickInside(shape, up.shiftKey || Engine.isSelectMore());
+      shape.remove();
+      ctx.redraw();
+    },
+    cancel: () => {
+      shape.remove();
+      ctx.deps.renderDrawings();
+    },
+  };
+}
+
+export function lassoDrag(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag {
+  const path = new Engine.paperScope!.Path();
+  path.add(pt);
+  return selectionDrag(ctx, e, path, (at) => {
+    // A point every few pixels is enough to follow the finger, and keeps choosing what's
+    // inside quick on slower devices.
+    const last = path.lastSegment?.point;
+    if (!last || last.getDistance(at) * Engine.settings.zoom >= LASSO_STEP_PX) path.add(at);
+  });
+}
+
+export function boxDrag(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag {
+  const path = new Engine.paperScope!.Path.Rectangle(pt, pt);
+  path.data = { isBox: true };
+  const corner = pt.clone();
+  return selectionDrag(ctx, e, path, (at) => {
+    const x1 = Math.min(corner.x, at.x);
+    const y1 = Math.min(corner.y, at.y);
+    const x2 = Math.max(corner.x, at.x);
+    const y2 = Math.max(corner.y, at.y);
+    path.segments[0].point.set(x1, y1);
+    path.segments[1].point.set(x2, y1);
+    path.segments[2].point.set(x2, y2);
+    path.segments[3].point.set(x1, y2);
+    ctx.deps.renderDrawings();
+  });
+}
