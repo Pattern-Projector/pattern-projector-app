@@ -152,9 +152,10 @@ describe("edit view gestures: more keys, the loupe, the cursor and finding lines
     it("Escape lets go of the measurement being drawn", () => {
       Engine.settings.activeTool = "guideline";
       Engine.settings.guidelines = [];
-      tap(100, 100);
+      wrapper.dispatchEvent(new PointerEvent("pointerdown", { clientX: 100, clientY: 100, pointerId: 1, bubbles: true }));
+      wrapper.dispatchEvent(new PointerEvent("pointermove", { clientX: 300, clientY: 100, pointerId: 1, bubbles: true }));
       press("Escape");
-      tap(300, 100);
+      wrapper.dispatchEvent(new PointerEvent("pointerup", { clientX: 300, clientY: 100, pointerId: 1, bubbles: true }));
       expect(Engine.settings.guidelines).toHaveLength(0);
     });
 

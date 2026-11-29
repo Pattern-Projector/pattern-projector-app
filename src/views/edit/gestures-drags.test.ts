@@ -136,7 +136,7 @@ describe("edit view gestures: how a drag ends", () => {
       expect(ends()).toEqual([[100, 100], [300, 100]]);
     });
 
-    it("a click on its own keeps no first point, so a second click doesn't measure", () => {
+    it("a click on its own measures nothing, and nor does a second one", () => {
       tap(100, 100);
       send("pointermove", 200, 150);
       tap(300, 100);
@@ -151,11 +151,11 @@ describe("edit view gestures: how a drag ends", () => {
       expect(measurements()).toHaveLength(0);
     });
 
-    it("a second finger keeps the first point, for the next tap to finish", () => {
+    it("a second finger lets go of the measurement being drawn", () => {
       secondFinger([100, 100], [200, 100]);
-      expect(measurements()).toHaveLength(0);
       tap(300, 100);
-      expect(ends()).toEqual([[100, 100], [300, 100]]);
+      expect(measurements()).toHaveLength(0);
+      expect(previews()).toHaveLength(0);
     });
 
     it("an end being dragged stops following once cancelled", () => {
