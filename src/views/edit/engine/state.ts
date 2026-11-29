@@ -337,7 +337,6 @@ function detachHelpers(): () => void {
     .map((layer) => ({ layer, index: layer.index }));
   const helperLayerSet = new Set(helperLayers.map((h) => h.layer));
   const items: { item: paper.Item; parent: paper.Item; index: number }[] = [];
-  const hiddenTexts: paper.Item[] = [];
   for (const layer of project.layers) {
     if (layer.name === "Background" || isLayoutCopy(layer) || helperLayerSet.has(layer)) continue;
     const found = layer.getItems({
@@ -352,22 +351,11 @@ function detachHelpers(): () => void {
         }
       }
     }
-    for (const item of layer.getItems({ match: (i: paper.Item) => !!i.data?.hiddenByCuttingPill })) {
-      hiddenTexts.push(item);
-    }
   }
-  if (helperLayers.length === 0 && items.length === 0 && hiddenTexts.length === 0) return () => {};
+  if (helperLayers.length === 0 && items.length === 0) return () => {};
   items.forEach(({ item }) => item.remove());
   helperLayers.forEach(({ layer }) => layer.remove());
-  hiddenTexts.forEach((item) => {
-    item.visible = true;
-    delete item.data.hiddenByCuttingPill;
-  });
   return () => {
-    hiddenTexts.forEach((item) => {
-      item.visible = false;
-      item.data = { ...item.data, hiddenByCuttingPill: true };
-    });
     helperLayers.forEach(({ layer, index }) => project.insertLayer(Math.min(index, project.layers.length), layer));
     items.forEach(({ item, parent, index }) => parent.insertChild(Math.min(index, parent.children.length), item));
   };

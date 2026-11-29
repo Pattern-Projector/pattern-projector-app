@@ -399,6 +399,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
         if (!(await confirm(t("Common.confirmDelete").replace("{name}", name)))) return;
         Engine.pushHistory(t("Edit.historyDeletePiece"));
         layer.remove();
+        Engine.dropUnusedFabrics();
         if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
         // Its copies on the layout go too.
         Engine.syncLayoutCopies();
@@ -1004,6 +1005,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   const addNewFabric = () => {
     Engine.pushHistory(t("Edit.historyAddFabric"));
     const fab = Engine.addFabric();
+    fab.added = true;
     Engine.saveSettings();
     if (actions.pickFabric) {
       actions.pickFabric(fab.id);

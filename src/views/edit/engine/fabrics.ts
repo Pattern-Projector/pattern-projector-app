@@ -2,7 +2,7 @@
  * The pattern's fabrics: finding one by its kind, naming the kinds a cutting row can be on, and
  * adding the ones a piece's rows need. The names shown for them are the views' (they translate).
  */
-import { newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
+import { MAIN_FABRIC_ID, newFabric, type CutRow, type Fabric, type FabricKind } from "@/lib/cutting";
 import { getCutRow, getCutting, getLayoutPieces } from "./layout-copies";
 import { settings } from "./state";
 import { t } from "@/lib/i18n";
@@ -98,6 +98,16 @@ export function getUsedFabrics(): Fabric[] {
     }
   }
   return settings.fabrics.filter((f) => used.has(f.id));
+}
+
+/**
+ * Takes away the fabrics nothing is cut from, such as the one a row was on before another was
+ * picked. Main stays, and so does one added from the Fabrics list or given a name or settings.
+ */
+export function dropUnusedFabrics() {
+  const used = new Set(getLayoutPieces().flatMap((l) => getCutting(l).rows.map((r) => r.fabric)));
+  settings.fabrics = settings.fabrics.filter((f) =>
+    f.id === MAIN_FABRIC_ID || used.has(f.id) || f.added || !!f.name || f.width > 0 || f.length > 0 || f.nap || f.folded || f.gap > 0);
 }
 
 /** The pieces cut from a fabric (they have a row on it), by name. */

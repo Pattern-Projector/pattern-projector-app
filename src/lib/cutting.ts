@@ -57,6 +57,8 @@ export interface Fabric {
   lengthUnit?: FabricUnit;
   /** A nap or a one-way print: pieces can't be turned round. */
   nap: boolean;
+  /** Added from the Fabrics list, so it's kept while no piece is cut from it. */
+  added?: boolean;
   /** Folded in half along the grain, so each placement cuts two layers. */
   folded: boolean;
   gap: number;

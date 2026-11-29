@@ -191,6 +191,7 @@ describe("Sidebar Component", () => {
       "Email",
       "Buy me a coffee",
       "Donate with PayPal",
+      "GitHub",
       "Previous version",
       "Privacy policy",
     ]);
@@ -201,14 +202,15 @@ describe("Sidebar Component", () => {
       "More",
     ]);
     expect(links.map((l) => l.querySelector(".icon")?.getAttribute("data-icon"))).toEqual([
-      "youtube", "facebook", "instagram", "mail", "donate", "paypal", "language", "privacy",
+      "youtube", "facebook", "instagram", "mail", "donate", "paypal", "github", "language", "privacy",
     ]);
     expect(links[0].href).toBe("https://www.youtube.com/@PatternProjector");
-    expect(links[6].href).toBe("https://www.patternprojector.com/");
+    expect(links[6].href).toBe("https://github.com/Pattern-Projector/pattern-projector-app");
+    expect(links[7].href).toBe("https://www.patternprojector.com/");
     // A short description comes first.
     const about = document.querySelector(".about-text")!;
     expect(about.querySelectorAll("p")).toHaveLength(4);
-    expect(about.textContent).toContain("free app for sewing");
+    expect(about.textContent).toContain("free and open-source app for sewing");
     expect(about.textContent).toContain("nothing goes to the cloud");
   });
 

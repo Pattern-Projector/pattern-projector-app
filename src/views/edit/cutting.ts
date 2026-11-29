@@ -18,7 +18,7 @@ import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import * as Engine from "./engine";
-import { INK_KEY, inkSurface } from "./engine/ink";
+import { INK_KEY } from "./engine/ink";
 import { isEditingText } from "./text-editor";
 
 interface Redraw {
@@ -125,6 +125,7 @@ function changeRows(piece: paper.Layer, a: Redraw, change: (rows: CutRow[]) => C
   const rows = change(cutting.rows.map((row) => ({ ...row })));
   Engine.ensureFabricsFor(rows);
   Engine.setCutting(piece, { ...cutting, rows, confirmed: true });
+  Engine.dropUnusedFabrics();
   Engine.syncLayoutCopies();
   Engine.saveSettings();
   const onFold = rows.some((r) => r.onFold);
@@ -353,7 +354,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
           missing: !grain,
           picking: pickingGrain,
           onToggle: () => {
-            pickingLine = pickingGrain ? null : "grain";
+            setPickingLine(pickingGrain ? null : "grain");
             a.refresh();
             a.refreshCanvas();
           },
@@ -369,7 +370,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
                 none: !onFold,
                 picking: pickingFold,
                 onToggle: () => {
-                  pickingLine = pickingFold ? null : "fold";
+                  setPickingLine(pickingFold ? null : "fold");
                   a.refresh();
                   a.refreshCanvas();
                 },
@@ -393,8 +394,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
           type: "button",
           class: "btn-ghost edit-cutting-add",
           onclick: () => {
-            const fabric = resolveChoice(more.value);
-            changeRows(piece, a, (next) => [...next, { fabric, count: 1, onFold }]);
+            changeRows(piece, a, (next) => [...next, { fabric: resolveChoice(more.value), count: 1, onFold }]);
           },
         }, [icon("add"), t("Edit.addFabric")])]
       : []),
@@ -417,10 +417,6 @@ export function renderCuttingChoices() {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
-  scope.project.getItems({ match: (i: paper.Item) => !!i.data?.hiddenByCuttingPill }).forEach((i) => {
-    i.visible = true;
-    delete i.data.hiddenByCuttingPill;
-  });
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return;
   const host = new scope.Group({ insert: false });
@@ -454,45 +450,6 @@ export function renderCuttingChoices() {
   const same = (p: { a: paper.Point; b: paper.Point }, q: { a: paper.Point; b: paper.Point } | null) =>
     !!q && ((p.a.getDistance(q.a) < 2 && p.b.getDistance(q.b) < 2) || (p.a.getDistance(q.b) < 2 && p.b.getDistance(q.a) < 2));
 
-  const drawPill = (
-    center: paper.Point,
-    text: string,
-    color: string,
-    kind: "grain" | "fold",
-    emphasized: boolean,
-    dimmed: boolean,
-  ) => {
-    const label = new scope.PointText({
-      point: center,
-      content: text,
-      fillColor: new scope.Color(color),
-      fontSize: 12 / zoom,
-      fontWeight: "700",
-      fontFamily: "'Atkinson Hyperlegible Next', system-ui, sans-serif",
-      justification: "center",
-    });
-    label.position = center;
-    label.data = {
-      isHelper: true,
-      isCuttingChoice: true,
-      cuttingPillKind: kind,
-      ...(kind === "fold" ? { isFoldLabel: true } : { isGrainLabel: true }),
-    };
-    if (dimmed) label.opacity = 0.5;
-    host.addChild(label);
-    const pill = new scope.Path.Rectangle(
-      label.bounds.expand(6 / zoom, 3 / zoom),
-      new scope.Size(4 / zoom, 4 / zoom),
-    );
-    pill.data = { isHelper: true, isCuttingChoice: true, cuttingPillKind: kind };
-    pill.fillColor = inkSurface();
-    pill.strokeColor = new scope.Color(color);
-    pill.strokeWidth = emphasized ? 2 : 1.5;
-    pill.strokeScaling = false;
-    if (dimmed) pill.opacity = 0.5;
-    pill.insertBelow(label);
-  };
-
   if (pickingLine !== null) {
     for (const choice of Engine.getStraightLines(piece)) {
       if (pickingLine === "fold" && choice.outline && !same(choice, fold)) {
@@ -506,12 +463,6 @@ export function renderCuttingChoices() {
   }
 
   if (grain) {
-    for (const group of piece.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline })) {
-      for (const text of group.getItems({ match: (i: paper.Item) => i.className === "PointText" && i.visible })) {
-        text.visible = false;
-        text.data = { ...text.data, hiddenByCuttingPill: true };
-      }
-    }
     const emphasize = hoveredLine === "grain" || pickingLine === "grain";
     const dim = hoveredLine === "fold" || pickingLine === "fold";
     line(grain.a, grain.b, INK_KEY, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
@@ -521,7 +472,6 @@ export function renderCuttingChoices() {
     const len = delta.length;
     if (len > 1e-4) {
       const dir = delta.divide(len);
-      const mid = grain.a.add(grain.b).divide(2);
       if (len > 12 / zoom) {
         const head = 9 / zoom;
         const drawArrow = (tip: paper.Point, away: paper.Point) => {
@@ -540,9 +490,6 @@ export function renderCuttingChoices() {
         drawArrow(grain.a, dir);
         drawArrow(grain.b, dir.multiply(-1));
       }
-      let inward = new scope.Point(-dir.y, dir.x);
-      if (piece.bounds.center.subtract(mid).dot(inward) < 0) inward = inward.multiply(-1);
-      drawPill(mid.add(inward.multiply(16 / zoom)), t("Core.grainline"), INK_KEY, "grain", emphasize, dim);
     }
   }
 
@@ -588,22 +535,8 @@ export function renderCuttingChoices() {
           styleBracket(new scope.Path([base.subtract(dir.multiply(head * 0.7)), tip, base.add(dir.multiply(head * 0.7))]), false);
         }
       }
-
-      drawPill(mid.add(out.multiply(offset + 14 / zoom)), t("Edit.fabricFold"), FOLD, "fold", emphasize, dim);
     }
   }
-}
-
-/** Which cutting pill ("grain" or "fold") on the open piece sits at `pt`, if any. */
-export function hitCuttingPill(pt: paper.Point, zoom: number): "grain" | "fold" | null {
-  const scope = Engine.paperScope;
-  if (!scope?.project) return null;
-  const pad = 8 / Math.max(0.05, zoom);
-  for (const item of scope.project.getItems({ match: (i: paper.Item) => !!i.data?.cuttingPillKind })) {
-    const kind = item.data?.cuttingPillKind as "grain" | "fold" | undefined;
-    if (kind && item.bounds.expand(pad).contains(pt)) return kind;
-  }
-  return null;
 }
 
 /**

@@ -9,7 +9,6 @@ import {
   getPickingLine,
   handleCuttingLinePickTap,
   handleCuttingTap,
-  hitCuttingPill,
   isPickingLine,
   openCuttingAt,
   renderCuttingChoices,
@@ -145,6 +144,21 @@ describe("Edit View: a piece's cutting", () => {
     expect(editor(front).querySelector(".edit-cutting-confirm")).toBeNull();
   });
 
+  it("takes away a fabric no piece is cut from any more, but not one added from the Fabrics list", () => {
+    const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "" });
+    const ids = () => Engine.settings.fabrics.map((f) => f.id);
+    // Add fabric starts on Contrast; changed to Lining, Contrast goes.
+    editor(sleeve).querySelector<HTMLButtonElement>(".edit-cutting-add")!.click();
+    expect(ids()).toContain("contrast");
+    // One added from the Fabrics list, with no pieces on it yet.
+    Engine.addFabricOfKind("interfacing").added = true;
+    editor(sleeve).querySelectorAll<HTMLElement>(".edit-cutting-fabric .dropdown-trigger")[1].click();
+    [...document.querySelectorAll<HTMLElement>(".dropdown-item")].find((i) => i.textContent === "Lining")!.click();
+    expect(ids()).toContain("lining");
+    expect(ids()).not.toContain("contrast");
+    expect(ids()).toContain("interfacing");
+  });
+
   it("shows the fabric's name in its menu", () => {
     const sleeve = addPiece("Sleeve", 100, { count: 2, raw: "" });
     const menu = editor(sleeve).querySelector(".edit-cutting-fabric")!;
@@ -194,64 +208,10 @@ describe("Edit View: a piece's cutting", () => {
     expect(count()).toBe(0);
   });
 
-  it("marks the selected fold line with a Fold badge and bracket, and omits it when not on fold", () => {
+  it("says which side the fold is on", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
     Engine.settings.activeTool = "select";
     setOpenCuttingPiece("Front");
-    renderCuttingChoices();
-    const foldLabel = scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel }) as paper.PointText | null;
-    expect(foldLabel).not.toBeNull();
-    expect(foldLabel!.content).toBe("Fold");
-    const withFoldCount = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
-    expect(withFoldCount).toBeGreaterThan(5);
-
-    Engine.setCutting(front, { rows: [{ fabric: "main", count: 2, onFold: false }], confirmed: true });
-    renderCuttingChoices();
-    expect(scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel })).toBeNull();
-
-    setOpenCuttingPiece(null);
-    renderCuttingChoices();
-    expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice })).toHaveLength(0);
-  });
-
-  it("shows grainline and fold line chips side-by-side above fabric rows with live status", () => {
-    const sleeve = new scope.Layer({ name: "Sleeve" });
-    new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: sleeve });
-
-    // Missing grainline: .edit-cutting-lines comes before .edit-cutting-row.
-    let root = editor(sleeve);
-    expect(root.firstElementChild?.classList.contains("edit-cutting-lines")).toBe(true);
-    let grainChip = root.querySelector(".edit-cutting-line-chip.is-grain")!;
-    const foldChip = root.querySelector(".edit-cutting-line-chip.is-fold")!;
-    expect(grainChip.parentElement?.classList.contains("edit-cutting-lines-row")).toBe(true);
-    expect(foldChip.parentElement).toBe(grainChip.parentElement);
-    expect(grainChip.classList.contains("is-missing")).toBe(true);
-    expect(grainChip.querySelector(".edit-cutting-line-status")?.textContent).toBe("Not set");
-
-    // Vertical
-    Engine.setGrainlineAt(sleeve, new scope.Point(200, 120), new scope.Point(200, 480));
-    root = editor(sleeve);
-    grainChip = root.querySelector(".edit-cutting-line-chip.is-grain")!;
-    expect(grainChip.classList.contains("is-missing")).toBe(false);
-    expect(grainChip.querySelector(".edit-cutting-line-status")?.textContent).toBe("Vertical");
-
-    // Horizontal
-    Engine.setGrainlineAt(sleeve, new scope.Point(120, 300), new scope.Point(280, 300));
-    expect(editor(sleeve).querySelector(".edit-cutting-line-chip.is-grain .edit-cutting-line-status")?.textContent).toBe("Horizontal");
-
-    // Angled (45°)
-    Engine.setGrainlineAt(sleeve, new scope.Point(120, 120), new scope.Point(280, 280));
-    expect(editor(sleeve).querySelector(".edit-cutting-line-chip.is-grain .edit-cutting-line-status")?.textContent).toBe("45°");
-  });
-
-  it("shows the fold line chip with None when off fold, and the edge label when on fold", () => {
-    const front = addPiece("Front", 100, { count: 2, onFold: false, raw: "" });
-    const offChip = editor(front).querySelector(".edit-cutting-line-chip.is-fold")!;
-    expect(offChip.classList.contains("is-none")).toBe(true);
-    expect(offChip.querySelector(".edit-cutting-line-status")?.textContent).toBe("None");
-    expect(offChip.querySelector(".edit-cutting-line-clear")).toBeNull();
-
-    Engine.setCutting(front, { rows: [{ fabric: "main", count: 1, onFold: true }], confirmed: true });
     expect(editor(front).querySelector(".edit-cutting-line-chip.is-fold .edit-cutting-line-status")?.textContent).toBe("Not set");
 
     Engine.setFoldEdgeAt(front, new scope.Point(100, 300), 10);
@@ -315,20 +275,14 @@ describe("Edit View: a piece's cutting", () => {
     expect(Engine.getGrainline(piece)!.a.x).toBe(200);
   });
 
-  it("renders Grainline and Fold pills, highlights candidates only while picking, and detects pill taps", () => {
+  it("writes nothing on the piece, and highlights candidates only while picking", () => {
     const front = addPiece("Front", 100, { count: 1, onFold: true, raw: "" });
     new scope.Path.Line({ from: [120, 300], to: [280, 300], strokeColor: "#000", parent: front });
     setOpenCuttingPiece("Front");
 
     renderCuttingChoices();
     const baselineChoices = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice }).length;
-    const grainLabel = scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isGrainLabel }) as paper.PointText | null;
-    const foldLabel = scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isFoldLabel }) as paper.PointText | null;
-    expect(grainLabel?.content).toBe("Grainline");
-    expect(foldLabel?.content).toBe("Fold");
-    expect(hitCuttingPill(grainLabel!.position, 1)).toBe("grain");
-    expect(hitCuttingPill(foldLabel!.position, 1)).toBe("fold");
-    expect(hitCuttingPill(new scope.Point(1000, 1000), 1)).toBeNull();
+    expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoice && i.className === "PointText" })).toHaveLength(0);
 
     // Picking grainline adds interior candidate highlights without fold outline candidates.
     setPickingLine("grain");
@@ -359,30 +313,16 @@ describe("Edit View: a piece's cutting", () => {
     expect(group.getItems({ match: (i: paper.Item) => i.className === "PointText" })).toHaveLength(0);
   });
 
-  it("hides a grainline's PointText label while the piece is open so only the pill shows, without persisting the hide", () => {
+  it("leaves a grainline's own text showing while the piece is open", () => {
     const piece = new scope.Layer({ name: "Front" });
     new scope.Path.Rectangle({ from: [100, 100], to: [300, 500], strokeColor: "#000", parent: piece });
     const glGroup = new scope.Group({ parent: piece });
     Engine.renderGrainlineContent(glGroup, new scope.Point(200, 120), new scope.Point(200, 480), "both", "Grainline");
     const glText = glGroup.getItem({ match: (i: paper.Item) => i.className === "PointText" }) as paper.PointText;
-    expect(glText.visible).toBe(true);
 
     setOpenCuttingPiece("Front");
     renderCuttingChoices();
-    expect(glText.visible).toBe(false);
-    expect(glText.data?.hiddenByCuttingPill).toBe(true);
-    expect(scope.project.getItem({ match: (i: paper.Item) => !!i.data?.isGrainLabel })).not.toBeNull();
-
-    // Snapshot does not persist the temporary hide.
-    Engine.snapshotProject();
-    expect(Engine.settings.paperJSON).not.toContain("hiddenByCuttingPill");
-    expect(glText.visible).toBe(false);
-
-    // Closing the piece restores the grainline's PointText label.
-    setOpenCuttingPiece(null);
-    renderCuttingChoices();
     expect(glText.visible).toBe(true);
-    expect(glText.data?.hiddenByCuttingPill).toBeUndefined();
   });
 });
 

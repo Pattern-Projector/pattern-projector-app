@@ -52,6 +52,7 @@ const ICONS = {
   folder_open: "folder-open",
   fullscreen: "corners-out:regular",
   fullscreen_exit: "corners-in:regular",
+  github: "github-logo",
   guideline: "pencil-ruler",
   grid_on: "grid-four",
   grid_view: "squares-four",

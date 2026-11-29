@@ -22,31 +22,22 @@ The app's text is in `messages/en.json`, which started from the original Pattern
 
 Original Project: [Pattern Projector](https://github.com/Pattern-Projector/pattern-projector).
 
+Some feature ideas, including the loupe and broadcasting to a second screen, came from [Ed's fork](https://github.com/edwardhorsford/pattern-projector) of the original project.
 
-## New Features
-- Auto fullscreen option
-- MIT license
 
-### Load
-- Recently opened patterns
+## Features
 
 ### Import
-- Drag with cursor/finger to overlap pages
-- Page number button for each page with a menu for inserting pages and shifting rows
-- Advanced stitching options for toggling column/row order, top/bottom alignment, independent overlap, and rotating pages
-- Remove lines based on line styles
-- Adjust font size
-- Remove particular lines across page boundaries
-- Converts to SVG
+- Stitch a multi-page PDF together (try auto stitch)
+- Hide layers or line styles
+- Take a photo of a paper pattern on your cutting mat, enhance it to make it cleaner, and fix the scale
 
-### Calibrate
-- Input math in width/height boxes e.g. 32-1 will give you 31 in the input box
-- Moveable nudge tool
-- Grid extends beyond calibration grid
+### Edit
+- Trace a photo of a pattern
+- Let the app find the pieces for you automatically
+- Make an alteration (slash and spread, or bust adjustment)
+- Try auto layout to place your pieces on your fabric and see how much you need
 
 ### Project
-- Magnify looks like a magnifying glass
-- Line thickening only applies to lines (not text), except for image based patterns
-- Guideline tool can mirror across a line, save your spot, and length/angle can be input in text boxes
-- Add rectangles, lines (that can curve), and text to your pattern to be saved to a file
-- Nudge tool for moving by specified amounts (N)
+- Extend your display instead of mirroring to get the full size from your projector
+- Try mirroring a piece along the fold, magnifying text, and drawing with the pen tool

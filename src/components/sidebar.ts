@@ -174,6 +174,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           {
             heading: t("Common.more"),
             links: [
+              { href: "https://github.com/Pattern-Projector/pattern-projector-app", label: "GitHub", icon: "github" },
               // The website still runs the first version of the app.
               { href: "https://www.patternprojector.com", label: t("Core.previousVersion"), icon: "language" },
               { href: "https://app.patternprojector.com/privacy", label: t("Core.privacyPolicy"), icon: "privacy" },

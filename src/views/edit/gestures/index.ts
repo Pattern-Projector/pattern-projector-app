@@ -3,7 +3,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { handleJoinPiecesTap, isJoiningPieces } from "@/views/edit/join-pieces";
 import { handleFindPiecesCanvasPick, isFindPiecesWizardActive } from "@/views/edit/find-pieces";
 import { finishTextEditing } from "../text-editor";
-import { getOpenCuttingPiece, handleCuttingLinePickTap, hitCuttingPill, isPickingLine, setPickingLine } from "../cutting";
+import { handleCuttingLinePickTap, isPickingLine } from "../cutting";
 import { createBendHover } from "./bend-hover";
 import { viewToProject, type EditGestureDeps } from "./context";
 import { createGestureCursor } from "./cursor";
@@ -210,18 +210,6 @@ export function setupEditGestures(
       if (isPickingLine()) {
         startDrag(panDrag(ctx, e, () => handleCuttingLinePickTap(pt, s.zoom, ctx.redraw)));
         return;
-      }
-
-      // Tapping the "Grainline" or "Fold" badge on the open piece enters pick mode for that line.
-      if (getOpenCuttingPiece()) {
-        const pill = hitCuttingPill(pt, s.zoom);
-        if (pill) {
-          startDrag(panDrag(ctx, e, () => {
-            setPickingLine(pill);
-            ctx.redraw();
-          }));
-          return;
-        }
       }
 
       // Picking pieces to join: a tap picks a piece or lets it go. A drag pans.

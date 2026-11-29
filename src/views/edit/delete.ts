@@ -20,6 +20,7 @@ function deletePiece(): (() => void) | null {
   return () => {
     Engine.pushHistory(t("Edit.historyDeletePiece"));
     piece.remove();
+    Engine.dropUnusedFabrics();
     Engine.setPiecePicked(false);
     Engine.syncLayoutCopies();
   };
