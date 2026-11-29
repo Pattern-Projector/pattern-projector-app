@@ -197,7 +197,7 @@ export function moveSelectionToGroup(targetGroupName: string, newName?: string):
   let selectedItems = paperScope.project.selectedItems.filter(
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
-  if (selectedItems.length === 0 && settings.activeTool === "trace" && selectedPathForHandles && selectedPathForHandles.isInserted()) {
+  if (selectedItems.length === 0 && (settings.activeTool === "trace" || settings.activeTool === "node") && selectedPathForHandles && selectedPathForHandles.isInserted()) {
     selectedItems = [selectedPathForHandles];
   }
   if (selectedItems.length === 0) return null;
@@ -459,9 +459,10 @@ function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
   return true;
 }
 
-export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
+export function selectItemsInPath(selectionPath: paper.Path, append = false): paper.Item[] {
   if (!paperScope || !paperScope.project) return [];
 
+  const isBox = !!selectionPath.data?.isBox;
   const inLasso = lassoContains(selectionPath);
   const lassoBounds = selectionPath.bounds;
 
@@ -491,23 +492,23 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
 
     if (item.className === 'Path' || item.className === 'CompoundPath') {
       const pathItem = item as paper.PathItem;
-      if (selectionPath.intersects(pathItem) || inLasso(pathItem.bounds.center)) {
+      if (selectionPath.intersects(pathItem) || (isBox ? lassoBounds.contains(pathItem.bounds.center) : inLasso(pathItem.bounds.center))) {
         return true;
       }
       if (item.className === 'Path') {
         const p = item as paper.Path;
-        if (p.segments && p.segments.some((s) => inLasso(s.point))) {
+        if (p.segments && p.segments.some((s) => (isBox ? lassoBounds.contains(s.point) : inLasso(s.point)))) {
           return true;
         }
-        if (p.closed && selectionPath.firstSegment && p.contains(selectionPath.firstSegment.point)) {
+        if (!isBox && p.closed && selectionPath.firstSegment && p.contains(selectionPath.firstSegment.point)) {
           return true;
         }
       } else if (item.className === 'CompoundPath') {
         const cp = item as paper.CompoundPath;
-        if (cp.children && cp.children.some((c) => (c as paper.Path).segments?.some((s) => inLasso(s.point)))) {
+        if (cp.children && cp.children.some((c) => (c as paper.Path).segments?.some((s) => (isBox ? lassoBounds.contains(s.point) : inLasso(s.point))))) {
           return true;
         }
-        if (selectionPath.firstSegment && cp.contains(selectionPath.firstSegment.point)) {
+        if (!isBox && selectionPath.firstSegment && cp.contains(selectionPath.firstSegment.point)) {
           return true;
         }
       }
@@ -523,10 +524,11 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
       if (!b || (b.width === 0 && b.height === 0)) {
         if (item.className === 'PointText') {
           const pt = (item as paper.PointText).point;
-          return pt ? inLasso(pt) : false;
+          return pt ? (isBox ? lassoBounds.contains(pt) : inLasso(pt)) : false;
         }
         return false;
       }
+      if (isBox) return b.intersects(lassoBounds, 0);
 
       if (
         inLasso(b.center) ||
@@ -556,6 +558,10 @@ export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
   const matchedItems = paperScope.project.getItems({
     match: (item: paper.Item) => isItemEligible(item) && isItemWithinSelection(item)
   });
+
+  if (!append) {
+    paperScope.project.deselectAll();
+  }
 
   matchedItems.forEach((item) => {
     let target = item;

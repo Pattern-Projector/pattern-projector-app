@@ -69,20 +69,20 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     return item;
   };
   const z = Math.max(0.01, zoom);
-  const strokeClear = 1 / z;
+  const pad = Math.max(12, 8 / z);
   for (const { fabric, rect, used, needed } of all) {
     // The fabric picked: a thicker edge, and a little more colour.
     const chosen = fabric.id === picked;
     const edgeWidth = chosen ? 4 : 2;
-    const edgeOut = (edgeWidth / 2 + 1) / z;
-    // The pattern's background under it, as under the pattern: its lines show whatever the theme.
+    const edgeOut = (edgeWidth / 2 + 3) / z;
+    // The pattern's background under it, with padding so edge-aligned lines never disappear off the page.
     const ground = Engine.settings.svgBackgroundColor || "#ffffff";
-    add(new scope.Path.Rectangle({ rectangle: rect.expand(strokeClear * 2), fillColor: ground }));
+    add(new scope.Path.Rectangle({ rectangle: rect.expand(pad * 2), fillColor: ground }), { fabricGround: fabric.id });
     if (needed.more > 0) {
       const moreH = Math.max(1, needed.px - rect.height);
       add(new scope.Path.Rectangle({
-        point: [rect.left - strokeClear, rect.bottom],
-        size: [rect.width + strokeClear * 2, moreH + strokeClear],
+        point: [rect.left - pad, rect.bottom],
+        size: [rect.width + pad * 2, moreH + pad],
         fillColor: ground,
       }));
     }
@@ -100,9 +100,9 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     // The more fabric the pieces past the end need, dashed, with how much.
     if (needed.more > 0) {
       const moreH = Math.max(1, needed.px - rect.height);
-      const moreOut = (2 / 2 + 1) / z;
+      const moreOut = (2 / 2 + 3) / z;
       const moreBottom = rect.bottom + moreH + moreOut;
-      const moreTop = Math.min(moreBottom, rect.bottom + (edgeWidth + 1) / z);
+      const moreTop = Math.min(moreBottom, rect.bottom + (edgeWidth + 3) / z);
       add(new scope.Path.Rectangle({
         point: rect.bottomLeft,
         size: [rect.width, moreH],
@@ -132,7 +132,7 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     }
 
     if (fabric.folded) {
-      const foldX = rect.left - (5 / 2 + 1) / z;
+      const foldX = rect.left - (5 / 2 + 3) / z;
       add(new scope.Path.Line({
         from: [foldX, rect.top],
         to: [foldX, rect.bottom],
@@ -152,8 +152,8 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     }
 
     // The grain, down the fabric: an arrow both ways, or one way with a nap.
-    const pad = 16 / z;
-    const from = rect.topRight.add([-pad, pad]);
+    const grainPad = 16 / z;
+    const from = rect.topRight.add([-grainPad, grainPad]);
     const to = from.add([0, 36 / z]);
     const head = 6 / z;
     const arrow = (tip: paper.Point, dir: number) =>
@@ -163,7 +163,7 @@ export function drawFabricPages(group: paper.Group, zoom: number) {
     if (!fabric.nap) arrow(from, -1);
 
     // The tab above it: its name, its size, and how much is used.
-    const tabY = -(8 + edgeWidth / 2) / z;
+    const tabY = -(8 + edgeWidth / 2 + 2) / z;
     const name = add(new scope.PointText({
       point: rect.topLeft.add([0, tabY]),
       content: Engine.fabricName(fabric.id),

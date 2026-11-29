@@ -63,9 +63,10 @@ function deletion(): (() => void) | null {
     case "rectangle":
       if (Engine.getSelectedRectangleItem()) return () => void Engine.deleteSelectedRectangle();
       break;
+    case "node":
     case "trace": {
       // While drawing a line: its last point.
-      if (Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
+      if (s.activeTool === "trace" && Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
       // A point or waypoint of the line shown, picked.
       const waypoint = Engine.getSelectedWaypoint();
       if (waypoint) {

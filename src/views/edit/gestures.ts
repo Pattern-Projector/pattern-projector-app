@@ -299,6 +299,7 @@ export function setupEditGestures(
   };
 
   let selectionPath: paper.Path | null = null;
+  let rectSelectStart: paper.Point | null = null;
   let isDrawingSelection = false;
 
   /**
@@ -315,19 +316,34 @@ export function setupEditGestures(
   };
 
   /**
-   * Starts drawing round things to choose them. Choosing isn't a change, so there's nothing for
-   * the history. The pointer is captured so letting go over a toolbar still finishes the lasso.
+   * Starts drawing round or across things to choose them. Choosing isn't a change, so there's
+   * nothing for the history. The pointer is captured so letting go over a toolbar still finishes.
    */
-  const startLasso = (pt: paper.Point, e: PointerEvent) => {
-    if (!Engine.paperScope) return;
-    selectionPath = styleGuideLine(new Engine.paperScope.Path());
-    selectionPath.fillColor = inkKey(0.06);
-    putOnTop(selectionPath);
-    selectionPath.add(pt);
+  const startSelectionShape = (path: paper.Path, e: PointerEvent) => {
+    styleGuideLine(path);
+    path.fillColor = inkKey(0.06);
+    putOnTop(path);
+    selectionPath = path;
     isDrawingSelection = true;
     try {
       wrapper.setPointerCapture(e.pointerId);
     } catch {}
+  };
+
+  const startLasso = (pt: paper.Point, e: PointerEvent) => {
+    if (!Engine.paperScope) return;
+    const path = new Engine.paperScope.Path();
+    path.add(pt);
+    rectSelectStart = null;
+    startSelectionShape(path, e);
+  };
+
+  const startRectSelect = (pt: paper.Point, e: PointerEvent) => {
+    if (!Engine.paperScope) return;
+    const path = new Engine.paperScope.Path.Rectangle(pt, pt);
+    path.data = { isBox: true };
+    rectSelectStart = pt.clone();
+    startSelectionShape(path, e);
   };
   /** Lets go of everything picked, on the canvas and in the toolbar. */
   const letGoOfEverything = () => {
@@ -781,18 +797,18 @@ export function setupEditGestures(
   const updateBendHover = (pt: paper.Point, e: PointerEvent) => {
     const s = Engine.settings;
     let bend: Bend | null = null;
-    const canBend = !isSpacePressed && s.activeTool === "trace" && !Engine.activeTracePath;
-    const lasso = s.nodeSelectTool === "lasso";
+    const canBend = !isSpacePressed && (s.activeTool === "node" || (s.activeTool === "trace" && !Engine.activeTracePath));
+    const boxOrLasso = s.activeTool === "node" && (s.nodeSelectTool === "lasso" || s.nodeSelectTool === "rect");
     const onHandle = canBend && !!Engine.pathHandlesGroup?.hitTest(pt, {
       fill: true,
       stroke: true,
       tolerance: 14 / s.zoom,
       match: (h: paper.HitResult) => !!h.item?.data?.isHandle,
     });
-    if (canBend && !onHandle && !(lasso && !Engine.selectedPathForHandles)) {
+    if (canBend && !onHandle && !(boxOrLasso && !Engine.selectedPathForHandles)) {
       bend = bendableCurveAt(pt, lineTolerance(e));
-      // With the lasso, only the line already picked can be bent: elsewhere a drag draws round things.
-      if (bend && lasso && bend.path !== Engine.selectedPathForHandles) bend = null;
+      // With the lasso or rectangle, only the line already picked can be bent: elsewhere a drag selects.
+      if (bend && boxOrLasso && bend.path !== Engine.selectedPathForHandles) bend = null;
     }
     if (bend?.curve === hoverBend?.curve && bend?.path === hoverBend?.path) return;
     hoverBend = bend;
@@ -809,7 +825,7 @@ export function setupEditGestures(
 
   /** Pen: the dashed line to the pointer, ending on the first point (with a ring) when a select
    * would close the shape; on the last point (with a ring, and no line) when it would finish it. */
-  const updateTracePreview = (pt: paper.Point): boolean => {
+  const updateTracePreview = (pt: paper.Point, snapEnabled = false): boolean => {
     const path = Engine.activeTracePath;
     const hadRing = !!closeRing;
     closeRing?.remove();
@@ -824,14 +840,24 @@ export function setupEditGestures(
     const first = path.firstSegment.point;
     const closes = canCloseTrace(pt);
     const finishes = !closes && canFinishTrace(pt);
-    const end = closes ? first : finishes ? path.lastSegment.point : pt;
+    const snap = !closes && !finishes
+      ? Engine.snapTracePoint(path.lastSegment.point, pt, snapEnabled, Engine.settings.zoom)
+      : { point: pt, snapped: false };
+    const end = closes ? first : finishes ? path.lastSegment.point : snap.point;
     if (!tracePreviewLine || !tracePreviewLine.parent) {
-      tracePreviewLine = styleGuideLine(new scope.Path.Line(path.lastSegment.point, end));
+      tracePreviewLine = styleGuideLine(new scope.Path.Line(path.lastSegment.point, end), {
+        dashed: !snap.snapped,
+        width: snap.snapped ? 2 : 1.5,
+      });
       tracePreviewLine.data = { isHelper: true, isTracePreview: true };
       putOnTop(tracePreviewLine);
     } else {
       tracePreviewLine.firstSegment.point = path.lastSegment.point;
       tracePreviewLine.lastSegment.point = end;
+      styleGuideLine(tracePreviewLine, {
+        dashed: !snap.snapped,
+        width: snap.snapped ? 2 : 1.5,
+      });
     }
     if (closes || finishes) {
       // A ring round the point that closes or finishes it, as the project view's pen shows.
@@ -950,8 +976,10 @@ export function setupEditGestures(
         }
         hideMagnifier();
       } else {
-        Engine.activeTracePath.add(pt);
-        s.currentTracePoints.push({ x: pt.x, y: pt.y });
+        const prev = Engine.activeTracePath.lastSegment?.point;
+        const nextPt = prev ? Engine.snapTracePoint(prev, pt, e.shiftKey || Engine.isSnapAngle(), s.zoom).point : pt;
+        Engine.activeTracePath.add(nextPt);
+        s.currentTracePoints.push({ x: nextPt.x, y: nextPt.y });
         Engine.updateTraceNodeMarkers();
         // (The whole line is one step in the history, recorded when it's finished.)
       }
@@ -1077,6 +1105,7 @@ export function setupEditGestures(
       activeSeamPoint = null;
       pendingSeamLine = null;
       isDrawingSelection = false;
+      rectSelectStart = null;
       if (selectionPath) {
         selectionPath.remove();
         selectionPath = null;
@@ -1127,7 +1156,7 @@ export function setupEditGestures(
       deps.penNudge?.hide();
       finishTextEditing();
       pendingTextEdit = null;
-      if (isSpacePressed || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "trace")) {
+      if (isSpacePressed || e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select" && Engine.settings.activeTool !== "trace" && Engine.settings.activeTool !== "node")) {
         isDraggingCanvas = true;
         return;
       }
@@ -1411,14 +1440,12 @@ export function setupEditGestures(
             }
           }
         }
-        // Not drawing a line: the points and waypoints of the line shown can be moved (with the
-        // lasso, the points of any line).
-        const lasso = s.nodeSelectTool === "lasso";
-        if (!Engine.activeTracePath && grabShownPoint(pt, e, lasso, isDoubleTap)) return;
+        // Not drawing a line: the points and waypoints of the line shown can be moved.
+        if (!Engine.activeTracePath && grabShownPoint(pt, e, false, isDoubleTap)) return;
         // Tapping a piece label renames it (and its piece) without starting a line. Tapping a traced
         // piece's cut line changes how it's cut: typed with a mouse; on touch, it opens under the
         // piece's row in the drawer.
-        if (!Engine.activeTracePath && !lasso) {
+        if (!Engine.activeTracePath) {
           const hitLabel = Engine.paperScope.project.hitTest(pt, {
             fill: true,
             tolerance: 12 / s.zoom,
@@ -1438,16 +1465,11 @@ export function setupEditGestures(
           }
         }
         // On a line, between lines: a drag bends it. A select (on pointer up) shows its points,
-        // if it isn't the line shown, and starts a line there if it is. With the lasso, only the
-        // line shown can be bent; elsewhere a drag draws round points, and a tap starts nothing.
+        // if it isn't the line shown, and starts a line there if it is.
         const bend = Engine.activeTracePath ? null : bendableCurveAt(pt, lineTolerance(e));
         const shown = Engine.selectedPathForHandles;
-        if (bend && (!lasso || bend.path === shown)) {
-          pendingBend = { ...bend, pt, tap: lasso ? "none" : bend.path === shown ? "line" : "select" };
-          return;
-        }
-        if (lasso && !Engine.activeTracePath) {
-          startLasso(pt, e);
+        if (bend) {
+          pendingBend = { ...bend, pt, tap: bend.path === shown ? "line" : "select" };
           return;
         }
         // The point goes where the pointer's let go, so a finger can slide to the right spot
@@ -1457,7 +1479,56 @@ export function setupEditGestures(
           wrapper.setPointerCapture(e.pointerId);
         } catch {}
         updateMagnifier(e);
-        if (updateTracePreview(pt)) deps.renderDrawings();
+        if (updateTracePreview(pt, e.shiftKey || Engine.isSnapAngle())) deps.renderDrawings();
+        return;
+      }
+
+      // --- 1b. POINTS / NODE TOOL ---
+      if (s.activeTool === "node") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
+        const isDoubleTap = isSecondTap(e);
+        if (isDoubleTap && !shownPointAt(pt, e, true)) {
+          const path = pathAt(pt, lineTolerance(e));
+          if (path && !Engine.isLayerLocked(path.layer)) {
+            Engine.paperScope.project.deselectAll();
+            Engine.setSelectedWaypoint(null);
+            if (Engine.addPointAt(path, pt)) {
+              deps.renderDrawings();
+              if (deps.refreshUI) deps.refreshUI();
+              return;
+            }
+          }
+        }
+        if (grabShownPoint(pt, e, true, isDoubleTap)) return;
+        const boxOrLasso = s.nodeSelectTool === "lasso" || s.nodeSelectTool === "rect";
+        const bend = bendableCurveAt(pt, lineTolerance(e));
+        const shown = Engine.selectedPathForHandles;
+        if (bend && (!boxOrLasso || bend.path === shown)) {
+          pendingBend = { ...bend, pt, tap: boxOrLasso ? "none" : "select" };
+          return;
+        }
+        if (s.nodeSelectTool === "lasso") {
+          startLasso(pt, e);
+          return;
+        }
+        if (s.nodeSelectTool === "rect") {
+          startRectSelect(pt, e);
+          return;
+        }
+        isDraggingCanvas = true;
+        pendingTapAction = () => {
+          Engine.setSelectedWaypoint(null);
+          Engine.clearSelectedSegmentsForHandles();
+          Engine.setSelectMore(false);
+          Engine.clearPathHandles();
+          Engine.paperScope?.project.deselectAll();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        };
         return;
       }
 
@@ -1845,6 +1916,8 @@ export function setupEditGestures(
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso") {
           startLasso(pt, e);
+        } else if (s.selectTool === "rect") {
+          startRectSelect(pt, e);
         } else if (s.selectTool === "style") {
           pickStyleAt(pt, e);
         } else {
@@ -2121,7 +2194,7 @@ export function setupEditGestures(
 
       if (s.activeTool === "trace") {
         updateMagnifier(e);
-        if (updateTracePreview(pt)) {
+        if (updateTracePreview(pt, e.shiftKey || Engine.isSnapAngle())) {
           deps.renderDrawings();
           return;
         }
@@ -2455,8 +2528,18 @@ export function setupEditGestures(
       if (dragHandle) {
         if (dragNodeStartPoints.length > 0 && dragStartPt) {
           const delta = pt.subtract(dragStartPt);
-          for (const item of dragNodeStartPoints) {
-            item.seg.point = item.origPoint.add(delta);
+          if (dragNodeStartPoints.length === 1 && dragHandle.path.segments.length === 2 && !dragHandle.path.closed) {
+            const other = dragHandle.path.segments[0] === dragHandle.segment ? dragHandle.path.segments[1] : dragHandle.path.segments[0];
+            dragHandle.segment.point = Engine.snapTracePoint(
+              other.point,
+              dragNodeStartPoints[0].origPoint.add(delta),
+              e.shiftKey || Engine.isSnapAngle(),
+              s.zoom,
+            ).point;
+          } else {
+            for (const item of dragNodeStartPoints) {
+              item.seg.point = item.origPoint.add(delta);
+            }
           }
         } else {
           dragHandle.segment.point = pt;
@@ -2472,7 +2555,7 @@ export function setupEditGestures(
       // Trace line preview & magnifier
       if (s.activeTool === "trace") {
         updateMagnifier(e);
-        if (updateTracePreview(pt)) {
+        if (updateTracePreview(pt, e.shiftKey || Engine.isSnapAngle())) {
           deps.renderDrawings();
           return;
         }
@@ -2580,13 +2663,23 @@ export function setupEditGestures(
         return;
       }
 
-      if ((s.activeTool === "select" || s.activeTool === "trace") && isDrawingSelection && selectionPath) {
-        const toolMode = s.activeTool === "trace" ? s.nodeSelectTool : s.selectTool;
+      if ((s.activeTool === "select" || s.activeTool === "node") && isDrawingSelection && selectionPath) {
+        const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
         if (toolMode === "lasso") {
           // A point every few pixels is enough to follow the finger, and keeps choosing what's
           // inside quick on slower devices.
           const last = selectionPath.lastSegment?.point;
           if (!last || last.getDistance(pt) * s.zoom >= LASSO_STEP_PX) selectionPath.add(pt);
+        } else if (toolMode === "rect" && rectSelectStart) {
+          const x1 = Math.min(rectSelectStart.x, pt.x);
+          const y1 = Math.min(rectSelectStart.y, pt.y);
+          const x2 = Math.max(rectSelectStart.x, pt.x);
+          const y2 = Math.max(rectSelectStart.y, pt.y);
+          selectionPath.segments[0].point.set(x1, y1);
+          selectionPath.segments[1].point.set(x2, y1);
+          selectionPath.segments[2].point.set(x2, y2);
+          selectionPath.segments[3].point.set(x1, y2);
+          deps.renderDrawings();
         }
       }
     }
@@ -2894,22 +2987,22 @@ export function setupEditGestures(
       
       if (isDrawingSelection && selectionPath) {
         selectionPath.closed = true;
-        if (s.activeTool === "trace") {
-          const additive = e.shiftKey || Engine.isSelectMore();
-          if (Engine.selectedPathForHandles) {
-            Engine.selectNodesInPath(selectionPath, additive);
-          } else {
-            const matched = Engine.selectItemsInPath(selectionPath);
-            if (matched.length === 1 && matched[0].className === "Path") {
-              Engine.selectNodesInPath(selectionPath, additive);
-            }
-          }
+        const additive = e.shiftKey || Engine.isSelectMore();
+        if (s.activeTool === "node") {
+          Engine.selectNodesInPath(selectionPath, additive);
         } else {
           Engine.setPiecePicked(false);
-          Engine.selectItemsInPath(selectionPath);
+          if (!additive) {
+            Engine.setPickedPath(null);
+            Engine.setActiveGrainlineItem(null);
+            Engine.setActiveStampItem(null);
+          }
+          Engine.selectItemsInPath(selectionPath, additive);
+          Engine.updateLayoutSelectionBoxes();
         }
         selectionPath.remove();
         selectionPath = null;
+        rectSelectStart = null;
         isDrawingSelection = false;
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
@@ -3114,6 +3207,7 @@ export function setupEditGestures(
     if (isDrawingSelection && selectionPath) {
       selectionPath.remove();
       selectionPath = null;
+      rectSelectStart = null;
       isDrawingSelection = false;
       deps.renderDrawings();
     }

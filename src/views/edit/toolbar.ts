@@ -25,7 +25,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
 
 type Tool = Engine.EditSettings["activeTool"];
-type SelectMode = "pointer" | "lasso" | "style";
+type SelectMode = "pointer" | "rect" | "lasso" | "style";
 /** The pattern tools with options along the top: seam allowance and stamps. (Text and measure
  * have none: they're used right on the pattern.) */
 type PatternTool = "seam_allowance" | "stamp";
@@ -185,6 +185,7 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
   return renderSegmentedControl<SelectMode>({
     options: [
       { value: "pointer", icon: "arrow_selector_tool", label: kind === "items" ? t("Edit.pointerItems") : t("Edit.pointerNodes"), text: t("Edit.pointer") },
+      { value: "rect", icon: "rect_select", label: t("Edit.rectSelect"), text: t("Core.rectangle") },
       { value: "lasso", icon: "lasso_select", label: t("Edit.lasso"), text: t("Edit.lassoShort") },
       // Lines and texts, not points: a point has no style.
       ...(kind === "items" ? [{ value: "style" as const, icon: "select_styles" as const, label: t("Edit.styleSelect"), text: t("ShowHide.style") }] : []),
@@ -211,7 +212,7 @@ function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; l
 function selectedItems(): paper.Item[] {
   const items = Engine.paperScope?.project?.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper) || [];
   if (items.length > 0) return items;
-  if (Engine.settings.activeTool === "trace" && Engine.selectedPathForHandles && Engine.selectedPathForHandles.isInserted()) {
+  if ((Engine.settings.activeTool === "trace" || Engine.settings.activeTool === "node") && Engine.selectedPathForHandles && Engine.selectedPathForHandles.isInserted()) {
     return [Engine.selectedPathForHandles];
   }
   return [];
@@ -278,6 +279,7 @@ function linesModeControl(mode: Engine.LinesMode, actions: EditActions): HTMLEle
   return renderSegmentedControl<Engine.LinesMode>({
     options: [
       option("trace", "pen", "Edit.pen", "line"),
+      option("node", "points", "Edit.points", "editPoints"),
       option("notch", "notch", "Edit.notch", "editNotch"),
       option("seam_allowance", "select_all", "Edit.seamAllowance", "editSeamAllowance", "Edit.seamShort"),
     ],
@@ -442,10 +444,74 @@ function selectMoreButton(actions: EditActions): HTMLElement {
   });
 }
 
+function snapAngleButton(actions: EditActions): HTMLElement {
+  const active = Engine.isSnapAngle();
+  return textButton({
+    icon: "snap_angle",
+    text: t("Edit.snapAngle"),
+    title: t("Edit.snapAngleTitle"),
+    active,
+    className: "edit-snap-angle",
+    onclick: () => {
+      Engine.setSnapAngle(!active);
+      actions.refresh();
+    },
+  });
+}
+
+function renderPieceAssignmentControls(picked: paper.Item[], actions: EditActions, content: HTMLElement[]): void {
+  if (newPieceName !== null && picked.length > 0) {
+    content.push(newPieceField(actions));
+  } else {
+    newPieceName = null;
+    if (picked.length > 0) content.push(pieceChoice(picked, actions));
+  }
+}
+
+function renderNodePositionControls(selectedNodes: paper.Segment[], actions: EditActions, content: HTMLElement[]): void {
+  if (selectedNodes.length === 0) return;
+  const s = Engine.settings;
+  const unit: "in" | "cm" = s.nodeUnit === "cm" ? "cm" : "in";
+  const avg = {
+    x: selectedNodes.reduce((sum, n) => sum + n.point.x, 0) / selectedNodes.length,
+    y: selectedNodes.reduce((sum, n) => sum + n.point.y, 0) / selectedNodes.length,
+  };
+  const toggleUnit = () => {
+    s.nodeUnit = unit === "in" ? "cm" : "in";
+    Engine.saveSettings();
+    actions.refresh();
+  };
+  const step = unit === "in" ? 0.125 : 0.1;
+  const position = (axis: "x" | "y") => {
+    const stepper = renderStepper(
+      Number(Engine.projectToUnit(avg[axis], unit).toFixed(2)),
+      null,
+      null,
+      (val, typing) => {
+        // A number being typed isn't final: the point moves when it's entered, not on each digit.
+        if (typing) return;
+        const target = Engine.unitToProject(val, unit);
+        const delta = target - avg[axis];
+        if (Math.abs(delta) < 1e-6) return;
+        Engine.moveSelectedNodes(axis === "x" ? delta : 0, axis === "y" ? delta : 0);
+        avg[axis] = target;
+        actions.refreshCanvas();
+      },
+      step,
+      false,
+      undefined,
+      { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
+    );
+    stepper.querySelector("input")?.setAttribute("aria-label", axis === "x" ? "X" : "Y");
+    return stepper;
+  };
+  content.push(position("x"), position("y"));
+}
+
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
   const content: HTMLElement[] = [];
-  if (s.activeTool !== "select" && s.activeTool !== "trace") newPieceName = null;
+  if (s.activeTool !== "select" && s.activeTool !== "trace" && s.activeTool !== "node") newPieceName = null;
 
   // Lines: which mode, before the mode's own options.
   if (Engine.isLinesTool(s.activeTool)) content.push(linesModeControl(s.activeTool, actions));
@@ -523,72 +589,44 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       }
     }
     // The piece what's picked is in: another, or a new one (named here).
-    if (newPieceName !== null && hasSelection) {
-      content.push(newPieceField(actions));
-    } else {
-      newPieceName = null;
-      if (hasSelection) content.push(pieceChoice(picked, actions));
-    }
-  } else if (s.activeTool === "trace" && !Engine.activeTracePath) {
+    if (hasSelection) renderPieceAssignmentControls(picked, actions, content);
+    else newPieceName = null;
+  } else if (s.activeTool === "node") {
     const selectedNodes = Engine.getSelectedSegmentsForHandles();
     content.push(
-      selectModeControl(s.nodeSelectTool === "lasso" ? "lasso" : "pointer", (mode) => {
-        s.nodeSelectTool = mode === "lasso" ? "lasso" : "pointer";
+      selectModeControl(s.nodeSelectTool ?? "pointer", (mode) => {
+        s.nodeSelectTool = mode === "lasso" || mode === "rect" ? mode : "pointer";
         Engine.saveSettings();
         actions.refresh();
       }, "nodes"),
       selectMoreButton(actions),
     );
+    if (selectedNodes.length > 0) {
+      content.push(renderSelectionChip(selectedNodes.length, () => {
+        Engine.setSelectedWaypoint(null);
+        Engine.clearSelectedSegmentsForHandles();
+        Engine.setSelectMore(false);
+        Engine.updatePathHandles(Engine.selectedPathForHandles);
+        actions.refresh();
+        actions.refreshCanvas();
+      }));
+    }
     const openPath = Engine.getActiveNodeOpenPath();
     if (openPath) {
       renderOpenPathControls(openPath, actions, content);
     }
-
-    const picked = selectedItems();
-    if (newPieceName !== null && picked.length > 0) {
-      content.push(newPieceField(actions));
-    } else {
-      newPieceName = null;
-      if (picked.length > 0) content.push(pieceChoice(picked, actions));
-    }
-
-    // Where the selected point(s) are, to type an exact position.
-    if (selectedNodes.length > 0) {
-      const unit: "in" | "cm" = s.nodeUnit === "cm" ? "cm" : "in";
-      const avg = {
-        x: selectedNodes.reduce((sum, n) => sum + n.point.x, 0) / selectedNodes.length,
-        y: selectedNodes.reduce((sum, n) => sum + n.point.y, 0) / selectedNodes.length,
-      };
-      const toggleUnit = () => {
-        s.nodeUnit = unit === "in" ? "cm" : "in";
-        Engine.saveSettings();
-        actions.refresh();
-      };
-      const step = unit === "in" ? 0.125 : 0.1;
-      const position = (axis: "x" | "y") => {
-        const stepper = renderStepper(
-          Number(Engine.projectToUnit(avg[axis], unit).toFixed(2)),
-          null,
-          null,
-          (val, typing) => {
-            // A number being typed isn't final: the point moves when it's entered, not on each digit.
-            if (typing) return;
-            const target = Engine.unitToProject(val, unit);
-            const delta = target - avg[axis];
-            if (Math.abs(delta) < 1e-6) return;
-            Engine.moveSelectedNodes(axis === "x" ? delta : 0, axis === "y" ? delta : 0);
-            avg[axis] = target;
-            actions.refreshCanvas();
-          },
-          step,
-          false,
-          undefined,
-          { unit, onToggleUnit: toggleUnit, prefix: axis === "x" ? "X" : "Y", relativeEntry: true },
-        );
-        stepper.querySelector("input")?.setAttribute("aria-label", axis === "x" ? "X" : "Y");
-        return stepper;
-      };
-      content.push(position("x"), position("y"));
+    renderPieceAssignmentControls(selectedItems(), actions, content);
+    renderNodePositionControls(selectedNodes, actions, content);
+  } else if (s.activeTool === "trace") {
+    content.push(snapAngleButton(actions));
+    if (!Engine.activeTracePath) {
+      const selectedNodes = Engine.getSelectedSegmentsForHandles();
+      const openPath = Engine.getActiveNodeOpenPath();
+      if (openPath) {
+        renderOpenPathControls(openPath, actions, content);
+      }
+      renderPieceAssignmentControls(selectedItems(), actions, content);
+      renderNodePositionControls(selectedNodes, actions, content);
     }
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);

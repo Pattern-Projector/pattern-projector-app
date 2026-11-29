@@ -375,10 +375,10 @@ describe("edit view gestures", () => {
     expect(Engine.selectedPathForHandles).toBeNull();
   });
 
-  it("pen with the lasso: a tap on a line starts no line, and a drag round points picks them", () => {
+  it("points with the lasso: a tap on a line starts no line, and a drag round points selects them", () => {
     new scope.Layer({ name: "Piece 1" });
     const line = new scope.Path({ segments: [[100, 100], [200, 100], [300, 100]], strokeColor: "black" });
-    Engine.settings.activeTool = "trace";
+    Engine.settings.activeTool = "node";
     Engine.settings.nodeSelectTool = "lasso";
     Engine.updatePathHandles(line);
 
@@ -391,6 +391,66 @@ describe("edit view gestures", () => {
     wrapper.dispatchEvent(pointer("pointerup", 180, 120));
     expect(Engine.getSelectedSegmentsForHandles()).toEqual([line.segments[1]]);
     expect(Engine.activeTracePath).toBeNull();
+    Engine.settings.nodeSelectTool = "pointer";
+  });
+
+  it("lasso replaces selection by default and adds only with Shift or Select more", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const a = new scope.Path.Line({ from: [100, 100], to: [140, 100], strokeColor: "black" });
+    const b = new scope.Path.Line({ from: [300, 100], to: [340, 100], strokeColor: "black" });
+    Engine.settings.activeTool = "select";
+    Engine.settings.selectTool = "lasso";
+
+    const lasso = (x1: number, y1: number, x2: number, y2: number, shift = false) => {
+      wrapper.dispatchEvent(new PointerEvent("pointerdown", { clientX: x1, clientY: y1, pointerId: 1, pointerType: "mouse", bubbles: true, shiftKey: shift }));
+      for (const [x, y] of [[x2, y1], [x2, y2], [x1, y2]]) wrapper.dispatchEvent(pointer("pointermove", x, y));
+      wrapper.dispatchEvent(new PointerEvent("pointerup", { clientX: x1, clientY: y2, pointerId: 1, pointerType: "mouse", bubbles: true, shiftKey: shift }));
+    };
+
+    lasso(90, 80, 150, 120);
+    expect(a.selected).toBe(true);
+    expect(b.selected).toBe(false);
+
+    lasso(290, 80, 350, 120);
+    expect(a.selected).toBe(false);
+    expect(b.selected).toBe(true);
+
+    lasso(90, 80, 150, 120, true);
+    expect(a.selected).toBe(true);
+    expect(b.selected).toBe(true);
+    Engine.settings.selectTool = "pointer";
+  });
+
+  it("rectangle select selects items inside or touched without picking an enclosing outline, and selects nodes in Points", () => {
+    new scope.Layer({ name: "Piece 1" });
+    const outer = new scope.Path.Rectangle({ point: [20, 20], size: [400, 400], strokeColor: "black" });
+    const inner = new scope.Path.Line({ from: [120, 120], to: [180, 120], strokeColor: "black" });
+    const touched = new scope.Path.Line({ from: [150, 80], to: [150, 220], strokeColor: "black" });
+    const label = new scope.PointText({ point: [140, 145], content: "Cut 1", fillColor: "black" });
+    Engine.settings.activeTool = "select";
+    Engine.settings.selectTool = "rect";
+
+    wrapper.dispatchEvent(pointer("pointerdown", 100, 100));
+    wrapper.dispatchEvent(pointer("pointermove", 200, 160));
+    wrapper.dispatchEvent(pointer("pointerup", 200, 160));
+    expect(inner.selected).toBe(true);
+    expect(touched.selected).toBe(true);
+    expect(label.selected).toBe(true);
+    expect(outer.selected).toBe(false);
+
+    // Points tool rectangle select picks nodes on the path and moves them.
+    Engine.settings.activeTool = "node";
+    Engine.settings.nodeSelectTool = "rect";
+    const poly = new scope.Path({ segments: [[500, 100], [560, 100], [620, 100]], strokeColor: "black" });
+    Engine.updatePathHandles(poly);
+    wrapper.dispatchEvent(pointer("pointerdown", 540, 80));
+    wrapper.dispatchEvent(pointer("pointermove", 580, 120));
+    wrapper.dispatchEvent(pointer("pointerup", 580, 120));
+    expect(Engine.getSelectedSegmentsForHandles()).toEqual([poly.segments[1]]);
+    Engine.moveSelectedNodes(10, -20);
+    expect(poly.segments[1].point.x).toBe(570);
+    expect(poly.segments[1].point.y).toBe(80);
+    Engine.settings.selectTool = "pointer";
     Engine.settings.nodeSelectTool = "pointer";
   });
 

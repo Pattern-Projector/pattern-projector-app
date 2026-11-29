@@ -52,6 +52,7 @@ function getDefaultActionLabel(tool: string): string {
   switch (tool) {
     case "select": return t("Edit.historyMoved");
     case "trace": return t("Edit.historyDrewLine");
+    case "node": return t("Edit.historyMovedPoints");
     case "rectangle": return t("Edit.historyDrewRect");
     case "notch": return t("Edit.historyAddNotch");
     case "guideline": return t("Edit.historyDrewGuideline");

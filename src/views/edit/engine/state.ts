@@ -97,8 +97,8 @@ export interface EditGuideline {
   arrowEndIndex: 0 | 1;
 }
 
-/** The Lines tool's modes, each a tool of its own underneath: Pen, Notch and Seam. */
-export const LINES_MODES = ["trace", "notch", "seam_allowance"] as const;
+/** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */
+export const LINES_MODES = ["trace", "node", "notch", "seam_allowance"] as const;
 export type LinesMode = (typeof LINES_MODES)[number];
 
 /** Whether a tool is one of the Lines tool's modes. */
@@ -117,9 +117,9 @@ export interface EditSettings {
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
 
-  activeTool: "select" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
-  selectTool?: "pointer" | "lasso" | "style";
-  nodeSelectTool?: "pointer" | "lasso";
+  activeTool: "select" | "trace" | "node" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
+  selectTool?: "pointer" | "rect" | "lasso" | "style";
+  nodeSelectTool?: "pointer" | "rect" | "lasso";
   nodeUnit?: "in" | "cm" | "px" | "pt";
 
   // legacy props for toolbar.ts

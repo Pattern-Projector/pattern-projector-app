@@ -267,6 +267,7 @@ export async function renderEditView(): Promise<ViewResult> {
     switch (id) {
       case "editSelect": pickTool("select"); return true;
       case "line": pickTool("trace"); return true;
+      case "editPoints": pickTool("node"); return true;
       case "rectangle": pickTool("rectangle"); return true;
       case "text": pickTool("text"); return true;
       case "editNotch": pickTool("notch"); return true;
@@ -529,13 +530,17 @@ export async function renderEditView(): Promise<ViewResult> {
     if (s.activeTool === "trace" && tool !== "trace" && Engine.activeTracePath) Engine.finishActiveTrace();
     // Another tool: an alteration being set up is cancelled.
     if (tool !== "alter" && AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
-    if (tool !== "trace") Engine.setActiveGrainlineItem(null);
+    if (tool !== "trace" && tool !== "node") Engine.setActiveGrainlineItem(null);
     if (tool !== "seam_allowance" && Engine.activeSeamAllowancePath) Engine.setActiveSeamAllowancePath(null, -1);
     s.activeTool = tool;
     if (tool === "select") s.selectTool = "pointer";
-    if (tool === "trace") s.nodeSelectTool = "pointer";
+    if (tool === "node") {
+      s.nodeSelectTool = "pointer";
+      if (!Engine.selectedPathForHandles) Engine.updatePathHandles();
+    }
     Engine.setPiecePicked(false);
     Engine.setSelectMore(false);
+    Engine.setSnapAngle(false);
     // What was picked on the fabrics is let go with Select.
     Engine.setSelectedCopy(null);
     Engine.setSelectedFabric(null);

@@ -48,6 +48,13 @@ describe("Edit View: fabric pages", () => {
         expect(fill.bounds.right).toBeCloseTo(rect.right, 5);
         expect(fill.bounds.bottom).toBeCloseTo(rect.bottom, 5);
 
+        const ground = group.children.find((c) => c.data?.fabricGround === "main") as paper.Path;
+        expect(ground).toBeDefined();
+        expect(ground.bounds.left).toBeLessThanOrEqual(rect.left - 12);
+        expect(ground.bounds.top).toBeLessThanOrEqual(rect.top - 12);
+        expect(ground.bounds.right).toBeGreaterThanOrEqual(rect.right + 12);
+        expect(ground.bounds.bottom).toBeGreaterThanOrEqual(rect.bottom + 12);
+
         const border = group.children.find((c) => c.data?.fabricBorder === "main") as paper.Path;
         expect(border).toBeDefined();
         expect(border.strokeScaling).toBe(false);

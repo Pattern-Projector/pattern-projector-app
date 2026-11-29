@@ -892,6 +892,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   min-height: 36px;
 }
 
+.view-edit .edit-fabric-actions .edit-autofit .spinner {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+
 .view-edit .edit-fabric-controls .edit-fabric-options {
   min-width: 36px;
   min-height: 36px;

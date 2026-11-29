@@ -26,7 +26,7 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
-import { icon, type IconName } from "@/lib/icons";
+import { icon, spinner, type IconName } from "@/lib/icons";
 import { warningIcon } from "@/components/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
@@ -648,6 +648,8 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
 const fabricOptionsMenu = anchoredPopover();
 let fabricOptionsEl: HTMLElement | null = null;
 let fabricOptionsId: string | null = null;
+/** The fabric currently laying out pieces (shows a spinner on its Fit button). */
+let autofittingFabricId: string | null = null;
 
 function fabricShort(fab: Fabric, summary: { moreLength: number }): string {
   const needed = fab.length + summary.moreLength;
@@ -763,10 +765,36 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     return stepper;
   };
 
-  const fit = () => {
-    Engine.pushHistory(t("Edit.historyLayout"));
-    const res = Engine.autofitPieces();
-    Engine.saveSettings();
+  const autofitButton = el("button", {
+    type: "button",
+    class: `btn-primary edit-autofit ${autofittingFabricId === fab.id ? "is-busy" : ""}`.trim(),
+    disabled: autofittingFabricId === fab.id,
+    ...(autofittingFabricId === fab.id ? { "aria-busy": "true" } : {}),
+    onclick: () => void fit(),
+  }, autofittingFabricId === fab.id
+    ? [spinner({ class: "spinner" }), t("Edit.autofitting")]
+    : [icon("auto_awesome_mosaic"), t("Edit.autofit")]) as HTMLButtonElement;
+
+  const fit = async () => {
+    if (autofittingFabricId) return;
+    autofittingFabricId = fab.id;
+    autofitButton.disabled = true;
+    autofitButton.setAttribute("aria-busy", "true");
+    autofitButton.classList.add("is-busy");
+    autofitButton.replaceChildren(spinner({ class: "spinner" }), t("Edit.autofitting"));
+    // Yield a frame so the spinner renders before synchronous layout computation runs.
+    await new Promise<void>((resolve) => {
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => window.setTimeout(resolve, 0));
+      else window.setTimeout(resolve, 0);
+    });
+    let res: ReturnType<typeof Engine.autofitPieces>;
+    try {
+      Engine.pushHistory(t("Edit.historyLayout"));
+      res = Engine.autofitPieces();
+      Engine.saveSettings();
+    } finally {
+      autofittingFabricId = null;
+    }
     actions.refresh();
     actions.refreshCanvas();
     const notOnFold = res.notOnFoldNames?.length ? ` ${t("Edit.autofitNotOnFold").replace("{names}", res.notOnFoldNames.join(", "))}` : "";
@@ -847,11 +875,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     restChildren.push(
       el("div", { class: "edit-fabric-actions" }, [
         optionsButton,
-        el("button", {
-          type: "button",
-          class: "btn-primary edit-autofit",
-          onclick: fit,
-        }, [icon("auto_awesome_mosaic"), t("Edit.autofit")]),
+        autofitButton,
       ]),
       warningsEl,
     );
@@ -985,6 +1009,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     }, [
       nameEl,
       sizeEl,
+      smallButton("edit", t("Common.rename"), () => rename(), { className: "edit-fabric-rename-btn" }),
       icon("expand_more", { class: "edit-row-chevron" }),
     ]);
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;

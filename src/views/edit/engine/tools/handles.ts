@@ -577,6 +577,61 @@ function selectedGrainlineGroup(): paper.Group | null {
   return null;
 }
 
+/** Highlights every visible line, shape, text and image in a selected piece or layout copy. */
+function addPieceContentHighlights(group: paper.Group, root: paper.Item, zoom: number) {
+  const scope = paperScope!;
+  const addPathHighlight = (path: paper.Path, parentMatrix?: paper.Matrix | null) => {
+    if (!path.segments.length) return;
+    const make = (alpha: number, width: number) => {
+      const h = path.clone({ insert: false }) as paper.Path;
+      if (parentMatrix && !parentMatrix.isIdentity()) h.transform(parentMatrix);
+      h.fillColor = null;
+      h.dashArray = [];
+      h.strokeColor = inkKey(alpha);
+      h.strokeWidth = width;
+      h.strokeCap = "round";
+      h.strokeJoin = "round";
+      h.strokeScaling = false;
+      h.data = { isHelper: true, isPieceHighlight: true };
+      group.addChild(h);
+    };
+    make(0.2, 6);
+    make(0.85, 1.5);
+  };
+  const visit = (item: paper.Item) => {
+    if (!item.visible || item.name === "fabricBoundary" || item.data?.isHelper) return;
+    const parentMx = item.parent && item.parent.className !== "Layer" && item.parent.className !== "Project"
+      ? item.parent.globalMatrix
+      : null;
+    if (item.className === "Path") {
+      addPathHighlight(item as paper.Path, parentMx);
+    } else if (item.className === "CompoundPath") {
+      for (const child of (item as paper.CompoundPath).children) {
+        if (child.className === "Path") addPathHighlight(child as paper.Path, parentMx);
+      }
+    } else if (item.className === "Shape") {
+      const p = (item as paper.Shape).toPath(false);
+      addPathHighlight(p, parentMx);
+      p.remove();
+    } else if (item.className === "PointText" || item.className === "Raster") {
+      const b = item.bounds;
+      if (!b || (b.width === 0 && b.height === 0)) return;
+      const isText = item.className === "PointText";
+      const box = isText ? b.expand(4 / zoom) : b;
+      const rect = selectionHelper(new scope.Path.Rectangle(box, isText ? new scope.Size(3 / zoom, 3 / zoom) : undefined));
+      rect.fillColor = inkKey(0.16);
+      rect.strokeColor = inkKey(isText ? 0.75 : 0.85);
+      rect.strokeWidth = isText ? 1.5 : 2;
+      rect.strokeScaling = false;
+      rect.data = { isHelper: true, isPieceHighlight: true };
+      group.addChild(rect);
+    } else if (item.children) {
+      for (const child of item.children) visit(child);
+    }
+  };
+  visit(root);
+}
+
 export function updateLayoutSelectionBoxes() {
   clearLayoutSelectionBoxes();
   if (!paperScope || !paperScope.project || (settings.activeTool !== "select" && settings.activeTool !== "stamp" && settings.activeTool !== "text")) return;
@@ -657,6 +712,7 @@ export function updateLayoutSelectionBoxes() {
   if (copy) {
     const bounds = getLayerContentBounds(copy);
     if (!bounds) return;
+    addPieceContentHighlights(group, copy, zoom);
     drawSelectionBox(group, bounds, zoom, { isItemRotateHandle: true, targetItem: copy, center: bounds.center }, { layer: copy }, null);
     bringSelectionToFront(group);
     return;
@@ -677,6 +733,7 @@ export function updateLayoutSelectionBoxes() {
   }
   if (!bounds || bounds.width === 0 || bounds.height === 0) return;
 
+  addPieceContentHighlights(group, activeLayer, zoom);
   drawSelectionBox(group, bounds, zoom, { layer: activeLayer, center: bounds.center }, { layer: activeLayer }, null);
   bringSelectionToFront(group);
 }

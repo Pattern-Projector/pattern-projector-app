@@ -15,7 +15,7 @@ export const INK_KEY = "#2f5d8a";
  * The colour of what's drawn onto the pattern (lines, notches, grainlines), apart from the key
  * colour the selection and points use, so a drawn line never reads as picked.
  */
-export const PATH_COLOR = "#d6246e";
+export const PATH_COLOR = "#7341a8";
 const SURFACE = "#fffdf8";
 
 /** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
@@ -143,6 +143,21 @@ export function styleSelectionOutline(Path: typeof paper.Path): void {
   };
 }
 
+function drawSelectedBox(ctx: CanvasRenderingContext2D, corners: paper.Point[], lineWidth: number): void {
+  ctx.save();
+  ctx.beginPath();
+  corners.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
+  ctx.closePath();
+  ctx.fillStyle = INK_KEY;
+  ctx.globalAlpha = 0.16;
+  ctx.fill();
+  ctx.strokeStyle = INK_KEY;
+  ctx.globalAlpha = 0.9;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+  ctx.restore();
+}
+
 let imageStyled = false;
 
 /**
@@ -164,17 +179,29 @@ export function styleSelectedImage(Raster: typeof paper.Raster): void {
       [size.width / 2, size.height / 2],
       [-size.width / 2, size.height / 2],
     ].map(([x, y]) => matrix.transform(new paperScope!.Point(x, y)));
-    ctx.save();
-    ctx.beginPath();
-    corners.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
-    ctx.closePath();
-    ctx.fillStyle = INK_KEY;
-    ctx.globalAlpha = 0.16;
-    ctx.fill();
-    ctx.strokeStyle = INK_KEY;
-    ctx.globalAlpha = 0.9;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.restore();
+    drawSelectedBox(ctx, corners, 3);
+  };
+}
+
+let textStyled = false;
+
+/** A selected text item is tinted in the key colour with a thin border, so it reads as selected. */
+export function styleSelectedText(PointText: typeof paper.PointText): void {
+  if (textStyled) return;
+  textStyled = true;
+  const proto = PointText.prototype as unknown as {
+    _drawSelected: (ctx: CanvasRenderingContext2D, matrix: paper.Matrix) => void;
+    _getBounds: () => paper.Rectangle;
+  };
+  proto._drawSelected = function (this: typeof proto, ctx, matrix) {
+    const rect = this._getBounds();
+    if (!rect || (rect.width === 0 && rect.height === 0)) return;
+    const corners = [
+      [rect.left, rect.top],
+      [rect.right, rect.top],
+      [rect.right, rect.bottom],
+      [rect.left, rect.bottom],
+    ].map(([x, y]) => matrix.transform(new paperScope!.Point(x, y)));
+    drawSelectedBox(ctx, corners, 1.5);
   };
 }

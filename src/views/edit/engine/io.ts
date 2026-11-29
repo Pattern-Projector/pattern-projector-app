@@ -1346,7 +1346,7 @@ export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperSco
       p.strokeScaling = false;
       if (p.strokeColor && !p.strokeWidth) p.strokeWidth = 1;
       // Lines drawn here in an earlier visit: widened with the zoom again.
-      if (p.strokeWidth === DRAWN_LINE_WIDTH && p.strokeColor && [EDIT_ANNOTATION_COLOR, INK_KEY].includes(p.strokeColor.toCSS(true).toLowerCase())) {
+      if (p.strokeWidth === DRAWN_LINE_WIDTH && p.strokeColor && [EDIT_ANNOTATION_COLOR, INK_KEY, "#d6246e"].includes(p.strokeColor.toCSS(true).toLowerCase())) {
         p.data = { ...(p.data || {}), drawn: true };
       }
     }

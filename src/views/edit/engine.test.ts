@@ -1658,7 +1658,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(rail.querySelector('.btn-edit-lines')?.classList.contains('active')).toBe(true);
     expect(rail.querySelector('.btn-edit-stamp')).not.toBeNull();
     const modes = toolbar.querySelector('.edit-lines-mode')!;
-    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["trace", "notch", "seam_allowance"]);
+    expect(Array.from(modes.querySelectorAll('[data-value]')).map((o) => o.getAttribute('data-value'))).toEqual(["trace", "node", "notch", "seam_allowance"]);
     expect(modes.querySelector('.active')?.getAttribute('data-value')).toBe("notch");
     // ...and Copies isn't either (laying out makes mirrored and unfolded copies)
     expect(rail.querySelector('.btn-edit-duplicate')).toBeNull();
@@ -3575,6 +3575,113 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(legacyLayer.blendMode).toBe("multiply");
       expect(p1.blendMode).toBe("normal");
       expect(p2.blendMode).toBe("normal");
+    });
+
+    it("uses purple for drawn lines, snaps to 45° only when enabled or Shift is held, and highlights all piece contents", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+
+      expect(Engine.EDIT_ANNOTATION_COLOR).toBe("#7341a8");
+
+      const from = new scope.Point(100, 100);
+      expect(Engine.snapTracePoint(from, new scope.Point(250, 104), false, 1).snapped).toBe(false);
+      expect(Engine.snapTracePoint(from, new scope.Point(103, 250), false, 1).snapped).toBe(false);
+
+      const snapH = Engine.snapTracePoint(from, new scope.Point(250, 104), true, 1);
+      expect(snapH.snapped).toBe(true);
+      expect(snapH.point.y).toBe(100);
+      expect(snapH.point.x).toBe(250);
+
+      const snapV = Engine.snapTracePoint(from, new scope.Point(103, 250), true, 1);
+      expect(snapV.snapped).toBe(true);
+      expect(snapV.point.x).toBe(100);
+
+      const snap45 = Engine.snapTracePoint(from, new scope.Point(200, 190), true, 1);
+      expect(snap45.snapped).toBe(true);
+      expect(snap45.point.x - from.x).toBeCloseTo(snap45.point.y - from.y, 4);
+
+      const { renderEditToolbar } = await import("./toolbar");
+      const noop = () => {};
+      Engine.settings.activeTool = "trace";
+      Engine.setSnapAngle(false);
+      const penToolbar = renderEditToolbar({
+        setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+      });
+      const snapBtn = penToolbar.querySelector<HTMLButtonElement>(".edit-snap-angle")!;
+      expect(snapBtn).not.toBeNull();
+      expect(Engine.isSnapAngle()).toBe(false);
+      snapBtn.click();
+      expect(Engine.isSnapAngle()).toBe(true);
+      Engine.setSnapAngle(false);
+
+      const piece = new scope.Layer({ name: "Front" });
+      piece.activate();
+      new scope.Path.Rectangle({ point: [50, 50], size: [200, 200], strokeColor: "#000" });
+      new scope.PointText({ point: [120, 150], content: "Front", fillColor: "#000" });
+      Engine.settings.activeTool = "select";
+      Engine.setPiecePicked(true);
+      Engine.updateLayoutSelectionBoxes();
+      const highlights = Engine.layoutSelectionGroup?.children.filter((c) => c.data?.isPieceHighlight) ?? [];
+      expect(highlights.length).toBeGreaterThanOrEqual(3); // glow + outline for path, box for text
+      expect(scope.project.selectedItems).toHaveLength(0);
+    });
+
+    it("renders Points toolbar controls, fabric rename button, and Fit on fabric progress indicator", async () => {
+      const paper = require("paper");
+      const scope = new paper.PaperScope();
+      scope.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(scope);
+      const layer = new scope.Layer({ name: "Front" });
+      layer.activate();
+      const line = new scope.Path({ segments: [[0, 0], [96, 0], [96, 96]], strokeColor: "#000" });
+      Engine.setCutting(layer, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+
+      const { renderEditToolbar } = await import("./toolbar");
+      const noop = () => {};
+      const actions = {
+        setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+      };
+      Engine.settings.activeTool = "node";
+      Engine.settings.nodeSelectTool = "lasso";
+      Engine.updatePathHandles(line);
+      Engine.setSelectedSegmentsForHandles([line.segments[1]]);
+      const toolbar = renderEditToolbar(actions);
+      expect(Array.from(toolbar.querySelectorAll('[aria-label="Select with"] [data-value]')).map((o) => o.getAttribute("data-value"))).toEqual(["pointer", "rect", "lasso"]);
+      expect(toolbar.querySelector(".edit-select-more")).not.toBeNull();
+      expect([...toolbar.querySelectorAll(".stepper-prefix")].map((p) => p.textContent)).toEqual(["X", "Y"]);
+
+      Object.assign(Engine.activeFabric(), { width: 45, length: 2, unit: "in" });
+      Engine.setSelectedFabric("main");
+      const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
+      selectDrawerTab("fabrics");
+      const drawer = renderEditDrawer({ close: noop, refresh: noop, refreshCanvas: noop });
+      document.body.appendChild(drawer);
+
+      const renameBtn = drawer.querySelector<HTMLButtonElement>(".edit-fabric-rename-btn")!;
+      expect(renameBtn).not.toBeNull();
+      renameBtn.click();
+      const renameInput = drawer.querySelector<HTMLInputElement>(".edit-piece-rename")!;
+      expect(renameInput).not.toBeNull();
+      renameInput.value = "Cotton";
+      renameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      expect(Engine.fabricName("main")).toBe("Cotton");
+
+      const drawerAfter = renderEditDrawer({ close: noop, refresh: noop, refreshCanvas: noop });
+      document.body.replaceChildren(drawerAfter);
+      const fitBtn = drawerAfter.querySelector<HTMLButtonElement>(".edit-autofit")!;
+      fitBtn.click();
+      expect(fitBtn.disabled).toBe(true);
+      expect(fitBtn.getAttribute("aria-busy")).toBe("true");
+      expect(fitBtn.querySelector(".spinner")).not.toBeNull();
+      await new Promise((r) => setTimeout(r, 40));
+
+      Engine.setSelectedFabric(null);
+      selectDrawerTab("pieces");
+      document.body.replaceChildren();
     });
   });
 });

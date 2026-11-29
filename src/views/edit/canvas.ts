@@ -12,7 +12,7 @@ import { t } from "@/lib/i18n";
 import { getNotchCursor, getSymbolCursor } from "./symbol-cursor";
 import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
-import { styleSelectedImage, styleSelectionOutline } from "./engine/ink";
+import { styleSelectedImage, styleSelectedText, styleSelectionOutline } from "./engine/ink";
 import { createPanSnapshot } from "./pan-snapshot";
 
 interface EditCanvasContext {
@@ -51,6 +51,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   Engine.setPaperScope(scope);
   styleSelectionOutline(paper.Path);
   styleSelectedImage(paper.Raster);
+  styleSelectedText(paper.PointText);
   const panSnapshot = createPanSnapshot(scope.view);
 
   // Background layer for fabric boundary
