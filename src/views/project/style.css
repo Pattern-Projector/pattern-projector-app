@@ -15,9 +15,20 @@ html, body {
   color: var(--text-main);
   overflow: hidden;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   z-index: 1;
   display: flex;
   flex-direction: column;
+}
+
+.view-project input,
+.view-project textarea,
+.view-project [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 .view-project[data-projection-colour="light"],
@@ -207,6 +218,21 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-gh
   content: "";
   position: absolute;
   inset: calc((var(--control-size) - var(--touch-size)) / 2);
+}
+
+/* Text buttons (the pen's Done) are as high as the icon buttons, so the toolbar stays slim. */
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-primary:not(.icon-only, [data-icon-only="true"]) {
+  height: var(--control-size);
+  min-height: var(--control-size);
+  font-size: 0.8rem;
+}
+
+/* Standing up, it's only as wide as an icon button. */
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinned-vertical .btn-primary:not(.icon-only, [data-icon-only="true"]) {
+  width: var(--control-size);
+  min-width: var(--control-size);
+  padding: 0;
+  font-size: 0.7rem;
 }
 
 .project-main-area {
@@ -559,7 +585,7 @@ html.dragging-handle-active *,
   padding: 0.35rem 0.75rem;
   border: 1px solid var(--primary-contrast);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--bg-header) 50%, transparent);
+  background: var(--bg-header);
   color: var(--primary-contrast);
   font-family: inherit;
   font-weight: 600;
@@ -581,7 +607,7 @@ html.dragging-handle-active *,
   .mirror-chip:hover {
     transform: translate(-2px, -2px);
     box-shadow: 2px 2px 0 var(--primary-contrast);
-    background: color-mix(in srgb, var(--bg-header) 70%, transparent);
+    background: color-mix(in srgb, var(--primary-contrast) 12%, var(--bg-header));
   }
 }
 

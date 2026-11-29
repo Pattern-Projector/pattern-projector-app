@@ -1,17 +1,19 @@
 import paper from "paper";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { createMagnifierCallout, drawMagnified, TOUCH_LOUPE_SIZE } from "@/lib/magnifier";
-import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
+import { createMagnifierCallout, drawMagnified, PEN_NUDGE_SIZE } from "@/lib/magnifier";
+import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import * as Engine from "@/views/edit/engine";
 
 /** The loupe's size (it fits the arrows round it) and how much it magnifies. */
-const SIZE = TOUCH_LOUPE_SIZE;
+const SIZE = PEN_NUDGE_SIZE;
 const ZOOM = 4;
 
 /** What the arrows move: where it is (pattern units), and moving it by a step. */
 interface NudgeTarget {
   at: paper.Point;
+  /** The point before it on the line being drawn. */
+  from?: paper.Point;
   /** Moves it; `first` is the first move while an arrow's held (when a step starts). */
   move: (delta: paper.Point, first: boolean) => void;
 }
@@ -28,6 +30,7 @@ export function nudgeTarget(): NudgeTarget | null {
     const last = trace.lastSegment;
     return {
       at: trace.localToGlobal(last.point),
+      from: last.previous ? trace.localToGlobal(last.previous.point) : undefined,
       // The last point's part of the line, not a step of its own.
       move: (d) => {
         last.point = last.point.add(d);
@@ -86,8 +89,8 @@ export function nudgeTarget(): NudgeTarget | null {
 
 /**
  * On a touch screen, after the pen drops a point, a point or waypoint's picked, or a measurement's
- * drawn or its end picked: a loupe on it with arrows round it to move it a pixel at a time, as
- * photo import has for the corners. It goes when the next point's started, the line's finished,
+ * drawn or its end picked: a Nudge button by it, which brings up a loupe on it with arrows round
+ * it to move it a pixel at a time, as photo import has for the corners. It goes when the next point's started, the line's finished,
  * another tool's picked, or what it's on is let go of.
  */
 export function createPenNudge(deps: {
@@ -120,18 +123,24 @@ export function createPenNudge(deps: {
     Engine.commitHistory();
   });
 
-  const container = el("div", { class: "loupe-container edit-pen-nudge", style: "display: none;" }, [magnifier, ...buttons]);
+  const container = el("div", { class: "loupe-container is-pen-nudge edit-pen-nudge", style: "display: none;" }, [magnifier, ...buttons]);
   document.body.appendChild(container);
   const callout = createMagnifierCallout();
   callout.element.classList.add("edit-pen-nudge-callout");
 
   let shown = false;
+  /** The loupe's up, not just the button for it. */
+  let open = false;
+  const opener = createNudgeOpenButton(() => {
+    open = true;
+    sync();
+  });
+  document.body.appendChild(opener.button);
   let pos: { left: number; top: number } | null = null;
 
-  /** Where what the loupe's on is on screen, or null when there's nothing. */
-  const targetOnScreen = () => {
-    const at = nudgeTarget()?.at;
-    if (!at || !Engine.paperScope) return null;
+  /** Where a spot in the pattern is on screen. */
+  const onScreen = (at: paper.Point) => {
+    if (!Engine.paperScope) return null;
     const v = Engine.paperScope.view.projectToView(at);
     const rect = deps.workspace.getBoundingClientRect();
     return { x: rect.left + v.x, y: rect.top + v.y };
@@ -140,8 +149,10 @@ export function createPenNudge(deps: {
   const hide = () => {
     if (!shown) return;
     shown = false;
+    open = false;
     pos = null;
     stop();
+    opener.hide();
     container.style.display = "none";
     callout.hide();
   };
@@ -149,11 +160,19 @@ export function createPenNudge(deps: {
   /** Draws the loupe again, where it is, unless the point's gone under it or far from it. */
   const sync = () => {
     if (!shown) return;
-    const at = targetOnScreen();
+    const target = nudgeTarget();
+    const at = target && onScreen(target.at);
     if (!at) {
       hide();
       return;
     }
+    if (!open) {
+      container.style.display = "none";
+      callout.hide();
+      opener.placeAt(at, target.from && onScreen(target.from));
+      return;
+    }
+    opener.hide();
     const d = pos ? Math.hypot(at.x - (pos.left + SIZE / 2), at.y - (pos.top + SIZE / 2)) : 0;
     if (!pos || d < SIZE / 2 + 16 || d > SIZE * 1.5) {
       pos = callout.place(at.x, at.y, SIZE, { pointerType: "touch", margin: 24, zoom: ZOOM });
@@ -166,9 +185,10 @@ export function createPenNudge(deps: {
   };
 
   return {
-    /** Shows the loupe on the point just dropped, or the waypoint picked. */
+    /** Offers the loupe for the point just dropped, or the waypoint picked. */
     show: () => {
       shown = true;
+      open = false;
       pos = null;
       sync();
     },
@@ -177,6 +197,7 @@ export function createPenNudge(deps: {
     destroy: () => {
       stop();
       container.remove();
+      opener.button.remove();
       callout.destroy();
     },
   };

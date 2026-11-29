@@ -361,10 +361,20 @@ function fullBustSideFront(alteredLayer: paper.Layer, outline: paper.Path, amoun
   for (const item of [...alteredLayer.children]) {
     if (item === newOutline || item.data?.isHelper || item.name === "fabricBoundary") continue;
     const onPanel = panelSide.contains(item.bounds.center);
-    if (onPanel) item.rotate(turn, hinge);
-    else if (lowerSide.contains(item.bounds.center)) item.rotate(turn, pivot);
+    // The grainline goes where its part goes, but keeps its angle (turned back below).
+    let turned = 0;
+    const turnBy = (deg: number, about: paper.Point) => {
+      turned += deg;
+      item.rotate(deg, about);
+    };
+    if (onPanel) turnBy(turn, hinge);
+    else if (lowerSide.contains(item.bounds.center)) turnBy(turn, pivot);
     if (onPanel && below4.contains(item.bounds.center)) item.translate(shift1);
-    if (below2.contains(item.bounds.center)) item.rotate(-turn, pivot);
+    if (below2.contains(item.bounds.center)) turnBy(-turn, pivot);
+    if (item.data?.isGrainline) {
+      item.rotate(-turned, item.bounds.center);
+      Engine.syncGrainlineDataInItem(item);
+    }
   }
 
   // On the pattern: each opening shaded, with how much it is.

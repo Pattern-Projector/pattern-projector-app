@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { blockOpeningMenu } from "@/lib/gestures";
 import { t } from "@/lib/i18n";
 import type { Fabric } from "@/lib/cutting";
 import * as Engine from "@/views/edit/engine";
@@ -10,6 +11,7 @@ interface RenameActions {
 
 function inlineRenameInput(value: string, actions: RenameActions, className: string, onCommit: (raw: string) => boolean): HTMLInputElement {
   const input = el("input", { type: "text", class: className, value, "aria-label": t("Edit.rename") }) as HTMLInputElement;
+  blockOpeningMenu(input);
   let done = false;
   const commit = (keep: boolean) => {
     if (done) return;

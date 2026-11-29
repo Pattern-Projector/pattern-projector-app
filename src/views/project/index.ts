@@ -1,3 +1,4 @@
+import { blockPressAndHoldMenu } from "../../lib/gestures";
 import * as PrepEngine from "@/views/import/engine";
 import { closeDisplayPanel, setDisplaySteppers } from "@/views/project/display-panel";
 import { getLineColour } from "@/lib/theme";
@@ -91,6 +92,7 @@ export function renderProjectView(): ViewResult {
   bringPadOutOnCalibrate();
 
   const container = el("div", { class: "view-project" });
+  blockPressAndHoldMenu(container);
   const initialColour = getLineColour();
   container.dataset.projectionColour = initialColour;
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });

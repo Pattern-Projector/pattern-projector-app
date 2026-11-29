@@ -9,10 +9,10 @@ import { state } from "@/state";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Actions from "./actions";
-import { fitLoupeSize, getLensPosition, getMagnifierPosition, loupeSize, TOUCH_LOUPE_SIZE, TOUCH_MAGNIFY_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
+import { fitLoupeSize, getLensPosition, getMagnifierPosition, loupeSize, PEN_NUDGE_SIZE, TOUCH_MAGNIFY_SIZE, type MagnifierCallout, type MagnifierKind } from "@/lib/magnifier";
 import { setMagnifierView } from "./rendering";
 import { draftingWaymarkState } from "@/components/drafting/overlay";
-import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
+import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import { el } from "@/lib/dom";
 import { getLineColour } from "@/lib/theme";
 
@@ -126,8 +126,6 @@ let penPress: { index: number; closes: boolean } | null = null;
 let lastSegmentTap: { line: number; segment: number; time: number; x: number; y: number } | null = null;
 /** Screen distance (px) that counts as "on" a point when placing one with the pen. */
 const PEN_SNAP_PX = 20;
-/** The pen's nudge loupe (on a touch screen): its size, with room for the arrows round it. */
-const PEN_NUDGE_SIZE = TOUCH_LOUPE_SIZE;
 
 /**
  * A press on a guideline or drafted shape that isn't being edited yet. Letting go without
@@ -346,8 +344,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   };
 
   /**
-   * Pen, on a touch screen: after a point's put down, a loupe on it with arrows round it to move it
-   * a pixel at a time, as in the edit view. It goes when anything else is pressed.
+   * Pen, on a touch screen: after a point's put down, a Nudge button by it, which brings up a loupe
+   * on it with arrows round it to move it a pixel at a time, as in the edit view. They go when
+   * anything else is pressed.
    */
   let penNudgePos: { left: number; top: number } | null = null;
   const penLastNode = () => {
@@ -366,13 +365,24 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     showPenNudge();
   };
   const { buttons: penNudgeButtons, stop: stopPenNudge } = createLoupeNudgeButtons(nudgePenPoint, () => Engine.saveSettings());
-  const penNudge = el("div", { class: "loupe-container project-pen-nudge", style: "display: none;" }, penNudgeButtons);
+  const penNudge = el("div", { class: "loupe-container is-pen-nudge project-pen-nudge", style: "display: none;" }, penNudgeButtons);
   document.body.appendChild(penNudge);
+  const penNudgeOpener = createNudgeOpenButton(() => showPenNudge());
+  document.body.appendChild(penNudgeOpener.button);
+
+  /** The Nudge button by the pen's last point. */
+  const offerPenNudge = () => {
+    const last = penLastNode();
+    if (!last) return hidePenNudge();
+    const before = last.line.nodes[last.i - 1];
+    penNudgeOpener.placeAt(patternToClient(last.line.nodes[last.i]), before && patternToClient(before));
+  };
 
   /** Shows the loupe on the pen's last point. It stays put while the point's nudged. */
   const showPenNudge = () => {
     const last = penLastNode();
     if (!last) return hidePenNudge();
+    penNudgeOpener.hide();
     const at = patternToClient(last.line.nodes[last.i]);
     const size = PEN_NUDGE_SIZE;
     if (!penNudgePos) {
@@ -387,6 +397,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   };
 
   const hidePenNudge = () => {
+    penNudgeOpener.hide();
     if (!penNudgePos) return;
     penNudgePos = null;
     stopPenNudge();
@@ -396,7 +407,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   // Any other press (the pattern, Done, another tool) or key puts the loupe away.
   const onPressForPenNudge = (e: Event) => {
-    if (!penNudge.contains(e.target as Node)) hidePenNudge();
+    const target = e.target as Node;
+    if (!penNudge.contains(target) && !penNudgeOpener.button.contains(target)) hidePenNudge();
   };
   document.addEventListener("pointerdown", onPressForPenNudge, true);
   document.addEventListener("keydown", onPressForPenNudge, true);
@@ -420,7 +432,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   /** The small magnifier beside the pointer while placing or moving a point. */
   const updateMagnifierAt = (e: PointerEvent) => {
-    const size = loupeSize(e.pointerType);
+    const size = loupeSize(e.pointerType, Engine.settings.draftingMode === "line");
     showLoupe(e.clientX, e.clientY, size, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType, size));
   };
 
@@ -1387,8 +1399,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
         Engine.saveSettings();
         refreshView();
-        // On a touch screen, arrows round a loupe to move the point just placed a pixel at a time.
-        if (press && e.pointerType !== "mouse") showPenNudge();
+        // On a touch screen, the point just placed can be nudged a pixel at a time.
+        if (press && e.pointerType !== "mouse") offerPenNudge();
         return;
       }
 
@@ -1471,6 +1483,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     document.removeEventListener("keydown", onPressForPenNudge, true);
     stopPenNudge();
     penNudge.remove();
+    penNudgeOpener.button.remove();
     workspace.removeEventListener("touchstart", onTouch);
     workspace.removeEventListener("touchmove", onTouch);
     workspace.removeEventListener("touchend", onTouchEnd);

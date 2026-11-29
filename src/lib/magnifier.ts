@@ -11,6 +11,10 @@ export type MagnifierKind = "lens" | "loupe";
 const LOUPE_SIZE = 100;
 /** How big the loupe is on a touch screen: big enough to see round a finger. */
 export const TOUCH_LOUPE_SIZE = 240;
+/** The Pen's loupe while a finger or stylus is down: smaller, to leave the next spot in sight. */
+const PEN_TOUCH_LOUPE_SIZE = 140;
+/** The Pen's loupe with arrows round it. Also in components/loupe-nudge/index.css. */
+export const PEN_NUDGE_SIZE = 180;
 /** The project view's magnify tool on a touch screen, where it's a loupe: for looking, so bigger. */
 export const TOUCH_MAGNIFY_SIZE = 360;
 
@@ -21,8 +25,9 @@ export function fitLoupeSize(size: number): number {
 }
 
 /** How big the loupe is for this pointer. */
-export function loupeSize(pointerType?: string): number {
-  return pointerType === "touch" || pointerType === "pen" ? fitLoupeSize(TOUCH_LOUPE_SIZE) : LOUPE_SIZE;
+export function loupeSize(pointerType?: string, forPen = false): number {
+  if (pointerType !== "touch" && pointerType !== "pen") return LOUPE_SIZE;
+  return fitLoupeSize(forPen ? PEN_TOUCH_LOUPE_SIZE : TOUCH_LOUPE_SIZE);
 }
 
 /** Where a lens of this size goes so its middle is on the pointer. */

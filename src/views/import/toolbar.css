@@ -214,6 +214,11 @@
   padding: 0.5rem 0 0.5rem 0.5rem;
 }
 
+/* A gap before what's selected (or the hint), the same as between the rest of the bar. */
+.appearance-tabs-slot:has(+ .toolbar-menu-content > .show-hide-bar) {
+  margin-right: 0.5rem;
+}
+
 /* On a touch screen: full-height buttons (a mouse keeps the compact 30px ones). */
 @media (pointer: coarse) {
   .selected-btn-group .keep-selected-btn {

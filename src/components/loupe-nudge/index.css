@@ -152,3 +152,29 @@ html .loupe-nudge-btn:active,
 .magnifier-active .loupe-nudge-btn {
   cursor: pointer !important;
 }
+
+/* The Pen's loupe is smaller than photo import's. PEN_NUDGE_SIZE in src/lib/magnifier.ts. */
+.loupe-container.is-pen-nudge {
+  width: 180px;
+  height: 180px;
+}
+
+/* The Nudge button by a point just placed: its middle is where it's put. */
+.loupe-nudge-open {
+  position: fixed;
+  z-index: 1150;
+  transform: translate(-50%, -50%);
+  width: var(--touch-size);
+  height: var(--touch-size);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid #7341a8;
+  background: #ffffff;
+  color: #7341a8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  touch-action: none;
+}

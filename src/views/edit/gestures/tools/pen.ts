@@ -180,7 +180,7 @@ export function createPen(ctx: ToolContext, hover: BendHover) {
     if (updateTracePreview(pt, e.shiftKey || Engine.isSnapAngle())) deps.renderDrawings();
   };
 
-  /** Places a point, with arrows round a loupe on a touch screen to move it a pixel at a time. */
+  /** Places a point. On a touch screen it can then be nudged a pixel at a time. */
   const placePoint = (pt: paper.Point, e: PointerEvent) => {
     dropTracePoint(pt, e);
     if (e.pointerType !== "mouse" && Engine.activeTracePath) {

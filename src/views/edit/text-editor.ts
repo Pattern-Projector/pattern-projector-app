@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { blockOpeningMenu } from "@/lib/gestures";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 
@@ -44,6 +45,8 @@ export function editTextOnPattern(
     autocapitalize: "sentences",
     spellcheck: false,
   }) as HTMLInputElement;
+
+  blockOpeningMenu(input);
 
   /** Over the text, sized and turned like it, as the view is now. */
   const place = () => {

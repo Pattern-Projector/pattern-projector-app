@@ -125,6 +125,14 @@ describe("edit view gestures", () => {
     expect(Engine.waypointLines(curve).get(0)![0].getDistance(wp)).toBeCloseTo(0);
   });
 
+  /** Taps the Nudge button, which brings up the loupe and its arrows. */
+  const openNudge = () => {
+    const loupe = document.querySelector<HTMLElement>(".edit-pen-nudge")!;
+    expect(loupe.style.display).toBe("none");
+    document.querySelector<HTMLButtonElement>(".loupe-nudge-open")!.click();
+    expect(loupe.style.display).toBe("block");
+  };
+
   it("pen: the loupe's arrows move the point just dropped", () => {
     new scope.Layer({ name: "Piece 1" });
     Engine.settings.activeTool = "trace";
@@ -135,6 +143,7 @@ describe("edit view gestures", () => {
 
     const nudge = createPenNudge({ workspace: wrapper, canvas: document.createElement("canvas"), renderDrawings: () => {} });
     nudge.show();
+    openNudge();
     const right = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-right")!;
     right.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
     right.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
@@ -249,6 +258,7 @@ describe("edit view gestures", () => {
       Engine.setSelectedWaypoint(ref);
       Engine.updatePathHandles(path);
       nudge.show();
+      openNudge();
       const up = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-up")!;
       up.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
       up.dispatchEvent(pointer("pointerup", 0, 0, "touch"));
@@ -326,6 +336,7 @@ describe("edit view gestures", () => {
 
     wrapper.dispatchEvent(pointer("pointerdown", 300, 100, "touch"));
     wrapper.dispatchEvent(pointer("pointerup", 300, 100, "touch"));
+    openNudge();
     const right = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-right")!;
     expect(right.closest<HTMLElement>(".edit-pen-nudge")!.style.display).toBe("block");
     right.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
@@ -353,6 +364,7 @@ describe("edit view gestures", () => {
     expect(Engine.settings.guidelines[0].points[0].x).toBeCloseTo(80);
     expect(Engine.settings.guidelines[0].points[1].x).toBeCloseTo(300);
 
+    openNudge();
     const left = document.querySelector<HTMLButtonElement>(".edit-pen-nudge .loupe-nudge-left")!;
     left.dispatchEvent(pointer("pointerdown", 0, 0, "touch"));
     left.dispatchEvent(pointer("pointerup", 0, 0, "touch"));

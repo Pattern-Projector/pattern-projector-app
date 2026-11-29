@@ -3,6 +3,7 @@
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
  * drawer floating in the top right below the toolbar. Save puts the edited pattern back in the library.
  */
+import { blockPressAndHoldMenu } from "../../lib/gestures";
 import { consumePendingEditTool, openPatternMode, setBeforeLeavingEdit } from "@/lib/navigation";
 import "./style.css";
 import { state, type ViewResult } from "@/state";
@@ -55,6 +56,7 @@ export async function renderEditView(): Promise<ViewResult> {
     el("div", { class: "loading-text" }, [t("Common.loading")]),
   ]);
   const container = el("div", { class: "view-edit" });
+  blockPressAndHoldMenu(container);
 
   let actions!: EditActions;
   let isDirty = false;

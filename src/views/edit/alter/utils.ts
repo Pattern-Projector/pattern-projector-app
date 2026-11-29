@@ -57,12 +57,23 @@ export function formatFractionOrDecimal(val: number, unit: "in" | "cm" = "in", p
   return whole === 0 ? `${sign}${num}/${den}` : `${sign}${whole} ${num}/${den}`;
 }
 
+/**
+ * Whether an item is the grainline or a line in it. An alteration never cuts, joins or reshapes
+ * it: it stays straight and at its angle, moved whole if its part of the piece moves.
+ */
+export function isGrainPart(item: paper.Item): boolean {
+  for (let i: paper.Item | null = item; i && i.className !== "Layer"; i = i.parent) {
+    if (i.data?.isGrainline) return true;
+  }
+  return false;
+}
+
 export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   const scope = Engine.paperScope;
   if (!scope || !layer) return null;
 
   const rawPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path",
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i),
   }) as paper.Path[];
 
   if (rawPaths.length === 0) return null;
@@ -109,7 +120,7 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   }
 
   const allPaths = layer.getItems({
-    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path",
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && i.className === "Path" && !isGrainPart(i),
   }) as paper.Path[];
 
   allPaths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));

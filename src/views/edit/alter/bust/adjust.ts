@@ -148,6 +148,7 @@ export function refreshBustWorkflow() {
       }
     } else if (backup.item) {
       backup.item.position = backup.basePosition.clone();
+      Engine.syncGrainlineDataInItem(backup.item);
     }
   }
   for (const backup of alterState.internalItemBackups) {
@@ -622,6 +623,7 @@ export function applyBustAdjust(
       }
     } else {
       backup.item.position = backup.basePosition.clone();
+      Engine.syncGrainlineDataInItem(backup.item);
     }
   }
 
@@ -857,6 +859,7 @@ export function applyBustAdjust(
     } else {
       const disp = getTetherDisp(backup.basePosition);
       backup.item.position = backup.basePosition.add(disp);
+      Engine.syncGrainlineDataInItem(backup.item);
     }
   }
 

@@ -485,3 +485,40 @@ describe("bust adjustment: the top of a template with no shoulder node", () => {
     expect(shading().bounds.top).toBeLessThan(at(0, 0.5).y);
   });
 });
+
+describe("bust adjustment: the grainline", () => {
+  it.each([true, false])("stays straight, vertical and the same length (ends at waist: %s)", (endsAtWaist) => {
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2000));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    waistDartBodice(scope);
+    // As Split leaves a printed one: a guide, the printed shaft and arrowheads over it, as separate lines.
+    const a = at(1.5, 7);
+    const b = at(1.5, 13);
+    const by = (p: paper.Point, x: number, y: number) => p.add(new paper.Point(x, y));
+    const printed = [[a, b], [by(a, -4, 8), a, b, by(b, 4, -8)], [a, by(a, 4, 8)], [by(b, -4, -8), b]].map(
+      (segments) => new scope.Path({ segments, strokeColor: "black" }),
+    );
+    printed[0].data = { splitGuide: true };
+    new scope.Group({ children: printed, data: { isGrainline: true, madeBySplit: true, startPt: a, endPt: b } });
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_dart");
+    AlterEngine.setBustEndsAtWaist(endsAtWaist);
+    AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+    for (const amount of [1, 1.5]) {
+      AlterEngine.applyBustAdjust(amount, "in", "add");
+      const layer = scope.project.layers.find((l) => l.name === AlterEngine.alterState.alteredLayerName)!;
+      const grain = Engine.getGrainline(layer)!;
+      expect(grain.b.x).toBeCloseTo(grain.a.x, 3);
+      expect(grain.a.getDistance(grain.b)).toBeCloseTo(6 * IN, 3);
+      // Its lines are still its own, not joined to each other or into a loop.
+      const group = layer.getItem({ match: (i: paper.Item) => !!i.data?.isGrainline });
+      const lines = group.children.filter((c): c is paper.Path => c instanceof scope.Path);
+      expect(lines).toHaveLength(4);
+      expect(lines.some((l) => l.closed)).toBe(false);
+      expect(Math.max(...lines.map((l) => l.bounds.width))).toBeLessThan(IN / 2);
+    }
+  });
+});

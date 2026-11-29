@@ -181,3 +181,25 @@ export function setupGestures(options: GestureOptions) {
     options.element.removeEventListener("pointercancel", onPointerUp as EventListener);
   };
 }
+
+/**
+ * Stops the menu a press and hold opens on a touch screen: it takes the touch away before the
+ * finger or stylus lifts, so what was being placed is lost. Text fields and links keep theirs.
+ */
+export function blockPressAndHoldMenu(element: HTMLElement) {
+  element.addEventListener("contextmenu", (e) => {
+    if (!(e.target as Element | null)?.closest?.("input, textarea, [contenteditable='true'], a[href]")) e.preventDefault();
+  });
+}
+
+/**
+ * For a text box that opens under a finger: the tap or hold that opened it carries on into the box,
+ * and would open its menu. Once the box itself has been pressed, it has its menu as usual.
+ */
+export function blockOpeningMenu(input: HTMLInputElement) {
+  let pressed = false;
+  input.addEventListener("pointerdown", () => (pressed = true));
+  input.addEventListener("contextmenu", (e) => {
+    if (!pressed) e.preventDefault();
+  });
+}

@@ -954,6 +954,17 @@ html[data-theme] .btn-ghost.btn-menu:not(.active):hover::before {
   pointer-events: none;
 }
 
+/* A sideways narrow rail is low: a smaller logo leaves room for the word under it. */
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal .btn-ghost.btn-menu {
+  gap: 0 !important;
+  padding: 0 2px !important;
+}
+
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal .btn-menu .logo svg {
+  width: 30px;
+  height: 30px;
+}
+
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
    themselves; a label above each icon would overflow them. */
 html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,

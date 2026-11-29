@@ -148,7 +148,9 @@ function helpersOnTop(project: paper.Project): { items: Set<paper.Item>; through
     // separately over the composited result (leaveOut skips them during the layer's blend pass).
     if (layer.opacity === 1 && !layer.clipped) {
       const children = layer.children;
-      for (let j = children.length - 1; j >= 0 && isHelper(children[j]); j--) {
+      // Not the open piece's grainline and fold labels: in Chrome, their text could go missing
+      // when drawn over the kept picture, so they're always drawn with the pattern.
+      for (let j = children.length - 1; j >= 0 && isHelper(children[j]) && !children[j].data?.isCuttingChoices; j--) {
         items.add(children[j]);
         through = layer;
       }

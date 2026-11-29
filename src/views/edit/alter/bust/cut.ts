@@ -1,7 +1,7 @@
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { alterState } from "../state";
-import { getUpperOutlines, joinBoundaryPaths, resetAlteredLayer, splitPathAtCrossings } from "../utils";
+import { getUpperOutlines, joinBoundaryPaths, resetAlteredLayer, splitPathAtCrossings, isGrainPart } from "../utils";
 import { drawSlashHelpers } from "../slash-spread";
 import { bustFrame, getBustVariant } from "./variants";
 
@@ -94,6 +94,7 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
       !i.data?.isHelper &&
       i.name !== "fabricBoundary" &&
       i.className !== "Layer" &&
+      !isGrainPart(i) &&
       (i.className === "Path" || i.className === "Shape" || i.className === "CompoundPath"),
   });
 
@@ -170,9 +171,8 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
       !i.data?.isHelper &&
       i.name !== "fabricBoundary" &&
       i.className !== "Layer" &&
-      i.className !== "Path" &&
-      i.className !== "Shape" &&
-      i.className !== "CompoundPath" &&
+      // The grainline goes with the marks, in one piece.
+      (i.data?.isGrainline || (!isGrainPart(i) && i.className !== "Path" && i.className !== "Shape" && i.className !== "CompoundPath")) &&
       !processedAncestors.has(i) &&
       (i.parent === layer || (!!i.parent && processedAncestors.has(i.parent))),
   });
@@ -660,7 +660,8 @@ export function backupUpperNodes() {
   const cfX = cfWaistPt.x;
   const sideX = sideWaistPt.x;
   for (const item of alterState.upperSectionItems) {
-    if (!outlineSet.has(item) && item.position) {
+    // The grainline above the cut stays where it is; labels and marks move with what's round them.
+    if (!outlineSet.has(item) && !item.data?.isGrainline && item.position) {
       const relX = sideX !== cfX ? (item.bounds.center.x - cfX) / (sideX - cfX) : 0;
       alterState.internalItemBackups.push({
         item,

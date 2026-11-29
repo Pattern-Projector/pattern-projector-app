@@ -11,7 +11,7 @@ export function createGestureMagnifier(deps: EditGestureDeps) {
     if (!deps.magnifier || !deps.magCanvas || !deps.canvas) return;
     loupeAt = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType };
     const { magnifier, magCanvas, canvas } = deps;
-    const magSize = loupeSize(e.pointerType);
+    const magSize = loupeSize(e.pointerType, Engine.settings.activeTool === "trace");
     magnifier.style.display = "block";
     magnifier.style.width = `${magSize}px`;
     magnifier.style.height = `${magSize}px`;
