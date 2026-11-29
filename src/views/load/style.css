@@ -337,6 +337,23 @@ html[data-theme="dark"] .view-load {
   margin: auto;
 }
 
+/* Over a card while its pattern is being read. */
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  background: var(--bg-header);
+  opacity: 0.7;
+  z-index: 100;
+  border-radius: inherit;
+  animation: pulse 1.5s infinite ease-in-out;
+}
+
+.loading-overlay .icon {
+  font-size: 4rem;
+}
+
 /* Open/Import Card distinctive CTA styling */
 .recent-card.open-card {
   border: 2px dashed var(--primary);
@@ -462,21 +479,21 @@ html[data-theme="dark"] .view-load {
 }
 
 /* The rail's Edit | Project switch, small: each tab wears its own colour, dimmed until lit, and
-   the lit one fills with a tint of it. The whole switch is one 44px touch target that flips. */
-.card-mode-toggle {
+   the lit one fills with a tint of it. Each tab reaches out to a full touch target. */
+.card-mode-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: end;
   gap: 2px;
   flex-shrink: 0;
-  min-height: 44px;
+  min-height: var(--touch-size);
   box-sizing: border-box;
-  cursor: pointer;
 }
 
 .card-mode-tab {
-  height: 34px;
-  min-width: 40px;
+  position: relative;
+  height: var(--control-size);
+  min-width: var(--touch-size);
   margin-bottom: -1px;
   padding: 0 0.6rem;
   border: 0;
@@ -490,6 +507,13 @@ html[data-theme="dark"] .view-load {
   font: inherit;
   cursor: pointer;
   transition: background 0.15s ease;
+}
+
+/* The part of the touch target above the tab. */
+.card-mode-tab::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--control-size) - var(--touch-size)) 0 0;
 }
 
 /* Until lit, the icon is dimmed a little (still 3:1 for an icon); the label isn't dimmed, so it

@@ -252,7 +252,7 @@ test.describe("Load View Integration", () => {
     await expect(page.locator(".sidebar-overlay")).toBeVisible();
   });
 
-  test("a card opens where the pattern was last, and its switch opens the other mode", async ({ page }) => {
+  test("a card opens where the pattern was last, and each tab opens its own mode", async ({ page }) => {
     const backToPatterns = async () => {
       await page.locator(".app-rail .btn-menu").click();
       await page.locator(".sidebar-overlay .btn-nav-patterns").click();
@@ -270,6 +270,14 @@ test.describe("Load View Integration", () => {
 
     await backToPatterns();
     await card.locator('.card-mode-tab[data-mode="project"]').click();
+    await page.waitForSelector(".view-project");
+
+    // The lit tab goes to its own mode too, from the top edge of its touch target.
+    await backToPatterns();
+    const lit = card.locator('.card-mode-tab[data-mode="project"]');
+    await expect(lit).toHaveClass(/is-active/);
+    const box = (await lit.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y - 8);
     await page.waitForSelector(".view-project");
   });
 });

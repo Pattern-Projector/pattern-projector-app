@@ -48,8 +48,11 @@ describe("Load View", () => {
       expect(card?.querySelector(".card-mode-tab.is-project")?.textContent).toContain("Project");
       expect(card?.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
       expect(card?.querySelector(".open-card-tagline")?.textContent).toBe("Cut out your pattern");
-      // The two tabs are one toggle: tapping either flips it.
+      // Tapping the lit tab leaves it lit; tapping the other one picks it.
       (card?.querySelector(".card-mode-tab.is-project") as HTMLButtonElement).click();
+      expect(card?.classList.contains("is-mode-project")).toBe(true);
+      (card?.querySelector(".card-mode-tab.is-edit") as HTMLButtonElement).click();
+      (card?.querySelector(".card-mode-tab.is-edit") as HTMLButtonElement).click();
       expect(card?.querySelector(".card-mode-tab.is-edit")?.classList.contains("is-active")).toBe(true);
       expect(card?.classList.contains("is-mode-edit")).toBe(true);
       expect(card?.querySelector(".open-card-title")?.textContent).toBe("Edit a pattern");
@@ -134,7 +137,7 @@ describe("Load View", () => {
         expect(card.classList.contains("active-card")).toBe(false);
         expect(card.querySelector(".card-tabbar .card-mode-tab.is-edit")).not.toBeNull();
         expect(card.querySelector(".card-tabbar .card-mode-tab.is-project")).not.toBeNull();
-        // Icons only on pattern cards; the lit tab is Project until a pattern has been flipped to Edit.
+        // Icons only on pattern cards; the lit tab is Project until Edit has been picked for a pattern.
         expect(card.querySelectorAll(".card-mode-tab-label")).toHaveLength(0);
         expect(card.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
         expect(card.querySelector(".card-tabbar .btn-card-menu")).not.toBeNull();
@@ -216,7 +219,7 @@ describe("Load View", () => {
       view.destroy();
     });
 
-    it("tapping a card's switch opens the pattern in the other mode", async () => {
+    it("tapping a card's tab opens the pattern in that mode", async () => {
       const mockFiles = [
         { id: "1", name: "dress.svg", mimeType: "image/svg+xml", thumbnail: "<svg></svg>", lastOpened: Date.now() },
       ];
@@ -235,7 +238,6 @@ describe("Load View", () => {
       const editTab = fileCard.querySelector(".card-mode-tab.is-edit") as HTMLButtonElement;
       expect(editTab.getAttribute("aria-label")).toBe("Edit");
       expect(editTab.getAttribute("title")).toBe("Edit");
-      // Project is lit, so a tap on the switch (either tab) opens Edit, as on the rail.
       editTab.click();
       await new Promise((r) => setTimeout(r, 50));
       expect(state.view).toBe("edit");
@@ -244,6 +246,13 @@ describe("Load View", () => {
       // The card takes its lit tab's colour.
       expect(fileCard.classList.contains("is-mode-edit")).toBe(true);
       expect(fileCard.classList.contains("is-mode-project")).toBe(false);
+
+      // The lit tab goes to its own mode too.
+      state.view = "load";
+      editTab.click();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(state.view).toBe("edit");
+      expect(fileCard.classList.contains("is-mode-edit")).toBe(true);
 
       unsub();
       view.destroy();

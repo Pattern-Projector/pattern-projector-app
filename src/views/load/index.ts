@@ -145,30 +145,22 @@ function modeIcon(mode: PatternMode): HTMLElement {
 }
 
 /**
- * The rail's Edit | Project switch, small enough for a card. Two tabs share one touch target:
- * tapping anywhere on the switch goes to the other mode, as it does on the rail.
+ * The Edit and Project tabs, small enough for a card. Tapping a tab picks its mode, even when
+ * it's already lit.
  */
-function createModeToggle(
+function createModeTabs(
   initial: PatternMode,
-  onChange: (mode: PatternMode) => void,
+  onPick: (mode: PatternMode) => void,
   options: { labels: boolean; ariaLabel: string },
 ) {
-  let current = initial;
   const tabs = {} as Record<PatternMode, HTMLElement>;
 
   function show(mode: PatternMode) {
-    current = mode;
     for (const m of ["edit", "project"] as PatternMode[]) {
       tabs[m].classList.toggle("is-active", m === mode);
       tabs[m].setAttribute("aria-selected", String(m === mode));
     }
   }
-
-  const flip = () => {
-    const next: PatternMode = current === "edit" ? "project" : "edit";
-    show(next);
-    onChange(next);
-  };
 
   const makeTab = (m: PatternMode) => {
     const tab = el(
@@ -182,7 +174,8 @@ function createModeToggle(
         "aria-label": modeLabel(m),
         onclick: (e: Event) => {
           e.stopPropagation();
-          flip();
+          show(m);
+          onPick(m);
         },
       },
       [modeIcon(m), ...(options.labels ? [el("span", { class: "card-mode-tab-label" }, [modeLabel(m)])] : [])],
@@ -194,10 +187,11 @@ function createModeToggle(
   const element = el(
     "div",
     {
-      class: "card-mode-toggle",
+      class: "card-mode-tabs",
       role: "tablist",
       "aria-label": options.ariaLabel,
-      onclick: flip,
+      // A tap between the tabs does nothing: it doesn't open the card either.
+      onclick: (e: Event) => e.stopPropagation(),
     },
     [makeTab("edit"), makeTab("project")],
   );
@@ -206,7 +200,7 @@ function createModeToggle(
 }
 
 /**
- * The first card in the grid. The rail's Edit | Project switch along its top says what the pattern
+ * The first card in the grid. The Edit and Project tabs along its top say what the pattern
  * will open in; the body opens the file picker, or takes a dropped file, and opens it in that mode.
  */
 function renderAddPatternCard(hero: boolean) {
@@ -233,7 +227,7 @@ function renderAddPatternCard(hero: boolean) {
   );
 
   const tabBar = el("div", { class: "card-tabbar" }, [
-    createModeToggle(
+    createModeTabs(
       mode,
       (m) => {
         mode = m;
@@ -351,7 +345,7 @@ function renderCard(file: ProjectRecord) {
     return true;
   };
 
-  // The mode the card opens in: set by its switch, remembered per pattern.
+  // The mode the card opens in: set by its tabs, remembered per pattern.
   let currentMode = getPatternLastMode(file.id);
 
   const openInMode = async (mode: PatternMode) => {
@@ -413,11 +407,7 @@ function renderCard(file: ProjectRecord) {
   );
 
   const loadingOverlay = isFetching 
-    ? el("div", { 
-        style: "position: absolute; inset: 0; display: grid; place-content: center; background: var(--bg-header); opacity: 0.7; z-index: 100; border-radius: inherit; animation: pulse 1.5s infinite ease-in-out;"
-      }, [
-        spinner({ style: "font-size: 4rem;" })
-      ])
+    ? el("div", { class: "loading-overlay" }, [spinner()])
     : "";
 
   let menuEl: HTMLElement | null = null;
@@ -496,10 +486,10 @@ function renderCard(file: ProjectRecord) {
     [icon("more_horiz")],
   );
 
-  const modeToggle = createModeToggle(
+  const modeTabs = createModeTabs(
     currentMode,
     (m) => {
-      // Like the rail: a tap opens the pattern in the other mode.
+      // A tap on a tab opens the pattern in that mode.
       currentMode = m;
       setPatternLastMode(file.id, m);
       cardEl.classList.toggle("is-mode-edit", m === "edit");
@@ -530,7 +520,7 @@ function renderCard(file: ProjectRecord) {
     [
       loadingOverlay,
       el("div", { class: "card-tabbar" }, [
-        modeToggle,
+        modeTabs,
         el("span", { class: "name card-tabbar-title" }, [formatPatternName(file.name)]),
         menuBtn,
         removeBtn,
