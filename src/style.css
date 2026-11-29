@@ -929,6 +929,31 @@ html[data-theme] .btn-ghost.btn-menu:not(.active):hover::before {
   color: var(--text-main) !important;
 }
 
+/* Under the logo, "Alpha" always shows, with button labels on or off. */
+.btn-ghost.btn-menu {
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 1px !important;
+  width: auto !important;
+  min-width: 48px !important;
+  height: auto !important;
+  min-height: 44px !important;
+  padding: 2px !important;
+}
+
+.btn-ghost.btn-menu::before {
+  content: attr(data-label) !important;
+  display: block !important;
+  position: static !important;
+  order: 2;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.1;
+  pointer-events: none;
+}
+
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
    themselves; a label above each icon would overflow them. */
 html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,

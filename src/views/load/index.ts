@@ -180,6 +180,8 @@ function createModeTabs(
       },
       [modeIcon(m), ...(options.labels ? [el("span", { class: "card-mode-tab-label" }, [modeLabel(m)])] : [])],
     );
+    // The icons say enough: "Show button labels" doesn't add text to these tabs.
+    tab.removeAttribute("data-icon-only");
     tabs[m] = tab;
     return tab;
   };
@@ -797,6 +799,7 @@ export function renderLoadView(): ViewResult {
     class: "btn-ghost icon-only btn-menu library-menu",
     title: t("Core.menu"),
     "aria-label": t("Core.menu"),
+    "data-label": t("Core.alpha"),
     onclick: () => toggleSidebar(),
   }, [logo]);
   const libraryActions = el("div", { class: "library-header-actions" }, renderLibraryActions());

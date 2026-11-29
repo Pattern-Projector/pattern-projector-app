@@ -274,7 +274,6 @@ function renderLineChip(opts: {
   picking: boolean;
   onToggle: () => void;
   onClear?: () => void;
-  clearLabel?: string;
   onHover: (on: boolean) => void;
 }): HTMLElement {
   return el("div", {
@@ -301,8 +300,8 @@ function renderLineChip(opts: {
       ? [el("button", {
           type: "button",
           class: "btn-ghost icon-only edit-cutting-line-clear",
-          title: opts.clearLabel ?? t("Common.remove"),
-          "aria-label": opts.clearLabel ?? t("Common.remove"),
+          title: t("Common.remove"),
+          "aria-label": t("Common.remove"),
           onclick: opts.onClear,
         }, [icon("close")])]
       : []),
@@ -374,7 +373,7 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
                   a.refresh();
                   a.refreshCanvas();
                 },
-                ...(onFold ? { onClear: clearFold, clearLabel: t("Edit.removeFold") } : {}),
+                ...(onFold ? { onClear: clearFold } : {}),
                 onHover: (on) => setHovered("fold", on),
               }),
             ]

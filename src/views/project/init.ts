@@ -1,4 +1,6 @@
 import { state } from "@/state";
+import { showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import * as PrepEngine from "@/views/import/engine";
 import * as Engine from "@/views/project/engine";
 import type { ProjectContext } from "./types";
@@ -40,10 +42,20 @@ export const initPattern = async (
       applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
       applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
       updateTransform();
+      projectIfAsked();
     }
     return;
   }
   vs.renderingFile = state.currentFileName;
+
+  /** There's nothing to show, so there's nothing to wait for: the loader goes and says why. */
+  const giveUp = () => {
+    vs.renderingFile = "";
+    if (!vs.pendingProjection) return;
+    vs.pendingProjection = false;
+    refreshView();
+    showToast(t("Project.openFailed"), 6000);
+  };
 
   /** The rest of showing a pattern, once it's on the page. */
   const showPatternText = (finalText: string) => {
@@ -98,12 +110,12 @@ export const initPattern = async (
       PrepEngine.updateCurrentSVGs([placed.finalText]);
       showPatternText(placed.finalText);
     } else {
-      vs.renderingFile = "";
+      giveUp();
     }
   } catch (e: any) {
+    giveUp();
     if (e instanceof DOMException && e.name === "AbortError" || e?.message?.includes("aborted")) {
       console.warn("File reading aborted:", e);
-      vs.renderingFile = "";
     } else {
       throw e;
     }

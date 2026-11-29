@@ -3,7 +3,7 @@ import { closeDisplayPanel, setDisplaySteppers } from "@/views/project/display-p
 import { getLineColour } from "@/lib/theme";
 import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 import { state, type ViewResult } from "@/state";
-import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
+import { el, isFullscreen, requestFullscreen, exitFullscreen, showToast } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
@@ -701,16 +701,23 @@ export function renderProjectView(): ViewResult {
 
     // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
     requestAnimationFrame(() => setTimeout(() => {
-      // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
-      // in the bottom right, a tap away.
-      const padWasOut = !!Engine.settings.showMovement && !(movementPad as any).isPutAway?.();
-      Engine.settings.isCalibrating = false;
-      Engine.settings.showMovement = true;
-      Engine.settings.savedCalibrationContext = currentCalibrationContext();
-      setSessionCalibration(Engine.settings.savedCalibrationContext);
-      Engine.saveSettings();
-      ctx.refreshView();
-      if (!padWasOut) (movementPad as any).putAway?.(true);
+      try {
+        // The nudge pad comes along if it was left out while calibrating; otherwise it's put away
+        // in the bottom right, a tap away.
+        const padWasOut = !!Engine.settings.showMovement && !(movementPad as any).isPutAway?.();
+        Engine.settings.isCalibrating = false;
+        Engine.settings.showMovement = true;
+        Engine.settings.savedCalibrationContext = currentCalibrationContext();
+        setSessionCalibration(Engine.settings.savedCalibrationContext);
+        Engine.saveSettings();
+        ctx.refreshView();
+        if (!padWasOut) (movementPad as any).putAway?.(true);
+      } catch (e) {
+        // The loader mustn't stay up for good if drawing the view fails.
+        isTransitioningToProject = false;
+        updateLoaderVisibility();
+        throw e;
+      }
 
       // The loader stays until the pattern's drawn for projecting: with WebGL that starts a moment
       // after, and ending at a set time showed the loader, hid it, then showed it again. A few
@@ -759,9 +766,13 @@ export function renderProjectView(): ViewResult {
     recalibrate: () => warningActions.recalibrate(),
     fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(ctx); ctx.refreshView(); },
     startProjecting: () => {
-      if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.pageCount === 0 || vs.renderingFile !== "") {
+      if (vs.renderingFile !== "") {
+        // Projected once the pattern's ready (see initPattern).
         vs.pendingProjection = true;
         updateLoaderVisibility();
+      } else if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.pageCount === 0) {
+        // Nothing is on its way, so waiting would never end.
+        showToast(t("Project.openFailed"), 6000);
       } else {
         proceed();
       }

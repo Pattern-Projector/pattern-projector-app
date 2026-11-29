@@ -88,11 +88,11 @@ export function notchCount(notch: paper.Item): number {
   return notch.children?.filter((c) => c.className === "Path").length || 1;
 }
 
-/** Changes how many marks a notch has, keeping where it is and which way it points. */
-export function setNotchCount(notch: paper.Item, count: number) {
-  if (!paperScope || notch.className !== "Group") return;
+/** Where a drawn notch is, which way it points and how many marks it has, or null. */
+export function notchPlacement(notch: paper.Item) {
+  if (!paperScope) return null;
   const marks = (notch.children ?? []).filter((c): c is paper.Path => c.className === "Path" && (c as paper.Path).segments.length === 3);
-  if (marks.length === 0) return;
+  if (marks.length === 0) return null;
   const first = marks[0];
   const [left, tip, right] = first.segments.map((seg) => seg.point);
   const tangent = right.subtract(left).normalize();
@@ -101,6 +101,14 @@ export function setNotchCount(notch: paper.Item, count: number) {
   const at = marks
     .reduce((sum, m) => sum.add(m.segments[0].point.add(m.segments[2].point).divide(2)), new paperScope.Point(0, 0))
     .divide(marks.length);
-  drawNotchMarks(notch as paper.Group, at, tangent, inward, count);
+  return { at, tangent, inward, count: marks.length };
+}
+
+/** Changes how many marks a notch has, keeping where it is and which way it points. */
+export function setNotchCount(notch: paper.Item, count: number) {
+  if (notch.className !== "Group") return;
+  const placed = notchPlacement(notch);
+  if (!placed) return;
+  drawNotchMarks(notch as paper.Group, placed.at, placed.tangent, placed.inward, count);
   updateNotchRing();
 }

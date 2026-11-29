@@ -188,6 +188,7 @@ export function renderHeader() {
         class: "btn-ghost icon-only btn-menu",
         title: t("Core.menu"),
         "aria-label": t("Core.menu"),
+        "data-label": t("Core.alpha"),
         onclick: () => toggleSidebar(),
       },
       [logoSpan],

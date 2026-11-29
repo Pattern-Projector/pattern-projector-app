@@ -143,7 +143,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         ];
       }
       case "about": {
-        type AboutLink = { href: string; title: string; label: string; icon: IconName };
+        type AboutLink = { href: string; label: string; icon: IconName };
         // Under headings, in the order people come to About for: to learn how it works, to ask
         // something, to give back (after the paragraph on why it's free), and to see the code,
         // the first version and the privacy policy.
@@ -151,15 +151,15 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           {
             heading: t("Core.aboutTutorials"),
             links: [
-              { href: "https://www.youtube.com/@PatternProjector", title: t("Core.youtubeTitle"), label: "YouTube", icon: "youtube" },
+              { href: "https://www.youtube.com/@PatternProjector", label: "YouTube", icon: "youtube" },
             ],
           },
           {
             heading: t("Core.aboutGetInTouch"),
             links: [
-              { href: "https://www.facebook.com/groups/ProjectorsForSewing/", title: t("Core.facebookTitle"), label: "Facebook", icon: "facebook" },
-              { href: "https://www.instagram.com/patternprojector", title: t("Core.instagramTitle"), label: "Instagram", icon: "instagram" },
-              { href: "mailto:courtney@patternprojector.com", title: t("Core.emailTitle"), label: t("Core.email"), icon: "mail" },
+              { href: "https://www.facebook.com/groups/ProjectorsForSewing/", label: "Facebook", icon: "facebook" },
+              { href: "https://www.instagram.com/patternprojector", label: "Instagram", icon: "instagram" },
+              { href: "mailto:courtney@patternprojector.com", label: t("Core.email"), icon: "mail" },
             ],
           },
           // Not in the iOS and Android apps: the app stores only allow donations through their
@@ -167,16 +167,16 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ...(isNativeApp() ? [] : [{
             heading: t("Core.aboutSupport"),
             links: [
-              { href: "https://www.buymeacoffee.com/patternprojector", title: t("Core.donateCoffee"), label: t("Core.donateCoffee"), icon: "donate" as const },
-              { href: "https://www.paypal.com/donate/?hosted_button_id=LF949PXS4RGYS", title: t("Core.donatePaypal"), label: t("Core.donatePaypal"), icon: "paypal" as const },
+              { href: "https://www.buymeacoffee.com/patternprojector", label: t("Core.donateCoffee"), icon: "donate" as const },
+              { href: "https://www.paypal.com/donate/?hosted_button_id=LF949PXS4RGYS", label: t("Core.donatePaypal"), icon: "paypal" as const },
             ],
           }]),
           {
             heading: t("Common.more"),
             links: [
               // The website still runs the first version of the app.
-              { href: "https://www.patternprojector.com", title: "www.patternprojector.com", label: t("Core.previousVersion"), icon: "language" },
-              { href: "https://app.patternprojector.com/privacy", title: t("Core.privacyPolicy"), label: t("Core.privacyPolicy"), icon: "privacy" },
+              { href: "https://www.patternprojector.com", label: t("Core.previousVersion"), icon: "language" },
+              { href: "https://app.patternprojector.com/privacy", label: t("Core.privacyPolicy"), icon: "privacy" },
             ],
           },
         ];
@@ -192,7 +192,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         const renderLink = (link: AboutLink) =>
           el("a", {
             href: link.href,
-            title: link.title,
             class: "menu-item footer-link",
             style: "text-decoration: none;",
             // Web links open in a new tab; email opens the mail app.

@@ -3,6 +3,7 @@ import { parseDistanceToPixels, offsetPath } from "@/lib/math/geometry";
 import { pushHistory } from "./history";
 import { keepLayer } from "./layers";
 import { inkKey } from "./ink";
+import { drawNotchMarks, notchPlacement } from "./tools/notch";
 
 interface SeamHooks {
   saveSettings?: () => void;
@@ -306,6 +307,40 @@ export function resolveSeamSourcePath(item: paper.Path): paper.Path {
   return item;
 }
 
+/** The cut line of a stitching line with a seam allowance, or null. */
+export function cutLineOf(stitch: paper.Path): paper.Path | null {
+  const linkId = stitch.data?.seamLinkId;
+  if (!linkId) return null;
+  return (stitch.parent?.children?.find(
+    (c) => c !== stitch && !!c.data?.isSeamAllowance && c.data.seamLinkId === linkId,
+  ) as paper.Path | undefined) ?? null;
+}
+
+/** Where a notch at `at` sits on `line`: the nearest place on it, facing the same way. */
+export function seatNotch(line: paper.Path, at: paper.Point, tangent: paper.Point, inward: paper.Point) {
+  const loc = line.getNearestLocation(at);
+  const along = loc.tangent.dot(tangent) < 0 ? loc.tangent.multiply(-1) : loc.tangent;
+  let across = loc.normal;
+  if (across.dot(inward) < 0) across = across.multiply(-1);
+  return { at: loc.point, tangent: along, inward: across };
+}
+
+/**
+ * Moves the notches on any of the `from` lines onto `to`: out to the cut line when a seam
+ * allowance is added or changed, and back to the stitching line when it's taken away.
+ */
+function moveNotches(group: paper.Item | null, from: paper.Path[], to: paper.Path) {
+  for (const notch of [...(group?.children ?? [])]) {
+    if (!notch.data?.isNotch || notch.className !== "Group") continue;
+    const placed = notchPlacement(notch);
+    if (!placed) continue;
+    // Only notches that sit on this piece's lines.
+    if (!from.some((l) => l.getNearestPoint(placed.at).getDistance(placed.at) < 2)) continue;
+    const seat = seatNotch(to, placed.at, placed.tangent, placed.inward);
+    drawNotchMarks(notch as paper.Group, seat.at, seat.tangent, seat.inward, placed.count);
+  }
+}
+
 /** A path's curves as lines (with their control points), in pattern coordinates, along with their curve indices. */
 export function pathToEditLinesWithIndices(path: paper.Path): { lines: EditLine[]; curveIndices: number[] } {
   const lines: EditLine[] = [];
@@ -400,6 +435,8 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
         (actualPath.parent && actualPath.parent.className === 'Group' && i.parent === actualPath.parent)
       )
   });
+  // Kept to find the notches that were on them.
+  const oldCutLines = existingSAs.filter((sa): sa is paper.Path => sa.className === "Path");
   existingSAs.forEach(sa => sa.remove());
 
   let distStr = (settings.seamAllowanceDistance || "0.5").trim();
@@ -452,6 +489,7 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
 
   const pathGroup = getOrCreateGroupForPath(actualPath);
   pathGroup.addChild(saPath);
+  moveNotches(pathGroup, [actualPath, ...oldCutLines], saPath);
 
   actualPath.data = {
     ...(actualPath.data || {}),
@@ -561,6 +599,10 @@ export function deleteActiveSeamAllowance(): boolean {
 
   pushHistory();
   const linkId = activeSeamAllowancePath.data?.seamLinkId;
+  // Notches go back to the stitching line, before the cut line goes.
+  const cutLine = cutLineOf(activeSeamAllowancePath);
+  if (cutLine) moveNotches(activeSeamAllowancePath.parent, [cutLine], activeSeamAllowancePath);
+
   if (activeSeamAllowancePath.data?.seamAllowancePathId) {
     const existing = paperScope.project.getItem({
       match: (item: paper.Item) => item.id === activeSeamAllowancePath!.data.seamAllowancePathId

@@ -100,7 +100,12 @@ const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
       }
     }
   }
-  Engine.drawNotchMarks(notchGroup, loc.point, loc.tangent, inward, Engine.settings.notchType);
+  // With a seam allowance, the notch goes on the cut line.
+  const cutLine = Engine.cutLineOf(path);
+  const seat = cutLine
+    ? Engine.seatNotch(cutLine, loc.point, loc.tangent, inward)
+    : { at: loc.point, tangent: loc.tangent, inward };
+  Engine.drawNotchMarks(notchGroup, seat.at, seat.tangent, seat.inward, Engine.settings.notchType);
   return notchGroup;
 };
 
