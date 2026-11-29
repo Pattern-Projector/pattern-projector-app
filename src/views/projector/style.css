@@ -55,7 +55,7 @@ html.projector-window body {
   font-size: 1.25rem;
   font-weight: 600;
   color: var(--text-main);
-  background: var(--bg-header);
+  background: var(--bg-app);
 }
 
 /* Which display to project on. */
@@ -66,7 +66,7 @@ html.projector-window body {
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
-  background: color-mix(in srgb, var(--bg-header) 80%, transparent);
+  background: color-mix(in srgb, var(--bg-app) 85%, transparent);
 }
 
 .projector-picker-card {
@@ -74,9 +74,10 @@ html.projector-window body {
   max-height: 100%;
   overflow: auto;
   padding: 1.5rem;
-  border: 1px solid var(--primary-contrast);
+  border: 1px solid var(--card-border);
   border-radius: 12px;
-  background: var(--bg-header);
+  background: var(--card-bg);
+  box-shadow: var(--card-shadow);
   color: var(--text-main);
   cursor: default;
 }
@@ -104,9 +105,9 @@ html.projector-window body {
   width: 100%;
   min-height: 52px;
   padding: 0.6rem 0.9rem;
-  border: 1px solid var(--primary-contrast);
+  border: 1px solid var(--card-border);
   border-radius: 8px;
-  background: var(--bg-header);
+  background: var(--card-bg);
   color: var(--primary-contrast);
   font: inherit;
   text-align: left;
@@ -136,7 +137,7 @@ html.projector-window body {
 
 .projector-picker-error {
   margin-top: 1rem !important;
-  color: var(--color-red, #c62828);
+  color: var(--color-danger);
   font-weight: 600;
 }
 

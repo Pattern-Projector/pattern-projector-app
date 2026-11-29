@@ -20,8 +20,6 @@ const actions = (): MeasureActions => ({
   toggleLineUnit: vi.fn(),
   updateRectangleDimensions: vi.fn(),
   updateRectangleUnit: vi.fn(),
-  updateDraftingLineDimensions: vi.fn(),
-  updateDraftingLineUnit: vi.fn(),
 });
 
 const base = () => ({

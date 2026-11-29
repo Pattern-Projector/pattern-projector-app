@@ -408,6 +408,8 @@ body:has(.view-edit) #header-container {
   /* Space between options, so their icons sit one touch target apart. */
   --option-gap: 12px;
   --bar-border: 1px;
+  /* How far a toolbar pinned beside the rail tucks under it (OVERLAP in rail-pin.ts). */
+  --rail-tuck: 2px;
   --rail-narrow-width: 46px;
   --toolbar-height: var(--rail-narrow-width);
   /* How much of the view's key colour tints the rail's tools area and the toolbars. */

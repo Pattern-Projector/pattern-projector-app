@@ -480,14 +480,11 @@
     "alignLabel": "Align",
     "shift": "Shift the pattern by the line's length",
     "shiftLabel": "Shift",
-    "offMirrored": "New guidelines are off while mirrored",
     "mirrorSide": "Mirror this side over the line"
   },
   "Project": {
     "draftingOffMirrored": "Drafting is off while the pattern is mirrored",
     "guidelineAngleDegrees": "Guideline angle",
-    "perimeter": "Perimeter",
-    "lineLength": "Line length",
     "turnOffMirror": "Turn off mirror",
     "mirrored": "Mirrored",
     "openingPattern": "Getting your pattern ready…",

@@ -271,6 +271,16 @@ test.describe("Edit view", () => {
     await pages.nth(1).click();
     await expect(page.locator(".show-pages button").nth(1)).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator(".full-page-loader")).toBeHidden();
+
+    // To Edit and back with nothing changed: the pattern's SVG goes on the page just as it was, so
+    // its pages are still measured from the same corner (nothing cut off their left sides).
+    const shown = page.locator(".pattern-layer:not(.magnifier-content):not(.mirrored-layer)").first();
+    const viewBoxes = () => shown.locator("svg").evaluateAll((svgs) => svgs.map((s) => s.getAttribute("viewBox")));
+    const before = await viewBoxes();
+    await switchMode(page, "edit");
+    await switchMode(page, "project");
+    await expect(page.locator(".pattern-page use").first()).toBeAttached();
+    expect(await viewBoxes()).toEqual(before);
   });
 
   test("alterations: slash and spread from a piece's menu, applied as one step, then taken back", async ({ page }) => {

@@ -29,7 +29,10 @@ export const initPattern = async (
     if (hasRealContent()) {
       const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
       const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-      const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
+      // An SVG opened here goes back as it was first put there. Wrapped in another SVG, as imported
+      // pages are, its fabrics' pages would be measured from the wrong corner and cut off.
+      const placedHere = PrepEngine.cachedPrepData?.pdfBuffer === null && PrepEngine.currentPageSVGs.length === 1;
+      const stitchedSvg = placedHere ? PrepEngine.currentPageSVGs[0] : PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
       dom.patternLayer.innerHTML = stitchedSvg;
       updateCachedPages();
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });

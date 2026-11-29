@@ -10,7 +10,6 @@ const actions = (): DraftingToolbarActions => ({
   onDeleteSelected: vi.fn(),
   onUpdateRectangleDimensions: vi.fn(),
   onUpdateRectangleUnit: vi.fn(),
-  onUpdateDraftingLineUnit: vi.fn(),
   onDuplicateSelected: vi.fn(),
   onPenDone: vi.fn(),
   onPenUndo: vi.fn(),

@@ -143,51 +143,6 @@ function cubicAt(a: Point, c1: Point, c2: Point, b: Point, t: number): Point {
   return { x: k0 * a.x + k1 * c1.x + k2 * c2.x + k3 * b.x, y: k0 * a.y + k1 * c1.y + k2 * c2.y + k3 * b.y };
 }
 
-function segmentLength(line: DraftingLine, i: number): number {
-  const { a, c1, c2, b, straight } = draftingSegment(line, i);
-  if (straight) return Math.hypot(b.x - a.x, b.y - a.y);
-  // Sum of short chords; 128 per segment is far more than enough for the curves people draw.
-  const N = 128;
-  let len = 0, prev = a;
-  for (let k = 1; k <= N; k++) {
-    const p = cubicAt(a, c1, c2, b, k / N);
-    len += Math.hypot(p.x - prev.x, p.y - prev.y);
-    prev = p;
-  }
-  return len;
-}
-
-/** Length along the line, curves included (a closed line's perimeter), in pattern units. */
-export function draftingLineLength(line: DraftingLine): number {
-  let len = 0;
-  for (let i = 0; i < draftingSegmentCount(line); i++) len += segmentLength(line, i);
-  return len;
-}
-
-/**
- * Where along the line half its length is, and the direction it runs there (for placing its
- * measurement beside it).
- */
-export function draftingLineHalfway(line: DraftingLine): { point: Point; tangent: Point } {
-  const count = draftingSegmentCount(line);
-  const total = draftingLineLength(line);
-  let walked = 0;
-  for (let i = 0; i < count; i++) {
-    const len = segmentLength(line, i);
-    if (walked + len >= total / 2 || i === count - 1) {
-      const t = len > 0 ? Math.min(1, Math.max(0, (total / 2 - walked) / len)) : 0.5;
-      const { a, c1, c2, b } = draftingSegment(line, i);
-      const point = cubicAt(a, c1, c2, b, t);
-      const ahead = cubicAt(a, c1, c2, b, Math.min(1, t + 1e-3));
-      const behind = cubicAt(a, c1, c2, b, Math.max(0, t - 1e-3));
-      return { point, tangent: { x: ahead.x - behind.x, y: ahead.y - behind.y } };
-    }
-    walked += len;
-  }
-  const n = line.nodes[0] ?? { x: 0, y: 0 };
-  return { point: { x: n.x, y: n.y }, tangent: { x: 1, y: 0 } };
-}
-
 /** Applies `f` to every point of the line: its nodes and their handles. */
 function mapDraftingLine(line: DraftingLine, f: (p: Point) => Point): void {
   line.nodes = line.nodes.map((n) => {
@@ -199,25 +154,6 @@ function mapDraftingLine(line: DraftingLine, f: (p: Point) => Point): void {
       ...(n.smooth ? { smooth: true } : {}),
     };
   });
-}
-
-/**
- * Makes a drafted line `length` long (pattern units) by scaling it about its first node, so it
- * keeps its shape. A zero-length line becomes a horizontal one.
- */
-export function setDraftingLineLength(line: DraftingLine, length: number): void {
-  const current = draftingLineLength(line);
-  const o = line.nodes[0];
-  if (!o) return;
-  if (!(current > 0)) {
-    line.nodes = [{ x: o.x, y: o.y }, { x: o.x + length, y: o.y }];
-    delete line.closed;
-    delete line.waymarks;
-    return;
-  }
-  const k = length / current;
-  const ox = o.x, oy = o.y;
-  mapDraftingLine(line, (p) => ({ x: ox + (p.x - ox) * k, y: oy + (p.y - oy) * k }));
 }
 
 /** Moves the whole line. */

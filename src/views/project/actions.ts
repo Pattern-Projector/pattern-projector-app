@@ -763,41 +763,6 @@ export function updateRectangleDimensions(ctx: ProjectInteractionContext, wVal: 
   ctx.callbacks.updateTransform();
 }
 
-export function updateDraftingLineDimensions(ctx: ProjectInteractionContext, lengthVal: string, weightVal: string) {
-  const s = Engine.settings;
-  if (s.selectedDraftingLineIndex < 0) return;
-  const line = s.draftingLines[s.selectedDraftingLineIndex];
-  
-  if (lengthVal) {
-    const numL = parseFloat(lengthVal);
-    if (!isNaN(numL) && numL > 0) {
-      const dist_px = numL * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
-      // Along the curve for a curved line; it's scaled about its start so it keeps its shape.
-      Engine.setDraftingLineLength(line, dist_px);
-    }
-  }
-  
-  if (weightVal) {
-    const numW = parseFloat(weightVal);
-    if (!isNaN(numW) && numW > 0) {
-      line.lineWeight = numW;
-    }
-  }
-
-  Engine.saveSettings();
-  ctx.callbacks.updateTransform();
-}
-
-export function updateDraftingLineUnit(ctx: ProjectInteractionContext, unit: "in" | "cm") {
-  const s = Engine.settings;
-  state.unit = unit;
-  if (s.selectedDraftingLineIndex >= 0) {
-    s.draftingLines[s.selectedDraftingLineIndex].unit = unit;
-    Engine.saveSettings();
-    ctx.callbacks.refreshView();
-  }
-}
-
 export function updateDraftingTextFontSize(ctx: ProjectInteractionContext, sizeVal: string) {
   const s = Engine.settings;
   if (s.selectedDraftingTextIndex < 0) return;

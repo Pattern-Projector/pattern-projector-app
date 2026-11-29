@@ -203,8 +203,6 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     addRectangleAtCenter: (w: string, h: string, unit?: "in" | "cm") => Actions.addRectangleAtCenter(ctx, w, h, unit),
     updateRectangleDimensions: (w: string, h: string) => Actions.updateRectangleDimensions(ctx, w, h),
     updateRectangleUnit: (unit: "in" | "cm") => Actions.updateRectangleUnit(ctx, unit),
-    updateDraftingLineDimensions: (length: string, weight: string) => Actions.updateDraftingLineDimensions(ctx, length, weight),
-    updateDraftingLineUnit: (unit: "in" | "cm") => Actions.updateDraftingLineUnit(ctx, unit),
     updateDraftingTextFontSize: (size: string) => Actions.updateDraftingTextFontSize(ctx, size),
     addDraftingTextAt: (x: number, y: number, text?: string) => Actions.addDraftingTextAt(ctx, x, y, text),
     updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),

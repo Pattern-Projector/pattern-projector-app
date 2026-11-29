@@ -7,8 +7,6 @@ import {
   getPerspectiveMatrix,
   getZoomedOutView,
   transformPointSafe,
-  draftingLineLength,
-  draftingLineHalfway,
 } from "@/views/project/engine";
 import { getTransformedLineAngle } from "@/components/guideline/overlay";
 import "./style.css";
@@ -16,8 +14,7 @@ import { t } from "@/lib/i18n";
 
 /**
  * Editable measurements drawn beside what they measure: a selected guideline's length and angle
- * at its arrow end, a selected rectangle's width and height along its edges, a selected drafted
- * line's length beside its middle. They replace the static labels that used to sit there, and
+ * at its arrow end, a selected rectangle's width and height along its edges. They replace the static labels that used to sit there, and
  * the unit (cm / in) is part of the box: tap it to switch, or type it ("5in", "12.5 cm").
  *
  * The overlays are rebuilt from HTML on every view update, which would take the focus away from
@@ -66,8 +63,6 @@ export interface MeasureActions {
   toggleLineUnit: () => void;
   updateRectangleDimensions: (w: string, h: string) => void;
   updateRectangleUnit: (unit: Unit) => void;
-  updateDraftingLineDimensions: (length: string, weight: string) => void;
-  updateDraftingLineUnit: (unit: Unit) => void;
   /** After a rectangle's size changes on the canvas, so the toolbar shows it too. */
   onRectangleEdited?: () => void;
 }
@@ -208,42 +203,6 @@ export function getMeasureGroups(settings: ProjectSettings, ctx: MeasureViewCont
         vertical: upright(tr, br),
         minTop: tr.y,
         fields: [stepper("h", t("Edit.rectHeight"), r.h)],
-      });
-    }
-  }
-
-  // Drafted line: its length (along curves; a closed shape's perimeter), beside the point half
-  // way along it. Not while the pen is still adding points.
-  const di = settings.selectedDraftingLineIndex;
-  if (interactable && di >= 0 && di < settings.draftingLines.length && settings.penLineIndex !== di) {
-    const dl = settings.draftingLines[di];
-    const half = draftingLineHalfway(dl);
-    const mid = transformPointSafe(half.point, m);
-    const ahead = transformPointSafe({ x: half.point.x + half.tangent.x * 0.01, y: half.point.y + half.tangent.y * 0.01 }, m);
-    if (mid && ahead && dl.nodes.length >= 2) {
-      let n = normalize(-(ahead.y - mid.y), ahead.x - mid.x);
-      // Whichever side is up on screen.
-      if (n.y > 0) n = { x: -n.x, y: -n.y };
-      const len = draftingLineLength(dl);
-      groups.push({
-        key: `dline:${di}`,
-        anchor: mid,
-        dir: n,
-        gap: 14,
-        tone: "draft",
-        fields: [{
-          key: `dline:${di}:len`,
-          value: round(pxToUnit(len, dl.unit)),
-          unit: dl.unit,
-          label: dl.closed ? t("Project.perimeter") : t("Project.lineLength"),
-          kind: "stepper",
-          step: dl.unit === "cm" ? 0.5 : 0.25,
-          min: 0.1,
-          onCommit: (num) => {
-            if (num > 0) actions.updateDraftingLineDimensions(String(num), "");
-          },
-          onToggleUnit: () => actions.updateDraftingLineUnit(dl.unit === "cm" ? "in" : "cm"),
-        }],
       });
     }
   }

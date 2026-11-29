@@ -508,13 +508,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (!r) return;
       r.x = o.x + dx;
       r.y = o.y + dy;
-    } else if (m.kind === "draftingLine") {
-      const l = s.draftingLines[m.index];
-      if (!l) return;
-      const moved: Engine.DraftingLine = JSON.parse(JSON.stringify(o));
-      Engine.translateDraftingLine(moved, dx, dy);
-      l.nodes = moved.nodes;
-    } else {
+    } else if (m.kind === "draftingText") {
       const t = s.draftingTexts[m.index];
       if (!t) return;
       t.x = o.x + dx;
@@ -763,16 +757,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             });
             return true;
           }
-        }
-      }
-
-      // A selected drafted line's move grip: drag to move the whole line.
-      const moveGrip = target.closest?.(".drafting-line-move") as Element | null;
-      if (moveGrip) {
-        const index = parseInt(moveGrip.getAttribute("data-drafting-line-index") || "-1");
-        if (s.draftingLines[index]) {
-          beginMove(e, "draftingLine", index, () => {}, false);
-          return true;
         }
       }
 

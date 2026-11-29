@@ -17,8 +17,6 @@ export interface DraftingToolbarActions {
   /** The selected rectangle's size, in its unit ("" leaves that side as it is). */
   onUpdateRectangleDimensions?: (w: string, h: string) => void;
   onUpdateRectangleUnit?: (unit: "in" | "cm") => void;
-  /** The unit of the selected drafted line's length (edited beside the line). */
-  onUpdateDraftingLineUnit?: (unit: "in" | "cm") => void;
   onTurnOffMirror?: () => void;
   /** Pen: finish the line, or take back its last point. */
   onPenDone?: (close?: boolean) => void;
@@ -56,10 +54,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
   if (rect) {
     container.append(delBtn());
-  } else if (selectedLine) {
-    // Its length and unit are edited beside the line (src/components/measure-inputs).
-    container.append(delBtn());
-  } else if (s.selectedDraftingTextIndex >= 0) {
+  } else if (selectedLine || s.selectedDraftingTextIndex >= 0) {
     container.append(delBtn());
   } else if (s.draftingMode === "line") {
     // Pen: tap to add points; tapping the last point (or Done) finishes the line, and tapping the

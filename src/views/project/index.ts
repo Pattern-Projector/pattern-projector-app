@@ -781,7 +781,6 @@ export function renderProjectView(): ViewResult {
   valueToolbars = createValueToolbars(Engine.settings, toolbarCallbacks);
 
   const guidelineToolbarCallbacks = {
-    onTurnOffMirror: () => interactions.turnOffMirror(),
     onDeleteLine: interactions.deleteLine,
     onAlignToCenter: interactions.alignToCenter,
     onTranslatePatternByLine: interactions.translatePatternByLine,
@@ -799,7 +798,6 @@ export function renderProjectView(): ViewResult {
     onPenDone: (close?: boolean) => interactions.finishPen(!!close),
     onPenUndo: () => interactions.penUndoPoint(),
     onDuplicateSelected: () => { interactions.duplicateSelected(); },
-    onUpdateDraftingLineUnit: (unit: "in" | "cm") => interactions.updateDraftingLineUnit(unit),
     onSave: () => toolbarCallbacks.save(),
   };
 

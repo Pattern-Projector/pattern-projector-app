@@ -17,6 +17,7 @@ import type { ProjectContext, ProjectViewState, ProjectDOM } from "@/views/proje
 import "@/views/project/style.css";
 import "./style.css";
 import { icon } from "@/lib/icons";
+import { applyTheme } from "@/lib/theme";
 
 /** An arrow with its tip at 0,0, outlined so it shows on dark and light. */
 const ARROW_CURSOR = `<g><path d="M0 0V30L8 22.5L13.5 34L18.5 31.5L13 20.5H23.5Z" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/></g>`;
@@ -38,6 +39,8 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   if (!appRoot) return;
   document.title = `${t("Extend.projectorTitle")} – Pattern Projector`;
   document.documentElement.classList.add("projector-window");
+  // The app's theme from the start, before the controller has said anything.
+  applyTheme();
 
   const channel = new BroadcastChannel(channelName(sessionId));
   const post = (msg: ToController) => {

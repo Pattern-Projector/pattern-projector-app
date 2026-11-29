@@ -113,6 +113,24 @@ html, body {
   border-bottom-right-radius: 0;
 }
 
+/* That side tucks under the rail (OVERLAP in rail-pin.ts). A border as much wider as the tuck
+   keeps what's in the toolbar centred in the part that shows. */
+html .view-project .line-settings-toolbar[data-rail-side="left"] {
+  border-left-width: calc(var(--bar-border) + var(--rail-tuck));
+}
+
+html .view-project .line-settings-toolbar[data-rail-side="right"] {
+  border-right-width: calc(var(--bar-border) + var(--rail-tuck));
+}
+
+html .view-project .line-settings-toolbar[data-rail-side="top"] {
+  border-top-width: calc(var(--bar-border) + var(--rail-tuck));
+}
+
+html .view-project .line-settings-toolbar[data-rail-side="bottom"] {
+  border-bottom-width: calc(var(--bar-border) + var(--rail-tuck));
+}
+
 /* Beside an upright rail, the toolbar stands up too. */
 .view-project .line-settings-toolbar.is-pinned-vertical {
   flex-direction: column;
@@ -127,6 +145,11 @@ html, body {
   white-space: normal;
   flex-direction: column;
   text-align: center;
+}
+
+/* Reset is as wide as the stepper above it, with its text in the middle. */
+.view-project .line-settings-toolbar.is-pinned-vertical .value-toolbar-reset {
+  justify-content: center;
 }
 
 /* The rotation, scale and line width steppers: + above the number, − below it (grid rules live in stepper/index.css). */

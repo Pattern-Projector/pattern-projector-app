@@ -4,14 +4,12 @@ import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { t } from "@/lib/i18n";
 import "@/components/guideline/toolbar.css";
-import { renderMirrorNote } from "@/components/mirror-note";
 import { icon } from "@/lib/icons";
 
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
   onAlignToCenter: () => void;
   onTranslatePatternByLine: () => void;
-  onTurnOffMirror?: () => void;
 }
 
 export function renderGuidelineToolbar(
@@ -60,10 +58,6 @@ export function renderGuidelineToolbar(
     moveBtn,
     alignBtn,
     delBtn,
-    // While mirrored, new guidelines can't be drawn (the far side is a reflection): say so.
-    ...(settings.isMirroring && actions.onTurnOffMirror
-      ? [renderMirrorNote(t("Guideline.offMirrored"), actions.onTurnOffMirror)]
-      : []),
   ]);
   attachScrollPersistence(toolbar, "guideline-toolbar", "x");
   return toolbar;
