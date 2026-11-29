@@ -25,6 +25,11 @@ import { createGestureKeyboard } from "./keyboard";
 import { createGestureMagnifier } from "./magnifier";
 import { topPickedItems } from "./nudge";
 import { scrollOrZoom, startPinch } from "./viewport";
+import type { Drag, Press, ToolContext } from "./drag";
+import { pressAlter } from "./tools/alter";
+import { createMeasureTool } from "./tools/measure";
+import { pressNotch } from "./tools/notch";
+import { drawRectangle, showRectangleSize } from "./tools/rectangle";
 
 /** Screen pixels between the lasso's points. */
 const LASSO_STEP_PX = 3;
@@ -63,14 +68,6 @@ export function setupEditGestures(
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
   let hoveringHandleCursor: "move" | "rotate" | "resize" | null = null;
-  /**
-   * Turning the bust template by its Turn button: what it turns about, the pointer's last angle
-   * round it, how far it's been dragged round, and how far the template's turned (snapped).
-   */
-  let bustMove: { last: paper.Point; moved: boolean } | null = null;
-  let bustTurn: { centre: paper.Point; lastAngle: number; raw: number; applied: number } | null = null;
-  /** The bust template's Flip button is pressed: it flips when let go, unless dragged. */
-  let pendingBustFlip = false;
   let isTwisting = false;
   let twistLayer: paper.Layer | null = null;
   let twistAngle = 0;
@@ -85,6 +82,44 @@ export function setupEditGestures(
   const toPattern = (x: number, y: number) => viewToProject(wrapper, x, y);
   /** Two fingers zooming and panning: moves the view with them. */
   let pinch: ReturnType<typeof startPinch> | null = null;
+
+  const ctx: ToolContext = {
+    deps,
+    redraw: () => {
+      deps.renderDrawings();
+      deps.refreshUI?.();
+    },
+    magnifier: { updateMagnifier, refreshMagnifier, hideMagnifier },
+    cursor,
+    capture: (e) => {
+      try {
+        wrapper.setPointerCapture(e.pointerId);
+      } catch {}
+    },
+  };
+  const measure = createMeasureTool(ctx);
+
+  /** The drag under way, and the tool it started in. */
+  let drag: Drag | null = null;
+  let dragTool = Engine.settings.activeTool;
+
+  /** Stops hearing about the drag under way, and returns it to be ended or cancelled. */
+  const takeDrag = (): Drag | null => {
+    const taken = drag;
+    drag = null;
+    // Switching tools (by key) part way through cancels it.
+    if (taken && Engine.settings.activeTool !== dragTool) {
+      taken.cancel();
+      return null;
+    }
+    return taken;
+  };
+
+  /** A second finger: the fingers are zooming now. */
+  const interruptDrag = () => {
+    const taken = takeDrag();
+    if (taken) (taken.interrupt ?? taken.cancel)();
+  };
 
   const normalizeAngleDelta = (deg: number) => ((deg + 540) % 360) - 180;
   const finishTransform = (didPushHistory: boolean) => {
@@ -129,30 +164,6 @@ export function setupEditGestures(
     rotateTargetItem = null;
     finishTransform(didPushRotateHistory);
     restoreCursor();
-  };
-
-  /** Lets go of the bust template's Move button: the piece is cut again where the template is now. */
-  const endBustMove = () => {
-    if (!bustMove) return;
-    const moved = bustMove.moved;
-    bustMove = null;
-    restoreCursor();
-    if (!moved) return;
-    AlterEngine.refreshBustWorkflow();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
-  };
-
-  /** Lets go of the bust template's Turn button: the piece is cut again where the template is now. */
-  const endBustTurn = () => {
-    if (!bustTurn) return;
-    const turned = bustTurn.applied !== 0;
-    bustTurn = null;
-    restoreCursor();
-    if (!turned) return;
-    AlterEngine.refreshBustWorkflow();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
   };
 
   const placeStampAt = (pt: paper.Point, iconName?: string): paper.Group | null => {
@@ -210,13 +221,6 @@ export function setupEditGestures(
   /** The copy on a fabric being dragged. */
   let layoutDragLayer: paper.Group | null = null;
   let didPushDragGroupHistory = false;
-  let activeSlashHandle: "start" | "end" | null = null;
-  /** Adding a seam: the point of it pressed (moved if dragged, picked if not), and whether it was a double tap (which deletes it). */
-  let activeSeamPoint: number | null = null;
-  let seamPointDoubleTap = false;
-  /** Adding a seam: the stretch of its line pressed, which bends if dragged and gets a point if not. */
-  let pendingSeamLine: { curve: number; pt: paper.Point } | null = null;
-  let activeBustHandle: string | null = null;
 
   let selectionPath: paper.Path | null = null;
   let rectSelectStart: paper.Point | null = null;
@@ -328,12 +332,6 @@ export function setupEditGestures(
 
   let isDraggingItems = false;
   let tracePreviewLine: paper.Path.Line | null = null;
-  let isDrawingGuideline = false;
-  /** Measure: the end of the measurement being dragged, and whether its step's been recorded. */
-  let draggingMeasureEnd: { end: 0 | 1; recorded: boolean } | null = null;
-  let guidelineStart: paper.Point | null = null;
-  let isDrawingRectangle = false;
-  let rectangleStart: paper.Point | null = null;
   /** A point being dragged (with the others picked). */
   let dragHandle: { segment: paper.Segment; path: paper.Path } | null = null;
   let dragNodeStartPoints: Array<{ seg: paper.Segment; origPoint: paper.Point }> = [];
@@ -361,147 +359,6 @@ export function setupEditGestures(
   let heldWaypoints: { refit: () => void } | null = null;
   /** Pen: pressed, not on a line: a point's dropped where the pointer's let go. */
   let pendingTraceDrop = false;
-  /** Notch: pressed, not on a notch: it's placed on the nearest line where the pointer's let go. */
-  let pendingNotch = false;
-  /** Notch: where it would go, shown while the pointer's down. */
-  let notchPreview: paper.Group | null = null;
-
-  const isHelperItem = (item: paper.Item | null | undefined): boolean => {
-    let curr: paper.Item | null | undefined = item;
-    while (curr && curr.className !== "Layer") {
-      if (curr.data?.isHelper || curr.data?.isHandle) return true;
-      curr = curr.parent;
-    }
-    return false;
-  };
-
-  /** Notch: the nearest line to the pointer, and the place on it, if one's close enough. */
-  const findNotchSpot = (pt: paper.Point): { path: paper.Path; loc: paper.CurveLocation } | null => {
-    if (!Engine.paperScope) return null;
-    const s = Engine.settings;
-    let closestPath: paper.Path | null = null;
-    let closestLoc: paper.CurveLocation | null = null;
-    let minDist = Infinity;
-
-    // 1. Direct stroke hit with generous tolerance
-    const strokeHit = Engine.paperScope.project.hitTest(pt, {
-      stroke: true,
-      tolerance: 40 / s.zoom,
-      match: (hit: paper.HitResult) => {
-        const item = hit.item;
-        return item &&
-          item.name !== 'fabricBoundary' &&
-          !item.data?.isNotch &&
-          !item.data?.isGrainline &&
-          !item.data?.isCenterLine &&
-          !item.data?.isMirrorLine &&
-          !isHelperItem(item) &&
-          !Engine.isLayerLocked(item.layer);
-      }
-    });
-
-    if (strokeHit && strokeHit.item) {
-      let item = strokeHit.item;
-      if (item.data?.isSeamAllowance && item.className === 'Path') {
-        item = Engine.resolveSeamSourcePath(item as paper.Path);
-      }
-      if (item.className === 'Path' && !item.data?.isSeamAllowance) {
-        closestPath = item as paper.Path;
-        const localPt = closestPath.parent ? closestPath.parent.globalToLocal(pt) : pt;
-        closestLoc = closestPath.getNearestLocation(localPt);
-        minDist = 0;
-      }
-    }
-
-    // 2. Nearest path search with expanded 60px tolerance
-    if (!closestPath || !closestLoc) {
-      const paths = Engine.paperScope.project.getItems({
-        match: (item: paper.Item) =>
-          item.className === 'Path' &&
-          item.name !== 'fabricBoundary' &&
-          !item.data?.isNotch &&
-          !isHelperItem(item) &&
-          !item.data?.isGrainline &&
-          !item.data?.isSeamAllowance &&
-          !item.data?.isCenterLine &&
-          !item.data?.isMirrorLine &&
-          !Engine.isLayerLocked(item.layer)
-      }) as paper.Path[];
-
-      for (const p of paths) {
-        const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
-        const loc = p.getNearestLocation(localCheckPt);
-        if (loc) {
-          const worldPt = p.localToGlobal(loc.point);
-          const dist = worldPt.getDistance(pt);
-          if (dist < minDist) {
-            minDist = dist;
-            closestPath = p;
-            closestLoc = loc;
-          }
-        }
-      }
-    }
-
-    if (closestPath && closestLoc && minDist < 60 / s.zoom) return { path: closestPath, loc: closestLoc };
-    return null;
-  };
-
-  /** Notch: one or more notches at a place on a line, pointing in. */
-  const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
-    const notchGroup = new Engine.paperScope!.Group();
-    let inward = loc.normal.multiply(-1);
-    if (path.closed) {
-      const posIn = path.contains(loc.point.add(inward.multiply(4)));
-      const negIn = path.contains(loc.point.add(inward.multiply(-4)));
-      if (negIn && !posIn) {
-        inward = inward.multiply(-1);
-      } else if (!posIn && !negIn && path.length > 0) {
-        const eps = Math.min(2, path.length / 4);
-        const nearOffset = loc.offset + eps <= path.length ? loc.offset + eps : Math.max(0, loc.offset - eps);
-        const nearPt = path.getPointAt(nearOffset);
-        if (nearPt && !path.contains(nearPt.add(inward.multiply(4)))) {
-          inward = inward.multiply(-1);
-        }
-      }
-    }
-    Engine.drawNotchMarks(notchGroup, loc.point, loc.tangent, inward, Engine.settings.notchType);
-    return notchGroup;
-  };
-
-  /** Notch: shows where it would go, under the pointer. */
-  const updateNotchPreview = (pt: paper.Point) => {
-    notchPreview?.remove();
-    notchPreview = null;
-    const spot = findNotchSpot(pt);
-    if (!spot) return;
-    const { path } = spot;
-    notchPreview = makeNotch(path, spot.loc);
-    notchPreview.data = { ...notchPreview.data, isHelper: true };
-    notchPreview.opacity = 0.6;
-    const target = path.parent?.className === "CompoundPath" ? path.parent : path;
-    notchPreview.insertAbove(target);
-  };
-
-  const clearNotchPreview = () => {
-    notchPreview?.remove();
-    notchPreview = null;
-  };
-
-  /** Notch: places it where the pointer's let go, and picks it. */
-  const dropNotch = (pt: paper.Point) => {
-    clearNotchPreview();
-    const spot = findNotchSpot(pt);
-    if (!spot) return;
-    Engine.pushHistory();
-    const notchGroup = makeNotch(spot.path, spot.loc);
-    Engine.getOrCreateGroupForPath(spot.path).addChild(notchGroup);
-    // Picked, so it can be deleted or given more marks straight away.
-    Engine.paperScope?.project.deselectAll();
-    Engine.setActiveNotch(notchGroup);
-    Engine.saveSettings();
-  };
-
   /** A text pressed to write in: opened on the pattern when it's let go, unless it was dragged. */
   let pendingTextEdit: paper.PointText | null = null;
   /** Pen: the ring round the first point when a select there would close the shape. */
@@ -840,6 +697,21 @@ export function setupEditGestures(
     return true;
   };
 
+  /** Takes up what a tool's press did. */
+  const startDrag = (press: Press) => {
+    if (press === "pan") {
+      isDraggingCanvas = true;
+      return;
+    }
+    drag = press;
+    dragTool = Engine.settings.activeTool;
+  };
+
+  const followDrag = (e: PointerEvent) => {
+    if (Engine.settings.activeTool !== dragTool) takeDrag();
+    drag?.move(e, toPattern(e.clientX, e.clientY));
+  };
+
   const onPointerDown = (e: PointerEvent) => {
     layoutDragLayer = null;
     pointers.set(e.pointerId, e);
@@ -865,26 +737,14 @@ export function setupEditGestures(
       pendingBend = null;
       pendingWaypoint = null;
       pendingTraceDrop = false;
-      pendingNotch = false;
-      clearNotchPreview();
       pendingTextEdit = null;
-      isDrawingGuideline = false;
-      isDrawingRectangle = false;
-      rectangleStart = null;
-      Engine.clearLiveRectanglePreview();
-      activeSlashHandle = null;
-      activeBustHandle = null;
-      activeSeamPoint = null;
-      pendingSeamLine = null;
+      interruptDrag();
       isDrawingSelection = false;
       rectSelectStart = null;
       if (selectionPath) {
         selectionPath.remove();
         selectionPath = null;
       }
-      endBustMove();
-      endBustTurn();
-      pendingBustFlip = false;
       const pts = Array.from(pointers.values());
       const s = Engine.settings;
       const activeLayer = Engine.paperScope?.project?.activeLayer ?? null;
@@ -1025,159 +885,7 @@ export function setupEditGestures(
 
       // --- ALTER TOOL ---
       if (s.activeTool === "alter") {
-        const activeLayer = Engine.getActiveLayer();
-        if (Engine.isLayerLocked(activeLayer)) {
-          isDraggingCanvas = true;
-          return;
-        }
-        if (AlterEngine.alterState.mode === "slash_spread") {
-          const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-            segments: true,
-            fill: true,
-            stroke: true,
-            tolerance: 15 / s.zoom,
-            match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
-          });
-
-          if (hitHandle?.item?.data?.isSlashHandle) {
-            activeSlashHandle = hitHandle.item.data.isSlashHandle;
-            return;
-          }
-
-          // Also check proximity to p1 or p2 directly
-          if (AlterEngine.alterState.slashStart && pt.getDistance(AlterEngine.alterState.slashStart) < 20 / s.zoom) {
-            activeSlashHandle = "start";
-            return;
-          }
-          if (AlterEngine.alterState.slashEnd && pt.getDistance(AlterEngine.alterState.slashEnd) < 20 / s.zoom) {
-            activeSlashHandle = "end";
-            return;
-          }
-
-          isDraggingCanvas = true;
-          return;
-        } else if (AlterEngine.alterState.mode === "add_seam") {
-          const hit = AlterEngine.seamHitAt(pt, (e.pointerType === "touch" ? 22 : 14) / s.zoom);
-          if (hit?.kind === "point") {
-            activeSeamPoint = hit.index;
-            seamPointDoubleTap = isSecondTap(e);
-            updateMagnifier(e);
-            return;
-          }
-          if (hit?.kind === "line") {
-            pendingSeamLine = { curve: hit.curve, pt: pt.clone() };
-            return;
-          }
-          isDraggingCanvas = true;
-          return;
-        } else if (AlterEngine.alterState.mode === "bust_adjustment") {
-          const isAdjusted = Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4;
-          const princess = AlterEngine.isPrincess(AlterEngine.alterState.bustPatternType);
-          if (isAdjusted) {
-            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-              segments: true,
-              fill: true,
-              stroke: true,
-              tolerance: 15 / s.zoom,
-              match: (hit: paper.HitResult) => {
-                const hName = hit.item?.data?.isBustHandle;
-                // A princess seam's marks can still be moved once it's adjusted.
-                if (princess) return typeof hName === "string" && AlterEngine.isPrincessMark(hName);
-                return hName === "sideSeamControl" || hName === "sideSeamControlUpper" || hName === "sideSeamControlLower";
-              },
-            });
-            if (hitHandle?.item?.data?.isBustHandle) {
-              activeBustHandle = hitHandle.item.data.isBustHandle;
-              return;
-            }
-            if (princess) {
-              isDraggingCanvas = true;
-              return;
-            }
-            const t = AlterEngine.alterState.bustTemplate;
-            const armPt = t ? (t.armscyeSide || t.armholePoint1) : null;
-            const ctrlPt = t?.sideSeamControl || (t && armPt && t.waistSide ? armPt.add(t.waistSide).multiply(0.5) : null);
-            // A side seam that turns as one piece has no curve to bend.
-            const rigidSide = AlterEngine.getBustVariant(AlterEngine.alterState.bustPatternType).rigidSide;
-            if (ctrlPt && !rigidSide && pt.getDistance(ctrlPt) < 20 / s.zoom) {
-              activeBustHandle = "sideSeamControl";
-              return;
-            }
-            if (t?.sideSeamControlUpper && pt.getDistance(t.sideSeamControlUpper) < 20 / s.zoom) {
-              activeBustHandle = "sideSeamControlUpper";
-              return;
-            }
-            if (t?.sideSeamControlLower && pt.getDistance(t.sideSeamControlLower) < 20 / s.zoom) {
-              activeBustHandle = "sideSeamControlLower";
-              return;
-            }
-            isDraggingCanvas = true;
-            return;
-          }
-
-          // Move, Turn and Flip, above the template.
-          const hitButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-            fill: true,
-            tolerance: (e.pointerType === "touch" ? 8 : 4) / s.zoom,
-            match: (hit: paper.HitResult) => !!(hit.item?.data?.isBustMove || hit.item?.data?.isBustTurn || hit.item?.data?.isBustFlip),
-          });
-          if (hitButton?.item?.data?.isBustMove) {
-            bustMove = { last: pt.clone(), moved: false };
-            applyHandleCursor("move");
-            return;
-          }
-          const area = hitButton?.item?.data?.isBustTurn ? AlterEngine.bustTemplateArea() : null;
-          if (area) {
-            const centre = area.bounds.center.clone();
-            bustTurn = { centre, lastAngle: pt.subtract(centre).angle, raw: 0, applied: 0 };
-            applyRotateCursor();
-            return;
-          }
-          if (hitButton?.item?.data?.isBustFlip) {
-            pendingBustFlip = true;
-            return;
-          }
-
-          const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-            segments: true,
-            fill: true,
-            stroke: true,
-            tolerance: 15 / s.zoom,
-            match: (hit: paper.HitResult) => {
-              const hName = hit.item?.data?.isBustHandle;
-              return hName !== undefined && !hName.startsWith("sideSeamControl");
-            },
-          });
-          if (hitHandle?.item?.data?.isBustHandle) {
-            activeBustHandle = hitHandle.item.data.isBustHandle;
-            return;
-          }
-          const t = AlterEngine.alterState.bustTemplate;
-          // A princess seam's marks are only those drawn.
-          if (t && !princess) {
-            const handles: Array<[string, paper.Point | null | undefined]> = [
-              ["apex", t.apex],
-              ["cfNeck", t.cfNeck],
-              ["waistSlashStart", t.waistSlashStart],
-              ["waistSlashEnd", t.waistSlashEnd],
-              ["waistCenter", t.waistCenter],
-              ["waistSide", t.waistSide],
-              ["shoulderPoint", t.shoulderPoint],
-              ["neckPoint", t.neckPoint],
-              ["armholePoint4", t.armholePoint4],
-              ["armholePoint5", t.armholePoint5],
-              ["armscyeSide", t.armscyeSide || t.armholePoint1],
-            ];
-            for (const [name, handlePt] of handles) {
-              if (handlePt && pt.getDistance(handlePt) < 20 / s.zoom) {
-                activeBustHandle = name;
-                return;
-              }
-            }
-          }
-          isDraggingCanvas = true;
-          return;
-        }
+        startDrag(pressAlter(ctx, e, pt, () => isSecondTap(e)));
         return;
       }
 
@@ -1311,70 +1019,14 @@ export function setupEditGestures(
 
       // --- 2. NOTCH TOOL ---
       if (s.activeTool === "notch") {
-        // A notch that's there already: pick it, so Delete can take it away.
-        const notchHit = Engine.paperScope.project.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: (e.pointerType === "touch" ? 12 : 6) / s.zoom,
-          match: (hit: paper.HitResult) => !!Engine.notchOf(hit.item) && !Engine.isLayerLocked(hit.item.layer),
-        });
-        const pickedNotch = notchHit ? Engine.notchOf(notchHit.item) : null;
-        Engine.paperScope.project.deselectAll();
-        Engine.setActiveNotch(pickedNotch);
-        if (pickedNotch) {
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        }
-
-        // Placed when it's let go, so the pointer can be moved along the line to find the spot.
-        pendingNotch = true;
-        try {
-          wrapper.setPointerCapture(e.pointerId);
-        } catch {}
-        updateNotchPreview(pt);
-        deps.renderDrawings();
-        updateMagnifier(e);
+        startDrag(pressNotch(ctx, e, pt));
         return;
       }
 
       // --- 3. MEASURE / GUIDELINE TOOL ---
       if (s.activeTool === "guideline" || s.activeTool === "measure") {
-        if (!Engine.paperScope || !Engine.paperScope.project) return;
-        // An end of the measurement: picked, and moved if dragged (on a touch screen, then arrows
-        // round a loupe move it a pixel at a time).
-        const end = guidelineStart ? null : Engine.measureEndAt(pt, lineTolerance(e));
-        if (end !== null) {
-          Engine.setSelectedMeasureEnd(end);
-          draggingMeasureEnd = { end, recorded: false };
-          updateMagnifier(e);
-          return;
-        }
-        Engine.setSelectedMeasureEnd(null);
-        // Start drawing guideline / measure
-        if (!guidelineStart) {
-          guidelineStart = pt;
-          isDrawingGuideline = true;
-          Engine.renderLiveGuidelinePreview(guidelineStart, pt);
-          updateMagnifier(e);
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        } else {
-          // Second click locks in the measurement
-          if (pt.getDistance(guidelineStart) > 4 / s.zoom) {
-            Engine.addGuideline(guidelineStart, pt, Engine.activeFabric().unit || "in");
-            Engine.setSelectedMeasureEnd(1);
-            if (e.pointerType !== "mouse") deps.penNudge?.show();
-          }
-          Engine.clearLiveGuidelinePreview();
-          isDrawingGuideline = false;
-          guidelineStart = null;
-          hideMagnifier();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-          return;
-        }
+        startDrag(measure.press(e, pt));
+        return;
       }
 
       // --- RECTANGLE TOOL ---
@@ -1397,10 +1049,7 @@ export function setupEditGestures(
             Engine.paperScope!.project.deselectAll();
             hit.item.selected = true;
             Engine.setActiveRectangleItem(hit.item as paper.Path);
-            const u = s.rectangleUnit || "in";
-            const ppi = u === "in" ? 96 : 96 / 2.54;
-            s.rectangleWidth = (hit.item.bounds.width / ppi).toFixed(2);
-            s.rectangleHeight = (hit.item.bounds.height / ppi).toFixed(2);
+            showRectangleSize(hit.item.bounds.width, hit.item.bounds.height);
             Engine.updateLayoutSelectionBoxes();
             deps.renderDrawings();
             if (deps.refreshUI) deps.refreshUI();
@@ -1415,14 +1064,7 @@ export function setupEditGestures(
           return;
         }
 
-        // Start drawing rectangle
-        isDrawingRectangle = true;
-        rectangleStart = pt;
-        Engine.paperScope.project.deselectAll();
-        Engine.setActiveRectangleItem(null);
-        Engine.clearLayoutSelectionBoxes();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        startDrag(drawRectangle(ctx, pt));
         return;
       }
 
@@ -1982,11 +1624,7 @@ export function setupEditGestures(
         }
         if (s.activeTool === "guideline" || s.activeTool === "measure") {
           updateMagnifier(e);
-          if (isDrawingGuideline && guidelineStart) {
-            Engine.renderLiveGuidelinePreview(guidelineStart, pt);
-            deps.renderDrawings();
-            return;
-          }
+          if (measure.follow(e, pt)) return;
         } else {
           hideMagnifier();
         }
@@ -2085,10 +1723,8 @@ export function setupEditGestures(
 
     if (pointers.size === 1) {
       const s = Engine.settings;
-      if (pendingNotch) {
-        updateNotchPreview(toPattern(e.clientX, e.clientY));
-        deps.renderDrawings();
-        updateMagnifier(e);
+      if (drag?.immediate) {
+        followDrag(e);
         return;
       }
       const startPos = pointerStartPos.get(e.pointerId) || lastPointerPos;
@@ -2110,6 +1746,11 @@ export function setupEditGestures(
       const dxScreen = e.clientX - lastPointerPos.clientX;
       const dyScreen = e.clientY - lastPointerPos.clientY;
       lastPointerPos = { clientX: e.clientX, clientY: e.clientY };
+
+      if (drag) {
+        followDrag(e);
+        return;
+      }
 
       // Pen: a press on a line that moves bends it.
       // Pen: a drag from a line bends it through a waypoint.
@@ -2324,102 +1965,6 @@ export function setupEditGestures(
         hideMagnifier();
       }
 
-      // Measure / Guideline dragging & preview
-      if (draggingMeasureEnd) {
-        if (!draggingMeasureEnd.recorded) Engine.pushHistory();
-        draggingMeasureEnd.recorded = true;
-        Engine.moveMeasureEnd(draggingMeasureEnd.end, pt);
-        updateMagnifier(e);
-        deps.renderDrawings();
-        return;
-      }
-      if (s.activeTool === "guideline" || s.activeTool === "measure") {
-
-        if (isDrawingGuideline && guidelineStart) {
-          Engine.renderLiveGuidelinePreview(guidelineStart, pt);
-          updateMagnifier(e);
-          deps.renderDrawings();
-          return;
-        }
-      }
-
-      // Rectangle live preview
-      if (s.activeTool === "rectangle" && isDrawingRectangle && rectangleStart) {
-        Engine.renderLiveRectanglePreview(rectangleStart, pt);
-        const u = s.rectangleUnit || "in";
-        const ppi = u === "in" ? 96 : 96 / 2.54;
-        const wPx = Math.abs(pt.x - rectangleStart.x);
-        const hPx = Math.abs(pt.y - rectangleStart.y);
-        s.rectangleWidth = (wPx / ppi).toFixed(2);
-        s.rectangleHeight = (hPx / ppi).toFixed(2);
-        deps.renderDrawings();
-        return;
-      }
-
-      // Slash handle dragging during spread
-      if (s.activeTool === "alter" && activeSlashHandle) {
-        if (activeSlashHandle === "start" && AlterEngine.alterState.slashEnd) {
-          AlterEngine.performSlash(pt, AlterEngine.alterState.slashEnd);
-        } else if (activeSlashHandle === "end" && AlterEngine.alterState.slashStart) {
-          AlterEngine.performSlash(AlterEngine.alterState.slashStart, pt);
-        }
-        deps.renderDrawings();
-        updateMagnifier(e);
-        if (deps.refreshUI) deps.refreshUI();
-        return;
-      }
-
-      // Adding a seam: a point follows the pointer, or the line bends through it.
-      if (s.activeTool === "alter" && (activeSeamPoint !== null || pendingSeamLine)) {
-        if (activeSeamPoint !== null) AlterEngine.moveSeamPoint(activeSeamPoint, pt);
-        else if (pendingSeamLine) AlterEngine.bendSeamThrough(pendingSeamLine.curve, pt);
-        deps.renderDrawings();
-        updateMagnifier(e);
-        if (deps.refreshUI) deps.refreshUI();
-        return;
-      }
-
-      // Moving the bust template by its Move button.
-      if (s.activeTool === "alter" && bustMove) {
-        const delta = pt.subtract(bustMove.last);
-        if (delta.length > 1e-6) {
-          bustMove.last = pt.clone();
-          bustMove.moved = true;
-          AlterEngine.translateBustTemplate(delta, false);
-          deps.renderDrawings();
-        }
-        return;
-      }
-
-      // Turning the bust template round by its Turn button.
-      if (s.activeTool === "alter" && bustTurn) {
-        const angle = pt.subtract(bustTurn.centre).angle;
-        let delta = angle - bustTurn.lastAngle;
-        while (delta > 180) delta -= 360;
-        while (delta < -180) delta += 360;
-        bustTurn.lastAngle = angle;
-        bustTurn.raw += delta;
-        // Shift turns in 15° steps; otherwise it settles on a quarter or eighth turn when near one.
-        const near45 = Math.round(bustTurn.raw / 45) * 45;
-        const target = e.shiftKey
-          ? Math.round(bustTurn.raw / 15) * 15
-          : Math.abs(bustTurn.raw - near45) <= 5 ? near45 : bustTurn.raw;
-        if (Math.abs(target - bustTurn.applied) >= 0.05) {
-          AlterEngine.rotateBustTemplate(target - bustTurn.applied, bustTurn.centre, false);
-          bustTurn.applied = target;
-          deps.renderDrawings();
-        }
-        return;
-      }
-
-      // Bust template landmark handle dragging
-      if (s.activeTool === "alter" && activeBustHandle) {
-        AlterEngine.updateBustHandle(activeBustHandle, pt);
-        deps.renderDrawings();
-        updateMagnifier(e);
-        return;
-      }
-
       if ((s.activeTool === "select" || s.activeTool === "node") && isDrawingSelection && selectionPath) {
         const toolMode = s.activeTool === "node" ? s.nodeSelectTool : s.selectTool;
         if (toolMode === "lasso") {
@@ -2485,13 +2030,8 @@ export function setupEditGestures(
       }
     }
 
-    if (pendingNotch) {
-      pendingNotch = false;
-      dropNotch(pt);
-      hideMagnifier();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
+    const ending = takeDrag();
+    ending?.end(e, pt, !isDragThresholdExceeded);
 
     if (pendingTapAction) {
       const act = pendingTapAction;
@@ -2573,115 +2113,6 @@ export function setupEditGestures(
     }
     pendingDeselectPiece = false;
 
-    // Measure / Guideline drag-to-draw or handle drag completion
-    if (draggingMeasureEnd) {
-      if (draggingMeasureEnd.recorded) Engine.saveSettings();
-      draggingMeasureEnd = null;
-      hideMagnifier();
-      if (e.pointerType !== "mouse") deps.penNudge?.show();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
-    if (s.activeTool === "guideline" || s.activeTool === "measure") {
-      if (isDrawingGuideline && guidelineStart) {
-        if (pt.getDistance(guidelineStart) > 12 / s.zoom) {
-          Engine.addGuideline(guidelineStart, pt, Engine.activeFabric().unit || "in");
-          Engine.setSelectedMeasureEnd(1);
-          if (e.pointerType !== "mouse") deps.penNudge?.show();
-          Engine.clearLiveGuidelinePreview();
-          isDrawingGuideline = false;
-          guidelineStart = null;
-          hideMagnifier();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
-        }
-      }
-    }
-
-    // Rectangle drag-to-draw completion
-    if (s.activeTool === "rectangle") {
-      if (isDrawingRectangle && rectangleStart) {
-        Engine.clearLiveRectanglePreview();
-        isDrawingRectangle = false;
-        const dist = pt.getDistance(rectangleStart);
-        if (dist > 6 / s.zoom) {
-          Engine.pushHistory();
-          const from = new Engine.paperScope!.Point(Math.min(rectangleStart.x, pt.x), Math.min(rectangleStart.y, pt.y));
-          const to = new Engine.paperScope!.Point(Math.max(rectangleStart.x, pt.x), Math.max(rectangleStart.y, pt.y));
-          const rect = new Engine.paperScope!.Path.Rectangle(from, to);
-          rect.strokeColor = new Engine.paperScope!.Color(Engine.EDIT_ANNOTATION_COLOR);
-          rect.strokeScaling = false;
-          rect.data = { isRectangle: true, drawn: true };
-          rect.strokeWidth = Engine.drawnLineWidth(s.zoom);
-          rect.name = "Rectangle";
-
-          const activeLayer = Engine.getActiveLayer();
-          if (activeLayer) {
-            activeLayer.addChild(rect);
-          }
-          Engine.paperScope!.project.deselectAll();
-          rect.selected = true;
-          Engine.setActiveRectangleItem(rect);
-          const u = s.rectangleUnit || "in";
-          const ppi = u === "in" ? 96 : 96 / 2.54;
-          s.rectangleWidth = (rect.bounds.width / ppi).toFixed(2);
-          s.rectangleHeight = (rect.bounds.height / ppi).toFixed(2);
-          Engine.saveSettings();
-        } else {
-          // A tap: one the size showing in the toolbar, centred there (as in the project view).
-          Engine.createRectangle(undefined, undefined, undefined, rectangleStart);
-          Engine.updateLayoutSelectionBoxes();
-        }
-        rectangleStart = null;
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
-    }
-
-    if (activeSlashHandle) {
-      activeSlashHandle = null;
-      hideMagnifier();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
-
-    // Adding a seam: a point tapped is picked (or let go), and a double tap deletes it; the line
-    // tapped gets a point there.
-    if (activeSeamPoint !== null || pendingSeamLine) {
-      if (!isDragThresholdExceeded) {
-        if (activeSeamPoint !== null) {
-          const picked = AlterEngine.alterState.selectedSeamPoint === activeSeamPoint;
-          AlterEngine.selectSeamPoint(seamPointDoubleTap || !picked ? activeSeamPoint : null);
-          if (seamPointDoubleTap) AlterEngine.removeSeamPoint();
-        } else if (pendingSeamLine) {
-          AlterEngine.addSeamPoint(pendingSeamLine.pt);
-        }
-      }
-      activeSeamPoint = null;
-      pendingSeamLine = null;
-      hideMagnifier();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
-
-    if (activeBustHandle) {
-      activeBustHandle = null;
-      hideMagnifier();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
-
-    endBustMove();
-    endBustTurn();
-    if (pendingBustFlip) {
-      pendingBustFlip = false;
-      if (!hadMultiplePointers && !isDragThresholdExceeded) {
-        AlterEngine.flipBustTemplate();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-      }
-    }
-
     pointers.delete(e.pointerId);
     pointerStartPos.delete(e.pointerId);
 
@@ -2751,11 +2182,9 @@ export function setupEditGestures(
 
   const stopDragging = () => {
     hideMagnifier();
-    if (pendingNotch) {
-      pendingNotch = false;
-      clearNotchPreview();
-      deps.renderDrawings();
-    }
+    takeDrag()?.cancel();
+    // A measurement's first point can be waiting with no drag.
+    measure.cancelDrawing();
     pendingBend = null;
     if (pendingWaypoint) {
       pendingWaypoint = null;
@@ -2798,36 +2227,7 @@ export function setupEditGestures(
       }
     }
 
-    draggingMeasureEnd = null;
-    if (isDrawingGuideline) {
-      isDrawingGuideline = false;
-      guidelineStart = null;
-      Engine.clearLiveGuidelinePreview();
-      deps.renderDrawings();
-    }
-
-    if (isDrawingRectangle) {
-      isDrawingRectangle = false;
-      rectangleStart = null;
-      Engine.clearLiveRectanglePreview();
-      deps.renderDrawings();
-    }
-
-    if (activeSlashHandle) {
-      activeSlashHandle = null;
-      deps.renderDrawings();
-    }
-
-    if (activeBustHandle) {
-      activeBustHandle = null;
-      deps.renderDrawings();
-    }
-    endBustMove();
-    endBustTurn();
-    pendingBustFlip = false;
     // A press that hadn't become a drag does nothing.
-    activeSeamPoint = null;
-    pendingSeamLine = null;
     pendingTapAction = null;
 
     if (isDrawingSelection && selectionPath) {
@@ -2878,22 +2278,13 @@ export function setupEditGestures(
       tracePreviewLine = null;
     },
     cancelShape: () => {
-      if (isDrawingGuideline) {
-        Engine.clearLiveGuidelinePreview();
-        isDrawingGuideline = false;
-        guidelineStart = null;
-      } else if (isDrawingRectangle) {
-        Engine.clearLiveRectanglePreview();
-        isDrawingRectangle = false;
-        rectangleStart = null;
-      } else {
-        return false;
-      }
-      deps.renderDrawings();
+      if (measure.cancelDrawing()) return true;
+      if (!drag?.cancelsOnKey) return false;
+      takeDrag()?.cancel();
       return true;
     },
     dropBustHandle: () => {
-      activeBustHandle = null;
+      if (drag?.isBustMark) takeDrag();
     },
   });
   const { onKeyDown, onKeyUp } = keyboard;
