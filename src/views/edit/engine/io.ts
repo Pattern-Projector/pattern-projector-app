@@ -176,7 +176,6 @@ function exportPatternSvg(): string {
         el => el.tagName.toLowerCase() === 'g'
       );
       const ids = new Set<string>();
-      const pieceIds = new Map<string, string>();
       const fabrics: { g: Element; layer: paper.Layer }[] = [];
       topGroups.forEach((g, idx) => {
         if (idx < realLayers.length) {
@@ -188,17 +187,16 @@ function exportPatternSvg(): string {
           const layerName = layer.name;
           if (layerName) {
             // An id copies of it on the fabrics can point to (a name can have spaces).
-            const id = svgId(layerName, ids);
-            pieceIds.set(layerName, id);
-            g.setAttribute("id", id);
+            g.setAttribute("id", svgId(layerName, ids));
             g.setAttribute("data-group-name", layerName);
             g.setAttribute("data-piece", layerName);
             g.setAttribute("inkscape:label", layerName);
           }
         }
       });
-      writeFabricPages(doc.documentElement, fabrics, pieceIds, ids, exported.pattern);
+      // Layers first: a copy on a fabric shows the piece's part on each layer too.
       putLayersOutside(doc.documentElement, settings.patternLayers || []);
+      writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
       const hiddenPieces = new Set(settings.hiddenPieceNames || []);
       applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
       svg = new XMLSerializer().serializeToString(doc);
@@ -211,6 +209,7 @@ function exportPatternSvg(): string {
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 /** An id for a name, unique among `taken` (which it's added to): letters, digits, - _ and . only. */
 function svgId(name: string, taken: Set<string>): string {
@@ -223,19 +222,47 @@ function svgId(name: string, taken: Set<string>): string {
 }
 
 /**
- * Writes each fabric laid out as a page beside the pattern: its group (named, with a <title>)
- * holds its outline and a <use> of each piece cut from it, where it lies (and of its other half,
- * opened out over the fold); then the pages: the pattern's (the viewBox) and each fabric's, as
- * views and Inkscape pages (see svg-pages.ts). Opened again, the copies are read back from where
- * they are (see takeLayoutFromImport), so moves made in another app come back.
+ * What a copy of each piece shows, by the piece's name: its group, and its part on each layer
+ * (see putLayersOutside), each given an id to point to.
  */
-function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Layer }[], pieceIds: Map<string, string>, ids: Set<string>, pattern: paper.Rectangle | null) {
+function copyTargets(svg: Element, ids: Set<string>): Map<string, { id: string; layer: string | null }[]> {
+  const targets = new Map<string, { id: string; layer: string | null }[]>();
+  for (const g of Array.from(svg.querySelectorAll("g[data-piece]"))) {
+    const name = g.getAttribute("data-piece")!;
+    const layerGroup = g.parentElement?.closest("g[data-layer]");
+    const layer = layerGroup?.getAttribute("data-layer") ?? null;
+    if (!g.id) g.setAttribute("id", svgId(`${name} ${layerGroup?.getAttribute("inkscape:label") ?? layer}`, ids));
+    const list = targets.get(name) ?? [];
+    list.push({ id: g.id, layer });
+    targets.set(name, list);
+  }
+  return targets;
+}
+
+/**
+ * Writes each fabric laid out as a page beside the pattern: its group (named, with a <title>)
+ * holds its outline and, for each piece cut from it, where it lies (and its other half, opened
+ * out over the fold): a <use> of the piece, or a group of <use>s of the piece and its part on
+ * each layer, so a layer hidden in the pattern is hidden on the fabric too. Then the pages: the
+ * pattern's (the viewBox) and each fabric's, as views and Inkscape pages (see svg-pages.ts).
+ * Opened again, the copies are read back from where they are (see takeLayoutFromImport), so
+ * moves made in another app come back.
+ */
+function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Layer }[], ids: Set<string>, pattern: paper.Rectangle | null) {
   const doc = svg.ownerDocument;
   if (!fabrics.length || !pattern) {
     removePages(svg);
     return;
   }
-  svg.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+  svg.setAttribute("xmlns:xlink", XLINK_NS);
+  const targets = copyTargets(svg, ids);
+  const useOf = ({ id, layer }: { id: string; layer: string | null }) => {
+    const el = doc.createElementNS(SVG_NS, "use");
+    el.setAttribute("href", `#${id}`);
+    el.setAttributeNS(XLINK_NS, "xlink:href", `#${id}`);
+    if (layer) el.setAttribute("data-layer", layer);
+    return el;
+  };
   const pages: SvgPage[] = [{ id: "pattern", title: t("Edit.pattern"), x: pattern.x, y: pattern.y, width: pattern.width, height: pattern.height }];
   for (const { g, layer } of fabrics) {
     const id = String(layer.data.layoutFabric);
@@ -255,19 +282,18 @@ function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Laye
       } catch {
         continue;
       }
-      const href = pieceIds.get(String(data.layoutCopyOf));
-      if (!data.isLayoutCopy || data.isLayoutHalf || !Array.isArray(data.useMatrix) || !href) continue;
+      const parts = targets.get(String(data.layoutCopyOf));
+      if (!data.isLayoutCopy || data.isLayoutHalf || !Array.isArray(data.useMatrix) || !parts?.length) continue;
       const marks = { isLayoutCopy: true, layoutCopyOf: data.layoutCopyOf, layoutCopyIndex: data.layoutCopyIndex };
-      const use = (matrix: unknown, extra: Record<string, unknown> = {}) => {
-        const el = doc.createElementNS(SVG_NS, "use");
-        el.setAttribute("href", `#${href}`);
-        el.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", `#${href}`);
+      const place = (matrix: unknown, extra: Record<string, unknown> = {}) => {
+        const el = parts.length === 1 ? useOf(parts[0]) : doc.createElementNS(SVG_NS, "g");
+        if (parts.length > 1) el.append(...parts.map(useOf));
         el.setAttribute("transform", `matrix(${(matrix as number[]).map((n) => +n.toFixed(6)).join(" ")})`);
         el.setAttribute("data-paper-data", JSON.stringify({ ...marks, ...extra }));
         el.setAttribute("inkscape:label", copy.getAttribute("id") || String(data.layoutCopyOf));
         return el;
       };
-      copy.replaceWith(use(data.useMatrix), ...(Array.isArray(data.halfMatrix) ? [use(data.halfMatrix, { isLayoutHalf: true })] : []));
+      copy.replaceWith(place(data.useMatrix), ...(Array.isArray(data.halfMatrix) ? [place(data.halfMatrix, { isLayoutHalf: true })] : []));
     }
   }
   writePages(svg, pages);
@@ -764,6 +790,41 @@ function withoutStraightMiddles(points: Point2D[]): Point2D[] {
 }
 
 /**
+ * Points each copy on a saved layout's fabrics at its piece, by the piece's name: the piece's
+ * parts on each layer are one group again (liftLayers), and its id has just been made afresh. A
+ * copy saved as a group of <use>s of the parts (see writeFabricPages) becomes one <use>.
+ */
+function pointCopiesAtPieces(svg: Element) {
+  const pieces = new Map<string, string>();
+  for (const g of Array.from(svg.children)) {
+    const name = g.getAttribute("data-piece");
+    if (g.localName === "g" && name && g.id && !pieces.has(name)) pieces.set(name, g.id);
+  }
+  for (const copy of Array.from(svg.querySelectorAll('[data-paper-data*="isLayoutCopy"]'))) {
+    if (copy.localName !== "use" && !(copy.localName === "g" && copy.querySelector("use"))) continue;
+    let of: unknown;
+    try {
+      of = JSON.parse(copy.getAttribute("data-paper-data")!).layoutCopyOf;
+    } catch {
+      continue;
+    }
+    const id = typeof of === "string" ? pieces.get(of) : undefined;
+    if (!id) continue;
+    let use = copy;
+    if (copy.localName === "g") {
+      use = svg.ownerDocument.createElementNS(SVG_NS, "use");
+      for (const attr of ["transform", "data-paper-data"]) {
+        const value = copy.getAttribute(attr);
+        if (value) use.setAttribute(attr, value);
+      }
+      copy.replaceWith(use);
+    }
+    use.setAttribute("href", `#${id}`);
+    use.setAttributeNS(XLINK_NS, "xlink:href", `#${id}`);
+  }
+}
+
+/**
  * Joins lines drawn in pieces, end to end, into one path. Some PDFs draw a long line as hundreds
  * of short ones, and each would be a path of its own to draw, pick and save. Only plain lines are
  * joined: ones that look the same in the same group, with the same app data, no dashes (they'd
@@ -903,6 +964,8 @@ export function prepareSvgForPaperImport(
     });
   });
 
+  // The copies on a saved layout's fabrics: each a <use> of its piece, whole again.
+  pointCopiesAtPieces(svgEl);
   // The pages this app wrote: written again on saving.
   removePages(svgEl);
 

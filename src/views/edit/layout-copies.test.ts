@@ -467,6 +467,44 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     expect(at("Back", 1).subtract(backAt).y).toBeCloseTo(0, 0);
   });
 
+  it("shows a piece's lines on a layer on the fabric too, and reads its copies back when its name isn't an id", () => {
+    Engine.settings.patternLayers = [{ id: "size-12", name: "12", visible: true }];
+    const name = "Bodice back (2)";
+    const back = addPiece(name, 100, 100, 200, 300, { count: 2, raw: "" });
+    // The outline is on the size's layer; the grainline is on none.
+    back.firstChild.data = { layer: "size-12" };
+    Engine.syncLayoutCopies();
+    Engine.autofitPieces();
+    const at = (index: number) => onFabric(copiesOf(name)[index]).center;
+    const before = [at(0), at(1)];
+
+    const svg = Engine.exportSVG();
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    // Each copy shows the piece and its part on the layer (hidden with the layer).
+    const copies = Array.from(doc.querySelectorAll('g[data-fabric="main"] > g'));
+    expect(copies).toHaveLength(2);
+    const shown = Array.from(copies[0].querySelectorAll("use")).map((u) => [
+      doc.getElementById(u.getAttribute("href")!.slice(1))?.closest("g[data-layer]")?.getAttribute("data-layer") ?? null,
+      u.getAttribute("data-layer"),
+    ]);
+    expect(shown).toEqual([[null, null], ["size-12", "size-12"]]);
+
+    // Opened again, with the places it was saved with forgotten: read from the file.
+    Engine.activeFabric().placements = {};
+    const reopened = new paper.PaperScope();
+    reopened.setup(new paper.Size(2000, 1500));
+    Engine.setPaperScope(reopened);
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
+    const imported = reopened.project.importSVG(prepared) as paper.Item;
+    Engine.takeLayoutFromImport(imported);
+    Engine.unpackImportedSvgLayers(imported, "pattern.svg");
+    imported.remove();
+    Engine.takeImportedPlacements();
+    Engine.syncLayoutCopies();
+    expect(at(0).getDistance(before[0])).toBeLessThan(1);
+    expect(at(1).getDistance(before[1])).toBeLessThan(1);
+  });
+
   it("with only a width, laying out sets the length to what it uses", () => {
     addPiece("Front", 100, 100, 200, 400);
     addPiece("Back", 400, 100, 200, 300);
