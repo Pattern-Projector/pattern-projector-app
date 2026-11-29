@@ -17,7 +17,19 @@ import { getMoveCursor, getResizeCursor, getRotateCursor } from "./rotate-cursor
 import { inkKey, styleGuideLine } from "./engine/ink";
 import { nudgeTarget, type PenNudge } from "./pen-nudge";
 import { editTextOnPattern, finishTextEditing } from "./text-editor";
-import { getCutLabel, handleFoldPickTap, isPickingFold, isTracedPiece, openCuttingAt, setCuttingFromTyped, syncCutLabels } from "./cutting";
+import {
+  cancelPickingLine,
+  getCutLabel,
+  getOpenCuttingPiece,
+  handleCuttingLinePickTap,
+  hitCuttingPill,
+  isPickingLine,
+  isTracedPiece,
+  openCuttingAt,
+  setCuttingFromTyped,
+  setPickingLine,
+  syncCutLabels,
+} from "./cutting";
 
 /** Screen pixels between the lasso's points. */
 const LASSO_STEP_PX = 3;
@@ -1166,14 +1178,28 @@ export function setupEditGestures(
       pendingTapAction = null;
       const pt = viewToProject(e.clientX, e.clientY);
 
-      // Choosing a traced piece's fold side: a tap on a side chooses it, anywhere else stops. A drag pans.
-      if (isPickingFold()) {
+      // Choosing a piece's grainline or fold side: a tap on a matching line chooses it, anywhere else exits pick mode. A drag pans.
+      if (isPickingLine()) {
         isDraggingCanvas = true;
-        pendingTapAction = () => handleFoldPickTap(pt, s.zoom, () => {
+        pendingTapAction = () => handleCuttingLinePickTap(pt, s.zoom, () => {
           deps.renderDrawings();
           deps.refreshUI?.();
         });
         return;
+      }
+
+      // Tapping the "Grainline" or "Fold" badge on the open piece enters pick mode for that line.
+      if (getOpenCuttingPiece()) {
+        const pill = hitCuttingPill(pt, s.zoom);
+        if (pill) {
+          isDraggingCanvas = true;
+          pendingTapAction = () => {
+            setPickingLine(pill);
+            deps.renderDrawings();
+            deps.refreshUI?.();
+          };
+          return;
+        }
       }
 
       // Picking pieces to join: a tap picks a piece or lets it go. A drag pans.
@@ -3224,7 +3250,17 @@ export function setupEditGestures(
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (e.key === "Escape" && e.target.closest(".edit-fabric-controls") && Engine.getSelectedFabric()) {
+        e.target.blur();
+        Engine.setSelectedCopy(null);
+        Engine.setSelectedFabric(null);
+        Engine.updateLayoutSelectionBoxes();
+        deps.renderDrawings();
+        deps.refreshUI?.();
+      }
+      return;
+    }
 
     if (e.code === "Space") {
       if (!isSpacePressed) {
@@ -3314,6 +3350,11 @@ export function setupEditGestures(
         }
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+      if (cancelPickingLine()) {
+        deps.renderDrawings();
+        deps.refreshUI?.();
         return;
       }
       if (cancelJoiningPieces()) {

@@ -3677,10 +3677,99 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(fitBtn.disabled).toBe(true);
       expect(fitBtn.getAttribute("aria-busy")).toBe("true");
       expect(fitBtn.querySelector(".spinner")).not.toBeNull();
-      await new Promise((r) => setTimeout(r, 40));
+      await new Promise((r) => setTimeout(r, 80));
 
       Engine.setSelectedFabric(null);
       selectDrawerTab("pieces");
+      document.body.replaceChildren();
+    });
+
+    it("automatically focuses and selects the width input when expanding a fabric, and collapses on Escape", async () => {
+      const { renderEditView } = await import("./index");
+      const { selectDrawerTab, savePatternDrawerOpen } = await import("./drawer");
+      const { state } = await import("@/state");
+      state.currentProjectId = null;
+      state.currentFileName = "focus-fabric.svg";
+      state.currentSvg = "<svg width='200' height='200'><path d='M10 10 L110 10 L110 110 Z' stroke='black'/></svg>";
+      state.fileData = null as any;
+      savePatternDrawerOpen(true, "focus-fabric.svg");
+      selectDrawerTab("fabrics");
+
+      const editView = await renderEditView();
+      document.body.appendChild(editView.element);
+      await vi.waitFor(() => expect(editView.element.querySelector(".edit-fabric-row")).not.toBeNull());
+
+      const fabricRow = editView.element.querySelector<HTMLElement>('.edit-fabric-row[data-fabric="main"]')!;
+      fabricRow.click();
+
+      const widthInput = editView.element.querySelector<HTMLInputElement>(".edit-fabric-open .edit-fabric-controls .stepper-input")!;
+      expect(widthInput).not.toBeNull();
+      expect(document.activeElement).toBe(widthInput);
+      expect(widthInput.selectionStart).toBe(0);
+      expect(widthInput.selectionEnd).toBe(widthInput.value.length);
+
+      widthInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(Engine.getSelectedFabric()).toBeNull();
+      expect(editView.element.querySelector(".edit-fabric-open")).toBeNull();
+
+      editView.destroy();
+      selectDrawerTab("pieces");
+      document.body.replaceChildren();
+    });
+
+    it("keeps svgBounds at (0, 0) for non-zero viewBox and preserves copy placements across Edit reopen", async () => {
+      const { renderEditView } = await import("./index");
+      const { state } = await import("@/state");
+      state.currentProjectId = null;
+      state.currentFileName = "nonzero-vb.svg";
+      state.currentSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="120 180 300 400" width="300" height="400"><g id="Front" data-piece="Front"><path d="M 140 200 L 340 200 L 340 500 L 140 500 Z" stroke="black" fill="none"/></g></svg>`;
+      state.fileData = null as any;
+
+      const view1 = await renderEditView();
+      await vi.waitFor(() => expect(Engine.settings.svgBounds).not.toBeNull());
+      expect(Engine.settings.svgBounds!.x).toBe(0);
+      expect(Engine.settings.svgBounds!.y).toBe(0);
+
+      const fab = Engine.activeFabric();
+      Object.assign(fab, { width: 60, length: 72, unit: "in", laidOut: true });
+      const front = Engine.getLayoutPieces().find((l) => l.name === "Front")!;
+      Engine.setCutting(front, { rows: [{ fabric: fab.id, count: 2, onFold: false }], confirmed: true });
+      Engine.syncLayoutCopies();
+      const orig1 = Engine.fabricOrigin(fab);
+      const copies1 = Engine.layoutCopies();
+      copies1[0].translate(new paper.Point(40, 60));
+      copies1[1].translate(new paper.Point(250, 90));
+      copies1[1].rotate(90, copies1[1].bounds.center);
+      Engine.recordLayoutCopyPlacements();
+
+      const expected = copies1.map((c) => ({
+        index: c.data.layoutCopyIndex as number,
+        rx: c.bounds.x - orig1.x,
+        ry: c.bounds.y - orig1.y,
+        w: c.bounds.width,
+        h: c.bounds.height,
+      }));
+      const savedSvg = Engine.exportSVG();
+      view1.destroy();
+
+      // Reopen Edit from saved SVG (as when returning from Project -> Patterns -> Edit)
+      state.currentSvg = savedSvg;
+      const view2 = await renderEditView();
+      await vi.waitFor(() => expect(Engine.layoutCopies()).toHaveLength(2));
+      expect(Engine.settings.svgBounds!.x).toBe(0);
+      expect(Engine.settings.svgBounds!.y).toBe(0);
+
+      const orig2 = Engine.fabricOrigin(Engine.activeFabric());
+      for (const exp of expected) {
+        const reopened = Engine.layoutCopies().find((c) => c.data.layoutCopyIndex === exp.index)!;
+        expect(reopened).toBeDefined();
+        expect(reopened.bounds.x - orig2.x).toBeCloseTo(exp.rx, 1);
+        expect(reopened.bounds.y - orig2.y).toBeCloseTo(exp.ry, 1);
+        expect(reopened.bounds.width).toBeCloseTo(exp.w, 1);
+        expect(reopened.bounds.height).toBeCloseTo(exp.h, 1);
+      }
+
+      view2.destroy();
       document.body.replaceChildren();
     });
   });

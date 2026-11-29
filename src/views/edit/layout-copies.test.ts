@@ -3,7 +3,7 @@ import paper from "paper";
 import * as Engine from "./engine";
 import { writePatternBlock } from "@/lib/pattern-block";
 import { layoutLayerAt } from "./layout-pieces";
-import { handleFoldPickTap, setOpenCuttingPiece } from "./cutting";
+import { handleCuttingLinePickTap, setOpenCuttingPiece, setPickingLine } from "./cutting";
 
 describe("Edit View: cutting pieces on the fabric layout", () => {
   let scope: paper.PaperScope;
@@ -323,7 +323,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
 
     // The half's top runs along the top of the piece, turned over the fold: the piece's top.
     const half = halves().find((h) => h.parent.data.layoutCopyOf === "Front")!;
-    handleFoldPickTap(new scope.Point(half.bounds.center.x, half.bounds.top), 1, onChange);
+    setPickingLine("fold");
+    handleCuttingLinePickTap(new scope.Point(half.bounds.center.x, half.bounds.top), 1, onChange);
     expect(isFoldTop()).toBe(true);
     Engine.syncLayoutCopies();
 
@@ -332,7 +333,8 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
     const outline = Engine.getPieceOutline(copy)!;
     const side = Engine.straightRuns(outline).sort((a, b) => b.length - a.length)[0];
     const mid = side.from.add(side.to).divide(2);
-    handleFoldPickTap(mid, 1, onChange);
+    setPickingLine("fold");
+    handleCuttingLinePickTap(mid, 1, onChange);
     expect(isFoldTop()).toBe(false);
     expect(onChange).toHaveBeenCalledTimes(2);
   });
@@ -832,6 +834,118 @@ describe("Edit View: cutting pieces on the fabric layout", () => {
       const long = Engine.getPieceOutline(Engine.getLayoutPieces()[0])!;
       const smallAt = placed(small);
       expect(long.bounds.intersects(smallAt)).toBe(false);
+    });
+  });
+
+  describe("SVG save and reopen round-trip", () => {
+    /** Round-trips exportSVG -> prepareSvgForPaperImport -> importSVG -> takeLayoutFromImport -> takeImportedPlacements -> syncLayoutCopies. */
+    async function roundTripExportAndReimport() {
+      const svg = Engine.exportSVG();
+      scope.project.clear();
+      Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
+      const saved = Engine.readLayoutMetadata(svg);
+      if (saved) Engine.settings.fabrics = saved.fabrics;
+      const prep = Engine.prepareSvgForPaperImport(svg, [], { cleanUp: true });
+      Engine.settings.patternLayers = prep.layers;
+      const { inlineStyles } = await import("@/worker/svg-processor");
+      const finalSvg = inlineStyles(prep.svg);
+      await new Promise<void>((resolve) => {
+        scope.project.importSVG(finalSvg, {
+          onLoad: (item: paper.Item) => {
+            const { scale, vb } = Engine.scaleImportedSvg(item, scope, prep);
+            if (vb && vb.length >= 4 && vb[2] > 0 && vb[3] > 0) {
+              const sc = isFinite(scale) && scale > 0 ? scale : 1;
+              Engine.settings.svgBounds = { x: 0, y: 0, width: vb[2] * sc, height: vb[3] * sc };
+            }
+            Engine.normalizeImportedStrokes(item, scope);
+            const fc = Engine.takeLayoutFromImport(item);
+            if (fc) item.translate(fc.multiply(-1));
+            Engine.settings.hiddenPieceNames = prep.hiddenPieces;
+            Engine.unpackImportedSvgLayers(item, "Pattern");
+            Engine.takeImportedPlacements();
+            Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));
+            Engine.showPatternLayers();
+            Engine.syncLayoutCopies();
+            resolve();
+          },
+        });
+      });
+    }
+
+    function snapshotCopies() {
+      return Engine.layoutCopies().map((c) => {
+        const fab = Engine.settings.fabrics.find((f) => f.id === c.data.layoutFabric)!;
+        const orig = Engine.fabricOrigin(fab);
+        return {
+          fabric: fab.id,
+          of: c.data.layoutCopyOf as string,
+          index: c.data.layoutCopyIndex as number,
+          rx: c.bounds.x - orig.x,
+          ry: c.bounds.y - orig.y,
+          w: c.bounds.width,
+          h: c.bounds.height,
+        };
+      });
+    }
+
+    it("keeps laid-out copies in their exact spots for transformed groups, Shapes, 2-pt lines, collinear paths, empty layers, and thick strokes", async () => {
+      new scope.Layer({ name: "Empty" });
+
+      // 1. Nested transformed Group (applyMatrix: false)
+      const collar = new scope.Layer({ name: "Collar" });
+      const group = new scope.Group({ applyMatrix: false });
+      group.addChild(new scope.Path.Rectangle({ point: [0, 0], size: [200, 100], strokeColor: "#000" }));
+      group.translate(new scope.Point(250, 180));
+      group.rotate(30);
+      collar.addChild(group);
+
+      // 2. Shape.Rectangle & Shape.Circle
+      const band = new scope.Layer({ name: "Band" });
+      band.addChild(new scope.Shape.Rectangle({ point: [100, 350], size: [200, 100], strokeColor: "#000" }));
+
+      // 3. Separate 2-point lines
+      const cuff = new scope.Layer({ name: "Cuff" });
+      cuff.addChild(new scope.Path.Line({ from: [350, 100], to: [550, 100], strokeColor: "#000" }));
+      cuff.addChild(new scope.Path.Line({ from: [550, 100], to: [550, 200], strokeColor: "#000" }));
+      cuff.addChild(new scope.Path.Line({ from: [550, 200], to: [350, 200], strokeColor: "#000" }));
+      cuff.addChild(new scope.Path.Line({ from: [350, 200], to: [350, 100], strokeColor: "#000" }));
+
+      // 4. Collinear 3-point path before the piece outline + thick drawn line
+      const yoke = new scope.Layer({ name: "Yoke" });
+      yoke.addChild(new scope.Path({ segments: [[620, 120], [620, 200], [620, 280]], strokeColor: "#000" }));
+      const yokeRect = new scope.Path.Rectangle({ point: [600, 100], size: [200, 280], strokeColor: "#7341a8" });
+      Engine.markDrawnLine(yokeRect);
+      yoke.addChild(yokeRect);
+
+      const fab = Engine.activeFabric();
+      Object.assign(fab, { width: 60, length: 72, unit: "in", laidOut: true });
+      for (const piece of [collar, band, cuff, yoke]) {
+        Engine.setCutting(piece, { rows: [{ fabric: fab.id, count: 2, onFold: false }], confirmed: true });
+      }
+      Engine.syncLayoutCopies();
+
+      Engine.layoutCopies().forEach((copy, i) => {
+        copy.translate(new scope.Point(60 + i * 110, 80 + i * 75));
+        if (i % 2 === 1) copy.rotate(90, copy.bounds.center);
+      });
+      Engine.recordLayoutCopyPlacements();
+
+      const before = snapshotCopies();
+      expect(before).toHaveLength(8);
+
+      await roundTripExportAndReimport();
+
+      const after = snapshotCopies();
+      expect(after).toHaveLength(before.length);
+      for (const b of before) {
+        const a = after.find((x) => x.fabric === b.fabric && x.of === b.of && x.index === b.index)!;
+        expect(a).toBeDefined();
+        expect(a.rx).toBeCloseTo(b.rx, 1);
+        expect(a.ry).toBeCloseTo(b.ry, 1);
+        expect(a.w).toBeCloseTo(b.w, 1);
+        expect(a.h).toBeCloseTo(b.h, 1);
+      }
+      expect(Engine.getLayoutPieces().some((l) => l.name === "Empty")).toBe(false);
     });
   });
 });

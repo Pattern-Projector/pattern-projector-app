@@ -666,7 +666,12 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
   color: var(--primary-contrast);
 }
 
+.btn-primary .stitch-spinner {
+  color: inherit;
+}
+
 .stitch-spinner > svg {
+  will-change: transform;
   animation: stitch-turn 1.1s steps(12) infinite;
 }
 
@@ -797,7 +802,7 @@ html[data-theme="dark"] .btn-primary.btn-danger {
 }
 
 /* A primary button that can't be used yet (Done before the pen's first point): no fill, muted. */
-.btn-primary:disabled {
+.btn-primary:disabled:not(.is-busy) {
   background: transparent !important;
   border-color: var(--disabled-fg) !important;
   color: var(--disabled-fg) !important;

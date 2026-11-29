@@ -38,6 +38,10 @@ function turnNote(row: CutRow): string {
 
 /** The piece whose cutting is open in the drawer, by name. */
 let openName: string | null = null;
+/** Which line on the open piece is being chosen from the canvas, if any. */
+let pickingLine: "grain" | "fold" | null = null;
+/** Which line row is currently hovered/focused in the drawer. */
+let hoveredLine: "grain" | "fold" | null = null;
 
 export function getOpenCuttingPiece(): paper.Layer | null {
   if (!openName) return null;
@@ -45,7 +49,34 @@ export function getOpenCuttingPiece(): paper.Layer | null {
 }
 
 export function setOpenCuttingPiece(name: string | null) {
+  if (name !== openName) {
+    pickingLine = null;
+    hoveredLine = null;
+  }
   openName = name;
+}
+
+export function getPickingLine(): "grain" | "fold" | null {
+  return getOpenCuttingPiece() ? pickingLine : null;
+}
+
+export function setPickingLine(kind: "grain" | "fold" | null): void {
+  const piece = getOpenCuttingPiece();
+  if (!piece || (kind === "fold" && Engine.getCutting(piece).rows.length === 0)) {
+    pickingLine = null;
+    return;
+  }
+  pickingLine = kind;
+}
+
+export function isPickingLine(): boolean {
+  return !!getOpenCuttingPiece() && pickingLine !== null;
+}
+
+export function cancelPickingLine(): boolean {
+  if (pickingLine === null) return false;
+  pickingLine = null;
+  return true;
 }
 
 /** Opens a piece's cutting in the drawer (set by the edit view: it opens the drawer too). */
@@ -96,6 +127,9 @@ function changeRows(piece: paper.Layer, a: Redraw, change: (rows: CutRow[]) => C
   Engine.setCutting(piece, { ...cutting, rows, confirmed: true });
   Engine.syncLayoutCopies();
   Engine.saveSettings();
+  const onFold = rows.some((r) => r.onFold);
+  if (!onFold && pickingLine === "fold") pickingLine = null;
+  if (onFold && !Engine.isFoldPicked(piece)) pickingLine = "fold";
   askForFoldSide(piece);
   a.refresh();
   a.refreshCanvas();
@@ -110,8 +144,10 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold
   });
   fabric.classList.add("edit-cutting-fabric");
   fabric.querySelector(".dropdown-trigger")?.setAttribute("aria-label", t("Edit.fabric"));
+  const { inline, extra } = countControls(piece, row, replace, a);
   const top = el("div", { class: "edit-cutting-row-top" }, [
     fabric,
+    ...(inline ? [inline] : []),
     el("button", {
       type: "button",
       class: "btn-ghost icon-only edit-cutting-remove",
@@ -129,7 +165,11 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold
         onclick: () => replace((r) => ({ ...r, onFold: !r.onFold })),
       }, [t("Edit.notOnFold")])]
     : [];
-  return el("div", { class: "edit-cutting-row", "data-fabric": row.fabric }, [top, el("div", { class: "edit-cutting-counts" }, [...countControls(piece, row, replace, a), ...notOnFold])]);
+  const secondary = [...extra, ...notOnFold];
+  return el("div", { class: "edit-cutting-row", "data-fabric": row.fabric }, [
+    top,
+    ...(secondary.length > 0 ? [el("div", { class: "edit-cutting-counts" }, secondary)] : []),
+  ]);
 }
 
 /** Which way a row's pieces go: mirrored pairs (as nearly every pattern means), all the same way, or each counted. */
@@ -149,7 +189,12 @@ function wayOf(piece: paper.Layer, row: CutRow): Way {
  * How many to cut: one count, cut as mirrored pairs unless the row says otherwise (all the same
  * way); "Choose each" shows how many the right way up and how many turned over. On the fold, one count.
  */
-function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutRow) => CutRow) => void, a: Redraw): HTMLElement[] {
+function countControls(
+  piece: paper.Layer,
+  row: CutRow,
+  replace: (make: (r: CutRow) => CutRow) => void,
+  a: Redraw,
+): { inline?: HTMLElement; extra: HTMLElement[] } {
   const stepper = (value: number, min: number, max: number, label: string, set: (value: number) => void, iconEl: Element | null) => {
     const s = renderStepper(value, min, max, (next, typing) => {
       if (!typing && next !== value) set(next);
@@ -159,7 +204,12 @@ function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutR
     if (iconEl) s.prepend(iconEl);
     return s;
   };
-  if (row.onFold) return [stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => ({ ...r, count: n })), null)];
+  if (row.onFold) {
+    return {
+      inline: stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => ({ ...r, count: n })), null),
+      extra: [],
+    };
+  }
   const key = `${piece.name}\n${row.fabric}`;
   const way = wayOf(piece, row);
   const pairs = (r: CutRow, n: number) => withTurns(r, n - Math.floor(n / 2), Math.floor(n / 2));
@@ -183,19 +233,83 @@ function countControls(piece: paper.Layer, row: CutRow, replace: (make: (r: CutR
   if (way !== "each") {
     const count = stepper(row.count, 1, MAX_CUT_COUNT, t("Edit.cutCount"), (n) => replace((r) => (way === "same" ? withTurns(r, n, 0) : pairs(r, n))), null);
     // One piece is cut as drawn: which way only matters for two or more.
-    return row.count > 1 ? [count, menu] : [count];
+    return { inline: count, extra: row.count > 1 ? [menu] : [] };
   }
   const up = rightWayUp(row);
   const over = turnedOver(row);
   const flag = (turned: boolean) => icon("flag", { class: `edit-cutting-way ${turned ? "is-turned" : ""}`.trim() });
-  return [
-    stepper(up, over > 0 ? 0 : 1, MAX_CUT_COUNT - over, t("Edit.rightWayUp"), (n) => replace((r) => withTurns(r, n, over)), flag(false)),
-    stepper(over, up > 0 ? 0 : 1, MAX_CUT_COUNT - up, t("Edit.turnedOver"), (n) => replace((r) => withTurns(r, up, n)), flag(true)),
-    menu,
-  ];
+  return {
+    extra: [
+      stepper(up, over > 0 ? 0 : 1, MAX_CUT_COUNT - over, t("Edit.rightWayUp"), (n) => replace((r) => withTurns(r, n, over)), flag(false)),
+      stepper(over, up > 0 ? 0 : 1, MAX_CUT_COUNT - up, t("Edit.turnedOver"), (n) => replace((r) => withTurns(r, up, n)), flag(true)),
+      menu,
+    ],
+  };
 }
 
-/** A piece's cutting, opened under its row in the drawer: what the pattern said, its rows, and Add fabric. */
+function grainDirectionText(grain: { a: paper.Point; b: paper.Point }): string {
+  const deg = (((Math.atan2(grain.b.y - grain.a.y, grain.b.x - grain.a.x) * 180) / Math.PI) % 180 + 180) % 180;
+  if (Math.abs(deg - 90) <= 3) return t("Edit.grainVertical");
+  if (deg <= 3 || deg >= 177) return t("Edit.grainHorizontal");
+  const acute = Math.round(deg <= 90 ? deg : 180 - deg);
+  return t("Edit.lineAngle").replace("{deg}", String(acute));
+}
+
+function foldEdgeText(piece: paper.Layer, fold: { a: paper.Point; b: paper.Point }): string {
+  const bounds = Engine.getPieceOutline(piece)?.bounds ?? piece.bounds;
+  const dx = Math.abs(fold.b.x - fold.a.x);
+  const dy = Math.abs(fold.b.y - fold.a.y);
+  const mid = fold.a.add(fold.b).divide(2);
+  if (dy > dx * 3) return mid.x <= bounds.center.x ? t("Edit.foldLeftEdge") : t("Edit.foldRightEdge");
+  if (dx > dy * 3) return mid.y <= bounds.center.y ? t("Edit.foldTopEdge") : t("Edit.foldBottomEdge");
+  return t("Edit.foldAngledEdge");
+}
+
+function renderLineChip(opts: {
+  kind: "grain" | "fold";
+  label: string;
+  status: string;
+  missing: boolean;
+  none?: boolean;
+  picking: boolean;
+  onToggle: () => void;
+  onClear?: () => void;
+  clearLabel?: string;
+  onHover: (on: boolean) => void;
+}): HTMLElement {
+  return el("div", {
+    class: `edit-cutting-line-chip is-${opts.kind} ${opts.picking ? "is-picking" : ""} ${opts.missing ? "is-missing" : ""} ${opts.none ? "is-none" : ""}`.trim(),
+    onpointerenter: () => opts.onHover(true),
+    onpointerleave: () => opts.onHover(false),
+    onfocusin: () => opts.onHover(true),
+    onfocusout: () => opts.onHover(false),
+  }, [
+    el("button", {
+      type: "button",
+      class: "edit-cutting-line-trigger",
+      "aria-pressed": String(opts.picking),
+      "aria-label": `${opts.label}: ${opts.status}`,
+      onclick: opts.onToggle,
+    }, [
+      el("span", { class: "edit-cutting-line-swatch", "aria-hidden": "true" }),
+      el("span", { class: "edit-cutting-line-text" }, [
+        el("span", { class: "edit-cutting-line-name" }, [opts.label]),
+        el("span", { class: "edit-cutting-line-status" }, [opts.status]),
+      ]),
+    ]),
+    ...(opts.onClear
+      ? [el("button", {
+          type: "button",
+          class: "btn-ghost icon-only edit-cutting-line-clear",
+          title: opts.clearLabel ?? t("Common.remove"),
+          "aria-label": opts.clearLabel ?? t("Common.remove"),
+          onclick: opts.onClear,
+        }, [icon("close")])]
+      : []),
+  ]);
+}
+
+/** A piece's cutting, opened under its row in the drawer: layout lines, its rows, and Add fabric. */
 export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement {
   const cutting = Engine.getCutting(piece);
   const rows = cutting.rows;
@@ -203,17 +317,76 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
   const onFold = rows.some((r) => r.onFold);
   const needsFold = onFold && !Engine.isFoldPicked(piece);
   const note = (cls: string, text: string) => el("p", { class: `edit-cutting-note ${cls}` }, [text]);
+  const setHovered = (kind: "grain" | "fold", on: boolean) => {
+    const next = on ? kind : hoveredLine === kind ? null : hoveredLine;
+    if (next === hoveredLine) return;
+    hoveredLine = next;
+    a.refreshCanvas();
+  };
+  const lines = Engine.getStraightLines(piece);
+  const grain = Engine.getGrainline(piece);
+  const pickingGrain = pickingLine === "grain";
+  const hasInteriorLines = lines.some((l) => !l.outline);
+  const hasOutlineSides = lines.some((l) => l.outline);
+  const fold = onFold ? Engine.getFoldEdge(piece) : null;
+  const foldMissing = onFold && (needsFold || !fold);
+  const pickingFold = pickingLine === "fold";
+
+  const clearFold = () => {
+    Engine.pushHistory(t("Edit.historyFoldSide"));
+    Engine.clearFoldEdge(piece);
+    const nextRows = cutting.rows.map((r) => ({ ...r, onFold: false }));
+    Engine.setCutting(piece, { ...cutting, rows: nextRows, confirmed: true });
+    if (pickingLine === "fold") pickingLine = null;
+    Engine.syncLayoutCopies();
+    Engine.saveSettings();
+    a.refresh();
+    a.refreshCanvas();
+  };
+
   return el("div", { class: "edit-cutting", role: "group", "aria-label": t("Edit.cutting") }, [
-    ...(cutting.source ? [note("edit-cutting-source", t("Edit.fromPattern").replace("{note}", cutting.source))] : []),
-    // On the fold is for the whole piece: every fabric it's cut from.
-    ...(rows.length > 0
-      ? [el("button", {
-          type: "button",
-          class: `btn-ghost edit-cutting-piece-fold ${onFold ? "active" : ""}`.trim(),
-          "aria-pressed": String(onFold),
-          onclick: () => changeRows(piece, a, (next) => next.map((r) => ({ ...r, onFold: !onFold }))),
-        }, [icon("folded"), t("Edit.onFold")])]
-      : []),
+    el("div", { class: "edit-cutting-lines" }, [
+      el("div", { class: "edit-cutting-lines-row" }, [
+        renderLineChip({
+          kind: "grain",
+          label: t("Core.grainline"),
+          status: grain ? grainDirectionText(grain) : t("Edit.lineNotSet"),
+          missing: !grain,
+          picking: pickingGrain,
+          onToggle: () => {
+            pickingLine = pickingGrain ? null : "grain";
+            a.refresh();
+            a.refreshCanvas();
+          },
+          onHover: (on) => setHovered("grain", on),
+        }),
+        ...(rows.length > 0
+          ? [
+              renderLineChip({
+                kind: "fold",
+                label: t("Edit.foldLine"),
+                status: !onFold ? t("Edit.foldNone") : !foldMissing && fold ? foldEdgeText(piece, fold) : t("Edit.lineNotSet"),
+                missing: foldMissing,
+                none: !onFold,
+                picking: pickingFold,
+                onToggle: () => {
+                  pickingLine = pickingFold ? null : "fold";
+                  a.refresh();
+                  a.refreshCanvas();
+                },
+                ...(onFold ? { onClear: clearFold, clearLabel: t("Edit.removeFold") } : {}),
+                onHover: (on) => setHovered("fold", on),
+              }),
+            ]
+          : []),
+      ]),
+      ...(pickingGrain
+        ? [note("edit-cutting-pick-grain", hasInteriorLines ? t("Edit.tapGrainline") : t("Edit.noInteriorLines"))]
+        : []),
+      ...(rows.length > 0 && pickingFold
+        ? [note("edit-cutting-pick-fold", hasOutlineSides ? t("Edit.tapFoldSide") : t("Edit.noFoldSides"))]
+        : []),
+    ]),
     ...rows.map((row) => rowElement(piece, row, rows, onFold, a)),
     ...(rows.length === 0 ? [note("edit-cutting-left-out", t("Edit.leftOut"))] : []),
     ...(more
@@ -226,10 +399,6 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
           },
         }, [icon("add"), t("Edit.addFabric")])]
       : []),
-    ...(needsFold ? [note("edit-cutting-pick-fold", t("Edit.tapFoldSide"))] : []),
-    ...(!needsFold && rows.some((r) => r.onFold) ? [note("edit-cutting-move-fold", t("Edit.tapToMoveFold"))] : []),
-    // No grainline: the copies on the fabrics can't be lined up with its grain.
-    ...(!Engine.getGrainline(piece) ? [note("edit-cutting-no-grain", t("Edit.noGrainline"))] : []),
   ]);
 }
 
@@ -249,6 +418,10 @@ export function renderCuttingChoices() {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
+  scope.project.getItems({ match: (i: paper.Item) => !!i.data?.hiddenByCuttingPill }).forEach((i) => {
+    i.visible = true;
+    delete i.data.hiddenByCuttingPill;
+  });
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return;
   const host = new scope.Group({ insert: false });
@@ -278,22 +451,108 @@ export function renderCuttingChoices() {
   const FOLD = Engine.EDIT_ANNOTATION_COLOR;
   const grain = Engine.getGrainline(piece);
   const fold = onFold ? Engine.getFoldEdge(piece) : null;
+  const zoom = Engine.settings.zoom || scope.view?.zoom || 1;
   const same = (p: { a: paper.Point; b: paper.Point }, q: { a: paper.Point; b: paper.Point } | null) =>
     !!q && ((p.a.getDistance(q.a) < 2 && p.b.getDistance(q.b) < 2) || (p.a.getDistance(q.b) < 2 && p.b.getDistance(q.a) < 2));
-  for (const choice of Engine.getStraightLines(piece)) {
-    if (same(choice, fold) || same(choice, grain)) continue;
-    if (choice.outline) {
-      if (onFold) line(choice.a, choice.b, FOLD, 0.22, 4, false);
-    } else {
-      line(choice.a, choice.b, INK_KEY, 0.25, 5, false);
+
+  const drawPill = (
+    center: paper.Point,
+    text: string,
+    color: string,
+    kind: "grain" | "fold",
+    emphasized: boolean,
+    dimmed: boolean,
+  ) => {
+    const label = new scope.PointText({
+      point: center,
+      content: text,
+      fillColor: new scope.Color(color),
+      fontSize: 12 / zoom,
+      fontWeight: "700",
+      fontFamily: "'Atkinson Hyperlegible Next', system-ui, sans-serif",
+      justification: "center",
+    });
+    label.position = center;
+    label.data = {
+      isHelper: true,
+      isCuttingChoice: true,
+      cuttingPillKind: kind,
+      ...(kind === "fold" ? { isFoldLabel: true } : { isGrainLabel: true }),
+    };
+    if (dimmed) label.opacity = 0.5;
+    host.addChild(label);
+    const pill = new scope.Path.Rectangle(
+      label.bounds.expand(6 / zoom, 3 / zoom),
+      new scope.Size(4 / zoom, 4 / zoom),
+    );
+    pill.data = { isHelper: true, isCuttingChoice: true, cuttingPillKind: kind };
+    pill.fillColor = inkSurface();
+    pill.strokeColor = new scope.Color(color);
+    pill.strokeWidth = emphasized ? 2 : 1.5;
+    pill.strokeScaling = false;
+    if (dimmed) pill.opacity = 0.5;
+    pill.insertBelow(label);
+  };
+
+  if (pickingLine !== null) {
+    for (const choice of Engine.getStraightLines(piece)) {
+      if (pickingLine === "fold" && choice.outline && !same(choice, fold)) {
+        line(choice.a, choice.b, FOLD, 0.18, 14, false, "round");
+        line(choice.a, choice.b, FOLD, 0.7, 3.5, true, "round");
+      } else if (pickingLine === "grain" && !choice.outline && !same(choice, grain)) {
+        line(choice.a, choice.b, INK_KEY, 0.18, 14, false, "round");
+        line(choice.a, choice.b, INK_KEY, 0.7, 3.5, true, "round");
+      }
     }
   }
-  if (grain) line(grain.a, grain.b, INK_KEY, 0.8, 5, grain.guessed);
+
+  if (grain) {
+    for (const group of piece.getItems({ match: (i: paper.Item) => !!i.data?.isGrainline })) {
+      for (const text of group.getItems({ match: (i: paper.Item) => i.className === "PointText" && i.visible })) {
+        text.visible = false;
+        text.data = { ...text.data, hiddenByCuttingPill: true };
+      }
+    }
+    const emphasize = hoveredLine === "grain" || pickingLine === "grain";
+    const dim = hoveredLine === "fold" || pickingLine === "fold";
+    line(grain.a, grain.b, INK_KEY, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
+    line(grain.a, grain.b, INK_KEY, dim ? 0.45 : 0.95, emphasize ? 6 : 4.5, grain.guessed, "round");
+
+    const delta = grain.b.subtract(grain.a);
+    const len = delta.length;
+    if (len > 1e-4) {
+      const dir = delta.divide(len);
+      const mid = grain.a.add(grain.b).divide(2);
+      if (len > 12 / zoom) {
+        const head = 9 / zoom;
+        const drawArrow = (tip: paper.Point, away: paper.Point) => {
+          const base = tip.add(away.multiply(head));
+          const perp = new scope.Point(-away.y, away.x).multiply(head * 0.6);
+          const p = new scope.Path([base.subtract(perp), tip, base.add(perp)]);
+          p.data = { isHelper: true, isCuttingChoice: true };
+          p.strokeColor = new scope.Color(INK_KEY);
+          p.strokeColor.alpha = dim ? 0.45 : 0.95;
+          p.strokeWidth = emphasize ? 3 : 2.5;
+          p.strokeCap = "round";
+          p.strokeJoin = "round";
+          p.strokeScaling = false;
+          host.addChild(p);
+        };
+        drawArrow(grain.a, dir);
+        drawArrow(grain.b, dir.multiply(-1));
+      }
+      let inward = new scope.Point(-dir.y, dir.x);
+      if (piece.bounds.center.subtract(mid).dot(inward) < 0) inward = inward.multiply(-1);
+      drawPill(mid.add(inward.multiply(16 / zoom)), t("Core.grainline"), INK_KEY, "grain", emphasize, dim);
+    }
+  }
+
   if (fold) {
-    const zoom = Engine.settings.zoom || scope.view?.zoom || 1;
     const picked = Engine.isFoldPicked(piece);
-    line(fold.a, fold.b, FOLD, 0.28, 16, false, "round");
-    line(fold.a, fold.b, FOLD, 1, 6, !picked, "round");
+    const emphasize = hoveredLine === "fold" || pickingLine === "fold";
+    const dim = hoveredLine === "grain" || pickingLine === "grain";
+    line(fold.a, fold.b, FOLD, emphasize ? 0.36 : dim ? 0.12 : 0.28, emphasize ? 20 : 16, false, "round");
+    line(fold.a, fold.b, FOLD, dim ? 0.45 : 1, emphasize ? 7 : 6, !picked, "round");
 
     const delta = fold.b.subtract(fold.a);
     const len = delta.length;
@@ -313,6 +572,7 @@ export function renderCuttingChoices() {
         const styleBracket = (p: paper.Path, dashed: boolean) => {
           p.data = { isHelper: true, isCuttingChoice: true };
           p.strokeColor = new scope.Color(FOLD);
+          if (dim) p.strokeColor.alpha = 0.45;
           p.strokeWidth = 2;
           p.strokeCap = "round";
           p.strokeJoin = "round";
@@ -330,55 +590,62 @@ export function renderCuttingChoices() {
         }
       }
 
-      const labelPt = mid.add(out.multiply(offset + 14 / zoom));
-      const label = new scope.PointText({
-        point: labelPt,
-        content: t("Edit.fabricFold"),
-        fillColor: new scope.Color(FOLD),
-        fontSize: 12 / zoom,
-        fontWeight: "700",
-        fontFamily: "'Atkinson Hyperlegible Next', system-ui, sans-serif",
-        justification: "center",
-      });
-      label.data = { isHelper: true, isCuttingChoice: true, isFoldLabel: true };
-      host.addChild(label);
-      const pill = new scope.Path.Rectangle(
-        label.bounds.expand(6 / zoom, 3 / zoom),
-        new scope.Size(4 / zoom, 4 / zoom),
-      );
-      pill.data = { isHelper: true, isCuttingChoice: true };
-      pill.fillColor = inkSurface();
-      pill.strokeColor = new scope.Color(FOLD);
-      pill.strokeWidth = 1.5;
-      pill.strokeScaling = false;
-      pill.insertBelow(label);
+      drawPill(mid.add(out.multiply(offset + 14 / zoom)), t("Edit.fabricFold"), FOLD, "fold", emphasize, dim);
     }
   }
+}
+
+/** Which cutting pill ("grain" or "fold") on the open piece sits at `pt`, if any. */
+export function hitCuttingPill(pt: paper.Point, zoom: number): "grain" | "fold" | null {
+  const scope = Engine.paperScope;
+  if (!scope?.project) return null;
+  const pad = 8 / Math.max(0.05, zoom);
+  for (const item of scope.project.getItems({ match: (i: paper.Item) => !!i.data?.cuttingPillKind })) {
+    const kind = item.data?.cuttingPillKind as "grain" | "fold" | undefined;
+    if (kind && item.bounds.expand(pad).contains(pt)) return kind;
+  }
+  return null;
 }
 
 /**
  * A tap on a line of the open piece: a side of its outline is the fold (while anything is cut on
  * the fold), a line inside it the grainline. `onChange` runs after a change. True when it was on one.
  */
-export function handleCuttingTap(pt: paper.Point, zoom: number, onChange: () => void): boolean {
+export function handleCuttingTap(
+  pt: paper.Point,
+  zoom: number,
+  onChange: () => void,
+  kind?: "grain" | "fold",
+): boolean {
   const piece = getOpenCuttingPiece();
   if (!piece || !piece.visible) return false;
   const tolerance = 12 / Math.max(0.05, zoom);
   // The tap can be on a copy of the piece on a fabric, or its other half: read on the piece.
   const places = Engine.layoutPlaces(piece);
   let at = pt;
-  let hit = Engine.findLineAt(piece, pt, tolerance);
+  let hit = Engine.findLineAt(piece, pt, tolerance, kind);
   for (const place of places) {
     if (hit) break;
     const inverse = place.inverted();
     if (!inverse) continue;
     at = inverse.transform(pt);
-    hit = Engine.findLineAt(piece, at, tolerance);
+    hit = Engine.findLineAt(piece, at, tolerance, kind);
   }
   if (!hit) return false;
   Engine.pushHistory(hit.kind === "fold" ? t("Edit.historyFoldSide") : t("Edit.historyGrain"));
   const done = hit.kind === "fold" ? Engine.setFoldEdgeAt(piece, at, tolerance) : Engine.setGrainlineAt(piece, hit.a, hit.b);
   if (!done) return false;
+  if (hit.kind === "fold") {
+    const cutting = Engine.getCutting(piece);
+    if (!cutting.rows.some((r) => r.onFold)) {
+      Engine.setCutting(piece, {
+        ...cutting,
+        rows: cutting.rows.map((r) => ({ ...r, onFold: true })),
+        confirmed: true,
+      });
+    }
+  }
+  pickingLine = null;
   Engine.syncLayoutCopies();
   Engine.saveSettings();
   onChange();
@@ -465,28 +732,23 @@ export function setCuttingFromTyped(piece: paper.Layer, typed: string, a: Redraw
   return true;
 }
 
-// ---- Choosing the fold ----
-
-/**
- * A piece open in the drawer that's cut on the fold: its sides are drawn on the canvas, and a tap
- * on one (or on a copy's) makes it the fold (again and again, till it's closed).
- */
-export function isPickingFold(): boolean {
-  const piece = getOpenCuttingPiece();
-  return !!piece && Engine.getCutting(piece).rows.some((r) => r.onFold);
-}
+// ---- Choosing the grainline or fold ----
 
 /** A traced piece just put on the fold with no fold side opens in the drawer, which asks for one. */
 function askForFoldSide(piece: paper.Layer) {
   if (!isTracedPiece(piece)) return;
   if (!Engine.getCutting(piece).rows.some((r) => r.onFold) || Engine.isFoldPicked(piece)) return;
   openCuttingAt(piece.name);
+  pickingLine = "fold";
 }
 
-/** A tap while choosing a fold: on a side of the piece, it's the fold; anywhere else, the piece's cutting closes. */
-export function handleFoldPickTap(pt: paper.Point, zoom: number, onChange: () => void) {
-  if (!isPickingFold()) return;
-  if (handleCuttingTap(pt, zoom, onChange)) return;
-  setOpenCuttingPiece(null);
+/**
+ * A tap while choosing a grainline or fold: on a matching line of the piece, picks it; anywhere
+ * else exits pick mode while keeping the piece's cutting open in the drawer.
+ */
+export function handleCuttingLinePickTap(pt: paper.Point, zoom: number, onChange: () => void) {
+  if (!isPickingLine()) return;
+  if (handleCuttingTap(pt, zoom, onChange, pickingLine!)) return;
+  pickingLine = null;
   onChange();
 }

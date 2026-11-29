@@ -240,6 +240,8 @@
   --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
   --cutting-badge: #c2410c;
   --cutting-badge-bg: color-mix(in srgb, #ea580c 14%, transparent);
+  --grain-line-color: #2f5d8a;
+  --fold-line-color: #7341a8;
   width: 100%;
   max-height: 100%;
   display: flex;
@@ -258,6 +260,8 @@
 html[data-theme="dark"] .view-edit .edit-drawer {
   --cutting-badge: #fb923c;
   --cutting-badge-bg: color-mix(in srgb, #f97316 20%, transparent);
+  --grain-line-color: #7ab3e0;
+  --fold-line-color: #c09be8;
 }
 
 .view-edit .edit-drawer-slot.is-dragging .edit-drawer {
@@ -393,14 +397,6 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.view-edit .edit-drawer-tab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--warning, #d97706);
-  flex-shrink: 0;
 }
 
 @media (hover: hover) {
@@ -798,8 +794,7 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   border-bottom: 1px solid var(--border-main);
 }
 
-.view-edit .edit-find-pieces-warn,
-.view-edit .edit-fabric-warn {
+.view-edit .edit-find-pieces-warn {
   color: var(--warning, #d97706);
   font-weight: 600;
 }
@@ -813,17 +808,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 }
 
 /* Fabric controls in the drawer */
-.view-edit .edit-fabric-warn {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.view-edit .edit-fabric-warn .warning-icon {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
 .view-edit .edit-fabric-open {
   display: flex;
   flex-direction: column;
@@ -870,16 +854,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   color: var(--text-muted);
 }
 
-.view-edit .edit-fabric-warnings {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.view-edit .edit-fabric-warnings:empty {
-  display: none;
-}
-
 .view-edit .edit-fabric-actions {
   display: flex;
   align-items: center;
@@ -892,29 +866,42 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   min-height: 36px;
 }
 
+.view-edit .edit-fabric-actions .edit-autofit.is-busy,
+.view-edit .edit-fabric-actions .edit-autofit.is-busy:disabled {
+  background: color-mix(in srgb, var(--primary-contrast) 82%, #000000) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff;
+  opacity: 1 !important;
+  cursor: progress;
+}
+
+html[data-theme="dark"] .view-edit .edit-fabric-actions .edit-autofit.is-busy,
+html[data-theme="dark"] .view-edit .edit-fabric-actions .edit-autofit.is-busy:disabled {
+  background: color-mix(in srgb, var(--primary-contrast) 85%, #ffffff) !important;
+  color: #000000 !important;
+  -webkit-text-fill-color: #000000;
+}
+
 .view-edit .edit-fabric-actions .edit-autofit .spinner {
-  width: 1em;
-  height: 1em;
+  width: 1.25em;
+  height: 1.25em;
+  font-size: 1.15em;
+  color: inherit;
   flex-shrink: 0;
 }
 
 .view-edit .edit-fabric-controls .edit-fabric-options {
   min-width: 36px;
   min-height: 36px;
-  padding: 0 0.45rem;
+  padding: 0;
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .view-edit .edit-fabric-controls .edit-fabric-guesses {
   align-self: flex-start;
   min-height: 34px;
-}
-
-.view-edit .edit-fabric-controls .edit-fabric-warn {
-  font-size: 0.8rem;
-  line-height: 1.3;
-  white-space: normal;
-  align-items: flex-start;
 }
 
 .view-edit .edit-remove-nested-check.menu-item {
@@ -1205,26 +1192,117 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
   border-radius: 0;
   border-bottom: 1px solid color-mix(in srgb, var(--border-main) 55%, transparent);
 }
-.view-edit .edit-cutting { display: flex; flex-direction: column; gap: 0.35rem; padding: 0 0.5rem; }
-.view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.3rem; padding: 0.4rem; border: 1px solid var(--border-main); border-radius: var(--radius); background: color-mix(in srgb, var(--border-main) 14%, var(--bg-header)); }
+.view-edit .edit-cutting { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.25rem 0.5rem 0; }
+.view-edit .edit-cutting-row { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.15rem 0; }
+.view-edit .edit-cutting-row + .edit-cutting-row {
+  border-top: 1px solid color-mix(in srgb, var(--border-main) 45%, transparent);
+  padding-top: 0.35rem;
+}
 .view-edit .edit-cutting-row-top { display: flex; align-items: center; gap: 0.25rem; }
-.view-edit .edit-cutting-counts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.view-edit .edit-cutting-way-menu .dropdown-trigger { height: 32px; padding: 0 0.4rem; font-size: 0.85rem; color: var(--text-muted); }
+.view-edit .edit-cutting-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.view-edit .edit-cutting-way-menu .dropdown-trigger { height: 28px; padding: 0 0.4rem; font-size: 0.82rem; color: var(--text-muted); }
 .view-edit .edit-cutting-way-menu.is-unusual .dropdown-trigger { font-weight: 700; color: var(--text-main); }
-.view-edit .edit-cutting-not-fold { height: 32px; padding: 0 0.6rem; font-size: 0.85rem; }
+.view-edit .edit-cutting-not-fold { height: 28px; padding: 0 0.55rem; font-size: 0.82rem; }
 .view-edit .edit-cutting-way { margin-left: 0.35rem; flex-shrink: 0; }
 .view-edit .edit-cutting-way.is-turned { transform: scaleX(-1); }
-.view-edit .edit-cutting-piece-fold { align-self: flex-start; gap: 0.4rem; }
 /* Compact controls, so a row fits on one line in the drawer. */
-.view-edit .edit-cutting-fabric { flex: 1 1 auto; min-width: 0; }
-.view-edit .edit-cutting-fabric .dropdown-trigger { height: 32px; padding: 0 0.4rem; font-size: 0.85rem; }
+.view-edit .edit-cutting-fabric { flex: 1 1 0; min-width: 0; }
+.view-edit .edit-cutting-fabric .dropdown-trigger { height: 30px; padding: 0 0.4rem; font-size: 0.85rem; }
 .view-edit .edit-cutting-fabric .dropdown-label { overflow: hidden; text-overflow: ellipsis; }
-.view-edit .edit-cutting .stepper { height: 32px; }
+.view-edit .edit-cutting .stepper { height: 30px; }
 .view-edit .edit-cutting .stepper button { padding: 0 0.3rem; }
 .view-edit .edit-cutting .stepper-input { width: 2.2ch; min-width: 2.2ch; }
-.view-edit .edit-cutting-row .icon-only { min-width: 32px; min-height: 32px; padding: 0 0.3rem; }
-.view-edit .edit-cutting-add { align-self: flex-start; font-size: 0.85rem; }
+.view-edit .edit-cutting-row .icon-only { min-width: 28px; min-height: 28px; padding: 0; color: var(--text-muted); }
+.view-edit .edit-cutting-row .icon-only:hover { color: var(--text-main); }
+.view-edit .edit-cutting-add {
+  align-self: flex-start;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 0.35rem;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.view-edit .edit-cutting-add:hover { color: var(--text-main); }
 .view-edit .edit-cutting-note { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
+
+.view-edit .edit-cutting-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-bottom: 0.4rem;
+  margin-bottom: 0.1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-main) 65%, transparent);
+}
+.view-edit .edit-cutting-lines-row { display: flex; align-items: stretch; gap: 0.35rem; }
+.view-edit .edit-cutting-line-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--border-main) 80%, transparent);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--border-main) 10%, var(--bg-header));
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.view-edit .edit-cutting-line-chip:hover {
+  border-color: color-mix(in srgb, var(--text-muted) 45%, var(--border-main));
+  background: color-mix(in srgb, var(--border-main) 18%, var(--bg-header));
+}
+.view-edit .edit-cutting-line-chip.is-picking.is-grain {
+  border-color: var(--grain-line-color);
+  background: color-mix(in srgb, var(--grain-line-color) 14%, var(--bg-header));
+}
+.view-edit .edit-cutting-line-chip.is-picking.is-fold {
+  border-color: var(--fold-line-color);
+  background: color-mix(in srgb, var(--fold-line-color) 14%, var(--bg-header));
+}
+.view-edit .edit-cutting-line-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.32rem 0.45rem;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.view-edit .edit-cutting-line-chip:has(.edit-cutting-line-clear) .edit-cutting-line-trigger {
+  padding-right: 0.15rem;
+}
+.view-edit .edit-cutting-line-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.view-edit .edit-cutting-line-chip.is-grain .edit-cutting-line-swatch { background: var(--grain-line-color); }
+.view-edit .edit-cutting-line-chip.is-fold .edit-cutting-line-swatch { background: var(--fold-line-color); }
+.view-edit .edit-cutting-line-chip.is-none .edit-cutting-line-swatch {
+  background: transparent;
+  border: 1.5px solid var(--text-muted);
+  box-sizing: border-box;
+}
+.view-edit .edit-cutting-line-chip.is-missing .edit-cutting-line-swatch { background: var(--cutting-badge); }
+.view-edit .edit-cutting-line-text { display: flex; flex-direction: column; min-width: 0; }
+.view-edit .edit-cutting-line-name { font-size: 0.8rem; font-weight: 600; color: var(--text-main); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-edit .edit-cutting-line-status { font-size: 0.76rem; color: var(--text-muted); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-edit .edit-cutting-line-chip.is-missing .edit-cutting-line-status { color: var(--cutting-badge); font-weight: 600; }
+.view-edit .edit-cutting-line-clear {
+  min-width: 24px;
+  min-height: 24px;
+  width: 24px;
+  height: 24px;
+  margin-right: 0.2rem;
+  padding: 0;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.view-edit .edit-cutting-line-clear:hover { color: var(--text-main); }
 
 /* Eye-catching orange ? badge for pieces whose cutting hasn't been opened yet. */
 .view-edit .edit-piece-guessed {

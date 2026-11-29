@@ -389,6 +389,17 @@ function joinInLine<T extends { a: paper.Point; b: paper.Point }>(lines: T[]): T
   return joined;
 }
 
+/** Clears any picked fold edge on `layer`. */
+export function clearFoldEdge(layer: paper.Layer): void {
+  for (const { item } of pieceLines(layer)) {
+    if (item.data?.foldSide !== undefined) {
+      const data = { ...item.data };
+      delete data.foldSide;
+      item.data = data;
+    }
+  }
+}
+
 /**
  * Makes the straight line of the piece nearest `pt` (within `tolerance`) its fold: a side of its
  * outline, or a fold line drawn on it. Returns false when there's no straight line there.
@@ -405,13 +416,7 @@ export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: nu
     }
   }
   if (!best) return false;
-  for (const { item } of lines) {
-    if (item.data?.foldSide !== undefined) {
-      const data = { ...item.data };
-      delete data.foldSide;
-      item.data = data;
-    }
-  }
+  clearFoldEdge(layer);
   best.item.data = { ...best.item.data, foldSide: best.side.first };
   return true;
 }
@@ -482,9 +487,13 @@ function addCopy(layer: paper.Layer, fabric: Fabric, corner: paper.Point, into: 
   return stored ? 0 : bounds.height;
 }
 
-/** A piece's place: the first point of its outline. */
+/** A piece's place: the first point of its outline (in global coordinates). */
 function pieceAnchor(piece: paper.Layer): paper.Point | null {
-  return firstPath(copySource(piece))?.firstSegment.point ?? null;
+  const entries = collectReferenceEntries(copySource(piece));
+  const primary = entries.find((e) => e.key.startsWith("P:") && e.points.length >= 3 && nonCollinearIndices(e.points) !== null);
+  if (primary) return primary.points[0];
+  const geom = entries.find((e) => e.key !== "I") ?? entries[0];
+  return geom?.points[0] ?? null;
 }
 
 /** Goes up each time the copies are made again, so what's drawn from them knows to be drawn again too. */
@@ -632,7 +641,7 @@ export function readLayoutMetadata(svg: string): { fabrics: Fabric[] } | null {
 }
 
 /** The copies a pattern opened with, on each fabric's page, till the pieces are in (see takeImportedPlacements). */
-let importedCopies: { fabric: string; corner: paper.Point; copies: paper.Item[] }[] = [];
+let importedCopies: { fabric: string; corner: paper.Point; copies: { of: string; index: number; entries: ReferenceEntry[] }[] }[] = [];
 
 /**
  * Takes a saved layout out of a pattern being opened: its fabrics and copies aren't pieces (they're
@@ -650,7 +659,15 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
       const fabricEdge = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutFabricEdge })[0];
       if (!fabricEdge) return [];
       const copies = fabric.getItems({ match: (i: paper.Item) => !!i.data?.isLayoutCopy && !i.data.isLayoutHalf && typeof i.data.layoutCopyOf === "string" });
-      return [{ fabric: fabric.data.layoutFabric as string, corner: fabricEdge.bounds.topLeft.clone(), copies }];
+      return [{
+        fabric: fabric.data.layoutFabric as string,
+        corner: fabricEdge.bounds.topLeft.clone(),
+        copies: copies.map((copy) => ({
+          of: copy.data.layoutCopyOf as string,
+          index: Number(copy.data.layoutCopyIndex),
+          entries: collectReferenceEntries(copy.children?.length ? copy.children : [copy]),
+        })),
+      }];
     });
   root
     .getItems({ match: (i: paper.Item) => !!i.data?.isLayoutFabric || !!i.data?.isLayoutCopy })
@@ -666,18 +683,23 @@ export function takeLayoutFromImport(root: paper.Item): paper.Point | null {
 export function takeImportedPlacements() {
   const found = importedCopies;
   importedCopies = [];
+  const pieceCache = new Map<string, { entries: ReferenceEntry[]; anchor: paper.Point | null }>();
   for (const { fabric: id, corner, copies } of found) {
     const fabric = settings.fabrics.find((f) => f.id === id);
     if (!fabric) continue;
     fabric.laidOut = true;
     for (const copy of copies) {
-      const piece = pieceOfCopy(copy);
-      const index = Number(copy.data.layoutCopyIndex);
-      const onPage = piece && copyMatrix(piece, copy as paper.Group);
-      const anchor = piece && pieceAnchor(piece);
-      if (!piece || !onPage || !anchor || !Number.isInteger(index) || index < 0) continue;
+      const piece = getLayoutPieces().find((l) => l.name === copy.of) ?? null;
+      if (!piece || !Number.isInteger(copy.index) || copy.index < 0) continue;
+      let cached = pieceCache.get(piece.name);
+      if (!cached) {
+        cached = { entries: collectReferenceEntries(copySource(piece)), anchor: pieceAnchor(piece) };
+        pieceCache.set(piece.name, cached);
+      }
+      const onPage = matrixFromEntries(cached.entries, copy.entries);
+      if (!onPage || !cached.anchor) continue;
       const list = (fabric.placements[piece.name] ??= []);
-      list[index] = placementFrom(corner, onPage, anchor).values;
+      list[copy.index] = placementFrom(corner, onPage, cached.anchor).values;
     }
   }
 }
@@ -687,29 +709,132 @@ function placementFrom(corner: paper.Point, onPage: paper.Matrix, anchor: paper.
   return new paperScope!.Matrix().translate(corner.multiply(-1)).append(onPage).append(new paperScope!.Matrix().translate(anchor));
 }
 
-/** The first path with three points or more, in the order a clone keeps. */
-function firstPath(items: paper.Item[]): paper.Path | null {
-  for (const root of items) {
-    const paths = (root.className === "Path" ? [root] : root.getItems({ match: (i: paper.Item) => i.className === "Path" })) as paper.Path[];
-    const path = paths.find((p) => p.segments.length >= 3);
-    if (path) return path;
-  }
-  return null;
+interface ReferenceEntry {
+  key: string;
+  points: paper.Point[];
+}
+
+/** Global reference points for every item in `items` in deterministic clone order. */
+function collectReferenceEntries(items: paper.Item[]): ReferenceEntry[] {
+  const entries: ReferenceEntry[] = [];
+  const walk = (item: paper.Item) => {
+    if (item.name === "fabricBoundary" || item.data?.isHelper || item.data?.isLayoutHalf || item.clipMask) return;
+    if (item.className === "Path") {
+      const path = item as paper.Path;
+      if (path.segments.length > 0) {
+        entries.push({
+          key: `P:${path.segments.length}`,
+          points: path.segments.map((seg) => path.localToGlobal(seg.point)),
+        });
+      }
+    } else if (item.className === "Shape") {
+      const shape = item as paper.Shape;
+      const { width, height } = shape.size;
+      if (width > 0 && height > 0) {
+        const hw = width / 2;
+        const hh = height / 2;
+        entries.push({
+          key: "S",
+          points: [
+            shape.localToGlobal(new paperScope!.Point(-hw, -hh)),
+            shape.localToGlobal(new paperScope!.Point(hw, -hh)),
+            shape.localToGlobal(new paperScope!.Point(-hw, hh)),
+          ],
+        });
+      }
+    } else if (item.className === "PointText" || item.className === "Raster") {
+      entries.push({
+        key: "I",
+        points: [
+          item.localToGlobal(new paperScope!.Point(0, 0)),
+          item.localToGlobal(new paperScope!.Point(10, 0)),
+          item.localToGlobal(new paperScope!.Point(0, 10)),
+        ],
+      });
+    } else if (item.children) {
+      for (const child of item.children) walk(child);
+    }
+  };
+  for (const item of items) walk(item);
+  return entries;
 }
 
 /**
- * Three points of a path that aren't in a line, by segment: the first, the one farthest from it,
- * and the one farthest from the line between them. A copy is a clone of its piece, and on a fabric
- * it's only moved and turned, so the copy's same segments are the same points moved.
+ * Three points that aren't in a line, by index: the first, the one farthest from it,
+ * and the one farthest from the line between them.
  */
-function referenceSegments(path: paper.Path): number[] | null {
-  const pts = path.segments.map((seg) => seg.point);
+function nonCollinearIndices(pts: paper.Point[]): [number, number, number] | null {
+  if (pts.length < 3) return null;
   const p0 = pts[0];
   const i1 = pts.reduce((best, p, i) => (p.getDistance(p0) > pts[best].getDistance(p0) ? i : best), 0);
   const dir = pts[i1].subtract(p0);
   const off = (p: paper.Point) => Math.abs(dir.cross(p.subtract(p0)));
   const i2 = pts.reduce((best, p, i) => (off(p) > off(pts[best]) ? i : best), 0);
   return off(pts[i2]) > 1e-3 * Math.max(1, dir.length) ** 2 ? [0, i1, i2] : null;
+}
+
+/** Matrix taking matching piece reference entries to copy reference entries, or null when unmatched. */
+function matrixFromEntries(pieceEntries: ReferenceEntry[], copyEntries: ReferenceEntry[]): paper.Matrix | null {
+  // Fast path: first non-collinear path with 3+ points (matches historical segment selection).
+  for (let i = 0; i < pieceEntries.length; i++) {
+    const pe = pieceEntries[i];
+    if (!pe.key.startsWith("P:") || pe.points.length < 3) continue;
+    const indices = nonCollinearIndices(pe.points);
+    if (!indices) continue;
+    if (i < copyEntries.length && copyEntries[i].key === pe.key) {
+      const ce = copyEntries[i];
+      return matrixFrom(
+        indices.map((k) => pe.points[k]),
+        indices.map((k) => ce.points[k]),
+      );
+    }
+    break;
+  }
+
+  const solveFlat = (srcEntries: ReferenceEntry[], dstEntries: ReferenceEntry[]): paper.Matrix | null => {
+    if (srcEntries.length === 0 || srcEntries.length !== dstEntries.length) return null;
+    if (!srcEntries.every((e, i) => e.key === dstEntries[i].key)) return null;
+    const srcPts = srcEntries.flatMap((e) => e.points);
+    const dstPts = dstEntries.flatMap((e) => e.points);
+    const indices = nonCollinearIndices(srcPts);
+    if (!indices) return null;
+    return matrixFrom(
+      indices.map((k) => srcPts[k]),
+      indices.map((k) => dstPts[k]),
+    );
+  };
+
+  // Shapes & multi-path pieces (e.g., 2-point open lines), excluding PointText/Raster.
+  const geomMatrix = solveFlat(
+    pieceEntries.filter((e) => e.key !== "I"),
+    copyEntries.filter((e) => e.key !== "I"),
+  );
+  if (geomMatrix) return geomMatrix;
+
+  // All entries including PointText/Raster (e.g., collinear paths plus a text label, or text-only pieces).
+  const fullMatrix = solveFlat(pieceEntries, copyEntries);
+  if (fullMatrix) return fullMatrix;
+
+  // Fallback for a purely collinear straight-line piece with >= 2 distinct points.
+  if (pieceEntries.length === copyEntries.length && pieceEntries.every((e, i) => e.key === copyEntries[i].key)) {
+    const srcPts = pieceEntries.flatMap((e) => e.points);
+    const dstPts = copyEntries.flatMap((e) => e.points);
+    if (srcPts.length >= 2) {
+      const p0 = srcPts[0];
+      const i1 = srcPts.reduce((best, p, i) => (p.getDistance(p0) > srcPts[best].getDistance(p0) ? i : best), 0);
+      const d0 = dstPts[0];
+      const d1 = dstPts[i1];
+      if (p0.getDistance(srcPts[i1]) > 1e-6 && d0.getDistance(d1) > 1e-6) {
+        const sDir = srcPts[i1].subtract(p0);
+        const dDir = d1.subtract(d0);
+        return matrixFrom(
+          [p0, srcPts[i1], p0.add(new paperScope!.Point(-sDir.y, sDir.x))],
+          [d0, d1, d0.add(new paperScope!.Point(-dDir.y, dDir.x))],
+        );
+      }
+    }
+  }
+  return null;
 }
 
 /** The matrix taking three points to three others. */
@@ -747,14 +872,7 @@ export function recordLayoutCopyPlacements() {
 
 /** Where a copy is, as the matrix from its piece to it (null when it can't be told). */
 function copyMatrix(piece: paper.Layer, copy: paper.Group): paper.Matrix | null {
-  const piecePath = firstPath(copySource(piece));
-  const copyPath = firstPath(copy.children);
-  const indices = piecePath && referenceSegments(piecePath);
-  if (!piecePath || !copyPath || !indices || copyPath.segments.length !== piecePath.segments.length) return null;
-  return matrixFrom(
-    indices.map((i) => piecePath.segments[i].point),
-    indices.map((i) => copyPath.segments[i].point),
-  );
+  return matrixFromEntries(collectReferenceEntries(copySource(piece)), collectReferenceEntries(copy.children));
 }
 
 /**

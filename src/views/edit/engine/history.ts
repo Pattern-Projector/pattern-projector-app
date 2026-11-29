@@ -78,6 +78,12 @@ function withoutHelpers(node: unknown): unknown {
       const props = { ...(node[1] as Record<string, unknown>) };
       delete props.selected;
       delete props.fullySelected;
+      if ((props.data as Record<string, unknown> | undefined)?.hiddenByCuttingPill) {
+        delete props.visible;
+        const data = { ...(props.data as Record<string, unknown>) };
+        delete data.hiddenByCuttingPill;
+        props.data = data;
+      }
       if (Array.isArray(props.children)) {
         props.children = (props.children as unknown[])
           .filter((c) => !(Array.isArray(c) && (c[1] as any)?.data?.isHelper))

@@ -86,44 +86,46 @@ export function renderGrainlineContent(
     drawArrowAt(startPt, dir.multiply(-1));
   }
 
-  const mid = startPt.add(endPt).divide(2);
-  const minScreenFontSize = 16;
-  const minProjectFontSize = minScreenFontSize / zoom;
-  const targetFontSize = Math.max(settings.textSize || 72, minProjectFontSize);
-  const maxFontForLine = lineLen > 0 ? Math.max(16, lineLen * 0.15) : 72;
-  let fontSize = Math.max(12, Math.min(targetFontSize, maxFontForLine));
+  if (labelStr) {
+    const mid = startPt.add(endPt).divide(2);
+    const minScreenFontSize = 16;
+    const minProjectFontSize = minScreenFontSize / zoom;
+    const targetFontSize = Math.max(settings.textSize || 72, minProjectFontSize);
+    const maxFontForLine = lineLen > 0 ? Math.max(16, lineLen * 0.15) : 72;
+    let fontSize = Math.max(12, Math.min(targetFontSize, maxFontForLine));
 
-  const arrowCount = arrows === "both" ? 2 : arrows === "start" || arrows === "end" ? 1 : 0;
-  const arrowProjection = arrowLen * Math.cos((ARROW_ANGLE_DEG * Math.PI) / 180);
-  const arrowGap = Math.max(8, arrowLen * 0.4);
-  const availableWidth =
-    lineLen > 0
-      ? arrowCount > 0
-        ? Math.max(0, lineLen - arrowCount * (arrowProjection + arrowGap))
-        : lineLen * 0.85
-      : 0;
+    const arrowCount = arrows === "both" ? 2 : arrows === "start" || arrows === "end" ? 1 : 0;
+    const arrowProjection = arrowLen * Math.cos((ARROW_ANGLE_DEG * Math.PI) / 180);
+    const arrowGap = Math.max(8, arrowLen * 0.4);
+    const availableWidth =
+      lineLen > 0
+        ? arrowCount > 0
+          ? Math.max(0, lineLen - arrowCount * (arrowProjection + arrowGap))
+          : lineLen * 0.85
+        : 0;
 
-  const label = new paperScope.PointText({
-    point: mid,
-    content: labelStr,
-    fillColor: new paperScope.Color(EDIT_ANNOTATION_COLOR),
-    fontSize,
-    fontFamily: 'sans-serif',
-    justification: 'center'
-  });
+    const label = new paperScope.PointText({
+      point: mid,
+      content: labelStr,
+      fillColor: new paperScope.Color(EDIT_ANNOTATION_COLOR),
+      fontSize,
+      fontFamily: 'sans-serif',
+      justification: 'center'
+    });
 
-  if (availableWidth > 0) {
-    const measuredWidth = label.bounds.width > 0 ? label.bounds.width : labelStr.length * fontSize * 0.58;
-    if (measuredWidth > availableWidth) {
-      fontSize = Math.max(8, fontSize * (availableWidth / measuredWidth));
-      label.fontSize = fontSize;
+    if (availableWidth > 0) {
+      const measuredWidth = label.bounds.width > 0 ? label.bounds.width : labelStr.length * fontSize * 0.58;
+      if (measuredWidth > availableWidth) {
+        fontSize = Math.max(8, fontSize * (availableWidth / measuredWidth));
+        label.fontSize = fontSize;
+      }
     }
-  }
 
-  const offset = -(fontSize * 0.4 + Math.max(4, fontSize * 0.12));
-  label.point = mid.add(dir.rotate(90).multiply(offset));
-  label.rotate(angle, mid);
-  glGroup.addChild(label);
+    const offset = -(fontSize * 0.4 + Math.max(4, fontSize * 0.12));
+    label.point = mid.add(dir.rotate(90).multiply(offset));
+    label.rotate(angle, mid);
+    glGroup.addChild(label);
+  }
 }
 
 let activeGrainlineItem: paper.Group | null = null;
@@ -152,7 +154,7 @@ function updateSelectedGrainlineArrows(arrows: GrainlineArrowMode) {
     const startPt = target.data.startPt || (target.children[0] as paper.Path)?.firstSegment?.point;
     const endPt = target.data.endPt || (target.children[0] as paper.Path)?.lastSegment?.point;
     if (startPt && endPt) {
-      renderGrainlineContent(target, startPt, endPt, arrows, target.data.grainlineLabel || t("Core.grainline"));
+      renderGrainlineContent(target, startPt, endPt, arrows, target.data.grainlineLabel ?? t("Core.grainline"));
     }
     grainlineHooks.saveSettings?.();
   }
@@ -207,7 +209,7 @@ export function setGrainlineArrowMode(glGroup: paper.Group, arrows: GrainlineArr
   const startPt = (glGroup.data.startPt as paper.Point) || (glGroup.children[0] as paper.Path)?.firstSegment?.point;
   const endPt = (glGroup.data.endPt as paper.Point) || (glGroup.children[0] as paper.Path)?.lastSegment?.point;
   if (startPt && endPt) {
-    renderGrainlineContent(glGroup, startPt, endPt, arrows, glGroup.data.grainlineLabel || t("Core.grainline"));
+    renderGrainlineContent(glGroup, startPt, endPt, arrows, glGroup.data.grainlineLabel ?? t("Core.grainline"));
     const mainLine = (glGroup.children.find((c) => c.className === "Path" && !c.data?.isArrowHead && !c.data?.isHelper) as paper.Path) || null;
     if (mainLine) updatePathHandles(mainLine);
   }
@@ -482,7 +484,7 @@ function updateAttachedPathDecorations(path: paper.Path) {
       const startPt = path.firstSegment.point;
       const endPt = path.lastSegment.point;
       const arrows: GrainlineArrowMode = grp.data.grainlineArrows || "both";
-      const label = grp.data.grainlineLabel || t("Core.grainline");
+      const label = grp.data.grainlineLabel ?? t("Core.grainline");
       renderGrainlineContent(grp, startPt, endPt, arrows, label);
     } finally {
       isUpdatingDecorations = false;

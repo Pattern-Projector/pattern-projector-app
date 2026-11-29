@@ -104,10 +104,10 @@ function exportPatternSvg(): string {
     paperScope!.project.layers.forEach((layer) => {
       if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
         if (!hasVisibleContent) {
-          bounds = layer.bounds.clone();
+          bounds = layer.strokeBounds.clone();
           hasVisibleContent = true;
         } else {
-          bounds = bounds.unite(layer.bounds);
+          bounds = bounds.unite(layer.strokeBounds);
         }
         if (!layer.data?.isLayoutFabric) pattern = pattern ? pattern.unite(layer.strokeBounds) : layer.strokeBounds.clone();
       }
@@ -164,36 +164,58 @@ function exportPatternSvg(): string {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svg, "image/svg+xml");
     if (doc.documentElement) {
-      doc.documentElement.setAttribute("width", wPtStr);
-      doc.documentElement.setAttribute("height", hPtStr);
+      const vbParts = (doc.documentElement.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+      const hasVb = vbParts.length >= 4 && vbParts.every(Number.isFinite) && vbParts[2] > 0 && vbParts[3] > 0;
+      const docWPtStr = hasVb ? formatPt(vbParts[2] * (72 / 96)) : wPtStr;
+      const docHPtStr = hasVb ? formatPt(vbParts[3] * (72 / 96)) : hPtStr;
+      doc.documentElement.setAttribute("width", docWPtStr);
+      doc.documentElement.setAttribute("height", docHPtStr);
       doc.documentElement.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
-      doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
 
-      const realLayers = paperScope.project.layers.filter(
-        l => l.name !== "Background" && l.children.filter(c => !c.data?.isHelper && c.name !== 'fabricBoundary').length > 0
-      );
+      const allLayers = paperScope.project.layers;
       const topGroups = Array.from(doc.documentElement.children).filter(
         el => el.tagName.toLowerCase() === 'g'
       );
+      const isRealLayer = (l: paper.Layer) =>
+        l.name !== "Background" && l.children.filter(c => !c.data?.isHelper && c.name !== 'fabricBoundary').length > 0;
       const ids = new Set<string>();
       const fabrics: { g: Element; layer: paper.Layer }[] = [];
-      topGroups.forEach((g, idx) => {
-        if (idx < realLayers.length) {
-          const layer = realLayers[idx];
-          if (layer.data?.isLayoutFabric) {
-            fabrics.push({ g, layer });
+      const tagLayerGroup = (g: Element, layer: paper.Layer) => {
+        if (layer.data?.isLayoutFabric) {
+          fabrics.push({ g, layer });
+          return;
+        }
+        const layerName = layer.name;
+        if (layerName) {
+          // An id copies of it on the fabrics can point to (a name can have spaces).
+          g.setAttribute("id", svgId(layerName, ids));
+          g.setAttribute("data-group-name", layerName);
+          g.setAttribute("data-piece", layerName);
+          g.setAttribute("inkscape:label", layerName);
+        }
+      };
+
+      let realLayers: paper.Layer[];
+      if (topGroups.length === allLayers.length) {
+        realLayers = [];
+        topGroups.forEach((g, idx) => {
+          const layer = allLayers[idx];
+          if (!isRealLayer(layer)) {
+            g.remove();
             return;
           }
-          const layerName = layer.name;
-          if (layerName) {
-            // An id copies of it on the fabrics can point to (a name can have spaces).
-            g.setAttribute("id", svgId(layerName, ids));
-            g.setAttribute("data-group-name", layerName);
-            g.setAttribute("data-piece", layerName);
-            g.setAttribute("inkscape:label", layerName);
-          }
-        }
-      });
+          realLayers.push(layer);
+          tagLayerGroup(g, layer);
+        });
+      } else {
+        doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
+        realLayers = allLayers.filter(isRealLayer);
+        Array.from(doc.documentElement.children)
+          .filter(el => el.tagName.toLowerCase() === 'g')
+          .forEach((g, idx) => {
+            if (idx < realLayers.length) tagLayerGroup(g, realLayers[idx]);
+          });
+      }
       // Layers first: a copy on a fabric shows the piece's part on each layer too.
       putLayersOutside(doc.documentElement, settings.patternLayers || []);
       writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
@@ -888,6 +910,42 @@ function joinLinePieces(doc: Document): number {
   return joined;
 }
 
+function resolveUseElement(useEl: Element, target: Element) {
+  const clone = target.cloneNode(true) as Element;
+  clone.removeAttribute("id");
+  // A copy of a piece on a fabric: marked as one, not as the piece (read back after opening,
+  // see takeLayoutFromImport).
+  const copyData = useEl.getAttribute("data-paper-data");
+  if (copyData?.includes("isLayoutCopy")) {
+    ["data-piece", "data-group-name", "inkscape:label"].forEach((attr) => clone.removeAttribute(attr));
+    clone.setAttribute("data-paper-data", copyData);
+  }
+
+  const x = useEl.getAttribute("x");
+  const y = useEl.getAttribute("y");
+  const transform = useEl.getAttribute("transform");
+
+  let combinedTransform = "";
+  if (x || y) {
+    combinedTransform += `translate(${x || 0}, ${y || 0}) `;
+  }
+  if (transform) {
+    combinedTransform += transform;
+  }
+  if (combinedTransform.trim()) {
+    const existingTransform = clone.getAttribute("transform") || "";
+    clone.setAttribute("transform", `${combinedTransform} ${existingTransform}`.trim());
+  }
+
+  ["fill", "stroke", "stroke-width", "opacity"].forEach((attr) => {
+    if (useEl.hasAttribute(attr) && !clone.hasAttribute(attr)) {
+      clone.setAttribute(attr, useEl.getAttribute(attr)!);
+    }
+  });
+
+  useEl.parentNode?.replaceChild(clone, useEl);
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],
@@ -969,47 +1027,19 @@ export function prepareSvgForPaperImport(
   // The pages this app wrote: written again on saving.
   removePages(svgEl);
 
-  // 1. Resolve all <use> instances before stripping defs
+  // 1. Resolve all <use> instances before stripping defs (defer layout copies until after clean-up)
+  const deferredLayoutUses: Element[] = [];
   Array.from(doc.querySelectorAll("use")).forEach((useEl) => {
     const href = useEl.getAttribute("href") || useEl.getAttribute("xlink:href");
     if (!href || !href.startsWith("#")) return;
     const targetId = href.slice(1);
     const target = doc.getElementById(targetId);
     if (!target) return;
-
-    const clone = target.cloneNode(true) as Element;
-    clone.removeAttribute("id");
-    // A copy of a piece on a fabric: marked as one, not as the piece (read back after opening,
-    // see takeLayoutFromImport).
-    const copyData = useEl.getAttribute("data-paper-data");
-    if (copyData?.includes("isLayoutCopy")) {
-      ["data-piece", "data-group-name", "inkscape:label"].forEach((attr) => clone.removeAttribute(attr));
-      clone.setAttribute("data-paper-data", copyData);
+    if (useEl.getAttribute("data-paper-data")?.includes("isLayoutCopy") && !target.closest("defs")) {
+      deferredLayoutUses.push(useEl);
+      return;
     }
-
-    const x = useEl.getAttribute("x");
-    const y = useEl.getAttribute("y");
-    const transform = useEl.getAttribute("transform");
-
-    let combinedTransform = "";
-    if (x || y) {
-      combinedTransform += `translate(${x || 0}, ${y || 0}) `;
-    }
-    if (transform) {
-      combinedTransform += transform;
-    }
-    if (combinedTransform.trim()) {
-      const existingTransform = clone.getAttribute("transform") || "";
-      clone.setAttribute("transform", `${combinedTransform} ${existingTransform}`.trim());
-    }
-
-    ["fill", "stroke", "stroke-width", "opacity"].forEach((attr) => {
-      if (useEl.hasAttribute(attr) && !clone.hasAttribute(attr)) {
-        clone.setAttribute(attr, useEl.getAttribute(attr)!);
-      }
-    });
-
-    useEl.parentNode?.replaceChild(clone, useEl);
+    resolveUseElement(useEl, target);
   });
 
   // 2. Remove all hidden elements via CSS in <style> tags
@@ -1172,6 +1202,15 @@ export function prepareSvgForPaperImport(
     // 10c. Lines drawn in pieces, end to end: one path each.
     joinLinePieces(doc);
   }
+
+  // 10d. Expand layout-copy <use> elements after path clean-up so copies match their piece's cleaned DOM.
+  deferredLayoutUses.forEach((useEl) => {
+    if (!useEl.parentNode) return;
+    const href = useEl.getAttribute("href") || useEl.getAttribute("xlink:href");
+    if (!href || !href.startsWith("#")) return;
+    const target = doc.getElementById(href.slice(1));
+    if (target) resolveUseElement(useEl, target);
+  });
 
   // 11. Preserve data-style-group-id in data-paper-data so Paper.js retains it on item.data
   Array.from(doc.querySelectorAll("[data-style-group-id]")).forEach((el) => {

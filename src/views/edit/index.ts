@@ -365,8 +365,8 @@ export async function renderEditView(): Promise<ViewResult> {
           if (vb && vb.length >= 4 && vb[2] > 0 && vb[3] > 0) {
             const sc = isFinite(scale) && scale > 0 ? scale : 1;
             Engine.settings.svgBounds = {
-              x: vb[0] * sc,
-              y: vb[1] * sc,
+              x: 0,
+              y: 0,
               width: vb[2] * sc,
               height: vb[3] * sc,
             };
@@ -755,6 +755,11 @@ export async function renderEditView(): Promise<ViewResult> {
               if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
               refreshUI();
               canvas.renderDrawings();
+              const widthInput = drawerSlot.querySelector<HTMLInputElement>(".edit-fabric-open .edit-fabric-controls .stepper-input");
+              if (widthInput) {
+                widthInput.focus({ preventScroll: true });
+                widthInput.select();
+              }
               requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
             },
           }, { animate })]

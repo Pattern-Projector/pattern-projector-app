@@ -27,7 +27,6 @@ import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
 import { icon, spinner, type IconName } from "@/lib/icons";
-import { warningIcon } from "@/components/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
@@ -129,7 +128,6 @@ interface DrawerTabSpec {
   label: string;
   actions: HTMLElement[];
   body: (HTMLElement | Node)[];
-  hasWarning?: boolean;
 }
 
 
@@ -676,40 +674,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", unit },
   } as const;
 
-  const warningsEl = el("div", { class: "edit-fabric-warnings" });
-  const syncWarnings = () => {
-    const items: HTMLElement[] = [];
-    const summary = Engine.getLayoutSummary(fab);
-    if (summary) {
-      if (summary.moreLength > 0) {
-        items.push(el("span", { class: "edit-fabric-warn", role: "alert" }, [warningIcon(), fabricShort(fab, summary)]));
-      }
-      if (summary.offNames.length > 0) {
-        items.push(
-          el("span", { class: "edit-fabric-warn", role: "alert" }, [
-            warningIcon(),
-            tCount("Edit.notOnFabric", summary.offNames.length).replace("{names}", summary.offNames.join(", ")),
-          ]),
-        );
-      }
-    }
-    warningsEl.replaceChildren(...items);
-
-    const fabricsTab = document.getElementById("edit-drawer-tab-fabrics");
-    if (fabricsTab) {
-      const anyWarning = Engine.getUsedFabrics().some((f) => {
-        const s = Engine.getLayoutSummary(f);
-        return !!s && (s.moreLength > 0 || s.offNames.length > 0);
-      });
-      const existingDot = fabricsTab.querySelector(".edit-drawer-tab-dot");
-      if (anyWarning && !existingDot) {
-        fabricsTab.appendChild(el("span", { class: "edit-drawer-tab-dot", "aria-hidden": "true" }));
-      } else if (!anyWarning && existingDot) {
-        existingDot.remove();
-      }
-    }
-  };
-
   let showingFull = fab.width > 0;
   const restEl = el("div", { class: "edit-fabric-rest" });
 
@@ -734,8 +698,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
         if (which === "width" && showingFull !== fab.width > 0) {
           showingFull = fab.width > 0;
           renderRest(showingFull);
-        } else if (showingFull) {
-          syncWarnings();
         }
         Engine.saveSettings();
         if (!typing) Engine.commitHistory();
@@ -782,9 +744,9 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     autofitButton.setAttribute("aria-busy", "true");
     autofitButton.classList.add("is-busy");
     autofitButton.replaceChildren(spinner({ class: "spinner" }), t("Edit.autofitting"));
-    // Yield a frame so the spinner renders before synchronous layout computation runs.
+    // Yield two frames so the browser paints the spinner and "Fitting…" before synchronous layout runs.
     await new Promise<void>((resolve) => {
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => window.setTimeout(resolve, 0));
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
       else window.setTimeout(resolve, 0);
     });
     let res: ReturnType<typeof Engine.autofitPieces>;
@@ -868,7 +830,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       restChildren.push(el("button", {
         type: "button",
         class: "btn-ghost edit-fabric-guesses",
-        title: t("Edit.guessedCuttingTitle"),
         onclick: () => openCuttingAt(guessed[0]),
       }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
     }
@@ -877,10 +838,8 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
         optionsButton,
         autofitButton,
       ]),
-      warningsEl,
     );
     restEl.replaceChildren(...restChildren);
-    syncWarnings();
   };
 
   // The width first: nothing can be laid out without it. Empty, not 0, until it's set.
@@ -911,12 +870,7 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     actions.refresh();
     actions.refreshCanvas();
   };
-  let hasWarning = false;
   const rows = usedFabrics.map((fabric) => {
-    const summary = Engine.getLayoutSummary(fabric);
-    if (summary && (summary.moreLength > 0 || summary.offNames.length > 0)) {
-      hasWarning = true;
-    }
     const isPicked = fabric.id === picked;
     const sizeEl = el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]);
     const currentName = Engine.fabricName(fabric.id);
@@ -1027,7 +981,6 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
     label: t("Edit.fabrics"),
     actions: extra,
     body: rows,
-    hasWarning,
   };
 }
 
@@ -1151,7 +1104,6 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       },
     }, [
       el("span", { class: "edit-drawer-tab-label" }, [tab.label]),
-      ...(tab.hasWarning ? [el("span", { class: "edit-drawer-tab-dot", "aria-hidden": "true" })] : []),
     ]) as HTMLButtonElement;
     tabButtons.push(btn);
   });

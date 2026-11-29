@@ -35,9 +35,16 @@ export function setGrainlineAt(layer: paper.Layer, a: paper.Point, b: paper.Poin
       ((i as paper.Path).firstSegment.point.getDistance(a) < 1 && (i as paper.Path).lastSegment.point.getDistance(b) < 1),
   });
   own.forEach((i) => i.remove());
-  old.forEach((g) => g.remove());
+  for (const g of old) {
+    if (g.data?.madeBySplit) {
+      const lines = g.children.filter((c) => !c.data?.splitGuide);
+      if (!g.matrix.isIdentity()) lines.forEach((c) => c.transform(g.matrix));
+      g.parent.insertChildren(g.index, lines);
+    }
+    g.remove();
+  }
   const group = new paperScope.Group();
-  renderGrainlineContent(group, a.clone(), b.clone(), arrows);
+  renderGrainlineContent(group, a.clone(), b.clone(), arrows, "");
   group.data = { ...group.data, grainlineConfirmed: true };
   layer.addChild(group);
   return true;
@@ -47,7 +54,12 @@ export function setGrainlineAt(layer: paper.Layer, a: paper.Point, b: paper.Poin
  * The line a tap is on, nearest first: a line inside the piece (it can be the grainline) or a side
  * of its outline (it can be the fold, but only while something is cut on the fold).
  */
-export function findLineAt(layer: paper.Layer, pt: paper.Point, tolerance: number): { kind: "grain" | "fold"; a: paper.Point; b: paper.Point } | null {
+export function findLineAt(
+  layer: paper.Layer,
+  pt: paper.Point,
+  tolerance: number,
+  only?: "grain" | "fold",
+): { kind: "grain" | "fold"; a: paper.Point; b: paper.Point } | null {
   const near = (a: paper.Point, b: paper.Point) => {
     const along = b.subtract(a);
     const t = Math.max(0, Math.min(1, pt.subtract(a).dot(along) / Math.max(1e-9, along.dot(along))));
@@ -56,7 +68,9 @@ export function findLineAt(layer: paper.Layer, pt: paper.Point, tolerance: numbe
   const foldable = getCutting(layer).rows.some((row) => row.onFold);
   let best: { kind: "grain" | "fold"; a: paper.Point; b: paper.Point; dist: number } | null = null;
   for (const line of getStraightLines(layer)) {
-    const kind = line.outline ? (foldable ? "fold" : null) : "grain";
+    const kind = line.outline
+      ? only === "fold" || (only !== "grain" && foldable) ? "fold" : null
+      : only !== "fold" ? "grain" : null;
     if (!kind) continue;
     const dist = near(line.a, line.b);
     if (dist <= tolerance && (!best || dist < best.dist)) best = { kind, a: line.a, b: line.b, dist };
