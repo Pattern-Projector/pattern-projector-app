@@ -300,6 +300,10 @@ html[data-show-labels="true"] .control-group > label {
   z-index: 0;
 }
 
+.app-rail .edit-rail-tools[data-no-tool]::before {
+  opacity: 0;
+}
+
 .app-rail.rail-horizontal .edit-rail-tools::before {
   transform: translateX(calc(var(--active-index, 0) * 46px));
 }

@@ -442,3 +442,46 @@ describe("bust adjustment: the waist dart is drawn once", () => {
     expect(Math.min(...outline.segments.map((s) => s.point.getDistance(tip)))).toBeLessThan(1);
   });
 });
+
+describe("bust adjustment: the top of a template with no shoulder node", () => {
+  // The shoulder is lower than the template's, with the armhole point as the template has it.
+  const outline: [number, number][] = [[0, 3.5], [2.5, 1.2], [6.8, 2.8], [7.6, 6.6], [10, 8.5], [10, 17.5], [0, 17.5]];
+  let scope: paper.PaperScope;
+
+  beforeEach(() => {
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 2000));
+    Engine.setPaperScope(scope);
+    Engine.settings.zoom = 1;
+    Engine.resetHistory("Opened");
+    const layer = new scope.Layer({ name: "Bodice" });
+    layer.activate();
+    new scope.Path({ segments: outline.map(([x, y]) => at(x, y)), closed: true, strokeColor: "black" });
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+  });
+
+  const shading = () => AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.isBlockOverlay) as paper.Path;
+  const place = () => AlterEngine.initBustTemplate(new scope.Rectangle(60, 60, 10 * IN, (17 * IN) / 0.85));
+
+  it.each(["darted", "waist_dart", "waist_darted"] as const)("follows the piece's shoulder (%s)", (style) => {
+    AlterEngine.setBustPatternType(style);
+    place();
+    expect(shading().bounds.top).toBeCloseTo(at(2.5, 1.2).y, 0);
+    for (const corner of [at(2.5, 1.2), at(6.8, 2.8)]) {
+      expect(shading().getNearestPoint(corner).getDistance(corner)).toBeLessThan(1);
+    }
+  });
+
+  it("is left as it is where the shoulder has its own node", () => {
+    AlterEngine.setBustPatternType("dartless");
+    place();
+    expect(shading().getNearestPoint(at(6.8, 2.8)).getDistance(at(6.8, 2.8))).toBeGreaterThan(10);
+  });
+
+  it("is the template's own until it's on the piece", () => {
+    AlterEngine.setBustPatternType("darted");
+    AlterEngine.initBustTemplate(new scope.Rectangle(2000, 60, 10 * IN, (17 * IN) / 0.85));
+    expect(shading().bounds.top).toBeLessThan(at(0, 0.5).y);
+  });
+});

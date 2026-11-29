@@ -150,6 +150,8 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
     class: "toolbar-group edit-rail-tools",
     role: "group",
     "aria-label": t("Edit.tools"),
+    // No tool is on while an alteration is being set up: the sliding frame is hidden.
+    ...(activeIndex < 0 ? { "data-no-tool": "" } : {}),
     style: `--active-index: ${activeIndex}`,
   }, [
     toolButton("select", "near_me", withShortcut(t("Edit.select"), "editSelect"), t("Edit.select"), "btn-edit-select"),
@@ -1039,8 +1041,6 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
               className: "edit-bust-ends-at-waist",
             }),
           ]),
-      alterAmount(applyBust, redraw),
-      ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
       alterDirection(
         { text: t("Edit.fbaShort"), label: t("Edit.fba") },
         { text: t("Edit.sbaShort"), label: t("Edit.sba") },
@@ -1049,6 +1049,8 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
           actions.refresh();
         },
       ),
+      alterAmount(applyBust, redraw),
+      ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
       sa,
     );
   }

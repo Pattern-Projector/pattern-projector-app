@@ -321,6 +321,7 @@
     "fabricWidth": "Fabric width",
     "fabricLength": "Fabric length",
     "fabricGapLabel": "Gap between pieces",
+    "gap": "Gap",
     "fabricUsed": "{used} used, {left} left",
     "fabricShort": "Everything needs {needed} of fabric: {more} more than you have.",
     "fabricMoreLabel": "{more} more needed",

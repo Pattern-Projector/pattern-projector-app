@@ -720,7 +720,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
   const SIZE_FIELDS = {
     width: { ariaKey: "Edit.fabricWidth", unit: units.width },
     length: { ariaKey: "Edit.fabricLength", unit: units.length },
-    gap: { labelKey: "Edit.fabricGapLabel", ariaKey: "Edit.fabricGapLabel", unit },
+    gap: { ariaKey: "Edit.fabricGapLabel", unit },
   } as const;
 
   let showingFull = fab.width > 0;
@@ -759,7 +759,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
       false,
       (v) => Engine.formatFabricSize(v, shownIn),
       which === "gap"
-        ? { unit, onToggleUnit: toggleUnit }
+        ? { unit, onToggleUnit: toggleUnit, prefix: t("Edit.gap") }
         : {
             unit: shownIn,
             unitChoices: Engine.FABRIC_UNITS,
@@ -769,12 +769,6 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
           },
     );
     stepper.querySelector("input")?.setAttribute("aria-label", t(field.ariaKey));
-    if (which === "gap") {
-      return el("div", { class: "control-group edit-layout-field" }, [
-        el("label", {}, [t(SIZE_FIELDS.gap.labelKey)]),
-        stepper,
-      ]);
-    }
     stepper.querySelector<HTMLElement>(".stepper-prefix")?.setAttribute("title", t(field.ariaKey));
     return stepper;
   };

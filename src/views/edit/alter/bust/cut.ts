@@ -334,7 +334,7 @@ const SNAP_REACH_PX = 40;
  * Whether a template point has been put on the outline (is near it). The template starts away
  * from the piece, as big as the screen, and the piece isn't changed for points that aren't on it.
  */
-function isOnOutline(outline: paper.Path, pt: paper.Point): boolean {
+export function isOnOutline(outline: paper.Path, pt: paper.Point): boolean {
   const near = outline.getNearestPoint(pt);
   return !!near && near.getDistance(pt) <= SNAP_REACH_PX / (Engine.settings?.zoom || 1);
 }

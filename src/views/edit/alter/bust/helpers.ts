@@ -1,7 +1,8 @@
 import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { clearViewArea, renderOriginalGhost } from "../utils";
+import { clearViewArea, getUpperMainOutline, renderOriginalGhost } from "../utils";
+import { isOnOutline } from "./cut";
 import { bustFrame, getBustVariant, hasBustCut, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
@@ -27,6 +28,49 @@ export function bustTemplateArea(): paper.Path | null {
   ].filter((p): p is paper.Point => Boolean(p));
   if (pts.length < 3) return null;
   return new scope.Path({ segments: pts, closed: true, insert: false });
+}
+
+/**
+ * The piece's outline from the neck at centre front, over the shoulder, to `armhole`: the top of
+ * the template once both are on the piece. Null until they are.
+ */
+function pieceTop(cfNeck: paper.Point, armhole: paper.Point, cfDown: paper.Point): paper.Segment[] | null {
+  const scope = Engine.paperScope!;
+  const outline = getUpperMainOutline();
+  if (!outline || !isOnOutline(outline, cfNeck) || !isOnOutline(outline, armhole)) return null;
+  const path = outline.clone({ insert: false }) as paper.Path;
+  const nodeAt = (pt: paper.Point) => {
+    const loc = path.getNearestLocation(pt);
+    // divideAt gives nothing where there's already a node.
+    return path.divideAt(loc) ?? [loc.curve.segment1, loc.curve.segment2].sort((a, b) => a.point.getDistance(loc.point) - b.point.getDistance(loc.point))[0];
+  };
+  const start = nodeAt(cfNeck);
+  const end = nodeAt(armhole);
+  // The second node can move the first one along.
+  const from = start.index;
+  const to = end.index;
+  if (from === to) return null;
+  const n = path.segments.length;
+  const walk = (step: 1 | -1): paper.Segment[] | null => {
+    const run: paper.Segment[] = [];
+    for (let i = from; ; i += step) {
+      if (!path.closed && (i < 0 || i >= n)) return null;
+      const seg = path.segments[(i + n) % n];
+      run.push(step === 1 ? new scope.Segment(seg.point, seg.handleIn, seg.handleOut) : new scope.Segment(seg.point, seg.handleOut, seg.handleIn));
+      if ((i + n) % n === to) return run;
+    }
+  };
+  // Round a closed outline there are two ways: the one over the top.
+  const height = (run: paper.Segment[]) => {
+    const along = new scope.Path({ segments: run, insert: false });
+    return along.getPointAt(along.length / 2).dot(cfDown);
+  };
+  const runs = [walk(1), walk(-1)].filter((run): run is paper.Segment[] => Boolean(run));
+  if (runs.length === 0) return null;
+  const top = runs.reduce((a, b) => (height(b) < height(a) ? b : a));
+  top[0].handleIn = new scope.Point(0, 0);
+  top[top.length - 1].handleOut = new scope.Point(0, 0);
+  return top;
 }
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
@@ -203,6 +247,15 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     armholeCurve.lastSegment.handleIn = uSide.multiply(-t.armholePoint5.getDistance(armscyePt) * 0.5);
     for (let i = 1; i < armholeCurve.segments.length; i++) {
       templateOverlay.segments.push(armholeCurve.segments[i].clone());
+    }
+    // With no shoulder node, nothing puts the template's shoulder on the piece's: once the neck
+    // and armhole are on it, the top follows the piece's outline between them.
+    const top = hasBustCut(variant, "shoulderPoint") ? null : pieceTop(cfNeck, t.armholePoint5, cfVec);
+    if (top) {
+      // From the armhole point down, it's still the template's.
+      const underarm = armholeCurve.segments[armholeCurve.segments.length - 1].clone();
+      top[top.length - 1].handleOut = armholeCurve.segments[armholeCurve.segments.length - 2].handleOut;
+      templateOverlay.segments = [...top, underarm];
     }
     armholeCurve.remove();
 
