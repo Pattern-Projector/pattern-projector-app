@@ -547,32 +547,6 @@ function ensureSvgNamespaces(svg: string, injectedCss?: string): string {
 }
 
 /** Injects custom CSS overrides (fontSize, strokeWidth) for active style groups */
-export function applyStyleOverridesToSvg(svg: string, overrides: Record<string, { fontSize?: number, strokeWidth?: number }>): string {
-  if (!overrides || Object.keys(overrides).length === 0) return svg;
-
-  const css = Object.entries(overrides)
-    .map(([gid, values]) => {
-      let rules = "";
-      if (values.fontSize !== undefined) {
-        rules += `text[data-style-group-id="${gid}"], tspan[data-style-group-id="${gid}"] { font-size: ${values.fontSize}px !important; }\n`;
-      }
-      if (values.strokeWidth !== undefined) {
-        rules += `[data-style-group-id="${gid}"] { stroke-width: ${values.strokeWidth}px !important; }\n`;
-      }
-      return rules;
-    })
-    .filter(Boolean)
-    .join("\n");
-
-  if (!css) return svg;
-
-  if (svg.includes("<style>")) {
-    return svg.replace("<style>", `<style>\n${css}`);
-  } else {
-    return ensureSvgNamespaces(svg, css);
-  }
-}
-
 /** Standardizes SVG content for consumption by the UI. */
 export function processSvgContent(svg: string, pageIndex: number): string {
   let result = svg;

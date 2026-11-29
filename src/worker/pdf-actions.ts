@@ -4,8 +4,7 @@ import {
   processSvgContent,
   extractElementStyles,
   filterSvgByStyles,
-  filterSvgByElements,
-  applyStyleOverridesToSvg
+  filterSvgByElements
 } from "./svg-processor";
 import type { WorkerContext } from "./svg-actions";
 import { withDocument, type EngineDocument } from "./pdf-engine";
@@ -185,7 +184,6 @@ async function exportPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
       svg = processSvgContent(svg, idx); // Standardize and namespace IDs
       if (disabledStyleIds?.length) svg = filterSvgByStyles(svg, disabledStyleIds);
       if (deletedElementIds?.length) svg = filterSvgByElements(svg, deletedElementIds);
-      svg = applyStyleOverridesToSvg(svg, eventData.styleOverrides);
       svgs.push(svg);
     } catch (e) {
       console.error(`[Worker] Error rendering page ${pageIdx} for export:`, e);
@@ -224,7 +222,7 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
   const {
     enabledLayers, disabledStyleIds, deletedElementIds, cols, marginPtX, marginPtY, lineDirection,
     verticalAlignment, renderIndividual, pageRange, gridDimensions, pageCount: providedPageCount,
-    styleOverrides, pageRotation,
+    pageRotation,
   } = eventData;
 
   const pageCount = providedPageCount || doc.pageCount;
@@ -243,7 +241,6 @@ async function renderPages(ctx: WorkerContext, doc: EngineDocument, eventData: a
       svg = processSvgContent(svg, idx); // Process and namespace IDs
       if (disabledStyleIds?.length) svg = filterSvgByStyles(svg, disabledStyleIds);
       if (deletedElementIds?.length) svg = filterSvgByElements(svg, deletedElementIds);
-      svg = applyStyleOverridesToSvg(svg, styleOverrides);
       svgs.push(svg);
     } catch (err) {
       console.error(`[Worker] Error rendering page ${pageIdx}:`, err);

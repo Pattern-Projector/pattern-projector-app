@@ -24,18 +24,15 @@ describe("project style edits", () => {
     expect(styles.length).toBe(2);
 
     styles[0].visible = false;
-    styles[1].strokeWidthOverride = 5; // per-style widths are not supported; must be ignored
     applyStyleEdits(layer, []);
     const css = layer.querySelector("style#pp-project-edits")!.textContent!;
     expect(css).toContain("display: none");
-    expect(css).not.toContain("stroke-width");
 
     // Round-trip through the serialized markup.
     const saved = layer.innerHTML;
     loadStylesFromSvg(saved);
     const restored = PrepEngine.cachedPrepData!.lineStyles as any[];
     expect(restored.filter((s) => s.visible === false).length).toBe(1);
-    expect(restored.find((s) => s.strokeWidthOverride !== undefined)).toBeFalsy();
   });
 
   it("carries styles hidden during import into the project as toggleable edits", () => {

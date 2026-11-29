@@ -1,14 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
-import { createShowHideBar, renderShowButton, ShowHideMode, ShowHideBarCallbacks } from "./index";
+import { createShowHideBar, renderShowButton, ShowHideBarCallbacks } from "./index";
 
 describe("ShowHideBar", () => {
   const createCallbacks = (overrides?: Partial<ShowHideBarCallbacks>): ShowHideBarCallbacks => {
-    let mode: ShowHideMode = "path";
     return {
-      getMode: () => mode,
-      onModeChange: vi.fn((m) => {
-        mode = m;
-      }),
       getSelectedCount: () => 0,
       getHiddenCount: () => 0,
       onShowOnly: vi.fn(),
@@ -24,23 +19,6 @@ describe("ShowHideBar", () => {
   it("has no line width control (that's the rail's own tool now)", () => {
     const bar = createShowHideBar(createCallbacks());
     expect(bar.container.querySelector('[data-icon="line_weight"]')).toBeNull();
-  });
-
-  it("renders mode switcher with Path and Style options and triggers onModeChange", () => {
-    const callbacks = createCallbacks();
-    const bar = createShowHideBar(callbacks);
-
-    const pathOpt = bar.container.querySelector(".segmented-option[data-value='path']") as HTMLButtonElement;
-    const styleOpt = bar.container.querySelector(".segmented-option[data-value='style']") as HTMLButtonElement;
-
-    expect(pathOpt).not.toBeNull();
-    expect(styleOpt).not.toBeNull();
-
-    expect(pathOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("select_paths");
-    expect(styleOpt.querySelector(".icon")?.getAttribute("data-icon")).toBe("select_styles");
-
-    styleOpt.click();
-    expect(callbacks.onModeChange).toHaveBeenCalledWith("style");
   });
 
   it("renders idle hint when nothing is selected", () => {
@@ -96,30 +74,6 @@ describe("ShowHideBar", () => {
 
     const showAllBtn = bar.container.querySelector(".btn-show-all") as HTMLButtonElement;
     expect(showAllBtn.disabled).toBe(true);
-  });
-
-  it("renders Layers button when hasLayers is true and triggers onSelectLayers", () => {
-    const onSelectLayers = vi.fn();
-    const callbacks = createCallbacks({
-      hasLayers: () => true,
-      onSelectLayers,
-    });
-    const bar = createShowHideBar(callbacks);
-
-    const layersBtn = bar.container.querySelector(".btn-layers") as HTMLButtonElement;
-    expect(layersBtn).not.toBeNull();
-    layersBtn.click();
-    expect(onSelectLayers).toHaveBeenCalledTimes(1);
-  });
-
-  it("omits Layers button when hasLayers returns false", () => {
-    const callbacks = createCallbacks({
-      hasLayers: () => false,
-      onSelectLayers: vi.fn(),
-    });
-    const bar = createShowHideBar(callbacks);
-
-    expect(bar.container.querySelector(".btn-layers")).toBeNull();
   });
 
   it("handles undo correctly based on canUndo callback", () => {

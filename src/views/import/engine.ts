@@ -179,11 +179,13 @@ export function updateRangeDimensions(): { width: number; height: number } | nul
 }
 
 export let cachedPrepData: ImportCache | null = null;
+/** Whether the file being imported has layers. */
+export const hasLayers = () => (cachedPrepData?.layers?.length || 0) > 0;
 let isFetchingStyles = false;
 export let currentPdfBuffer: ArrayBuffer | null = null;
 export const currentPageSVGs: string[] = [];
 
-// Initial default settings for the toolbar/import wizard
+// Initial default settings for the import view and its toolbar
 export const settings: ToolbarState = {
   currentLineCount: 1,
   currentLineDirection: "column",
@@ -202,7 +204,6 @@ export const settings: ToolbarState = {
   pageRotation: 0,
   lineOffsets: {},
   deletedElementIds: [],
-  elementOverrides: {},
 }; 
 const initialSettings = { ...settings };
 
@@ -225,7 +226,7 @@ export function requestRender(
       return;
     }
     
-    const { enabledLayers, styleOverrides } = getRenderFilters();
+    const { enabledLayers } = getRenderFilters();
 
     incrementSession();
 
@@ -252,7 +253,6 @@ export function requestRender(
       const data = await runTask(currentPdfBuffer!, runMime, {
         type: "RENDER", enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds, pageRange: settings.currentPageRange, cols: settings.currentLineCount,
         renderIndividual: true, gridDimensions: cachedPrepData!.dimensions, pageCount: cachedPrepData!.pageCount, mimeType: runMime,
-        styleOverrides,
         pageRotation: settings.pageRotation || 0
       });
       if (taskId !== currentSessionId) {
@@ -272,8 +272,8 @@ let hiddenPageKey = "";
 let hiddenPageBuffer: ArrayBuffer | null = null;
 
 function syncHiddenPageCache() {
-  const { enabledLayers, disabledStyleIds, styleOverrides } = getRenderFilters();
-  const key = JSON.stringify([enabledLayers, disabledStyleIds, styleOverrides, settings.deletedElementIds, settings.pageRotation || 0]);
+  const { enabledLayers, disabledStyleIds } = getRenderFilters();
+  const key = JSON.stringify([enabledLayers, disabledStyleIds, settings.deletedElementIds, settings.pageRotation || 0]);
   if (key !== hiddenPageKey || currentPdfBuffer !== hiddenPageBuffer) {
     hiddenPageSvgs = new Map();
     hiddenPageKey = key;
@@ -293,12 +293,12 @@ export async function renderHiddenPages(pages: number[]): Promise<void> {
   const todo = pages.filter((p) => !hiddenPageSvgs.has(p));
   if (todo.length === 0 || !currentPdfBuffer || !cachedPrepData?.pageCount) return;
   const key = hiddenPageKey;
-  const { enabledLayers, disabledStyleIds, styleOverrides } = getRenderFilters();
+  const { enabledLayers, disabledStyleIds } = getRenderFilters();
   try {
     const data = await runTask(currentPdfBuffer, lastRenderMime, {
       type: "RENDER", enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds,
       pageRange: todo.join(","), cols: 1, renderIndividual: true, gridDimensions: cachedPrepData.dimensions,
-      pageCount: cachedPrepData.pageCount, mimeType: lastRenderMime, styleOverrides,
+      pageCount: cachedPrepData.pageCount, mimeType: lastRenderMime,
       pageRotation: settings.pageRotation || 0,
     });
     if (key !== hiddenPageKey || !Array.isArray(data?.svgs)) return;
@@ -402,8 +402,6 @@ export function initEngine(onMessage?: (data: any) => void) {
               variants: sortedVariants,
               visible: match ? match.visible : (s.visible ?? true),
               bookmarked: match ? match.bookmarked : (s.bookmarked ?? false),
-              fontSizeOverride: match ? match.fontSizeOverride : undefined,
-              strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
             });
           });
           existing.forEach((ex: any) => {
@@ -568,8 +566,6 @@ export function populateStylesFromCurrentSVGs(): boolean {
           variants: sortedVariants,
           visible: match ? match.visible : (s.visible ?? true),
           bookmarked: match ? match.bookmarked : false,
-          fontSizeOverride: match ? match.fontSizeOverride : undefined,
-          strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
         });
         added = true;
       }
@@ -634,18 +630,6 @@ export function triggerExport(
 ) {
   if (!currentPdfBuffer) return;
 
-  const styleOverrides: Record<string, { fontSize?: number; strokeWidth?: number }> = {};
-  if (cachedPrepData?.lineStyles) {
-    cachedPrepData.lineStyles.forEach((s: any) => {
-      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
-        styleOverrides[s.id.split(":::")[0].replace("#", "")] = {
-          fontSize: s.fontSizeOverride,
-          strokeWidth: s.strokeWidthOverride,
-        };
-      }
-    });
-  }
-
   const bufferCopy = currentPdfBuffer.slice(0);
   mainWorker?.postMessage({
     type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
@@ -654,7 +638,6 @@ export function triggerExport(
     lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
     stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
     gridDimensions: cachedPrepData?.dimensions,
-    styleOverrides,
     pageRotation: settings.pageRotation || 0,
     lineOffsets: settings.lineOffsets || {},
   }, [bufferCopy]);
@@ -668,7 +651,6 @@ export function resetSession(fileName: string) {
   Object.assign(settings, initialSettings);
   settings.lineOffsets = {};
   settings.deletedElementIds = [];
-  settings.elementOverrides = {};
   settings.currentPageRange = "1-";
 }
 
@@ -686,7 +668,7 @@ export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
 export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
 export function setCachedPrepData(data: ImportCache | null) { cachedPrepData = data; }
 
-/** The layers to show, the line styles to hide and the size overrides for a render of the current pattern. */
+/** The layers to show and the line styles to hide in a render of the current pattern. */
 function getRenderFilters() {
   const layers = cachedPrepData?.layers || [];
   const enabledLayers: number[] | null = layers.length > 0
@@ -694,14 +676,5 @@ function getRenderFilters() {
     : null;
   const lineStyles: any[] = cachedPrepData?.lineStyles || [];
   const disabledStyleIds: string[] = lineStyles.filter((s) => s.visible === false).map((s) => s.id);
-  const styleOverrides: Record<string, { fontSize?: number; strokeWidth?: number }> = {};
-  for (const s of lineStyles) {
-    if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
-      styleOverrides[s.id.split(":::")[0].replace("#", "")] = {
-        fontSize: s.fontSizeOverride,
-        strokeWidth: s.strokeWidthOverride,
-      };
-    }
-  }
-  return { enabledLayers, disabledStyleIds, styleOverrides };
+  return { enabledLayers, disabledStyleIds };
 }

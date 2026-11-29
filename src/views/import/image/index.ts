@@ -301,7 +301,7 @@ export function renderImageImportView(): ViewResult {
     statusText.textContent = text ?? "";
   };
 
-  const body = el("div", { class: "import-wizard-body image-import-body" });
+  const body = el("div", { class: "import-body image-import-body" });
 
   /** Pinch, wheel and the zoom keys zoom the workspace; a drag moves it. */
   const setUpZoom = (wsState: View & { isPanning: boolean }, updateTransform: () => void, gestures = {}) => {

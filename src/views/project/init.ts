@@ -1,7 +1,6 @@
 import { state } from "@/state";
 import * as PrepEngine from "@/views/import/engine";
 import * as Engine from "@/views/project/engine";
-import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
 import { applyLayerVisibility, applyPieceVisibility } from "@/lib/pattern-layers";
 import { loadStylesFromSvg, applyStyleEdits } from "./edits";
@@ -37,7 +36,6 @@ export const initPattern = async (
       updateCachedPages();
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
       if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
-      adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       applyStyleEdits(dom.patternLayer, [dom.magContent]);
       applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
       applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
@@ -52,7 +50,6 @@ export const initPattern = async (
     dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
     if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
     updateCachedPages();
-    adjustMultilineTextSpacing(dom.patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
     loadStylesFromSvg(finalText);
     vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
   };

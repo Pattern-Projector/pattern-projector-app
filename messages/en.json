@@ -521,7 +521,6 @@
     "bar": "Fraction keys"
   },
   "Select": {
-    "selectedCount": "Selected ({n})",
     "styles": {
       "one": "{n} style",
       "other": "{n} styles"
@@ -572,9 +571,7 @@
     "calibrateNudgeLarge": "Move corner further"
   },
   "ShowHide": {
-    "path": "Path",
     "style": "Style",
-    "selectionMode": "Selection mode",
     "selectOnPattern": "Select lines on the pattern"
   },
   "Files": {
@@ -626,7 +623,6 @@
     "preparing": "Preparing the PDF…",
     "exportFailed": "Export failed: {error}",
     "unknownError": "Unknown error",
-    "hideCount": "Hide ({n})",
     "stitch": "Stitch",
     "printTitle": "Download a PDF to print, without hidden lines",
     "pageRangePlaceholder": "e.g. 1-5,>,6",

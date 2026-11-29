@@ -3,7 +3,7 @@ import { el } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import { ToolbarActions } from "@/views/import/toolbar";
 import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
-import type { ImportViewState } from "@/views/import";
+import type { ImportViewState } from "./view-state";
 import { renderStepper } from "@/components/stepper";
 import { icon } from "@/lib/icons";
 

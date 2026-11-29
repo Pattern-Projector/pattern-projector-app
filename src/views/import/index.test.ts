@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getWizardSteps } from "./wizard-steps";
-import { createPathList, renderImportToolbar } from "./toolbar";
+import { getImportTabs, renderImportToolbar } from "./toolbar";
 import { ElementsHistory } from "./history";
 import { state } from "@/state";
 import { showPageMenu } from "./actions";
@@ -12,75 +11,10 @@ describe("Import Wizard Steps & Path Deletion", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
   });
-  describe("getWizardSteps", () => {
+  describe("getImportTabs", () => {
     it("should return Layout, optional Layers, Styles, and Paths", () => {
-      expect(getWizardSteps(false)).toEqual(["Layout", "Styles", "Paths"]);
-      expect(getWizardSteps(true)).toEqual(["Layout", "Layers", "Styles", "Paths"]);
-    });
-  });
-
-  describe("createPathList", () => {
-    it("should render controls and trigger single/batch delete, clear selection, undo, and restore all", () => {
-      let selectedCount = 0;
-      let deletedCount = 0;
-      let undoAvailable = false;
-
-      const onDeleteSelected = vi.fn(() => {
-        deletedCount += selectedCount;
-        selectedCount = 0;
-        undoAvailable = true;
-      });
-      const onClearSelection = vi.fn(() => {
-        selectedCount = 0;
-      });
-      const onUndo = vi.fn(() => {
-        deletedCount = 0;
-        undoAvailable = false;
-      });
-      const onRestoreAll = vi.fn(() => {
-        deletedCount = 0;
-        undoAvailable = false;
-      });
-
-      const pathList = createPathList({
-        getSelectedCount: () => selectedCount,
-        getDeletedCount: () => deletedCount,
-        canUndo: () => undoAvailable,
-        onDeleteSelected,
-        onClearSelection,
-        onUndo,
-        onRestoreAll,
-      });
-
-      const deleteBtn = () => pathList.container.querySelector('button[title="Hide"]') as HTMLButtonElement;
-      const undoBtn = () => pathList.container.querySelector('button[title="Undo"]') as HTMLButtonElement;
-      const restoreBtn = () => pathList.container.querySelector('button[title="Show all"]') as HTMLButtonElement;
-
-      expect(deleteBtn().disabled).toBe(true);
-      expect(undoBtn().disabled).toBe(true);
-      expect(restoreBtn().disabled).toBe(true);
-
-      // Select 3 paths
-      selectedCount = 3;
-      pathList.update();
-      expect(deleteBtn().disabled).toBe(false);
-      expect(deleteBtn().textContent).toBe("Hide (3)");
-      expect(Array.from(pathList.container.querySelectorAll("button")).some((b) => b.textContent === "Clear")).toBe(true);
-
-      // Batch delete
-      deleteBtn().click();
-      pathList.update();
-      expect(onDeleteSelected).toHaveBeenCalledTimes(1);
-      expect(deleteBtn().disabled).toBe(true);
-      expect(undoBtn().disabled).toBe(false);
-      expect(restoreBtn().disabled).toBe(false);
-
-      // Undo
-      undoBtn().click();
-      pathList.update();
-      expect(onUndo).toHaveBeenCalledTimes(1);
-      expect(undoBtn().disabled).toBe(true);
-      expect(restoreBtn().disabled).toBe(true);
+      expect(getImportTabs(false)).toEqual(["Layout", "Styles", "Paths"]);
+      expect(getImportTabs(true)).toEqual(["Layout", "Layers", "Styles", "Paths"]);
     });
   });
 
@@ -476,7 +410,6 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const s0 = {
         deletedElementIds: [],
-        elementOverrides: {},
         lineStyles: [{ id: "s1", visible: true, width: 2 }],
       };
       history.reset(s0);
@@ -485,8 +418,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const s1 = {
         deletedElementIds: ["el-1"],
-        elementOverrides: { "el-2": { strokeWidth: 4 } },
-        lineStyles: [{ id: "s1", visible: true, strokeWidthOverride: 3 }],
+        lineStyles: [{ id: "s1", visible: false }],
       };
       history.push(s1);
       expect(history.canUndo).toBe(true);
@@ -495,14 +427,12 @@ describe("Import Wizard Steps & Path Deletion", () => {
       // Undo to s0
       const undone = history.undo();
       expect(undone?.deletedElementIds).toEqual([]);
-      expect(undone?.elementOverrides).toEqual({});
       expect(history.canUndo).toBe(false);
       expect(history.canRedo).toBe(true);
 
       // Redo to s1
       const redone = history.redo();
       expect(redone?.deletedElementIds).toEqual(["el-1"]);
-      expect(redone?.elementOverrides).toEqual({ "el-2": { strokeWidth: 4 } });
       expect(history.canUndo).toBe(true);
       expect(history.canRedo).toBe(false);
     });
@@ -522,6 +452,19 @@ describe("Import Wizard Steps & Path Deletion", () => {
     it("shows the Stitch button for several pages and hides it for one", () => {
       expect(rail(false)).toBeTruthy();
       expect(rail(true)).toBeNull();
+    });
+  });
+
+  describe("show/hide tabs", () => {
+    it("keeps Layers in the segmented control on Layers, Styles and Paths", () => {
+      const settings = { currentPageRange: "1-", pageCount: 1, currentLineCount: 1 } as any;
+      const actions = { triggerRender: vi.fn(), updateGridLayout: vi.fn(), fitToScreen: vi.fn(), refreshView: vi.fn(), autoStitch: vi.fn(), resetStitch: vi.fn() };
+      for (const [index, active] of [[1, "layers"], [2, "styles"], [3, "paths"]] as const) {
+        const toolbar = renderImportToolbar(settings, actions, index, document.createElement("div"), document.createElement("div"), true, vi.fn(), vi.fn());
+        const options = Array.from(toolbar.querySelectorAll(".appearance-tabs .segmented-option"));
+        expect(options.map((o) => o.getAttribute("data-value"))).toEqual(["layers", "styles", "paths"]);
+        expect(toolbar.querySelector(".appearance-tabs .segmented-option.active")?.getAttribute("data-value")).toBe(active);
+      }
     });
   });
 
@@ -778,7 +721,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       view.destroy();
 
       view = renderImportView();
-      const pathTab = view.element.querySelector('.show-hide-mode-control .segmented-option[data-value="path"]') as HTMLButtonElement;
+      const pathTab = view.element.querySelector('.appearance-tabs .segmented-option[data-value="paths"]') as HTMLButtonElement;
       expect(pathTab).toBeTruthy();
       pathTab.click();
       view.destroy();
@@ -864,7 +807,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(img2.style.display).toBe("none");
 
       // Switch to Paths mode
-      const pathTab = view.element.querySelector('.show-hide-mode-control .segmented-option[data-value="path"]') as HTMLButtonElement;
+      const pathTab = view.element.querySelector('.appearance-tabs .segmented-option[data-value="paths"]') as HTMLButtonElement;
       expect(pathTab).toBeTruthy();
       pathTab.click();
       view.destroy();

@@ -100,8 +100,8 @@ test.describe("Import View", () => {
 
     // The same show/hide bar as the project view (this pattern has no layers, so Styles opens)
     await expect(page.locator(".show-hide-bar")).toBeVisible();
-    await page.locator(".show-hide-mode-control .segmented-option[data-value='path']").click();
-    await expect(page.locator(".show-hide-mode-control .segmented-option[data-value='path']")).toHaveClass(/active/);
+    await page.locator(".appearance-tabs .segmented-option[data-value='paths']").click();
+    await expect(page.locator(".appearance-tabs .segmented-option[data-value='paths']")).toHaveClass(/active/);
   });
 
   test("finishes import via Project, and leaves unfinished import via Patterns with save prompt", async ({ page }) => {

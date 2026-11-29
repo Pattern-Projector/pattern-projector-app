@@ -123,6 +123,10 @@ describe("joining lines drawn in pieces", () => {
     expect(prepare(`<g>${line("M0 0L0 5")}</g><g>${line("M0 5L0 10")}</g>`)).toHaveLength(2);
   });
 
+  it("leaves pieces apart that are moved differently", () => {
+    expect(prepare(line("M0 0L0 5", 'transform="translate(20 0)"') + line("M0 5L0 10"))).toHaveLength(2);
+  });
+
   it("leaves closed shapes and paths with more than one part alone", () => {
     expect(prepare(line("M0 0L0 5L5 5Z") + line("M0 0L0 -5"))).toHaveLength(2);
     expect(prepare(line("M0 0L0 5M3 3L4 4") + line("M4 4L5 5"))).toHaveLength(2);
@@ -131,5 +135,40 @@ describe("joining lines drawn in pieces", () => {
   it("takes out a copy that's only named differently", () => {
     const paths = prepare(`<path d="M0 0 L10 10" stroke="#000" data-element-id="p0_e1"/><path d="M0 0 L10 10" stroke="#000" data-element-id="p1_e1"/>`);
     expect(paths).toHaveLength(1);
+  });
+});
+
+describe("copies on stitched pages", () => {
+  // As the import view stitches them: a page each, at its own place, with the line numbered from the page's corner.
+  const page = (x: number, body: string) => `<svg class="pattern-page" x="${x}" y="0" width="60" height="100" data-x="${x}" data-y="0">${body}</svg>`;
+
+  it("takes out the copy on the next page of a line in the overlap", () => {
+    const paths = prepare(page(0, `<path d="M45 10 C50 20 55 20 58 30" stroke="#000"/>`) + page(40, `<path d="M5 10 C10 20 15 20 18 30" stroke="#000"/>`));
+    expect(paths).toHaveLength(1);
+  });
+
+  it("takes out a copy placed by the path's own transform", () => {
+    const paths = prepare(
+      page(0, `<path d="M0 0 L10 10" transform="matrix(1 0 0 1 45 5)" stroke="#000"/>`) + page(40, `<g><path d="M0 0 L10 10" transform="matrix(1 0 0 1 5 5)" stroke="#000"/></g>`),
+    );
+    expect(paths).toHaveLength(1);
+  });
+
+  it("keeps lines at the same place on their pages, which are apart in the drawing", () => {
+    expect(prepare(page(0, `<path d="M0 0 L10 10" stroke="#000"/>`) + page(40, `<path d="M0 0 L10 10" stroke="#000"/>`))).toHaveLength(2);
+  });
+
+  it("keeps arcs that only share their ends", () => {
+    expect(prepare(`<path d="M0 0 A5 5 0 0 1 10 0" stroke="#000"/><path d="M0 0 A9 9 0 0 1 10 0" stroke="#000"/>`)).toHaveLength(2);
+  });
+
+  it("keeps a line that two layers each draw", () => {
+    const line = (layer: string) => `<path d="M0 0 L10 10" stroke="#000" data-paper-data='{"layer":"${layer}"}'/>`;
+    expect(prepare(line("layer-1") + line("layer-2"))).toHaveLength(2);
+  });
+
+  it("takes out a label repeated on the next page", () => {
+    const out = prepareSvgForPaperImport(svg(page(0, `<text x="45" y="20">Cut 2</text>`) + page(40, `<text x="5" y="20">Cut 2</text>`)), [], { cleanUp: true }).svg;
+    expect(new DOMParser().parseFromString(out, "image/svg+xml").querySelectorAll("text")).toHaveLength(1);
   });
 });

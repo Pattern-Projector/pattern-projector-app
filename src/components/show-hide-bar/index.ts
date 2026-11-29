@@ -1,16 +1,11 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { icon } from "@/lib/icons";
 
-export type ShowHideMode = "path" | "style";
-
 export interface ShowHideBarCallbacks {
-  getMode: () => ShowHideMode;
-  onModeChange: (mode: ShowHideMode) => void;
   getSelectedCount: () => number;
   getHiddenCount: () => number;
   onShowOnly: () => void;
@@ -23,8 +18,6 @@ export interface ShowHideBarCallbacks {
   onRedo?: () => void;
   /** Settings for what's selected, such as a text's size. Shown after Hide and Show only. */
   getSelectionDetails?: () => HTMLElement | null;
-  hasLayers?: () => boolean;
-  onSelectLayers?: () => void;
 }
 
 /**
@@ -41,61 +34,26 @@ export function renderShowButton(options: { active: boolean; onClick: () => void
   }, [icon("visibility")]);
 }
 
+/**
+ * What the import view's Styles and Paths tabs do with the selection. It goes after the
+ * Layers | Styles | Paths control (see appearance-tabs).
+ */
 export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
   const container = el("div", { class: "show-hide-bar" });
 
   function render() {
     container.innerHTML = "";
 
-    const mode = callbacks.getMode();
     const selectedCount = callbacks.getSelectedCount();
     const hiddenCount = callbacks.getHiddenCount();
     const hasSelection = selectedCount > 0;
 
-    // 1. Layers button (if document has native PDF layers)
-    if (callbacks.hasLayers && callbacks.hasLayers() && callbacks.onSelectLayers) {
-      const layersBtn = el("button", {
-        type: "button",
-        class: "btn-ghost show-hide-btn btn-layers",
-        title: t("Core.layers"),
-        onclick: () => callbacks.onSelectLayers?.(),
-      }, [
-        icon("layers"),
-        el("span", { class: "btn-text-label" }, [t("Core.layers")]),
-      ]);
-      container.appendChild(layersBtn);
-      container.appendChild(el("div", { class: "show-hide-divider" }));
-    }
-
-    // 2. Mode Selector (Path vs Style)
-    const modeControl = renderSegmentedControl<ShowHideMode>({
-      options: [
-        {
-          value: "style",
-          icon: "select_styles",
-          label: t("ShowHide.style"),
-          title: withShortcut(t("ShowHide.style"), "styles"),
-        },
-        {
-          value: "path",
-          icon: "select_paths",
-          label: t("ShowHide.path"),
-          title: withShortcut(t("ShowHide.path"), "paths"),
-        },
-      ],
-      value: mode,
-      onChange: (newMode) => callbacks.onModeChange(newMode),
-      ariaLabel: t("ShowHide.selectionMode"),
-      className: "show-hide-mode-control",
-    });
-    container.appendChild(modeControl);
-
-    // 3. Selection Filter Chip or Idle Hint
+    // Selection Filter Chip or Idle Hint
     if (hasSelection) {
       const chip = renderSelectionChip(selectedCount, callbacks.onClear);
       container.appendChild(chip);
 
-      // 4. Action Buttons (Hide & Show Only)
+      // Action Buttons (Hide & Show Only)
       const hideBtn = el("button", {
         type: "button",
         class: "btn-ghost show-hide-btn btn-hide",
@@ -130,7 +88,7 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
 
     container.appendChild(el("div", { class: "show-hide-divider" }));
 
-    // 5. Global Actions (Undo & Show All)
+    // Global Actions (Undo & Show All)
     const globalGroup = el("div", { class: "show-hide-global-actions" });
 
     if (callbacks.onUndo) {

@@ -78,7 +78,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
         }
       }
 
-      if (clickDist < 5 && (vs.activeTab === "styles" || (vs.activeTab === "elements" && vs.elementsMode === "style"))) {
+      if (clickDist < 5 && vs.activeTab === "styles") {
         let hitTarget = initialTapTarget;
         if (!hitTarget || !deps.preview.contains(hitTarget)) {
           hitTarget = document.elementFromPoint(e.clientX, e.clientY);
@@ -167,7 +167,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             }
           }
         }
-      } else if (clickDist < 5 && (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path"))) {
+      } else if (clickDist < 5 && vs.activeTab === "paths") {
         let hitTarget = initialTapTarget;
         if (!hitTarget || !deps.preview.contains(hitTarget)) {
           hitTarget = document.elementFromPoint(e.clientX, e.clientY);

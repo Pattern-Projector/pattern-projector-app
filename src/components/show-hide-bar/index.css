@@ -11,20 +11,6 @@
   box-sizing: border-box;
 }
 
-/* Mode segmented control */
-.show-hide-bar .show-hide-mode-control {
-  flex-shrink: 0;
-}
-
-.show-hide-bar .show-hide-mode-control .segmented-option {
-  padding: 0 0.5rem;
-  height: 36px;
-  min-width: 36px;
-  gap: 0.35rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
 /* Action button group */
 .show-hide-actions {
   display: flex;
@@ -110,9 +96,7 @@
     gap: 0.35rem;
   }
 
-  .show-hide-bar .show-hide-btn .btn-text-label,
-  .show-hide-bar .show-hide-mode-control .segmented-text,
-  .show-hide-bar .show-hide-mode-control .segmented-label-auto {
+  .show-hide-bar .show-hide-btn .btn-text-label {
     display: none !important;
   }
 

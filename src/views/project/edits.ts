@@ -17,7 +17,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 interface SavedStyleEdit {
   hidden?: boolean;
-  fontSize?: number;
 }
 
 const baseStyleId = (id: string) => id.split(":::")[0].replace("#", "");
@@ -75,18 +74,14 @@ export function loadStylesFromSvg(svg: string) {
       id: `${gid}:::${variants.join(";")}`,
       variants,
       visible: !edit.hidden,
-      fontSizeOverride: edit.fontSize,
     };
   });
 }
 
-function collectEdits(lineStyles: any[], include: { fontSize: boolean }): Record<string, SavedStyleEdit> {
+function collectEdits(lineStyles: any[]): Record<string, SavedStyleEdit> {
   const edits: Record<string, SavedStyleEdit> = {};
   lineStyles.forEach((s: any) => {
-    const e: SavedStyleEdit = {};
-    if (s.visible === false) e.hidden = true;
-    if (include.fontSize && s.fontSizeOverride !== undefined) e.fontSize = s.fontSizeOverride;
-    if (Object.keys(e).length) edits[baseStyleId(s.id)] = e;
+    if (s.visible === false) edits[baseStyleId(s.id)] = { hidden: true };
   });
   return edits;
 }
@@ -95,10 +90,7 @@ function buildCss(edits: Record<string, SavedStyleEdit>, hiddenElements: Iterabl
   let css = Object.entries(edits)
     .map(([gid, e]) => {
       const sel = `[data-style-group-id="${gid}"]`;
-      let rules = "";
-      if (e.hidden) rules += `${sel} { display: none !important; }\n`;
-      if (e.fontSize !== undefined) rules += `text${sel}, tspan${sel} { font-size: ${e.fontSize}px !important; }\n`;
-      return rules;
+      return e.hidden ? `${sel} { display: none !important; }\n` : "";
     })
     .join("");
   const elementSelectors = Array.from(hiddenElements).map((id) => `[data-element-id="${id}"]`);
@@ -115,10 +107,9 @@ function buildEditsStyleTag(edits: Record<string, SavedStyleEdit>, hiddenElement
 /**
  * Embeds the styles and paths hidden in the import view into an exported SVG as project
  * edits, so the project view can show them again instead of them being baked out of the file.
- * Font size overrides are already baked into the export, so only visibility is carried.
  */
 export function embedImportEdits(svg: string, lineStyles: any[], hiddenElements: string[] = []): string {
-  const edits = collectEdits(lineStyles || [], { fontSize: false });
+  const edits = collectEdits(lineStyles || []);
   const elements = Array.from(new Set(hiddenElements.filter(Boolean)));
   if ((!Object.keys(edits).length && !elements.length) || svg.includes(EDITS_STYLE_ID)) return svg;
   return svg.replace(/<svg\b[^>]*>/, (open) => `${open}${buildEditsStyleTag(edits, elements)}`);
@@ -129,7 +120,7 @@ export function embedImportEdits(svg: string, lineStyles: any[], hiddenElements:
  * render immediately and are serialized with the saved file.
  */
 export function applyStyleEdits(patternLayer: HTMLElement, resetCopies: HTMLElement[]) {
-  const edits = collectEdits(PrepEngine.cachedPrepData?.lineStyles || [], { fontSize: true });
+  const edits = collectEdits(PrepEngine.cachedPrepData?.lineStyles || []);
   const hidden = Array.from(hiddenElementIds);
   const css = buildCss(edits, hidden);
   const editsAttr = encodeURIComponent(JSON.stringify(edits));

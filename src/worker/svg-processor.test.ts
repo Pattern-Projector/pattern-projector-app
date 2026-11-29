@@ -7,7 +7,6 @@ import {
   injectStyleIds,
   filterSvgByStyles,
   filterSvgByElements,
-  applyStyleOverridesToSvg,
   processSvgContent
 } from "./svg-processor";
 
@@ -119,16 +118,6 @@ describe("svg-processor", () => {
       const result = filterSvgByStyles(svg, ["images"]);
       expect(result).not.toContain("<image");
       expect(result).not.toContain("<use");
-    });
-  });
-
-  describe("applyStyleOverridesToSvg", () => {
-    it("should inject font-size and stroke-width overrides", () => {
-      const svg = `<svg><path data-style-group-id="g1"/></svg>`;
-      const overrides = { "g1": { strokeWidth: 5, fontSize: 24 } };
-      const result = applyStyleOverridesToSvg(svg, overrides);
-      expect(result).toContain("stroke-width: 5px !important;");
-      expect(result).toContain("font-size: 24px !important;");
     });
   });
 

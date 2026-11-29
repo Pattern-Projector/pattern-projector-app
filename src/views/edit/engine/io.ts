@@ -9,8 +9,8 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { removePages, writePages, type SvgPage } from "@/lib/svg-pages";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
-import { parsePathSubpaths } from "@/lib/pattern-geometry/svg-path";
-import { IDENTITY_MATRIX, type Point2D } from "@/lib/pattern-geometry/types";
+import { applyMatrix, multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "@/lib/pattern-geometry/svg-path";
+import { IDENTITY_MATRIX, type Matrix2D, type Point2D } from "@/lib/pattern-geometry/types";
 
 interface IOHooks {
   clearTraceNodeMarkers?: () => void;
@@ -613,7 +613,7 @@ const CLEAN_UP_IMPORTED_PATHS = true;
 
 /** Attributes that change how a path looks when what's above it is the same. */
 const LOOK_ATTRIBUTES = [
-  "transform", "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
+  "fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap",
   "stroke-linejoin", "stroke-miterlimit", "fill-rule", "opacity", "fill-opacity", "stroke-opacity", "style", "class",
 ];
 
@@ -624,11 +624,38 @@ const LOOK_ATTRIBUTES = [
  */
 const SAME_PATH_TOLERANCE = 0.2;
 
-/** A path's drawing as its commands and its numbers, to compare with a little leeway. */
-function pathShape(d: string): { commands: string; numbers: number[] } {
-  const numbers = (d.match(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi) || []).map(parseFloat);
-  const commands = d.replace(/-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi, "").replace(/[\s,]+/g, "");
-  return { commands: `${commands}/${numbers.length}`, numbers };
+/** The numbers in path data. */
+const PATH_NUMBERS = /-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi;
+
+/** From an element's own coordinates to the whole drawing's: its transform and those of the groups it's in. */
+function matrixInDrawing(el: Element): Matrix2D {
+  let matrix = IDENTITY_MATRIX;
+  for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
+    const transform = e.getAttribute("transform");
+    if (transform) matrix = multiplyMatrix(parseSvgTransformAttr(transform), matrix);
+  }
+  return matrix;
+}
+
+/** The part of a matrix that sizes and turns (a line's width too), without where it puts things. */
+function sizeAndTurn(matrix: Matrix2D): string {
+  return matrix.slice(0, 4).map((n) => +n.toFixed(4)).join(" ");
+}
+
+/**
+ * A path as its commands, and numbers for where it ends up in the drawing, to compare with a
+ * little leeway. Stitched pages each have their own transform, and PDFs number a line from the
+ * corner of its page, so two copies of a line can be written quite differently.
+ */
+function pathShape(path: Element): { commands: string; numbers: number[] } {
+  const d = path.getAttribute("d") || "";
+  const written = d.match(PATH_NUMBERS) || [];
+  const commands = `${d.replace(PATH_NUMBERS, "").replace(/[\s,]+/g, "")}/${written.length}`;
+  const matrix = matrixInDrawing(path);
+  // An arc's shape isn't in its points: arcs are only the same when written the same.
+  if (/a/i.test(commands)) return { commands: `${commands}|${matrix.join(" ")}`, numbers: written.map(Number) };
+  const numbers = parsePathSubpaths(d, matrix).flatMap((run) => run.points.flatMap((p) => [p.x, p.y]));
+  return { commands: `${commands}|${sizeAndTurn(matrix)}`, numbers };
 }
 
 function sameNumbers(a: number[], b: number[]): boolean {
@@ -691,17 +718,28 @@ function keepAppData(from: Element, to: Element) {
   }
 }
 
-/** Attributes that name a path or keep the app's data on it, not how it looks. */
-const NOT_LOOK_ATTRIBUTES = ["id", "data-element-id", "data-paper-data"];
+/** Attributes that name a path, keep the app's data on it or place it, not how it looks. */
+const NOT_LOOK_ATTRIBUTES = ["id", "data-element-id", "data-paper-data", "transform"];
 
-/** How a path or text looks and which piece it's in, apart from where it is. */
+/** The pattern layer noted on an element. */
+function layerOf(el: Element): string {
+  return /"layer"\s*:\s*"([^"]*)"/.exec(el.getAttribute("data-paper-data") || "")?.[1] ?? "";
+}
+
+/**
+ * How a path or text looks, and which layer and piece it's in. Not where it is: that, with its
+ * size and turn, is compared as where it ends up in the drawing.
+ */
 function lookKey(el: Element, skip: string[]): string {
   const parts: string[] = [];
   for (const attr of Array.from(el.attributes).sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (!skip.includes(attr.name) && !NOT_LOOK_ATTRIBUTES.includes(attr.name)) parts.push(`${attr.name}=${attr.value}`);
   }
-  for (let e = el.parentElement; e && e.nodeType === 1; e = e.parentElement) {
-    parts.push(LOOK_ATTRIBUTES.map((name) => e.getAttribute(name) ?? "").join(","));
+  for (let e: Element | null = el; e && e.nodeType === 1; e = e.parentElement) {
+    // Pages can wrap their lines in different numbers of plain groups, which change nothing.
+    const look = e === el ? [] : LOOK_ATTRIBUTES.flatMap((name) => (e.hasAttribute(name) ? [`${name}=${e.getAttribute(name)}`] : []));
+    if (look.length) parts.push(look.join(","));
+    if (layerOf(e)) parts.push(`layer=${layerOf(e)}`);
     if (e.hasAttribute("data-piece") || e.getAttribute("data-groupmode") === "layer") parts.push(`piece=${e.getAttribute("id")}`);
   }
   return parts.join("|");
@@ -738,22 +776,19 @@ function sameAgain() {
 function removeRedundantPaths(doc: Document): number {
   const removals = new Set<Element>();
   const pathAgain = sameAgain();
-  /** The lines in pieces, by where they are (not how they look), to find leftovers that repeat them. */
+  /** The lines in pieces, by their commands (not how they look), to find leftovers that repeat them. */
   const inPieces = new Map<string, number[][]>();
   const leftovers: { key: string; numbers: number[]; el: Element }[] = [];
   for (const path of Array.from(doc.querySelectorAll("path"))) {
-    const { commands, numbers } = pathShape(path.getAttribute("d") || "");
+    const { commands, numbers } = pathShape(path);
     // A move and nothing after it draws nothing.
-    if (!/[lhvcsqta]/i.test(commands)) {
+    if (!/[lhvcsqta][^|]*\//i.test(commands)) {
       removals.add(path);
       continue;
     }
-    const frame = [commands, path.getAttribute("transform") ?? ""];
-    for (let e = path.parentElement; e && e.nodeType === 1; e = e.parentElement) frame.push(e.getAttribute("transform") ?? "");
-    const frameKey = frame.join("|");
-    if (isInLeftovers(path)) leftovers.push({ key: frameKey, numbers, el: path });
-    else if (inPieces.has(frameKey)) inPieces.get(frameKey)!.push(numbers);
-    else inPieces.set(frameKey, [numbers]);
+    if (isInLeftovers(path)) leftovers.push({ key: commands, numbers, el: path });
+    else if (inPieces.has(commands)) inPieces.get(commands)!.push(numbers);
+    else inPieces.set(commands, [numbers]);
     if (isSeeThrough(path)) continue;
     pathAgain(`${commands}|${lookKey(path, ["d"])}`, numbers, path, removals);
   }
@@ -763,9 +798,12 @@ function removeRedundantPaths(doc: Document): number {
   const textAgain = sameAgain();
   for (const text of Array.from(doc.querySelectorAll("text"))) {
     if (isSeeThrough(text)) continue;
-    const at = [parseFloat(text.getAttribute("x") || "0"), parseFloat(text.getAttribute("y") || "0")];
-    if (at.some((n) => !isFinite(n))) continue;
-    textAgain(`${text.innerHTML}|${lookKey(text, ["x", "y"])}`, at, text, removals);
+    const x = parseFloat(text.getAttribute("x") || "0");
+    const y = parseFloat(text.getAttribute("y") || "0");
+    if (!isFinite(x) || !isFinite(y)) continue;
+    const matrix = matrixInDrawing(text);
+    const at = applyMatrix(matrix, x, y);
+    textAgain(`${text.innerHTML}|${sizeAndTurn(matrix)}|${lookKey(text, ["x", "y"])}`, [at.x, at.y], text, removals);
   }
   removals.forEach((el) => el.remove());
   return removals.size;
@@ -871,7 +909,7 @@ function joinLinePieces(doc: Document): number {
     if (!run || !el.parentElement) continue;
     if (!groupIds.has(el.parentElement)) groupIds.set(el.parentElement, groupIds.size);
     // What the app keeps on a path (its layer, say) has to be the same too: the joined path keeps the first's.
-    const key = `${groupIds.get(el.parentElement)}|${lookKey(el, ["d"])}|${el.getAttribute("data-paper-data") ?? ""}`;
+    const key = `${groupIds.get(el.parentElement)}|${el.getAttribute("transform") ?? ""}|${lookKey(el, ["d"])}|${el.getAttribute("data-paper-data") ?? ""}`;
     const piece: Piece = { el, key, d, ...run };
     pieces.push(piece);
     const startsHere = at(piece.key, piece.start);

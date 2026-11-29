@@ -14,7 +14,7 @@ export function multiplyMatrix(m1: Matrix2D, m2: Matrix2D): Matrix2D {
   ];
 }
 
-function applyMatrix(m: Matrix2D, x: number, y: number): Point2D {
+export function applyMatrix(m: Matrix2D, x: number, y: number): Point2D {
   return {
     x: m[0] * x + m[2] * y + m[4],
     y: m[1] * x + m[3] * y + m[5],

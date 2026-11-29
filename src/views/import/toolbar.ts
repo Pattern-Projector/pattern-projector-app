@@ -43,147 +43,74 @@ export interface ToolbarState {
   pageRotation: number;
   lineOffsets: Record<number, number>;
   deletedElementIds: string[];
-  elementOverrides?: Record<string, { strokeWidth?: number; fontSize?: number }>;
 }
 
-interface PathListCallbacks {
-  getSelectedCount: () => number;
-  getDeletedCount: () => number;
-  canUndo: () => boolean;
-  onDeleteSelected: () => void;
-  onClearSelection: () => void;
-  onUndo: () => void;
-  onRestoreAll: () => void;
+/** The import view's tabs, in order. Layers is only there when the file has some. */
+export type ImportTab = "Layout" | "Layers" | "Styles" | "Paths";
+
+export function getImportTabs(hasLayers: boolean): ImportTab[] {
+  return hasLayers
+    ? ["Layout", "Layers", "Styles", "Paths"]
+    : ["Layout", "Styles", "Paths"];
 }
 
-export function createPathList(callbacks: PathListCallbacks) {
-  const container = el("div", { class: "shared-tab-container styles-tab-container paths-tab-container" });
-  const list = el("div", { class: "styles-controls-content" });
-
-  function render() {
-    const savedScrollLeft = list.scrollLeft;
-    container.innerHTML = "";
-    list.innerHTML = "";
-
-    const selectedCount = callbacks.getSelectedCount();
-    const deletedCount = callbacks.getDeletedCount();
-    const canUndo = callbacks.canUndo();
-
-    const hideBtn = el("button", {
-      class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
-      disabled: selectedCount === 0,
-      title: t("Common.hide"),
-      onclick: () => callbacks.onDeleteSelected(),
-    }, [selectedCount > 0 ? t("Import.hideCount").replace("{n}", String(selectedCount)) : t("Common.hide")]);
-
-    const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
-      el("label", {}, [selectedCount > 0 ? t("Select.selectedCount").replace("{n}", String(selectedCount)) : t("LayerMenu.selected")]),
-      el("div", { class: "selected-btn-group" }, [
-        hideBtn,
-        ...(selectedCount > 0 ? [
-          el("button", {
-            class: "btn-ghost keep-selected-btn",
-            onclick: () => callbacks.onClearSelection(),
-          }, [t("Common.clear")])
-        ] : [])
-      ]),
-    ]);
-
-    const undoBtn = el("button", {
-      class: `btn-ghost icon-only ${!canUndo ? "disabled" : ""}`,
-      disabled: !canUndo,
-      title: t("Common.undo"),
-      onclick: () => callbacks.onUndo(),
-    }, [icon("undo")]);
-
-    const restoreBtn = el("button", {
-      class: `btn-ghost icon-only ${deletedCount === 0 ? "disabled" : ""}`,
-      disabled: deletedCount === 0,
-      title: t("Common.showAll"),
-      onclick: () => callbacks.onRestoreAll(),
-    }, [icon("restart_alt")]);
-
-    const stickyChildren: HTMLElement[] = [selectedGroup, undoBtn, restoreBtn];
-
-    const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
-    container.appendChild(stickyControls);
-    container.appendChild(list);
-
-    list.scrollLeft = savedScrollLeft;
-    if (typeof requestAnimationFrame !== "undefined") {
-      requestAnimationFrame(() => { list.scrollLeft = savedScrollLeft; });
-    }
-  }
-
-  attachScrollPersistence(list, "import-path-list", "x");
-  render();
-
-  return {
-    container,
-    list,
-    update: render,
-  };
-}
-
-import { getWizardSteps } from "./wizard-steps";
-
-const TAB_META: Record<string, { icon: IconName; labelKey: string }> = {
+const RAIL_BUTTONS: Record<string, { icon: IconName; labelKey: string }> = {
   Layout: { icon: "grid_view", labelKey: "Import.stitch" },
 };
 
-/** Wizard steps that live behind the single show/hide rail button. */
-const VISIBILITY_STEPS: Record<string, AppearanceTab> = {
+/** The tabs that live behind the single show/hide rail button. */
+const VISIBILITY_TABS: Record<string, AppearanceTab> = {
   Layers: "layers",
   Styles: "styles",
   Paths: "paths",
 };
-const STEP_FOR_TAB: Record<AppearanceTab, string> = {
+const TAB_NAME: Record<AppearanceTab, ImportTab> = {
   layers: "Layers",
   styles: "Styles",
   paths: "Paths",
 };
 
-/** Index of the wizard step for a show/hide tab, or -1. */
-export function stepIndexForTab(steps: string[], tab: AppearanceTab): number {
-  return steps.indexOf(STEP_FOR_TAB[tab]);
+/** Where a show/hide tab is among the import tabs, or -1. */
+export function tabIndexFor(tabs: ImportTab[], tab: AppearanceTab): number {
+  return tabs.indexOf(TAB_NAME[tab]);
 }
 
 /** Rail buttons: Stitch, plus one show/hide button for Layers, Styles and Paths. */
 function renderImportTabs(
-  steps: string[],
-  stepIndex: number,
+  tabs: ImportTab[],
+  tabIndex: number,
   onNavigate: (index: number) => void,
   hasLayers: boolean,
   singlePage: boolean,
 ): HTMLElement[] {
   const buttons: HTMLElement[] = [];
   let visibilityAdded = false;
-  steps.forEach((name, i) => {
+  tabs.forEach((name, i) => {
     // One page has nothing to stitch.
     if (name === "Layout" && singlePage) return;
-    if (VISIBILITY_STEPS[name]) {
+    if (VISIBILITY_TABS[name]) {
       if (visibilityAdded) return;
       visibilityAdded = true;
-      const isActive = Boolean(VISIBILITY_STEPS[steps[stepIndex]]);
+      const isActive = Boolean(VISIBILITY_TABS[tabs[tabIndex]]);
       buttons.push(renderShowButton({
         active: isActive,
         className: "import-rail-tab import-rail-visibility",
         onClick: () => {
           if (isActive) return;
-          const target = stepIndexForTab(steps, resolveAppearanceTab(hasLayers));
+          const target = tabIndexFor(tabs, resolveAppearanceTab(hasLayers));
           onNavigate(target !== -1 ? target : i);
         },
       }));
       return;
     }
-    const tab = TAB_META[name];
+    const tab = RAIL_BUTTONS[name];
     const meta = { icon: tab?.icon ?? "tune", label: tab ? t(tab.labelKey) : name };
     buttons.push(el("button", {
-      class: `btn-ghost has-popover import-rail-tab ${i === stepIndex ? "active" : ""}`.trim(),
+      class: `btn-ghost has-popover import-rail-tab ${i === tabIndex ? "active" : ""}`.trim(),
       title: meta.label,
       "aria-label": meta.label,
       "data-label": meta.label,
-      "aria-pressed": String(i === stepIndex),
+      "aria-pressed": String(i === tabIndex),
       onclick: () => onNavigate(i),
     }, [icon(meta.icon)]));
   });
@@ -193,7 +120,7 @@ function renderImportTabs(
 export function renderImportToolbar(
   s: ToolbarState,
   actions: ToolbarActions,
-  stepIndex: number,
+  tabIndex: number,
   layerList: HTMLElement,
   showHideBar: HTMLElement,
   hasLayers: boolean,
@@ -202,12 +129,12 @@ export function renderImportToolbar(
   onPrint?: () => void,
   singlePage = false,
 ) {
-  const steps = getWizardSteps(hasLayers);
-  const stepName = steps[stepIndex];
+  const tabs = getImportTabs(hasLayers);
+  const tabName = tabs[tabIndex];
 
   const globalActions: HTMLElement[] = [];
 
-  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(steps, stepIndex, onNavigate, hasLayers, singlePage));
+  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(tabs, tabIndex, onNavigate, hasLayers, singlePage));
 
   const printGroup = onPrint
     ? el("div", { class: "toolbar-group" }, [
@@ -234,31 +161,32 @@ export function renderImportToolbar(
   ]);
 
   let content: HTMLElement[] = [];
-  if (stepName === "Layout") {
+  if (tabName === "Layout") {
     content = renderStitchMenu(s, actions);
-  } else if (stepName === "Layers") {
+  } else if (tabName === "Layers") {
     content = [layerList];
-  } else if (stepName === "Styles" || stepName === "Paths") {
-    // The same show/hide bar as the project view, with its own Layers button and Path | Style.
+  } else if (tabName === "Styles" || tabName === "Paths") {
+    // What to do with what's selected on the pattern.
     content = [showHideBar];
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
   createScrollFade(scrollContainer, "x");
-  attachScrollPersistence(scrollContainer, `import-toolbar-${stepName}`, "x");
+  attachScrollPersistence(scrollContainer, `import-toolbar-${tabName}`, "x");
 
-  // On Layers, Layers | Styles | Paths stays pinned at the start of the toolbar while the rest
-  // scrolls, like the project view's layers toolbar.
-  const appearanceTabs = stepName === "Layers"
+  // On Layers, Styles and Paths, Layers | Styles | Paths stays pinned at the start of the toolbar
+  // while the rest scrolls, like the project view's layers toolbar.
+  const shownTab = VISIBILITY_TABS[tabName];
+  const appearanceTabs = shownTab
     ? el("div", { class: "appearance-tabs-slot" }, [
-        renderAppearanceTabs("layers", (tab) => {
-          const target = stepIndexForTab(steps, tab);
-          if (target !== -1 && target !== stepIndex) onNavigate(target);
+        renderAppearanceTabs(shownTab, (tab) => {
+          const target = tabIndexFor(tabs, tab);
+          if (target !== -1 && target !== tabIndex) onNavigate(target);
         }, { hasLayers }),
       ])
     : null;
 
-  const toolbarElement = el("div", { class: `app-toolbar ${stepName === "Layout" ? "stitch-toolbar" : ""}`.trim() }, [
+  const toolbarElement = el("div", { class: `app-toolbar ${tabName === "Layout" ? "stitch-toolbar" : ""}`.trim() }, [
     el("div", { class: "toolbar-section" }, [...(appearanceTabs ? [appearanceTabs] : []), scrollContainer])
   ]);
 

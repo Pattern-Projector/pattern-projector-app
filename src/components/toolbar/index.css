@@ -170,14 +170,12 @@ html:not([data-show-labels="true"]) .control-group:has(.stepper-prefix) > label 
 html[data-show-labels="true"] .toolbar-menu-content,
 html[data-show-labels="true"] .toolbar-section,
 html[data-show-labels="true"] .line-settings-toolbar,
-html[data-show-labels="true"] .styles-tab-container,
 html[data-show-labels="true"] .edit-panel-strip .edit-toolbar-tools {
   align-items: center;
 }
 
 html[data-show-labels="true"] .toolbar-menu-content > *,
-html[data-show-labels="true"] .line-settings-toolbar > *,
-html[data-show-labels="true"] .styles-tab-container > * {
+html[data-show-labels="true"] .line-settings-toolbar > * {
   align-self: center;
 }
 

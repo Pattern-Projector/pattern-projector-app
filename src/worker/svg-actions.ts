@@ -1,7 +1,6 @@
 import {
   filterSvgByStyles,
   filterSvgByElements,
-  applyStyleOverridesToSvg,
   extractElementStyles,
   processSvgContent
 } from "./svg-processor";
@@ -75,7 +74,6 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
       if (eventData.deletedElementIds?.length) {
         metaSvg = filterSvgByElements(metaSvg, eventData.deletedElementIds);
       }
-      metaSvg = applyStyleOverridesToSvg(metaSvg, eventData.styleOverrides);
       ctx.postMessage({
         type: "METADATA",
         pageCount: 1,
@@ -119,7 +117,6 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
       if (eventData.deletedElementIds?.length) {
         renderSvg = filterSvgByElements(renderSvg, eventData.deletedElementIds);
       }
-      renderSvg = applyStyleOverridesToSvg(renderSvg, eventData.styleOverrides);
       ctx.postMessage({
         type: "RESULT",
         svgs: [renderSvg],
@@ -139,7 +136,6 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
       if (deIds?.length) {
         exportSvg = filterSvgByElements(exportSvg, deIds);
       }
-      exportSvg = applyStyleOverridesToSvg(exportSvg, eventData.styleOverrides);
 
       if (exportFormat === "pdf") {
         ctx.postMessage({ 
