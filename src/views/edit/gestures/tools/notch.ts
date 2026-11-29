@@ -1,6 +1,7 @@
 /** Notch: a press on one picks it; anywhere else places one on the nearest line when let go. */
 import * as Engine from "@/views/edit/engine";
 import type { Drag, Press, ToolContext } from "../drag";
+import { reach } from "../hit-test";
 
 const isHelperItem = (item: paper.Item | null | undefined): boolean => {
   let curr: paper.Item | null | undefined = item;
@@ -31,8 +32,7 @@ const findNotchSpot = (pt: paper.Point): { path: paper.Path; loc: paper.CurveLoc
         !item.data?.isGrainline &&
         !item.data?.isCenterLine &&
         !item.data?.isMirrorLine &&
-        !isHelperItem(item) &&
-        !Engine.isLayerLocked(item.layer);
+        !isHelperItem(item);
     }
   });
 
@@ -60,8 +60,7 @@ const findNotchSpot = (pt: paper.Point): { path: paper.Path; loc: paper.CurveLoc
         !item.data?.isGrainline &&
         !item.data?.isSeamAllowance &&
         !item.data?.isCenterLine &&
-        !item.data?.isMirrorLine &&
-        !Engine.isLayerLocked(item.layer)
+        !item.data?.isMirrorLine
     }) as paper.Path[];
 
     for (const p of paths) {
@@ -106,13 +105,12 @@ const makeNotch = (path: paper.Path, loc: paper.CurveLocation): paper.Group => {
 };
 
 export function pressNotch(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
-  const s = Engine.settings;
   // A notch that's there already: pick it, so Delete can take it away.
   const notchHit = Engine.paperScope!.project.hitTest(pt, {
     fill: true,
     stroke: true,
-    tolerance: (e.pointerType === "touch" ? 12 : 6) / s.zoom,
-    match: (hit: paper.HitResult) => !!Engine.notchOf(hit.item) && !Engine.isLayerLocked(hit.item.layer),
+    tolerance: reach(e, 12, 6),
+    match: (hit: paper.HitResult) => !!Engine.notchOf(hit.item),
   });
   const pickedNotch = notchHit ? Engine.notchOf(notchHit.item) : null;
   Engine.paperScope!.project.deselectAll();

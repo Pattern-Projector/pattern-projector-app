@@ -66,7 +66,6 @@ function drawRectangle(ctx: ToolContext, start: paper.Point): Drag {
 
 /** A press on a rectangle picks it; elsewhere a drag draws one. */
 export function pressRectangle(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
-  const { deps } = ctx;
   const s = Engine.settings;
   if (!Engine.paperScope) return null;
   // Check if clicking an existing rectangle to select and drag it
@@ -83,8 +82,7 @@ export function pressRectangle(ctx: ToolContext, e: PointerEvent, pt: paper.Poin
       Engine.setActiveRectangleItem(hit.item as paper.Path);
       showRectangleSize(hit.item.bounds.width, hit.item.bounds.height);
       Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
     };
     return pressItem(ctx, e, hit.item.selected, selectRect);
   }

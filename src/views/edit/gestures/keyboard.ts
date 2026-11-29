@@ -30,6 +30,12 @@ export function createGestureKeyboard(
 ) {
   let isSpacePressed = false;
 
+  /** Draws the canvas again, and brings the toolbar and drawer up to date. */
+  const redraw = () => {
+    deps.renderDrawings();
+    deps.refreshUI?.();
+  };
+
   /** Undo: an alteration being set up is cancelled first. */
   const undo = () => {
     if (AlterEngine.alterState.mode !== "none") {
@@ -38,14 +44,12 @@ export function createGestureKeyboard(
     } else if (!Engine.undo()) {
       return;
     }
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+    redraw();
   };
 
   const redo = () => {
     if (!Engine.redo()) return;
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+    redraw();
   };
 
   /** Finishes or lets go of whatever's under way. False when there's nothing more specific to do with the key. */
@@ -62,8 +66,7 @@ export function createGestureKeyboard(
       } else {
         Engine.cancelActiveTrace();
       }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      redraw();
       return true;
     }
     if (gesture.cancelShape()) return true;
@@ -78,18 +81,15 @@ export function createGestureKeyboard(
         Engine.clearPathHandles();
         Engine.setSelectMore(false);
       }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      redraw();
       return true;
     }
     if (cancelPickingLine()) {
-      deps.renderDrawings();
-      deps.refreshUI?.();
+      redraw();
       return true;
     }
     if (cancelJoiningPieces()) {
-      deps.renderDrawings();
-      deps.refreshUI?.();
+      redraw();
       return true;
     }
     if (isFindPiecesWizardActive()) {
@@ -101,15 +101,13 @@ export function createGestureKeyboard(
       Engine.setSelectedCopy(null);
       Engine.setSelectedFabric(null);
       Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      redraw();
       return true;
     }
     if (Engine.settings.activeTool === "alter") {
       gesture.dropBustHandle();
       AlterEngine.cancelAlteration();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      redraw();
     }
     return false;
   };
@@ -121,8 +119,7 @@ export function createGestureKeyboard(
         Engine.setSelectedCopy(null);
         Engine.setSelectedFabric(null);
         Engine.updateLayoutSelectionBoxes();
-        deps.renderDrawings();
-        deps.refreshUI?.();
+        redraw();
       }
       return;
     }
@@ -141,16 +138,14 @@ export function createGestureKeyboard(
     if (id === "nudgeSelection" || id === "nudgeSelectionLarge") {
       if (nudgeSelection(id, e.key, e.repeat)) {
         e.preventDefault();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        redraw();
       }
       return;
     }
 
     if (id === "delete") {
       if (deleteForTool()) {
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        redraw();
       }
       return;
     }
@@ -165,8 +160,7 @@ export function createGestureKeyboard(
       e.preventDefault();
       if (id === "paste") Engine.pasteClipboard();
       else Engine.duplicateSelection();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      redraw();
       return;
     }
 

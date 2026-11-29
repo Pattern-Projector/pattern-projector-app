@@ -224,7 +224,7 @@ function visibilityButton(layer: paper.Layer, visible: boolean, actions: DrawerA
 /** The menus that open from the drawer's buttons (a piece's ⋮, Download): one open at a time. */
 const drawerMenu = anchoredPopover();
 
-type DrawerMenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; disabled?: boolean; run: () => void | Promise<void> };
+type DrawerMenuItem = { icon: IconName; label: string; title?: string; className: string; danger?: boolean; run: () => void | Promise<void> };
 
 /** Opens a menu of `items` anchored to `btn` using the given popover controller. */
 export function openMenuPopover(
@@ -242,15 +242,13 @@ export function openMenuPopover(
   const rows = items.map((item) => {
     if (item === "divider") return el("div", { class: "dropdown-divider", role: "separator" });
     const choose = () => {
-      if (item.disabled) return;
       popover.close();
       void item.run();
     };
     return el("div", {
-      class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""} ${item.disabled ? "disabled" : ""}`.trim(),
+      class: `dropdown-item ${item.className} ${item.danger ? "danger" : ""}`.trim(),
       role: "menuitem",
       tabindex: "0",
-      ...(item.disabled ? { "aria-disabled": "true" } : {}),
       ...(item.title ? { title: item.title } : {}),
       onclick: (e: Event) => {
         e.stopPropagation();
@@ -298,14 +296,12 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => 
   };
   const record = layer.data?.alterationRecord;
   const altered = !!(layer.data?.isAlteredLayer || record);
-  const locked = Engine.isLayerLocked(layer);
 
   return [
     {
       icon: "call_split",
       label: t("Edit.slashSpread"),
       className: "edit-start-slash",
-      disabled: locked,
       run: () => {
         pick();
         AlterEngine.startAlteration("slash_spread");
@@ -318,7 +314,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => 
       icon: "add_seam",
       label: t("Edit.addSeam"),
       className: "edit-start-seam",
-      disabled: locked,
       run: () => {
         pick();
         AlterEngine.startAlteration("add_seam");
@@ -330,7 +325,6 @@ export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => 
       icon: "tune",
       label: t("Edit.bustAdjustment"),
       className: "edit-start-bust",
-      disabled: locked,
       run: () => {
         pick();
         AlterEngine.startBustAdjustment();
@@ -384,7 +378,7 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
       ? [{ icon: "visibility" as const, label: t("Edit.showOnlyThisPiece"), className: "edit-piece-show-only", run: showOnly }]
       : []),
     // Not while splitting, nor for an altered piece (its alteration couldn't be taken back).
-    ...(pieceLayers().length > 1 && Engine.canJoinPiece(layer) && !Engine.isLayerLocked(layer) && !findPiecesState.active
+    ...(pieceLayers().length > 1 && Engine.canJoinPiece(layer) && !findPiecesState.active
       ? [{
           icon: "unite" as const,
           label: t("Edit.joinWithPieces"),
@@ -572,7 +566,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
         const cutting = cuts && e.detail < 2;
         // In Select, the piece is picked, to move or turn.
-        const pickWhole = Engine.settings.activeTool === "select" && visible && !Engine.isLayerLocked(layer);
+        const pickWhole = Engine.settings.activeTool === "select" && visible;
         if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
           if (cutting) toggleCutting();
           return;

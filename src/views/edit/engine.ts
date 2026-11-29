@@ -104,10 +104,6 @@ export function getActiveLayer(): paper.Layer | null {
   return paperScope.project.layers.find(l => l.name !== 'Background') || null;
 }
 
-export function isLayerLocked(layer: paper.Layer | null | undefined): boolean {
-  return false;
-}
-
 export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
   if (!layer) return false;
   if (layer.visible === false) return false;
@@ -267,7 +263,6 @@ setHistoryHooks({
   saveSettings: (alreadySnapshotted?: boolean) => {
     saveSettings(alreadySnapshotted);
   },
-  isLayerLocked,
   isLayerVisible,
 });
 
@@ -283,7 +278,6 @@ setLayoutHooks({
   getFoldEdge,
   saveSettings,
   getSelectedLayers,
-  isLayerLocked,
   isLayerVisible,
   syncGrainlineDataInItem,
   startLayingOut,
@@ -292,7 +286,6 @@ setLayoutHooks({
 setTransformHooks({
   getActiveLayer,
   getSelectedLayers,
-  isLayerLocked,
   updateLayoutSelectionBoxes,
   clearPathHandles,
   updatePathHandles,
@@ -313,7 +306,6 @@ setIOHooks({
 });
 
 setHandlesHooks({
-  isLayerLocked,
   isLassoLayerEligible,
   getSelectedStampItem,
   getSelectedTextItem,
@@ -351,7 +343,7 @@ setTraceHooks({
 export function deleteSelected() {
   if (!paperScope || !paperScope.project) return;
   const itemsToDelete = paperScope.project.selectedItems.filter(
-    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper && !isLayerLocked(item.layer)
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
   if (itemsToDelete.length === 0) return;
 
@@ -453,7 +445,7 @@ function isPatternPieceLayer(layer: paper.Layer): boolean {
 function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
   if (!layer || layer.name === "Background") return false;
   if (isLayoutCopy(layer) || layer.data?.isLayoutFabric) return false;
-  if (isLayerLocked(layer) || !isLayerVisible(layer)) return false;
+  if (!isLayerVisible(layer)) return false;
   const activeLayer = getActiveLayer();
   if (isPatternPieceLayer(layer) && layer !== activeLayer) return false;
   return true;

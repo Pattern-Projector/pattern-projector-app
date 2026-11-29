@@ -25,7 +25,6 @@ interface HistoryHooks {
   /** After a finished change is recorded. */
   onCommitted?: () => void;
   saveSettings?: (alreadySnapshotted?: boolean) => void;
-  isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
   onChange?: () => void;
 }
@@ -241,7 +240,6 @@ function restoreFromSnapshot(entry: HistoryEntry) {
     paperScope.project.importJSON(settings.paperJSON);
     purgeHelperAndBackgroundItems();
     for (const l of paperScope.project.layers) {
-      if (hooks.isLayerLocked) l.locked = hooks.isLayerLocked(l);
       if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);
     }
   }

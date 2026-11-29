@@ -5,8 +5,10 @@
 import * as Engine from "@/views/edit/engine";
 import type { Drag, ToolContext } from "../drag";
 import { topPickedItems } from "../nudge";
+import { letGoOfPicked } from "./let-go";
 import { panDrag, screenSteps } from "./pan";
 import { textSizeOf } from "./text";
+import { handleTolerance } from "../hit-test";
 
 /** A history step that's recorded once, when something's first changed. */
 function historyStep() {
@@ -90,17 +92,6 @@ export function piecesDrag(
   const step = screenSteps(from);
   const history = historyStep();
 
-  const letGoOfPiece = () => {
-    Engine.setPiecePicked(false);
-    Engine.paperScope?.project.deselectAll();
-    Engine.clearPathHandles();
-    Engine.clearLayoutSelectionBoxes();
-    Engine.setActiveGrainlineItem(null);
-    Engine.setActiveStampItem(null);
-    Engine.setActiveSeamAllowancePath(null, -1);
-    ctx.redraw();
-  };
-
   return {
     anyTool: true,
     move: (e) => {
@@ -120,7 +111,7 @@ export function piecesDrag(
         // A copy moved on a fabric: what the fabric's tab says follows it.
         if (copy) ctx.deps.refreshUI?.();
       } else if (deselectIfStill) {
-        letGoOfPiece();
+        letGoOfPicked(ctx);
       }
     },
     cancel: () => {
@@ -244,7 +235,7 @@ export function pressSelectionHandle(ctx: ToolContext, e: PointerEvent, pt: pape
     box.hitTest(pt, {
       fill: true,
       stroke: true,
-      tolerance: (e.pointerType === "touch" ? 22 : 14) / Engine.settings.zoom,
+      tolerance: handleTolerance(e),
       match: (h: paper.HitResult) => !!h.item?.data?.[key],
     })?.item.data;
 

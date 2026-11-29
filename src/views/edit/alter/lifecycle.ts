@@ -32,7 +32,7 @@ export function startAlteration(mode: AlterMode) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
 
   const activeLayer = Engine.getActiveLayer();
-  if (!activeLayer || activeLayer.name === "Background" || Engine.isLayerLocked(activeLayer)) return;
+  if (!activeLayer || activeLayer.name === "Background") return;
 
   // A piece made by adding a seam can have another seam added.
   if (mode !== "add_seam" && activeLayer.data?.alterationRecord?.type === mode) {

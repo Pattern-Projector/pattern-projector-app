@@ -38,7 +38,6 @@ export function writeDrag(ctx: ToolContext, text: paper.PointText): Drag {
 }
 
 export function pressText(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
-  const { deps } = ctx;
   const s = Engine.settings;
   if (!Engine.paperScope) return null;
   // A text there already: the one picked (anywhere in its box), then one under the pointer.
@@ -51,7 +50,7 @@ export function pressText(ctx: ToolContext, e: PointerEvent, pt: paper.Point): P
       fill: true,
       stroke: true,
       tolerance: 16 / s.zoom,
-      match: (h: paper.HitResult) => !h.item?.data?.isHelper && !Engine.isLayerLocked(h.item?.layer),
+      match: (h: paper.HitResult) => !h.item?.data?.isHelper,
     });
     let curr: paper.Item | null = hitText?.item ?? null;
     while (curr && curr.className !== 'PointText' && curr.parent && curr.parent.className !== 'Layer') {
@@ -70,8 +69,7 @@ export function pressText(ctx: ToolContext, e: PointerEvent, pt: paper.Point): P
       s.currentText = existingText!.content;
       s.textSize = textSizeOf(existingText!);
       Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
     };
     return pressItem(ctx, e, existingText.selected, selectText, (wasTap) => {
       if (wasTap) writeIn(ctx, existingText!);
@@ -98,7 +96,6 @@ export function pressText(ctx: ToolContext, e: PointerEvent, pt: paper.Point): P
   textItem.selected = true;
   // Not saved yet: it's a step in the history once something's written in it.
   Engine.updateLayoutSelectionBoxes();
-  deps.renderDrawings();
-  if (deps.refreshUI) deps.refreshUI();
+  ctx.redraw();
   return writeDrag(ctx, textItem);
 }

@@ -6,7 +6,6 @@ import { markMadeByHand, renamePiece, uniquePieceName } from "./io";
 interface TransformHooks {
   getActiveLayer?: () => paper.Layer | null;
   getSelectedLayers?: () => paper.Layer[];
-  isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   updateLayoutSelectionBoxes?: () => void;
   clearPathHandles?: () => void;
   updatePathHandles?: (targetPath?: paper.Path | null) => void;
@@ -39,7 +38,7 @@ function getItemsAndCenterToTransform(): { items: paper.Item[]; center: paper.Po
   const targetLayers = transformHooks.getSelectedLayers ? transformHooks.getSelectedLayers() : [];
 
   const allSelectedItems = paperScope.project.selectedItems.filter(
-    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper && !(transformHooks.isLayerLocked ? transformHooks.isLayerLocked(item.layer) : item.layer.locked)
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
 
   const selectedInActive = allSelectedItems.filter((item) => targetLayers.includes(item.layer));
@@ -230,7 +229,7 @@ export function duplicateSelection(): paper.Item[] {
     return duplicated;
   }
   const items = getTopLevelItems(paperScope.project.selectedItems.filter(
-    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper && !(transformHooks.isLayerLocked ? transformHooks.isLayerLocked(item.layer) : item.layer.locked)
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   ));
   if (items.length === 0) return [];
 

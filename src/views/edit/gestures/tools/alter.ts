@@ -6,13 +6,10 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { Drag, Press, ToolContext } from "../drag";
 import { panDrag } from "./pan";
+import { handleTolerance, reach } from "../hit-test";
 
 export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
   const s = Engine.settings;
-  const activeLayer = Engine.getActiveLayer();
-  if (Engine.isLayerLocked(activeLayer)) {
-    return panDrag(ctx, e);
-  }
   if (AlterEngine.alterState.mode === "slash_spread") {
     const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
       segments: true,
@@ -36,7 +33,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
 
     return panDrag(ctx, e);
   } else if (AlterEngine.alterState.mode === "add_seam") {
-    const hit = AlterEngine.seamHitAt(pt, (e.pointerType === "touch" ? 22 : 14) / s.zoom);
+    const hit = AlterEngine.seamHitAt(pt, handleTolerance(e));
     if (hit?.kind === "point") {
       ctx.magnifier.updateMagnifier(e);
       return seamPointDrag(ctx, hit.index, isSecondTap());
@@ -87,7 +84,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
     // Move, Turn and Flip, above the template.
     const hitButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
       fill: true,
-      tolerance: (e.pointerType === "touch" ? 8 : 4) / s.zoom,
+      tolerance: reach(e, 8, 4),
       match: (hit: paper.HitResult) => !!(hit.item?.data?.isBustMove || hit.item?.data?.isBustTurn || hit.item?.data?.isBustFlip),
     });
     if (hitButton?.item?.data?.isBustMove) {

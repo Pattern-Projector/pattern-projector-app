@@ -24,6 +24,8 @@ import { placeStampAt, pressStamp } from "./tools/stamp";
 import { pressText } from "./tools/text";
 import { pressSelectionHandle, startTwist } from "./tools/transform";
 
+type HoverCursor = "move" | "rotate" | "resize";
+
 export function setupEditGestures(
   wrapper: HTMLElement,
   deps: EditGestureDeps
@@ -37,11 +39,20 @@ export function setupEditGestures(
 
   let lastTapTime = -Infinity;
   let lastTapPos = { clientX: 0, clientY: 0 };
-  let hoveringHandleCursor: "move" | "rotate" | "resize" | null = null;
+  /** The cursor is showing what the button under it does. */
+  let isOverButton = false;
   const { updateMagnifier, refreshMagnifier, hideMagnifier } = createGestureMagnifier(deps);
   const cursor = createGestureCursor(wrapper, deps);
   const { applyHandleCursor, restoreCursor } = cursor;
   const toPattern = (x: number, y: number) => viewToProject(wrapper, x, y);
+
+  /** Shows the cursor for the button under a hovering pointer, or puts the usual one back once it's off. */
+  const showHoverCursor = (button: HoverCursor | null) => {
+    if (button) applyHandleCursor(button);
+    else if (isOverButton) restoreCursor();
+    isOverButton = !!button;
+  };
+
   /** Two fingers zooming and panning, or turning the piece picked: one or the other. */
   let pinch: ReturnType<typeof startPinch> | null = null;
   let twist: ReturnType<typeof startTwist> | null = null;
@@ -55,6 +66,9 @@ export function setupEditGestures(
     },
     magnifier: { updateMagnifier, refreshMagnifier, hideMagnifier },
     cursor,
+    showNudge: (e) => {
+      if (e.pointerType !== "mouse") deps.penNudge?.show();
+    },
     capture: (e) => {
       try {
         wrapper.setPointerCapture(e.pointerId);
@@ -118,6 +132,28 @@ export function setupEditGestures(
     drag?.move(e, toPattern(e.clientX, e.clientY));
   };
 
+  /** What a press does with the tool in use. */
+  const pressTool = (e: PointerEvent, pt: paper.Point): Press => {
+    const tool = Engine.settings.activeTool;
+    const secondTap = () => isSecondTap(e);
+    switch (tool) {
+      case "select": return pressSelect(ctx, e, pt, secondTap);
+      case "trace": return pen.press(e, pt, secondTap);
+      case "node": return pressPoints(ctx, bendHover, e, pt, secondTap);
+      case "notch": return pressNotch(ctx, e, pt);
+      case "guideline":
+      case "measure": return pressMeasure(ctx, e, pt);
+      case "rectangle": return pressRectangle(ctx, e, pt);
+      case "text": return pressText(ctx, e, pt);
+      case "stamp": return pressStamp(ctx, e, pt);
+      case "alter": return pressAlter(ctx, e, pt, secondTap);
+      case "seam_allowance":
+        pressSeamAllowance(ctx, pt);
+        return null;
+      default: return null;
+    }
+  };
+
   const onPointerDown = (e: PointerEvent) => {
     pointers.set(e.pointerId, e);
     pointerStartPos.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
@@ -138,7 +174,7 @@ export function setupEditGestures(
       const pts = Array.from(pointers.values());
       const s = Engine.settings;
       const activeLayer = Engine.paperScope?.project?.activeLayer ?? null;
-      if (s.activeTool === "select" && Engine.isPiecePicked() && activeLayer && !Engine.isLayerLocked(activeLayer)) {
+      if (s.activeTool === "select" && Engine.isPiecePicked() && activeLayer) {
         const bounds = Engine.getLayerContentBounds(activeLayer)?.expand(24 / s.zoom);
         const p1 = toPattern(pts[0].clientX, pts[0].clientY);
         const p2 = toPattern(pts[1].clientX, pts[1].clientY);
@@ -172,10 +208,7 @@ export function setupEditGestures(
 
       // Choosing a piece's grainline or fold side: a tap on a matching line chooses it, anywhere else exits pick mode. A drag pans.
       if (isPickingLine()) {
-        startDrag(panDrag(ctx, e, () => handleCuttingLinePickTap(pt, s.zoom, () => {
-          deps.renderDrawings();
-          deps.refreshUI?.();
-        })));
+        startDrag(panDrag(ctx, e, () => handleCuttingLinePickTap(pt, s.zoom, ctx.redraw)));
         return;
       }
 
@@ -185,8 +218,7 @@ export function setupEditGestures(
         if (pill) {
           startDrag(panDrag(ctx, e, () => {
             setPickingLine(pill);
-            deps.renderDrawings();
-            deps.refreshUI?.();
+            ctx.redraw();
           }));
           return;
         }
@@ -196,8 +228,7 @@ export function setupEditGestures(
       if (isJoiningPieces()) {
         startDrag(panDrag(ctx, e, () => {
           handleJoinPiecesTap(pt, s.zoom);
-          deps.renderDrawings();
-          deps.refreshUI?.();
+          ctx.redraw();
         }));
         return;
       }
@@ -217,71 +248,31 @@ export function setupEditGestures(
         return;
       }
 
-      // --- ALTER TOOL ---
-      if (s.activeTool === "alter") {
-        startDrag(pressAlter(ctx, e, pt, () => isSecondTap(e)));
-        return;
-      }
-
-      // --- 1. PEN / TRACE TOOL ---
-      if (s.activeTool === "trace") {
-        startDrag(pen.press(e, pt, () => isSecondTap(e)));
-        return;
-      }
-
-      // --- 1b. POINTS / NODE TOOL ---
-      if (s.activeTool === "node") {
-        startDrag(pressPoints(ctx, bendHover, e, pt, () => isSecondTap(e)));
-        return;
-      }
-
-      // --- 2. NOTCH TOOL ---
-      if (s.activeTool === "notch") {
-        startDrag(pressNotch(ctx, e, pt));
-        return;
-      }
-
-      // --- 3. MEASURE / GUIDELINE TOOL ---
-      if (s.activeTool === "guideline" || s.activeTool === "measure") {
-        startDrag(pressMeasure(ctx, e, pt));
-        return;
-      }
-
-      // Rectangle, Text and Stamp add to the active layer: if it's locked, a drag only pans.
-      if (["rectangle", "text", "stamp"].includes(s.activeTool) && Engine.isLayerLocked(Engine.getActiveLayer())) {
-        startDrag(panDrag(ctx, e));
-        return;
-      }
-
-      // --- RECTANGLE TOOL ---
-      if (s.activeTool === "rectangle") {
-        startDrag(pressRectangle(ctx, e, pt));
-        return;
-      }
-
-      // --- 4. TEXT TOOL ---
-      if (s.activeTool === "text") {
-        startDrag(pressText(ctx, e, pt));
-        return;
-      }
-
-      // --- 5. STAMP TOOL ---
-      if (s.activeTool === "stamp") {
-        startDrag(pressStamp(ctx, e, pt));
-        return;
-      }
-
-      // --- 6. SEAM ALLOWANCE TOOL ---
-      if (s.activeTool === "seam_allowance") {
-        pressSeamAllowance(ctx, pt);
-        return;
-      }
-
-      // --- 9. SELECT TOOL (V) ---
-      if (s.activeTool === "select") {
-        startDrag(pressSelect(ctx, e, pt, () => isSecondTap(e)));
-      }
+      startDrag(pressTool(e, pt));
     }
+  };
+
+  /** The button under the pointer, of the box round what's picked or of the bust template. */
+  const buttonAt = (pt: paper.Point): HoverCursor | null => {
+    const s = Engine.settings;
+    if ((s.activeTool === "select" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
+      const data = Engine.layoutSelectionGroup.hitTest(pt, {
+        fill: true,
+        stroke: true,
+        tolerance: 14 / s.zoom,
+        match: (h: paper.HitResult) => !!(h.item?.data?.isMoveHandle || h.item?.data?.isRotateHandle || h.item?.data?.isScaleHandle),
+      })?.item?.data;
+      return data?.isMoveHandle ? "move" : data?.isRotateHandle ? "rotate" : data?.isScaleHandle ? "resize" : null;
+    }
+    if (s.activeTool === "alter" && AlterEngine.alterState.mode === "bust_adjustment") {
+      const data = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+        fill: true,
+        tolerance: 4 / s.zoom,
+        match: (h: paper.HitResult) => !!(h.item?.data?.isBustMove || h.item?.data?.isBustTurn),
+      })?.item?.data;
+      return data ? (data.isBustMove ? "move" : "rotate") : null;
+    }
+    return null;
   };
 
   const onPointerMove = (e: PointerEvent) => {
@@ -307,48 +298,7 @@ export function setupEditGestures(
         }
       }
 
-      if (!keyboard.isSpacePressed() && (s.activeTool === "select" || s.activeTool === "stamp" || s.activeTool === "text") && Engine.layoutSelectionGroup) {
-        const tol = 14 / s.zoom;
-        const hitHandle = Engine.layoutSelectionGroup.hitTest(pt, {
-          fill: true,
-          stroke: true,
-          tolerance: tol,
-          match: (h: paper.HitResult) => !!(h.item?.data?.isMoveHandle || h.item?.data?.isRotateHandle || h.item?.data?.isScaleHandle),
-        });
-        const d = hitHandle?.item?.data;
-        const nextKind: "move" | "rotate" | "resize" | null = d?.isMoveHandle
-          ? "move"
-          : d?.isRotateHandle
-          ? "rotate"
-          : d?.isScaleHandle
-          ? "resize"
-          : null;
-        if (nextKind) {
-          hoveringHandleCursor = nextKind;
-          applyHandleCursor(nextKind);
-        } else if (hoveringHandleCursor) {
-          hoveringHandleCursor = null;
-          restoreCursor();
-        }
-      } else if (!keyboard.isSpacePressed() && s.activeTool === "alter" && AlterEngine.alterState.mode === "bust_adjustment") {
-        // The bust template's Move and Turn buttons show they move or turn it.
-        const onButton = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-          fill: true,
-          tolerance: 4 / s.zoom,
-          match: (h: paper.HitResult) => !!(h.item?.data?.isBustMove || h.item?.data?.isBustTurn),
-        });
-        if (onButton) {
-          const kind = onButton.item?.data?.isBustMove ? "move" : "rotate";
-          hoveringHandleCursor = kind;
-          applyHandleCursor(kind);
-        } else if (hoveringHandleCursor) {
-          hoveringHandleCursor = null;
-          restoreCursor();
-        }
-      } else if (hoveringHandleCursor) {
-        hoveringHandleCursor = null;
-        restoreCursor();
-      }
+      showHoverCursor(keyboard.isSpacePressed() ? null : buttonAt(pt));
 
       return;
     }
@@ -421,10 +371,7 @@ export function setupEditGestures(
     const ending = takeDrag();
     ending?.end(e, pt, !isDragThresholdExceeded);
 
-    if (hoveringHandleCursor) {
-      hoveringHandleCursor = null;
-      restoreCursor();
-    }
+    showHoverCursor(null);
 
     pointers.delete(e.pointerId);
     pointerStartPos.delete(e.pointerId);
@@ -465,10 +412,7 @@ export function setupEditGestures(
     endTwist();
     pinch = null;
 
-    if (hoveringHandleCursor) {
-      hoveringHandleCursor = null;
-      restoreCursor();
-    }
+    showHoverCursor(null);
 
     isDragThresholdExceeded = false;
     pointers.clear();

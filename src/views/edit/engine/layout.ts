@@ -8,7 +8,6 @@ interface LayoutHooks {
   getFoldEdge?: (layer: paper.Group) => { a: paper.Point; b: paper.Point } | null;
   saveSettings?: () => void;
   getSelectedLayers?: () => paper.Layer[];
-  isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLayerVisible?: (layer: paper.Layer | null | undefined) => boolean;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   /** Makes the copies the pieces need before they're fitted (layout-copies.ts). */

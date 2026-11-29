@@ -38,6 +38,8 @@ export interface ToolContext {
   redraw: () => void;
   magnifier: ReturnType<typeof createGestureMagnifier>;
   cursor: ReturnType<typeof createGestureCursor>;
+  /** On a touch screen, shows the arrows round a loupe that move what's picked a pixel at a time. */
+  showNudge: (e: PointerEvent) => void;
   /** Keeps hearing from the pointer if it leaves the canvas. */
   capture: (e: PointerEvent) => void;
 }

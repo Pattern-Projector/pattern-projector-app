@@ -6,7 +6,6 @@ import { inkKey, inkPoint, inkSurface } from "../ink";
 import { getLayerContentBounds } from "../layout";
 
 interface HandlesHooks {
-  isLayerLocked?: (layer: paper.Layer | null | undefined) => boolean;
   isLassoLayerEligible?: (layer: paper.Layer | null | undefined) => boolean;
   getSelectedStampItem?: () => paper.Item | null;
   getSelectedTextItem?: () => paper.PointText | null;
@@ -278,7 +277,7 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
       const eligibleLayers = paperScope.project.layers.filter((layer) =>
         handlesHooks.isLassoLayerEligible
           ? handlesHooks.isLassoLayerEligible(layer)
-          : layer.name !== 'Background' && layer.visible !== false && (!handlesHooks.isLayerLocked || !handlesHooks.isLayerLocked(layer))
+          : layer.name !== 'Background' && layer.visible !== false
       );
       candidatePaths = eligibleLayers.flatMap((layer) =>
         layer.getItems({
@@ -721,7 +720,7 @@ export function updateLayoutSelectionBoxes() {
   // Otherwise the piece that's picked: a box round all of it. (In Select, only once it's picked.)
   if (settings.activeTool === "select" && !piecePicked) return;
   const activeLayer = paperScope.project.activeLayer;
-  if (!activeLayer || activeLayer.name === 'Background' || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(activeLayer))) return;
+  if (!activeLayer || activeLayer.name === 'Background') return;
 
   const realChildren = activeLayer.children.filter(
     (c) => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false
@@ -784,7 +783,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     }
   }
 
-  if (!path || path.className !== 'Path' || path.segments.length === 0 || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(path.layer))) {
+  if (!path || path.className !== 'Path' || path.segments.length === 0) {
     selectedSegmentsForHandles = [];
     return;
   }

@@ -2,7 +2,8 @@
 import * as Engine from "@/views/edit/engine";
 import { layoutLayerAt } from "@/views/edit/layout-pieces";
 import type { Drag, Press, ToolContext } from "../drag";
-import { distanceTo, findStampAtPoint, isBendable, lineTolerance, pathAt } from "../hit-test";
+import { distanceTo, findStampAtPoint, isBendable, lineTolerance, pathAt, pickTolerance } from "../hit-test";
+import { letGoOfPicked } from "./let-go";
 import { panDrag } from "./pan";
 import { boxDrag, lassoDrag } from "./selection-shape";
 import { writeDrag } from "./text";
@@ -10,7 +11,6 @@ import { itemsDrag, piecesDrag, pressItem } from "./transform";
 
 /** Select: a whole piece picked, to move or turn (rather than lines of it). */
 function pickPiece(ctx: ToolContext, layer: paper.Layer) {
-  const { deps } = ctx;
   Engine.paperScope?.project.deselectAll();
   Engine.setActiveGrainlineItem(null);
   Engine.setActiveStampItem(null);
@@ -21,24 +21,14 @@ function pickPiece(ctx: ToolContext, layer: paper.Layer) {
   Engine.setPiecePicked(true);
   Engine.clearPathHandles();
   Engine.updateLayoutSelectionBoxes();
-  deps.renderDrawings();
-  if (deps.refreshUI) deps.refreshUI();
+  ctx.redraw();
 }
 
-/** Lets go of everything picked, on the canvas and in the toolbar. */
+/** Lets go of everything picked, and stops picking more than one. */
 function letGoOfEverything(ctx: ToolContext) {
-  const { deps } = ctx;
   if (!Engine.paperScope) return;
-  Engine.setPiecePicked(false);
   Engine.setSelectMore(false);
-  Engine.paperScope.project.deselectAll();
-  Engine.clearPathHandles();
-  Engine.clearLayoutSelectionBoxes();
-  Engine.setActiveGrainlineItem(null);
-  Engine.setActiveStampItem(null);
-  Engine.setActiveSeamAllowancePath(null, -1);
-  deps.renderDrawings();
-  if (deps.refreshUI) deps.refreshUI();
+  letGoOfPicked(ctx);
 }
 
 /**
@@ -46,12 +36,11 @@ function letGoOfEverything(ctx: ToolContext) {
  * (Select more or Shift adds another style). A drag pans, and a press on what's picked moves it.
  */
 function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
-  const { deps } = ctx;
   if (!Engine.paperScope) return null;
   const layers = Engine.paperScope.project.layers.filter(
-    (l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l),
+    (l) => l.name !== "Background" && Engine.isLayerVisible(l),
   );
-  const tolerance = (e.pointerType === "touch" ? 20 : 12) / Engine.settings.zoom;
+  const tolerance = pickTolerance(e);
   let hit: paper.Item | null = null;
   for (let i = layers.length - 1; i >= 0 && !hit; i--) {
     hit = layers[i].hitTest(pt, {
@@ -77,8 +66,7 @@ function pickStyleAt(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press 
     Engine.setPickedPath(null);
     Engine.clearPathHandles();
     Engine.updateLayoutSelectionBoxes();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+    ctx.redraw();
   });
 }
 
@@ -103,13 +91,13 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
   if (s.selectTool === "rect") return boxDrag(ctx, e, pt);
   if (s.selectTool === "style") return pickStyleAt(ctx, e, pt);
 
-  const unlockedLayers = Engine.paperScope.project.layers.filter(
-    l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
+  const shownLayers = Engine.paperScope.project.layers.filter(
+    l => l.name !== 'Background' && Engine.isLayerVisible(l)
   );
 
   let hitItem: paper.Item | null = null;
   let hitLayer: paper.Layer | null = null;
-  const selectTolerance = (e.pointerType === "touch" ? 20 : 12) / s.zoom;
+  const selectTolerance = pickTolerance(e);
 
   const isDoubleTap = isSecondTap();
 
@@ -130,8 +118,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
       Engine.setSelectedFabric(copy ? (copy.data.layoutFabric as string) : fabricHit!.id);
       Engine.updateLayoutSelectionBoxes();
       if (!copy && fabricHit) deps.onFabricPicked?.();
-      deps.renderDrawings();
-      deps.refreshUI?.();
+      ctx.redraw();
     });
   }
   // Off the fabrics: what was picked on them is let go.
@@ -160,14 +147,13 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
       Engine.setActiveStampItem(clickedStamp);
       Engine.clearPathHandles();
       Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
     };
     return pressItem(ctx, e, clickedStamp.selected, selectStamp);
   }
 
-  for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-    const ly = unlockedLayers[i];
+  for (let i = shownLayers.length - 1; i >= 0; i--) {
+    const ly = shownLayers[i];
     const hit = ly.hitTest(pt, {
       fill: true,
       stroke: true,
@@ -182,10 +168,10 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
     }
   }
 
-  // Fallback: check if tap is inside the content bounds of any visible, unlocked group
+  // Fallback: check if tap is inside the content bounds of any visible group
   if (!hitLayer) {
-    for (let i = unlockedLayers.length - 1; i >= 0; i--) {
-      const ly = unlockedLayers[i];
+    for (let i = shownLayers.length - 1; i >= 0; i--) {
+      const ly = shownLayers[i];
       const bounds = Engine.getLayerContentBounds(ly);
       if (bounds && bounds.contains(pt)) {
         hitLayer = ly;
@@ -235,8 +221,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
         Engine.setPickedPath(lines.length === 1 && line.selected ? line : null);
         Engine.clearPathHandles();
         Engine.updateLayoutSelectionBoxes();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        ctx.redraw();
       };
       return pressItem(ctx, e, line.selected && !additive, selectLine);
     }
@@ -281,8 +266,7 @@ export function pressSelect(ctx: ToolContext, e: PointerEvent, pt: paper.Point, 
           if (Engine.paperScope!.project.selectedItems.length === 0) Engine.setSelectMore(false);
           Engine.clearPathHandles();
           Engine.updateLayoutSelectionBoxes();
-          deps.renderDrawings();
-          if (deps.refreshUI) deps.refreshUI();
+          ctx.redraw();
         };
         return pressItem(ctx, e, target.selected && !additive, selectTarget);
       } else {

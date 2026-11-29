@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import type { BendHover } from "../bend-hover";
 import type { Drag, Press, ToolContext } from "../drag";
-import { bendableCurveAt, lineTolerance, pathAt, type Bend } from "../hit-test";
+import { bendableCurveAt, handleTolerance, lineTolerance, pathAt, type Bend } from "../hit-test";
 import { panDrag } from "./pan";
 import { boxDrag, lassoDrag } from "./selection-shape";
 
@@ -15,7 +15,7 @@ type ShownPoint = { segment: paper.Segment; path: paper.Path };
 /** The point of the line whose points are shown, under pt, or null (any line's, with `anyPath`
  * and no line's shown). */
 export function shownPointAt(pt: paper.Point, e: PointerEvent, anyPath = false): ShownPoint | null {
-  const tolerance = (e.pointerType === "touch" ? 22 : 14) / Engine.settings.zoom;
+  const tolerance = handleTolerance(e);
   const hit = Engine.pathHandlesGroup?.hitTest(pt, {
     fill: true,
     stroke: true,
@@ -28,7 +28,7 @@ export function shownPointAt(pt: paper.Point, e: PointerEvent, anyPath = false):
     ? [shown]
     : anyPath
       ? (Engine.paperScope?.project.layers ?? [])
-          .filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l))
+          .filter((l) => l.name !== "Background" && Engine.isLayerVisible(l))
           .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper }) as paper.Path[])
       : [];
   for (const path of paths) {
@@ -70,8 +70,7 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
       ctx.magnifier.updateMagnifier(e);
     },
     end: (e, _pt, wasTap) => {
-      // On a touch screen, arrows round a loupe on the point picked move it a pixel at a time.
-      if (e.pointerType !== "mouse" && Engine.getSelectedSegmentsForHandles().length === 1) ctx.deps.penNudge?.show();
+      if (Engine.getSelectedSegmentsForHandles().length === 1) ctx.showNudge(e);
       // An end of an open line let go on its other end: the ends are joined.
       const { path, segment } = hit;
       const other = segment === path.firstSegment ? path.lastSegment : segment === path.lastSegment ? path.firstSegment : null;
@@ -83,8 +82,7 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
       ctx.magnifier.hideMagnifier();
       Engine.saveSettings();
       if (path.isInserted()) Engine.updatePathHandles(path);
-      ctx.deps.renderDrawings();
-      if (ctx.deps.refreshUI) ctx.deps.refreshUI();
+      ctx.redraw();
     },
     cancel: () => {
       Engine.saveSettings();
@@ -140,11 +138,10 @@ function waypointDrag(ctx: ToolContext, hover: BendHover, waypoint: DraggedWaypo
       if (ref && !seed) {
         Engine.setSelectedWaypoint(ref);
         Engine.saveSettings();
-        if (e.pointerType !== "mouse") ctx.deps.penNudge?.show();
+        ctx.showNudge(e);
       }
       Engine.updatePathHandles(path);
-      ctx.deps.renderDrawings();
-      if (ctx.deps.refreshUI) ctx.deps.refreshUI();
+      ctx.redraw();
     },
     cancel: () => Engine.saveSettings(),
   };
@@ -180,9 +177,8 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
   const { deps } = ctx;
   // A double-click on a waypoint makes it a point, if it's close enough to it.
   const near = Engine.waypointAt(pt, lineTolerance(e));
-  if (isDoubleTap && near && !near.ghost && !Engine.isLayerLocked(near.path.layer) && Engine.makePointOfWaypoint(near)) {
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+  if (isDoubleTap && near && !near.ghost && Engine.makePointOfWaypoint(near)) {
+    ctx.redraw();
     return null;
   }
   const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
@@ -195,14 +191,12 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
     ctx.capture(e);
     Engine.updatePathHandles(waypoint.path);
     ctx.magnifier.updateMagnifier(e);
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+    ctx.redraw();
     return waypointDrag(ctx, hover, { path: waypoint.path, curve: waypoint.curve, ref, seed: !!waypoint.ghost });
   }
 
   const hit = shownPointAt(pt, e, anyPath);
   if (!hit) return undefined;
-  if (Engine.isLayerLocked(hit.path.layer)) return null;
   Engine.setSelectedWaypoint(null);
   const current = Engine.getSelectedSegmentsForHandles();
   if (e.shiftKey || Engine.isSelectMore()) {
@@ -213,22 +207,20 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
     Engine.setSelectedSegmentsForHandles([hit.segment]);
   }
   Engine.updatePathHandles(hit.path);
-  if (deps.refreshUI) deps.refreshUI();
+  deps.refreshUI?.();
   Engine.pushHistory(t("Edit.historyMovedPoints"));
   return pointDrag(ctx, hit, pt);
 }
 
 /** A double-click on a line adds a point there: true if it did. */
 export function addPointOnDoubleClick(ctx: ToolContext, e: PointerEvent, pt: paper.Point): boolean {
-  const { deps } = ctx;
   if (!Engine.paperScope) return false;
   const path = pathAt(pt, lineTolerance(e));
-  if (path && !Engine.isLayerLocked(path.layer)) {
+  if (path) {
     Engine.paperScope.project.deselectAll();
     Engine.setSelectedWaypoint(null);
     if (Engine.addPointAt(path, pt)) {
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
       return true;
     }
   }
@@ -237,7 +229,6 @@ export function addPointOnDoubleClick(ctx: ToolContext, e: PointerEvent, pt: pap
 
 /** A line picked with a tap: its points are shown, none of them picked. */
 export function showPointsOf(ctx: ToolContext, path: paper.Path) {
-  const { deps } = ctx;
   Engine.paperScope?.project.deselectAll();
   path.layer?.activate();
   if (path.layer) Engine.settings.activeLayerName = path.layer.name;
@@ -245,15 +236,12 @@ export function showPointsOf(ctx: ToolContext, path: paper.Path) {
   Engine.setSelectedWaypoint(null);
   Engine.clearSelectedSegmentsForHandles();
   Engine.updatePathHandles(path);
-  deps.renderDrawings();
-  if (deps.refreshUI) deps.refreshUI();
+  ctx.redraw();
 }
 
 export function pressPoints(ctx: ToolContext, hover: BendHover, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press {
-  const { deps } = ctx;
   const s = Engine.settings;
   if (!Engine.paperScope) return null;
-  if (Engine.isLayerLocked(Engine.getActiveLayer())) return panDrag(ctx, e);
   const isDoubleTap = isSecondTap();
   if (isDoubleTap && !shownPointAt(pt, e, true) && addPointOnDoubleClick(ctx, e, pt)) return null;
   const grabbed = grabShownPoint(ctx, hover, e, pt, true, isDoubleTap);
@@ -276,7 +264,6 @@ export function pressPoints(ctx: ToolContext, hover: BendHover, e: PointerEvent,
     Engine.setSelectMore(false);
     Engine.clearPathHandles();
     Engine.paperScope?.project.deselectAll();
-    deps.renderDrawings();
-    if (deps.refreshUI) deps.refreshUI();
+    ctx.redraw();
   });
 }

@@ -3,11 +3,6 @@ import * as Engine from "@/views/edit/engine";
 import type { Drag, ToolContext } from "../drag";
 import { lineTolerance } from "../hit-test";
 
-/** On a touch screen, arrows round a loupe move the end picked a pixel at a time. */
-function showNudge(ctx: ToolContext, e: PointerEvent) {
-  if (e.pointerType !== "mouse") ctx.deps.penNudge?.show();
-}
-
 /** Drawing a measurement from `start`. It's only kept if it's long enough to be meant. */
 function newDrag(ctx: ToolContext, start: paper.Point): Drag {
   const clear = () => {
@@ -28,7 +23,7 @@ function newDrag(ctx: ToolContext, start: paper.Point): Drag {
       }
       Engine.addGuideline(start, pt, Engine.activeFabric().unit || "in");
       Engine.setSelectedMeasureEnd(1);
-      showNudge(ctx, e);
+      ctx.showNudge(e);
       Engine.clearLiveGuidelinePreview();
       ctx.magnifier.hideMagnifier();
       ctx.redraw();
@@ -54,7 +49,7 @@ function endDrag(ctx: ToolContext, end: 0 | 1): Drag {
     end: (e) => {
       save();
       ctx.magnifier.hideMagnifier();
-      showNudge(ctx, e);
+      ctx.showNudge(e);
       ctx.redraw();
     },
     cancel: save,

@@ -3,10 +3,19 @@ import * as Engine from "@/views/edit/engine";
 
 export type Bend = { curve: paper.Curve; path: paper.Path };
 
-/** How near a press has to be to a line to be on it: further for a finger. */
-export function lineTolerance(e: PointerEvent): number {
-  return (e.pointerType === "touch" ? 20 : 10) / Engine.settings.zoom;
+/** How near a press has to be to count, in the pattern: further for a finger. Both are screen pixels. */
+export function reach(e: PointerEvent, finger: number, mouse: number): number {
+  return (e.pointerType === "touch" ? finger : mouse) / Engine.settings.zoom;
 }
+
+/** How near a press has to be to a line to be on it. */
+export const lineTolerance = (e: PointerEvent) => reach(e, 20, 10);
+
+/** The same for picking something. */
+export const pickTolerance = (e: PointerEvent) => reach(e, 20, 12);
+
+/** The same for what's grabbed: buttons, points and stamps. */
+export const handleTolerance = (e: PointerEvent) => reach(e, 22, 14);
 
 export function isBendable(item: paper.Item | null): boolean {
   if (!item || item.className !== "Path" || item.name === "fabricBoundary") return false;
@@ -19,7 +28,7 @@ export function isBendable(item: paper.Item | null): boolean {
 }
 
 /**
- * The path under pt, in any piece that's shown and not locked, with its piece made the active
+ * The path under pt, in any piece that's shown, with its piece made the active
  * one. Of the lines near enough, the nearest: zoomed out, a big pattern has several lines within
  * reach of the pointer, and the one drawn on top isn't always the one meant. A grainline or
  * arrow gives its line. Null when there's none.
@@ -27,7 +36,7 @@ export function isBendable(item: paper.Item | null): boolean {
 export function pathAt(pt: paper.Point, tolerance: number): paper.Path | null {
   const project = Engine.paperScope?.project;
   if (!project) return null;
-  const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+  const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l));
   let best: { path: paper.Path; layer: paper.Layer; dist: number } | null = null;
   for (let i = layers.length - 1; i >= 0; i--) {
     const ly = layers[i];
@@ -120,7 +129,7 @@ function collectBendablePaths(
 export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null {
   const project = Engine.paperScope?.project;
   if (!project) return null;
-  const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l));
+  const layers = project.layers.filter((l) => l.name !== "Background" && Engine.isLayerVisible(l));
   const pad = tolerance * 1.5 + 4;
   const candidates: { path: paper.Path; hitPt: paper.Point; hitTol: number; parent: paper.Item }[] = [];
   for (let i = layers.length - 1; i >= 0; i--) {

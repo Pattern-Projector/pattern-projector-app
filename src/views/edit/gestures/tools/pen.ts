@@ -165,7 +165,7 @@ export function createPen(ctx: ToolContext, hover: BendHover) {
     }
     deps.renderDrawings();
     ctx.magnifier.updateMagnifier(e);
-    if (deps.refreshUI) deps.refreshUI();
+    deps.refreshUI?.();
   };
 
   /** Takes away the dashed line to the pointer. */
@@ -203,7 +203,6 @@ export function createPen(ctx: ToolContext, hover: BendHover) {
   const press = (e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean): Press => {
     const s = Engine.settings;
     if (!Engine.paperScope) return null;
-    if (Engine.isLayerLocked(Engine.getActiveLayer())) return panDrag(ctx, e);
     const isDoubleTap = isSecondTap();
     if (isDoubleTap && !shownPointAt(pt, e)) {
       // A double-click on a selected/active line adds a point there.
@@ -237,7 +236,7 @@ export function createPen(ctx: ToolContext, hover: BendHover) {
         fill: true,
         tolerance: 12 / s.zoom,
         match: (h: paper.HitResult) =>
-          h.item?.className === "PointText" && !!(h.item?.data?.isPieceLabel || h.item?.data?.isCutLabel) && !Engine.isLayerLocked(h.item?.layer),
+          h.item?.className === "PointText" && !!(h.item?.data?.isPieceLabel || h.item?.data?.isCutLabel),
       });
       if (hitLabel?.item) {
         const label = hitLabel.item as paper.PointText;

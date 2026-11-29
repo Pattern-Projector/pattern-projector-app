@@ -238,6 +238,22 @@ describe("edit view gestures: panning, picking and moving", () => {
   });
 
   describe("the Move button", () => {
+    it("hovering over it shows the move cursor, until the pointer's off it or Space is held", () => {
+      new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
+      tap(200, 250);
+      const { x, y } = handle("isMoveHandle");
+      const hover = (px: number, py: number) => send("pointermove", px, py, 9);
+      hover(x, y);
+      expect(wrapper.dataset.cursor).toBe("move");
+      hover(700, 100);
+      expect(wrapper.dataset.cursor).toBeUndefined();
+      hover(x, y);
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+      hover(x, y);
+      expect(wrapper.dataset.cursor).not.toBe("move");
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+    });
+
     it("drags the picked piece, and one undo puts it back", () => {
       new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
       Engine.resetHistory("Opened");

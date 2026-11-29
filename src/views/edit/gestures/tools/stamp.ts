@@ -1,16 +1,13 @@
 /** The stamp tool: a press on a stamp picks it; elsewhere it puts one down, which can be dragged. */
 import * as Engine from "@/views/edit/engine";
 import type { Press, ToolContext } from "../drag";
-import { findStampAtPoint, outermostGroupOf } from "../hit-test";
+import { findStampAtPoint, handleTolerance, outermostGroupOf } from "../hit-test";
 import { itemsDrag, pressItem } from "./transform";
 
 /** Puts a stamp down at a point, and picks it. */
 export function placeStampAt(ctx: ToolContext, pt: paper.Point, iconName?: string): paper.Group | null {
-  const { deps } = ctx;
   if (!Engine.paperScope || !Engine.paperScope.project) return null;
   const s = Engine.settings;
-  const activeLayer = Engine.getActiveLayer();
-  if (Engine.isLayerLocked(activeLayer)) return null;
 
   const icon = iconName || s.currentStampIcon || "svg-buttonhole";
   Engine.pushHistory();
@@ -40,17 +37,14 @@ export function placeStampAt(ctx: ToolContext, pt: paper.Point, iconName?: strin
   Engine.setActiveStampItem(stampGroup);
   Engine.saveSettings();
   Engine.updateLayoutSelectionBoxes();
-  deps.renderDrawings();
-  if (deps.refreshUI) deps.refreshUI();
+  ctx.redraw();
   return stampGroup;
 }
 
 export function pressStamp(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Press {
-  const { deps } = ctx;
-  const s = Engine.settings;
   if (!Engine.paperScope) return null;
   // First check if clicking an existing stamp to select and drag it
-  const stampTolerance = (e.pointerType === "touch" ? 22 : 14) / s.zoom;
+  const stampTolerance = handleTolerance(e);
   const existingStamp = findStampAtPoint(pt, stampTolerance);
   if (existingStamp) {
     const selectStamp = () => {
@@ -58,8 +52,7 @@ export function pressStamp(ctx: ToolContext, e: PointerEvent, pt: paper.Point): 
       existingStamp.selected = true;
       Engine.setActiveStampItem(existingStamp);
       Engine.updateLayoutSelectionBoxes();
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
     };
     return pressItem(ctx, e, existingStamp.selected, selectStamp);
   }

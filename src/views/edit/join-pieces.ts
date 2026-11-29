@@ -37,9 +37,9 @@ export function cancelJoiningPieces(): boolean {
   return true;
 }
 
-/** Picks a piece, or lets it go. Pieces that can't be joined (altered, locked) aren't picked. */
+/** Picks a piece, or lets it go. Altered pieces can't be joined, so aren't picked. */
 export function toggleJoinPiece(layer: paper.Layer): void {
-  if (!picked || !Engine.canJoinPiece(layer) || Engine.isLayerLocked(layer)) return;
+  if (!picked || !Engine.canJoinPiece(layer)) return;
   picked = picked.includes(layer) ? picked.filter((l) => l !== layer) : [...picked, layer];
 }
 

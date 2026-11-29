@@ -3,10 +3,10 @@ import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { nudgeTarget } from "../pen-nudge";
 
-/** The lines and texts picked in unlocked pieces, each once: a group that's picked, not its lines too. */
+/** The lines and texts picked, each once: a group that's picked, not its lines too. */
 export function topPickedItems(): paper.Item[] {
   const picked = Engine.paperScope?.project?.selectedItems.filter(
-    (item) => item.name !== "fabricBoundary" && !item.data?.isHelper && (!item.layer || !Engine.isLayerLocked(item.layer)),
+    (item) => item.name !== "fabricBoundary" && !item.data?.isHelper,
   ) ?? [];
   const tops = new Set<paper.Item>();
   for (const item of picked) {
@@ -45,7 +45,7 @@ export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key
   // Several points picked on the line whose points are shown.
   const path = Engine.selectedPathForHandles;
   const points = Engine.getSelectedSegmentsForHandles();
-  if (path && points.length > 0 && !Engine.isLayerLocked(path.layer)) {
+  if (path && points.length > 0) {
     if (!held) Engine.pushHistory(t("Edit.historyMovedPoints"));
     const kept = Engine.holdWaypoints(path);
     for (const seg of points) seg.point = path.globalToLocal(path.localToGlobal(seg.point).add(d));
@@ -54,7 +54,7 @@ export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key
   }
   // The piece picked, whole.
   if (Engine.isPiecePicked()) {
-    const layers = Engine.getSelectedLayers().filter((l) => !Engine.isLayerLocked(l));
+    const layers = Engine.getSelectedLayers();
     if (layers.length === 0) return false;
     if (!held) Engine.pushHistory();
     layers.forEach((layer) => Engine.translateLayerItems(layer, d));

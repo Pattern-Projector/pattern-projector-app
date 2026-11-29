@@ -3,7 +3,6 @@ import * as Engine from "@/views/edit/engine";
 import type { ToolContext } from "../drag";
 
 export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
-  const { deps } = ctx;
   const s = Engine.settings;
   if (!Engine.paperScope) return;
   let targetPath: paper.Path | null = null;
@@ -15,7 +14,6 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
     tolerance: 20 / s.zoom,
     match: (h: paper.HitResult) =>
       h.item &&
-      !Engine.isLayerLocked(h.item.layer) &&
       h.item.name !== 'fabricBoundary' &&
       !h.item.data?.isGrainline &&
       !h.item.data?.isNotch &&
@@ -29,7 +27,6 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
       const piece = targetLayer?.getItems({
         match: (i: paper.Item) =>
           (i.className === 'Path' || i.className === 'CompoundPath') &&
-          !Engine.isLayerLocked(i.layer) &&
           i.name !== 'fabricBoundary' &&
           !i.data?.isGrainline &&
           !i.data?.isNotch &&
@@ -57,7 +54,6 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
       match: (item: paper.Item) =>
         item.className === 'Path' &&
         item.layer?.visible !== false &&
-        !Engine.isLayerLocked(item.layer) &&
         item.name !== 'fabricBoundary' &&
         !item.data?.isGrainline &&
         !item.data?.isNotch &&
@@ -124,8 +120,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
           actualPath.curves[idx].selected = true;
         }
       }
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
+      ctx.redraw();
     } else if (!actualPath.data?.isSeamAllowance) {
       // First click: apply seam allowance to the whole path
       Engine.pushHistory();
@@ -135,8 +130,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
         Engine.paperScope.project.deselectAll();
         actualPath.selected = true;
         Engine.saveSettings();
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
+        ctx.redraw();
       }
     }
   }
