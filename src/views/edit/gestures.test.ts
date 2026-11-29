@@ -1100,5 +1100,89 @@ describe("edit view gestures", () => {
       state.currentFileName = origFileName;
     }
   });
-});
 
+  describe("a gesture the system cancels leaves nothing behind", () => {
+    const touch = (type: string, id: number, x: number, y: number) =>
+      new PointerEvent(type, { clientX: x, clientY: y, pointerId: id, pointerType: "touch", bubbles: true });
+
+    it("twist: the next two fingers off the piece zoom", () => {
+      const layer = new scope.Layer({ name: "Front" });
+      layer.activate();
+      new scope.Path.Rectangle({ point: [100, 100], size: [200, 200], strokeColor: "black" });
+      Engine.settings.activeTool = "select";
+      Engine.resetHistory("Opened");
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 200));
+      wrapper.dispatchEvent(pointer("pointerup", 200, 200));
+
+      wrapper.dispatchEvent(touch("pointerdown", 1, 150, 200));
+      wrapper.dispatchEvent(touch("pointerdown", 2, 250, 200));
+      wrapper.dispatchEvent(touch("pointermove", 1, 165, 165));
+      wrapper.dispatchEvent(touch("pointermove", 2, 235, 235));
+      wrapper.dispatchEvent(touch("pointercancel", 1, 165, 165));
+      wrapper.dispatchEvent(touch("pointercancel", 2, 235, 235));
+      const outline = () => layer.children.find((c) => c.className === "Path") as paper.Path;
+      const angle = () => outline().segments[1].point.subtract(outline().segments[0].point).angle;
+      const turned = angle();
+
+      wrapper.dispatchEvent(touch("pointerdown", 3, 10, 10));
+      wrapper.dispatchEvent(touch("pointerdown", 4, 60, 10));
+      wrapper.dispatchEvent(touch("pointermove", 4, 110, 40));
+      wrapper.dispatchEvent(touch("pointerup", 3, 10, 10));
+      wrapper.dispatchEvent(touch("pointerup", 4, 110, 40));
+      expect(angle()).toBeCloseTo(turned);
+      expect(Engine.settings.zoom).toBeGreaterThan(1);
+    });
+
+    it("adding a seam: a later drag on the line bends it, and doesn't move the point that was pressed", () => {
+      const layer = new scope.Layer({ name: "Skirt" });
+      layer.activate();
+      Engine.settings.activeLayerName = "Skirt";
+      new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
+      AlterEngine.startAlteration("add_seam");
+      const points = () => AlterEngine.alterState.seamPoints;
+      const first = points()[0].point.clone();
+      const middle = first.add(points()[1].point).divide(2);
+
+      wrapper.dispatchEvent(pointer("pointerdown", first.x, first.y));
+      wrapper.dispatchEvent(pointer("pointercancel", first.x, first.y));
+
+      wrapper.dispatchEvent(pointer("pointerdown", middle.x, middle.y));
+      wrapper.dispatchEvent(pointer("pointermove", middle.x, middle.y + 20));
+      wrapper.dispatchEvent(pointer("pointerup", middle.x, middle.y + 20));
+      expect(points()[0].point.x).toBeCloseTo(first.x);
+      expect(points()[0].point.y).toBeCloseTo(first.y);
+      AlterEngine.cancelAlteration();
+      scope.project.clear();
+    });
+
+    it("a press that would have selected: a later Space-click doesn't select", () => {
+      new scope.Layer({ name: "Piece 1" });
+      const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black" });
+      Engine.settings.activeTool = "select";
+
+      wrapper.dispatchEvent(pointer("pointerdown", 200, 100));
+      wrapper.dispatchEvent(pointer("pointercancel", 200, 100));
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " }));
+      wrapper.dispatchEvent(pointer("pointerdown", 500, 500));
+      wrapper.dispatchEvent(pointer("pointerup", 500, 500));
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
+      expect(line.selected).toBe(false);
+    });
+
+    it("resizing text: the next text still gets its size", () => {
+      new scope.Layer({ name: "Piece 1" });
+      Engine.settings.activeTool = "select";
+      Engine.settings.textSize = 40;
+      const text = new scope.PointText({ point: [200, 200], content: "Front", fontSize: 40, fillColor: "black" });
+      text.selected = true;
+      Engine.updateLayoutSelectionBoxes();
+      const handle = Engine.layoutSelectionGroup!.getItems({ match: (i: paper.Item) => !!i.data?.isScaleHandle })[0];
+      const from = handle.bounds.center;
+      const to = from.add(from.subtract(handle.data.center || handle.data.scaleOrigin || text.bounds.center));
+      wrapper.dispatchEvent(pointer("pointerdown", from.x, from.y));
+      wrapper.dispatchEvent(pointer("pointermove", to.x, to.y));
+      wrapper.dispatchEvent(pointer("pointercancel", to.x, to.y));
+      expect(Engine.settings.textSize).toBeGreaterThan(60);
+    });
+  });
+});
