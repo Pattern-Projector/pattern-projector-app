@@ -1,7 +1,7 @@
 /**
  * The edit view: changing the pattern itself (paper.js). The tools on the rail and their options
  * along the top, in the project view's style; the pattern's pieces, history and downloads in a
- * drawer floating in the bottom right. Save puts the edited pattern back in the library.
+ * drawer floating in the top right below the toolbar. Save puts the edited pattern back in the library.
  */
 import { consumePendingEditTool, openPatternMode, setBeforeLeavingEdit } from "@/lib/navigation";
 import "./style.css";

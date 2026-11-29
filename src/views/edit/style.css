@@ -178,7 +178,7 @@
   align-items: center;
 }
 
-/* The button that opens the drawer floats on its own in the bottom right, where the drawer opens. */
+/* The button that opens the drawer floats on its own in the top right below the toolbar, where the drawer opens. */
 .view-edit .edit-drawer-toggle-slot {
   display: contents;
 }
@@ -186,7 +186,7 @@
 .view-edit .edit-drawer-toggle {
   position: absolute;
   right: calc(8px + env(safe-area-inset-right, 0px));
-  bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  top: calc(var(--toolbar-height, 46px) + 16px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   z-index: 21;
   display: flex;
   /* In a row, with grab handles at each end, to move it out of the way. */
@@ -197,6 +197,10 @@
   border: 2px solid var(--border-main);
   border-radius: 12px;
   box-sizing: border-box;
+}
+
+html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
+  top: calc(64px + 16px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
 }
 
 .view-edit .edit-drawer-toggle .btn-ghost:not(.active) {
@@ -217,29 +221,32 @@
   pointer-events: none;
 }
 
-/* The drawer: a panel floating in the bottom right, over the canvas (which stays in use round
+/* The drawer: a panel floating in the top right below the toolbar, over the canvas (which stays in use round
    it). It's dragged by its header, like the other floating panels; once moved it keeps its
-   place by its bottom right corner, so opening a section grows it upwards. While typing on a
-   touch screen it sits above the keyboard (--keyboard-inset). */
+   place by its top right corner, so switching tabs never makes its top edge jump. While typing on a
+   touch screen it shrinks to stay above the keyboard (--keyboard-inset). */
 .view-edit .edit-drawer-slot {
   --drawer-margin: 8px;
-  /* Room left above it for the toolbar along the top: only on screens narrow enough for the two to meet. */
-  --drawer-top-clear: var(--drawer-margin);
+  --drawer-default-top: calc(var(--toolbar-height, 46px) + 2 * var(--drawer-margin) + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   position: absolute;
   right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
-  bottom: calc(var(--drawer-bottom, calc(var(--drawer-margin) + env(safe-area-inset-bottom, 0px))) + var(--keyboard-inset, 0px));
+  top: var(--drawer-top, var(--drawer-default-top));
   z-index: 30;
   display: flex;
+  align-items: flex-start;
   width: min(280px, calc(100% - 2 * var(--drawer-margin)));
-  max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - var(--drawer-top-clear) - env(safe-area-inset-top, 0px));
+  max-height: calc(100% - var(--drawer-top, var(--drawer-default-top)) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
   min-height: 120px;
   pointer-events: none;
 }
 
+html[data-show-labels="true"] .view-edit .edit-drawer-slot {
+  --drawer-default-top: calc(64px + 2 * var(--drawer-margin) + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
+}
+
 .view-edit .edit-drawer {
   --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
-  --cutting-badge: #c2410c;
-  --cutting-badge-bg: color-mix(in srgb, #ea580c 14%, transparent);
+  --cutting-badge: #ea580c;
   --grain-line-color: #2f5d8a;
   --fold-line-color: #7341a8;
   width: 100%;
@@ -253,13 +260,12 @@
   overflow: hidden;
   box-sizing: border-box;
   pointer-events: auto;
-  transform-origin: bottom right;
+  transform-origin: top right;
   animation: editDrawerIn 0.2s ease-out;
 }
 
 html[data-theme="dark"] .view-edit .edit-drawer {
   --cutting-badge: #fb923c;
-  --cutting-badge-bg: color-mix(in srgb, #f97316 20%, transparent);
   --grain-line-color: #7ab3e0;
   --fold-line-color: #c09be8;
 }
@@ -272,16 +278,10 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   animation: none;
 }
 
-@media (max-width: 1100px) {
-  .view-edit .edit-drawer-slot {
-    --drawer-top-clear: 72px;
-  }
-}
-
 @keyframes editDrawerIn {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.97);
+    transform: translateY(-12px) scale(0.97);
   }
   to {
     opacity: 1;
@@ -429,12 +429,16 @@ html[data-theme="dark"] .view-edit .edit-drawer {
 .view-edit .edit-drawer-tab-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   flex-wrap: wrap;
   gap: var(--drawer-btn-gap);
   padding: 0.25rem var(--drawer-edge);
   border-bottom: 1px solid color-mix(in srgb, var(--border-main) 65%, transparent);
   flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-tab-actions .edit-drawer-action-trailing {
+  margin-left: auto;
 }
 
 .view-edit .edit-drawer-tab-actions:empty {
@@ -509,15 +513,15 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   padding-right: var(--drawer-edge);
 }
 
-/* A piece's show/hide and ⋮ buttons show only on the picked piece, on hover or keyboard focus,
-   and while its menu is open; otherwise the name has the whole row. A hidden piece is greyed out.
+/* A piece or fabric's row buttons show only when active, on hover or keyboard focus,
+   and while its menu is open; otherwise the name/size have the row. A hidden piece is greyed out.
    The !important and long selector beat the "Show button labels" rule that shows every button. */
-.view-edit .edit-piece:not(.active):not(:focus-within):not(:hover) .edit-row-btn:not(.is-open) {
+.view-edit :is(.edit-piece, .edit-fabric-row):not(.active):not(:focus-within):not(:hover) .edit-row-btn:not(.is-open) {
   display: none !important;
 }
 
 @media (hover: none) {
-  .view-edit .edit-piece:not(.active):not(:focus-within) .edit-row-btn:not(.is-open) {
+  .view-edit :is(.edit-piece, .edit-fabric-row):not(.active):not(:focus-within) .edit-row-btn:not(.is-open) {
     display: none !important;
   }
 }
@@ -540,14 +544,14 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   }
 }
 
-/* A piece's show/hide, ⋮ and unchecked-cut buttons say what they do: no label over them, even
+/* Row action and unchecked-cut buttons say what they do: no label over them, even
    with button labels on (the row's too narrow for them). */
-html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece :is(.edit-row-btn, .edit-piece-guessed)::before {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) :is(.edit-row-btn, .edit-piece-guessed)::before {
   content: none;
   display: none;
 }
 
-html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn {
   width: var(--drawer-btn) !important;
   height: var(--drawer-btn) !important;
   min-height: 0 !important;
@@ -556,8 +560,8 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-row-btn 
 }
 
 html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-guessed {
-  width: 26px !important;
-  height: 26px !important;
+  width: 18px !important;
+  height: 18px !important;
   min-height: 0 !important;
   min-width: 0 !important;
   padding: 0 !important;
@@ -579,9 +583,16 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 }
 
 .view-edit .edit-fabric-row-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 0.8rem;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.view-edit .edit-fabric-row-size.is-missing-width {
+  color: var(--text-main);
 }
 
 .view-edit .edit-fabric-row.active .edit-fabric-row-size {
@@ -605,8 +616,20 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   opacity: 0.75;
 }
 
-.view-edit .edit-piece-name {
+.view-edit .edit-piece-label {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.view-edit .edit-piece-label:has(.edit-piece-rename) .edit-piece-guessed {
+  display: none;
+}
+
+.view-edit .edit-piece-name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -967,9 +990,9 @@ html[data-theme="dark"] .view-edit .edit-fabric-actions .edit-autofit.is-busy:di
   fill: color-mix(in srgb, var(--primary) 12%, transparent);
 }
 
-/* With button labels on, a piece row's buttons put their name beside the icon, so the row keeps
+/* With button labels on, a row's buttons put their name beside the icon, so the row keeps
    its height. */
-html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only {
   flex-direction: row !important;
   gap: 2px;
   min-height: 0 !important;
@@ -977,7 +1000,7 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
   padding: 0 6px !important;
 }
 
-html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::before {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only::before {
   margin-bottom: 0;
 }
 
@@ -999,7 +1022,7 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
     align-items: center;
   }
 
-  html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only {
+  html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only {
     min-width: 44px !important;
     min-height: 44px !important;
     height: 44px !important;
@@ -1020,6 +1043,7 @@ html[data-show-labels="true"] .view-edit .edit-piece .edit-row-btn.icon-only::be
 /* Phone portrait (A5): drawer opens as a full-width bottom sheet, up to half the screen height. */
 @media (max-width: 719px) {
   .view-edit .edit-drawer-slot {
+    top: auto;
     left: 0;
     right: 0;
     bottom: var(--keyboard-inset, 0px);
@@ -1132,10 +1156,11 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
   .view-edit .edit-drawer-slot {
     left: auto;
     right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
-    bottom: calc(var(--drawer-bottom, calc(var(--drawer-margin) + env(safe-area-inset-bottom, 0px))) + var(--keyboard-inset, 0px));
+    top: var(--drawer-top, var(--drawer-default-top));
+    bottom: auto;
     width: min(280px, 45vw);
     max-width: 45vw;
-    max-height: calc(100% - var(--drawer-bottom, var(--drawer-margin)) - var(--keyboard-inset, 0px) - var(--drawer-top-clear) - env(safe-area-inset-top, 0px));
+    max-height: calc(100% - var(--drawer-top, var(--drawer-default-top)) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
   }
 
   .view-edit .edit-drawer {
@@ -1144,7 +1169,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
     padding-left: 0;
     padding-right: 0;
     padding-bottom: 0;
-    transform-origin: bottom right;
+    transform-origin: top right;
   }
 }
 
@@ -1304,38 +1329,43 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 }
 .view-edit .edit-cutting-line-clear:hover { color: var(--text-main); }
 
-/* Eye-catching orange ? badge for pieces whose cutting hasn't been opened yet. */
+/* Orange dot badge for pieces needing cutting review and fabrics with no width set. */
+.view-edit .edit-attention-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cutting-badge);
+  flex-shrink: 0;
+}
+
+.view-edit .edit-drawer-tab-badge {
+  width: 7px;
+  height: 7px;
+}
+
 .view-edit .edit-piece-guessed {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--cutting-badge) 35%, transparent);
+  border: none;
   border-radius: 999px;
-  background: var(--cutting-badge-bg);
-  color: var(--cutting-badge);
+  background: transparent;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: transform 0.15s ease;
 }
-.view-edit .edit-piece-guessed:hover {
-  background: color-mix(in srgb, var(--cutting-badge) 28%, transparent);
-}
-.view-edit .edit-piece-guessed .edit-piece-cutting-mark {
-  font-size: 1.1rem;
-}
-.view-edit .edit-fabric-guesses .edit-piece-cutting-mark {
-  color: var(--cutting-badge);
-  flex-shrink: 0;
-  font-size: 1.2em;
+.view-edit .edit-piece-guessed:hover .edit-attention-dot {
+  transform: scale(1.25);
 }
 
 .edit-fabric-guesses {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.4rem;
   font-size: 0.85rem;
   white-space: nowrap;
 }

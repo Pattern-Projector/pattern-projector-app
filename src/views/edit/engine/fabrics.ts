@@ -34,11 +34,11 @@ export function fabricName(id: string): string {
   return fabric.name ?? fabricKindName(fabric.kind);
 }
 
-/** Renames a fabric; passing its default kind name clears the custom name. */
+/** Renames a fabric; passing its default kind name clears the custom name when it is that kind's default fabric. */
 export function renameFabric(fabric: Fabric, nextName: string): string {
   const trimmed = nextName.trim();
   if (!trimmed) return fabricName(fabric.id);
-  if (trimmed === fabricKindName(fabric.kind)) delete fabric.name;
+  if (fabric.id === fabric.kind && trimmed === fabricKindName(fabric.kind)) delete fabric.name;
   else fabric.name = trimmed;
   return fabricName(fabric.id);
 }
@@ -51,14 +51,40 @@ function findFabric(id: string): Fabric | null {
   return kind ? newFabric(kind, id) : null;
 }
 
+/** Copies measurement units from the pattern's first fabric onto a newly created fabric. */
+function copyFirstFabricUnits(fabric: Fabric): void {
+  const first = settings.fabrics[0];
+  if (first) {
+    Object.assign(fabric, {
+      unit: first.unit,
+      ...(first.widthUnit ? { widthUnit: first.widthUnit } : {}),
+      ...(first.lengthUnit ? { lengthUnit: first.lengthUnit } : {}),
+    });
+  }
+}
+
 /** Adds the fabric of a kind the pattern has none of, and returns it (or the one it has). */
 export function addFabricOfKind(kind: FabricKind): Fabric {
   const existing = settings.fabrics.find((f) => f.kind === kind);
   if (existing) return existing;
   const fabric = newFabric(kind);
-  // Measured in what the pattern's other fabric is.
-  const first = settings.fabrics[0];
-  if (first) Object.assign(fabric, { unit: first.unit, ...(first.widthUnit ? { widthUnit: first.widthUnit } : {}), ...(first.lengthUnit ? { lengthUnit: first.lengthUnit } : {}) });
+  copyFirstFabricUnits(fabric);
+  settings.fabrics.push(fabric);
+  return fabric;
+}
+
+/** Adds a new fabric to the pattern: the next unused kind, or a numbered custom fabric once all kinds exist. */
+export function addFabric(): Fabric {
+  const nextKind = FABRIC_KINDS.find((k) => !settings.fabrics.some((f) => f.kind === k));
+  if (nextKind) return addFabricOfKind(nextKind);
+  let idx = 2;
+  while (settings.fabrics.some((f) => f.id === `fabric-${idx}`)) idx++;
+  const usedNames = new Set(settings.fabrics.map((f) => fabricName(f.id)));
+  let n = settings.fabrics.length + 1;
+  while (usedNames.has(t("Edit.fabricNumber").replace("{n}", String(n)))) n++;
+  const fabric = newFabric("contrast", `fabric-${idx}`);
+  fabric.name = t("Edit.fabricNumber").replace("{n}", String(n));
+  copyFirstFabricUnits(fabric);
   settings.fabrics.push(fabric);
   return fabric;
 }

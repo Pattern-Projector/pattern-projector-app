@@ -126,6 +126,7 @@ export interface DrawerActions {
 interface DrawerTabSpec {
   id: DrawerTabId;
   label: string;
+  badge?: boolean;
   actions: HTMLElement[];
   body: (HTMLElement | Node)[];
 }
@@ -432,6 +433,43 @@ function keepInView(field: HTMLElement) {
   field.addEventListener("blur", () => vv.removeEventListener("resize", onResize), { once: true });
 }
 
+/**
+ * Attaches double-click and touch long-press inline rename handlers to a row's name element.
+ */
+function attachNameRenameTriggers(
+  nameEl: HTMLElement,
+  onRename: () => void,
+  opts: { onDblClick?: () => void; onHeldChange?: (held: boolean) => void } = {},
+): void {
+  nameEl.ondblclick = (e) => {
+    e.stopPropagation();
+    opts.onDblClick?.();
+    onRename();
+  };
+  let holdTimer: number | null = null;
+  let holdStart = { x: 0, y: 0 };
+  const clearHold = () => {
+    if (holdTimer !== null) window.clearTimeout(holdTimer);
+    holdTimer = null;
+  };
+  nameEl.onpointerdown = (e) => {
+    if (e.pointerType !== "mouse") {
+      opts.onHeldChange?.(false);
+      holdStart = { x: e.clientX, y: e.clientY };
+      clearHold();
+      holdTimer = window.setTimeout(() => {
+        holdTimer = null;
+        opts.onHeldChange?.(true);
+        onRename();
+      }, 500);
+    }
+  };
+  nameEl.onpointermove = (e) => {
+    if (holdTimer !== null && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) clearHold();
+  };
+  nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = clearHold;
+}
+
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
@@ -484,23 +522,12 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       keepInView(input);
     };
     // Double-click, or press and hold on a touch screen, to rename.
-    nameEl.ondblclick = (e) => {
-      e.stopPropagation();
-      rename();
-    };
-    let holdTimer: number | null = null;
-    nameEl.onpointerdown = (e) => {
-      if (e.pointerType !== "mouse") holdTimer = window.setTimeout(rename, 500);
-    };
+    attachNameRenameTriggers(nameEl, rename);
     // How the row was last pressed: a long touch also sends a right-click, which mustn't open the
     // menu over the name being typed.
     let pressedWith = "mouse";
-    nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = () => {
-      if (holdTimer !== null) clearTimeout(holdTimer);
-      holdTimer = null;
-    };
 
-    // A question mark while cutting hasn't been opened yet; disappears once opened.
+    // An orange dot while cutting hasn't been reviewed yet; disappears once opened.
     const cuts = isTracedPiece(layer) || Engine.isCutPiece(layer);
     const isGuessed = cuts && !Engine.getCutting(layer).confirmed;
     const isOpen = cuts && getOpenCuttingPiece() === layer;
@@ -524,8 +551,9 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
             e.stopPropagation();
             toggleCutting();
           },
-        }, [icon("seal_question", { class: "edit-piece-cutting-mark" })])
+        }, [el("span", { class: "edit-attention-dot", "aria-hidden": "true" })])
       : null;
+    const labelEl = el("span", { class: "edit-piece-label" }, [nameEl, ...(guessedBadge ? [guessedBadge] : [])]);
 
     const row = el("div", {
       class: `menu-item edit-piece ${isActive ? "active" : ""} ${visible ? "" : "is-hidden"} ${isPickedToJoin(layer) ? "is-join-picked" : ""}`.trim(),
@@ -585,8 +613,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-piece-more")?.click();
       },
     }, [
-      nameEl,
-      ...(guessedBadge ? [guessedBadge] : []),
+      labelEl,
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);
@@ -616,19 +643,19 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     id: "pieces",
     label: t("Edit.pieces"),
     actions: [
+      splitBtn,
+      smallButton("add_piece", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
+      smallButton("file_plus", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
       ...(allLayers.length > 0
         ? [
             smallButton(
               allVisible ? "visibility" : "visibility_off",
               allVisible ? t("Common.hideAll") : t("Common.showAll"),
               toggleAllPieces,
-              { label: allVisible ? t("Common.hideAll") : t("Common.showAll") },
+              { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
             ),
           ]
         : []),
-      splitBtn,
-      smallButton("add", t("Edit.addPiece"), addPiece, { label: t("Edit.addPieceLabel") }),
-      smallButton("upload_file", t("Edit.importSvg"), () => fileInput.click(), { label: t("Edit.addSvg") }),
     ],
     body: [
       ...(bannerOrWizard ? [bannerOrWizard] : []),
@@ -654,6 +681,28 @@ function fabricShort(fab: Fabric, summary: { moreLength: number }): string {
   return t("Edit.fabricShort")
     .replace("{more}", Engine.formatFabricLength(summary.moreLength, "up", fab))
     .replace("{needed}", Engine.formatFabricLength(needed, "up", fab));
+}
+
+function setFabricSizeLabel(sizeEl: HTMLElement, fab: Fabric): void {
+  const missing = !(fab.width > 0);
+  sizeEl.classList.toggle("is-missing-width", missing);
+  if (missing) {
+    sizeEl.replaceChildren(el("span", { class: "edit-attention-dot", "aria-hidden": "true" }), t("Edit.fabricNoSize"));
+  } else {
+    sizeEl.replaceChildren(sizeText(fab));
+  }
+}
+
+function syncFabricsTabBadge(drawerRoot: ParentNode | null): void {
+  const tabBtn = drawerRoot?.querySelector<HTMLElement>('.edit-drawer-tab[data-tab="fabrics"]');
+  if (!tabBtn) return;
+  const needsWidth = Engine.settings.fabrics.some((f) => !(f.width > 0));
+  const existing = tabBtn.querySelector(".edit-drawer-tab-badge");
+  if (needsWidth && !existing) {
+    tabBtn.appendChild(el("span", { class: "edit-attention-dot edit-drawer-tab-badge", "aria-hidden": "true" }));
+  } else if (!needsWidth && existing) {
+    existing.remove();
+  }
 }
 
 function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerActions): HTMLElement {
@@ -694,10 +743,13 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
           typingHistoryPushed = false;
         }
         fab[which] = Engine.fromFabricUnit(val, shownIn);
-        sizeEl.textContent = fab.width > 0 ? sizeText(fab) : t("Edit.fabricNoSize");
-        if (which === "width" && showingFull !== fab.width > 0) {
-          showingFull = fab.width > 0;
-          renderRest(showingFull);
+        setFabricSizeLabel(sizeEl, fab);
+        if (which === "width") {
+          syncFabricsTabBadge(sizeEl.closest(".edit-drawer"));
+          if (showingFull !== fab.width > 0) {
+            showingFull = fab.width > 0;
+            renderRest(showingFull);
+          }
         }
         Engine.saveSettings();
         if (!typing) Engine.commitHistory();
@@ -831,7 +883,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
         type: "button",
         class: "btn-ghost edit-fabric-guesses",
         onclick: () => openCuttingAt(guessed[0]),
-      }, [icon("seal_question", { class: "edit-piece-cutting-mark" }), tCount("Edit.guessedCutting", guessed.length)]));
+      }, [el("span", { class: "edit-attention-dot", "aria-hidden": "true" }), tCount("Edit.guessedCutting", guessed.length)]));
     }
     restChildren.push(
       el("div", { class: "edit-fabric-actions" }, [
@@ -861,18 +913,19 @@ let lastFabricNameClick: { id: string; at: number } | null = null;
  */
 function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   const shown = Engine.settings.showFabrics !== false;
-  const usedFabrics = Engine.getUsedFabrics();
+  const fabrics = Engine.settings.fabrics;
   const picked = Engine.getSelectedFabric()?.id;
-  if (fabricOptionsMenu.isOpen() && (!picked || fabricOptionsId !== picked || !usedFabrics.some((f) => f.id === picked))) {
+  if (fabricOptionsMenu.isOpen() && (!picked || fabricOptionsId !== picked || !fabrics.some((f) => f.id === picked))) {
     fabricOptionsMenu.close();
   }
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
   };
-  const rows = usedFabrics.map((fabric) => {
+  const rows = fabrics.map((fabric) => {
     const isPicked = fabric.id === picked;
-    const sizeEl = el("span", { class: "edit-fabric-row-size" }, [fabric.width > 0 ? sizeText(fabric) : t("Edit.fabricNoSize")]);
+    const sizeEl = el("span", { class: "edit-fabric-row-size" });
+    setFabricSizeLabel(sizeEl, fabric);
     const currentName = Engine.fabricName(fabric.id);
     const nameEl = el("span", { class: "edit-fabric-row-name" }, [currentName]);
 
@@ -888,36 +941,26 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
       keepInView(input);
     };
 
-    let holdTimer: number | null = null;
     let held = false;
-    let holdStart = { x: 0, y: 0 };
-    const clearHold = () => {
-      if (holdTimer !== null) window.clearTimeout(holdTimer);
-      holdTimer = null;
-    };
-    nameEl.ondblclick = (e) => {
-      e.stopPropagation();
-      lastFabricNameClick = null;
-      rename();
-    };
-    nameEl.onpointerdown = (e) => {
-      if (e.pointerType !== "mouse") {
-        held = false;
-        holdStart = { x: e.clientX, y: e.clientY };
-        clearHold();
-        holdTimer = window.setTimeout(() => {
-          holdTimer = null;
-          held = true;
-          rename();
-        }, 500);
-      }
-    };
-    nameEl.onpointermove = (e) => {
-      if (holdTimer !== null && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) clearHold();
-    };
-    nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = clearHold;
+    attachNameRenameTriggers(nameEl, rename, {
+      onDblClick: () => {
+        lastFabricNameClick = null;
+      },
+      onHeldChange: (val) => {
+        held = val;
+      },
+    });
 
     let pressedWith = "mouse";
+    const fabricMenuBtn = menuButton(
+      "more_vert",
+      t("Common.more"),
+      currentName,
+      "edit-piece-menu edit-fabric-menu",
+      [{ icon: "edit", label: t("Common.rename"), className: "edit-fabric-rename-item", run: rename }],
+      { plain: true, className: "edit-fabric-more" },
+    );
+
     const row = el("div", {
       role: "button",
       tabindex: "0",
@@ -958,27 +1001,42 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
       },
       oncontextmenu: (e: MouseEvent) => {
         if ((e.target as HTMLElement).closest("input")) return;
-        if (pressedWith !== "mouse") e.preventDefault();
+        e.preventDefault();
+        if (pressedWith !== "mouse") return;
+        (e.currentTarget as HTMLElement).querySelector<HTMLElement>(".edit-fabric-more")?.click();
       },
     }, [
       nameEl,
       sizeEl,
-      smallButton("edit", t("Common.rename"), () => rename(), { className: "edit-fabric-rename-btn" }),
+      fabricMenuBtn,
       icon("expand_more", { class: "edit-row-chevron" }),
     ]);
     return isPicked ? el("div", { class: "edit-fabric-open" }, [row, renderFabricControls(fabric, sizeEl, actions)]) : row;
   });
+  const addNewFabric = () => {
+    Engine.pushHistory(t("Edit.historyAddFabric"));
+    const fab = Engine.addFabric();
+    Engine.saveSettings();
+    if (actions.pickFabric) {
+      actions.pickFabric(fab.id);
+    } else {
+      Engine.setSelectedFabric(fab.id);
+      redraw();
+    }
+  };
   const extra = [
+    smallButton("add", t("Edit.addFabric"), addNewFabric, { label: t("Edit.addFabric"), className: "edit-fabrics-add", row: false }),
     smallButton(shown ? "visibility" : "visibility_off", shown ? t("Edit.hideFabricsTitle") : t("Edit.showFabricsTitle"), () => {
       Engine.settings.showFabrics = !shown;
       Engine.syncLayoutCopies();
       Engine.saveSettings();
       redraw();
-    }, { label: shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), className: "edit-fabrics-shown", row: false }),
+    }, { label: shown ? t("Edit.hideFabrics") : t("Edit.showFabrics"), className: "edit-fabrics-shown edit-drawer-action-trailing", row: false }),
   ];
   return {
     id: "fabrics",
     label: t("Edit.fabrics"),
+    badge: fabrics.some((f) => !(f.width > 0)),
     actions: extra,
     body: rows,
   };
@@ -1015,7 +1073,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec | null {
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
         toggleAllLayers,
-        { label: allVisible ? t("Common.hideAll") : t("Common.showAll") },
+        { label: allVisible ? t("Common.hideAll") : t("Common.showAll"), className: "edit-drawer-action-trailing" },
       ),
     ],
     body: [el("div", { class: "edit-drawer-layers" }, [list.container])],
@@ -1104,6 +1162,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
       },
     }, [
       el("span", { class: "edit-drawer-tab-label" }, [tab.label]),
+      ...(tab.badge ? [el("span", { class: "edit-attention-dot edit-drawer-tab-badge", "aria-hidden": "true" })] : []),
     ]) as HTMLButtonElement;
     tabButtons.push(btn);
   });

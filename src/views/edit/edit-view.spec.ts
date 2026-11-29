@@ -190,8 +190,14 @@ test.describe("Edit view", () => {
   test("fabrics: picked in the drawer, the width first, and another fabric with its own size", async ({ page }) => {
     await openInEditView(page);
     await openDrawer(page);
-    await page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]').click();
+    const drawerBoxPieces = await page.locator(".edit-drawer-slot").boundingBox();
+    const fabricsTab = page.locator('.edit-drawer .edit-drawer-tab[data-tab="fabrics"]');
+    await expect(fabricsTab.locator(".edit-drawer-tab-badge")).toBeVisible();
+    await fabricsTab.click();
+    const drawerBoxFabrics = await page.locator(".edit-drawer-slot").boundingBox();
+    expect(Math.abs(drawerBoxFabrics!.y - drawerBoxPieces!.y)).toBeLessThanOrEqual(1);
     const main = page.locator('.edit-drawer .edit-fabric-row[data-fabric="main"]');
+    await expect(main.locator(".edit-fabric-row-size .edit-attention-dot")).toBeVisible();
     await main.click();
     await expect(main).toHaveClass(/active/);
 
@@ -205,6 +211,8 @@ test.describe("Edit view", () => {
     await expect(page.locator(".edit-drawer .edit-fabric-hint")).toBeHidden();
     await expect(fabricControls.locator('input[aria-label="Fabric length"]')).toBeVisible();
     await expect(main.locator(".edit-fabric-row-size")).toHaveText("45 in");
+    await expect(fabricsTab.locator(".edit-drawer-tab-badge")).toHaveCount(0);
+    await expect(main.locator(".edit-fabric-row-size .edit-attention-dot")).toHaveCount(0);
 
     // Another fabric, from a piece's cutting: it's shown in Fabrics, with its own width; the first keeps its.
     await page.locator('.edit-drawer .edit-drawer-tab[data-tab="pieces"]').click();
@@ -298,7 +306,7 @@ test.describe("Edit view", () => {
     const firstRow = page.locator(".edit-drawer .edit-piece").first();
     const badge = firstRow.locator(".edit-piece-guessed");
     await expect(badge).toBeVisible();
-    await expect(badge.locator('[data-icon="seal_question"]')).toBeVisible();
+    await expect(badge.locator(".edit-attention-dot")).toBeVisible();
     await expect(firstRow).toHaveAttribute("aria-expanded", "false");
     await badge.click();
     const editor = page.locator(".edit-drawer .edit-cutting");

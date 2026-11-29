@@ -402,7 +402,7 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
     [
       {
         value: NEW_PIECE,
-        label: () => el("span", { class: "edit-new-piece-option" }, [icon("piece"), t("Edit.newPiece")]),
+        label: () => el("span", { class: "edit-new-piece-option" }, [icon("add_piece"), t("Edit.newPiece")]),
       },
       ...(current ? [] : [{ value: "", label: t("Edit.severalPieces"), disabled: true }]),
       ...pieces.map((l) => ({ value: l.name, label: l.data?.isMarkings ? t("Edit.markings") : l.name })),
@@ -652,7 +652,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 }
 
 /** The floating button that opens the drawer (pieces, fabric, history, downloads), with Undo,
- * Redo and Save beside it, in a row along the bottom, while the drawer's closed. It has grab
+ * Redo and Save beside it, in a row in the top right below the toolbar while the drawer's closed. It has grab
  * handles at each end, to move it out of the way. */
 export function renderDrawerToggle(actions: EditActions): HTMLElement {
   const toggle = el("div", { class: "edit-drawer-toggle" }, [

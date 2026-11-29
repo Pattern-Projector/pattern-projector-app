@@ -105,10 +105,9 @@ const ICONS = {
   resize: "resize",
   restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
-  // How a piece's cutting stands: a guess.
-  seal_question: "seal-question",
   // A cut piece the right way up; turned over, it's shown mirrored.
   flag: "flag-pennant",
+  file_plus: "file-plus",
   save: "floppy-disk",
   select_all: "selection-all",
   snap_angle: "angle",
@@ -124,7 +123,6 @@ const ICONS = {
   tune: "sliders-horizontal",
   undo: "arrow-u-up-left:regular",
   unite: "unite",
-  upload_file: "file-arrow-up",
   videocam: "video-camera",
   view_sidebar: "sidebar",
   visibility: "eye",
@@ -142,8 +140,8 @@ const CUSTOM = {
   notch: { viewBox: "0 0 256 256", body: '<path d="M72 184H184L128 64Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M32 184H224M72 184L128 64L184 184"/>' },
   // Fabric folded in half: Phosphor's blueprint with its rolled edge folded further over (the tone).
   folded: { viewBox: "0 0 256 256", body: '<path d="M56 40H112V176H56a32 32 0 0 0-32 32V72a32 32 0 0 1 32-32Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M112 56H232V208H56a32 32 0 0 1-32-32V72a32 32 0 0 1 32-32H112V176H56a32 32 0 0 0-32 32"/>' },
-  // A pattern piece: the right half of Phosphor's t-shirt without its sleeve, as a bodice is cut.
-  piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z"/>' },
+  // A pattern piece (bodice shape) with a plus in the middle matching Phosphor's file-plus.
+  add_piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54ZM104 152H152M128 128V176"/>' },
   // Three lines, one picked (the tone band) under a pointer.
   select_paths: { viewBox: "0 0 256 256", body: '<path d="M48 100H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 64H216M40 128H216M40 192H116M144 144l84 28-36 20-20 36ZM192 192l36 36"/>' },
   // Two dashed lines picked together around a solid one: every line that looks alike.

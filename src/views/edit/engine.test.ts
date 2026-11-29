@@ -3421,35 +3421,121 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(Engine.getHistoryList().map((h) => h.label)).toContain("Renamed a fabric");
 
       Engine.setSelectedFabric(null);
+      Engine.settings.fabrics = [newFabric("main")];
       selectDrawerTab("pieces");
       document.body.replaceChildren();
     });
 
-    it("only shows fabrics used by pieces in the drawer and labels the add piece button 'Add piece'", async () => {
+    it("renders drawer tab icons, shows all fabrics with add/missing-width badges, and uses orange dot for piece review", async () => {
       const paper = require("paper");
       const scope = new paper.PaperScope();
       scope.setup(new paper.Size(800, 600));
       Engine.setPaperScope(scope);
+      const { newFabric } = await import("@/lib/cutting");
+      Engine.settings.fabrics = [newFabric("main")];
       const front = new scope.Layer({ name: "Front" });
       front.activate();
-      new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
-      Engine.setCutting(front, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: true });
+      const rect = new scope.Path.Rectangle({ point: [10, 10], size: [50, 80], strokeColor: "#000" });
+      Engine.setCutting(front, { rows: [{ fabric: "main", count: 1, onFold: false }], confirmed: false });
       Engine.addFabricOfKind("contrast");
       Engine.addFabricOfKind("lining");
 
+      // Select tool "New piece" dropdown option uses add_piece icon.
+      rect.selected = true;
+      Engine.settings.activeTool = "select";
+      const { renderEditToolbar } = await import("./toolbar");
+      const noop = () => {};
+      const tb = renderEditToolbar({
+        setTool: noop, undo: noop, redo: noop, flipH: noop, flipV: noop, rotate: noop,
+        toggleDrawer: noop, save: noop, refresh: noop, refreshCanvas: noop,
+      });
+      document.body.appendChild(tb);
+      tb.querySelector<HTMLElement>(".edit-piece-choice .dropdown-trigger")!.click();
+      const newPieceOption = document.querySelector<HTMLElement>(".edit-new-piece-option");
+      expect(newPieceOption?.querySelector('[data-icon="add_piece"]')).not.toBeNull();
+      tb.querySelector<HTMLElement>(".edit-piece-choice .dropdown-trigger")!.click();
+      tb.remove();
+      rect.selected = false;
+
       const { renderEditDrawer, selectDrawerTab } = await import("./drawer");
       selectDrawerTab("pieces");
-      const piecesDrawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const piecesDrawer = renderEditDrawer({ close: noop, refresh: noop, refreshCanvas: noop });
+      const pieceActionButtons = [...piecesDrawer.querySelectorAll<HTMLButtonElement>(".edit-drawer-tab-actions button")];
+      expect(pieceActionButtons.map((b) => b.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual([
+        "auto_fix_high",
+        "add_piece",
+        "file_plus",
+        "visibility",
+      ]);
+      expect(pieceActionButtons[3].classList.contains("edit-drawer-action-trailing")).toBe(true);
       const addPieceBtn = piecesDrawer.querySelector<HTMLButtonElement>('.edit-drawer-tab-actions button[title="New blank piece"]');
       expect(addPieceBtn?.dataset.label).toBe("Add piece");
 
-      selectDrawerTab("fabrics");
-      const fabricsDrawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
-      const fabricIds = [...fabricsDrawer.querySelectorAll<HTMLElement>(".edit-fabric-row")].map((row) => row.dataset.fabric);
-      expect(fabricIds).toEqual(["main"]);
-      expect(fabricsDrawer.querySelector(".edit-fabrics-add")).toBeNull();
+      // Piece needs-review badge uses orange dot, not seal_question.
+      const pieceBadge = piecesDrawer.querySelector(".edit-piece-guessed");
+      expect(pieceBadge?.querySelector(".edit-attention-dot")).not.toBeNull();
+      expect(piecesDrawer.querySelector('[data-icon="seal_question"]')).toBeNull();
 
+      selectDrawerTab("fabrics");
+      let fabricsDrawer!: HTMLElement;
+      const redrawFabrics = () => {
+        const next = renderEditDrawer({
+          close: noop,
+          refresh: redrawFabrics,
+          refreshCanvas: noop,
+          pickFabric: (id: string) => {
+            Engine.setSelectedFabric(id);
+            redrawFabrics();
+          },
+        });
+        fabricsDrawer.replaceWith(next);
+        fabricsDrawer = next;
+      };
+      fabricsDrawer = renderEditDrawer({
+        close: noop,
+        refresh: redrawFabrics,
+        refreshCanvas: noop,
+        pickFabric: (id: string) => {
+          Engine.setSelectedFabric(id);
+          redrawFabrics();
+        },
+      });
+      document.body.replaceChildren(fabricsDrawer);
+
+      const fabricIds = [...fabricsDrawer.querySelectorAll<HTMLElement>(".edit-fabric-row")].map((row) => row.dataset.fabric);
+      expect(fabricIds).toEqual(["main", "contrast", "lining"]);
+      const fabricActions = [...fabricsDrawer.querySelectorAll<HTMLButtonElement>(".edit-drawer-tab-actions button")];
+      expect(fabricActions.map((b) => b.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["add", "visibility"]);
+      expect(fabricActions[1].classList.contains("edit-drawer-action-trailing")).toBe(true);
+
+      // Fabrics tab and no-width rows show missing-width badges.
+      expect(fabricsDrawer.querySelector('.edit-drawer-tab[data-tab="fabrics"] .edit-drawer-tab-badge')).not.toBeNull();
+      expect(fabricsDrawer.querySelector('.edit-fabric-row[data-fabric="main"] .edit-fabric-row-size.is-missing-width .edit-attention-dot')).not.toBeNull();
+
+      // Clicking leading + adds next unused kind (Interfacing), then Fabric 5.
+      fabricsDrawer.querySelector<HTMLButtonElement>(".edit-fabrics-add")!.click();
+      expect(Engine.settings.fabrics.map((f) => f.id)).toEqual(["main", "contrast", "lining", "interfacing"]);
+      fabricsDrawer.querySelector<HTMLButtonElement>(".edit-fabrics-add")!.click();
+      expect(Engine.settings.fabrics).toHaveLength(5);
+      expect(Engine.fabricName(Engine.settings.fabrics[4].id)).toBe("Fabric 5");
+
+      // Setting width on all fabrics clears the Fabrics tab badge live.
+      for (const f of Engine.settings.fabrics) {
+        if (f.id !== "main") f.width = 45;
+      }
+      Engine.setSelectedFabric("main");
+      redrawFabrics();
+      expect(fabricsDrawer.querySelector('.edit-drawer-tab[data-tab="fabrics"] .edit-drawer-tab-badge')).not.toBeNull();
+      const widthInput = fabricsDrawer.querySelector<HTMLInputElement>('.edit-fabric-controls input[aria-label="Fabric width"]')!;
+      widthInput.value = "45";
+      widthInput.dispatchEvent(new Event("input", { bubbles: true }));
+      expect(fabricsDrawer.querySelector('.edit-drawer-tab[data-tab="fabrics"] .edit-drawer-tab-badge')).toBeNull();
+      expect(fabricsDrawer.querySelector('.edit-fabric-row[data-fabric="main"] .edit-fabric-row-size .edit-attention-dot')).toBeNull();
+
+      Engine.setSelectedFabric(null);
+      Engine.settings.fabrics = [newFabric("main")];
       selectDrawerTab("pieces");
+      document.body.replaceChildren();
     });
 
     it("shows SA or side letters inside the seam allowance stepper with no label above", async () => {
@@ -3661,9 +3747,16 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const drawer = renderEditDrawer({ close: noop, refresh: noop, refreshCanvas: noop });
       document.body.appendChild(drawer);
 
-      const renameBtn = drawer.querySelector<HTMLButtonElement>(".edit-fabric-rename-btn")!;
-      expect(renameBtn).not.toBeNull();
-      renameBtn.click();
+      expect(drawer.querySelector(".edit-fabric-rename-btn")).toBeNull();
+      const moreBtn = drawer.querySelector<HTMLButtonElement>(".edit-fabric-more")!;
+      expect(moreBtn).not.toBeNull();
+      moreBtn.click();
+      const fabricMenu = document.querySelector(".edit-fabric-menu")!;
+      expect(fabricMenu).not.toBeNull();
+      expect(fabricMenu.querySelector(".edit-piece-delete")).toBeNull();
+      const renameMenuItem = fabricMenu.querySelector<HTMLElement>(".edit-fabric-rename-item")!;
+      expect(renameMenuItem).not.toBeNull();
+      renameMenuItem.click();
       const renameInput = drawer.querySelector<HTMLInputElement>(".edit-piece-rename")!;
       expect(renameInput).not.toBeNull();
       renameInput.value = "Cotton";

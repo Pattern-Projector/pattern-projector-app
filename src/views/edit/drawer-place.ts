@@ -1,11 +1,11 @@
 /**
- * Where the edit view's drawer floats: in the bottom right until it's dragged by its header
- * somewhere else, and lifted above the on-screen keyboard while something in it is being typed.
+ * Where the edit view's drawer floats: in the top right below the toolbar until it's dragged by
+ * its header somewhere else, and shrunk above the on-screen keyboard while something in it is being typed.
  */
 import { makeDraggable } from "@/lib/dom";
 
-/** Where it was dragged to, from the bottom right of the view. Kept while the app is open. */
-let place: { right: number; bottom: number } | null = null;
+/** Where it was dragged to, from the top right of the view. Kept while the app is open. */
+let place: { right: number; top: number } | null = null;
 
 function isPhoneSheetMode(): boolean {
   if (typeof window === "undefined") return false;
@@ -22,10 +22,10 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   const apply = () => {
     if (place && !isPhoneSheetMode()) {
       slot.style.setProperty("--drawer-right", `${place.right}px`);
-      slot.style.setProperty("--drawer-bottom", `${place.bottom}px`);
+      slot.style.setProperty("--drawer-top", `${place.top}px`);
     } else {
       slot.style.removeProperty("--drawer-right");
-      slot.style.removeProperty("--drawer-bottom");
+      slot.style.removeProperty("--drawer-top");
     }
     if (isPhoneSheetMode() && sheetOffset > 0) slot.style.transform = `translateY(${Math.round(sheetOffset)}px)`;
     else slot.style.removeProperty("transform");
@@ -91,13 +91,13 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
       const min = Math.min(dLeft, dRight, dTop, dBottom);
 
       let rightOffset = Math.max(margin, Math.min(vw - margin - r.width, vRight - r.right));
-      let bottomOffset = Math.max(margin, Math.min(vh - margin - r.height, vBottom - r.bottom));
+      let topOffset = Math.max(margin, Math.min(vh - margin - r.height, r.top - vTop));
       if (min === dLeft) rightOffset = Math.max(margin, vw - margin - r.width);
       else if (min === dRight) rightOffset = margin;
-      else if (min === dTop) bottomOffset = Math.max(margin, vh - margin - r.height);
-      else bottomOffset = margin;
+      else if (min === dTop) topOffset = margin;
+      else topOffset = Math.max(margin, vh - margin - r.height);
 
-      place = { right: Math.round(rightOffset), bottom: Math.round(bottomOffset) };
+      place = { right: Math.round(rightOffset), top: Math.round(topOffset) };
       for (const prop of ["left", "top", "right", "bottom", "transform"]) slot.style.removeProperty(prop);
       apply();
     },
@@ -109,10 +109,10 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     const typing = !!active && slot.contains(active) && active.matches("input, textarea");
     const inset = typing && vv ? Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) : 0;
     slot.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
-    // A smaller window can leave it off screen: back to the bottom right.
+    // A smaller window or on-screen keyboard can leave it off screen: back to the top right.
     if (place) {
       const r = slot.getBoundingClientRect();
-      if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight) {
+      if (r.left < 0 || r.top < 0 || r.right > window.innerWidth || r.bottom > window.innerHeight - inset) {
         place = null;
         apply();
       }
