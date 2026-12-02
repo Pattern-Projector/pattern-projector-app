@@ -10,7 +10,7 @@ export type MagnifierKind = "lens" | "loupe";
 /** How big the loupe is on screen with a mouse. Small, so it stays out of the way. */
 const LOUPE_SIZE = 100;
 /** How big the loupe is on a touch screen: big enough to see round a finger. */
-export const TOUCH_LOUPE_SIZE = 240;
+const TOUCH_LOUPE_SIZE = 240;
 /** The Pen's loupe while a finger or stylus is down: smaller, to leave the next spot in sight. */
 const PEN_TOUCH_LOUPE_SIZE = 140;
 /** The Pen's loupe with arrows round it. Also in components/loupe-nudge/index.css. */

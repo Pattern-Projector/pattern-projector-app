@@ -184,11 +184,11 @@ describe("renderProjectToolbar when isCalibrating", () => {
     applyTheme();
   });
 
-  it("renders Reset button with restart_alt icon on the calibration rail, triggering resetSession and refreshView", () => {
+  it("renders Reset button with undo icon on the calibration rail, triggering resetSession and refreshView", () => {
     renderProjectToolbar(settings, mockActions);
     const resetBtn = state.headerToolbar!.querySelector(".btn-reset-calibrate") as HTMLButtonElement;
     expect(resetBtn).not.toBeNull();
-    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
+    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("undo");
 
     resetBtn.click();
     expect(mockActions.resetSession).toHaveBeenCalledTimes(1);

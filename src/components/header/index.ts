@@ -240,12 +240,6 @@ export function renderHeader() {
     );
   }
 
-  if (state.view === "import") {
-    headerLeftContent.push(
-      el("div", { class: "rail-view-label" }, [t("Import.title")]),
-    );
-  }
-
   const toolbarContainer = el(
     "div",
     { class: "rail-tools" },

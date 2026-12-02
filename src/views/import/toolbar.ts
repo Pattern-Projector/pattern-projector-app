@@ -156,7 +156,7 @@ export function renderImportToolbar(
       class: "btn-ghost btn-done import-rail-done",
       title: doneTitle,
       "aria-label": doneTitle,
-      "data-label": t("Common.done"),
+      "data-label": t("Import.title"),
       onclick: onDone,
     }, [icon("check")]),
   ]);
@@ -224,7 +224,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         title: t("Common.reset"),
         "aria-label": t("Common.reset"),
         onclick: () => actions.resetStitch(),
-      }, [icon("restart_alt")]),
+      }, [icon("undo")]),
     ]),
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),

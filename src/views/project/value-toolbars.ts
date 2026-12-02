@@ -27,8 +27,8 @@ interface ValueToolbarOptions {
   /** The unit after the number. */
   unit?: string;
   apply: (val: number, typing: boolean) => void;
-  /** A Reset button after the stepper ("Reset", or its own short text). */
-  reset?: { title: string; text?: string; onClick: () => void; isDone?: () => boolean };
+  /** A Reset button after the stepper. */
+  reset?: { title: string; onClick: () => void; isDone?: () => boolean };
   /** A Close button after Reset (for floating toolbars). */
   onClose?: () => void;
   isShown: () => boolean;
@@ -51,12 +51,13 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
   const input = stepper.querySelector("input.stepper-input") as HTMLInputElement;
   const resetBtn = o.reset
     ? el("button", {
-        class: "btn-ghost value-toolbar-reset",
+        class: "btn-ghost icon-only value-toolbar-reset",
         type: "button",
         title: o.reset.title,
         "aria-label": o.reset.title,
+        "data-label": t("Common.reset"),
         onclick: () => o.reset!.onClick(),
-      }, [o.reset.text ?? t("Common.reset")]) as HTMLButtonElement
+      }, [icon("undo")]) as HTMLButtonElement
     : null;
   const closeBtn = o.onClose
     ? el("button", {
@@ -69,11 +70,11 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
       }, [icon("close")]) as HTMLButtonElement
     : null;
   const controls = [stepper, ...(resetBtn ? [resetBtn] : []), ...(closeBtn ? [closeBtn] : [])];
-  // In the Display panel the section's heading names it, so the stepper (and 1:1 before it,
+  // In the Display panel the section's heading names it, so the stepper (and reset after it,
   // for scale) stands alone; the name is its tooltip.
   const root = o.label
     ? el("div", { class: `display-stepper ${o.className}`, role: "group", "aria-label": o.ariaLabel, title: o.label },
-        resetBtn ? [resetBtn, stepper] : [stepper])
+        resetBtn ? [stepper, resetBtn] : [stepper])
     : el("div", {
         class: `line-settings-toolbar value-toolbar ${o.className}`,
         role: "toolbar",
@@ -148,8 +149,8 @@ export function createValueToolbars(s: Engine.ProjectSettings, actions: ValueToo
     max: 1000,
     unit: "%",
     apply: applyScale,
-    // 1:1: back to the pattern's true size.
-    reset: { title: t("Common.resetScale"), text: "1:1", onClick: () => applyScale(100, false), isDone: () => s.patternScale === 100 },
+    // Back to the pattern's true size.
+    reset: { title: t("Common.resetScale"), onClick: () => applyScale(100, false), isDone: () => s.patternScale === 100 },
     isShown: () => true,
     label: t("Core.scale"),
   });

@@ -159,6 +159,12 @@ html .loupe-nudge-btn:active,
   height: 180px;
 }
 
+/* While dragging, hide the frosted band and nudge arrows so the loupe stays unobstructed. */
+.loupe-container.is-dragging::after,
+.loupe-container.is-dragging .loupe-nudge-btn {
+  display: none !important;
+}
+
 /* The Nudge button by a point just placed: its middle is where it's put. */
 .loupe-nudge-open {
   position: fixed;

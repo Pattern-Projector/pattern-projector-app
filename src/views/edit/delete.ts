@@ -5,6 +5,7 @@
  * allowance or stamp, the point picked on a seam being added, and otherwise what's selected.
  * Each is one step to undo (a point of the line being drawn, or of a seam, isn't).
  */
+import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "./engine";
 import * as AlterEngine from "./alter-engine";
@@ -13,21 +14,42 @@ function selectedItems(): paper.Item[] {
   return Engine.paperScope?.project?.selectedItems.filter((i) => i.name !== "fabricBoundary" && !i.data?.isHelper) ?? [];
 }
 
+/** Deletes a piece layer and shows a toast with an Undo action. */
+export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => void; undo?: () => void }): void {
+  const name = piece.name;
+  Engine.pushHistory(t("Edit.historyDeletePiece"));
+  piece.remove();
+  Engine.dropUnusedFabrics();
+  if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = Engine.getPatternLayers()[0]?.name;
+  Engine.setPiecePicked(false);
+  // Its copies on the layout go too.
+  Engine.syncLayoutCopies();
+  Engine.saveSettings();
+  opts?.redraw?.();
+  showToast(t("Edit.pieceDeleted").replace("{name}", name), {
+    action: {
+      label: t("Common.undo"),
+      onClick: () => {
+        if (opts?.undo) {
+          opts.undo();
+        } else if (Engine.undo()) {
+          Engine.syncLayoutCopies();
+          opts?.redraw?.();
+        }
+      },
+    },
+  });
+}
+
 /** Deleting the active piece, or null when it isn't one. */
-function deletePiece(): (() => void) | null {
+function deletePiece(onUndoRedraw?: () => void): (() => void) | null {
   const piece = Engine.getActiveLayer();
   if (!piece || Engine.isLayoutCopy(piece) || !Engine.getLayoutPieces().includes(piece)) return null;
-  return () => {
-    Engine.pushHistory(t("Edit.historyDeletePiece"));
-    piece.remove();
-    Engine.dropUnusedFabrics();
-    Engine.setPiecePicked(false);
-    Engine.syncLayoutCopies();
-  };
+  return () => deletePieceLayer(piece, { redraw: onUndoRedraw });
 }
 
 /** What Delete would delete now, as what deletes it, or null when there's nothing. */
-function deletion(): (() => void) | null {
+function deletion(onUndoRedraw?: () => void): (() => void) | null {
   const s = Engine.settings;
   switch (s.activeTool) {
     case "guideline":
@@ -35,7 +57,7 @@ function deletion(): (() => void) | null {
 
     case "select":
       // A whole piece picked: the piece.
-      if (Engine.isPiecePicked() && selectedItems().length === 0) return deletePiece();
+      if (Engine.isPiecePicked() && selectedItems().length === 0) return deletePiece(onUndoRedraw);
       break;
     case "seam_allowance":
       return Engine.activeSeamAllowancePath ? () => void Engine.deleteActiveSeamAllowance() : null;
@@ -105,8 +127,8 @@ export function canDeleteForTool(): boolean {
 }
 
 /** Deletes what Delete would (see above). Returns false when there was nothing to delete. */
-export function deleteForTool(): boolean {
-  const run = deletion();
+export function deleteForTool(onUndoRedraw?: () => void): boolean {
+  const run = deletion(onUndoRedraw);
   if (!run) return false;
   run();
   Engine.saveSettings();

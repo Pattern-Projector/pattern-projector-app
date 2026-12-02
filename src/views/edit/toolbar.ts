@@ -171,9 +171,12 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       className: "btn-edit-delete",
       disabled: !canDeleteForTool(),
       onclick: () => {
-        if (deleteForTool()) {
+        const redraw = () => {
           actions.refresh();
           actions.refreshCanvas();
+        };
+        if (deleteForTool(redraw)) {
+          redraw();
         }
       },
     }),

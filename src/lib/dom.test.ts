@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { el, canUseFullscreen } from "./dom";
+import { el, canUseFullscreen, showToast } from "./dom";
 import { icon } from "@/lib/icons";
 
 describe("DOM Helper (el)", () => {
@@ -85,6 +85,26 @@ describe("DOM Helper (el)", () => {
       expect(el("button", { title: "Flip Horizontal (H)" }, [flipIcon()]).getAttribute("data-label")).toBe("Flip Horizontal");
       expect(el("button", { title: "Flip Pattern Along Line (F)", "data-label": "Flip" }, [flipIcon()]).getAttribute("data-label")).toBe("Flip");
     });
+  });
+});
+
+describe("showToast", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("renders an action button and runs its callback at most once", () => {
+    const onUndo = vi.fn();
+    showToast("Deleted “Front”", { action: { label: "Undo", onClick: onUndo } });
+    const toast = document.querySelector(".toast") as HTMLElement;
+    expect(toast).not.toBeNull();
+    expect(toast.textContent).toContain("Deleted “Front”");
+    const btn = toast.querySelector(".toast-action") as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    expect(btn.textContent).toBe("Undo");
+    btn.click();
+    btn.click();
+    expect(onUndo).toHaveBeenCalledTimes(1);
   });
 });
 

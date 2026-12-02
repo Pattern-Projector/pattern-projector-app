@@ -104,7 +104,6 @@ const ICONS = {
   redo: "arrow-u-up-right:regular",
   remove: "minus:regular",
   resize: "resize",
-  restart_alt: "arrow-counter-clockwise:regular",
   rotate_right: "arrow-clockwise:regular",
   // A cut piece the right way up; turned over, it's shown mirrored.
   flag: "flag-pennant",

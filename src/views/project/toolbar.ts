@@ -84,7 +84,7 @@ function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions)
           actions.resetSession();
           actions.refreshView();
         },
-      }, [icon("restart_alt")]),
+      }, [icon("undo")]),
       el("button", {
         class: "btn-primary btn-done btn-save-project-calibrate",
         title: t("Project.saveCalibration"),

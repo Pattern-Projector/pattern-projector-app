@@ -58,8 +58,8 @@ describe("Header Component", () => {
 
     state.view = "import";
     const importTop = renderHeader().querySelector(".rail-top") as HTMLElement;
-    expect(importTop.children).toHaveLength(2);
-    expect(importTop.querySelector(".rail-view-label")?.textContent).toBe("Import");
+    expect(importTop.children).toHaveLength(1);
+    expect(importTop.querySelector(".rail-view-label")).toBeNull();
     expect(importTop.querySelector(".mode-tabs")).toBeNull();
   });
 

@@ -1949,6 +1949,18 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(AlterEngine.alterState.mode).toBe("slash_spread");
       expect(Engine.settings.activeTool).toBe("alter");
       AlterEngine.cancelAlteration();
+
+      // Deleting a piece from the drawer menu shows an Undo toast with no modal, and Undo restores it.
+      more.click();
+      document.querySelector<HTMLElement>(".edit-piece-menu .edit-piece-delete")!.click();
+      expect(document.querySelector(".modal-overlay")).toBeNull();
+      expect(Engine.getPatternLayers().map((l) => l.name)).toEqual([]);
+      const toast = document.querySelector(".toast") as HTMLElement;
+      expect(toast).not.toBeNull();
+      expect(toast.textContent).toContain("Deleted “");
+      (toast.querySelector(".toast-action") as HTMLButtonElement).click();
+      expect(Engine.getPatternLayers()).toHaveLength(1);
+      toast.remove();
     } finally {
       // Nothing left for a later frame to draw (the test canvas can't draw curves).
       scope.project.clear();

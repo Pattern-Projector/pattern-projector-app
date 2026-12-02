@@ -169,7 +169,8 @@ html .view-project .line-settings-toolbar[data-rail-side="bottom"] {
   width: 80px;
 }
 
-.view-project .line-settings-toolbar.value-toolbar.is-pinned-vertical .value-toolbar-close {
+.view-project .line-settings-toolbar.value-toolbar.is-pinned-vertical .value-toolbar-close,
+.view-project .line-settings-toolbar.value-toolbar.is-pinned-vertical .value-toolbar-reset {
   align-self: center;
 }
 
@@ -699,7 +700,7 @@ html[data-theme="dark"] .display-panel .display-toggle.active .display-toggle-st
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
 }
 
-/* Line width and scale in the Display panel: the stepper (scale has 1:1 before it). */
+/* Line width and scale in the Display panel: the stepper (scale has reset after it). */
 .display-panel .display-stepper {
   display: flex;
   align-items: center;

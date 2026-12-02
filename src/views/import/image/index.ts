@@ -15,7 +15,7 @@ import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { nudgeCalibrationPoints } from "@/components/movement-pad";
-import { createLoupeNudgeButtons, type NudgeDirection } from "@/components/loupe-nudge";
+import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import { renderStepper } from "@/components/stepper";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
@@ -24,7 +24,7 @@ import {
   loadImportSettings,
   saveImportSettings,
 } from "@/lib/storage";
-import { createMagnifierCallout, TOUCH_LOUPE_SIZE } from "@/lib/magnifier";
+import { createMagnifierCallout, PEN_NUDGE_SIZE } from "@/lib/magnifier";
 import { setupWorkspaceGestures, applyWorkspaceZoom } from "@/lib/workspace";
 import { invalidateLoadViewCache } from "@/views/load";
 import { isRasterImageName } from "@/lib/file-utils";
@@ -271,7 +271,7 @@ export function renderImageImportView(): ViewResult {
   let isSaved = false;
 
   // Clean up any stray loupes or callouts from previous renders
-  document.querySelectorAll(".loupe-container, .magnifier-callout").forEach((el) => el.remove());
+  document.querySelectorAll(".loupe-container, .magnifier-callout, .loupe-nudge-open").forEach((el) => el.remove());
 
   const element = el("div", { class: `view-import view-prep view-image-import step-${s.step}` });
   const gl = ensureGl(s);
@@ -405,9 +405,8 @@ export function renderImageImportView(): ViewResult {
     let loupeBitmap: ImageBitmap | null = null;
     let grid: HTMLElement | null = null;
 
-    // Loupe magnifier for inspecting and nudging corners precisely. Bigger than the other loupes,
-    // to fit its nudge buttons (see .loupe-container).
-    const magSize = TOUCH_LOUPE_SIZE;
+    // Loupe magnifier for inspecting and nudging corners precisely (same 180px pen-nudge loupe as Edit).
+    const magSize = PEN_NUDGE_SIZE;
     const magZoom = 4;
     const magCanvas = el("canvas", {
       style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block;",
@@ -447,7 +446,7 @@ export function renderImageImportView(): ViewResult {
     const { buttons: nudgeButtons, stop: stopNudge } = createLoupeNudgeButtons(nudge, saveCalibration);
 
     const loupeContainer = el("div", {
-      class: "loupe-container",
+      class: "loupe-container is-pen-nudge",
       style: "display: none;",
     }, [
       magnifier,
@@ -462,9 +461,16 @@ export function renderImageImportView(): ViewResult {
     let loupeSpot: { x: number; y: number } | null = null;
     let loupeFrame = 0;
     let loupeDismissed = false;
+    let loupeOpen = false;
     // Gone (another step, or the view closed): the loupe isn't drawn again, as the decoded photo
     // it draws from is closed. The grid can still report a corner as it's taken down.
     let loupeGone = false;
+    const nudgeOpener = createNudgeOpenButton(() => {
+      loupeOpen = true;
+      loupePos = null;
+      if (loupeSpot) drawLoupe();
+    });
+    element.appendChild(nudgeOpener.button);
     cleanups.push(() => {
       loupeGone = true;
       stopNudge();
@@ -473,6 +479,7 @@ export function renderImageImportView(): ViewResult {
       loupeSource = photo;
       loupeBitmap?.close();
       loupeBitmap = null;
+      nudgeOpener.button.remove();
       loupeContainer.remove();
       callout.destroy();
     });
@@ -482,10 +489,15 @@ export function renderImageImportView(): ViewResult {
       loupeFrame = 0;
       loupePos = null;
       loupeSpot = null;
+      nudgeOpener.hide();
+      loupeContainer.classList.remove("is-dragging");
       loupeContainer.style.display = "none";
       callout.hide();
     };
-    dismissLoupe = hideLoupe;
+    dismissLoupe = () => {
+      loupeOpen = false;
+      hideLoupe();
+    };
 
     /**
      * Moves the loupe only while a corner is dragged, so it stays put under the mouse to click its
@@ -523,6 +535,8 @@ export function renderImageImportView(): ViewResult {
     const drawLoupe = () => {
       loupeFrame = 0;
       if (loupeGone || !loupeSpot || !box) return;
+      nudgeOpener.hide();
+      loupeContainer.classList.toggle("is-dragging", Boolean((grid as any)?.isDragging?.()));
       const { x: screenX, y: screenY } = loupeSpot;
       if (loupeNeedsMoving(screenX, screenY)) {
         loupePos = placeLoupeInward(screenX, screenY);
@@ -570,7 +584,11 @@ export function renderImageImportView(): ViewResult {
 
     const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
       if (loupeGone) return;
-      if ((grid as any)?.isDragging?.()) loupeDismissed = false;
+      const dragging = Boolean((grid as any)?.isDragging?.());
+      if (dragging) {
+        loupeDismissed = false;
+        loupeOpen = false;
+      }
       if (
         !active ||
         loupeDismissed ||
@@ -584,10 +602,23 @@ export function renderImageImportView(): ViewResult {
         screenX <= 0 ||
         screenY <= 0
       ) {
+        loupeOpen = false;
         hideLoupe();
         return;
       }
       loupeSpot = { x: screenX, y: screenY };
+      if (!dragging && !loupeOpen) {
+        if (loupeFrame) cancelAnimationFrame(loupeFrame);
+        loupeFrame = 0;
+        loupePos = null;
+        loupeContainer.classList.remove("is-dragging");
+        loupeContainer.style.display = "none";
+        callout.hide();
+        nudgeOpener.placeAt(loupeSpot);
+        return;
+      }
+      nudgeOpener.hide();
+      loupeContainer.classList.toggle("is-dragging", dragging);
       // Shown straight away; after that, once a frame.
       if (!loupePos) drawLoupe();
       else if (!loupeFrame) loupeFrame = requestAnimationFrame(drawLoupe);
@@ -627,6 +658,7 @@ export function renderImageImportView(): ViewResult {
       element.classList.toggle("is-panning", !!wsState.isPanning);
       if (viewMoved) {
         loupeDismissed = true;
+        loupeOpen = false;
         hideLoupe();
       }
       if (!fitBox) return;
@@ -977,7 +1009,7 @@ export function renderImageImportView(): ViewResult {
       class: "btn-ghost btn-done import-rail-done",
       title: doneTitle,
       "aria-label": doneTitle,
-      "data-label": t("Common.done"),
+      "data-label": t("Import.title"),
       onclick: () => void finishImport(),
     }, [icon("check")]),
   ]);

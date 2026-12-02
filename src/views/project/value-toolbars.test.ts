@@ -38,8 +38,8 @@ describe("rotation, scale and line width toolbars", () => {
     // Line width has its icon inside the stepper, and its name as the tooltip.
     expect(bars.lineWeight.querySelector(".stepper .stepper-prefix [data-icon=\"line_weight\"]")).not.toBeNull();
     expect(bars.lineWeight.getAttribute("title")).toBe("Line width");
-    // Scale's 1:1 comes before its stepper.
-    expect(bars.scale.firstElementChild?.classList.contains("value-toolbar-reset")).toBe(true);
+    // Scale's reset comes after its stepper.
+    expect(bars.scale.lastElementChild?.classList.contains("value-toolbar-reset")).toBe(true);
   });
 
   it("has a stepper with no label, and a Reset button for rotation and scale", () => {
@@ -49,9 +49,10 @@ describe("rotation, scale and line width toolbars", () => {
     }
     expect(bars.rotate.querySelector(".stepper-prefix")).toBeNull();
     expect(bars.scale.querySelector(".stepper-prefix")).toBeNull();
-    expect(bars.rotate.querySelector(".value-toolbar-reset")?.textContent).toBe("Reset");
-    // Scale's reset is 1:1, back to true size.
-    expect(bars.scale.querySelector(".value-toolbar-reset")?.textContent).toBe("1:1");
+    expect(bars.rotate.querySelector(".value-toolbar-reset .icon")?.getAttribute("data-icon")).toBe("undo");
+    expect(bars.rotate.querySelector(".value-toolbar-reset")?.getAttribute("data-label")).toBe("Reset");
+    // Scale's reset is an undo icon, back to true size.
+    expect(bars.scale.querySelector(".value-toolbar-reset .icon")?.getAttribute("data-icon")).toBe("undo");
     expect(bars.scale.querySelector(".value-toolbar-reset")?.getAttribute("title")).toBe("Reset to 100%");
     expect(bars.lineWeight.querySelector(".value-toolbar-reset")).toBeNull();
     expect(bars.rotate.querySelector(".stepper-unit")?.textContent).toBe("°");

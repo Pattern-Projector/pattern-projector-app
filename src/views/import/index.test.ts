@@ -359,6 +359,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-edit")).toBeNull();
       expect(rail().querySelector(".import-rail-project")).toBeNull();
       expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save and open in Project");
+      expect(rail().querySelector(".import-rail-done")?.getAttribute("data-label")).toBe("Import");
       expect(rail().querySelector(".import-rail-done")?.classList.contains("btn-ghost")).toBe(true);
       expect(rail().querySelector(".import-rail-done [data-icon]")?.getAttribute("data-icon")).toBe("check");
 
@@ -1137,7 +1138,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
       expect(doneBtn).toBeTruthy();
-      expect(doneBtn.getAttribute("data-label")).toBe("Done");
+      expect(doneBtn.getAttribute("data-label")).toBe("Import");
 
       doneBtn.click();
       await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1));

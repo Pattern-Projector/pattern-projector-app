@@ -7,7 +7,7 @@ import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import type { Fabric } from "@/lib/cutting";
-import { confirm } from "@/components/modal";
+import { deletePieceLayer } from "@/views/edit/delete";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
@@ -395,16 +395,8 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
       label: t("Common.delete"),
       className: "edit-piece-delete",
       danger: true,
-      run: async () => {
-        if (!(await confirm(t("Common.confirmDelete").replace("{name}", name)))) return;
-        Engine.pushHistory(t("Edit.historyDeletePiece"));
-        layer.remove();
-        Engine.dropUnusedFabrics();
-        if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = pieceLayers()[0]?.name;
-        // Its copies on the layout go too.
-        Engine.syncLayoutCopies();
-        Engine.saveSettings();
-        redraw();
+      run: () => {
+        deletePieceLayer(layer, { redraw, undo: actions.undo });
       },
     },
   ];

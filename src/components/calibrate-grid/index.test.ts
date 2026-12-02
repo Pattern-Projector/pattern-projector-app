@@ -379,7 +379,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     expect(controls[0].querySelector('[data-icon="open_with"]')).toBeNull();
     const resetBtn = controls[0] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
-    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("restart_alt");
+    expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("undo");
     expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
 
     resetBtn.click();

@@ -17,6 +17,7 @@ describe("Edit view: one Delete on the rail", () => {
   };
 
   beforeEach(() => {
+    state.currentFileName = "test.svg";
     Object.assign(Engine.settings, JSON.parse(JSON.stringify(Engine.defaultSettings)));
     // Laid out already (Fit on fabric used): Lay out shows the copies.
     Engine.settings.fabrics.forEach((f) => (f.laidOut = true));
@@ -67,6 +68,8 @@ describe("Edit view: one Delete on the rail", () => {
     new scope.Path.Rectangle({ point: [100, 10], size: [50, 80], strokeColor: "#000" });
     Object.assign(Engine.activeFabric(), { width: 45, unit: "in", laidOut: true });
     Engine.settings.activeTool = "select";
+    Engine.saveSettings();
+    Engine.resetHistory("Opened");
     Engine.syncLayoutCopies();
 
     // A copy picked: nothing to delete; the piece picked whole: deletes it and its copies.
@@ -82,5 +85,15 @@ describe("Edit view: one Delete on the rail", () => {
     expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Back"]);
     // Its mirrored copy went with it
     expect(Engine.layoutCopies().some((l) => l.data.layoutCopyOf === "Front")).toBe(false);
+
+    // Shows a toast with Undo instead of a confirmation modal, and Undo restores the piece.
+    const toast = document.querySelector(".toast") as HTMLElement;
+    expect(toast).not.toBeNull();
+    expect(toast.textContent).toContain("Deleted “Front”");
+    const undoBtn = toast.querySelector(".toast-action") as HTMLButtonElement;
+    expect(undoBtn).not.toBeNull();
+    undoBtn.click();
+    expect(Engine.getPatternLayers().map((l) => l.name)).toEqual(["Front", "Back"]);
+    toast.remove();
   });
 });

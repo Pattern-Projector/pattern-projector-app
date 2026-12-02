@@ -228,11 +228,18 @@ describe("Image Import View", () => {
 
     const loupeContainer = document.querySelector(".loupe-container") as HTMLElement;
     const callout = document.querySelector(".magnifier-callout") as SVGElement;
+    const opener = view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement;
 
-    // Focus corner 0
+    // Focus corner 0: loupe stays closed when not dragging, and the Nudge open button appears.
     grid.setFocusIndices([0]);
+    expect(loupeContainer.style.display).toBe("none");
+    expect(opener.style.display).toBe("flex");
+
+    // Clicking the open button brings up the loupe with nudge arrows.
+    opener.click();
     expect(loupeContainer.style.display).toBe("block");
     expect(callout.style.display).toBe("block");
+    expect(opener.style.display).toBe("none");
 
     const pointsBefore = [...grid.getFocusIndices()];
     expect(pointsBefore).toEqual([0]);
@@ -295,13 +302,14 @@ describe("Image Import View", () => {
     expect(view.element.contains(view.element.querySelector(".loupe-container"))).toBe(true);
     expect(view.element.contains(view.element.querySelector(".magnifier-callout"))).toBe(true);
 
-    // When view is unmounted/destroyed, no loupe or callout remains in document
+    // When view is unmounted/destroyed, no loupe, callout, or opener remains in document
     view.element.remove();
     view.destroy();
     view = null;
 
     expect(document.querySelector(".loupe-container")).toBeNull();
     expect(document.querySelector(".magnifier-callout")).toBeNull();
+    expect(document.querySelector(".loupe-nudge-open")).toBeNull();
   });
 
   it("prompts Save this pattern? when leaving before finishing import", async () => {
@@ -545,6 +553,7 @@ describe("Image Import View", () => {
     loadPhoto(view.element, 1200, 900);
     const grid = view.element.querySelector(".image-import-grid") as any;
     grid.setFocusIndices([0]);
+    (view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement).click();
 
     const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
     const before = { left: loupe.style.left, top: loupe.style.top };
@@ -574,6 +583,7 @@ describe("Image Import View", () => {
 
     // Top-left corner (index 0): loupe sits to the bottom-right (toward the quad center).
     grid.setFocusIndices([0]);
+    (view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement).click();
     const tlX = parseFloat(circles[0].getAttribute("cx") || "0");
     const tlY = parseFloat(circles[0].getAttribute("cy") || "0");
     expect(parseFloat(loupe.style.left)).toBeGreaterThan(tlX);
@@ -581,6 +591,7 @@ describe("Image Import View", () => {
 
     // Bottom-right corner (index 2): loupe sits to the top-left (toward the quad center).
     grid.setFocusIndices([2]);
+    (view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement).click();
     const brX = parseFloat(circles[2].getAttribute("cx") || "0");
     const brY = parseFloat(circles[2].getAttribute("cy") || "0");
     expect(parseFloat(loupe.style.left)).toBeLessThan(brX);
@@ -595,12 +606,39 @@ describe("Image Import View", () => {
     const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
 
     grid.setFocusIndices([0]);
+    (view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement).click();
     expect(loupe.style.display).toBe("block");
 
     // Scrolling the workspace dismisses the loupe rather than dragging it along.
     const body = view.element.querySelector(".image-import-body") as HTMLElement;
     body.dispatchEvent(new WheelEvent("wheel", { deltaY: 40, bubbles: true }));
     expect(loupe.style.display).toBe("none");
+  });
+
+  it("shows the loupe with .is-dragging while dragging a corner, and hides it on release", () => {
+    view = renderImageImportView();
+    document.body.appendChild(view.element);
+    const body = view.element.querySelector(".image-import-body") as HTMLElement;
+    body.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800, x: 0, y: 0, toJSON: () => {} });
+    loadPhoto(view.element, 1200, 900);
+    const grid = view.element.querySelector(".image-import-grid") as any;
+    grid.setPointerCapture = vi.fn();
+    const circle = view.element.querySelector(".calibrate-grid-svg circle")!;
+    const cx = parseFloat(circle.getAttribute("cx") || "0");
+    const cy = parseFloat(circle.getAttribute("cy") || "0");
+
+    const loupe = view.element.querySelector(".loupe-container") as HTMLElement;
+    const opener = view.element.querySelector(".loupe-nudge-open") as HTMLButtonElement;
+
+    grid.dispatchEvent(new PointerEvent("pointerdown", { clientX: cx, clientY: cy, pointerId: 1, bubbles: true }));
+    expect(loupe.style.display).toBe("block");
+    expect(loupe.classList.contains("is-dragging")).toBe(true);
+    expect(opener.style.display).toBe("none");
+
+    grid.dispatchEvent(new PointerEvent("pointerup", { clientX: cx + 10, clientY: cy + 10, pointerId: 1, bubbles: true }));
+    expect(loupe.style.display).toBe("none");
+    expect(loupe.classList.contains("is-dragging")).toBe(false);
+    expect(opener.style.display).toBe("flex");
   });
 
   it("does not add pattern to library when save picker is cancelled, and finishes to Project or Trace pieces", async () => {
@@ -622,6 +660,7 @@ describe("Image Import View", () => {
 
     const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
     expect(doneBtn).toBeTruthy();
+    expect(doneBtn.getAttribute("data-label")).toBe("Import");
     expect(doneBtn.classList.contains("btn-ghost")).toBe(true);
 
     // Picker cancelled: workingCopySaved is true, fileSaved is false -> deletes temporary working copy, stays unsaved.

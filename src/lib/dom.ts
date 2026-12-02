@@ -223,10 +223,19 @@ export function isStandalonePWA(): boolean {
   return false;
 }
 
-export function showToast(message: string, durationMs: number = 3000): void {
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export function showToast(
+  message: string,
+  durationOrOptions: number | { durationMs?: number; action?: ToastAction } = 3000,
+): void {
+  const options = typeof durationOrOptions === "number" ? { durationMs: durationOrOptions } : durationOrOptions;
+  const durationMs = options.durationMs ?? (options.action ? 5000 : 3000);
   const toast = document.createElement("div");
   toast.className = "toast";
-  toast.textContent = message;
   toast.style.cssText = `
     position: fixed;
     bottom: 20px;
@@ -241,17 +250,42 @@ export function showToast(message: string, durationMs: number = 3000): void {
     z-index: 10000;
     opacity: 0;
     transition: opacity 0.3s ease-in-out;
+    ${options.action ? "display: inline-flex; align-items: center; gap: 12px;" : ""}
   `;
+  let handled = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const dismiss = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    toast.style.opacity = "0";
+    setTimeout(() => toast.remove(), 300);
+  };
+  if (options.action) {
+    const action = options.action;
+    const btn = el("button", {
+      type: "button",
+      class: "toast-action",
+      style: "background: transparent; border: 1px solid currentColor; color: inherit; font: inherit; font-weight: 700; padding: 4px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap;",
+      onclick: () => {
+        if (handled) return;
+        handled = true;
+        action.onClick();
+        dismiss();
+      },
+    }, [action.label]);
+    toast.append(el("span", {}, [message]), btn);
+  } else {
+    toast.textContent = message;
+  }
   document.body.appendChild(toast);
-  
+
   requestAnimationFrame(() => {
     toast.style.opacity = "1";
   });
-  
-  setTimeout(() => {
-    toast.style.opacity = "0";
-    setTimeout(() => toast.remove(), 300);
-  }, durationMs);
+
+  timer = setTimeout(dismiss, durationMs);
 }
 
 function isFullscreenSupported(): boolean {

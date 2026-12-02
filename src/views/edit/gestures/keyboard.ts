@@ -144,7 +144,7 @@ export function createGestureKeyboard(
     }
 
     if (id === "delete") {
-      if (deleteForTool()) {
+      if (deleteForTool(redraw)) {
         redraw();
       }
       return;
