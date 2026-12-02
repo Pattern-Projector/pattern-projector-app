@@ -75,7 +75,7 @@ export function tabIndexFor(tabs: ImportTab[], tab: AppearanceTab): number {
   return tabs.indexOf(TAB_NAME[tab]);
 }
 
-/** Rail buttons: Stitch, plus one show/hide button for Layers, Styles and Paths. */
+/** Rail buttons: Stitch, plus one show/hide button for Layers, Styles and Paths (omitted for 1-page PDFs). */
 function renderImportTabs(
   tabs: ImportTab[],
   tabIndex: number,
@@ -83,11 +83,10 @@ function renderImportTabs(
   hasLayers: boolean,
   singlePage: boolean,
 ): HTMLElement[] {
+  if (singlePage) return [];
   const buttons: HTMLElement[] = [];
   let visibilityAdded = false;
   tabs.forEach((name, i) => {
-    // One page has nothing to stitch.
-    if (name === "Layout" && singlePage) return;
     if (VISIBILITY_TABS[name]) {
       if (visibilityAdded) return;
       visibilityAdded = true;
@@ -95,6 +94,7 @@ function renderImportTabs(
       buttons.push(renderShowButton({
         active: isActive,
         className: "import-rail-tab import-rail-visibility",
+        label: t("Import.sizesLayers"),
         onClick: () => {
           if (isActive) return;
           const target = tabIndexFor(tabs, resolveAppearanceTab(hasLayers));
@@ -134,7 +134,8 @@ export function renderImportToolbar(
 
   const globalActions: HTMLElement[] = [];
 
-  const prepGroup = el("div", { class: "toolbar-group" }, renderImportTabs(tabs, tabIndex, onNavigate, hasLayers, singlePage));
+  const tabButtons = renderImportTabs(tabs, tabIndex, onNavigate, hasLayers, singlePage);
+  const prepGroup = tabButtons.length > 0 ? el("div", { class: "toolbar-group" }, tabButtons) : null;
 
   const printGroup = onPrint
     ? el("div", { class: "toolbar-group" }, [
@@ -191,7 +192,7 @@ export function renderImportToolbar(
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar" }, [
-    prepGroup,
+    ...(prepGroup ? [prepGroup] : []),
     ...(printGroup ? [printGroup] : []),
     doneGroup,
   ]);

@@ -168,8 +168,9 @@ export function renderProjectOnButton(): HTMLElement | null {
   const extended = Extend.isExtended();
   const btn: HTMLElement = el("button", {
     class: `btn-ghost btn-extend has-popover ${extended ? "active" : ""}`.trim(),
-    title: `${t("Extend.projectOn")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
-    "aria-label": `${t("Extend.projectOn")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
+    title: `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
+    "aria-label": `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
+    "data-label": t("Extend.projectFrom"),
     "aria-haspopup": "menu",
     onclick: () => {
       if (projectOnMenu.isOpen()) {
@@ -188,8 +189,8 @@ export function renderProjectOnButton(): HTMLElement | null {
             run();
           },
         }, [icon(iconName), el("span", {}, [label])]);
-      const menu = el("div", { class: "dropdown-menu project-on-menu", role: "menu", "aria-label": t("Extend.projectOn") }, [
-        el("div", { class: "display-panel-title" }, [t("Extend.projectOn")]),
+      const menu = el("div", { class: "dropdown-menu project-on-menu", role: "menu", "aria-label": t("Extend.projectFrom") }, [
+        el("div", { class: "display-panel-title" }, [t("Extend.projectFrom")]),
         item(t("Extend.thisScreen"), "desktop_windows", "project-on-screen", !extended, () => {
           if (Extend.isExtended()) Extend.stopExtend();
         }),

@@ -422,6 +422,9 @@ function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
       actions.refresh();
       actions.refreshCanvas();
     },
+    undefined,
+    undefined,
+    "piece",
   );
   choice.classList.add("edit-piece-choice");
   choice.setAttribute("title", t("Edit.piece"));

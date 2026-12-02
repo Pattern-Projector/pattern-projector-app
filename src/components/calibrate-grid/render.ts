@@ -242,7 +242,7 @@ export function updateSvgGrid(
 
         if (isInside) {
           const [p1, p2] = transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
-          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 2 : 1, opacity: globalAlpha });
+          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 3 : 1, opacity: globalAlpha });
         }
       }
 
@@ -275,7 +275,7 @@ export function updateSvgGrid(
 
         if (isInside) {
           const [p1, p2] = transformSimpleLine([{ x: 0, y: gridY }, { x: s.width, y: gridY }], calMatrix3x3);
-          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 2 : 1, opacity: globalAlpha });
+          gridLines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y, color: gridColor, width: isMajor ? 3 : 1, opacity: globalAlpha });
         }
       }
     }

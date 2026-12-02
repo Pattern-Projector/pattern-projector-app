@@ -47,7 +47,9 @@ describe("Load View", () => {
       expect(card?.querySelector(".card-mode-tab.is-edit")?.textContent).toContain("Edit");
       expect(card?.querySelector(".card-mode-tab.is-project")?.textContent).toContain("Project");
       expect(card?.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
-      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe("Cut out your pattern");
+      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe(
+        "Mirror on the fly, draw on the pattern, and project from this screen or a 2nd window",
+      );
       // Tapping the lit tab leaves it lit; tapping the other one picks it.
       (card?.querySelector(".card-mode-tab.is-project") as HTMLButtonElement).click();
       expect(card?.classList.contains("is-mode-project")).toBe(true);
@@ -56,9 +58,12 @@ describe("Load View", () => {
       expect(card?.querySelector(".card-mode-tab.is-edit")?.classList.contains("is-active")).toBe(true);
       expect(card?.classList.contains("is-mode-edit")).toBe(true);
       expect(card?.querySelector(".open-card-title")?.textContent).toBe("Edit a pattern");
-      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe("Tracing, alterations, and layout");
+      expect(card?.querySelector(".open-card-tagline")?.textContent).toBe(
+        "Trace pattern photos, make bust or slash-and-spread adjustments, and lay out on fabric",
+      );
       expect(localStorage.getItem("open-card-mode")).toBe("edit");
       expect(card?.textContent).toContain("PDF, SVG, JPEG, or PNG");
+      expect(card?.textContent).not.toContain("Or drop a file here");
       expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("apparel");
       expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("add");
       // No recent patterns, so no heading for them.

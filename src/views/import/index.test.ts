@@ -352,6 +352,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       // Stitch + one Show/Hide button for Layers, Styles and Paths.
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
       expect(rail().querySelector(".import-rail-visibility")).toBeTruthy();
+      expect(rail().querySelector(".import-rail-visibility")?.getAttribute("data-label")).toBe("Sizes/Layers");
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.getAttribute("data-label")).toBe("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();
@@ -394,9 +395,10 @@ describe("Import Wizard Steps & Path Deletion", () => {
 
       const view = renderImportView();
       expect(view.element.querySelector(".import-choose-container")).toBeNull();
-      // The same Show button as the project view's rail.
-      expect(state.headerToolbar?.querySelector(".import-rail-tab.active")?.classList.contains("btn-appearance")).toBe(true);
-      expect(state.headerToolbar?.querySelector(".btn-appearance")?.getAttribute("data-label")).toBe("Show");
+      // Single-page PDFs skip the rail's Stitch & Show buttons and show the toolbar directly.
+      expect(state.headerToolbar?.querySelector(".import-rail-tab")).toBeNull();
+      expect(state.headerToolbar?.querySelector(".import-rail-visibility")).toBeNull();
+      expect(state.headerToolbar?.querySelector(".btn-appearance")).toBeNull();
       expect(view.element.querySelector(".appearance-tabs .segmented-option.active")?.getAttribute("aria-label")).toBe("Layers");
       view.destroy();
     });

@@ -11,13 +11,6 @@ export interface ViewResult {
   destroy: () => void;
 }
 
-function isTouchDevice(): boolean {
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    if (window.matchMedia("(pointer: coarse)").matches) return true;
-  }
-  return typeof navigator !== "undefined" && (navigator.maxTouchPoints ?? 0) > 0;
-}
-
 export class AppState {
   private _view: ViewMode = "load";
   private _currentFileName: string = "";
@@ -39,10 +32,7 @@ export class AppState {
   onNavigateRequest: ((newView: ViewMode, proceed: () => void) => void) | null = null;
 
   private _autoFullScreen: boolean = true;
-  /** null until the person picks "Show Button Labels" themselves. */
-  private _showButtonLabels: boolean | null = null;
-  /** New users see labels for their first few project sessions (see lib/label-intro.ts). */
-  private _labelIntroActive: boolean = false;
+  private _showButtonLabels: boolean = true;
   private _unit: "in" | "cm" = "in";
 
   constructor() {
@@ -56,8 +46,6 @@ export class AppState {
       if (storedLabels !== null) {
         this._showButtonLabels = storedLabels === "true";
       }
-      this._labelIntroActive =
-        storedLabels === null && localStorage.getItem(STORAGE_KEYS.LABEL_INTRO_DONE) !== "true";
       const storedUnit = localStorage.getItem(STORAGE_KEYS.UNIT);
       if (storedUnit === "in" || storedUnit === "cm") {
         this._unit = storedUnit;
@@ -136,38 +124,14 @@ export class AppState {
     this.notifyChrome();
   }
 
-  /** Labels in effect: the person's choice, or on by default on touch / during the new-user intro. */
+  /** Whether button labels are shown (on by default). */
   get showButtonLabels() {
-    return this._showButtonLabels ?? (this._labelIntroActive || isTouchDevice());
-  }
-
-  /** True once the person has set "Show Button Labels" either way. */
-  get hasChosenButtonLabels() {
-    return this._showButtonLabels !== null;
-  }
-
-  get isLabelIntroActive() {
-    return this._labelIntroActive && this._showButtonLabels === null;
-  }
-
-  /** Ends the new-user labels (unless the person has chosen to keep them). */
-  endLabelIntro() {
-    if (!this._labelIntroActive) return;
-    this._labelIntroActive = false;
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.showLabels = this.showButtonLabels ? "true" : "false";
-    }
-    this.notifyChrome();
+    return this._showButtonLabels;
   }
 
   set showButtonLabels(val: boolean) {
     if (this._showButtonLabels === val) return;
-    // An explicit choice either way ends the new-user intro.
     this._showButtonLabels = val;
-    this._labelIntroActive = false;
-    try {
-      localStorage.setItem(STORAGE_KEYS.LABEL_INTRO_DONE, "true");
-    } catch (e) {}
     try {
       localStorage.setItem(STORAGE_KEYS.SHOW_BUTTON_LABELS, val.toString());
     } catch (e) {}

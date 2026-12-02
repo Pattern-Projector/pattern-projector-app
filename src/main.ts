@@ -12,7 +12,6 @@ import { initTooltip } from "@/components/tooltip";
 import { installShortcutSheetKey } from "@/components/shortcut-sheet";
 import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
-import { initLabelIntro } from "@/lib/label-intro";
 import { initOpenedFiles } from "@/lib/opened-files";
 import { isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
@@ -173,7 +172,6 @@ async function bootstrap() {
   applyTheme();
 
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
-  initLabelIntro();
 
   initTooltip();
   installShortcutSheetKey(() =>

@@ -96,6 +96,8 @@ describe("renderProjectToolbar when isCalibrating", () => {
 
     const doneBtn = rail.querySelector(".btn-save-project-calibrate") as HTMLButtonElement;
     expect(doneBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("check");
+    expect(doneBtn.getAttribute("data-label")).toBe("Save calibration");
+    expect(doneBtn.getAttribute("title")).toBe("Save calibration");
     doneBtn.click();
     expect(mockActions.startProjecting).toHaveBeenCalledTimes(1);
   });

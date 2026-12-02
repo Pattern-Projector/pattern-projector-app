@@ -143,6 +143,8 @@ const CUSTOM = {
   folded: { viewBox: "0 0 256 256", body: '<path d="M48 40H176V160H48a24 24 0 0 0-24 24V64a24 24 0 0 1 24-24Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M176 64H232V208H48a24 24 0 0 1-24-24V64a24 24 0 0 1 24-24H176V160H48a24 24 0 0 0-24 24"/>' },
   // A pattern piece (bodice shape) with a plus in the middle matching Phosphor's file-plus.
   add_piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54ZM104 152H152M128 128V176"/>' },
+  // Same pattern piece shape without the interior plus, for the piece selector dropdown.
+  piece: { viewBox: "0 0 256 256", body: '<path d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M54 82C82 82 110 54 110 27L174 45C165 82 174 110 202 119V229H54Z"/>' },
   // Three lines, one picked (the tone band) under a pointer.
   select_paths: { viewBox: "0 0 256 256", body: '<path d="M48 100H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 64H216M40 128H216M40 192H116M144 144l84 28-36 20-20 36ZM192 192l36 36"/>' },
   // Two dashed lines picked together around a solid one: every line that looks alike.

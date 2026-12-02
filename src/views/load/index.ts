@@ -223,7 +223,6 @@ function renderAddPatternCard(hero: boolean) {
         title,
         tagline,
         el("span", { class: "open-card-filetypes" }, [t("Core.fileTypes")]),
-        el("span", { class: "open-card-subtitle open-card-drop-hint" }, [t("Core.dropHint")]),
       ]),
     ],
   );

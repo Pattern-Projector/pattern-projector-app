@@ -2050,6 +2050,8 @@ describe('Edit Engine (Paper.js version)', () => {
     // What's picked: how many, to let go of them, and the piece they're in.
     expect(toolbar.querySelector(".selection-filter-chip")?.textContent).toContain("1 selected");
     expect(toolbar.querySelector(".edit-piece-choice .dropdown-label")?.textContent).toBe("Bodice");
+    expect(toolbar.querySelector('.edit-piece-choice .dropdown-trigger [data-icon="piece"]')).not.toBeNull();
+    expect(toolbar.querySelector('.edit-piece-choice .dropdown-trigger [data-icon="expand_more"]')).toBeNull();
 
     // New piece is the last choice.
     const pick = (label: string) => {

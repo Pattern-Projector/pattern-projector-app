@@ -68,7 +68,6 @@
     "fileTypes": "PDF, SVG, JPEG, or PNG",
     "editPattern": "Edit a pattern",
     "projectPattern": "Project a pattern",
-    "dropHint": "Or drop a file here",
     "openingFile": "Opening your pattern…",
     "openingNamed": "Opening {name}…",
     "recentNote": {
@@ -77,8 +76,8 @@
     },
     "recentTitle": "Patterns",
     "finishAndRemove": "Close",
-    "openEditTagline": "Tracing, alterations, and layout",
-    "openProjectTagline": "Cut out your pattern",
+    "openEditTagline": "Trace pattern photos, make bust or slash-and-spread adjustments, and lay out on fabric",
+    "openProjectTagline": "Mirror on the fly, draw on the pattern, and project from this screen or a 2nd window",
     "openIn": "Open in",
     "about": "About",
     "aboutText": "Pattern Projector is a free and open-source app for sewing. Stitch PDF patterns together, show just your size, and project or print them.",
@@ -110,7 +109,6 @@
     "unitCm": "Centimetres",
     "unitIn": "Inches",
     "unitPt": "Points",
-    "labelsHiddenToast": "Button labels are hidden. Turn them on in Settings › Show button labels.",
     "saveAndProject": "Save and project",
     "grainline": "Grainline",
     "measure": "Measure",
@@ -231,7 +229,7 @@
     "screensDenied": "Without access to your displays, drag this window onto the projector's display and choose This display.",
     "fullscreenFailed": "That display couldn't go full screen. Drag this window onto it and choose This display.",
     "tryAgain": "Left full screen. Choose Extended display again to open the projector window.",
-    "projectOn": "Project on",
+    "projectFrom": "Project from",
     "thisScreen": "This screen",
     "extendedDisplay": "2nd window"
   },
@@ -493,7 +491,8 @@
     "lineColourDark": "White on black",
     "lineColourGreen": "Green on black",
     "lines": "Lines",
-    "page": "Page"
+    "page": "Page",
+    "saveCalibration": "Save calibration"
   },
   "Export": {
     "filename": "Filename",
@@ -569,7 +568,7 @@
   },
   "ShowHide": {
     "style": "Style",
-    "selectOnPattern": "Select lines on the pattern"
+    "selectOnPattern": "Select lines to hide sizes or markings"
   },
   "Files": {
     "svgFiles": "SVG files",
@@ -627,7 +626,9 @@
     "order": "Order",
     "alignment": "Alignment",
     "shiftRow": "Shift row",
-    "shiftCol": "Shift column"
+    "shiftCol": "Shift column",
+    "title": "Import",
+    "sizesLayers": "Sizes/Layers"
   },
   "Bust": {
     "chooseCentreFront": "Choose the centre front",

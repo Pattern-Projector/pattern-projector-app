@@ -87,9 +87,9 @@ function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions)
       }, [icon("restart_alt")]),
       el("button", {
         class: "btn-primary btn-done btn-save-project-calibrate",
-        title: t("Common.done"),
-        "aria-label": t("Common.done"),
-        "data-label": t("Common.done"),
+        title: t("Project.saveCalibration"),
+        "aria-label": t("Project.saveCalibration"),
+        "data-label": t("Project.saveCalibration"),
         onclick: () => actions.startProjecting(),
       }, [icon("check")]),
     ]),

@@ -1,5 +1,5 @@
 import { el } from "@/lib/dom";
-import { icon } from "@/lib/icons";
+import { icon, type IconName } from "@/lib/icons";
 
 interface DropdownOption {
   value: string;
@@ -17,6 +17,7 @@ export function renderDropdown(
   onchange: (val: string) => void,
   triggerPrefix?: HTMLElement,
   menuStyle?: string,
+  triggerIcon: IconName = "expand_more",
 ) {
   const currentOption = options.find((o) => o.value === currentValue);
   const currentLabelNode = currentOption 
@@ -31,7 +32,7 @@ export function renderDropdown(
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
       el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
-      icon("expand_more"),
+      icon(triggerIcon),
     ]
   );
 

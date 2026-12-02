@@ -337,6 +337,34 @@ describe("updateSvgGrid SVG styles", () => {
     expect(svg.innerHTML).toContain('rotate(0)');
     expect(svg.innerHTML).toContain('rotate(180)');
   });
+
+  it("draws major (5-unit) interior grid lines thicker than minor lines", () => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg") as SVGSVGElement;
+    const settings: CalibrateSettings = {
+      isCalibrating: true,
+      calibrationMode: "custom_grid",
+      width: 10,
+      height: 8,
+      unit: "in",
+      points: [
+        { x: 100, y: 100 },
+        { x: 500, y: 100 },
+        { x: 500, y: 420 },
+        { x: 100, y: 420 },
+      ],
+    } as any;
+
+    const lines: any[] = [];
+    updateSvgGrid(svg, settings, "light", false, -1, -1, -1, (gl) => lines.push(...gl));
+
+    // Interior lines have opacity 1 (not 0.3 exterior perspective lines).
+    const interior = lines.filter((l) => l.opacity === 1);
+    const major = interior.filter((l) => l.width === 3);
+    const minor = interior.filter((l) => l.width === 1);
+    // 10-wide has 1 interior major vertical line (i=5); 8-tall has 1 interior major horizontal line (j=5).
+    expect(major).toHaveLength(2);
+    expect(minor.length).toBeGreaterThan(0);
+  });
 });
 
 describe("renderCalibrateControls & stepper unit toggle", () => {

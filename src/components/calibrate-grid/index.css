@@ -157,6 +157,10 @@
   grid-row: 2;
 }
 
+.movement-pad button.move-cycle {
+  border-color: var(--primary-contrast);
+}
+
 .movement-pad .move-right {
   grid-column: 3;
   grid-row: 2;

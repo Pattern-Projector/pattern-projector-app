@@ -212,6 +212,28 @@
   border-radius: 8px 0 0 8px;
 }
 
+.app-rail .rail-view-label {
+  width: 100%;
+  padding: 5px 2px 4px;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--primary-contrast) 12%, var(--bg-header));
+  color: var(--primary-contrast);
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.1;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.app-rail.rail-horizontal .rail-view-label {
+  width: auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 8px 0 0 8px;
+}
+
 .app-rail.rail-horizontal[data-view="edit"] .rail-tools,
 .app-rail.rail-horizontal[data-view="project"] .rail-tools,
 .app-rail.rail-horizontal[data-view="import"] .rail-tools {

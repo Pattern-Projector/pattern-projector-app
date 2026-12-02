@@ -64,4 +64,22 @@ describe("AppState", () => {
     expect(viewCb).not.toHaveBeenCalled();
     expect(state.unit).toBe("cm");
   });
+
+  it("keeps button labels on by default and persists explicit changes", () => {
+    localStorage.clear();
+    const fresh = new AppState();
+    expect(fresh.showButtonLabels).toBe(true);
+
+    fresh.showButtonLabels = false;
+    expect(fresh.showButtonLabels).toBe(false);
+    expect(localStorage.getItem("show-button-labels")).toBe("false");
+
+    const restoredOff = new AppState();
+    expect(restoredOff.showButtonLabels).toBe(false);
+
+    restoredOff.showButtonLabels = true;
+    expect(localStorage.getItem("show-button-labels")).toBe("true");
+    expect(new AppState().showButtonLabels).toBe(true);
+    localStorage.clear();
+  });
 });

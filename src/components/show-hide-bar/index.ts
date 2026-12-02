@@ -24,11 +24,13 @@ export interface ShowHideBarCallbacks {
  * The rail button that opens the show/hide toolbar. The project and import views share it so it
  * looks the same in both.
  */
-export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string }): HTMLElement {
+export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string; label?: string }): HTMLElement {
+  const label = options.label ?? t("Common.show");
   return el("button", {
     class: `btn-ghost btn-appearance has-popover ${options.className ?? ""} ${options.active ? "active" : ""}`,
-    title: withShortcut(t("Common.show"), "show"),
-    "data-label": t("Common.show"),
+    title: withShortcut(label, "show"),
+    "aria-label": label,
+    "data-label": label,
     "aria-pressed": String(options.active),
     onclick: options.onClick,
   }, [icon("visibility")]);
