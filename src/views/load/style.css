@@ -399,20 +399,20 @@ html[data-theme="dark"] .view-load {
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  background: color-mix(in srgb, var(--card-accent, var(--primary)) 12%, transparent);
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
 @media (hover: hover) {
   .recent-card.open-card:hover .open-card-icon-badge {
     transform: scale(1.08);
-    background: color-mix(in srgb, var(--primary) 18%, transparent);
+    background: color-mix(in srgb, var(--card-accent, var(--primary)) 18%, transparent);
   }
 }
 
 .open-card-icon-badge .icon {
   font-size: 3rem !important;
-  color: var(--primary);
+  color: var(--card-accent, var(--primary));
 }
 
 .open-card-text {
@@ -425,7 +425,7 @@ html[data-theme="dark"] .view-load {
 }
 
 .open-card-title {
-  color: var(--primary) !important;
+  color: var(--card-accent, var(--primary)) !important;
   font-weight: 700 !important;
   font-size: 1rem !important;
   text-align: center;
@@ -558,6 +558,11 @@ html[data-theme="dark"] .card-tabbar {
 
 .card-mode-tab.is-active {
   background: color-mix(in srgb, var(--tab-accent) 12%, var(--card-bg));
+  /* An edge around the top and sides, so the lit tab reads as a folder tab. */
+  box-shadow:
+    inset 0 2px 0 var(--tab-accent),
+    inset 2px 0 0 var(--tab-accent),
+    inset -2px 0 0 var(--tab-accent);
 }
 
 @media (hover: hover) {
@@ -728,7 +733,7 @@ html[data-theme="dark"] .card-tabbar {
   width: clamp(72px, 11dvh, 104px);
   height: clamp(72px, 11dvh, 104px);
   border-radius: 28%;
-  border: 2px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--card-accent, var(--primary)) 45%, transparent);
   transform: rotate(-4deg);
   --icon-tone: 0.3;
 }

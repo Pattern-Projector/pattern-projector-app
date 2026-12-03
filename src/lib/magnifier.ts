@@ -291,7 +291,7 @@ export interface MagnifierCallout {
 
 /**
  * Creates the SVG callout spotlight overlay: a small circle around the cursor corresponding
- * to the exact area magnified, connected by beam/cone lines to the floating magnifier lens.
+ * to the exact area magnified, connected by dashed beam lines to the floating magnifier lens.
  */
 export function createMagnifierCallout(container: HTMLElement = document.body): MagnifierCallout {
   const NS = "http://www.w3.org/2000/svg";
@@ -299,9 +299,6 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
   svg.setAttribute("class", "magnifier-callout");
   svg.setAttribute("aria-hidden", "true");
   svg.style.display = "none";
-
-  const cone = document.createElementNS(NS, "polygon") as SVGPolygonElement;
-  cone.setAttribute("class", "magnifier-cone");
 
   const line1 = document.createElementNS(NS, "line") as SVGLineElement;
   line1.setAttribute("class", "magnifier-beam-line");
@@ -312,7 +309,7 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
   const reticle = document.createElementNS(NS, "circle") as SVGCircleElement;
   reticle.setAttribute("class", "magnifier-reticle");
 
-  svg.append(cone, line1, line2, reticle);
+  svg.append(line1, line2, reticle);
   container.appendChild(svg);
 
   const trail = createLoupeTrail();
@@ -339,10 +336,6 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
 
       if (tangents) {
         const { p1Small, p1Large, p2Small, p2Large } = tangents;
-        cone.setAttribute(
-          "points",
-          `${p1Small.x},${p1Small.y} ${p1Large.x},${p1Large.y} ${p2Large.x},${p2Large.y} ${p2Small.x},${p2Small.y}`,
-        );
         line1.setAttribute("x1", String(p1Small.x));
         line1.setAttribute("y1", String(p1Small.y));
         line1.setAttribute("x2", String(p1Large.x));
@@ -353,11 +346,9 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
         line2.setAttribute("x2", String(p2Large.x));
         line2.setAttribute("y2", String(p2Large.y));
 
-        cone.style.display = "";
         line1.style.display = "";
         line2.style.display = "";
       } else {
-        cone.style.display = "none";
         line1.style.display = "none";
         line2.style.display = "none";
       }

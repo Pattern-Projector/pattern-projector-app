@@ -77,9 +77,6 @@
 .view-image-import .magnifier-callout .magnifier-beam-line {
   stroke: color-mix(in srgb, #7341a8 45%, transparent);
 }
-.view-image-import .magnifier-callout .magnifier-cone {
-  fill: color-mix(in srgb, #7341a8 12%, transparent);
-}
 
 .image-thicken-panel {
   min-width: 0;

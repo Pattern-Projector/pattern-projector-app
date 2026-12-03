@@ -375,7 +375,7 @@ describe("Load View", () => {
       expect(fileCard.querySelector(".btn-card-menu")).not.toBeNull();
       const removeBtn = fileCard.querySelector(".btn-remove-card") as HTMLButtonElement;
       expect(removeBtn.querySelector('[data-icon="close"]')).not.toBeNull();
-      expect(removeBtn.title).toBe("Close");
+      expect(removeBtn.title).toBe("Remove");
 
       removeBtn.click();
       await new Promise((r) => setTimeout(r, 50));

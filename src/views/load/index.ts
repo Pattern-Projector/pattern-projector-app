@@ -399,8 +399,8 @@ function renderCard(file: ProjectRecord) {
     iconOnly: true,
     className: "btn-remove-card",
     icon: removeIcon,
-    title: t("Core.finishAndRemove"),
-    ariaLabel: t("Core.finishAndRemove"),
+    title: t("Common.remove"),
+    ariaLabel: t("Common.remove"),
     onclick: handleRemove,
   });
 

@@ -91,10 +91,6 @@
   overflow: visible;
 }
 
-.magnifier-callout .magnifier-cone {
-  fill: color-mix(in srgb, var(--primary) 8%, transparent);
-}
-
 .magnifier-callout .magnifier-beam-line {
   stroke: var(--primary-contrast);
   stroke-width: 1.5;

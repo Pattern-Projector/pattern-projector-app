@@ -960,10 +960,6 @@ html[data-theme="dark"] .view-edit .edit-fabric-actions .edit-autofit.is-busy:di
   stroke: color-mix(in srgb, var(--primary) 45%, transparent);
 }
 
-.edit-pen-nudge-callout .magnifier-cone {
-  fill: color-mix(in srgb, var(--primary) 12%, transparent);
-}
-
 /* With button labels on, a row's buttons put their name beside the icon, so the row keeps
    its height. */
 html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.ui-btn--icon {
@@ -1302,6 +1298,12 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   flex-shrink: 0;
 }
 .view-edit .edit-cutting-line-clear:hover { color: var(--text-main); }
+
+/* The remove buttons in an open piece are just an x: no label, even with button labels on. */
+html[data-show-labels="true"] .view-edit :is(.edit-cutting-remove, .edit-cutting-line-clear)::before {
+  content: none !important;
+  display: none !important;
+}
 
 /* Orange dot badge for pieces needing cutting review and fabrics with no width set. */
 .view-edit .edit-attention-dot {
