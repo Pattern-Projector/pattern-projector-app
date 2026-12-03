@@ -498,7 +498,7 @@ describe("Image Import View", () => {
   });
 
   it("rounds up to integer dimensions and shifts centered corners so aspect ratio is preserved", async () => {
-    const { defaultCalibration } = await import("./index");
+    const { defaultCalibration } = await import("./session");
     const cal = defaultCalibration({ width: 1600, height: 900 });
     // 80% of 1600×900 at 96 PPI is 13.33 × 7.5 in -> rounded up to 14 × 8 in.
     expect(cal.width).toBe(14);
@@ -513,7 +513,7 @@ describe("Image Import View", () => {
   });
 
   it("shrinks the default grid to fit a small photo, at the same scale across and down", async () => {
-    const { defaultCalibration } = await import("./index");
+    const { defaultCalibration } = await import("./session");
     // 100 × 80 px: 1 × 1 in at 96 PPI would be wider than the photo.
     const cal = defaultCalibration({ width: 100, height: 80 });
     const fx = cal.points[1].x - cal.points[0].x;
