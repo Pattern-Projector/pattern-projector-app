@@ -51,6 +51,8 @@ test("store screenshots", async ({ page }, info) => {
       sessionStorage.setItem("shots-ready", "1");
       localStorage.clear();
       localStorage.setItem("theme", theme);
+      // Icons only, no text under the buttons.
+      localStorage.setItem("show-button-labels", "false");
       localStorage.setItem("project-settings", JSON.stringify(calibration));
       for (const key of ["has-seen-auto-fullscreen-modal", "extend-prompt-off", "label-intro-done", "recent-note-dismissed"]) {
         localStorage.setItem(key, "true");
@@ -109,7 +111,10 @@ test("store screenshots", async ({ page }, info) => {
   const front = page.locator(".edit-drawer .edit-piece").filter({ hasText: "Front bodice" }).first();
   await front.hover();
   await front.locator(".edit-piece-more").click();
-  await page.locator(".edit-piece-menu .edit-start-bust").click();
+  await page.screenshot({ path: "test-results/after-more-click.png" }); // TEMP: remove after debugging
+  const bustItem = page.locator(".edit-piece-menu .edit-start-bust");
+  await expect(bustItem).toBeVisible();
+  await bustItem.click();
   await expect(page.locator('.edit-toolbar[data-alter="bust_adjustment"]')).toBeVisible();
 
   if (RECORD) {

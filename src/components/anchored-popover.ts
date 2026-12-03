@@ -44,6 +44,20 @@ export function anchoredPopover() {
       popover.style.top = `${Math.max(8, window.innerHeight - height - 8)}px`;
     }
 
+    // On a narrow screen there's no room beside the button, and the menu would cover it (and the
+    // press that opened it would choose the first item). Open under the button, or above it.
+    if (anchorEl) {
+      const a = anchorEl.getBoundingClientRect();
+      const m = popover.getBoundingClientRect();
+      if (m.left < a.right && m.right > a.left && m.top < a.bottom && m.bottom > a.top) {
+        const below = a.bottom + 4;
+        const above = a.top - m.height - 4;
+        const fitsBelow = below + m.height <= window.innerHeight - 8;
+        popover.style.top = `${fitsBelow ? below : Math.max(8, above)}px`;
+        popover.style.left = `${Math.max(8, Math.min(a.right - m.width, window.innerWidth - m.width - 8))}px`;
+      }
+    }
+
     // On a rail turned sideways along the bottom, it opens above the button instead.
     if (anchorEl?.closest(".rail-horizontal")) {
       const r = anchorEl.getBoundingClientRect();
