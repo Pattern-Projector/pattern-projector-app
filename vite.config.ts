@@ -95,7 +95,7 @@ export default defineConfig({
     format: "es",
   },
   build: {
-    target: "esnext",
+    target: ["safari16", "chrome100"],
   },
   server: {
     // Required for SharedArrayBuffer/WASM security
