@@ -1,5 +1,6 @@
 import { el, suppressNextClick } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import "@/components/toolbar/floating-drag.css";
 
 interface FloatingDragOptions {
   /** Key used to remember the bar's moved position across re-renders. */

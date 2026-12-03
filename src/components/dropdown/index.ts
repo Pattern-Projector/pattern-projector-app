@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { icon, type IconName } from "@/lib/icons";
+import "@/components/dropdown/index.css";
 
 interface DropdownOption {
   value: string;

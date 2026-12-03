@@ -232,3 +232,13 @@ html:not([data-show-labels="true"]) .movement-pad .move-handle .floating-drag-pi
   width: 18px;
   height: 5px;
 }
+
+.btn-save-project-calibrate.is-busy {
+  pointer-events: none;
+  cursor: progress;
+}
+
+/* Its spinner is the colour of its text, like the icon it replaces. */
+.btn-save-project-calibrate .stitch-spinner {
+  color: inherit;
+}

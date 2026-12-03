@@ -1,3 +1,5 @@
+import "@/lib/magnifier.css";
+
 /**
  * The two kinds of magnifier.
  * - "lens": sits right over the pointer, centred on it, and hides the pointer, so you look

@@ -12,6 +12,12 @@
   flex-shrink: 0;
 }
 
+/* A stitch just inside the edge of the field being typed in. */
+.stepper:focus-within {
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -5px;
+}
+
 .stepper.has-unit {
   max-width: 200px;
 }

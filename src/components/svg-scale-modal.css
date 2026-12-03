@@ -1,0 +1,35 @@
+/* Pattern size dialog (src/components/svg-scale-modal.ts): one row per size, the likely one first. */
+.svg-scale-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.svg-scale-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  height: auto;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.svg-scale-option.ui-btn--ghost {
+  border-color: var(--primary-contrast);
+}
+
+.svg-scale-note {
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.svg-scale-other {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.svg-scale-other input {
+  width: 6rem;
+}

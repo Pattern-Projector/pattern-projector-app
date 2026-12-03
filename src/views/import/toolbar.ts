@@ -5,6 +5,7 @@ import { defaultOpenMode, peekPendingImportTarget } from "@/lib/navigation";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderButton } from "@/components/button";
+import { renderInput } from "@/components/input";
 import { renderToolbarGroup } from "@/components/toolbar";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
@@ -242,12 +243,11 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     ]),
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),
-      el("input", {
+      renderInput({
         type: "text",
         value: s.currentPageRange,
         placeholder: t("Import.pageRangePlaceholder"),
         title: t("StitchMenu.pageRangeTooltip"),
-        class: "technical-input",
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;
           actions.triggerRender();

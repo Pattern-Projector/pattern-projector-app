@@ -1,0 +1,114 @@
+/* Shared Magnifier Styles */
+.magnifier {
+  position: fixed;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 9999;
+  display: none;
+  background: var(--bg-header);
+  cursor: none;
+  transform: translateZ(0);
+  box-shadow: none;
+}
+
+.magnifier::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--primary-contrast);
+  pointer-events: none;
+  z-index: 2000;
+  box-shadow: none;
+}
+
+.magnifier-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  contain: paint;
+  isolation: isolate;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.magnifier-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* The point under the pointer, in the middle of the lens: crosshair arms with an open center
+   (so the line being placed on shows), haloed in white so it shows on any pattern. */
+.magnifier-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate3d(-50%, -50%, 0);
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  isolation: isolate;
+  z-index: 1001;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff);
+}
+
+.magnifier-crosshair::before,
+.magnifier-crosshair::after {
+  content: "";
+  position: absolute;
+}
+
+.magnifier-crosshair::before {
+  top: 19px;
+  left: 0;
+  width: 40px;
+  height: 2px;
+  background: linear-gradient(to right, var(--primary) 0 30%, transparent 30% 70%, var(--primary) 70%);
+}
+
+.magnifier-crosshair::after {
+  top: 0;
+  left: 19px;
+  width: 2px;
+  height: 40px;
+  background: linear-gradient(to bottom, var(--primary) 0 30%, transparent 30% 70%, var(--primary) 70%);
+}
+
+/* Magnifier Callout Overlay & Spotlight Cone */
+.magnifier-callout {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 9998;
+  display: none;
+  overflow: visible;
+}
+
+.magnifier-callout .magnifier-cone {
+  fill: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.magnifier-callout .magnifier-beam-line {
+  stroke: var(--primary-contrast);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.65;
+}
+
+.magnifier-callout .magnifier-reticle {
+  fill: none;
+  stroke: var(--primary-contrast);
+  stroke-width: 1.5;
+}
+
+.magnifier-active,
+.magnifier-active * {
+  cursor: crosshair !important;
+}

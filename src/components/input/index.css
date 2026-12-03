@@ -1,0 +1,20 @@
+/* Inputs */
+.technical-input {
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  background: var(--bg-header);
+  color: var(--text-main);
+  font-family: inherit;
+  font-weight: 600;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+
+.technical-input:focus {
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  outline: 1.5px dashed var(--stitch);
+  outline-offset: -5px;
+}

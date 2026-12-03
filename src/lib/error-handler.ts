@@ -6,6 +6,7 @@ import { renderButton } from "@/components/button";
 import { pdfToSvgPages, scrambleSvg, scrambleSvgPages } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 import { icon, setIcon } from "@/lib/icons";
+import "@/lib/error-handler.css";
 
 const ISSUES_URL = "https://github.com/Pattern-Projector/pattern-projector-app/issues/new";
 const EMAIL = "courtney@patternprojector.com";

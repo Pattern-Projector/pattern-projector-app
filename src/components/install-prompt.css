@@ -1,0 +1,32 @@
+/* Install instructions (src/components/install-prompt.ts): numbered steps, each showing the
+   browser button to look for, drawn the way the browser draws it. */
+.install-steps {
+  margin: 0;
+  padding-left: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  line-height: 1.6;
+}
+
+.install-steps li::marker {
+  font-weight: 700;
+  color: var(--primary-contrast);
+}
+
+.install-step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0 0.1rem;
+  vertical-align: middle;
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  color: var(--primary-contrast);
+}
+
+.install-step-icon .icon {
+  font-size: 20px;
+}

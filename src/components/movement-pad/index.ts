@@ -6,6 +6,7 @@ import { getInsetPoint, getHandlePoint, moveInsetPoint, INSET_INDEX } from "@/co
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 import { icon, type IconName } from "@/lib/icons";
 import { renderButton } from "@/components/button";
+import { renderInput } from "@/components/input";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
 const HOLD_DELAY_MS = 400;
@@ -215,8 +216,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
   });
 
-  const amountInput = el("input", {
-    class: "technical-input move-amount-input move-cycle",
+  const amountInput = renderInput({
+    className: "move-amount-input move-cycle",
     type: "text",
     inputmode: "decimal",
     title: t("MovementPad.amount"),
@@ -233,8 +234,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       if (e.key === "Enter") {
         (e.target as HTMLInputElement).blur();
       }
-    }
-  }) as HTMLInputElement;
+    },
+  });
 
   const unitIndicator = renderButton({
     variant: "ghost",

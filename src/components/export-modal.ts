@@ -4,6 +4,7 @@ import { state } from "@/state";
 import { createModal } from "@/components/modal";
 import { renderButton } from "@/components/button";
 import { renderDropdown } from "@/components/dropdown";
+import { renderInput } from "@/components/input";
 import type { PdfExportOptions, PdfPageSize, PdfTilingStyle, PdfOrientation } from "@/lib/pdf-export";
 
 type ExportFormat = "pdf" | "svg";
@@ -39,10 +40,9 @@ export function showExportModal(options: ExportModalOptions) {
     const children: HTMLElement[] = [
       el("div", { class: "control-group" }, [
         el("label", {}, [t("Export.filename")]),
-        el("input", {
+        renderInput({
           type: "text",
           value: exportName,
-          class: "technical-input",
           style: "width: 100%;",
           oninput: (e: any) => (exportName = e.target.value),
         }),

@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
+import "@/components/modal/index.css";
 
 interface ModalOptions {
   title?: string | HTMLElement;

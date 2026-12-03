@@ -1,9 +1,11 @@
 import { createModal } from "@/components/modal";
 import { renderButton } from "@/components/button";
+import { renderInput } from "@/components/input";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { COMMON_PER_INCH, svgSizeInInches, type PerInchGuess } from "@/lib/svg-scale";
+import "@/components/svg-scale-modal.css";
 
 /** The pattern's size at so many units per inch, in the person's units. */
 function sizeLabel(svg: string, perInch: number): string {
@@ -50,13 +52,12 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
       return btn;
     });
 
-    const otherInput = el("input", {
+    const otherInput = renderInput({
       type: "number",
       min: "1",
       step: "any",
       inputmode: "decimal",
-      class: "technical-input",
-      "aria-label": t("SvgScale.otherDpi"),
+      ariaLabel: t("SvgScale.otherDpi"),
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === "Enter") applyOther();
       },

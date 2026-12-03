@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { renderButton } from "@/components/button";
 import { icon } from "@/lib/icons";
+import "@/components/shared-list.css";
 
 interface SharedListItem {
   id: string | number;

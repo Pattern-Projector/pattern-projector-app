@@ -5,6 +5,7 @@ import { renderButton } from "@/components/button";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { state } from "@/state";
 import { icon, type IconName } from "@/lib/icons";
+import "@/components/install-prompt.css";
 
 // Material Symbols Rounded (Apache-2.0), from @material-symbols/svg-400: the app's icons
 // don't include these, and they're only needed here.

@@ -1,0 +1,101 @@
+/* Dropdowns */
+.custom-dropdown {
+  position: relative;
+  user-select: none;
+}
+
+/* Ensure open dropdowns lift above all view content including siblings */
+.custom-dropdown.open {
+  z-index: 1200;
+}
+
+.dropdown-trigger {
+  height: 44px;
+  background: var(--bg-header);
+  border: 1px solid var(--primary-contrast);
+  border-radius: 8px;
+  padding: 0 0.5rem;
+  color: var(--primary-contrast);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+
+@media (hover: hover) {
+  .dropdown-trigger:hover {
+    transform: translate(-4px, -4px);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+  }
+}
+
+.dropdown-menu {
+  position: fixed;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  box-shadow:
+    2px 2px 0 var(--border-main),
+    4px 4px 0 var(--border-main),
+    6px 6px 0 var(--shadow-color);
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  z-index: 2000; /* Ensure it floats above everything */
+}
+
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  box-sizing: border-box;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s,
+    background 0.2s,
+    color 0.2s;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  position: relative;
+  background: var(--bg-header);
+}
+
+@media (hover: hover) {
+  .dropdown-item:hover:not(.disabled) {
+    transform: translate(-4px, -4px);
+    border-color: var(--primary-contrast);
+    box-shadow: 4px 4px 0 var(--primary-contrast);
+    color: var(--primary-contrast);
+    z-index: 1;
+  }
+}
+
+.dropdown-item.disabled {
+  /* Opaque but clearly unavailable: muted colour instead of see-through. */
+  opacity: 1;
+  color: var(--disabled-fg) !important;
+  cursor: not-allowed;
+  filter: grayscale(1);
+}
+
+.dropdown-item.active {
+  background-color: var(--primary-contrast) !important;
+  color: var(--btn-text) !important;
+  font-weight: 700;
+}
