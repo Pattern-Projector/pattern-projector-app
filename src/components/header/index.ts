@@ -17,7 +17,7 @@ import { icon, patternEditIcon } from "@/lib/icons";
 import { renderButton } from "@/components/button";
 
 /** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
-function isRailHorizontal(): boolean {
+export function isRailHorizontal(): boolean {
   if (state.view === "load") return false;
   try {
     return localStorage.getItem(STORAGE_KEYS.RAIL_ORIENTATION) === "horizontal";

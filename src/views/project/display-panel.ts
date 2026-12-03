@@ -103,7 +103,6 @@ function fillDisplayPanel(panel: HTMLElement, onRefresh?: () => void) {
       redraw();
     },
     ariaLabel: t("Project.lineColour"),
-    size: "md",
     className: "line-colour-toggle",
   });
   // Lines (colour picker, then line weight below it), then Overlays, then Scale.

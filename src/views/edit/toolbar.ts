@@ -14,6 +14,7 @@ import { renderButton } from "@/components/button";
 import { renderToolbarGroup } from "@/components/toolbar";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { isRailHorizontal } from "@/components/header";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
 import "@/components/stepper/index.css";
@@ -124,52 +125,39 @@ function alterModeButtons(actions: EditActions): HTMLElement {
 export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isDirty?: boolean) {
   const active = Engine.settings.activeTool;
 
-  const toolButton = (value: Tool, icon: IconName | (() => SVGElement | HTMLElement), title: string, label: string, className: string) =>
-    railButton({
-      icon,
-      title,
-      label,
-      active: active === value,
-      className: `btn-edit-tool ${className}`,
-      // Pressing the tool that's on goes back to Select.
-      onclick: () => {
-        actions.setTool(active === value && value !== "select" ? "select" : value);
-      },
-    });
-
   // Paths (the Lines tool in the code): pen, points, notches and seam allowance in one tool (always opens to pen).
   const linesOn = Engine.isLinesTool(active);
-  const linesButton = railButton({
-    icon: "polygon",
-    title: t("Edit.paths"),
-    label: t("Edit.paths"),
-    active: linesOn,
-    className: "btn-edit-tool btn-edit-lines",
-    onclick: () => actions.setTool(linesOn ? "select" : "trace"),
+  type RailTool = "select" | "paths" | "rectangle" | "text" | "stamp" | "guideline";
+  // No tool is on while an alteration is being set up.
+  const current: RailTool | null =
+    active === "select" ? "select"
+    : linesOn ? "paths"
+    : active === "rectangle" || active === "text" || active === "stamp" || active === "guideline" ? active
+    : null;
+  const toolOption = (value: RailTool, iconName: IconName, name: string, shortName: string, shortcut: ShortcutId | null, className: string) => ({
+    value,
+    icon: iconName,
+    label: name,
+    title: shortcut ? withShortcut(name, shortcut) : name,
+    text: shortName,
+    className: `btn-edit-tool ${className}`,
   });
-  const activeIndex =
-    active === "select" ? 0
-    : linesOn ? 1
-    : active === "rectangle" ? 2
-    : active === "text" ? 3
-    : active === "stamp" ? 4
-    : active === "guideline" ? 5
-    : -1;
-  const tools = el("div", {
-    class: "toolbar-group edit-rail-tools",
-    role: "group",
-    "aria-label": t("Edit.tools"),
-    // No tool is on while an alteration is being set up: the sliding frame is hidden.
-    ...(activeIndex < 0 ? { "data-no-tool": "" } : {}),
-    style: `--active-index: ${activeIndex}`,
-  }, [
-    toolButton("select", "near_me", withShortcut(t("Edit.select"), "editSelect"), t("Edit.select"), "btn-edit-select"),
-    linesButton,
-    toolButton("rectangle", "crop_square", withShortcut(t("Core.rectangle"), "rectangle"), t("Core.rectangle"), "btn-edit-rectangle"),
-    toolButton("text", "title", withShortcut(t("Core.text"), "text"), t("Core.text"), "btn-edit-text"),
-    toolButton("stamp", "approval", withShortcut(t("Edit.stamps"), "editStamps"), t("Edit.stampsShort"), "btn-edit-stamp"),
-    toolButton("guideline", "straighten", withShortcut(t("Core.measure"), "editMeasure"), t("Core.measure"), "btn-edit-measure btn-edit-guideline"),
-  ]);
+  const tools = renderSegmentedControl<RailTool>({
+    options: [
+      toolOption("select", "near_me", t("Edit.select"), t("Edit.select"), "editSelect", "btn-edit-select"),
+      toolOption("paths", "polygon", t("Edit.paths"), t("Edit.paths"), null, "btn-edit-lines"),
+      toolOption("rectangle", "crop_square", t("Core.rectangle"), t("Core.rectangle"), "rectangle", "btn-edit-rectangle"),
+      toolOption("text", "title", t("Core.text"), t("Core.text"), "text", "btn-edit-text"),
+      toolOption("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "editStamps", "btn-edit-stamp"),
+      toolOption("guideline", "straighten", t("Core.measure"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
+    ],
+    value: current,
+    onChange: (tool) => actions.setTool(tool === "paths" ? "trace" : tool),
+    // Pressing the tool that's on goes back to Select.
+    onReselect: () => actions.setTool("select"),
+    ariaLabel: t("Edit.tools"),
+    orientation: isRailHorizontal() ? "horizontal" : "vertical",
+  });
 
   // One Delete for every tool: what it deletes depends on the tool (see delete.ts).
   const deleteAction = el("div", { class: "toolbar-group" }, [

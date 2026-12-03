@@ -1,5 +1,5 @@
 /* "3 selected ✕": the look is the chip button's (components/button). Here, only the narrow-screen
-   swap from the phrase to the bare number. */
+   swap from the phrase to the bare number, and its height beside labelled buttons. */
 .selection-filter-chip .chip-count {
   display: none;
 }
@@ -16,4 +16,9 @@
   .selection-filter-chip .chip-count {
     display: inline;
   }
+}
+
+/* With "Show button labels" on, it's as tall as the labelled buttons beside it. */
+html[data-show-labels="true"] .selection-filter-chip {
+  min-height: 44px;
 }

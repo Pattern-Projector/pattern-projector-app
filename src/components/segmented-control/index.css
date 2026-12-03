@@ -1,25 +1,46 @@
-/* The segmented control (src/components/segmented-control): one look for every one in the app. */
+/*
+ * The segmented control (src/components/segmented-control): one component, one look, for every one
+ * in the app. A row or a column (orientation), with the same sizes either way. Every option in a
+ * control is the same size (a grid does that), and its thickness is its options plus the 3px frame
+ * round them and the 1px line.
+ * Selected is a solid fill and hover is a light tint. Nothing moves or grows.
+ *
+ * Three kinds of option:
+ * - text (in / cm, Layers | Pieces): padded text, 32px high;
+ * - icon only (labels off): a 32px square with a 24px icon, 44px from the next;
+ * - icon and label ("Show button labels" on): the label under the icon, at least 52px square.
+ * Each reaches a 44px touch area.
+ */
 .segmented {
-  display: inline-flex;
-  flex-direction: row;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: center;
   gap: 3px;
-  padding: 3px;
+  padding: var(--frame-pad);
   border: 1px solid var(--primary-contrast);
   border-radius: 9px;
   background: var(--bg-header);
   box-sizing: border-box;
   flex-shrink: 0;
-  height: 44px;
+}
+
+/* The other orientation: the same control, stacked. */
+.segmented.segmented-vertical {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
 }
 
 .segmented .segmented-option {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  height: 36px;
-  min-width: 38px;
+  height: var(--option-size);
+  min-width: var(--option-size);
   padding: 0 12px;
   margin: 0;
   border: none !important;
@@ -35,14 +56,28 @@
   transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
+.segmented.segmented-vertical .segmented-option {
+  width: 100%;
+}
+
+/* A touch reaches 44px, however small the option looks. */
+.segmented .segmented-option::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--option-size) - var(--touch-size)) / 2) 0;
+}
+
+.segmented.segmented-vertical .segmented-option::before {
+  inset: 0 calc((var(--option-size) - var(--touch-size)) / 2);
+}
+
 .segmented .segmented-option:not(.active) {
   background: transparent !important;
   color: var(--primary-contrast) !important;
   opacity: 1;
 }
 
-/* Hover and selected are fills inside the track: a light tint for hover, the accent tint for the
-   selected option. Nothing moves, grows or casts a shadow. */
+/* Hover is a light tint inside the track and selected is a solid fill. Nothing moves or grows. */
 @media (hover: hover) {
   .segmented .segmented-option:not(.active):hover {
     background: color-mix(in srgb, var(--primary-contrast) 10%, transparent) !important;
@@ -50,16 +85,11 @@
 }
 
 .segmented .segmented-option.active {
-  background: color-mix(in srgb, var(--accent) 30%, var(--bg-header)) !important;
-  color: var(--primary-contrast) !important;
+  background: var(--primary-contrast) !important;
+  color: var(--btn-text) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18) !important;
   opacity: 1;
   font-weight: 700;
-}
-
-@media (hover: hover) {
-  .segmented .segmented-option.active:hover {
-    background: color-mix(in srgb, var(--accent) 40%, var(--bg-header)) !important;
-  }
 }
 
 .segmented .segmented-icon {
@@ -74,12 +104,6 @@
   flex-shrink: 0;
 }
 
-.segmented.segmented-sm svg.segmented-icon,
-.segmented.segmented-sm .segmented-icon svg {
-  width: 16px;
-  height: 16px;
-}
-
 /* Beside an icon, the name shows only with "Show button labels" on (it's always in the tooltip). */
 .segmented .segmented-label-auto {
   display: none;
@@ -89,140 +113,49 @@ html[data-show-labels="true"] .segmented .segmented-label-auto {
   display: inline;
 }
 
-/* An option that's only an icon (no label showing) is a square, as tall as it is wide. */
-html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto) {
-  width: 44px;
-  min-width: 0;
+/* Icon only: 32px squares, 44px apart (the 12px gap), in either orientation. */
+html:not([data-show-labels="true"]) .segmented:has(.segmented-label-auto) {
+  gap: var(--option-gap);
+}
+
+html:not([data-show-labels="true"]) .segmented.segmented-vertical:has(.segmented-label-auto) {
+  justify-items: center;
+}
+
+html:not([data-show-labels="true"]) .segmented .segmented-option:has(.segmented-label-auto) {
+  width: var(--option-size);
   padding: 0;
 }
 
-/* The same 44px as the rail's buttons, so a control of icons isn't smaller than the icons beside it. */
-html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical, .segmented-sm, .segmented-lg):has(.segmented-label-auto) {
-  height: 52px;
+/* Between two icons the touch areas meet, so each reaches all round. */
+html:not([data-show-labels="true"]) .segmented .segmented-option:has(.segmented-label-auto)::before {
+  inset: calc((var(--option-size) - var(--touch-size)) / 2);
 }
 
-html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical, .segmented-sm, .segmented-lg) .segmented-option:has(.segmented-label-auto) {
-  height: 44px;
-}
-
-html:not([data-show-labels="true"]) .segmented.segmented-sm .segmented-option:has(.segmented-label-auto) {
-  width: 26px;
-}
-
-html:not([data-show-labels="true"]) .segmented.segmented-lg .segmented-option:has(.segmented-label-auto) {
-  width: 42px;
-}
-
-/* On the rail: stacked, as wide as the rail's buttons. */
-.segmented.segmented-vertical {
-  flex-direction: column;
-  align-items: stretch;
-  width: 44px;
-  height: auto;
-  padding: 3px;
-  gap: 3px;
-}
-
-.segmented.segmented-vertical .segmented-option {
-  height: 38px;
-  min-width: 0;
-  width: 100%;
-  padding: 0;
-  justify-content: center;
-}
-
-.segmented.segmented-vertical .segmented-label {
-  display: none !important;
-}
-
-.segmented.segmented-sm .segmented-option {
-  /* At least 24px tall: the minimum comfortable touch target (WCAG 2.5.8). */
-  height: 26px;
-  min-width: 0;
-  padding: 0 6px;
-}
-
-.segmented.segmented-sm .segmented-icon {
-  font-size: 16px;
-}
-
-/* In the menu: the menu's text size. */
-.segmented.segmented-lg {
-  height: 52px;
-  padding: 4px;
+/* Icon and label: the label goes under its icon, at least 52px square, 4px apart. */
+html[data-show-labels="true"] .segmented:has(.segmented-label-auto) {
   gap: 4px;
 }
 
-.segmented.segmented-lg .segmented-option {
-  height: 42px;
-  padding: 0 12px;
-  gap: 6px;
-  font-size: 1rem;
+html[data-show-labels="true"] .segmented .segmented-option:has(.segmented-label-auto) {
+  flex-direction: column;
+  height: auto;
+  min-height: var(--option-cell);
+  min-width: var(--option-cell);
+  gap: 1px;
+  padding: 3px 10px;
 }
 
-.segmented.segmented-lg .segmented-icon {
-  font-size: 24px;
+html[data-show-labels="true"] .segmented .segmented-option:has(.segmented-label-auto)::before {
+  content: none;
+}
+
+html[data-show-labels="true"] .segmented .segmented-option .segmented-label-auto {
+  font-size: var(--label-font-size, 0.7rem);
+  line-height: 1.1;
 }
 
 .segmented.segmented-fill {
-  display: flex;
+  display: grid;
   width: 100%;
-}
-
-.segmented.segmented-fill .segmented-option {
-  flex: 1 1 0;
-}
-
-/* On a touch screen: 40px-tall options, however small the control (a mouse keeps the compact
-   sizes above). */
-@media (pointer: coarse) {
-  .segmented,
-  .segmented.segmented-sm {
-    height: auto;
-    min-height: 50px;
-    padding: 4px;
-  }
-
-  .segmented .segmented-option,
-  .segmented.segmented-sm .segmented-option {
-    height: 44px;
-    min-width: 44px;
-  }
-
-  .segmented .segmented-icon,
-  .segmented.segmented-sm .segmented-icon {
-    font-size: 24px;
-  }
-
-  html:not([data-show-labels="true"]) .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto),
-  html:not([data-show-labels="true"]) .segmented.segmented-sm .segmented-option:has(.segmented-label-auto),
-  html:not([data-show-labels="true"]) .segmented.segmented-lg .segmented-option:has(.segmented-label-auto) {
-    width: 44px;
-  }
-
-  .segmented.segmented-vertical {
-    min-height: auto;
-    width: 50px;
-    padding: 3px;
-  }
-
-  .segmented.segmented-vertical .segmented-option {
-    height: 44px;
-    min-width: 0;
-    width: 100%;
-  }
-}
-
-/* With labels on, a label goes under its icon (Pick, Lasso, Style...), not beside it. */
-html[data-show-labels="true"] .segmented:not(.segmented-vertical) .segmented-option:has(.segmented-label-auto) {
-  flex-direction: column;
-  height: auto;
-  min-height: 44px;
-  gap: 1px;
-  padding-block: 3px;
-}
-
-html[data-show-labels="true"] .segmented:not(.segmented-vertical) .segmented-option .segmented-label-auto {
-  font-size: var(--label-font-size, 0.7rem);
-  line-height: 1.1;
 }

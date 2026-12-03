@@ -841,6 +841,7 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     className: `edit-fabric-options ${fab.nap || fab.folded ? "has-set" : ""}`.trim(),
     icon: "tune",
     title: t("Edit.fabricOptionsTitle"),
+    label: "",
     ariaLabel: t("Common.options"),
     onclick: () => {
       if (fabricOptionsMenu.isOpen() && fabricOptionsId === fab.id) {
@@ -1179,9 +1180,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   }, [
     // The header is where it's dragged from, like the other floating panels.
     el("div", { class: "edit-drawer-header" }, [
-      el("span", { class: "floating-drag-handle floating-drag-handle-horizontal edit-drawer-grip", title: t("Common.dragToMove"), "aria-hidden": "true" }, [
-        el("span", { class: "floating-drag-pill" }),
-      ]),
+      dragGrip("top"),
       el("div", { class: "edit-drawer-header-actions" }, [
         ...undoRedoButtons(
           () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
@@ -1193,7 +1192,24 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     ]),
     tabsEl,
     panelEl,
+    dragGrip("bottom"),
   ]);
+}
+
+/**
+ * A small sideways grip at the top left or bottom left corner of the drawer. It's what moves it,
+ * and one of the two always stays on screen, so it can be pulled back.
+ */
+function dragGrip(end: "top" | "bottom"): HTMLElement {
+  return el(
+    "span",
+    {
+      class: `floating-drag-handle floating-drag-handle-vertical edit-drawer-grip edit-drawer-grip-${end}`,
+      title: t("Common.dragToMove"),
+      "aria-hidden": "true",
+    },
+    [el("span", { class: "floating-drag-pill" })],
+  );
 }
 
 /** Adds an SVG file as a new piece, at its own size. */

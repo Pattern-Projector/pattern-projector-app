@@ -91,7 +91,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             },
             ariaLabel: t("Header.theme"),
             labels: "always",
-            size: "md",
             fill: true,
             className: "theme-toggle",
           }),

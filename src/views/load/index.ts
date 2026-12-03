@@ -400,6 +400,7 @@ function renderCard(file: ProjectRecord) {
     className: "btn-remove-card",
     icon: removeIcon,
     title: t("Common.remove"),
+    label: "",
     ariaLabel: t("Common.remove"),
     onclick: handleRemove,
   });
@@ -430,6 +431,7 @@ function renderCard(file: ProjectRecord) {
     className: "btn-card-menu",
     icon: "more_horiz",
     title: t("Common.options"),
+    label: "",
     ariaLabel: t("Common.options"),
     onclick: (e: Event) => {
       e.stopPropagation();

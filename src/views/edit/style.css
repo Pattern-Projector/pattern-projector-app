@@ -210,7 +210,7 @@ html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  width: min(280px, calc(100% - 2 * var(--drawer-margin)));
+  width: min(260px, calc(100% - 2 * var(--drawer-margin)));
   /* As tall as it can be from its default place, so pushing it down moves it off the bottom
      instead of squeezing it. */
   max-height: calc(100% - var(--drawer-default-top) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
@@ -315,18 +315,41 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   cursor: pointer;
 }
 
-/* Only the grip moves or swipes away the drawer. */
+/* Only a grip moves the drawer: a small sideways one in each left corner, over the drawer's own
+   edge so it takes almost no room. */
+.view-edit .edit-drawer {
+  position: relative;
+  /* Room under the last row for the bottom grip. */
+  padding-bottom: 14px;
+}
+
 .view-edit .edit-drawer-grip {
+  position: absolute;
+  left: 6px;
+  z-index: 2;
+  width: 40px;
+  height: 14px;
   margin: 0;
   pointer-events: auto;
   cursor: grab;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  /* It gives way first, so the buttons beside it are never cut off. */
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: 44px;
+}
+
+/* A finger's reach is bigger than the grip. */
+.view-edit .edit-drawer-grip::before {
+  content: "";
+  position: absolute;
+  inset: -8px -6px;
+}
+
+.view-edit .edit-drawer-grip-top {
+  top: 2px;
+}
+
+.view-edit .edit-drawer-grip-bottom {
+  bottom: 2px;
 }
 
 .view-edit .edit-drawer-header-actions {
@@ -408,16 +431,13 @@ html[data-theme="dark"] .view-edit .edit-drawer {
 .view-edit .edit-drawer-tab-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  /* The actions are spread evenly across the drawer's width. */
+  justify-content: space-evenly;
   flex-wrap: wrap;
   gap: var(--drawer-btn-gap);
   padding: 0.25rem var(--drawer-edge);
   border-bottom: 1px solid color-mix(in srgb, var(--border-main) 65%, transparent);
   flex-shrink: 0;
-}
-
-.view-edit .edit-drawer-tab-actions .edit-drawer-action-trailing {
-  margin-left: auto;
 }
 
 .view-edit .edit-drawer-tab-actions:empty {
@@ -1114,7 +1134,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
     right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
     top: var(--drawer-top, var(--drawer-default-top));
     bottom: auto;
-    width: min(280px, 45vw);
+    width: min(260px, 45vw);
     max-width: 45vw;
     max-height: calc(100% - var(--drawer-top, var(--drawer-default-top)) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
   }

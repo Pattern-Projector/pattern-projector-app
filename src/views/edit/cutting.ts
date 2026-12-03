@@ -156,6 +156,7 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold
       className: "edit-cutting-remove",
       icon: "close",
       title: t("Common.remove"),
+      label: "",
       ariaLabel: t("Common.remove"),
       onclick: () => changeRows(piece, a, (next) => next.filter((r) => r.fabric !== row.fabric)),
     }),
@@ -308,6 +309,7 @@ function renderLineChip(opts: {
           className: "edit-cutting-line-clear",
           icon: "close",
           title: t("Common.remove"),
+          label: "",
           ariaLabel: t("Common.remove"),
           onclick: opts.onClear,
         })]

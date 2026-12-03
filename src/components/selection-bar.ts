@@ -62,13 +62,25 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
       disabled: none,
       onclick,
     });
+  // Clear is just an icon, with its name in the tooltip.
+  const clearButton = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: `keep-selected-btn btn-clear-selection ${none ? "disabled" : ""}`.trim(),
+    icon: "close",
+    title: t("Common.clear"),
+    label: "",
+    ariaLabel: t("Common.clear"),
+    disabled: none,
+    onclick: () => callbacks.onClear(),
+  });
 
   const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
     el("label", summary ? { title: summary } : {}, [none ? t("LayerMenu.selected") : `${t("LayerMenu.selected")} (${summary})`]),
     el("div", { class: "selected-btn-group" }, [
       action("btn-hide-selection", t("Common.hide"), () => callbacks.onHide()),
       action("btn-keep-selection", t("Common.showOnly"), () => callbacks.onKeep()),
-      action("btn-clear-selection", t("Common.clear"), () => callbacks.onClear()),
+      clearButton,
     ]),
   ]);
 

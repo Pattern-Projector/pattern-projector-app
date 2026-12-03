@@ -403,7 +403,8 @@ body:has(.view-edit) #header-container {
   --control-size: 34px;
   /* An option in a segmented control, and the icon in it. Framed by --frame-pad and a 1px line. */
   --option-size: 32px;
-  --segmented-icon-size: 24px;
+  /* A segmented option with its label under its icon: as wide as it is tall. */
+  --option-cell: 52px;
   --frame-pad: 3px;
   /* Space between options, so their icons sit one touch target apart. */
   --option-gap: 12px;

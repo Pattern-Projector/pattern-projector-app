@@ -38,9 +38,9 @@ describe("segmented control", () => {
     expect(text.querySelector(".segmented-label-auto")).toBeNull();
   });
 
-  it("takes the size, direction and fill as classes", () => {
-    const c = renderSegmentedControl({ options: [...opts], value: "a", onChange: () => {}, ariaLabel: "Pick", size: "sm", orientation: "vertical", fill: true, className: "x" });
-    expect(c.className).toBe("segmented segmented-sm segmented-vertical segmented-fill x");
+  it("takes the direction and fill as classes", () => {
+    const c = renderSegmentedControl({ options: [...opts], value: "a", onChange: () => {}, ariaLabel: "Pick", orientation: "vertical", fill: true, className: "x" });
+    expect(c.className).toBe("segmented segmented-vertical segmented-fill x");
   });
 
   it("applies custom className on individual options", () => {

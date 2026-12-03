@@ -334,6 +334,7 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         className: "toggle-advanced",
         icon: "tune",
         title: t("Common.options"),
+        label: "",
         active: s.showAdvancedStitch,
         onclick: () => {
           s.showAdvancedStitch = !s.showAdvancedStitch;

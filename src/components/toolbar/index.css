@@ -175,73 +175,6 @@ html[data-show-labels="true"] .control-group > label {
   margin-right: 0;
 }
 
-/* Tool Well: segmented-control style container with a sliding frame for mutually exclusive tools */
-.app-rail .edit-rail-tools {
-  position: relative;
-  background: var(--bg-header);
-  border: 1px solid var(--primary-contrast);
-  border-radius: 9px;
-  padding: 3px;
-  gap: 2px;
-}
-
-.app-rail .edit-rail-tools::before {
-  content: "";
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 44px;
-  height: 44px;
-  border-radius: 6px;
-  background: var(--primary-contrast);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
-  transform: translateY(calc(var(--active-index, 0) * 46px));
-  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.15s ease;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.app-rail .edit-rail-tools[data-no-tool]::before {
-  opacity: 0;
-}
-
-.app-rail.rail-horizontal .edit-rail-tools::before {
-  transform: translateX(calc(var(--active-index, 0) * 46px));
-}
-
-.app-rail .edit-rail-tools .btn-edit-tool {
-  position: relative;
-  z-index: 1;
-}
-
-.app-rail .edit-rail-tools .btn-edit-tool:not(.active) {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  color: var(--primary-contrast);
-}
-
-@media (hover: hover) {
-  .app-rail .edit-rail-tools .btn-edit-tool:not(.active):hover {
-    background: var(--bg-hover, rgba(0, 0, 0, 0.06)) !important;
-  }
-}
-
-.app-rail .edit-rail-tools .btn-edit-tool.active {
-  background: transparent !important;
-  color: var(--btn-text) !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-}
-
-html[data-show-labels="true"] .app-rail .edit-rail-tools::before {
-  display: none;
-}
-
-html[data-show-labels="true"] .app-rail .edit-rail-tools .btn-edit-tool.active {
-  background: var(--primary-contrast) !important;
-}
-
 /* Popover cue: subtle bottom-right corner triangle for buttons that open panels/menus */
 .app-rail .ui-btn--ghost.has-popover,
 .app-rail .ui-btn--ghost.has-mode {
@@ -327,14 +260,6 @@ html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view=
   gap: 10px;
 }
 
-html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .edit-rail-tools::before {
-  top: 2px;
-  left: 2px;
-  width: var(--control-size);
-  height: var(--control-size);
-  transform: translateY(calc(var(--active-index, 0) * var(--touch-size)));
-}
-
 html:not([data-show-labels="true"]) .app-rail:is([data-view="edit"], [data-view="project"], [data-view="import"]):not(.rail-horizontal) .rail-toolbar :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done) {
   position: relative;
   width: var(--control-size) !important;
@@ -415,14 +340,6 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
   align-items: center;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .edit-rail-tools::before {
-  top: 5px;
-  left: 2px;
-  width: var(--control-size);
-  height: var(--control-size);
-  transform: translateX(calc(var(--active-index, 0) * var(--touch-size)));
-}
-
 html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edit"], [data-view="project"], [data-view="import"]) .rail-toolbar :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done) {
   position: relative;
   width: var(--control-size) !important;
@@ -443,8 +360,7 @@ html:not([data-show-labels="true"]) .app-rail.rail-horizontal:is([data-view="edi
   margin: 0 0 0 4px;
 }
 
-/* A sideways rail puts each label under its icon, not beside it (segmented options too). */
-html[data-show-labels="true"] .app-rail.rail-horizontal .segmented-option,
+/* A sideways rail puts each label under its icon, not beside it. */
 html[data-show-labels="true"] .app-rail.rail-horizontal :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done) {
   flex-direction: column;
   align-items: center;
@@ -475,45 +391,10 @@ html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-pa
 }
 
 /* Every control in it: 34px high. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper, .segmented) {
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper) {
   height: var(--control-size) !important;
   min-height: var(--control-size) !important;
   font-size: 0.8rem;
-}
-
-/* The same icons as the rail's: 32px squares (inside the 34px a button has) with 24px icons, 44px apart. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
-  padding: var(--frame-pad);
-  gap: var(--option-gap);
-}
-
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option {
-  height: var(--option-size);
-  min-width: var(--option-size);
-  padding: 0 8px;
-}
-
-/* The icon's box is as big as the icon (it's sized in em), so it sits in the middle of the option. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-icon {
-  font-size: var(--segmented-icon-size);
-}
-
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented :is(svg.segmented-icon, .segmented-icon svg) {
-  width: var(--segmented-icon-size);
-  height: var(--segmented-icon-size);
-}
-
-/* The segmented controls in the toolbar stay put, and so do their options: hover and selected are
-   fills inside the control (components/segmented-control). */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
-  transform: none;
-  box-shadow: none;
-}
-
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:has(.segmented-icon) {
-  width: var(--option-size);
-  min-width: var(--option-size);
-  padding: 0;
 }
 
 /* The stepper's parts reach past it, so it doesn't clip them: its ends are rounded by the parts. */
@@ -530,11 +411,11 @@ html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-pa
 }
 
 /* The touch areas: 44px high, from the middle of each control. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper button, .segmented-option) {
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper button) {
   position: relative;
 }
 
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper button, .segmented-option)::before {
+html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip) :is(.ui-btn--ghost, .ui-btn--primary, .ui-btn--done, .dropdown-trigger, .stepper button)::before {
   content: "";
   position: absolute;
   inset: calc((var(--control-size) - var(--touch-size)) / 2) 0;
@@ -548,17 +429,6 @@ html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-pa
 /* In the import view's toolbar the names stay above their controls, so it keeps its own height. */
 html:not([data-show-labels="true"]) .import-panel-strip .technical-input {
   height: var(--control-size);
-}
-
-/* An icon option's touch area reaches across the gap too, so it's 44px wide, as it is tall. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:has(.segmented-icon)::before {
-  inset: calc((var(--control-size) - var(--touch-size)) / 2) calc((var(--option-size) - var(--touch-size)) / 2);
-}
-
-/* A segmented control frames its 32px options with 3px inside its 1px line, as the rail frames its tools. */
-html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
-  height: calc(var(--option-size) + 2 * var(--frame-pad) + 2px) !important;
-  min-height: calc(var(--option-size) + 2 * var(--frame-pad) + 2px) !important;
 }
 
 /* The top toolbars look like the rail: its 1px line, and the tint it puts behind its tools. */

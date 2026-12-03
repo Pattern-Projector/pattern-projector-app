@@ -80,10 +80,11 @@ export function el(
         c.tagName.toLowerCase() !== "svg" &&
         (c.textContent || "").trim().length > 0
     );
-  if (tag === "button" && !hasVisibleLabel && (attrs.title || attrs["data-tooltip"])) {
+  // data-label="" says the button's name is for the tooltip only, even with "Show button labels" on.
+  if (tag === "button" && !hasVisibleLabel && (attrs.title || attrs["data-tooltip"]) && attrs["data-label"] !== "") {
     element.setAttribute("data-icon-only", "true");
     // "Show Button Labels" shows a short label, not the whole tooltip: by default the tooltip
-    // without its trailing shortcut ("Rotate 90 (R)" -> "Rotate 90"); pass data-label to override.
+    // without its trailing shortcut ("Rotate 90 (R)" -> "Rotate 90"); pass data-label to override, or "" for none.
     if (!attrs["data-label"]) {
       const tooltip = String(attrs.title || attrs["data-tooltip"]);
       element.setAttribute("data-label", shortLabel(tooltip));
@@ -110,6 +111,8 @@ export function makeDraggable(
     ignore?: (target: Element) => boolean;
     /** How much of the element, from its top left, must stay on screen (default: all of it). */
     keepVisible?: () => { width: number; height: number };
+    /** Where the element may go instead of the screen's bounds: given where it's headed, gives where it ends up. */
+    clamp?: (left: number, top: number) => { left: number; top: number };
     /** A press and release that didn't move it. */
     onTap?: () => void;
   }
@@ -158,12 +161,16 @@ export function makeDraggable(
     let newLeft = dragStartOffset.left + dx;
     let newTop = dragStartOffset.top + dy;
 
-    const keep = options?.keepVisible?.() ?? {
-      width: element.offsetWidth || 150,
-      height: element.offsetHeight || 150,
-    };
-    newLeft = Math.max(0, Math.min(window.innerWidth - keep.width, newLeft));
-    newTop = Math.max(0, Math.min(window.innerHeight - keep.height, newTop));
+    if (options?.clamp) {
+      ({ left: newLeft, top: newTop } = options.clamp(newLeft, newTop));
+    } else {
+      const keep = options?.keepVisible?.() ?? {
+        width: element.offsetWidth || 150,
+        height: element.offsetHeight || 150,
+      };
+      newLeft = Math.max(0, Math.min(window.innerWidth - keep.width, newLeft));
+      newTop = Math.max(0, Math.min(window.innerHeight - keep.height, newTop));
+    }
 
     element.style.left = `${newLeft}px`;
     element.style.top = `${newTop}px`;

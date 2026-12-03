@@ -10,6 +10,7 @@ export function renderSelectionChip(count: number, onClear: () => void): HTMLEle
     icon: "close",
     className: "selection-filter-chip",
     title: t("Common.clear"),
+    label: "",
     ariaLabel: t("Common.clear"),
     onclick: (e) => {
       e.stopPropagation();

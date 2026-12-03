@@ -31,8 +31,6 @@ interface SegmentedControlOptions<V extends string> {
    * Options without an icon always show their text.
    */
   labels?: "auto" | "always";
-  /** "sm": on the rail; "md" (default): toolbars; "lg": the menu. */
-  size?: "sm" | "md" | "lg";
   orientation?: "horizontal" | "vertical";
   /** Stretch to the width it's given, the options sharing it equally. */
   fill?: boolean;
@@ -51,7 +49,7 @@ type SegmentedControl<V extends string> = HTMLElement & {
  * the theme. One look everywhere; the selected option is filled.
  */
 export function renderSegmentedControl<V extends string>(opts: SegmentedControlOptions<V>): SegmentedControl<V> {
-  const { options, onChange, onReselect, labels = "auto", size = "md", orientation = "horizontal" } = opts;
+  const { options, onChange, onReselect, labels = "auto", orientation = "horizontal" } = opts;
   let current = opts.value;
 
   const buttons = options.map((o) => {
@@ -97,7 +95,6 @@ export function renderSegmentedControl<V extends string>(opts: SegmentedControlO
   const root = el("div", {
     class: [
       "segmented",
-      `segmented-${size}`,
       orientation === "vertical" ? "segmented-vertical" : "",
       opts.fill ? "segmented-fill" : "",
       opts.className ?? "",

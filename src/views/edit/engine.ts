@@ -1,6 +1,5 @@
 import { state } from "@/state";
 import { fabricsFromSaved } from "@/lib/cutting";
-import { t } from "@/lib/i18n";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
 
@@ -435,21 +434,11 @@ export async function loadSettings(fileName: string) {
   resetHistory("Initial");
 }
 
-function isPatternPieceLayer(layer: paper.Layer): boolean {
-  const name = layer.name;
-  if (!name) return false;
-  if (name === "Base Pattern" || name === "Pattern" || name === "Pattern piece" || name === t("Edit.pattern")) return true;
-  if (typeof layer.data?.splitFrom === "string" && name === paperSafeName(t("Edit.leftovers"))) return true;
-  return false;
-}
-
 function isLassoLayerEligible(layer: paper.Layer | null | undefined): boolean {
   if (!layer || layer.name === "Background") return false;
   if (isLayoutCopy(layer) || layer.data?.isLayoutFabric) return false;
-  if (!isLayerVisible(layer)) return false;
-  const activeLayer = getActiveLayer();
-  if (isPatternPieceLayer(layer) && layer !== activeLayer) return false;
-  return true;
+  // Every piece that's showing, not just the one being worked on.
+  return isLayerVisible(layer);
 }
 
 export function selectItemsInPath(selectionPath: paper.Path, append = false): paper.Item[] {
