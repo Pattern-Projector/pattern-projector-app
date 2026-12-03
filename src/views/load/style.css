@@ -496,7 +496,7 @@ html[data-theme="dark"] .card-tabbar {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: end;
-  gap: 2px;
+  gap: 0;
   flex-shrink: 0;
   min-height: var(--touch-size);
   box-sizing: border-box;
@@ -574,9 +574,38 @@ html[data-theme="dark"] .card-tabbar {
     inset -2px 0 0 var(--card-edge, var(--border-main));
 }
 
+/* The tab that isn't lit has a light tint and a faint edge of its colour. Both tabs keep their
+   rounded corners, so there's a notch where they meet. */
+.card-mode-tab:not(.is-active) {
+  --tab-edge: color-mix(in srgb, var(--tab-accent) 35%, var(--card-bg));
+  z-index: 0;
+  background: color-mix(in srgb, var(--tab-accent) 7%, transparent);
+  box-shadow:
+    inset 0 2px 0 var(--tab-edge),
+    inset 2px 0 0 var(--tab-edge),
+    inset -2px 0 0 var(--tab-edge),
+    inset 0 -2px 0 var(--card-edge, var(--border-main));
+}
+
+/* The tabs share the line between them: the lit tab sits over the other one by the width of the
+   edge, so only its edge shows there. The rounded corners still leave a notch above it. */
+.card-mode-tab.is-edit:not(.is-active) {
+  margin-right: -2px;
+  padding-right: calc(0.6rem + 2px);
+}
+
+.card-mode-tab.is-project:not(.is-active) {
+  margin-left: -2px;
+  padding-left: calc(0.6rem + 2px);
+}
+
+.card-mode-tab.is-active {
+  z-index: 1;
+}
+
 @media (hover: hover) {
   .card-mode-tab:not(.is-active):hover {
-    background: color-mix(in srgb, var(--tab-accent) 12%, transparent);
+    background: color-mix(in srgb, var(--tab-accent) 14%, transparent);
   }
 
   .card-mode-tab:not(.is-active):hover .icon {
