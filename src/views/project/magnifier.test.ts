@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { magnifierCrosshairWanted, projectMagnifierKind, updateProjectMagnifier } from "./gestures";
+import { magnifierCrosshairWanted, projectMagnifierKind, updateProjectMagnifier } from "./gestures/magnifier";
 import * as Engine from "./engine";
 
 describe("the magnifier's crosshair", () => {

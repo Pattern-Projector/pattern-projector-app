@@ -4,7 +4,6 @@ import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
 import { renderSelectionChip } from "@/components/selection-chip";
 import { renderButton } from "@/components/button";
-import { icon } from "@/lib/icons";
 
 export interface ShowHideBarCallbacks {
   getSelectedCount: () => number;

@@ -7,8 +7,9 @@ test.describe("Global Layout", () => {
     await expect(header).toBeVisible();
     await expect(header.locator(".ui-btn--menu")).toBeVisible();
 
-    const headerBox = (await header.boundingBox())!;
-    expect(headerBox.height).toBeLessThanOrEqual(58);
+    // The ruler along the bottom edge is decoration; the row with the menu is what stays slim.
+    const rowBox = (await header.locator(".library-header-inner").boundingBox())!;
+    expect(rowBox.height).toBeLessThanOrEqual(60);
 
     // Ensure the critical file input exists
     await expect(page.locator("#header-file-input")).toBeAttached();

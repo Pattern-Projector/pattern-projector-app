@@ -4,7 +4,7 @@ import { closeDisplayPanel, setDisplaySteppers } from "@/views/project/display-p
 import { getLineColour } from "@/lib/theme";
 import { getSessionCalibration, setSessionCalibration } from "@/lib/calibration-session";
 import { state, type ViewResult } from "@/state";
-import { el, isFullscreen, requestFullscreen, exitFullscreen, showToast } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { createMagnifierCallout } from "@/lib/magnifier";
 import { renderLayersToolbar } from "@/components/layers-toolbar";
 import * as Engine from "@/views/project/engine";
@@ -13,9 +13,6 @@ import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project/toolbar";
 import { createValueToolbars } from "./value-toolbars";
 import { pinToRail } from "./rail-pin";
-import { renderWarningBanner, warningText } from "@/components/warning-banner";
-import { getCalibrationMismatch, getWarningParts, type ProjectWarning, type WarningActions } from "./warnings";
-import { getIsInvalidatedCalibrationContext, getCalibrationContext, isOnScreenKeyboardLikelyOpen, calibrationContextsDiffer } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
 import { setupProjectInteractions } from "./interaction";
 import { renderGuidelineToolbar } from "@/components/guideline/toolbar";
@@ -26,37 +23,20 @@ import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
-import { updateTransform, getStitchedDimensions, patternPages, shownPage } from "./rendering";
+import { updateTransform, getStitchedDimensions } from "./rendering";
 import { initPattern } from "./init";
-import { writeMarkingsToSvgEl } from "./edits";
-import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
 import "@/components/stepper/index.css";
 import "@/views/project/style.css";
-import { icon, spinner } from "@/lib/icons";
-
-/** Two taps closer together than this (ms, px) are a double tap; a tap moves less than TAP_SLOP_PX. */
-const DOUBLE_TAP_MS = 350;
-const DOUBLE_TAP_PX = 30;
-const TAP_SLOP_PX = 10;
-
-let filtersSvg: SVGElement | null = null;
-let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
-let erodeMorphologyEl: SVGFEMorphologyElement | null = null;
-
-if (!filtersSvg) {
-  filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
-  filtersSvg.innerHTML = `
-    <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
-    <filter id="push-darks" color-interpolation-filters="sRGB">
-      <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
-    </filter>
-    <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
-  `;
-  recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
-  erodeMorphologyEl = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
-}
+import { icon } from "@/lib/icons";
+import { filtersSvg, recolorMatrixEl, erodeMorphologyEl } from "./filters";
+import { createProjectLoader } from "./loader";
+import { createProjectWarnings } from "./project-warnings";
+import { createProjectSave } from "./project-save";
+import { createShowCallbacks } from "./show-callbacks";
+import { createSaveStatusChip } from "./save-status-chip";
+import { setupPadDoubleTap } from "./pad-double-tap";
 
 export function renderProjectView(): ViewResult {
   const vs: ProjectViewState = {
@@ -126,32 +106,14 @@ export function renderProjectView(): ViewResult {
     requestAnimationFrame(() => (movementPad as any).putAway?.(true));
   }
   const workspace = el("div", { class: "project-workspace", tabindex: "0" });
-  const loaderText = el("div", { class: "loading-text" });
-  const projectLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite", style: "display: none;" }, [
-    spinner({ class: "spinner", style: "font-size: 3rem;" }),
-    loaderText,
-  ]);
-  let isTransitioningToProject = false;
-  // The grid overlay is hidden behind the loader; it's drawn again once the loader goes.
-  let gridHiddenForLoader = false;
-  const updateLoaderVisibility = () => {
-    const openingProjection = vs.pendingProjection || isTransitioningToProject;
-    const shouldShowLoader =
-      openingProjection ||
-      (!Engine.settings.isCalibrating &&
-        (vs.renderingFile !== "" ||
-          webglRenderer.isLoadingTexture()));
-    projectLoader.style.display = shouldShowLoader ? "flex" : "none";
-    loaderText.textContent = openingProjection ? t("Project.openingPattern") : t("Common.loading");
-    if (openingProjection) {
-      gridOverlay.style.display = "none";
-      gridHiddenForLoader = true;
-    } else if (gridHiddenForLoader) {
-      // Draw the overlays (grid, wrong side) the loader was hiding, without waiting for a move.
-      gridHiddenForLoader = false;
-      updateTransform(ctx);
-    }
-  };
+  const loader = createProjectLoader({
+    vs,
+    gridOverlay,
+    isLoadingTexture: () => webglRenderer.isLoadingTexture(),
+    redraw: () => updateTransform(ctx),
+  });
+  const projectLoader = loader.element;
+  const updateLoaderVisibility = loader.update;
   const webglRenderer = new WebGLPatternRenderer(workspace, patternLayer, () => {
     workspace.classList.toggle("webgl-ready", webglRenderer.hasTexture());
     updateLoaderVisibility();
@@ -188,69 +150,7 @@ export function renderProjectView(): ViewResult {
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
   };
 
-  // The fix for each warning, as a link in it.
-  // In extended mode the calibration is the projector window's, so it's that window's screen
-  // that's checked (this one can be resized freely).
-  const currentCalibrationContext = () => Extend.getProjectorContext() ?? getCalibrationContext(isFullscreen());
-
-  const warningActions: WarningActions = {
-    // In extended mode, the projector window's own button puts it back in full screen.
-    enterFullScreen: () => { if (Extend.isExtended()) Extend.focusProjector(); else requestFullscreen(); },
-    exitFullScreen: () => { exitFullscreen(); },
-    recalibrate: () => {
-      Engine.settings.isCalibrating = true;
-      Engine.settings.isZoomedOut = false;
-      ctx.refreshView();
-    },
-    resetScale: () => {
-      Engine.settings.patternScale = 100;
-      Engine.saveSettings();
-      updateTransform(ctx);
-      ctx.refreshView();
-    },
-    // Back to where the pattern was before zooming, at this screen's normal zoom.
-    goBackFromZoom: () => {
-      if (Extend.resetView(true)) {
-        Engine.saveSettings();
-        updateTransform(ctx);
-      }
-    },
-  };
-
-  // While typing on a touch screen, the on-screen keyboard shrinks the window, which isn't the
-  // window changing since calibrating: keep the verdict from before the keyboard came up.
-  let wasInvalidated = false;
-  const updateWarningBanner = () => {
-    const s = Engine.settings;
-    const fullScreen = isFullscreen();
-    const projectorContext = Extend.getProjectorContext();
-    const isInvalidated = projectorContext
-      ? s.savedCalibrationContext !== null && calibrationContextsDiffer(s.savedCalibrationContext, projectorContext)
-      : isOnScreenKeyboardLikelyOpen()
-        ? wasInvalidated
-        : s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, fullScreen);
-    wasInvalidated = isInvalidated;
-    const isScaleChanged = s.patternScale !== 100;
-    const isZoomed = Extend.isViewZoomed();
-    const shouldShowWarning = !s.isCalibrating && (isInvalidated || isZoomed || (!Engine.session.isScaleWarningDismissed && isScaleChanged));
-
-    const existingBanner = mainArea.querySelector(".warning-banner-container") as HTMLElement | null;
-    if (!shouldShowWarning) {
-      existingBanner?.remove();
-      return;
-    }
-    const warning: ProjectWarning = isInvalidated
-      ? { kind: "calibration", mismatch: getCalibrationMismatch(s.savedCalibrationContext!, currentCalibrationContext()) }
-      : isZoomed
-        ? { kind: "zoomed" }
-        : { kind: "scale", percent: s.patternScale };
-    const parts = getWarningParts(warning, warningActions);
-    // Rebuilt only when the message changes (it's redrawn on every resize).
-    if (existingBanner?.dataset.message === warningText(parts)) return;
-    const newBanner = renderWarningBanner(parts);
-    if (existingBanner) existingBanner.replaceWith(newBanner);
-    else mainArea.append(newBanner);
-  };
+  const { update: updateWarningBanner, actions: warningActions, currentCalibrationContext } = createProjectWarnings(mainArea, () => ctx);
 
   const ctx: ProjectContext = {
     vs,
@@ -387,249 +287,10 @@ export function renderProjectView(): ViewResult {
     updateWarningBanner();
   });
 
-  const getProjectSvgWithAnnotations = (): string => {
-    const originalSvg = dom.patternLayer.querySelector("svg");
-    if (!originalSvg) return "";
+  const { exportProject, save: handleProjectSave } = createProjectSave(ctx);
 
-    const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
-    svgEl.querySelectorAll(".drafting-annotations").forEach((el) => el.remove());
-
-    const { totalW, totalH } = getStitchedDimensions();
-    let vbMinX = 0;
-    let vbMinY = 0;
-    let vbW = totalW || 1000;
-    let vbH = totalH || 800;
-
-    const vbAttr = svgEl.getAttribute("viewBox");
-    if (vbAttr) {
-      const parts = vbAttr.split(/[\s,]+/).map(Number);
-      if (parts.length === 4 && parts.every((n) => !isNaN(n))) {
-        [vbMinX, vbMinY, vbW, vbH] = parts;
-      }
-    }
-
-    const scaleX = totalW > 0 ? vbW / totalW : 1;
-    const scaleY = totalH > 0 ? vbH / totalH : 1;
-
-    const { minX, minY, maxX, maxY } = writeMarkingsToSvgEl(document, svgEl, {
-      rectangles: Engine.settings.rectangles,
-      draftingLines: Engine.settings.draftingLines,
-      draftingTexts: Engine.settings.draftingTexts,
-    }, { totalW, totalH });
-
-    const fmtIn = (n: number) => `${+n.toFixed(6)}in`;
-    const newVbW = maxX - minX;
-    const newVbH = maxY - minY;
-    if (minX < vbMinX || minY < vbMinY || maxX > vbMinX + vbW || maxY > vbMinY + vbH) {
-      svgEl.setAttribute("viewBox", `${minX} ${minY} ${newVbW} ${newVbH}`);
-      svgEl.setAttribute("width", fmtIn((newVbW / scaleX) / 96));
-      svgEl.setAttribute("height", fmtIn((newVbH / scaleY) / 96));
-    } else {
-      const realUnit = /^[\d.]+\s*(in|mm|cm|pt|pc)$/i;
-      if (!realUnit.test(svgEl.getAttribute("width") ?? "") || !realUnit.test(svgEl.getAttribute("height") ?? "")) {
-        svgEl.setAttribute("width", fmtIn((vbW / scaleX) / 96));
-        svgEl.setAttribute("height", fmtIn((vbH / scaleY) / 96));
-      }
-    }
-
-    let svgContent = "";
-    try {
-      const serializer = new XMLSerializer();
-      svgContent = serializer.serializeToString(svgEl);
-    } catch (e) {
-      console.error("XMLSerializer failed, falling back to innerHTML", e);
-    }
-
-    if (!svgContent || svgContent === "undefined") {
-      svgContent = dom.patternLayer.innerHTML;
-    }
-
-    if (svgContent && !svgContent.includes('xmlns="http://www.w3.org/2000/svg"')) {
-      svgContent = svgContent.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    }
-
-    return svgContent;
-  };
-
-  const applyDraftedBoundsToPatternLayer = () => {
-    const svgEl = dom.patternLayer.querySelector("svg") as SVGSVGElement | null;
-    if (!svgEl) return;
-
-    const { totalW: currentW, totalH: currentH } = getStitchedDimensions();
-    let baseMinX = Number(svgEl.getAttribute("data-base-min-x"));
-    let baseMinY = Number(svgEl.getAttribute("data-base-min-y"));
-    let baseVbW = Number(svgEl.getAttribute("data-base-vb-w"));
-    let baseVbH = Number(svgEl.getAttribute("data-base-vb-h"));
-    let baseW = Number(svgEl.getAttribute("data-base-w-px"));
-    let baseH = Number(svgEl.getAttribute("data-base-h-px"));
-    let offsetPxX = Number(svgEl.getAttribute("data-offset-px-x"));
-    let offsetPxY = Number(svgEl.getAttribute("data-offset-px-y"));
-
-    if (isNaN(baseVbW) || baseVbW <= 0) {
-      baseMinX = 0;
-      baseMinY = 0;
-      baseVbW = currentW || 1000;
-      baseVbH = currentH || 800;
-      const vbAttr = svgEl.getAttribute("viewBox");
-      if (vbAttr) {
-        const parts = vbAttr.split(/[\s,]+/).map(Number);
-        if (parts.length === 4 && parts.every((n) => !isNaN(n))) {
-          [baseMinX, baseMinY, baseVbW, baseVbH] = parts;
-        }
-      }
-      baseW = currentW || 1000;
-      baseH = currentH || 800;
-      offsetPxX = 0;
-      offsetPxY = 0;
-      svgEl.setAttribute("data-base-min-x", String(baseMinX));
-      svgEl.setAttribute("data-base-min-y", String(baseMinY));
-      svgEl.setAttribute("data-base-vb-w", String(baseVbW));
-      svgEl.setAttribute("data-base-vb-h", String(baseVbH));
-      svgEl.setAttribute("data-base-w-px", String(baseW));
-      svgEl.setAttribute("data-base-h-px", String(baseH));
-      svgEl.setAttribute("data-offset-px-x", "0");
-      svgEl.setAttribute("data-offset-px-y", "0");
-    }
-
-    const scaleX = baseW > 0 ? baseVbW / baseW : 1;
-    const scaleY = baseH > 0 ? baseVbH / baseH : 1;
-
-    let minPxX = offsetPxX;
-    let minPxY = offsetPxY;
-    let maxPxX = offsetPxX + baseW;
-    let maxPxY = offsetPxY + baseH;
-
-    const expandPx = (x: number, y: number, pad = 0) => {
-      if (x - pad < minPxX) minPxX = x - pad;
-      if (y - pad < minPxY) minPxY = y - pad;
-      if (x + pad > maxPxX) maxPxX = x + pad;
-      if (y + pad > maxPxY) maxPxY = y + pad;
-    };
-
-    Engine.settings.rectangles.forEach((r) => {
-      expandPx(r.x, r.y, 4);
-      expandPx(r.x + r.w, r.y + r.h, 4);
-    });
-    Engine.settings.draftingLines.forEach((l) => {
-      const pad = l.lineWeight || 2;
-      Engine.draftingLineExtent(l).forEach((p) => expandPx(p.x, p.y, pad));
-    });
-    Engine.settings.draftingTexts.forEach((tObj) => {
-      const box = Engine.draftingTextBox(tObj);
-      for (const [bx, by] of [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]]) {
-        const p = Engine.draftingTextToPattern(tObj, { x: bx, y: by });
-        expandPx(p.x, p.y, 0);
-      }
-    });
-
-    const shiftPxX = -minPxX;
-    const shiftPxY = -minPxY;
-    const newW = maxPxX - minPxX;
-    const newH = maxPxY - minPxY;
-
-    if (Math.abs(shiftPxX) > 1e-3 || Math.abs(shiftPxY) > 1e-3 || Math.abs(newW - currentW) > 1e-3 || Math.abs(newH - currentH) > 1e-3) {
-      const newOffsetPxX = offsetPxX + shiftPxX;
-      const newOffsetPxY = offsetPxY + shiftPxY;
-      const newMinX = baseMinX - newOffsetPxX * scaleX;
-      const newMinY = baseMinY - newOffsetPxY * scaleY;
-      const newVbW = newW * scaleX;
-      const newVbH = newH * scaleY;
-
-      svgEl.setAttribute("viewBox", `${newMinX} ${newMinY} ${newVbW} ${newVbH}`);
-      svgEl.setAttribute("width", `${+(newW / 96).toFixed(6)}in`);
-      svgEl.setAttribute("height", `${+(newH / 96).toFixed(6)}in`);
-      svgEl.setAttribute("data-offset-px-x", String(newOffsetPxX));
-      svgEl.setAttribute("data-offset-px-y", String(newOffsetPxY));
-
-      if (Math.abs(shiftPxX) > 1e-3 || Math.abs(shiftPxY) > 1e-3) {
-        Engine.settings.rectangles.forEach((r) => { r.x += shiftPxX; r.y += shiftPxY; });
-        Engine.settings.draftingLines.forEach((l) => Engine.translateDraftingLine(l, shiftPxX, shiftPxY));
-        Engine.settings.draftingTexts.forEach((tObj) => { tObj.x += shiftPxX; tObj.y += shiftPxY; });
-        Engine.settings.lines.forEach((gLine) => {
-          gLine.points[0].x += shiftPxX; gLine.points[0].y += shiftPxY;
-          gLine.points[1].x += shiftPxX; gLine.points[1].y += shiftPxY;
-        });
-      }
-
-      if (PrepEngine.cachedPrepData) {
-        PrepEngine.cachedPrepData.dimensions = { width: newW, height: newH };
-      }
-
-      const deltaCenterX = (minPxX + maxPxX - currentW) / 2;
-      const deltaCenterY = (minPxY + maxPxY - currentH) / 2;
-      if (Math.abs(deltaCenterX) > 1e-3 || Math.abs(deltaCenterY) > 1e-3) {
-        const s = Engine.settings;
-        const unitFactor = s.unit === "in" ? 1 : 2.54;
-        const pxToUnits = unitFactor / 96;
-        const scale = (s.patternScale || 100) / 100;
-        let dx = deltaCenterX * pxToUnits * scale;
-        let dy = deltaCenterY * pxToUnits * scale;
-        if (s.flipH) dx = -dx;
-        if (s.flipV) dy = -dy;
-        const rad = (s.rotation * Math.PI) / 180;
-        const rx = dx * Math.cos(rad) - dy * Math.sin(rad);
-        const ry = dx * Math.sin(rad) + dy * Math.cos(rad);
-        s.panX += rx * s.zoom;
-        s.panY += ry * s.zoom;
-      }
-
-      if (dom.magContent.firstElementChild) {
-        dom.magContent.firstElementChild.setAttribute("viewBox", `${newMinX} ${newMinY} ${newVbW} ${newVbH}`);
-        dom.magContent.firstElementChild.setAttribute("width", `${newW / 96}in`);
-        dom.magContent.firstElementChild.setAttribute("height", `${newH / 96}in`);
-      }
-      dom.webglRenderer?.invalidateTexture();
-    }
-  };
-
-  const exportProject = (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean, pdfOptions?: any) => {
-    applyDraftedBoundsToPatternLayer();
-    const svgContent = getProjectSvgWithAnnotations();
-    if (!svgContent) return;
-    if (format === "svg") {
-      state.currentSvg = svgContent;
-    }
-    Engine.saveSettings();
-    ctx.refreshView();
-    import("@/lib/pdf-export").then(({ exportSvgContent }) => {
-      exportSvgContent(svgContent, format, fileName, loadAfterExport, pdfOptions);
-    });
-  };
-
-  const handleProjectSave = async () => {
-    applyDraftedBoundsToPatternLayer();
-    const svgContent = getProjectSvgWithAnnotations();
-    if (!svgContent) return;
-    state.currentSvg = svgContent;
-    const { savePattern, isFileSystemAccessSupported } = await import("@/lib/save");
-    const res = await savePattern({
-      projectId: state.currentProjectId,
-      svg: svgContent,
-      name: state.currentFileName || "pattern.svg",
-      silent: false,
-    });
-    if (res.workingCopySaved) {
-      state.currentProjectId = res.projectId;
-      state.thumbnail = res.record?.thumbnail || state.thumbnail;
-    }
-    if (res.fileSaved) {
-      Engine.saveSettings();
-      ctx.refreshView();
-    } else if (!isFileSystemAccessSupported()) {
-      const { showExportModal } = await import("@/components/export-modal");
-      showExportModal({
-        formats: ["svg", "pdf"],
-        defaultFormat: "svg",
-        defaultNameSuffix: "-drafted",
-        onExport: (format, fileName, extraData) => exportProject(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
-      });
-    }
-  };
-
-  /** Whether there's anything for the Show toolbar: layers, pieces from the edit view, or pages (fabrics laid out). */
-  const hasShowList = () =>
-    (PrepEngine.cachedPrepData?.layers?.length || 0) > 0 || (PrepEngine.cachedPrepData?.pieces?.length || 0) > 0 ||
-    patternPages(patternLayer).length > 1;
+  const show = createShowCallbacks({ ctx, patternLayer, webglRenderer, copies: [magContent, magMirror, mirroredLayer] });
+  const hasShowList = show.hasShowList;
 
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg, callout },
@@ -698,8 +359,7 @@ export function renderProjectView(): ViewResult {
   workspace.append(measureInputs.root);
 
   const proceedToProject = () => {
-    isTransitioningToProject = true;
-    updateLoaderVisibility();
+    loader.beginTransition();
 
     // Let the loader show before the pattern is drawn, which can keep the page busy for a while.
     requestAnimationFrame(() => setTimeout(() => {
@@ -716,8 +376,7 @@ export function renderProjectView(): ViewResult {
         if (!padWasOut) (movementPad as any).putAway?.(true);
       } catch (e) {
         // The loader mustn't stay up for good if drawing the view fails.
-        isTransitioningToProject = false;
-        updateLoaderVisibility();
+        loader.endTransition();
         throw e;
       }
 
@@ -731,8 +390,7 @@ export function renderProjectView(): ViewResult {
           setTimeout(finishTransition, 100);
           return;
         }
-        isTransitioningToProject = false;
-        updateLoaderVisibility();
+        loader.endTransition();
       };
       setTimeout(finishTransition, 300);
     }, 0));
@@ -814,77 +472,14 @@ export function renderProjectView(): ViewResult {
     onSave: () => toolbarCallbacks.save(),
   };
 
-  // The Show toolbar's lists: the pattern's layers, and (once pieced out in the edit view) its pieces.
-  const patternPieces = () => PrepEngine.cachedPrepData?.pieces || [];
-  /** Shown or hidden layers and pieces: on the pattern, its copies, and in its text (so the edit view sees them). */
-  const afterShowChange = () => {
-    // The magnifier and mirrored copies are rebuilt from the pattern layer.
-    [magContent, magMirror, mirroredLayer].forEach((c) => (c.innerHTML = ""));
-    webglRenderer.invalidateTexture();
-    if (state.currentSvg) {
-      state.currentSvg = setHiddenInSvgText(state.currentSvg, "layer", PrepEngine.cachedPrepData?.layers || []);
-      state.currentSvg = setHiddenInSvgText(state.currentSvg, "piece", patternPieces());
-    }
-  };
-  const onLayerChange = () => {
-    const layers = PrepEngine.cachedPrepData?.layers || [];
-    applyLayerVisibility(patternLayer, layers);
-    afterShowChange();
-    PrepEngine.debouncedPersist();
-  };
-  const onPieceChange = () => {
-    applyPieceVisibility(patternLayer, patternPieces());
-    afterShowChange();
-  };
-  const layersToolbarCallbacks = {
-    layers: {
-      getItems: () => {
-        const raw = PrepEngine.cachedPrepData?.layers || [];
-        const seen = new Set<string>();
-        return raw.filter((l) => {
-          const key = (l.name || l.id || "").toString().trim().toLowerCase();
-          if (!key || seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
-      },
-      onChange: onLayerChange,
-      onToggleAll: (targetVisible: boolean) => {
-        (PrepEngine.cachedPrepData?.layers || []).forEach((l) => (l.visible = targetVisible));
-        onLayerChange();
-      },
-    },
-    pieces: {
-      getItems: patternPieces,
-      onChange: onPieceChange,
-      onToggleAll: (targetVisible: boolean) => {
-        patternPieces().forEach((p) => (p.visible = targetVisible));
-        onPieceChange();
-      },
-    },
-    pages: {
-      getPages: () => patternPages(patternLayer),
-      current: () => shownPage(patternLayer, Engine.settings.page)?.id ?? null,
-      // Shown at true size, its middle in the middle of the mat (the view centres on the page shown).
-      pick: (id: string) => {
-        Object.assign(Engine.settings, { page: id, zoom: 1, panX: 0, panY: 0 });
-        Engine.saveSettings();
-        updateTransform(ctx);
-        ctx.refreshView();
-      },
-    },
-    refresh: () => ctx.refreshView(),
-  };
-
+  const layersToolbarCallbacks = show.callbacks;
 
   initPattern(ctx, updateCachedPages, toolbarCallbacks);
 
   // Initial render of toolbars
   ctx.refreshView();
   
-  if (filtersSvg) {
-    mainArea.prepend(filtersSvg);
-  }
+  mainArea.prepend(filtersSvg);
 
   
   container.append(toolbar);
@@ -898,95 +493,13 @@ export function renderProjectView(): ViewResult {
     { bar: () => guidelineToolbarElement, button: ".btn-guideline" },
     { bar: () => draftingToolbarElement, button: ".btn-drafting" },
   ]);
-  const projectStatusSlot = el("div", {
-    class: "edit-status-slot project-status-slot",
-  });
-  let projectDestroyed = false;
-  const refreshProjectStatusChip = async () => {
-    if (projectDestroyed || !state.currentProjectId) {
-      projectStatusSlot.replaceChildren();
-      return;
-    }
-    const [{ getProject }, { getRuntimeSaveState, handleSaveStatusAction, isFileSystemAccessSupported }, { getProjectSaveStatus, isSaveProblem }, { renderSaveStatus }] =
-      await Promise.all([
-        import("@/lib/storage"),
-        import("@/lib/save"),
-        import("@/lib/save-status"),
-        import("@/components/save-status"),
-      ]);
-    const record = await getProject(state.currentProjectId);
-    if (projectDestroyed || !record) return;
-    const rt = getRuntimeSaveState(record.id);
-    const status = getProjectSaveStatus({
-      record,
-      permission: rt.permission,
-      isSaving: rt.isSaving,
-      workingCopyFailed: rt.workingCopyFailed,
-      homeWriteFailed: rt.homeWriteFailed,
-      fileChangedOutside: rt.fileChangedOutside,
-      supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
-    });
-    // Shown only when saving has gone wrong.
-    if (!isSaveProblem(status.kind)) {
-      projectStatusSlot.replaceChildren();
-      return;
-    }
-    projectStatusSlot.replaceChildren(
-      renderSaveStatus({
-        status,
-        variant: "chip",
-        onAction: async (action) => {
-          if (!state.currentProjectId) return;
-          await handleSaveStatusAction(state.currentProjectId, action, state.currentSvg || undefined);
-          void refreshProjectStatusChip();
-        },
-      }),
-    );
-  };
-  let unsubSaveState: (() => void) | null = null;
-  void import("@/lib/save").then(({ subscribeSaveState }) => {
-    if (projectDestroyed) return;
-    unsubSaveState = subscribeSaveState(() => void refreshProjectStatusChip());
-    void refreshProjectStatusChip();
-  });
+  const saveStatusChip = createSaveStatusChip();
 
   container.append(draftingToolbarElement);
-  container.append(projectStatusSlot);
+  container.append(saveStatusChip.element);
   container.append(mainArea);
 
-  // A double tap (or double click) on the pattern or grid brings the nudge pad there, out from
-  // wherever it was put away. Not on the toolbars, or while a tool that's drawing with taps is on.
-  let press: { x: number; y: number; time: number } | null = null;
-  let lastTap: { x: number; y: number; time: number } | null = null;
-  container.addEventListener("pointerdown", (e: PointerEvent) => {
-    press = e.isPrimary ? { x: e.clientX, y: e.clientY, time: e.timeStamp } : null;
-  }, true);
-  container.addEventListener("pointerup", (e: PointerEvent) => {
-    const s = Engine.settings;
-    const target = e.target as Element | null;
-    const isTap = !!press && e.isPrimary && Math.hypot(e.clientX - press.x, e.clientY - press.y) < TAP_SLOP_PX;
-    press = null;
-    const drawing = s.showGuideline || s.showDraftingToolbar || s.isMagnifying;
-    const onControl = !!target?.closest?.(
-      "button, input, textarea, select, .movement-pad, .measure-inputs, .line-settings-toolbar, .mirror-chip, .calibrate-stepper"
-    );
-    if (!isTap || drawing || onControl) {
-      lastTap = null;
-      return;
-    }
-    const tap = { x: e.clientX, y: e.clientY, time: e.timeStamp };
-    if (lastTap && tap.time - lastTap.time < DOUBLE_TAP_MS && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < DOUBLE_TAP_PX) {
-      lastTap = null;
-      s.showMovement = true;
-      Engine.saveSettings();
-      ctx.refreshView();
-      (movementPad as any).bringTo?.(tap.x, tap.y);
-      return;
-    }
-    lastTap = tap;
-  }, true);
-  
-
+  setupPadDoubleTap(container, movementPad, ctx);
 
   if (!Engine.settings.isCalibrating && !Engine.settings.savedCalibrationContext) {
     Engine.settings.savedCalibrationContext = currentCalibrationContext();
@@ -1076,9 +589,8 @@ export function renderProjectView(): ViewResult {
   return {
     element: container,
     destroy: () => {
-      projectDestroyed = true;
+      saveStatusChip.destroy();
       closeDisplayPanel();
-      unsubSaveState?.();
       unsubUnit();
       unsubChrome();
       unsubExtend();

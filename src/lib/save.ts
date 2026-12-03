@@ -13,7 +13,7 @@ import {
 } from "@/lib/storage";
 import { isProjectInFile } from "@/lib/save-status";
 import { writePatternBlock } from "@/lib/pattern-block";
-import { el, showToast } from "@/lib/dom";
+import { showToast } from "@/lib/dom";
 import { createModal } from "@/components/modal";
 import { isNativePlatform, NativeFilePicker, blobToBase64 } from "@/lib/native-file-picker";
 import { t } from "@/lib/i18n";

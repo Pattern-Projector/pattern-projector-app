@@ -44,7 +44,7 @@ function curveTangent(curve: paper.Curve, atStart: boolean): paper.Point | null 
     }
   } else {
     if (curve.handle2 && curve.handle2.length > 1e-4) {
-      v = curve.handle2.negate();
+      v = curve.handle2.multiply(-1);
     } else {
       const t = curve.getTangentAtTime?.(0.99);
       v = t && t.length > 1e-4 ? t : curve.point2.subtract(curve.point1);

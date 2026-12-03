@@ -8,25 +8,25 @@ export interface Layer {
   bookmarked?: boolean;
 }
 
+/** The layers without repeats: layers with the same name (or id, with no name) count as one. */
+export function uniqueLayers<T extends Layer>(layers: T[]): T[] {
+  const seen = new Set<string>();
+  return layers.filter((l) => {
+    const key = (l.name || l.id || "").toString().trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function createLayerList(
   getLayers: () => Layer[],
   onLayerChange: () => void,
   onToggleAll?: (targetVisible: boolean) => void,
   options: { showToggleAll?: boolean } = {},
 ) {
-  const getUniqueLayers = () => {
-    const raw = getLayers();
-    const seen = new Set<string>();
-    return raw.filter((l) => {
-      const key = (l.name || l.id || "").toString().trim().toLowerCase();
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
-  };
-
   const sharedList = createSharedList<Layer>({
-    getItems: getUniqueLayers,
+    getItems: () => uniqueLayers(getLayers()),
     onItemChange: onLayerChange,
     onToggleAll,
     showToggleAll: options.showToggleAll,

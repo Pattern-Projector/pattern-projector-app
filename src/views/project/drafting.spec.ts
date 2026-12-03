@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 import { openPattern } from "../../e2e/helpers";
 
+/** The pattern on the mat: not the magnifier's copy, or the hidden mirrored one. */
+const PATTERN_LAYER = ".pattern-layer:not(.magnifier-content):not(.mirrored-layer)";
+
 test.describe("Project Drafting & Overlays", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
@@ -60,7 +63,7 @@ test.describe("Project Drafting & Overlays", () => {
     await page.mouse.move(box.x + box.width / 2 + 120, box.y + box.height / 2 + 80, { steps: 5 });
     await page.mouse.up();
 
-    const transformBefore = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+    const transformBefore = await page.locator(PATTERN_LAYER).evaluate(
       (el) => (el as HTMLElement).style.transform,
     );
     const themeBefore = await page.evaluate(() => document.documentElement.dataset.theme);
@@ -75,13 +78,13 @@ test.describe("Project Drafting & Overlays", () => {
     await expect(gridBtn).toBeVisible();
     await gridBtn.click();
     await expect(gridBtn).toHaveClass(/active/);
-    await expect(page.locator(".pattern-layer:not(.magnifier-content)")).toHaveJSProperty("style.transform", transformBefore);
+    await expect(page.locator(PATTERN_LAYER)).toHaveJSProperty("style.transform", transformBefore);
 
     await wrongSideBtn.click();
     await gridBtn.click();
     await wrongSideBtn.click();
     await page.waitForTimeout(150);
-    const transformAfterOverlays = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+    const transformAfterOverlays = await page.locator(PATTERN_LAYER).evaluate(
       (el) => (el as HTMLElement).style.transform,
     );
     expect(transformAfterOverlays).toBe(transformBefore);
@@ -97,7 +100,7 @@ test.describe("Project Drafting & Overlays", () => {
       await expect(ws).toHaveCSS("background-color", expectedBg);
       expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(themeBefore);
     }
-    const transformAfterColours = await page.locator(".pattern-layer:not(.magnifier-content)").evaluate(
+    const transformAfterColours = await page.locator(PATTERN_LAYER).evaluate(
       (el) => (el as HTMLElement).style.transform,
     );
     expect(transformAfterColours).toBe(transformBefore);

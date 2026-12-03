@@ -17,7 +17,7 @@ import {
   resolveAppearanceTab,
   type AppearanceTab,
 } from "@/components/appearance-tabs";
-import { icon, setIcon, type IconName } from "@/lib/icons";
+import { setIcon, type IconName } from "@/lib/icons";
 
 export interface ToolbarActions {
   triggerRender: () => void;

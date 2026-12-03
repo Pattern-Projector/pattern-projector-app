@@ -120,7 +120,6 @@ export async function handleFileSelection(
       // A downloaded copy coming back to its active project.
       if (typeof block.revision === "number" && block.revision < byEmbeddedId.revision) {
         const { createModal } = await import("@/components/modal");
-        const { el } = await import("@/lib/dom");
         const { t } = await import("@/lib/i18n");
         const choice = await new Promise<"active" | "file">((resolve) => {
           let settled = false;

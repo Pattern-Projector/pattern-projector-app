@@ -67,14 +67,14 @@ test.describe("Edit view", () => {
     await openDrawer(page);
     const headerButtons = page.locator(".edit-drawer-header-actions button");
     await expect(headerButtons).toHaveCount(5);
-    await expect(headerButtons.nth(0)).toHaveAttribute("title", /^Undo/);
-    await expect(headerButtons.nth(1)).toHaveAttribute("title", /^Redo/);
+    await expect(headerButtons.nth(0)).toHaveAttribute("data-tooltip", /^Undo/);
+    await expect(headerButtons.nth(1)).toHaveAttribute("data-tooltip", /^Redo/);
     await expect(headerButtons.nth(2)).toHaveClass(/btn-edit-save/);
-    await expect(headerButtons.nth(3)).toHaveAttribute("title", "Download");
-    await expect(headerButtons.nth(4)).toHaveAttribute("title", "Collapse");
+    await expect(headerButtons.nth(3)).toHaveAttribute("data-tooltip", "Download");
+    await expect(headerButtons.nth(4)).toHaveAttribute("data-tooltip", "Collapse");
 
-    const undo = page.locator(".edit-drawer-header button[title^='Undo']");
-    const redo = page.locator(".edit-drawer-header button[title^='Redo']");
+    const undo = page.locator(".edit-drawer-header button[data-tooltip^='Undo']");
+    const redo = page.locator(".edit-drawer-header button[data-tooltip^='Redo']");
     await expect(undo).toBeEnabled();
 
     await undo.click();
@@ -437,8 +437,9 @@ test.describe("Edit view", () => {
     await openDrawer(page);
     await linesMode(page, "trace");
     const box = (await page.locator(".view-edit canvas").first().boundingBox())!;
-    const x = box.x + 40;
-    const y = box.y + box.height - 200;
+    // Clear of the floating rail on the left and the drawer on the right.
+    const x = box.x + 300;
+    const y = box.y + box.height - 300;
     for (const [dx, dy] of [[0, 0], [150, 0], [150, 150], [0, 150], [0, 0]]) {
       await page.mouse.click(x + dx, y + dy);
       await page.waitForTimeout(350);
@@ -459,8 +460,9 @@ test.describe("Edit view", () => {
     await linesMode(page, "trace");
     // A square in an empty corner of the canvas, closed on its first point.
     const box = (await page.locator(".view-edit canvas").first().boundingBox())!;
-    const x = box.x + 40;
-    const y = box.y + box.height - 200;
+    // Clear of the floating rail on the left and the drawer on the right.
+    const x = box.x + 300;
+    const y = box.y + box.height - 300;
     for (const [dx, dy] of [[0, 0], [150, 0], [150, 150], [0, 150], [0, 0]]) {
       await page.mouse.click(x + dx, y + dy);
       await page.waitForTimeout(350);

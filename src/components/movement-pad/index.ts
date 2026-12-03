@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import type { Point } from "@/lib/canvas-utils";
 import { getInsetPoint, getHandlePoint, moveInsetPoint, INSET_INDEX } from "@/components/calibrate-grid/inset-point";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
-import { icon, type IconName } from "@/lib/icons";
+import type { IconName } from "@/lib/icons";
 import { renderButton } from "@/components/button";
 import { renderInput } from "@/components/input";
 
