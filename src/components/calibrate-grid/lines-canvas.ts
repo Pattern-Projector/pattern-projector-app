@@ -53,3 +53,18 @@ export function createGridLinesCanvas() {
     },
   };
 }
+
+  /** Colours the SVG gets from CSS (currentColor, var(--…)), as the canvas needs them. */
+export function resolveLineColors(lines: ScreenLine[], svg: SVGSVGElement) {
+    const resolved = new Map<string, string>();
+    const style = () => getComputedStyle(svg);
+    const resolve = (c: string) => {
+      if (c === "currentColor") return style().color;
+      const v = c.match(/^var\((--[\w-]+)\)$/);
+      return v ? style().getPropertyValue(v[1]).trim() || style().color : c;
+    };
+    return lines.map((l) => {
+      if (!resolved.has(l.color)) resolved.set(l.color, resolve(l.color));
+      return { ...l, color: resolved.get(l.color)! };
+    });
+  }

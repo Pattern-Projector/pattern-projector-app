@@ -1,11 +1,11 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
-import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
-import { createGridLinesCanvas } from "./lines-canvas";
-import { getPointInQuad, isQuadConvexProjective, type Point, type ScreenLine } from "@/lib/canvas-utils";
+import { createGridLinesCanvas, resolveLineColors } from "./lines-canvas";
+import { createSizeSteppers } from "./steppers";
+import { isQuadConvexProjective, type Point, type ScreenLine } from "@/lib/canvas-utils";
 import { INSET_INDEX, getInsetPoint, getHandlePoint, moveInsetPoint } from "./inset-point";
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
@@ -138,6 +138,33 @@ export function selectIndicesAt(x: number, y: number, pts: { x: number, y: numbe
   return [];
 }
 
+/** How the pointer looks over the grid: what a press there would do. */
+function gridCursor(dragging: number[], hovering: number[], focused: number[]): string {
+  if (dragging.length > 0) return "grabbing";
+  if (hovering.length === 4) {
+    // The whole grid moves only once it's selected: until then, a press selects it.
+    return focused.length === 4 ? "grab" : "pointer";
+  }
+  if (hovering.length === 2) {
+    const isTB = (hovering.includes(0) && hovering.includes(1)) || (hovering.includes(2) && hovering.includes(3));
+    return isTB ? "ns-resize" : "ew-resize";
+  }
+  return hovering.length === 1 ? "move" : "";
+}
+
+/** The handles picked after Tab (or Shift+Tab): the next one, or the whole grid turned a corner. */
+function nextFocusIndices(focused: number[], count: number, back: boolean): number[] {
+  if (focused.length <= 1) {
+    const current = focused[0] ?? -1;
+    const next = back
+      ? (current <= 0 ? count - 1 : current - 1)
+      : (current >= count - 1 || current === -1 ? 0 : current + 1);
+    return [next];
+  }
+  const inc = back ? 3 : 1;
+  return focused.map((c) => (c + inc) % 4);
+}
+
 export function renderCalibrateGrid(s: CalibrateSettings, options: { 
   onUpdate: () => void, 
   onSave?: () => void,
@@ -190,111 +217,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     return options.moveWholeGrid === false && found.length === 4 ? [] : found;
   };
 
-  let isUpdatingWidth = false;
-  let isUpdatingHeight = false;
-
-  const toggleCalibrateUnit = () => {
-    s.unit = s.unit === "cm" ? "in" : "cm";
-    updateUI();
-    options.onUpdate?.();
-    options.onSave?.();
-  };
-
-  const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
-    s.width = val;
-    isUpdatingWidth = true;
-    updateUI();
-    isUpdatingWidth = false;
-    options.onUpdate?.();
-    options.onSave?.();
-  }, 1, false, undefined, {
-    unit: s.unit,
-    onToggleUnit: toggleCalibrateUnit,
+  const steppers = createSizeSteppers(s, {
+    container: () => container,
+    refresh: () => updateUI(),
+    onUpdate: options.onUpdate,
+    onSave: options.onSave,
   });
-  const heightStepper = renderStepper(s.height, 1, 1000, (val) => {
-    s.height = val;
-    isUpdatingHeight = true;
-    updateUI();
-    isUpdatingHeight = false;
-    options.onUpdate?.();
-    options.onSave?.();
-  }, 1, true, undefined, {
-    unit: s.unit,
-    onToggleUnit: toggleCalibrateUnit,
-  });
-
-
-  const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
-  const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
-  // Where the steppers sit. They follow the grid, except while a corner is dragged (then they stay
-  // put, so they don't slide under the finger), and they're hidden rather than ever covering a corner.
-  type StepperSpot = { x: number; y: number };
-  let widthSpot: StepperSpot | null = null;
-  let heightSpot: StepperSpot | null = null;
-  const STEPPER_GAP = 25;
-  const CORNER_CLEARANCE = 28;
-  const coversCorner = (spot: StepperSpot, box: HTMLElement, turned: boolean, pts: Point[]) => {
-    const w = (turned ? box.offsetHeight : box.offsetWidth) / 2 + CORNER_CLEARANCE;
-    const h = (turned ? box.offsetWidth : box.offsetHeight) / 2 + CORNER_CLEARANCE;
-    return pts.some((p) => Math.abs(p.x - spot.x) < w && Math.abs(p.y - spot.y) < h);
-  };
-  /** The first spot along the edge that's clear of the corners, starting from the middle. */
-  const clearSpot = (pts: Point[], box: HTMLElement, turned: boolean, at: (along: number) => StepperSpot): StepperSpot | null => {
-    for (const along of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
-      const spot = at(along);
-      if (!coversCorner(spot, box, turned, pts)) return spot;
-    }
-    return null;
-  };
-  /** Fits on screen, all of it. */
-  const onScreen = (spot: StepperSpot, box: HTMLElement, turned: boolean) => {
-    const w = (turned ? box.offsetHeight : box.offsetWidth) / 2;
-    const h = (turned ? box.offsetWidth : box.offsetHeight) / 2;
-    return spot.x - w >= 0 && spot.y - h >= 0 && spot.x + w <= container.clientWidth && spot.y + h <= container.clientHeight;
-  };
-  /**
-   * When an edge is too short for its stepper, a spot just outside the grid, past that edge's
-   * middle (or the opposite edge's, when that one's off screen).
-   */
-  const outsideSpot = (pts: Point[], box: HTMLElement, turned: boolean, at: (across: number) => Point): StepperSpot | null => {
-    for (const [edge, other] of [[0, 1], [1, 0]]) {
-      const p = at(edge), q = at(other);
-      const len = Math.hypot(p.x - q.x, p.y - q.y) || 1;
-      const out = { x: (p.x - q.x) / len, y: (p.y - q.y) / len };
-      for (let d = STEPPER_GAP; d <= 240; d += 8) {
-        const spot = { x: p.x + out.x * d, y: p.y + out.y * d };
-        if (!coversCorner(spot, box, turned, pts)) {
-          if (onScreen(spot, box, turned)) return spot;
-          break;
-        }
-      }
-    }
-    return null;
-  };
-  const placeSteppers = (pts: Point[]) => {
-    const draggingCorner = dragIndices.length === 1 && dragIndices[0] < 4;
-    if (!(draggingCorner && widthSpot && heightSpot)) {
-      widthSpot = clearSpot(pts, wOverlay, false, (u) => {
-        const p = getPointInQuad(pts, u, 0);
-        return { x: p.x, y: p.y + STEPPER_GAP };
-      }) ?? outsideSpot(pts, wOverlay, false, (v) => getPointInQuad(pts, 0.5, v));
-      heightSpot = clearSpot(pts, hOverlay, true, (v) => {
-        const p = getPointInQuad(pts, 0, v);
-        return { x: p.x + STEPPER_GAP, y: p.y };
-      }) ?? outsideSpot(pts, hOverlay, true, (u) => getPointInQuad(pts, u, 0.5));
-    }
-    // Where a stepper would sit on a corner, it's hidden until the corner's moved on.
-    const place = (box: HTMLElement, spot: StepperSpot | null, turned: boolean) => {
-      const hidden = !spot || coversCorner(spot, box, turned, pts);
-      box.style.visibility = hidden ? "hidden" : "";
-      if (spot) {
-        box.style.left = `${spot.x}px`;
-        box.style.top = `${spot.y}px`;
-      }
-    };
-    place(wOverlay, widthSpot, false);
-    place(hOverlay, heightSpot, true);
-  };
+  const { wOverlay, hOverlay } = steppers;
 
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex"), false);
@@ -302,22 +231,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   // The grid's lines go to a WebGL canvas (unless whoever made the grid draws them itself, or
   // there's no WebGL: then they're in the SVG). The corners and edges stay in the SVG.
   const linesCanvas = options.onGridLines ? null : createGridLinesCanvas();
-  /** Colours the SVG gets from CSS (currentColor, var(--…)), as the canvas needs them. */
-  const resolveColors = (lines: ScreenLine[]) => {
-    const resolved = new Map<string, string>();
-    const style = () => getComputedStyle(svgOverlay);
-    const resolve = (c: string) => {
-      if (c === "currentColor") return style().color;
-      const v = c.match(/^var\((--[\w-]+)\)$/);
-      return v ? style().getPropertyValue(v[1]).trim() || style().color : c;
-    };
-    return lines.map((l) => {
-      if (!resolved.has(l.color)) resolved.set(l.color, resolve(l.color));
-      return { ...l, color: resolved.get(l.color)! };
-    });
-  };
   const onGridLines = options.onGridLines ?? (linesCanvas
-    ? (lines: ScreenLine[]) => linesCanvas.draw(resolveColors(lines), container.clientWidth, container.clientHeight)
+    ? (lines: ScreenLine[]) => linesCanvas.draw(resolveLineColors(lines, svgOverlay), container.clientWidth, container.clientHeight)
     : undefined);
 
   /**
@@ -368,19 +283,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     
     updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices, onGridLines, options.insetPoint, options.cornerColor);
 
-    if (dragIndices.length > 0) {
-      container.style.cursor = "grabbing";
-    } else if (hoverIndices.length === 4) {
-      // The whole grid moves only once it's selected: until then, a press selects it.
-      container.style.cursor = focusIndices.length === 4 ? "grab" : "pointer";
-    } else if (hoverIndices.length === 2) {
-      const isTB = (hoverIndices.includes(0) && hoverIndices.includes(1)) || (hoverIndices.includes(2) && hoverIndices.includes(3));
-      container.style.cursor = isTB ? "ns-resize" : "ew-resize";
-    } else if (hoverIndices.length === 1) {
-      container.style.cursor = "move";
-    } else {
-      container.style.cursor = "";
-    }
+    container.style.cursor = gridCursor(dragIndices, hoverIndices, focusIndices);
 
     const pts = s.points;
     const isConvex = isQuadConvexProjective(pts, s.width, s.height);
@@ -392,14 +295,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
     if (isGrid && pts.length >= 4) {
-      placeSteppers(pts);
+      steppers.place(pts, dragIndices.length === 1 && dragIndices[0] < 4);
 
-      (widthStepper as any).setUnit?.(s.unit);
-      (heightStepper as any).setUnit?.(s.unit);
-      const wInput = wOverlay.querySelector("input") as HTMLInputElement;
-      const hInput = hOverlay.querySelector("input") as HTMLInputElement;
-      if (wInput && !isUpdatingWidth && document.activeElement !== wInput) wInput.value = s.width.toString();
-      if (hInput && !isUpdatingHeight && document.activeElement !== hInput) hInput.value = s.height.toString();
+      steppers.showValues();
     }
 
     if (focusIndices.length === 1 && handlePoint(focusIndices[0]) && isCal) {
@@ -431,16 +329,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         e.preventDefault();
         const count = Math.min(4, s.points.length) + (s.points.length >= 4 && insetPoint() ? 1 : 0);
         if (count === 0) return;
-        if (focusIndices.length <= 1) {
-          const current = focusIndices[0] ?? -1;
-          const next = e.shiftKey
-            ? (current <= 0 ? count - 1 : current - 1)
-            : (current >= count - 1 || current === -1 ? 0 : current + 1);
-          focusIndices = [next];
-        } else {
-          const inc = e.shiftKey ? 3 : 1;
-          focusIndices = focusIndices.map(c => (c + inc) % 4);
-        }
+        focusIndices = nextFocusIndices(focusIndices, count, e.shiftKey);
         updateUI();
         if (focusIndices.length === 1) showHandleAt(focusIndices[0]);
         options.onUpdate?.();
@@ -466,7 +355,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     // Taken off the page (its view was drawn again): a last report from it would hand the view
     // the corners it had then, over newer ones (a photo's kept corners, read meanwhile).
     if (!container.isConnected) return;
-    widthSpot = heightSpot = null;
+    steppers.forgetSpots();
     const w = container.clientWidth;
     const h = container.clientHeight;
     // Turning the screen changes its shape: the grid is scaled with it so it stays in view.
