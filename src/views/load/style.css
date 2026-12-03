@@ -379,6 +379,14 @@ html[data-theme="dark"] .view-load {
 .recent-card.is-mode-edit,
 .recent-card.is-mode-project {
   background: color-mix(in srgb, var(--card-accent) 12%, var(--card-bg));
+  /* An edge all the way round the card, lighter than the lit tab's edge along its top. */
+  --card-edge: color-mix(in srgb, var(--card-accent) 45%, var(--card-bg));
+  border-color: var(--card-edge);
+}
+
+.recent-card.is-mode-edit .card-tabbar,
+.recent-card.is-mode-project .card-tabbar {
+  border-bottom-color: var(--card-edge);
 }
 
 @media (hover: hover) {
@@ -455,9 +463,9 @@ html[data-theme="dark"] .view-load {
   align-items: flex-end;
   gap: 2px;
   flex-shrink: 0;
-  padding: 0 6px 0 0;
+  padding: 0 6px;
   background: color-mix(in srgb, var(--border-main) 26%, var(--card-bg));
-  border-bottom: 1px solid var(--border-main);
+  border-bottom: 2px solid var(--border-main);
   z-index: 6;
 }
 
@@ -498,7 +506,7 @@ html[data-theme="dark"] .card-tabbar {
   position: relative;
   height: var(--control-size);
   min-width: var(--touch-size);
-  margin-bottom: -1px;
+  margin-bottom: -2px; /* Over the line under the tabs, so the lit one opens into the card. */
   padding: 0 0.6rem;
   border: 0;
   border-radius: 8px 8px 0 0;
@@ -558,11 +566,12 @@ html[data-theme="dark"] .card-tabbar {
 
 .card-mode-tab.is-active {
   background: color-mix(in srgb, var(--tab-accent) 12%, var(--card-bg));
-  /* An edge around the top and sides, so the lit tab reads as a folder tab. */
+  /* An edge round the top and sides, as thick and the same colour as the card's, so the lit tab
+     opens into the card below it like a folder tab. The colour shows in its icon and name. */
   box-shadow:
-    inset 0 2px 0 var(--tab-accent),
-    inset 2px 0 0 var(--tab-accent),
-    inset -2px 0 0 var(--tab-accent);
+    inset 0 2px 0 var(--card-edge, var(--border-main)),
+    inset 2px 0 0 var(--card-edge, var(--border-main)),
+    inset -2px 0 0 var(--card-edge, var(--border-main));
 }
 
 @media (hover: hover) {
@@ -619,14 +628,6 @@ html[data-theme="dark"] .card-tabbar {
   padding: 0;
   width: 100%;
   cursor: default;
-}
-
-.add-pattern-card.is-mode-edit {
-  border-color: color-mix(in srgb, var(--color-denim) 60%, transparent);
-}
-
-.add-pattern-card.is-mode-project {
-  border-color: color-mix(in srgb, var(--primary) 60%, transparent);
 }
 
 .add-pattern-card.is-dragover {

@@ -15,6 +15,11 @@ describe("renderLayersToolbar", () => {
     expect(el.style.display).toBe("none");
   });
 
+  it("returns hidden element when there are no layers, no pieces and one page", () => {
+    const el = renderLayersToolbar(shown, { layers: list([]), pieces: list([]), refresh: vi.fn() });
+    expect(el.style.display).toBe("none");
+  });
+
   it("renders layers toolbar with chips when showLayers is true and layers exist", () => {
     const onLayerChange = vi.fn();
     const layers = [

@@ -49,7 +49,6 @@ const ICONS = {
   expand_more: "caret-down:regular",
   facebook: "facebook-logo",
   first_page: "caret-line-left:regular",
-  fit_screen: "corners-out:regular",
   flip: "flip-horizontal",
   folder_open: "folder-open",
   fullscreen: "corners-out:regular",
@@ -130,7 +129,6 @@ const ICONS = {
   visibility: "eye",
   visibility_off: "eye-slash",
   zoom_in: "magnifying-glass-plus",
-  zoom_out: "magnifying-glass-minus",
   youtube: "youtube-logo",
 };
 

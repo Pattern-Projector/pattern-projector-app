@@ -53,6 +53,11 @@ export function renderLayersToolbar(
   const pages = actions.pages?.getPages() ?? [];
   const page = actions.pages?.current() ?? null;
 
+  // Nothing to choose from (no layers, no pieces, one page): no toolbar, rather than an empty one.
+  if (!hasLayers && !hasPieces && pages.length <= 1) {
+    return el("div", { style: "display: none" });
+  }
+
   const toolbar = el("div", { class: "line-settings-toolbar layers-toolbar" }, [
     ...(pages.length > 1 && actions.pages
       ? [el("div", { class: "appearance-tabs-slot show-pages" }, [

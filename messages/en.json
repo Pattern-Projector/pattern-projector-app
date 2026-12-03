@@ -687,19 +687,11 @@
     }
   },
   "SvgScale": {
-    "title": "How big is this pattern?",
-    "body": "This file doesn't say what size it is. Select the size that matches. The test square is the easiest thing to check: drag the pattern to line it up with the grid.",
-    "use": "Use this size",
-    "sizeIn": "{w} × {h} in",
-    "sizeCm": "{w} × {h} cm",
+    "title": "Pattern size",
+    "body": "Put a test square's corner on the mark, then pick the DPI that matches.",
     "dpi": "{n} DPI",
-    "otherDpi": "Other DPI",
-    "reason": {
-      "testSquare": "Matches the test square",
-      "affinity": "Usual for Affinity",
-      "illustrator": "Usual for Illustrator",
-      "usual72": "Usual for Affinity and Illustrator",
-      "standard": "The SVG standard"
-    }
+    "dpiUnit": "DPI",
+    "size": "{w} × {h} {unit}",
+    "gridUnit": "Grid units"
   }
 }
