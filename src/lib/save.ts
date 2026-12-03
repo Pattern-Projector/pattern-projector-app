@@ -107,11 +107,25 @@ function requestPersistentStorage(): void {
   }
 }
 
-async function promptForSaveHandle(suggestedName?: string): Promise<FileSystemFileHandle | null> {
+type PermissionAnswer = "granted" | "prompt" | "denied";
+
+/**
+ * A file handle as browsers give it: some have no permission calls, and the tests' stand-ins
+ * lack getFile, so those are checked before they're used.
+ */
+type SaveHandle = FileSystemFileHandle & {
+  queryPermission?: (descriptor: { mode: "readwrite" }) => Promise<PermissionAnswer>;
+  requestPermission?: (descriptor: { mode: "readwrite" }) => Promise<PermissionAnswer>;
+};
+
+/** Whether an error is the one called `name` (a cancelled picker is an AbortError). */
+const isErrorNamed = (err: unknown, name: string) => (err as { name?: string } | null)?.name === name;
+
+async function promptForSaveHandle(suggestedName?: string): Promise<SaveHandle | null> {
   if (isNativePlatform() || !isFileSystemAccessSupported()) return null;
   try {
     const baseName = (suggestedName || state.currentFileName || "pattern").replace(/\.[^/.]+$/, "");
-    return await (window as any).showSaveFilePicker({
+    return await (window as unknown as { showSaveFilePicker: (options: unknown) => Promise<SaveHandle> }).showSaveFilePicker({
       suggestedName: `${baseName}.svg`,
       types: [
         {
@@ -120,8 +134,8 @@ async function promptForSaveHandle(suggestedName?: string): Promise<FileSystemFi
         },
       ],
     });
-  } catch (err: any) {
-    if (err?.name === "AbortError") throw err;
+  } catch (err) {
+    if (isErrorNamed(err, "AbortError")) throw err;
     console.error("Save picker failed:", err);
     return null;
   }
@@ -324,8 +338,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     }
     try {
       record = await saveProject(record, buffer);
-    } catch (err: any) {
-      if (err?.name === "QuotaExceededError" || err?.message === "QuotaExceededError") {
+    } catch (err) {
+      if (isErrorNamed(err, "QuotaExceededError") || (err as Error | null)?.message === "QuotaExceededError") {
         const freed = await makeRoomForProject(id);
         if (freed) {
           record = await saveProject(record, buffer);
@@ -403,8 +417,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     const homeHandle = options.forceSaveAs
       ? null
       : (existing?.home?.handle ?? record.home?.handle ?? null);
-    let handle: FileSystemFileHandle | null = homeHandle;
-    if (handle && !(handle as any).name?.toLowerCase().endsWith(".svg")) {
+    let handle: SaveHandle | null = homeHandle;
+    if (handle && !handle.name?.toLowerCase().endsWith(".svg")) {
       handle = null;
     }
 
@@ -416,8 +430,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       if (isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver)) {
         try {
           handle = await promptForSaveHandle(svgName);
-        } catch (err: any) {
-          if (err?.name === "AbortError") {
+        } catch (err) {
+          if (isErrorNamed(err, "AbortError")) {
             setRuntimeSaveState(id, { isSaving: false });
             return { projectId: id, record, workingCopySaved: true, fileSaved: false };
           }
@@ -445,18 +459,15 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
     }
 
     // Permission check
-    if ((handle as any).queryPermission) {
-      let perm = (await (handle as any).queryPermission({ mode: "readwrite" })) as
-        | "granted"
-        | "prompt"
-        | "denied";
+    if (handle.queryPermission) {
+      let perm = await handle.queryPermission({ mode: "readwrite" });
       if (perm !== "granted") {
         if (silent) {
           setRuntimeSaveState(id, { isSaving: false, permission: perm });
           return { projectId: id, record, workingCopySaved: true, fileSaved: false };
         }
-        if ((handle as any).requestPermission) {
-          perm = await (handle as any).requestPermission({ mode: "readwrite" });
+        if (handle.requestPermission) {
+          perm = await handle.requestPermission({ mode: "readwrite" });
         }
       }
       if (perm !== "granted") {
@@ -465,12 +476,12 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
         return { projectId: id, record, workingCopySaved: true, fileSaved: false };
       }
       setRuntimeSaveState(id, { permission: "granted" });
-    } else if ((handle as any).requestPermission) {
+    } else if (handle.requestPermission) {
       if (silent) {
         setRuntimeSaveState(id, { isSaving: false, permission: "prompt" });
         return { projectId: id, record, workingCopySaved: true, fileSaved: false };
       }
-      const perm = await (handle as any).requestPermission({ mode: "readwrite" });
+      const perm = await handle.requestPermission({ mode: "readwrite" });
       if (perm !== "granted") {
         setRuntimeSaveState(id, { isSaving: false, permission: perm });
         showToast(t("Files.permissionDenied"));
@@ -484,10 +495,10 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       !options.forceSaveAs &&
       !options.replaceChanged &&
       record.home?.fileLastModified &&
-      typeof (handle as any).getFile === "function"
+      typeof handle.getFile === "function"
     ) {
       try {
-        const diskFile = await (handle as any).getFile();
+        const diskFile = await handle.getFile();
         if (diskFile.lastModified && diskFile.lastModified !== record.home.fileLastModified) {
           setRuntimeSaveState(id, { fileChangedOutside: true });
           if (silent) {
@@ -509,15 +520,15 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       }
     }
 
-    const writable = await (handle as any).createWritable();
+    const writable = await handle.createWritable();
     await writable.write(svgWithBlock);
     await writable.close();
 
     const finalName = handle.name || svgName;
     let fileLastModified = Date.now();
-    if (typeof (handle as any).getFile === "function") {
+    if (typeof handle.getFile === "function") {
       try {
-        const written = await (handle as any).getFile();
+        const written = await handle.getFile();
         if (written.lastModified) fileLastModified = written.lastModified;
       } catch {
         // Ignore
@@ -551,8 +562,8 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       workingCopySaved: true,
       fileSaved: true,
     };
-  } catch (err: any) {
-    if (err?.name === "AbortError") {
+  } catch (err) {
+    if (isErrorNamed(err, "AbortError")) {
       setRuntimeSaveState(id, { isSaving: false });
       return { projectId: id, record, workingCopySaved: true, fileSaved: false };
     }

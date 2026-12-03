@@ -59,7 +59,7 @@ describe("Load View", () => {
       expect(card?.classList.contains("is-mode-edit")).toBe(true);
       expect(card?.querySelector(".open-card-title")?.textContent).toBe("Edit a pattern");
       expect(card?.querySelector(".open-card-tagline")?.textContent).toBe(
-        "Trace pattern photos, make bust or slash-and-spread adjustments, and lay out on fabric",
+        "Plan your layout, clean up pattern photos, and make bust or fit alterations.",
       );
       expect(localStorage.getItem("open-card-mode")).toBe("edit");
       expect(card?.textContent).toContain("PDF, SVG, JPEG, or PNG");
