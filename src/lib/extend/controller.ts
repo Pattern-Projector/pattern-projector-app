@@ -13,7 +13,7 @@ import { state } from "@/state";
 import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
 import type { CalibrationContext } from "@/lib/calibration-context";
 import { setCalibrationNudgeScale } from "@/components/movement-pad";
-import { exitFullscreen, isFullscreen, showToast } from "@/lib/dom";
+import { exitFullscreen, isFullscreen, isNativeApp, showToast } from "@/lib/dom";
 import { setSessionCalibration } from "@/lib/calibration-session";
 import { t } from "@/lib/i18n";
 import { getLineColour } from "@/lib/theme";
@@ -116,8 +116,7 @@ export function isExtended(): boolean {
 /** Whether this browser can open a projector window: any browser or PWA, not the Capacitor apps. */
 export function canExtend(): boolean {
   if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return false;
-  if ((window as any).Capacitor?.isNativePlatform?.()) return false;
-  return true;
+  return !isNativeApp();
 }
 
 /** Called when extended mode starts, stops or the projector window changes. */
@@ -293,7 +292,7 @@ export function resumeExtend() {
  * ends when it goes quiet (unplugged), so there's no Extend button.
  */
 export function listenForNativeDisplay() {
-  if (nativeMode || typeof BroadcastChannel === "undefined" || !(window as any).Capacitor?.isNativePlatform?.()) return;
+  if (nativeMode || typeof BroadcastChannel === "undefined" || !isNativeApp()) return;
   nativeMode = true;
   sessionId = NATIVE_SESSION_ID;
   openChannel(NATIVE_SESSION_ID);

@@ -13,7 +13,7 @@ import { installShortcutSheetKey } from "@/components/shortcut-sheet";
 import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initOpenedFiles } from "@/lib/opened-files";
-import { isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
+import { isNativeApp, isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
 import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
 import { t } from "@/lib/i18n";
@@ -117,10 +117,10 @@ window.addEventListener("appinstalled", () => {
 
 // The native apps bundle every file, so they don't need the offline service worker (and its
 // "ready to be used offline" toast is a web-app tell that app reviewers notice).
-const isNativeApp = !!(window as any).Capacitor?.isNativePlatform?.();
-if (isNativeApp) initOpenedFiles();
+const nativeApp = isNativeApp();
+if (nativeApp) initOpenedFiles();
 
-if ("serviceWorker" in navigator && import.meta.env.PROD && !isNativeApp) {
+if ("serviceWorker" in navigator && import.meta.env.PROD && !nativeApp) {
   window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker
       .register("/sw.js")

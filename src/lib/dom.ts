@@ -209,7 +209,7 @@ export function isNativeApp(): boolean {
 export function isStandalonePWA(): boolean {
   if (typeof window === "undefined") return false;
   if ((navigator as any).standalone === true) return true;
-  if ((window as any).Capacitor?.isNativePlatform?.()) return true;
+  if (isNativeApp()) return true;
 
   if (typeof window.matchMedia === "function") {
     return (

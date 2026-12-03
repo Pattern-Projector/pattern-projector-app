@@ -1,4 +1,5 @@
-import { registerPlugin, Capacitor, type PluginListenerHandle } from "@capacitor/core";
+import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { isNativeApp } from "@/lib/dom";
 
 export interface NativeFile {
   ref?: string;
@@ -23,7 +24,7 @@ interface NativeFilePickerPlugin {
 export const NativeFilePicker = registerPlugin<NativeFilePickerPlugin>("NativeFilePicker");
 
 export function isNativePlatform(): boolean {
-  return typeof Capacitor !== "undefined" && typeof Capacitor.isNativePlatform === "function" && Capacitor.isNativePlatform();
+  return isNativeApp();
 }
 
 export function base64ToFile(base64: string, fileName: string, mimeType: string): File {
