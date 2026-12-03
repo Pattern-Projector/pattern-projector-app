@@ -16,13 +16,23 @@ interface HoldButtonOptions {
 }
 
 /**
+ * What a hold has done, kept here and not in each button: opening the toolbar draws the rail's
+ * buttons again, so the button that was held is gone by the time the finger lifts (or the
+ * browser sends its context menu), and the new one has to know.
+ * - `holdOpened`: a hold opened a toolbar, since the last press. A context menu sent after it
+ *   mustn't close the toolbar again.
+ * - `holdClickPending`: the click that ends the hold mustn't also count as a tap.
+ */
+let holdOpened = false;
+let holdClickPending = false;
+
+/**
  * A rail button with a toolbar. A tap runs onTap, or opens and closes the toolbar; a long press,
  * a right-click or a tap on the chevron or badge opens and closes it.
  */
 export function bindHoldButton(btn: HTMLElement, o: HoldButtonOptions) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let start: { x: number; y: number } | null = null;
-  let held = false;
 
   const cancelHold = () => {
     if (timer) clearTimeout(timer);
@@ -35,13 +45,15 @@ export function bindHoldButton(btn: HTMLElement, o: HoldButtonOptions) {
   };
 
   btn.addEventListener("pointerdown", (e: PointerEvent) => {
-    held = false;
+    holdOpened = false;
+    holdClickPending = false;
     cancelHold();
     if (e.pointerType === "mouse" && e.button !== 0) return;
     start = { x: e.clientX, y: e.clientY };
     timer = setTimeout(() => {
       timer = null;
-      held = true;
+      holdOpened = true;
+      holdClickPending = true;
       if (!o.isOpen()) o.open();
     }, HOLD_MS);
   });
@@ -55,12 +67,12 @@ export function bindHoldButton(btn: HTMLElement, o: HoldButtonOptions) {
     e.stopPropagation();
     // A touch hold fires this too, on some devices only when the finger lifts. The hold has
     // already opened the toolbar, so this mustn't close it again.
-    if (held) return;
+    if (holdOpened) return;
     toggle();
   });
   btn.addEventListener("click", (e: MouseEvent) => {
-    if (held) {
-      held = false;
+    if (holdClickPending) {
+      holdClickPending = false;
       return;
     }
     const onOpener = o.opensOn && (e.target as HTMLElement).closest(o.opensOn);
