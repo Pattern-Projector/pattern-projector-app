@@ -1,3 +1,4 @@
+import type { CalibrateGridApi } from "@/components/calibrate-grid";
 import type { Matrix3x3 } from "@/views/project/engine";
 import type { WebGLPatternRenderer } from "./webgl-renderer";
 
@@ -41,7 +42,8 @@ export interface ProjectDOM {
   draftingSvg: SVGElement;
   gridOverlay: HTMLElement;
   movementPad: HTMLElement;
-  calibrateGridNode: HTMLElement;
+  /** A placeholder until the grid is made, then the grid. */
+  calibrateGridNode: HTMLElement & Partial<CalibrateGridApi>;
   toolbar: HTMLElement;
   layersToolbarElement?: HTMLElement;
   guidelineToolbarElement: HTMLElement;

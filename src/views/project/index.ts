@@ -93,13 +93,13 @@ export function renderProjectView(): ViewResult {
   const movementPad = renderMovementPad(Engine.settings, {
     onUpdate: () => {
       updateTransform(ctx);
-      (dom.calibrateGridNode as any)?.updateUI?.();
+      dom.calibrateGridNode.updateUI?.();
     },
     isProjecting: () => !Engine.settings.isCalibrating,
-    getFocusIdx: () => (dom.calibrateGridNode as any)?.getFocusIdx?.() ?? -1,
-    setFocusIdx: (idx) => (dom.calibrateGridNode as any)?.setFocusIdx?.(idx),
-    getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
-    setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices),
+    getFocusIdx: () => dom.calibrateGridNode.getFocusIdx?.() ?? -1,
+    setFocusIdx: (idx) => dom.calibrateGridNode.setFocusIdx?.(idx),
+    getFocusIndices: () => dom.calibrateGridNode.getFocusIndices?.() ?? [],
+    setFocusIndices: (indices) => dom.calibrateGridNode.setFocusIndices?.(indices),
     onPutAwayChange: (putAway) => { padPutAway = putAway; },
   });
   if (padPutAway && Engine.settings.showMovement) {
@@ -243,7 +243,7 @@ export function renderProjectView(): ViewResult {
       patternLayer.style.display = s.isCalibrating ? "none" : "block";
     }
     mirrorChip.style.display = Engine.getActiveMirror(s) ? "flex" : "none";
-    (dom.calibrateGridNode as any).updateHandlesVisibility?.();
+    dom.calibrateGridNode.updateHandlesVisibility?.();
     updateTransform(ctx);
     updateWarningBanner();
     updateLoaderVisibility();
@@ -280,7 +280,7 @@ export function renderProjectView(): ViewResult {
   // while projecting): redraw to match.
   Extend.setViewListener(() => {
     updateTransform(ctx);
-    (calibrateGridNode as any).updateUI?.();
+    calibrateGridNode.updateUI();
   });
   const unsubExtend = Extend.onExtendChange(() => {
     ctx.refreshView();
@@ -573,7 +573,7 @@ export function renderProjectView(): ViewResult {
           vs.resizeObserver.observe(workspace);
         }
         updateTransform(ctx);
-        (calibrateGridNode as any).updateHandlesVisibility?.();
+        calibrateGridNode.updateHandlesVisibility();
         ctx.refreshView();
       });
     }

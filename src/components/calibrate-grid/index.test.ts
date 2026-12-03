@@ -127,7 +127,7 @@ describe("renderCalibrateGrid interaction", () => {
     expect(svg.querySelectorAll(".calibrate-inset-line").length).toBe(2);
 
     container.onpointerdown!({ clientX: 300, clientY: 212.5, pointerId: 1, target: container, stopPropagation: vi.fn() } as any);
-    expect((container as any).getFocusIndices()).toEqual([4]);
+    expect(container.getFocusIndices()).toEqual([4]);
     // To a quarter of the way across and half way up: 20 × 10in.
     container.onpointermove!({ clientX: 200, clientY: 250 } as any);
     container.onpointerup!({} as any);
@@ -168,7 +168,7 @@ describe("renderCalibrateGrid interaction", () => {
 
     // A tap inside the quad selects the whole grid without moving it.
     press();
-    expect((container as any).getFocusIndices()).toEqual([0, 1, 2, 3]);
+    expect(container.getFocusIndices()).toEqual([0, 1, 2, 3]);
     container.onpointermove!({ clientX: 350, clientY: 280 } as any);
     expect(settings.points[0]).toEqual({ x: 100, y: 100 });
     container.onpointerup!({} as any);
@@ -204,7 +204,7 @@ describe("renderCalibrateGrid interaction", () => {
     press();
     container.onpointermove!({ clientX: 350, clientY: 280 } as any);
 
-    expect((container as any).getFocusIndices()).toEqual([]);
+    expect(container.getFocusIndices()).toEqual([]);
     expect(settings.points[0]).toEqual({ x: 100, y: 100 });
     expect(stopPropagation).not.toHaveBeenCalled();
   });
@@ -234,7 +234,7 @@ describe("renderCalibrateGrid interaction", () => {
       stopPropagation: vi.fn(),
     } as any);
 
-    expect((container as any).getFocusIndices()).toEqual([0, 1]);
+    expect(container.getFocusIndices()).toEqual([0, 1]);
 
     // Move diagonally: dx = 40, dy = -20
     container.onpointermove!({
@@ -275,7 +275,7 @@ describe("renderCalibrateGrid interaction", () => {
       stopPropagation: vi.fn(),
     } as any);
 
-    expect((container as any).getFocusIndices()).toEqual([3, 0]);
+    expect(container.getFocusIndices()).toEqual([3, 0]);
 
     // Move diagonally: dx = -30, dy = 50
     container.onpointermove!({
@@ -293,11 +293,11 @@ describe("renderCalibrateGrid interaction", () => {
 
   it("clears selection when Escape key is pressed", () => {
     const container = renderCalibrateGrid(settings, { onUpdate, onSave });
-    (container as any).setFocusIndices([0, 1]);
-    expect((container as any).getFocusIndices()).toEqual([0, 1]);
+    container.setFocusIndices([0, 1]);
+    expect(container.getFocusIndices()).toEqual([0, 1]);
 
     container.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect((container as any).getFocusIndices()).toEqual([]);
+    expect(container.getFocusIndices()).toEqual([]);
   });
 });
 
@@ -521,7 +521,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     expect(settings.points[0]).toEqual({ x: 101, y: 100 });
 
     // Select corner 3 and move it; Shift moves 10px.
-    (container as any).setFocusIndices([2]);
+    container.setFocusIndices([2]);
     press("ArrowUp");
     press("ArrowLeft", { shiftKey: true });
     expect(settings.points[2]).toEqual({ x: 490, y: 399 });
@@ -591,7 +591,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
       container.setPointerCapture = vi.fn();
 
       // Select the grid first, then press inside the quad at (300, 250)
-      (container as any).setFocusIndices([0, 1, 2, 3]);
+      container.setFocusIndices([0, 1, 2, 3]);
       container.onpointerdown!({
         clientX: 300,
         clientY: 250,

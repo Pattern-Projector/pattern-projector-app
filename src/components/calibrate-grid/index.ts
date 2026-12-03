@@ -165,6 +165,18 @@ function nextFocusIndices(focused: number[], count: number, back: boolean): numb
   return focused.map((c) => (c + inc) % 4);
 }
 
+/** What the grid's element can be asked, for the views that hold it. */
+export interface CalibrateGridApi {
+  updateUI(): void;
+  updateHandlesVisibility(): void;
+  getFocusIdx(): number;
+  setFocusIdx(idx: number): void;
+  getFocusIndices(): number[];
+  setFocusIndices(indices: number[]): void;
+  isDragging(): boolean;
+}
+export type CalibrateGridElement = HTMLElement & CalibrateGridApi;
+
 export function renderCalibrateGrid(s: CalibrateSettings, options: { 
   onUpdate: () => void, 
   onSave?: () => void,
@@ -189,7 +201,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   insetPoint?: boolean,
   /** Optional stroke color for inactive corner handles (e.g. purple in image import). */
   cornerColor?: string
-}) {
+}): CalibrateGridElement {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
   let hoverIndices: number[] = [];
@@ -463,13 +475,16 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (state.view === "project") updateHandlesVisibility();
   });
 
-  (container as any).updateHandlesVisibility = updateHandlesVisibility;
-  (container as any).updateUI = updateUI;
-  (container as any).getFocusIdx = () => focusIndices[0] ?? -1;
-  (container as any).setFocusIdx = (idx: number) => { focusIndices = idx >= 0 ? [idx] : []; updateUI(); };
-  (container as any).getFocusIndices = () => focusIndices;
-  (container as any).isDragging = () => dragIndices.length > 0;
-  (container as any).setFocusIndices = (indices: number[]) => { focusIndices = indices; updateUI(); };
+  const api: CalibrateGridApi = {
+    updateHandlesVisibility,
+    updateUI,
+    getFocusIdx: () => focusIndices[0] ?? -1,
+    setFocusIdx: (idx) => { focusIndices = idx >= 0 ? [idx] : []; updateUI(); },
+    getFocusIndices: () => focusIndices,
+    isDragging: () => dragIndices.length > 0,
+    setFocusIndices: (indices) => { focusIndices = indices; updateUI(); },
+  };
+  const grid = Object.assign(container, api);
   
   updateUI(); updateHandlesVisibility();
 
@@ -593,7 +608,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     options.onSave?.(); 
   }
 
-  return container;
+  return grid;
 }
 
 /** True when a point is off the window or over the app rail, where a corner drag should stop. */

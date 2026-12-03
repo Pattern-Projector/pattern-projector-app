@@ -3,6 +3,7 @@
  * moved, with arrows to nudge it, and the line from the corner to the loupe.
  */
 import { el } from "@/lib/dom";
+import type { CalibrateGridElement } from "@/components/calibrate-grid";
 import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import { createMagnifierCallout, PEN_NUDGE_SIZE } from "@/lib/magnifier";
 import type { Point } from "@/lib/canvas-utils";
@@ -19,7 +20,7 @@ export function createCalibrateLoupe(o: {
   /** Where the workspace is on screen. */
   getOrigin: () => { left: number; top: number };
   /** The calibration grid, which knows which corner is picked or dragged. */
-  getGrid: () => HTMLElement | null;
+  getGrid: () => CalibrateGridElement | null;
   toScreen: (pts: Point[]) => Point[];
   nudge: (direction: NudgeDirection, px: number) => void;
   /** A nudge ended: keep where the corners are. */
@@ -108,7 +109,7 @@ export function createCalibrateLoupe(o: {
    * arrows. Otherwise only when the spot would be under it, or far from it (another corner).
    */
   const loupeNeedsMoving = (x: number, y: number) => {
-    if (!loupePos || (o.getGrid() as any)?.isDragging?.()) return true;
+    if (!loupePos || o.getGrid()?.isDragging()) return true;
     const d = Math.hypot(x - (loupePos.left + magSize / 2), y - (loupePos.top + magSize / 2));
     return d < magSize / 2 + 16 || d > magSize * 1.5;
   };
@@ -142,7 +143,7 @@ export function createCalibrateLoupe(o: {
     loupeFrame = 0;
     if (loupeGone || !loupeSpot || !box) return;
     nudgeOpener.hide();
-    loupeContainer.classList.toggle("is-dragging", Boolean((o.getGrid() as any)?.isDragging?.()));
+    loupeContainer.classList.toggle("is-dragging", Boolean(o.getGrid()?.isDragging()));
     const { x: screenX, y: screenY } = loupeSpot;
     if (loupeNeedsMoving(screenX, screenY)) {
       loupePos = placeLoupeInward(screenX, screenY);
@@ -191,7 +192,7 @@ export function createCalibrateLoupe(o: {
   const updateLoupe = (screenX: number, screenY: number, active: boolean) => {
     const box = o.getBox();
     if (loupeGone) return;
-    const dragging = Boolean((o.getGrid() as any)?.isDragging?.());
+    const dragging = Boolean(o.getGrid()?.isDragging());
     if (dragging) {
       loupeDismissed = false;
       loupeOpen = false;

@@ -4,7 +4,7 @@
  */
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { renderCalibrateGrid, type CalibrateGridElement } from "@/components/calibrate-grid";
 import { nudgeCalibrationPoints } from "@/components/movement-pad";
 import type { NudgeDirection } from "@/components/loupe-nudge";
 import type { Point, ScreenLine } from "@/lib/canvas-utils";
@@ -74,7 +74,7 @@ export function renderCalibrateStep(env: StepEnv) {
   };
   // Where the workspace is on screen, kept from the last layout so the loupe needn't measure.
   let origin = { left: 0, top: 0 };
-  let grid: HTMLElement | null = null;
+  let grid: CalibrateGridElement | null = null;
 
   /** Keeps the session's corners and size in step with the grid's (saved when a change ends). */
   const syncCalibration = () => {
@@ -93,10 +93,10 @@ export function renderCalibrateStep(env: StepEnv) {
   };
 
   const nudge = (direction: NudgeDirection, px: number) => {
-    const indices = (grid as any)?.getFocusIndices?.() ?? [0];
+    const indices = grid?.getFocusIndices() ?? [0];
     nudgeCalibrationPoints(gridSettings, indices.length ? indices : [0], direction, px);
     syncCalibration();
-    (grid as any)?.updateUI?.();
+    grid?.updateUI();
   };
   const loupe = createCalibrateLoupe({
     s,
@@ -148,7 +148,7 @@ export function renderCalibrateStep(env: StepEnv) {
     box = inView(fitBox, wsState);
     gridSettings.points = toScreen(s.calibration.points);
     // Draws the photo and the grid's lines too (see onGridLines).
-    (grid as any)?.updateUI?.();
+    grid?.updateUI();
   };
   setUpZoom(wsState, updateTransform, {
     // The size boxes and the loupe's buttons are pressed, not dragged.

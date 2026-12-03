@@ -160,8 +160,8 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
       state.currentFileName = m.fileName;
       if (document.documentElement.dataset.theme !== m.theme) document.documentElement.dataset.theme = m.theme;
       container.dataset.projectionColour = m.projectionColour ?? (m.theme === "dark" || m.theme === "green" ? m.theme : "light");
-      (calibrateGrid as any).setFocusIndices?.(m.calibrationFocus);
-      (calibrateGrid as any).updateHandlesVisibility?.();
+      calibrateGrid.setFocusIndices(m.calibrationFocus);
+      calibrateGrid.updateHandlesVisibility();
       hasState = true;
     }
     container.classList.toggle("is-active", hasState && active);
