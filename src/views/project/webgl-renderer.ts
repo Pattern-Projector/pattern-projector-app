@@ -1,3 +1,4 @@
+import { setSeamBaseWidths } from "@/lib/seam-strokes";
 import type { Matrix3x3, Point } from "@/lib/canvas-utils";
 import { PDF_TO_CSS_UNITS } from "@/views/project/engine";
 
@@ -647,6 +648,7 @@ export class WebGLPatternRenderer {
 
   private buildSvgClone(svgEl: SVGSVGElement, patternW: number, patternH: number, lineWeight: number): SVGSVGElement {
     const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    setSeamBaseWidths(clone);
     clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
     clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
     clone.setAttribute("overflow", "visible");

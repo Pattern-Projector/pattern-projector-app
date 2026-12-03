@@ -1,3 +1,4 @@
+import { setSeamBaseWidths } from "@/lib/seam-strokes";
 import { state } from "@/state";
 import { showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -35,6 +36,7 @@ export const initPattern = async (
       const placedHere = PrepEngine.cachedPrepData?.pdfBuffer === null && PrepEngine.currentPageSVGs.length === 1;
       const stitchedSvg = placedHere ? PrepEngine.currentPageSVGs[0] : PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
       dom.patternLayer.innerHTML = stitchedSvg;
+      setSeamBaseWidths(dom.patternLayer);
       updateCachedPages();
       dom.magnifier.querySelectorAll<HTMLElement>(".magnifier-content").forEach((m) => { m.innerHTML = ""; });
       if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";

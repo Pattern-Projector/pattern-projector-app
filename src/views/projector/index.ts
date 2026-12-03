@@ -3,6 +3,7 @@
  * window says, true to size, on the projector's display. It has no controls of its own and
  * ignores pointer input; keys pressed here are passed on to the controller.
  */
+import { setSeamBaseWidths } from "@/lib/seam-strokes";
 import * as Engine from "@/views/project/engine";
 import { updateTransform, setStitchedDimensionsOverride } from "@/views/project/rendering";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
@@ -145,6 +146,7 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
       state.currentFileName = p.fileName;
       setStitchedDimensionsOverride({ totalW: p.totalW, totalH: p.totalH, isSVG: p.isSVG });
       patternLayer.innerHTML = p.svg;
+      setSeamBaseWidths(patternLayer);
       mirroredLayer.innerHTML = "";
       webglRenderer.invalidateTexture();
       hasPattern = true;

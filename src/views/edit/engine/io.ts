@@ -1,3 +1,4 @@
+import { offsetPath, type EditLine } from "@/lib/math/geometry";
 import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
@@ -1032,6 +1033,59 @@ function resolveUseElement(useEl: Element, target: Element) {
   useEl.parentNode?.replaceChild(clone, useEl);
 }
 
+/** A closed outline moved out by `distance`, as the `d` of a path; null when it can't be. */
+function outlineOutBy(d: string, distance: number): string | null {
+  if (!paperScope) return null;
+  const shape = new paperScope.CompoundPath({ pathData: d, insert: false });
+  const outline = (shape.children?.[0] ?? shape) as paper.Path;
+  if (!outline.segments || outline.segments.length < 3) {
+    shape.remove();
+    return null;
+  }
+  outline.flatten(0.25);
+  const pts = outline.segments.map((sg) => sg.point);
+  shape.remove();
+  const lines: EditLine[] = pts.map((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+  });
+  const out = offsetPath(lines, distance, true);
+  if (out.length === 0) return null;
+  const num = (n: number) => +n.toFixed(3);
+  return "M" + out.map((l) => `${num(l.x1)} ${num(l.y1)}`).join("L") + "Z";
+}
+
+/**
+ * A printed seam allowance is a fat stroke with a white stroke over it, so only its two edges show,
+ * with the stitching line on top. Drawn as it is, the strokes would be wide lines and a white
+ * block. Here they're taken out and the cut line is drawn as a line of its own, at the edge of the
+ * band, beside the stitching line.
+ */
+function printedSeamsToStitchLines(doc: Document) {
+  doc.querySelectorAll('[data-seam-role="outer"]').forEach((outer) => {
+    const d = outer.getAttribute("d");
+    const siblings = Array.from(outer.parentNode?.children ?? []);
+    const mask = siblings.find((c) => c !== outer && c.getAttribute("data-seam-role") === "mask" && c.getAttribute("d") === d);
+    const stitch = siblings.find((c) => c !== outer && c !== mask && c.tagName === "path" && c.getAttribute("d") === d);
+    const outerWidth = parseFloat(outer.getAttribute("stroke-width") || "");
+    const maskWidth = parseFloat(mask?.getAttribute("stroke-width") || "");
+    // The hairline is what's left of the black stroke around the white one.
+    const bandWidth = maskWidth > 0 ? (outerWidth + maskWidth) / 2 : outerWidth;
+    const cutD = stitch && d && bandWidth > 0 ? outlineOutBy(d, bandWidth / 2) : null;
+    mask?.remove();
+    if (cutD && stitch) {
+      outer.setAttribute("d", cutD);
+      outer.setAttribute("stroke-width", "1");
+      outer.setAttribute("fill", "none");
+      outer.removeAttribute("data-seam-role");
+      stitch.before(outer);
+    } else {
+      outer.setAttribute("stroke-width", "1");
+      outer.removeAttribute("data-seam-role");
+    }
+  });
+}
+
 export function prepareSvgForPaperImport(
   svgText: string,
   existingLayers: PatternLayer[] = [],
@@ -1061,6 +1115,8 @@ export function prepareSvgForPaperImport(
     svgEl.removeAttribute("width");
     svgEl.removeAttribute("height");
   }
+
+  printedSeamsToStitchLines(doc);
 
   // 0. The pattern's layers become tags on what's in them; pieces are the groups.
   const layers = liftLayers(svgEl, existingLayers);
