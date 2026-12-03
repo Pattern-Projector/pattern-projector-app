@@ -157,8 +157,11 @@ export async function handleFileSelection(
   // carry their real size (unless opened and re-exported from Affinity/Illustrator).
   const fromExternalVectorApp = /affinity\.studio|serif\.com|Adobe Illustrator/i.test(svgText.slice(0, 4000));
   const fromThisApp = !!block && !fromExternalVectorApp;
+  // Inkscape always works at 96 to the inch, so there's nothing to ask. (Files saved by this app
+  // carry Inkscape's namespace, but not its version.)
+  const fromInkscape = /inkscape:version\s*=/.test(svgText.slice(0, 4000));
   let svgPerInch = existing?.svgPerInch;
-  if (!keepActiveCopy && !svgPerInch && !fromThisApp && svgSizeIsUncertain(svgText)) {
+  if (!keepActiveCopy && !svgPerInch && !fromThisApp && !fromInkscape && svgSizeIsUncertain(svgText)) {
     const { askSvgPerInch } = await import("@/components/svg-scale-modal");
     svgPerInch = await askSvgPerInch(svgText, guessSvgPerInch(svgText));
   }

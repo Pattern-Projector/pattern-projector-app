@@ -158,6 +158,22 @@
   margin-right: 0.5rem;
 }
 
+/* Styles and Paths: the toolbar is as high as the rail is wide, and what's in it is centered top
+   to bottom, as in the project view. */
+.app-toolbar:has(.show-hide-bar) .toolbar-section {
+  align-items: center;
+  min-height: var(--toolbar-height);
+}
+
+.app-toolbar:has(.show-hide-bar) .appearance-tabs-slot {
+  padding-block: 0;
+}
+
+.app-toolbar .toolbar-menu-content:has(> .show-hide-bar) {
+  display: flex;
+  align-items: center;
+}
+
 /* On a touch screen: full-height buttons (a mouse keeps the compact 30px ones). */
 @media (pointer: coarse) {
   .selected-btn-group .keep-selected-btn {

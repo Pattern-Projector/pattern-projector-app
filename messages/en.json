@@ -612,6 +612,7 @@
   "Import": {
     "doneEdit": "Save and open in Edit",
     "doneProject": "Save and open in Project",
+    "pageMatter": "Page matter",
     "pagesLoaded": "{n} pages loaded",
     "layersLoaded": "{n} layers loaded",
     "hiddenLayersLeftOut": {
@@ -687,7 +688,8 @@
   },
   "SvgScale": {
     "title": "How big is this pattern?",
-    "body": "This file doesn't say what size it is. Select the size that matches. The test square is the easiest thing to check.",
+    "body": "This file doesn't say what size it is. Select the size that matches. The test square is the easiest thing to check: drag the pattern to line it up with the grid.",
+    "use": "Use this size",
     "sizeIn": "{w} × {h} in",
     "sizeCm": "{w} × {h} cm",
     "dpi": "{n} DPI",

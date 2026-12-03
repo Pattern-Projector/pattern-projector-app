@@ -67,6 +67,9 @@ function skipStitchForOnePage(): boolean {
   return true;
 }
 
+/** The file already taken straight to its pattern, so it isn't done twice as the view redraws. */
+let skippedImportFor = "";
+
 export function renderImportView(): ViewResult {
   trackSavedProject();
   const vs = createViewState();
@@ -93,7 +96,7 @@ export function renderImportView(): ViewResult {
   const hideStatus = () => { status.style.display = "none"; };
 
   const layerListComponent = createLayerList(
-    () => Engine.cachedPrepData?.layers || [],
+    Engine.listedLayers,
     () => { actions.triggerRender(); }
   );
 
@@ -200,6 +203,16 @@ export function renderImportView(): ViewResult {
 
   const saving = createSaveActions({ vs, showStatus, hideStatus, isReadingFile: isFileBeingRead });
 
+  // A PDF of one page has nothing to stitch or tidy: once its pages and layers are known, it's
+  // turned into the pattern and opened, as Done would.
+  const skipImportForOnePage = () => {
+    const prep = Engine.cachedPrepData;
+    if (!prep || prep.pageCount !== 1 || !prep.layers || vs.mime !== "application/pdf") return;
+    if (skippedImportFor === prep.fileName) return;
+    skippedImportFor = prep.fileName;
+    void saving.doImport(consumePendingImportTarget() ?? defaultOpenMode(state.currentFileName));
+  };
+
   const handleMetadata = (data: any) => {
     current?.setStatus(t("Import.pagesLoaded").replace("{n}", String(data.pageCount)));
     if (Engine.cachedPrepData) {
@@ -213,6 +226,7 @@ export function renderImportView(): ViewResult {
     // rail also drops the Stitch button for a single page.
     if (tabChanged || data.pageCount >= 1) refreshView();
     triggerRender();
+    skipImportForOnePage();
   };
 
   const handleLayers = (data: any) => {
@@ -223,6 +237,7 @@ export function renderImportView(): ViewResult {
       refreshView();
     }
     triggerRender();
+    skipImportForOnePage();
   };
 
   const handleStyles = () => {
@@ -243,6 +258,8 @@ export function renderImportView(): ViewResult {
 
     (current?.updateGridLayout ?? updateGridLayout)(true);
     current?.applyHighlight();
+    // Page matter is listed with the layers, so the Layers tab appears once it's found.
+    if (Engine.detectPageMatter()) refreshView();
 
     if (isFirst || (vs.panX === 0 && vs.panY === 0)) {
       current?.fitToScreen();

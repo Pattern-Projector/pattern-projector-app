@@ -44,10 +44,12 @@ const ICONS = {
   desktop_windows: "desktop",
   donate: "hand-heart",
   download: "download-simple",
+  drag_handle: "dots-six:regular",
   edit: "pencil-simple",
   expand_more: "caret-down:regular",
   facebook: "facebook-logo",
   first_page: "caret-line-left:regular",
+  fit_screen: "corners-out:regular",
   flip: "flip-horizontal",
   folder_open: "folder-open",
   fullscreen: "corners-out:regular",
@@ -128,6 +130,7 @@ const ICONS = {
   visibility: "eye",
   visibility_off: "eye-slash",
   zoom_in: "magnifying-glass-plus",
+  zoom_out: "magnifying-glass-minus",
   youtube: "youtube-logo",
 };
 

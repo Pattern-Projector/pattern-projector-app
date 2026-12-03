@@ -121,7 +121,9 @@ describe("handleFileSelection", () => {
     });
     expect(option.classList.contains("ui-btn--primary")).toBe(true);
     expect(option.textContent).toContain("10 × 5 in");
+    // Picking a size shows the pattern at that size; Use this size keeps it.
     option.click();
+    document.querySelector<HTMLButtonElement>(".svg-scale-panel .ui-btn--primary:not(.svg-scale-option)")!.click();
     await opening;
 
     const id = state.currentProjectId!;
@@ -133,6 +135,16 @@ describe("handleFileSelection", () => {
     await handleFileSelection(new File([svg], "affinity.svg", { type: "image/svg+xml" }), () => {}, true, { projectId: id });
     expect(document.querySelector(".svg-scale-option")).toBeNull();
     expect(state.currentSvg).toContain('width="10in"');
+  });
+
+  it("does not ask how big an Inkscape file is", async () => {
+    const { handleFileSelection } = await import("./file-utils");
+    const { state } = await import("@/state");
+    state.view = "load";
+
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:version="1.3" width="100%" height="100%" viewBox="0 0 720 360"><g/></svg>';
+    await handleFileSelection(new File([svg], "inkscape.svg", { type: "image/svg+xml" }), () => {});
+    expect(document.querySelector(".svg-scale-option")).toBeNull();
   });
 
   it("does not ask how big a pattern is when it was saved by this app", async () => {

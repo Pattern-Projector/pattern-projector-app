@@ -7,6 +7,8 @@ import { ToolbarState } from "@/views/import/toolbar";
 import { computeSourceFingerprint, loadImportSettings, saveImportSettings } from "@/lib/storage";
 import { extractElementStyles } from "@/worker/svg-processor";
 import type { StitchGuess } from "@/lib/auto-stitch";
+import type { Layer } from "@/components/layer-list";
+import { createPageMatterLayer, findPageMatter } from "./page-matter";
 
 const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, isTouchDevice ? 2 : 4);
@@ -179,8 +181,29 @@ export function updateRangeDimensions(): { width: number; height: number } | nul
 }
 
 export let cachedPrepData: ImportCache | null = null;
-/** Whether the file being imported has layers. */
-export const hasLayers = () => (cachedPrepData?.layers?.length || 0) > 0;
+/** The page matter found in the file being imported (see page-matter.ts). */
+let pageMatter: { fileName: string; layer: Layer | null } | null = null;
+
+/** Looks for page matter once per file, when all its pages have been drawn. True if it found some. */
+export function detectPageMatter(): boolean {
+  const name = cachedPrepData?.fileName;
+  if (!name || pageMatter?.fileName === name) return false;
+  if (currentPageSVGs.length < 2 || currentPageSVGs.some((svg) => !svg || svg.includes("Loading..."))) return false;
+  const ids = findPageMatter(currentPageSVGs);
+  pageMatter = {
+    fileName: name,
+    layer: ids.length === 0 ? null : createPageMatterLayer(ids, () => settings.deletedElementIds || [], (next) => {
+      settings.deletedElementIds = next;
+    }),
+  };
+  return ids.length > 0;
+}
+
+/** The layers to list: the file's own, then page matter. */
+export const listedLayers = (): Layer[] => [...(cachedPrepData?.layers || []), ...(pageMatter?.layer ? [pageMatter.layer] : [])];
+
+/** Whether the file being imported has layers (or page matter, which is listed with them). */
+export const hasLayers = () => listedLayers().length > 0;
 let isFetchingStyles = false;
 export let currentPdfBuffer: ArrayBuffer | null = null;
 export const currentPageSVGs: string[] = [];
@@ -647,6 +670,7 @@ export function resetSession(fileName: string) {
   incrementSession();
   currentPageSVGs.length = 0;
   cachedPrepData = null;
+  pageMatter = null;
   currentPdfBuffer = null;
   Object.assign(settings, initialSettings);
   settings.lineOffsets = {};

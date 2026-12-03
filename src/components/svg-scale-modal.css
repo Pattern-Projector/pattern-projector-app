@@ -1,4 +1,88 @@
-/* Pattern size dialog (src/components/svg-scale-modal.ts): one row per size, the likely one first. */
+/* Pattern size check (src/components/svg-scale-modal.ts): the pattern over a grid, and a panel
+   that can be dragged out of the way. The grid and the workspace look like photo import's. */
+.svg-scale-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: var(--bg-app);
+  color: var(--text-main);
+}
+
+.svg-scale-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  --grid-cell: 96px;
+  --grid-x: 0px;
+  --grid-y: 0px;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--primary-contrast) 60%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--primary-contrast) 60%, transparent) 1px, transparent 1px);
+  background-size: var(--grid-cell) var(--grid-cell);
+  background-position: var(--grid-x) var(--grid-y);
+}
+
+.svg-scale-stage.is-panning {
+  cursor: grabbing;
+}
+
+/* The pattern is a picture, multiplied onto the grid so the grid shows through its paper, and its
+   dark lines can be told from the grid's coloured ones. */
+.svg-scale-picture {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  mix-blend-mode: multiply;
+  outline: 1px solid var(--primary-contrast);
+  pointer-events: none;
+  user-select: none;
+  max-width: none;
+}
+
+.svg-scale-panel {
+  position: absolute;
+  width: min(22rem, calc(100vw - 1rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0 1rem 1rem;
+  box-sizing: border-box;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 12px;
+  box-shadow: 2px 2px 0 var(--border-main), 4px 4px 0 var(--shadow-color);
+}
+
+.svg-scale-panel p {
+  margin: 0;
+}
+
+.svg-scale-handle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--border-main);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.svg-scale-handle.is-dragging {
+  cursor: grabbing;
+}
+
+.svg-scale-handle h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
 .svg-scale-options {
   display: flex;
   flex-direction: column;
@@ -32,4 +116,16 @@
 
 .svg-scale-other input {
   width: 6rem;
+}
+
+.svg-scale-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.svg-scale-zoom {
+  display: flex;
+  gap: 0.25rem;
 }
