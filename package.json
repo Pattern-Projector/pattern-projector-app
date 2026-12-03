@@ -27,6 +27,7 @@
     "duplicates": "jscpd",
     "ui-text": "node scripts/check-ui-text.mjs",
     "stitch-eval": "STITCH_EVAL=1 vitest run src/lib/auto-stitch-corpus.test.ts",
+    "keep-eval": "KEEP_EVAL=1 vitest run src/lib/pattern-geometry/keep-extras-corpus.test.ts",
     "cut-eval": "CUT_EVAL=1 vitest run src/lib/pattern-geometry/cut-eval.test.ts",
     "demo-pattern": "node marketing/demo-pattern/build.mjs",
     "shots": "playwright test -c playwright.shots.config.ts",

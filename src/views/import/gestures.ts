@@ -2,6 +2,7 @@ import * as Engine from "@/views/import/engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
 import { showPageMenu, type PrepInteractionDeps } from "./actions";
 import { setIcon } from "@/lib/icons";
+import { computeLinesLike } from "./path-connectivity";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
   const { preview, vs, actions } = deps;
@@ -84,6 +85,25 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           hitTarget = document.elementFromPoint(e.clientX, e.clientY);
         }
         const targetElement = hitTarget?.closest("[data-style-group-id], [data-element-id], text");
+        // A grainline is picked with the other grainlines, as paths: its style is often a size's too,
+        // so picking the whole style would show that size. Alt picks the style as usual.
+        const pickedId = targetElement?.getAttribute("data-element-id");
+        const grainlines =
+          pickedId && targetElement?.tagName.toLowerCase() === "path" && !e.altKey
+            ? computeLinesLike(deps.pageGrid, settings as any, pickedId).filter((id) => !(settings.deletedElementIds || []).includes(id))
+            : [];
+        if (pickedId && grainlines.length > 0) {
+          if (grainlines.every((id) => vs.selectedElementIds.has(id))) {
+            grainlines.forEach((id) => vs.selectedElementIds.delete(id));
+            vs.selectedElementId = Array.from(vs.selectedElementIds).pop() || null;
+          } else {
+            grainlines.forEach((id) => vs.selectedElementIds.add(id));
+            vs.selectedElementId = pickedId;
+          }
+          if (Engine.cachedPrepData) Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
+          deps.updatePathList?.();
+          deps.applyHighlight?.();
+        }
         let styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
         if (!styleGroupId && targetElement) {
           const elementId = targetElement.getAttribute("data-element-id");
@@ -109,7 +129,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             }
           }
         }
-        if (styleGroupId) {
+        if (styleGroupId && grainlines.length === 0) {
           if (!Engine.cachedPrepData) {
             Engine.setCachedPrepData({
               fileName: "",

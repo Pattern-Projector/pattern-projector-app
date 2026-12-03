@@ -2,6 +2,7 @@ import {
   computeStrokeComponents,
   DEFAULT_CONNECTIVITY_OPTIONS,
 } from "@/lib/pattern-geometry/connectivity";
+import { findLinesLike } from "@/lib/pattern-geometry/similar-lines";
 import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "@/lib/pattern-geometry/svg-path";
 import { IDENTITY_MATRIX, type Matrix2D, type Polyline, type Stroke } from "@/lib/pattern-geometry/types";
 
@@ -40,7 +41,7 @@ function getElementTransformToSvg(el: Element, svgRoot: Element): Matrix2D {
  * Reads every path on the stitched pages in `pageGrid` into one coordinate space (points), as
  * strokes for the shared geometry code.
  */
-function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSettings): Stroke[] {
+function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSettings, onlyStyleGroupId?: string): Stroke[] {
   const strokes: Stroke[] = [];
   const pageItems = Array.from(pageGrid.querySelectorAll(".page-item"));
   const totalPages = pageItems.length;
@@ -120,6 +121,7 @@ function readPageGridStrokes(pageGrid: HTMLElement, settings: ConnectivityGridSe
       if (pathEl.closest(".hit-targets-group")) return;
       const elementId = pathEl.getAttribute("data-element-id");
       const styleGroupId = pathEl.getAttribute("data-style-group-id") || "";
+      if (onlyStyleGroupId !== undefined && styleGroupId !== onlyStyleGroupId) return;
       const d = pathEl.getAttribute("d");
       if (!elementId || !d) return;
 
@@ -156,4 +158,18 @@ export function computeConnectedPathGroups(
   settings: ConnectivityGridSettings
 ): Map<string, string[]> {
   return computeStrokeComponents(readPageGridStrokes(pageGrid, settings), DEFAULT_CONNECTIVITY_OPTIONS);
+}
+
+/**
+ * The line at `elementId` and the others like it, by `data-element-id`: when it's a grainline
+ * (straight, touching nothing), the other lines drawn the same way, so picking one picks them all.
+ * Nothing when it isn't one.
+ */
+export function computeLinesLike(pageGrid: HTMLElement, settings: ConnectivityGridSettings, elementId: string): string[] {
+  const picked = Array.from(pageGrid.querySelectorAll("path[data-element-id][data-style-group-id]")).find(
+    (el) => el.getAttribute("data-element-id") === elementId,
+  );
+  const styleGroupId = picked?.getAttribute("data-style-group-id");
+  if (!styleGroupId) return [];
+  return findLinesLike(readPageGridStrokes(pageGrid, settings, styleGroupId), elementId);
 }
