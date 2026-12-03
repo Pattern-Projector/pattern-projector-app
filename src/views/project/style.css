@@ -57,6 +57,26 @@ html, body {
   flex-shrink: 0;
 }
 
+/* The Show bar is snug: the tabs slot (made for the import toolbar) adds no padding of its own
+   here, and the divider before the chips sits close to the tabs. */
+.view-project .layers-toolbar {
+  gap: 0.4rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.view-project .layers-toolbar .appearance-tabs-slot {
+  padding: 0;
+}
+
+.view-project .layers-toolbar .shared-tab-container {
+  padding: 0;
+}
+
+.view-project .layers-toolbar .appearance-tabs-slot + .shared-tab-container .shared-sticky-controls {
+  margin-left: 0;
+  padding-left: 0.5rem;
+}
+
 .view-project:focus {
   outline: none;
 }
