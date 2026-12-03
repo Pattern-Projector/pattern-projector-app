@@ -671,7 +671,7 @@ export class WebGLPatternRenderer {
         background-color: #ffffff;
         overflow: visible;
       }
-      path:not([data-seam-role]), line:not([data-seam-role]) {
+      path:not([data-seam-role], [data-wide-stroke]), line:not([data-seam-role], [data-wide-stroke]) {
         stroke-width: ${lineWeight}px !important;
       }
       [data-seam-role="outer"] {
@@ -1537,7 +1537,7 @@ export function applyIdColors(svg: SVGSVGElement, strokeWidth: number): IdMaps {
   style.textContent = `
     svg { shape-rendering: crispEdges; text-rendering: optimizeSpeed; background-color: transparent !important; overflow: visible !important; }
     :not([data-element-id]):not([data-element-id] *):not(mask):not(mask *):not(clipPath):not(clipPath *) { fill: none !important; stroke: none !important; }
-    [data-element-id]:not([data-seam-role]) { stroke-width: ${strokeWidth}px !important; }
+    [data-element-id]:not([data-seam-role], [data-wide-stroke]) { stroke-width: ${strokeWidth}px !important; }
     image { visibility: hidden !important; }
   `;
   svg.appendChild(style);

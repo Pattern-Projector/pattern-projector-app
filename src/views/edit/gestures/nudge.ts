@@ -8,10 +8,12 @@ export function topPickedItems(): paper.Item[] {
   const picked = Engine.paperScope?.project?.selectedItems.filter(
     (item) => item.name !== "fabricBoundary" && !item.data?.isHelper,
   ) ?? [];
+  // A group reads as selected when only a line inside it is, so ask whether it was picked itself.
+  const pickedSet = new Set(picked);
   const tops = new Set<paper.Item>();
   for (const item of picked) {
     let top = item;
-    for (let p = item.parent; p && p.className !== "Layer" && p.className !== "Project"; p = p.parent) if (p.selected) top = p;
+    for (let p = item.parent; p && p.className !== "Layer" && p.className !== "Project"; p = p.parent) if (pickedSet.has(p)) top = p;
     tops.add(top);
   }
   return [...tops];

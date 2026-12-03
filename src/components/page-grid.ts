@@ -1,6 +1,9 @@
 import { el } from "@/lib/dom";
 import { getPageNumbers } from "@/lib/pagination";
 
+/** Strokes at least this wide (in the pattern's points) are bands, not lines. */
+const WIDE_STROKE_PT = 8;
+
 interface PageGridState {
   settings: {
     pageWidth: number;
@@ -340,6 +343,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
         const parsedWidth = rawWidthAttr ? parseFloat(rawWidthAttr) : NaN;
         const origWidth = !isNaN(parsedWidth) && parsedWidth > 0 ? parsedWidth : 1;
         el.dataset.origStrokeWidth = String(origWidth);
+        // A stroke this wide is a band (a seam allowance drawn as one), not a line: its width is
+        // left alone when the line weight is set.
+        if (origWidth >= WIDE_STROKE_PT) el.dataset.wideStroke = "true";
+        else delete el.dataset.wideStroke;
         el.style.setProperty("--base-stroke-width", `${origWidth}px`);
         const elScale = getElementLocalScale(el, svgEl, scaleCache);
         if (Math.abs(elScale - 1) > 0.001) {

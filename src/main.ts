@@ -19,6 +19,10 @@ import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
 import { t } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
 import { installState } from "@/lib/install-state";
+import { installPressMenus } from "@/lib/press-menus";
+
+// Menus open on press and choose on release.
+installPressMenus();
 
 // Prevent iOS Safari pinch-to-zoom gestures
 document.addEventListener("gesturestart", (e) => e.preventDefault());

@@ -29,7 +29,7 @@ export function renderDropdown(
 
   const triggerNode = el(
     "div",
-    { class: "dropdown-trigger" },
+    { class: "dropdown-trigger", "aria-haspopup": "listbox" },
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
       el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
@@ -94,7 +94,7 @@ export function renderDropdown(
     }
   };
 
-  const closeHandler = (e: MouseEvent) => {
+  const closeHandler = (e: Event) => {
     if (!triggerNode.contains(e.target as Node) && !menuNode.contains(e.target as Node)) {
       dropdownNode.classList.remove("open");
       cleanup();
@@ -107,7 +107,7 @@ export function renderDropdown(
 
   const cleanup = () => {
     menuNode.remove();
-    document.removeEventListener("click", closeHandler);
+    document.removeEventListener("pointerdown", closeHandler);
     window.removeEventListener("resize", updatePosition);
     window.removeEventListener("scroll", scrollHandler, true);
   };
@@ -118,7 +118,7 @@ export function renderDropdown(
     if (isOpen) {
       document.body.appendChild(menuNode);
       updatePosition();
-      document.addEventListener("click", closeHandler);
+      document.addEventListener("pointerdown", closeHandler);
       window.addEventListener("resize", updatePosition);
       window.addEventListener("scroll", scrollHandler, true);
     } else {

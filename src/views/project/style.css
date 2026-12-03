@@ -351,8 +351,8 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   display: none !important;
 }
 
-.pattern-layer svg path:not([data-seam-role]), 
-.pattern-layer svg line:not([data-seam-role]) {
+.pattern-layer svg path:not([data-seam-role], [data-wide-stroke]),
+.pattern-layer svg line:not([data-seam-role], [data-wide-stroke]) {
   /* Stroke width is applied directly to SVG elements via JS for vectors */
   stroke-width: var(--line-weight, 1px) !important;
 }

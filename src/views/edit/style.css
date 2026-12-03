@@ -1299,12 +1299,6 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 }
 .view-edit .edit-cutting-line-clear:hover { color: var(--text-main); }
 
-/* The remove buttons in an open piece are just an x: no label, even with button labels on. */
-html[data-show-labels="true"] .view-edit :is(.edit-cutting-remove, .edit-cutting-line-clear)::before {
-  content: none !important;
-  display: none !important;
-}
-
 /* Orange dot badge for pieces needing cutting review and fabrics with no width set. */
 .view-edit .edit-attention-dot {
   display: inline-block;

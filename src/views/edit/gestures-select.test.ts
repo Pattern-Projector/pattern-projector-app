@@ -254,6 +254,19 @@ describe("edit view gestures: panning, picking and moving", () => {
       window.dispatchEvent(new KeyboardEvent("keyup", { code: "Space", key: " " }));
     });
 
+    it("drags only the picked line when it's inside a group of other lines", () => {
+      const inGroup = (y: number) => new scope.Path.Line({ from: [100, y], to: [300, y], strokeColor: "black" });
+      const one = inGroup(200);
+      const other = inGroup(300);
+      new scope.Group({ children: [one, other], parent: layer });
+      picked(one);
+      Engine.updateLayoutSelectionBoxes();
+      const from = handle("isMoveHandle");
+      drag([from.x, from.y], [from.x + 50, from.y + 20]);
+      expect(one.bounds.left).toBeCloseTo(150);
+      expect(other.bounds.left).toBeCloseTo(100);
+    });
+
     it("drags the picked piece, and one undo puts it back", () => {
       new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
       Engine.resetHistory("Opened");

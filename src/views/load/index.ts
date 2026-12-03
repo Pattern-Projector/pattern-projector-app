@@ -482,6 +482,8 @@ function renderCard(file: ProjectRecord) {
       },
   });
 
+  menuBtn.setAttribute("aria-haspopup", "menu");
+
   const modeTabs = createModeTabs(
     currentMode,
     (m) => {
