@@ -115,15 +115,18 @@ describe("handleFileSelection", () => {
 
     // Affinity's 72 to the inch is the one suggested.
     const option = await vi.waitFor(() => {
-      const button = document.querySelector<HTMLButtonElement>('.svg-scale-option[data-per-inch="72"]');
+      const button = document.querySelector<HTMLButtonElement>('.svg-scale-dpi .segmented-option[data-value="72"]');
       if (!button) throw new Error("no dialog yet");
       return button;
     });
-    expect(option.classList.contains("ui-btn--primary")).toBe(true);
-    expect(option.textContent).toContain("10 × 5 in");
-    // Picking a size shows the pattern at that size; Use this size keeps it.
+    expect(option.classList.contains("active")).toBe(true);
+    expect(document.querySelector(".svg-scale-size")?.textContent).toBe("10 × 5 in");
+    // Picking a size shows the pattern at that size; Done keeps the one showing.
+    document.querySelector<HTMLButtonElement>('.svg-scale-dpi .segmented-option[data-value="96"]')!.click();
+    expect(document.querySelector(".svg-scale-size")?.textContent).toBe("7.5 × 3.8 in");
     option.click();
-    document.querySelector<HTMLButtonElement>(".svg-scale-panel .ui-btn--primary:not(.svg-scale-option)")!.click();
+    expect(document.querySelector(".svg-scale-size")?.textContent).toBe("10 × 5 in");
+    document.querySelector<HTMLButtonElement>(".svg-scale-done")!.click();
     await opening;
 
     const id = state.currentProjectId!;
@@ -133,7 +136,7 @@ describe("handleFileSelection", () => {
 
     // Opening the same pattern again doesn't ask.
     await handleFileSelection(new File([svg], "affinity.svg", { type: "image/svg+xml" }), () => {}, true, { projectId: id });
-    expect(document.querySelector(".svg-scale-option")).toBeNull();
+    expect(document.querySelector(".svg-scale-panel")).toBeNull();
     expect(state.currentSvg).toContain('width="10in"');
   });
 
@@ -144,7 +147,7 @@ describe("handleFileSelection", () => {
 
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" inkscape:version="1.3" width="100%" height="100%" viewBox="0 0 720 360"><g/></svg>';
     await handleFileSelection(new File([svg], "inkscape.svg", { type: "image/svg+xml" }), () => {});
-    expect(document.querySelector(".svg-scale-option")).toBeNull();
+    expect(document.querySelector(".svg-scale-panel")).toBeNull();
   });
 
   it("does not ask how big a pattern is when it was saved by this app", async () => {
@@ -158,7 +161,7 @@ describe("handleFileSelection", () => {
       { id: "unrelated-edited-id", revision: 2 },
     );
     await handleFileSelection(new File([appSavedSvg], "edited.svg", { type: "image/svg+xml" }), () => {});
-    expect(document.querySelector(".svg-scale-option")).toBeNull();
+    expect(document.querySelector(".svg-scale-panel")).toBeNull();
   });
 
   it("rejects .webp files without opening import", async () => {

@@ -55,7 +55,7 @@ describe("handleGlobalError", () => {
 
     const modal = document.querySelector(".modal-overlay") || document.querySelector(".modal-content");
     expect(modal).not.toBeNull();
-    expect(modal?.textContent).toContain("with a scrambled pattern");
+    expect(modal?.textContent).toContain("and a scrambled pattern");
     expect(modal?.textContent).toContain("Download scrambled copy");
     const links = [...document.querySelectorAll<HTMLAnchorElement>(".modal-content p a")].map((a) => a.href);
     expect(links).toEqual([

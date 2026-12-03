@@ -5,7 +5,7 @@
  */
 
 /** Units per inch the person can pick from, besides typing their own. */
-export const COMMON_PER_INCH = [72, 96] as const;
+const COMMON_PER_INCH = [72, 96] as const;
 
 /** Where the suggested size comes from, shown beside it. */
 export type PerInchReason = "testSquare" | "affinity" | "illustrator" | "standard";
