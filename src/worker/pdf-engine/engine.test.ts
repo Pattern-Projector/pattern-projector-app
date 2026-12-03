@@ -15,7 +15,7 @@ const MUPDF_PAGES: Record<string, { sizes: [number, number][]; layers: any[] }> 
   "1inch-grid-pattern.pdf": { sizes: [[360, 360]], layers: [] },
   "embedded-image-pattern.pdf": { sizes: [[595.28, 841.89]], layers: [] },
   "multipage-grid-pattern.pdf": { sizes: [[1066.667, 1333.333], [1066.667, 1333.333], [1066.667, 1333.333]], layers: [] },
-  "obfuscated-complex-pattern.pdf": { sizes: [[3370.39, 2383.94], [3370.39, 2383.94]], layers: [] },
+  "large-format-pattern.pdf": { sizes: [[3370.39, 2383.94], [3370.39, 2383.94]], layers: [] },
   // Layer indices follow MuPDF's numbering (descending object number), not the /OCGs order.
   "layers-ocmd.pdf": {
     sizes: [[300, 200]],

@@ -134,3 +134,15 @@ embeddedDoc.addImage(embeddedPngBase64, "PNG", 10, 20, 50, 50);
 const embeddedOutPath = path.resolve("./tests/fixtures/embedded-image-pattern.pdf");
 fs.writeFileSync(embeddedOutPath, Buffer.from(embeddedDoc.output('arraybuffer')));
 console.log(`Generated embedded-image-pattern.pdf at ${embeddedOutPath}`);
+
+// Large-format, two-page PDF, like a pattern plotted on a big sheet (for page sizes at scale)
+const large = new jsPDF({ orientation: "landscape", unit: "pt", format: [3370.39, 2383.94] });
+large.setLineWidth(2);
+large.rect(100, 100, 1000, 1000);
+large.text("Large format page 1", 120, 140);
+large.addPage([3370.39, 2383.94], "landscape");
+large.line(100, 100, 3200, 2200);
+large.text("Large format page 2", 120, 140);
+const largeOutPath = path.resolve("./tests/fixtures/large-format-pattern.pdf");
+fs.writeFileSync(largeOutPath, Buffer.from(large.output("arraybuffer")));
+console.log(`Generated large-format-pattern.pdf at ${largeOutPath}`);
