@@ -7,7 +7,6 @@ import { renderStepper } from "@/components/stepper";
 import { renderButton } from "@/components/button";
 import { renderInput } from "@/components/input";
 import { renderToolbarGroup } from "@/components/toolbar";
-import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
@@ -181,8 +180,6 @@ export function renderImportToolbar(
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
-  // Layers, Styles and Paths have no fade at the edge; Layout scrolls with one.
-  if (tabName === "Layout") createScrollFade(scrollContainer, "x");
   attachScrollPersistence(scrollContainer, `import-toolbar-${tabName}`, "x");
 
   // On Layers, Styles and Paths, Layers | Styles | Paths stays pinned at the start of the toolbar
