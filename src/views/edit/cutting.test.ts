@@ -241,7 +241,7 @@ describe("Edit View: a piece's cutting", () => {
     expect(isPickingLine()).toBe(true);
     const updatedTrigger = editor(sleeve).querySelector<HTMLButtonElement>(".edit-cutting-line-chip.is-grain .edit-cutting-line-trigger")!;
     expect(updatedTrigger.getAttribute("aria-pressed")).toBe("true");
-    expect(editor(sleeve).querySelector(".edit-cutting-pick-grain")?.textContent).toBe("Tap a line inside the piece.");
+    expect(editor(sleeve).querySelector(".edit-cutting-pick-grain")?.textContent).toBe("Select a line inside the piece.");
 
     const onChange = vi.fn();
     handleCuttingLinePickTap(new scope.Point(200, 300), 1, onChange);

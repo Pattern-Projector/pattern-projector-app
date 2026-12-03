@@ -177,6 +177,34 @@ describe("buildLoops", () => {
     expect(loops[0].bridgedGaps.length).toBeGreaterThan(0);
   });
 
+  it("bridges a square corner whose lines stop short of the point", () => {
+    // Each line runs on straight toward the next one's end, which is where the corner would be.
+    const { loops, openChains } = buildLoops([
+      line("top", [P(0, 0), P(195, 0)]),
+      line("right", [P(200, 0), P(200, 195)]),
+      line("bottom", [P(200, 200), P(5, 200)]),
+      line("left", [P(0, 200), P(0, 5)]),
+    ]);
+    expect(openChains).toHaveLength(0);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeGreaterThan(38000);
+  });
+
+  it("closes the outline that comes all the way round after backing out of a wrong turn", () => {
+    // A line near the top right corner leads off into the open; the right side, a little further
+    // off, carries on. The last side stops short of where the outline began.
+    const { loops, openChains } = buildLoops([
+      line("top", [P(0, 0), P(194, 0)]),
+      line("wrong", [P(197, 4), P(257, 84)]),
+      line("right", [P(200, 10), P(200, 190)]),
+      line("bottom", [P(194, 200), P(6, 200)]),
+      line("left", [P(0, 190), P(0, 10)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeGreaterThan(36000);
+    expect(openChains.map((c) => c.strokeIds)).toEqual([["wrong"]]);
+  });
+
   it("closes the outline when a short line leaves it at a corner", () => {
     // A line running on from the top left corner into the piece goes nowhere: the outline carries on round.
     const { loops } = buildLoops([

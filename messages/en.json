@@ -464,7 +464,7 @@
     "showFabricsTitle": "Show fabrics on canvas",
     "hideFabrics": "Hide fabrics",
     "hideFabricsTitle": "Hide fabrics on canvas",
-    "fabricNoSize": "No width yet"
+    "fabricNoSize": "No width set"
   },
   "Guideline": {
     "noLine": "No straight line there. Select a line, or drag to draw one.",

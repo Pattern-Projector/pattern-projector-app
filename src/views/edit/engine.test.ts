@@ -1907,11 +1907,11 @@ describe('Edit Engine (Paper.js version)', () => {
     // Ensure no layers icon is used inside .edit-piece
     expect(drawer.querySelector(".edit-piece")!.textContent).not.toContain("layers");
 
-    // "Layer 1" is converted to "Piece 1"
+    // A layer the file never named ("Layer 1") is shown as "Pattern"
     const piece2 = new scope.Layer({ name: "Layer 1" });
     const drawer2 = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
     const names = Array.from(drawer2.querySelectorAll(".edit-piece-name")).map((el) => el.textContent);
-    expect(names).toContain("Piece 1");
+    expect(names).toContain("Pattern");
     piece2.remove();
 
     // Undo/redo in the drawer's header, and no History list section.
@@ -2287,13 +2287,12 @@ describe('Edit Engine (Paper.js version)', () => {
         expect(btn.type).toBe('button');
       });
 
-      // The drawer's header: its buttons and the view_sidebar toggle, no title.
+      // The drawer's header: its buttons and no title. The drawer opens from its own floating button.
       const header = drawerStatic.querySelector('.edit-drawer-header')!;
       expect(header).not.toBeNull();
       expect(header.querySelector('h2')).toBeNull();
       expect(header.textContent).toBe('');
-      const toggle = header.querySelector('.btn-edit-drawer');
-      expect(toggle?.querySelector('.icon')?.getAttribute('data-icon')).toBe('view_sidebar');
+      expect(header.querySelector('.btn-edit-drawer')).toBeNull();
 
       // Folder tabs render with an active tab
       const tabs = drawerStatic.querySelector('.edit-drawer-tabs');
@@ -3053,7 +3052,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     }
   });
 
-  it("lasso selects across all visible pieces except the pattern piece unless it is active", () => {
+  it("lasso selects across every visible piece, the pattern piece included", () => {
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
@@ -3079,7 +3078,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     hiddenPath.strokeColor = new scope.Color("black");
     hiddenPiece.addChild(hiddenPath);
 
-    // Piece 1 is active: lasso should select Piece 1 and Piece 2, but not Base Pattern or hidden Piece 3
+    // Lasso selects every visible piece, whichever is active, but not hidden Piece 3
     piece1.activate();
     Engine.settings.activeLayerName = "Piece 1";
     Engine.clearPathHandles();
@@ -3089,14 +3088,14 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
     const matched = Engine.selectItemsInPath(lasso);
     expect(matched).toContain(path1);
     expect(matched).toContain(path2);
-    expect(matched).not.toContain(basePath);
+    expect(matched).toContain(basePath);
     expect(matched).not.toContain(hiddenPath);
 
-    // Node lasso also spans Piece 1 and Piece 2, excluding Base Pattern
+    // Node lasso spans the visible pieces too
     Engine.settings.activeTool = "trace";
     const matchedNodes = Engine.selectNodesInPath(lasso);
     expect(matchedNodes.length).toBeGreaterThan(0);
-    expect(matchedNodes.some((s) => s.path === basePath)).toBe(false);
+    expect(matchedNodes.some((s) => s.path === basePath)).toBe(true);
 
     // When Base Pattern itself is active, lasso includes it
     basePattern.activate();

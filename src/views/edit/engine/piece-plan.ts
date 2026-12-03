@@ -39,6 +39,8 @@ export interface StrokeStyleSummary {
   strokeWidth: number;
   dashArray: number[];
   dashed: boolean;
+  /** How long one run of the dash pattern is (the longest of the style's lines), in the dashes' own units. */
+  dashPeriod: number;
   count: number;
 }
 
@@ -243,7 +245,8 @@ export interface PiecePlanResult {
 /** Finds the pieces, and works out their names, contents and grainlines. */
 export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
   const { scene } = req;
-  const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({ key: s.key, dashed: s.dashed }));
+  // Dashes are in the units the pattern was drawn in, which the lines here are scaled up from.
+  const styleInfos: StyleInfo[] = scene.strokeStyles.map((s) => ({ key: s.key, dashed: s.dashed, dashPeriod: s.dashPeriod * PX_SCALE }));
 
   let cutStyleKeys = req.cutStyleKeys;
   let confidence = 1;
@@ -255,7 +258,7 @@ export function computePiecePlan(req: PiecePlanRequest): PiecePlanResult {
 
   const ignoreNestedPieces = req.ignoreNestedPieces ?? false;
   const seamAllowanceLines = req.seamAllowanceLines ?? true;
-  const found = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS);
+  const found = detectPieces(scene.strokes, cutStyleKeys, EDIT_PIECE_OPTIONS, styleInfos);
   const rawPieces = seamAllowanceLines ? joinStitchLines(found.pieces, EDIT_SEAM_OPTIONS) : found.pieces;
   const openChains = found.openChains;
   const detected = ignoreNestedPieces ? rawPieces.filter((p) => !p.parentId) : rawPieces;

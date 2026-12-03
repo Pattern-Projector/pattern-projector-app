@@ -10,6 +10,11 @@ import type { Point2D, Stroke } from "./types";
 export interface StyleInfo {
   key: string;
   dashed: boolean;
+  /**
+   * How long one run of the dash pattern is, in drawing units (the longest, where the dashes of one
+   * line differ from path to path). Lines in dashes stop and start in a corner's gap, up to this far apart.
+   */
+  dashPeriod?: number;
 }
 
 export interface PieceOptions {
@@ -125,10 +130,38 @@ function closeAtCrossings(
   return { loops, open: chains.filter((_, i) => !used.has(i)) };
 }
 
-/** The outlines in the strokes of one style, closing up what's nearly closed. */
-function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions) {
-  const { loops, openChains } = buildLoops(strokes, options.loop);
-  return { loops: loops.filter((l) => isPieceSized(l, options)), openChains, allLoops: loops };
+/** A line in dashes can stop short of where the next one starts by a little more than one run of its dash pattern. */
+const DASH_GAP_REACH = 1.25;
+/** A gap wider than the usual that takes up this much of an outline's width isn't a corner: the line has jumped across to its neighbour. */
+const MAX_GAP_SHARE_OF_WIDTH = 0.4;
+
+/**
+ * The options for a style drawn in dashes: a gap in its line, at a corner or along a side, can be
+ * as long as one run of its dash pattern (a corner drawn in long dashes has long gaps). Null when
+ * that is no wider than the usual.
+ */
+function dashOptions(options: PieceOptions, style: StyleInfo | undefined): PieceOptions | null {
+  const period = style?.dashed ? (style.dashPeriod ?? 0) * DASH_GAP_REACH : 0;
+  const { gapTolerance, cornerGapTolerance } = options.loop;
+  if (period <= Math.min(gapTolerance, cornerGapTolerance)) return null;
+  return { ...options, loop: { ...options.loop, gapTolerance: Math.max(gapTolerance, period), cornerGapTolerance: Math.max(cornerGapTolerance, period) } };
+}
+
+/**
+ * The outlines in the strokes of one style, closing up what's nearly closed. A style drawn in long
+ * dashes closes across the wider gaps its dashes leave at corners. Sizes drawn side by side in one
+ * style are close enough for that to join them up into thin slivers between them, so an outline
+ * that a wide gap spans a good part of the width of isn't taken.
+ */
+function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions, style?: StyleInfo) {
+  const wide = dashOptions(options, style);
+  const { loops, openChains } = buildLoops(strokes, (wide ?? options).loop);
+  const usual = options.loop.cornerGapTolerance;
+  const isSliver = (l: Loop) => {
+    const width = (2 * l.area) / polylineLength(l.points, true);
+    return l.bridgedGaps.some((g) => g.length > usual && g.length >= MAX_GAP_SHARE_OF_WIDTH * width);
+  };
+  return { loops: loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), openChains };
 }
 
 /**
@@ -139,6 +172,7 @@ export function detectPieces(
   strokes: readonly Stroke[],
   cutStyleKeys: readonly string[],
   options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+  styleInfo: readonly StyleInfo[] = [],
 ): PieceDetection {
   const chosen = new Set(cutStyleKeys);
   const byStyle = new Map<string, Stroke[]>();
@@ -152,8 +186,9 @@ export function detectPieces(
   // Each style on its own first, so sizes don't run into each other where they cross.
   const loops: Loop[] = [];
   let leftover: OpenChain[] = [];
-  for (const list of byStyle.values()) {
-    const r = loopsForStyle(list, options);
+  const infoOf = new Map(styleInfo.map((st) => [st.key, st]));
+  for (const [key, list] of byStyle) {
+    const r = loopsForStyle(list, options, infoOf.get(key));
     loops.push(...r.loops);
     leftover.push(...r.openChains);
   }
@@ -281,6 +316,7 @@ export function guessCutStyles(
     else byStyle.set(s.styleKey, [s]);
   }
   const dashed = new Map(styles.map((s) => [s.key, s.dashed]));
+  const infoOf = new Map(styles.map((st) => [st.key, st]));
 
   const all = strokes.flatMap((s) => s.polylines.flatMap((p) => p.points));
   const drawing = all.length ? bboxOf(all) : null;
@@ -297,7 +333,7 @@ export function guessCutStyles(
   for (const [key, list] of byStyle) {
     const totalLen = list.reduce((s, st) => s + st.polylines.reduce((t, p) => t + polylineLength(p.points, p.closed), 0), 0);
     if (totalLen <= 0) continue;
-    const r = loopsForStyle(list, options);
+    const r = loopsForStyle(list, options, infoOf.get(key));
     openChains.push(...r.openChains);
     // A frame round the whole drawing isn't a piece.
     const loops = r.loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);

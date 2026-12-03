@@ -150,6 +150,35 @@ describe("pieces whose lines cross instead of meeting", () => {
   });
 });
 
+describe("pieces drawn in long dashes", () => {
+  /** A square with every side stopping `gap` short of its corners, as dashes do. */
+  const dashedSquare = (size: number, gap: number, w = size, x = 0): Stroke[] => [
+    open(`t${x}`, "cut", [P(x, 0), P(x + w - gap, 0)]),
+    open(`r${x}`, "cut", [P(x + w, gap), P(x + w, size - gap)]),
+    open(`b${x}`, "cut", [P(x + w - gap, size), P(x + gap, size)]),
+    open(`l${x}`, "cut", [P(x, size - gap), P(x, gap)]),
+  ];
+
+  it("closes across gaps as long as the dashes, at corners", () => {
+    const strokes = dashedSquare(300, 14);
+    expect(detectPieces(strokes, ["cut"]).pieces).toHaveLength(0);
+    const styles = [{ key: "cut", dashed: true, dashPeriod: 30 }];
+    expect(detectPieces(strokes, ["cut"], undefined, styles).pieces).toHaveLength(1);
+    expect(guessCutStyles([...strokes, ...dashedSquare(300, 14, 300, 500)], styles).styleKeys).toEqual(["cut"]);
+  });
+
+  it("leaves a solid line's gaps as they were", () => {
+    const styles = [{ key: "cut", dashed: false, dashPeriod: 30 }];
+    expect(detectPieces(dashedSquare(300, 14), ["cut"], undefined, styles).pieces).toHaveLength(0);
+  });
+
+  it("doesn't join lines into a thin sliver across the wide gaps", () => {
+    // Two sizes drawn close together would otherwise join up into a strip between them.
+    const styles = [{ key: "cut", dashed: true, dashPeriod: 30 }];
+    expect(detectPieces(dashedSquare(30, 14, 300), ["cut"], undefined, styles).pieces).toHaveLength(0);
+  });
+});
+
 describe("guessCutStyles", () => {
   it("picks the style that closes into pieces over loose markings", () => {
     const strokes = [

@@ -3,9 +3,8 @@
   --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   position: absolute;
   top: var(--floating-top);
+  /* Pinned beside the rail, so it doesn't jump around as its contents change. Moved, it stays where it's put. */
   left: var(--floating-left);
-  right: var(--floating-left);
-  margin-inline: auto;
   width: max-content;
   max-width: none;
   z-index: 20;
@@ -93,8 +92,7 @@
 .line-settings-toolbar {
   position: absolute;
   top: 8px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: var(--rail-offset, 76px);
   max-width: none;
   overflow: visible;
   width: max-content;

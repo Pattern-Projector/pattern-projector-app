@@ -101,12 +101,15 @@ export function getStrokeStyleKeyAndSummary(item: paper.Item): Omit<StrokeStyleS
   // little different on each path (scaled to its length), and would split it into dozens of styles.
   const dashKey = dashed ? "dashed" : "solid";
   const key = `stroke:${strokeColor.toLowerCase()}:${strokeWidth}:${dashKey}`;
+  // An odd list of dashes is run through twice, so it ends on a gap.
+  const dashPeriod = dashed ? rawDash.reduce((sum, n) => sum + n, 0) * (rawDash.length % 2 ? 2 : 1) : 0;
   return {
     key,
     color: strokeColor,
     strokeWidth,
     dashArray: rawDash,
     dashed,
+    dashPeriod,
   };
 }
 
@@ -320,8 +323,10 @@ function extractScene(): PieceScene {
 
         if (hasStroke || !item.fillColor) {
           const existing = strokeStyleMap.get(st.key);
-          if (existing) existing.count++;
-          else strokeStyleMap.set(st.key, { ...st, count: 1 });
+          if (existing) {
+            existing.count++;
+            existing.dashPeriod = Math.max(existing.dashPeriod, st.dashPeriod);
+          } else strokeStyleMap.set(st.key, { ...st, count: 1 });
 
           strokes.push({
             id: String(item.id),

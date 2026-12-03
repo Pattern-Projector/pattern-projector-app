@@ -150,6 +150,19 @@ function dropDuplicates(frags: Fragment[], tol: number): Fragment[] {
   return kept;
 }
 
+/**
+ * Whether a gap between two line ends is a corner. Either each line runs on toward the other, or
+ * one runs on straight into the other's end and the other turns away from it, as at a square
+ * corner whose dashes stop short of the point (the corner is then the lines' meeting point).
+ * `dotA` and `dotB` are how squarely each line points at the gap, `perpA` and `perpB` how far each
+ * one's end is off the other line's straight run.
+ */
+function isCornerGap(dotA: number, dotB: number, perpA: number, perpB: number, options: LoopOptions): boolean {
+  if (dotA >= 0.3 && dotB >= 0.3) return true;
+  if (dotA >= 0.85 && perpA <= options.perpTolerance && dotB >= 0) return true;
+  return dotB >= 0.85 && perpB <= options.perpTolerance && dotA >= 0;
+}
+
 interface Continuation {
   frag: Fragment;
   /** The points to add, in order. */
@@ -238,9 +251,9 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
           const perp = Math.abs((p.x - end.x) * -dir.y + (p.y - end.y) * dir.x);
           if (dotA >= 0.85 && dotB >= 0.85 && perp <= options.perpTolerance) {
             consider({ frag: f, points: ordered, gap: d, score: d + options.endpointTolerance });
-          } else if (d <= options.cornerGapTolerance && dotA >= 0.3 && dotB >= 0.3) {
-            // A corner drawn with a gap in it: each line runs on toward the other. Straight gaps are
-            // tried first, so this only wins where there's nothing better.
+          } else if (d <= options.cornerGapTolerance && isCornerGap(dotA, dotB, perp, Math.abs((end.x - p.x) * -fDir.y + (end.y - p.y) * fDir.x), options)) {
+            // A corner drawn with a gap in it. Straight gaps are tried first, so this only wins
+            // where there's nothing better.
             consider({ frag: f, points: ordered, gap: d, score: 2 * options.gapTolerance + d });
           }
         }
@@ -394,6 +407,12 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
       return false;
     };
 
+    /** Whether the chain's two ends are close enough to join with a straight line. */
+    const nearlyClosed = (): boolean => {
+      const gap = dist(chain[0], chain[chain.length - 1]);
+      return chain.length >= 3 && gap <= options.closeTolerance && gap <= options.maxCloseGapRatio * (length + gap);
+    };
+
     for (;;) {
       closed = closeIfBack(chain, length);
       if (closed) break;
@@ -402,6 +421,9 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
         take(next[0], next.slice(1));
         continue;
       }
+      // Nowhere to go but the chain has come all the way round (a corner drawn with a gap in it
+      // ends it a little short of where it began): it's the outline, not a dead end to back out of.
+      if (nearlyClosed()) break;
       if (!gaveUp && steps.length > 0) {
         if (backtrack()) continue;
         gaveUp = true;
@@ -419,12 +441,9 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
       break;
     }
 
-    if (!closed) {
-      const gap = dist(chain[0], chain[chain.length - 1]);
-      if (chain.length >= 3 && gap <= options.closeTolerance && gap <= options.maxCloseGapRatio * (length + gap)) {
-        gaps.push({ a: chain[chain.length - 1], b: chain[0], length: gap });
-        closed = chain;
-      }
+    if (!closed && nearlyClosed()) {
+      gaps.push({ a: chain[chain.length - 1], b: chain[0], length: dist(chain[0], chain[chain.length - 1]) });
+      closed = chain;
     }
 
     if (closed && closed.length >= 3) {

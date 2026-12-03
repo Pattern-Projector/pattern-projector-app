@@ -91,11 +91,9 @@ html, body {
   --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
   position: absolute;
   top: var(--floating-top);
+  /* Pinned beside the rail, so it doesn't jump around as its contents change. Moved, it stays
+     where it's put. */
   left: var(--floating-left);
-  /* Centred across the screen to start, with as much room each side as the rail takes (too wide
-     to fit, it starts by the rail). Moved, it stays where it's put. */
-  right: var(--floating-left);
-  margin-inline: auto;
   width: max-content;
   max-width: none;
   box-sizing: border-box;
