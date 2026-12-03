@@ -158,18 +158,18 @@
   margin-right: 0.5rem;
 }
 
-/* Styles and Paths: the toolbar is as high as the rail is wide, and what's in it is centered top
-   to bottom, as in the project view. */
-.app-toolbar:has(.show-hide-bar) .toolbar-section {
+/* Layers, Styles and Paths: the toolbar is as high as the rail is wide, and what's in it is
+   centered top to bottom, as in the project view. */
+.app-toolbar:has(.appearance-tabs-slot) .toolbar-section {
   align-items: center;
   min-height: var(--toolbar-height);
 }
 
-.app-toolbar:has(.show-hide-bar) .appearance-tabs-slot {
+.app-toolbar:has(.appearance-tabs-slot) .appearance-tabs-slot {
   padding-block: 0;
 }
 
-.app-toolbar .toolbar-menu-content:has(> .show-hide-bar) {
+.app-toolbar:has(.appearance-tabs-slot) .toolbar-menu-content {
   display: flex;
   align-items: center;
 }

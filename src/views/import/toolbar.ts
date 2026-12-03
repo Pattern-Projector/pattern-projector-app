@@ -181,7 +181,8 @@ export function renderImportToolbar(
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
-  createScrollFade(scrollContainer, "x");
+  // Layers, Styles and Paths have no fade at the edge; Layout scrolls with one.
+  if (tabName === "Layout") createScrollFade(scrollContainer, "x");
   attachScrollPersistence(scrollContainer, `import-toolbar-${tabName}`, "x");
 
   // On Layers, Styles and Paths, Layers | Styles | Paths stays pinned at the start of the toolbar
