@@ -1,9 +1,9 @@
-name: Playwright Tests
+name: Checks
 on:
   push:
-    branches: [main, master]
+    branches: [main, dev]
   pull_request:
-    branches: [main, master]
+    branches: [main, dev]
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -21,7 +21,19 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-  test:
+  unit:
+    # Logic tests. Must pass before a pull request is merged.
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx vitest run
+
+  e2e:
     timeout-minutes: 60
     runs-on: macos-latest
     steps:
@@ -31,13 +43,10 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
       - name: Install Playwright Browsers
         run: npx playwright install chromium --with-deps
-
-      - name: Run Vitest (Logic)
-        run: npm run test -- --run
 
       - name: Run Playwright tests (Visual/UI)
         run: npx playwright test
