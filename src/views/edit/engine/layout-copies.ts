@@ -16,7 +16,7 @@ import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutC
 import { fabricName } from "./fabrics";
 import { fabricOrigin, getFabricArea, pageFabrics, getLayerContentBounds, getLayerGrainInfo, getPieceOutlines, getPieceShapes, straightRuns, type StraightRun } from "./layout";
 import { resolveSeamSourcePath } from "./seam";
-import { pushHistory } from "./history";
+import { historyStamp, pushHistory } from "./history";
 
 /** How a piece was cut before cutting rows. */
 type CutChoice = LegacyCutChoice;
@@ -307,6 +307,17 @@ function pickedFold(layer: paper.Layer): StraightRun | null {
   return null;
 }
 
+/**
+ * Each piece's fold, kept until the piece or the history changes: working it out looks at every
+ * line of the piece, and laying out asks for it again for every copy.
+ */
+const foldMemo = new WeakMap<paper.Item, { key: string; fold: { a: paper.Point; b: paper.Point } | null }>();
+
+function foldKey(layer: paper.Layer): string {
+  const b = layer.bounds;
+  return `${historyStamp()}|${layer.children.length}|${b.x},${b.y},${b.width},${b.height}`;
+}
+
 /** The piece's fold line (the line picked, or a guess), or null when it has no straight side. */
 export function getFoldEdge(layer: paper.Group): { a: paper.Point; b: paper.Point } | null {
   // A copy's fold is its piece's, where the copy has it.
@@ -317,12 +328,17 @@ export function getFoldEdge(layer: paper.Group): { a: paper.Point; b: paper.Poin
     return fold && matrix ? { a: matrix.transform(fold.a), b: matrix.transform(fold.b) } : null;
   }
   if (!(layer instanceof paperScope!.Layer)) return null;
+  const key = foldKey(layer);
+  const kept = foldMemo.get(layer);
+  if (kept && kept.key === key) return kept.fold && { a: kept.fold.a.clone(), b: kept.fold.b.clone() };
   let side = pickedFold(layer);
   if (!side) {
     const outline = findOutline(layer);
     side = outline ? guessFoldSide(layer, outline) : null;
   }
-  return side ? { a: side.from.clone(), b: side.to.clone() } : null;
+  const fold = side ? { a: side.from.clone(), b: side.to.clone() } : null;
+  foldMemo.set(layer, { key, fold });
+  return fold && { a: fold.a.clone(), b: fold.b.clone() };
 }
 
 /** Keeps a piece's cutting as the person's: its rows as they are (a guess too), looked at. Its copies stay where they are. */
@@ -332,6 +348,7 @@ export function confirmCutting(layer: paper.Layer) {
 
 /** Keeps the guessed fold as the picked one, so it stays the fold whatever else changes. */
 export function keepGuessedFold(layer: paper.Layer) {
+  foldMemo.delete(layer);
   if (pickedFold(layer)) return;
   const outline = findOutline(layer);
   const guess = outline ? guessFoldSide(layer, outline) : null;
@@ -391,6 +408,7 @@ function joinInLine<T extends { a: paper.Point; b: paper.Point }>(lines: T[]): T
 
 /** Clears any picked fold edge on `layer`. */
 export function clearFoldEdge(layer: paper.Layer): void {
+  foldMemo.delete(layer);
   for (const { item } of pieceLines(layer)) {
     if (item.data?.foldSide !== undefined) {
       const data = { ...item.data };
@@ -405,6 +423,7 @@ export function clearFoldEdge(layer: paper.Layer): void {
  * outline, or a fold line drawn on it. Returns false when there's no straight line there.
  */
 export function setFoldEdgeAt(layer: paper.Layer, pt: paper.Point, tolerance: number): boolean {
+  foldMemo.delete(layer);
   const lines = pieceLines(layer);
   let best: { item: paper.Item; side: StraightRun } | null = null;
   let bestDist = tolerance;

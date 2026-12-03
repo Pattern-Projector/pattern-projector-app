@@ -206,10 +206,14 @@ html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
   right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));
   top: var(--drawer-top, var(--drawer-default-top));
   z-index: 30;
+  /* A column, so the drawer shrinks to the slot's height and its pieces scroll inside it. */
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: stretch;
   width: min(280px, calc(100% - 2 * var(--drawer-margin)));
-  max-height: calc(100% - var(--drawer-top, var(--drawer-default-top)) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
+  /* As tall as it can be from its default place, so pushing it down moves it off the bottom
+     instead of squeezing it. */
+  max-height: calc(100% - var(--drawer-default-top) - var(--drawer-margin) - env(safe-area-inset-bottom, 0px) - var(--keyboard-inset, 0px));
   min-height: 120px;
   pointer-events: none;
 }
@@ -224,7 +228,8 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
   --grain-line-color: #2f5d8a;
   --fold-line-color: #7341a8;
   width: 100%;
-  max-height: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   background: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
@@ -292,7 +297,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   cursor: grabbing;
 }
 
-/* Undo, Redo, Save, Download and Collapse, at the right. */
+/* Undo, Redo, Save and Download, at the right. */
 .view-edit .edit-drawer-header-actions {
   display: flex;
   align-items: center;
@@ -318,7 +323,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
-  /* It gives way first, so the buttons beside it (Collapse, at the end) are never cut off. */
+  /* It gives way first, so the buttons beside it are never cut off. */
   flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
@@ -636,6 +641,11 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   justify-content: center;
   color: inherit;
   flex-shrink: 0;
+}
+
+/* A toggle that's on (Split) is filled, so its icon is the light-on-dark colour, not the row's. */
+.view-edit .edit-row-btn.active {
+  color: var(--btn-text);
 }
 
 .view-edit .menu-item.active .edit-row-btn {
@@ -1009,30 +1019,6 @@ html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edi
     min-width: 44px;
   }
 }
-
-/* Phone portrait (A5): drawer opens as a full-width bottom sheet, up to half the screen height. */
-@media (max-width: 719px) {
-  .view-edit .edit-drawer-slot {
-    top: auto;
-    left: 0;
-    right: 0;
-    bottom: var(--keyboard-inset, 0px);
-    width: 100%;
-    max-width: 100%;
-    max-height: min(50dvh, calc(100% - var(--keyboard-inset, 0px) - 56px - env(safe-area-inset-top, 0px)));
-    min-height: 0;
-  }
-
-  .view-edit .edit-drawer {
-    border-radius: 16px 16px 0 0;
-    border-bottom: none;
-    padding-left: env(safe-area-inset-left, 0px);
-    padding-right: env(safe-area-inset-right, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    transform-origin: bottom center;
-  }
-}
-
 
 /*
  * The drawer and its toggle bar, slim like the toolbars: every bar or row is 44px high (the

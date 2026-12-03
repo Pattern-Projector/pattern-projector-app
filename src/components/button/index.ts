@@ -2,7 +2,7 @@ import { el } from "@/lib/dom";
 import { icon, type IconName } from "@/lib/icons";
 import "@/components/button/index.css";
 
-type ButtonVariant = "ghost" | "primary" | "done" | "danger" | "action" | "menu";
+type ButtonVariant = "ghost" | "primary" | "done" | "danger" | "action" | "menu" | "chip";
 
 interface ButtonOptions {
   variant?: ButtonVariant;

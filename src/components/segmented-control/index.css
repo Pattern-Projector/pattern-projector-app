@@ -11,19 +11,6 @@
   box-sizing: border-box;
   flex-shrink: 0;
   height: 44px;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
-}
-
-@media (hover: hover) {
-  .segmented:hover {
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--primary-contrast);
-  }
-}
-
-.segmented:active {
-  transform: translate(0, 0);
-  box-shadow: none;
 }
 
 .segmented .segmented-option {
@@ -54,17 +41,25 @@
   opacity: 1;
 }
 
+/* Hover and selected are fills inside the track: a light tint for hover, the accent tint for the
+   selected option. Nothing moves, grows or casts a shadow. */
 @media (hover: hover) {
   .segmented .segmented-option:not(.active):hover {
-    background: var(--bg-hover, rgba(0, 0, 0, 0.05)) !important;
+    background: color-mix(in srgb, var(--primary-contrast) 10%, transparent) !important;
   }
 }
 
 .segmented .segmented-option.active {
-  background: var(--primary-contrast) !important;
-  color: var(--btn-text) !important;
+  background: color-mix(in srgb, var(--accent) 30%, var(--bg-header)) !important;
+  color: var(--primary-contrast) !important;
   opacity: 1;
   font-weight: 700;
+}
+
+@media (hover: hover) {
+  .segmented .segmented-option.active:hover {
+    background: color-mix(in srgb, var(--accent) 40%, var(--bg-header)) !important;
+  }
 }
 
 .segmented .segmented-icon {

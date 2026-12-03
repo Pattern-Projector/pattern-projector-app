@@ -201,10 +201,14 @@ function between(regions: paper.Path[], middle: paper.Point): paper.Path | null 
  */
 function bridgeShapes(shut: { item: paper.Item | null; path: paper.Path }[], open: paper.Path[]): { shut: { item: paper.Item | null; path: paper.Path }[]; open: paper.Path[] } {
   if (shut.length === 0 || open.length === 0) return { shut, open };
+  // Each shape's box, wider by the reach: a point outside it can't be near the shape, which saves
+  // looking along the shape (a piece has hundreds, the letters of its text among them).
+  const reachBoxes = shut.map(({ path }) => path.bounds.expand(MEET_REACH * 2));
   const touching = (pt: paper.Point) => {
     let best = -1;
     let bestDist = MEET_REACH;
     shut.forEach(({ path }, i) => {
+      if (!reachBoxes[i].contains(pt)) return;
       const d = path.getNearestPoint(pt).getDistance(pt);
       if (d <= bestDist) {
         best = i;
@@ -317,7 +321,14 @@ export function getPieceOutlines(root: paper.Item, skip?: (item: paper.Item) => 
 /** A piece's shapes that are cut out: its outlines (an outline, a pocket), not the marks, lines
  * or labels drawn beside them (a "place on fold" bracket). */
 function cutShapes(root: paper.Item): paper.Path[] {
-  return getPieceOutlines(root).map(({ path }) => path);
+  // A hidden layer (a size that's turned off) takes up no fabric.
+  return getPieceOutlines(root, (item) => !isShown(item)).map(({ path }) => path);
+}
+
+/** Whether an item is showing: it and everything it's in. */
+function isShown(item: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur; cur = cur.parent) if (cur.visible === false) return false;
+  return true;
 }
 
 /**
@@ -756,6 +767,12 @@ export function autofitPieces(): AutofitResult {
   return result;
 }
 
+/** The most cells the layout grid may have: a few million is quick, and a few hundred million is a crash. */
+const MAX_GRID_CELLS = 4_000_000;
+
+/** The most cells one piece's own grid may have. */
+const MAX_PIECE_CELLS = 500_000;
+
 function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof getFabricArea>>, gridLength: number): AutofitResult {
   const scope = paperScope!;
 
@@ -771,7 +788,19 @@ function placePieces(layers: paper.Group[], area: NonNullable<ReturnType<typeof 
 
   // Fine enough to fit pieces closely (about an eighth of an inch on most fabric), and not so
   // fine that trying many orders is slow.
-  const cellPx = Math.max(6, Math.ceil(Math.max(fabricW, gridLength, 960) / 600));
+  // A big pattern (many pieces, each one below the other) would make a grid of hundreds of
+  // millions of cells and run out of memory, so the cells grow until the grid is a size it can hold.
+  const fineCellPx = Math.max(6, Math.ceil(Math.max(fabricW, gridLength, 960) / 600));
+  // A piece as big as the whole pattern also gets coarser cells, so its own grid stays a size it can fill.
+  const biggestPiece = layers.reduce((most, l) => {
+    const b = getLayerContentBounds(l);
+    return b ? Math.max(most, b.width * b.height) : most;
+  }, 0);
+  const cellPx = Math.max(
+    fineCellPx,
+    Math.ceil(Math.sqrt((usableW * usableH) / MAX_GRID_CELLS)),
+    Math.ceil(Math.sqrt(biggestPiece / MAX_PIECE_CELLS)),
+  );
   const gridW = Math.max(1, Math.floor(usableW / cellPx));
   const gridH = Math.max(1, Math.floor(usableH / cellPx));
   const padCells = Math.ceil(gapPx / 2 / cellPx - 1e-6);
@@ -934,25 +963,55 @@ function rasterizePiece(layer: paper.Group, bounds: paper.Rectangle, cell: numbe
     const r = Math.floor((y - origin.y) / cell);
     if (c >= 0 && c < w && r >= 0 && r < h) grid[r * w + c] = 1;
   };
+  /**
+   * Fills the cells whose centres are inside a polygon, a row at a time: where each edge crosses
+   * a row's middle, the cells between a crossing that goes in and the one that comes out.
+   */
+  const fillPolygon = (pts: paper.Point[]) => {
+    if (pts.length < 3) return;
+    const crossings = new Map<number, [number, number][]>();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (a.y === b.y) continue;
+      const lo = Math.min(a.y, b.y);
+      const hi = Math.max(a.y, b.y);
+      const first = Math.max(pad, Math.ceil((lo - origin.y) / cell - 0.5));
+      const last = Math.min(h - pad - 1, Math.ceil((hi - origin.y) / cell - 0.5) - 1);
+      for (let r = first; r <= last; r++) {
+        const y = origin.y + (r + 0.5) * cell;
+        const x = a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y);
+        const row = crossings.get(r);
+        if (row) row.push([x, b.y > a.y ? 1 : -1]);
+        else crossings.set(r, [[x, b.y > a.y ? 1 : -1]]);
+      }
+    }
+    for (const [r, row] of crossings) {
+      row.sort((p, q) => p[0] - q[0]);
+      let winding = 0;
+      for (let i = 0; i < row.length - 1; i++) {
+        winding += row[i][1];
+        if (winding === 0) continue;
+        const from = Math.max(pad, Math.ceil((row[i][0] - origin.x) / cell - 0.5));
+        const to = Math.min(w - pad - 1, Math.ceil((row[i + 1][0] - origin.x) / cell - 0.5) - 1);
+        for (let c = from; c <= to; c++) grid[r * w + c] = 1;
+      }
+    }
+  };
   const shapes = cutShapes(layer);
   if (shapes.length === 0) {
     for (let r = pad; r < h - pad; r++) for (let c = pad; c < w - pad; c++) grid[r * w + c] = 1;
   } else {
-    for (let r = pad; r < h - pad; r++) {
-      for (let c = pad; c < w - pad; c++) {
-        const pt = new scope.Point(origin.x + (c + 0.5) * cell, origin.y + (r + 0.5) * cell);
-        if (shapes.some((p) => p.bounds.contains(pt) && p.contains(pt))) grid[r * w + c] = 1;
-      }
-    }
-    // The outline itself: no corner of the piece missed between cell centres.
     for (const shape of shapes) {
+      // The outline as points, close enough together that no corner is missed between cell centres.
+      const pts: paper.Point[] = [];
       for (const curve of shape.curves) {
         const steps = Math.max(1, Math.ceil(curve.length / (cell / 3)));
-        for (let i = 0; i <= steps; i++) {
-          const pt = curve.getPointAtTime(i / steps);
-          mark(pt.x, pt.y);
-        }
+        for (let i = 0; i < steps; i++) pts.push(curve.getPointAtTime(i / steps));
       }
+      if (!shape.closed && shape.lastSegment) pts.push(shape.lastSegment.point);
+      for (const pt of pts) mark(pt.x, pt.y);
+      fillPolygon(pts);
     }
   }
   // The gap: grown by `pad` cells each way.

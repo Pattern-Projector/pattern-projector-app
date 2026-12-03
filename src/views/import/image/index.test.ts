@@ -324,7 +324,7 @@ describe("Image Import View", () => {
     await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal = document.querySelector(".modal-overlay");
     expect(modal?.textContent).toContain("Save this pattern?");
-    expect(modal?.textContent).toContain("Exit without saving");
+    expect(modal?.textContent).toContain("Don't save");
 
     // Clicking cancel keeps the user on the import view
     const cancelBtn = modal?.querySelector(".ui-btn--ghost:not(.modal-discard-btn)") as HTMLButtonElement;
@@ -332,7 +332,7 @@ describe("Image Import View", () => {
     expect(document.querySelector(".modal-overlay")).toBeNull();
     expect(state.view).toBe("import");
 
-    // Attempt again and choose Discard (Exit without saving)
+    // Attempt again and choose Discard (Don't save)
     state.view = "load";
     await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
     const modal2 = document.querySelector(".modal-overlay");

@@ -566,7 +566,7 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
     (renderFindPiecesWizard(actions).querySelector(".edit-join-pieces-btn") as HTMLButtonElement).click();
     expect(findPiecesState.joining).toEqual([]);
     let wizard = renderFindPiecesWizard(actions);
-    expect(wizard.textContent).toContain("Tap the pieces to join");
+    expect(wizard.textContent).toContain("Select the pieces to join");
     expect((wizard.querySelector(".edit-join-pieces-apply") as HTMLButtonElement).disabled).toBe(true);
 
     // Taps pick pieces (and a second tap lets one go) rather than leaving them out.

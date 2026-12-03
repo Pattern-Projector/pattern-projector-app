@@ -49,8 +49,8 @@ describe("renderSaveStatus", () => {
           permission: "granted",
           fileChangedOutside: true,
         },
-        expectedText: /dress\.svg changed outside the app/,
-        expectedActions: ["Replace it", "Save as a copy"],
+        expectedText: /dress\.svg was changed elsewhere/,
+        expectedActions: ["Overwrite", "Save a copy"],
         expectedTone: "warn",
       },
       {
@@ -93,7 +93,7 @@ describe("renderSaveStatus", () => {
           workingCopyFailed: true,
         },
         expectedText: /This pattern isn't saved/,
-        expectedActions: ["Download it now"],
+        expectedActions: ["Download"],
         expectedTone: "danger",
       },
     ];

@@ -1,26 +1,28 @@
 import { el } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
-import { icon } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 import "./index.css";
 
 /** "3 selected ✕": how many are picked; selecting it lets go of them. */
 export function renderSelectionChip(count: number, onClear: () => void): HTMLElement {
-  return el("button", {
-    type: "button",
-    class: "selection-filter-chip",
+  const chip = renderButton({
+    variant: "chip",
+    icon: "close",
+    className: "selection-filter-chip",
     title: t("Common.clear"),
-    "aria-label": t("Common.clear"),
-    onclick: (e: MouseEvent) => {
+    ariaLabel: t("Common.clear"),
+    onclick: (e) => {
       e.stopPropagation();
       onClear();
     },
-  }, [
-    // The whole phrase, so each language keeps its own word order; narrow screens show just the
-    // number instead.
+  });
+  // The whole phrase, so each language keeps its own word order; narrow screens show just the
+  // number instead.
+  chip.prepend(
     el("span", { class: "chip-label" }, [
       el("span", { class: "chip-text" }, [tCount("Common.selectedChip", count)]),
       el("span", { class: "chip-count" }, [`${count}`]),
     ]),
-    icon("close", { class: "chip-dismiss-icon" }),
-  ]);
+  );
+  return chip;
 }

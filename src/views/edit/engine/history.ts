@@ -33,6 +33,11 @@ let historyStack: HistoryEntry[] = [];
 let historyIndex = -1;
 let hooks: HistoryHooks = {};
 
+/** Changes whenever a step is recorded, undone or redone: what's worked out from the pattern can be kept until it does. */
+export function historyStamp(): string {
+  return `${historyIndex}:${historyStack.length}`;
+}
+
 export function setHistoryHooks(newHooks: HistoryHooks) {
   hooks = { ...hooks, ...newHooks };
 }

@@ -172,11 +172,11 @@ describe("savePattern and makeRoomForProject", () => {
     expect(await roomPromise).toBe(false);
     expect(await listProjects()).toHaveLength(11);
 
-    // Try again and click Close anyway
+    // Try again and click Don't save
     const roomPromise2 = makeRoomForProject("proj-new");
     await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).not.toBeNull());
     const removeBtn = Array.from(document.querySelectorAll<HTMLButtonElement>(".modal-overlay button")).find(
-      (b) => b.textContent === "Close anyway",
+      (b) => b.textContent === "Don't save",
     )!;
     removeBtn.click();
     expect(await roomPromise2).toBe(true);

@@ -164,6 +164,31 @@ describe("buildLoops", () => {
     expect(loops[0].bridgedGaps[0].length).toBeCloseTo(15);
   });
 
+  it("bridges a corner drawn with a gap in it", () => {
+    // Each side stops 8pt short of the corner, so the gap runs across it.
+    const { loops, openChains } = buildLoops([
+      line("top", [P(0, 0), P(192, 0)]),
+      line("right", [P(200, 8), P(200, 192)]),
+      line("bottom", [P(192, 200), P(8, 200)]),
+      line("left", [P(0, 192), P(0, 8)]),
+    ]);
+    expect(openChains).toHaveLength(0);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].bridgedGaps.length).toBeGreaterThan(0);
+  });
+
+  it("closes the outline when a short line leaves it at a corner", () => {
+    // A line running on from the top left corner into the piece goes nowhere: the outline carries on round.
+    const { loops } = buildLoops([
+      line("top", [P(0, 0), P(200, 0)]),
+      line("right", [P(200, 0), P(200, 200)]),
+      line("bottom", [P(200, 200), P(0, 200)]),
+      line("left", [P(0, 200), P(0, 0)]),
+      line("spur", [P(0, 0), P(40, 40)]),
+    ]);
+    expect(loops.some((l) => l.area > 39000)).toBe(true);
+  });
+
   it("doesn't bridge a gap to a line heading elsewhere", () => {
     const { loops, openChains } = buildLoops([
       line("a", [P(0, 0), P(100, 0)]),

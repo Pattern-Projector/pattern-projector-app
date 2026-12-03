@@ -14,6 +14,8 @@ export interface LoopOptions {
   overlapTolerance: number;
   /** Sideways slack when bridging a gap. */
   perpTolerance: number;
+  /** A gap this wide is bridged at a corner, where the lines on both sides turn toward each other. */
+  cornerGapTolerance: number;
   /** An outline whose two ends are at most this far apart is closed with a straight line. */
   closeTolerance: number;
   /** ...as long as the gap is at most this much of the outline's length. */
@@ -26,6 +28,7 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   gapTolerance: 18,
   overlapTolerance: 6,
   perpTolerance: 4,
+  cornerGapTolerance: 12,
   closeTolerance: 54,
   maxCloseGapRatio: 0.08,
 };
@@ -36,6 +39,7 @@ export function scaleLoopOptions(o: LoopOptions, k: number): LoopOptions {
     gapTolerance: o.gapTolerance * k,
     overlapTolerance: o.overlapTolerance * k,
     perpTolerance: o.perpTolerance * k,
+    cornerGapTolerance: o.cornerGapTolerance * k,
     closeTolerance: o.closeTolerance * k,
     maxCloseGapRatio: o.maxCloseGapRatio,
   };
@@ -78,6 +82,9 @@ interface Fragment {
   bbox: BBox;
   length: number;
 }
+
+/** How many other ways to go a chain tries when it hits a dead end before it's left open. */
+const MAX_BACKTRACKS = 40;
 
 const dist = (a: Point2D, b: Point2D) => Math.hypot(b.x - a.x, b.y - a.y);
 
@@ -192,14 +199,15 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
   const remaining = new Set(frags);
   const lookBack = Math.max(options.endpointTolerance, 1);
 
-  const findContinuation = (chain: Point2D[]): Continuation | null => {
+  /** Everything the chain could carry on with, best first. */
+  const findContinuations = (chain: Point2D[]): Continuation[] => {
     const end = chain[chain.length - 1];
     const dir = endDirection(chain, false, lookBack);
     const reach = Math.max(options.gapTolerance, options.overlapTolerance);
     const overlapSq = options.overlapTolerance * options.overlapTolerance;
-    let best: Continuation | null = null;
+    const found: Continuation[] = [];
     const consider = (c: Continuation) => {
-      if (!best || c.score < best.score) best = c;
+      found.push(c);
     };
 
     for (const f of [...remaining]) {
@@ -230,6 +238,10 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
           const perp = Math.abs((p.x - end.x) * -dir.y + (p.y - end.y) * dir.x);
           if (dotA >= 0.85 && dotB >= 0.85 && perp <= options.perpTolerance) {
             consider({ frag: f, points: ordered, gap: d, score: d + options.endpointTolerance });
+          } else if (d <= options.cornerGapTolerance && dotA >= 0.3 && dotB >= 0.3) {
+            // A corner drawn with a gap in it: each line runs on toward the other. Straight gaps are
+            // tried first, so this only wins where there's nothing better.
+            consider({ frag: f, points: ordered, gap: d, score: 2 * options.gapTolerance + d });
           }
         }
       }
@@ -254,7 +266,7 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
         }
       }
     }
-    return best;
+    return found.sort((a, b) => a.score - b.score);
   };
 
   /**
@@ -310,24 +322,98 @@ export function buildLoops(strokes: readonly Stroke[], options: LoopOptions = DE
     let closed: Point2D[] | null = null;
     let flipped = false;
 
+    // Where the chain could have gone another way, to come back to when it runs into a dead end
+    // without having closed (a short line leaving an outline at a corner).
+    interface Step {
+      frag: Fragment;
+      alternatives: Continuation[];
+      chainLength: number;
+      count: number;
+      gapCount: number;
+      length: number;
+    }
+    interface Saved {
+      chain: Point2D[];
+      strokeIds: string[];
+      styleKeys: string[];
+      gaps: BridgedGap[];
+      length: number;
+      steps: Step[];
+    }
+    let steps: Step[] = [];
+    let saved: Saved | null = null;
+    let backtracks = 0;
+    let gaveUp = false;
+
+    const take = (next: Continuation, alternatives: Continuation[]) => {
+      steps.push({ frag: next.frag, alternatives, chainLength: chain.length, count: strokeIds.length, gapCount: gaps.length, length });
+      remaining.delete(next.frag);
+      const end = chain[chain.length - 1];
+      if (next.gap > options.endpointTolerance) gaps.push({ a: end, b: next.points[0], length: next.gap });
+      pushPoints(chain, next.points);
+      length += next.gap + polylineLength(next.points);
+      strokeIds.push(next.frag.strokeId);
+      styleKeys.push(next.frag.styleKey);
+    };
+
+    /** Puts the chain back as it was before the step. */
+    const undo = (step: Step) => {
+      chain.length = step.chainLength;
+      strokeIds.length = step.count;
+      styleKeys.length = step.count;
+      gaps.length = step.gapCount;
+      length = step.length;
+      remaining.add(step.frag);
+    };
+
+    /** Goes back to the last place with another way to go and takes it. False when there is none left. */
+    const backtrack = (): boolean => {
+      saved ??= { chain: [...chain], strokeIds: [...strokeIds], styleKeys: [...styleKeys], gaps: [...gaps], length, steps: [...steps] };
+      while (steps.length > 0 && backtracks < MAX_BACKTRACKS) {
+        const step = steps.pop()!;
+        undo(step);
+        const alt = step.alternatives.find((c) => remaining.has(c.frag));
+        if (!alt) continue;
+        backtracks++;
+        take(alt, step.alternatives.filter((c) => c !== alt));
+        return true;
+      }
+      // Nothing closed it: leave it as it was.
+      for (const step of steps) remaining.add(step.frag);
+      chain.length = 0;
+      chain.push(...saved.chain);
+      strokeIds.length = 0;
+      strokeIds.push(...saved.strokeIds);
+      styleKeys.length = 0;
+      styleKeys.push(...saved.styleKeys);
+      gaps.length = 0;
+      gaps.push(...saved.gaps);
+      length = saved.length;
+      steps = saved.steps;
+      for (const step of steps) remaining.delete(step.frag);
+      return false;
+    };
+
     for (;;) {
       closed = closeIfBack(chain, length);
       if (closed) break;
-      const next = findContinuation(chain);
-      if (next) {
-        remaining.delete(next.frag);
-        const end = chain[chain.length - 1];
-        if (next.gap > options.endpointTolerance) gaps.push({ a: end, b: next.points[0], length: next.gap });
-        pushPoints(chain, next.points);
-        length += next.gap + polylineLength(next.points);
-        strokeIds.push(next.frag.strokeId);
-        styleKeys.push(next.frag.styleKey);
+      const next = findContinuations(chain).filter((c) => remaining.has(c.frag));
+      if (next.length > 0) {
+        take(next[0], next.slice(1));
         continue;
+      }
+      if (!gaveUp && steps.length > 0) {
+        if (backtrack()) continue;
+        gaveUp = true;
       }
       if (!flipped) {
         // Try carrying on from the other end.
         chain.reverse();
         flipped = true;
+        steps = [];
+        saved = null;
+        backtracks = 0;
+        gaveUp = false;
         continue;
       }
       break;

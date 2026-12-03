@@ -1899,7 +1899,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const { renderEditDrawer } = await import('./drawer');
     let refreshed = 0;
-    const drawer = renderEditDrawer({ close: () => {}, refresh: () => { refreshed++; }, refreshCanvas: () => {} });
+    const drawer = renderEditDrawer({ refresh: () => { refreshed++; }, refreshCanvas: () => {} });
 
     // Pieces, with the piece in it.
     expect(drawer.querySelectorAll(".edit-piece").length).toBe(1);
@@ -1909,7 +1909,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     // "Layer 1" is converted to "Piece 1"
     const piece2 = new scope.Layer({ name: "Layer 1" });
-    const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+    const drawer2 = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
     const names = Array.from(drawer2.querySelectorAll(".edit-piece-name")).map((el) => el.textContent);
     expect(names).toContain("Piece 1");
     piece2.remove();
@@ -1942,7 +1942,7 @@ describe('Edit Engine (Paper.js version)', () => {
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black", parent: piece });
 
     const { renderEditDrawer } = await import('./drawer');
-    const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+    const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
     try {
       const row = drawer.querySelector<HTMLElement>(".edit-piece")!;
       expect(row.querySelector(".edit-piece-visibility")).not.toBeNull();
@@ -2140,7 +2140,7 @@ describe('Edit Engine (Paper.js version)', () => {
     try {
       const { renderEditDrawer, loadDrawerTab, selectDrawerTab } = await import('./drawer');
       selectDrawerTab('pieces');
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
 
       const tabs = drawer.querySelectorAll<HTMLElement>('.edit-drawer-tab');
       expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics']);
@@ -2166,13 +2166,13 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(loadDrawerTab("test-pattern.svg")).toBe('fabrics');
 
       // Re-rendering drawer respects saved active tab
-      const drawer2 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const drawer2 = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-tab[data-tab="fabrics"]')!.classList.contains('active')).toBe(true);
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-panel')!.dataset.tab).toBe('fabrics');
 
       // Layers tab appears when pattern has layers
       Engine.settings.patternLayers = [{ id: 'size-m', name: 'Size M', visible: true }];
-      const drawer3 = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const drawer3 = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
       expect([...drawer3.querySelectorAll<HTMLElement>('.edit-drawer-tab')].map((tab) => tab.dataset.tab)).toEqual([
         'pieces',
         'fabrics',
@@ -2271,7 +2271,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const { saveScrollPosition, getSavedScrollPosition } = await import('@/lib/scroll-persistence');
 
       // Initial open has animation (animate !== false)
-      const drawerAnimated = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const drawerAnimated = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
       expect(drawerAnimated.classList.contains('drawer-no-animate')).toBe(false);
 
       // Re-rendered drawer while already open disables animation
@@ -3262,7 +3262,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const { renderEditToolbar } = await import("./toolbar");
       selectDrawerTab("fabrics");
       const pickFabric = vi.fn((id: string) => Engine.setSelectedFabric(id));
-      const drawerBefore = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      const drawerBefore = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {}, pickFabric });
       expect(drawerBefore.querySelector(".edit-fabric-controls")).toBeNull();
       // The drawer lists the fabrics; a tap on one picks it.
       const row = drawerBefore.querySelector<HTMLElement>(`.edit-fabric-row[data-fabric="${Engine.activeFabric().id}"]`)!;
@@ -3270,7 +3270,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       row.click();
       expect(pickFabric).toHaveBeenCalledWith(Engine.activeFabric().id);
 
-      const drawerAfter = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {}, pickFabric });
+      const drawerAfter = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {}, pickFabric });
       const open = drawerAfter.querySelector(".edit-fabric-open");
       expect(open).not.toBeNull();
       expect(open!.querySelector('input[aria-label="Fabric width"]')).not.toBeNull();
@@ -3341,7 +3341,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(Engine.isLayerVisible(back)).toBe(true);
 
       const { renderEditDrawer } = await import("./drawer");
-      const drawer = renderEditDrawer({ close: () => {}, refresh: () => {}, refreshCanvas: () => {} });
+      const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
       const moreBtns = drawer.querySelectorAll<HTMLButtonElement>(".edit-piece-more");
       moreBtns[moreBtns.length - 1].click(); // Front (since list is reversed)
       const solo = document.querySelector<HTMLElement>(".edit-piece-menu .edit-piece-show-only")!;

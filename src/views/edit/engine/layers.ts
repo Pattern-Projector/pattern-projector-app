@@ -192,6 +192,38 @@ function paperDataLayer(el: Element): string | null {
 }
 
 /**
+ * An exported element cut up by layer: its layer's id (or "" for what's on no layer) and the
+ * part of it on that layer. An element on one layer goes whole. A group holding several (the
+ * page's group, with a clip or transform, round everything) is copied for each layer, bare, and
+ * each copy takes that layer's parts, so the layers can be told apart again.
+ */
+function splitByLayer(el: Element, layerGroups: Map<string, Element>): Map<string, Element> {
+  const id = exportedLayerOf(el);
+  if (id && layerGroups.has(id)) return new Map([[id, el]]);
+  const kids = Array.from(el.children);
+  if (kids.length === 0) return new Map([["", el]]);
+  const parts = new Map<string, Element>();
+  for (const kid of kids) {
+    for (const [layer, node] of splitByLayer(kid, layerGroups)) {
+      let part = parts.get(layer);
+      if (!part) {
+        part = el.cloneNode(false) as Element;
+        part.removeAttribute("id");
+        parts.set(layer, part);
+      }
+      part.append(node);
+    }
+  }
+  // All of it on no layer: as it was.
+  const bare = parts.get("");
+  if (bare && parts.size === 1) {
+    el.append(...Array.from(bare.childNodes));
+    return new Map([["", el]]);
+  }
+  return parts;
+}
+
+/**
  * Writes the layers the way vector editors show them: one Inkscape layer for each, holding a
  * group for each piece's part on that layer (data-piece, so opening the file again makes each
  * piece whole). What's on no layer stays in the piece's own group. Hidden layers are hidden
@@ -213,16 +245,25 @@ export function putLayersOutside(svg: Element, layers: PatternLayer[]) {
   for (const piece of Array.from(svg.children).filter((c) => c.matches("g[data-piece]"))) {
     const parts = new Map<string, Element>();
     for (const child of Array.from(piece.children)) {
-      const id = exportedLayerOf(child);
-      if (!id || !layerGroups.has(id)) continue;
-      let part = parts.get(id);
-      if (!part) {
-        part = piece.cloneNode(false) as Element;
-        part.removeAttribute("id");
-        parts.set(id, part);
-        layerGroups.get(id)!.append(part);
+      const split = splitByLayer(child, layerGroups);
+      // Nothing on a layer in it: it stays as it is.
+      if (split.size === 1 && split.get("") === child) continue;
+      for (const [id, node] of split) {
+        if (id === "") {
+          piece.insertBefore(node, child);
+          continue;
+        }
+        let part = parts.get(id);
+        if (!part) {
+          part = piece.cloneNode(false) as Element;
+          part.removeAttribute("id");
+          parts.set(id, part);
+          layerGroups.get(id)!.append(part);
+        }
+        part.append(node);
       }
-      part.append(child);
+      // Cut into parts, what's left of it is an empty shell.
+      if (child.parentNode === piece) child.remove();
     }
     if (piece.children.length === 0) piece.remove();
   }

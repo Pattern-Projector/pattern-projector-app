@@ -172,7 +172,7 @@ describe("Sidebar Component", () => {
     const modal = document.querySelector(".modal-overlay");
     expect(modal).not.toBeNull();
     expect(modal?.textContent).toContain("deletes everything Pattern Projector has saved");
-    expect(modal?.querySelector(".ui-btn--danger")?.textContent).toBe("Remove all App data");
+    expect(modal?.querySelector(".ui-btn--danger")?.textContent).toBe("Delete all app data");
   });
 
   it("renders a description, then the About links under headings", () => {

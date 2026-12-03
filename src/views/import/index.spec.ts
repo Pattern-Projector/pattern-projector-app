@@ -115,7 +115,7 @@ test.describe("Import View", () => {
     await page.waitForSelector(".page-item");
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
-    // Leaving via Patterns in the menu prompts to save; Exit without saving leaves the library empty.
+    // Leaving via Patterns in the menu prompts to save; Don't save leaves the library empty.
     await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await expect(page.locator(".modal-overlay")).toContainText("Save this pattern?");

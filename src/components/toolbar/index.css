@@ -503,22 +503,11 @@ html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-pa
   height: var(--segmented-icon-size);
 }
 
-/* The segmented controls in the toolbar behave like the rail's tools: the control stays put and
-   each icon moves on hover, and the selected one is a square. */
+/* The segmented controls in the toolbar stay put, and so do their options: hover and selected are
+   fills inside the control (components/segmented-control). */
 html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented {
   transform: none;
   box-shadow: none;
-}
-
-@media (hover: hover) {
-  html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented:hover {
-    transform: none;
-    box-shadow: none;
-  }
-
-  html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:hover {
-    transform: translate(-4px, -4px) !important;
-  }
 }
 
 html:not([data-show-labels="true"]) :is(.view-edit .edit-panel-strip, .import-panel-strip, .view-project .line-settings-toolbar) .segmented .segmented-option:has(.segmented-icon) {

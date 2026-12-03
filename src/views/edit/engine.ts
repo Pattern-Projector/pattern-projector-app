@@ -438,7 +438,7 @@ export async function loadSettings(fileName: string) {
 function isPatternPieceLayer(layer: paper.Layer): boolean {
   const name = layer.name;
   if (!name) return false;
-  if (name === "Base Pattern" || name === "Pattern" || name === t("Edit.pattern")) return true;
+  if (name === "Base Pattern" || name === "Pattern" || name === "Pattern piece" || name === t("Edit.pattern")) return true;
   if (typeof layer.data?.splitFrom === "string" && name === paperSafeName(t("Edit.leftovers"))) return true;
   return false;
 }

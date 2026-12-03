@@ -50,6 +50,12 @@
   flex-direction: column;
   padding: 0.5rem;
   z-index: 2000; /* Ensure it floats above everything */
+  /* A long list scrolls inside the menu, not the page behind it. */
+  max-height: calc(100dvh - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .dropdown-item {

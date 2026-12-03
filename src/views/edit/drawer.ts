@@ -111,7 +111,6 @@ export function getPatternDrawerScrollKey(patternId?: string): string {
 }
 
 export interface DrawerActions {
-  close: () => void;
   /** Redraws the drawer, rail and toolbar. */
   refresh: () => void;
   refreshCanvas: () => void;
@@ -491,15 +490,16 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
 
   const layers = [...pieceLayers()].reverse(); // the top one first
   const active = Engine.getActiveLayer();
-  const rows = layers.map((layer, i) => {
+  const rows = layers.map((layer) => {
     const isActive = layer === active;
     const visible = Engine.isLayerVisible(layer);
     let rawName = layer.name;
-    if (rawName && /^layer\s*(\d+)$/i.test(rawName)) {
-      rawName = rawName.replace(/^layer\s*(\d+)$/i, (_m, num) => `${t("Edit.piece")} ${num}`);
+    // A layer the file never named ("layer8636", or nothing) is "Pattern", "Pattern 2"…, not a number from the file.
+    if (!layer.data?.isMarkings && (!rawName || /^layer\s*\d+$/i.test(rawName))) {
+      rawName = Engine.uniquePieceName(t("Edit.pattern"), [layer]);
       layer.name = rawName;
     }
-    const name = layer.data?.isMarkings ? t("Edit.markings") : (rawName || `${t("Edit.piece")} ${layers.length - i}`);
+    const name = layer.data?.isMarkings ? t("Edit.markings") : rawName;
     const nameEl = el("span", { class: "edit-piece-name" }, [name]);
 
     const rename = () => {
@@ -1173,18 +1173,6 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     actions.refreshCanvas();
   };
 
-  const drawerToggle = renderButton({
-    variant: "ghost",
-    iconOnly: true,
-    className: "btn-edit-drawer edit-drawer-close",
-    icon: "view_sidebar",
-    title: t("Common.collapse"),
-    ariaLabel: t("Common.collapse"),
-    label: t("Common.collapse"),
-    active: true,
-    onclick: actions.close,
-  });
-
   return el("aside", {
     class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
     "aria-label": t("Edit.pieces"),
@@ -1201,7 +1189,6 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
         ),
         saveButton(() => actions.save?.(), !!actions.isDirty),
         downloadMenuButton(),
-        drawerToggle,
       ]),
     ]),
     tabsEl,

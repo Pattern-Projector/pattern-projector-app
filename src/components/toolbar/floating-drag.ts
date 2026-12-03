@@ -382,6 +382,11 @@ function ensureWindowWheelCaptureInstalled() {
       }
 
       const target = e.target as Node | null;
+      // A menu open over the bar scrolls itself; the bar lets go of the wheel.
+      if (target instanceof Element && target.closest(".dropdown-menu")) {
+        clearActiveWheelSession();
+        return;
+      }
       const isOverPanel = !!(target && panel.contains(target));
       if (!isOverPanel) {
         const pointerMovedDist = Math.hypot(e.clientX - lastClientX, e.clientY - lastClientY);

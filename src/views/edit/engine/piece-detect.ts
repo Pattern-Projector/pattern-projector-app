@@ -97,7 +97,9 @@ export function getStrokeStyleKeyAndSummary(item: paper.Item): Omit<StrokeStyleS
   const strokeWidth = Math.max(0.5, Math.round((item.strokeWidth || 1) * 10) / 10);
   const rawDash = item.dashArray && item.dashArray.length > 0 ? item.dashArray.map((n) => Math.round(n * 10) / 10) : [];
   const dashed = rawDash.some((n) => n > 0);
-  const dashKey = dashed ? rawDash.join(",") : "solid";
+  // Every dashed line of a colour and width is one style: the dashes of one printed line come out a
+  // little different on each path (scaled to its length), and would split it into dozens of styles.
+  const dashKey = dashed ? "dashed" : "solid";
   const key = `stroke:${strokeColor.toLowerCase()}:${strokeWidth}:${dashKey}`;
   return {
     key,

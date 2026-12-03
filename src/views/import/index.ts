@@ -5,7 +5,7 @@
 import { getPageNumbers } from "@/lib/pagination";
 import { openingText } from "@/lib/opening";
 import { state, type ViewResult } from "@/state";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { el, showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
@@ -214,7 +214,7 @@ export function renderImportView(): ViewResult {
   };
 
   const handleMetadata = (data: any) => {
-    current?.setStatus(t("Import.pagesLoaded").replace("{n}", String(data.pageCount)));
+    current?.setStatus(tCount("Import.pagesLoaded", data.pageCount));
     if (Engine.cachedPrepData) {
       Engine.cachedPrepData.pageCount = data.pageCount;
       Engine.cachedPrepData.dimensions = data.dimensions;
@@ -230,7 +230,7 @@ export function renderImportView(): ViewResult {
   };
 
   const handleLayers = (data: any) => {
-    current?.setStatus(t("Import.layersLoaded").replace("{n}", String(data.layers.length)));
+    current?.setStatus(tCount("Import.layersLoaded", data.layers.length));
     current?.updateLayerList();
     const tabChanged = skipStitchForOnePage();
     if (tabChanged || (data.layers?.length || 0) > 0) {

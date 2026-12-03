@@ -183,7 +183,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (svg) {
       state.currentSvg = svg;
       status.style.display = "flex";
-      await importInitialSvg(svg, t("Edit.patternPiece"), {
+      await importInitialSvg(svg, t("Edit.pattern"), {
         onRasterLoad: () => {
           if (freshlyImported) fitToScreen();
           else afterChange();
@@ -334,7 +334,6 @@ export async function renderEditView(): Promise<ViewResult> {
     drawerSlot.replaceChildren(
       ...(drawerOpen
         ? [renderEditDrawer({
-            close: () => actions.toggleDrawer(),
             refresh: () => refreshUI(),
             refreshCanvas: () => canvas.renderDrawings(),
             undo: () => actions.undo(),

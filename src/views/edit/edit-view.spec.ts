@@ -58,20 +58,14 @@ test.describe("Edit view", () => {
     await page.mouse.move(at.x + 60, at.y + 40, { steps: 8 });
     await page.mouse.up();
 
-    // Undo and redo stay in view with the drawer closed, beside the button that opens it.
-    if (await page.locator(".view-edit.drawer-open").count()) await page.locator(".edit-drawer-close").click();
-    await expect(page.locator(".edit-drawer-toggle .btn-edit-undo")).toBeEnabled();
-    await expect(page.locator(".edit-drawer-toggle .btn-edit-redo")).toBeDisabled();
-
     // The history in the drawer, newest first, with undo/redo in its header.
     await openDrawer(page);
     const headerButtons = page.locator(".edit-drawer-header-actions button");
-    await expect(headerButtons).toHaveCount(5);
+    await expect(headerButtons).toHaveCount(4);
     await expect(headerButtons.nth(0)).toHaveAttribute("data-tooltip", /^Undo/);
     await expect(headerButtons.nth(1)).toHaveAttribute("data-tooltip", /^Redo/);
     await expect(headerButtons.nth(2)).toHaveClass(/btn-edit-save/);
     await expect(headerButtons.nth(3)).toHaveAttribute("data-tooltip", "Download");
-    await expect(headerButtons.nth(4)).toHaveAttribute("data-tooltip", "Collapse");
 
     const undo = page.locator(".edit-drawer-header button[data-tooltip^='Undo']");
     const redo = page.locator(".edit-drawer-header button[data-tooltip^='Redo']");

@@ -148,6 +148,39 @@ html[data-theme="dark"] .ui-btn--danger {
   box-shadow: none;
 }
 
+/* A chip: a small tinted button for a choice that's on, like "3 selected". Same corners as the rest
+   of the buttons; the accent tint says it's on. */
+.ui-btn--chip {
+  height: 34px;
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.75rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--accent) 18%, var(--card-bg));
+  color: var(--primary-contrast);
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--primary-contrast));
+}
+
+@media (hover: hover) {
+  .ui-btn--chip:not(:disabled):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--primary-contrast);
+  }
+}
+
+.ui-btn--chip:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.ui-btn--chip .icon,
+.ui-btn--chip svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
 /* Logo / menu trigger used in both the app rail and the library header. */
 .ui-btn--menu {
   flex-direction: column;

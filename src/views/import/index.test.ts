@@ -1152,7 +1152,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       localStorage.removeItem("extend-prompt-off");
     });
 
-    it("prompts Save this pattern? when leaving import unfinished, supporting Cancel, Exit without saving, and Save", async () => {
+    it("prompts Save this pattern? when leaving import unfinished, supporting Cancel, Don't save, and Save", async () => {
       const saveModule = await import("@/lib/save");
       const storageModule = await import("@/lib/storage");
       const getProjSpy = track(vi.spyOn(storageModule, "getProject").mockResolvedValue(undefined));
@@ -1165,12 +1165,12 @@ describe("Import Wizard Steps & Path Deletion", () => {
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       const modal1 = document.querySelector(".modal-overlay")!;
       expect(modal1.textContent).toContain("Save this pattern?");
-      expect(modal1.textContent).toContain("Exit without saving");
+      expect(modal1.textContent).toContain("Don't save");
       (modal1.querySelector(".ui-btn--ghost:not(.modal-discard-btn)") as HTMLButtonElement).click();
       expect(document.querySelector(".modal-overlay")).toBeNull();
       expect(state.view).toBe("import");
 
-      // 2. Exit without saving leaves immediately to load.
+      // 2. Don't save leaves immediately to load.
       state.view = "load";
       await vi.waitFor(() => expect(document.querySelector(".modal-overlay")).toBeTruthy());
       (document.querySelector(".modal-discard-btn") as HTMLButtonElement).click();

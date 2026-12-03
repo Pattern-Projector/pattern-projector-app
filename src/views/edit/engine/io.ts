@@ -365,7 +365,7 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   if (layerGroups.length > 0) {
     layerGroups.forEach((group, idx) => {
       const rawName = group.name || (group.data && group.data.groupName);
-      const groupName = uniquePieceName(rawName ? paperSafeName(rawName) : t("Edit.pieceName").replace("{n}", String(idx + 1)), importedRoot.layer ? [importedRoot.layer] : []);
+      const groupName = uniquePieceName(rawName ? paperSafeName(rawName) : fallbackName || t("Edit.pattern"), importedRoot.layer ? [importedRoot.layer] : []);
       const layer = new paperScope!.Layer({ name: groupName });
       if (group.blendMode && group.blendMode !== "normal") {
         layer.blendMode = group.blendMode;
