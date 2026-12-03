@@ -2,9 +2,9 @@ import { el } from "@/lib/dom";
 import { icon, type IconName } from "@/lib/icons";
 import "@/components/button/index.css";
 
-export type ButtonVariant = "ghost" | "primary" | "done" | "danger" | "action" | "menu";
+type ButtonVariant = "ghost" | "primary" | "done" | "danger" | "action" | "menu";
 
-export interface ButtonOptions {
+interface ButtonOptions {
   variant?: ButtonVariant;
   icon?: IconName | (() => SVGElement | HTMLElement) | SVGElement | HTMLElement;
   text?: string;

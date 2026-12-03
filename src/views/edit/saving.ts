@@ -1,0 +1,325 @@
+/**
+ * Keeping the edited pattern: knowing when it has changes, saving them as the person works and
+ * when they leave, and the chip that says when saving has gone wrong.
+ */
+import { setBeforeLeavingEdit } from "@/lib/navigation";
+import { state } from "@/state";
+import { showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
+import * as Engine from "@/views/edit/engine";
+import type { EditActions } from "@/views/edit/toolbar";
+import { getProject } from "@/lib/storage";
+import {
+  acquireProjectLock,
+  getRuntimeSaveState,
+  handleSaveStatusAction,
+  isFileSystemAccessSupported,
+  savePattern,
+  subscribeSaveState,
+} from "@/lib/save";
+import { getProjectSaveStatus, isProjectInFile, isSaveProblem } from "@/lib/save-status";
+import { renderSaveStatus } from "@/components/save-status";
+import { isNativePlatform } from "@/lib/native-file-picker";
+
+let backupNudgeShownThisSession = false;
+const NUDGE_CHANGES = 25;
+const NUDGE_MS = 15 * 60 * 1000;
+
+interface EditSaver {
+  /** Something in the pattern changed. */
+  markDirty(): void;
+  isDirty(): boolean;
+  /** Saves now, from Save (not the quiet saves as they work). */
+  save(): Promise<boolean>;
+  /** Shows or hides the chip for a saving problem. */
+  refreshStatusChip(): Promise<void>;
+  /** Stops listening and keeps what isn't saved yet. */
+  destroy(): void;
+}
+
+export function createEditSaver(o: {
+  fileName: string;
+  container: HTMLElement;
+  statusSlot: HTMLElement;
+  isDestroyed: () => boolean;
+  getActions: () => EditActions | undefined;
+}): EditSaver {
+  const fileName = o.fileName;
+  const isDestroyed = o.isDestroyed;
+  let isDirty = false;
+  let autosaveTimer: number | null = null;
+  let nativeHomeTimer: number | null = null;
+  let isSaving = false;
+  let saveQueued = false;
+  let changesSinceFile = 0;
+  /** The changes the app's own copy has (changesSinceFile when it was saved): none newer, nothing to save on leaving. */
+  let keptChanges = -1;
+  let firstUnsavedEditAt: number | null = null;
+  /** The pattern's latest changes aren't in a file: the Save button shows its dot. */
+  let notInFile = false;
+  const releaseProjectLock = acquireProjectLock(state.currentProjectId);
+  /** The dot on Save: there are changes that aren't in a file yet. */
+  const syncSaveDot = () => {
+    const show = isDirty || notInFile;
+    const actions = o.getActions();
+    if (actions) actions.isDirty = show;
+    // Save is on the rail and in the drawer.
+    [document, o.container].forEach((root) =>
+      root.querySelectorAll(".btn-edit-save").forEach((btn) => btn.classList.toggle("is-dirty", show)),
+    );
+  };
+
+  /** Shown only when saving has gone wrong. Otherwise the dot on Save says enough. */
+  const refreshSaveStatusChip = async () => {
+    if (isDestroyed()) return;
+    const projectId = state.currentProjectId;
+    const record = projectId ? await getProject(projectId) : undefined;
+    if (isDestroyed()) return;
+    notInFile = !isProjectInFile(record);
+    syncSaveDot();
+    const rt = getRuntimeSaveState(projectId);
+    const status = getProjectSaveStatus({
+      record: record ?? { name: state.currentFileName || "pattern.svg", revision: 1 },
+      permission: rt.permission,
+      isSaving: rt.isSaving,
+      workingCopyFailed: rt.workingCopyFailed,
+      homeWriteFailed: rt.homeWriteFailed,
+      fileChangedOutside: rt.fileChangedOutside,
+      supportsFilePicker: isFileSystemAccessSupported() && (typeof navigator === "undefined" || !navigator.webdriver),
+    });
+    if (!isSaveProblem(status.kind)) {
+      o.statusSlot.replaceChildren();
+      return;
+    }
+    o.statusSlot.replaceChildren(
+      renderSaveStatus({
+        status,
+        variant: "chip",
+        onAction: async (action) => {
+          if (!state.currentProjectId) return;
+          const svg = Engine.exportSVG();
+          const saved = await handleSaveStatusAction(state.currentProjectId, action, svg || undefined);
+          if (saved) markClean();
+          void refreshSaveStatusChip();
+        },
+      }),
+    );
+  };
+
+  const unsubscribeSaveState = subscribeSaveState(() => {
+    void refreshSaveStatusChip();
+  });
+
+  const updateDirtyIndicator = () => {
+    syncSaveDot();
+    void refreshSaveStatusChip();
+  };
+
+  const markClean = () => {
+    isDirty = false;
+    changesSinceFile = 0;
+    keptChanges = -1;
+    firstUnsavedEditAt = null;
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    updateDirtyIndicator();
+  };
+
+  const scheduleAutosave = () => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+    }
+    autosaveTimer = window.setTimeout(() => {
+      autosaveTimer = null;
+      void triggerAutosave();
+    }, 2000);
+
+    if (isNativePlatform()) {
+      if (nativeHomeTimer) {
+        window.clearTimeout(nativeHomeTimer);
+      }
+      nativeHomeTimer = window.setTimeout(() => {
+        nativeHomeTimer = null;
+        if (!isDestroyed() && isDirty) {
+          void save({ silent: true });
+        }
+      }, 10000);
+    }
+  };
+
+  const triggerAutosave = async () => {
+    if (isDestroyed() || !isDirty) return;
+    if (isSaving) {
+      saveQueued = true;
+      return;
+    }
+    isSaving = true;
+    try {
+      await save({ silent: true, workingCopyOnly: isNativePlatform() });
+    } finally {
+      isSaving = false;
+      if (saveQueued) {
+        saveQueued = false;
+        scheduleAutosave();
+      }
+    }
+  };
+
+  const markDirty = () => {
+    if (!isDirty) {
+      isDirty = true;
+      updateDirtyIndicator();
+    }
+    changesSinceFile++;
+    if (firstUnsavedEditAt === null) {
+      firstUnsavedEditAt = Date.now();
+    }
+    // One reminder a session, after a good stretch of work that isn't in a file.
+    if (
+      !backupNudgeShownThisSession &&
+      notInFile &&
+      (changesSinceFile >= NUDGE_CHANGES || Date.now() - firstUnsavedEditAt >= NUDGE_MS)
+    ) {
+      backupNudgeShownThisSession = true;
+      showToast(t("Files.backupNudge"));
+    }
+    scheduleAutosave();
+  };
+
+  /** Whether the last save got as far as the app's own copy (the file may still be behind). */
+  let lastSaveKept = false;
+
+  /** Saves the edited pattern: the app's copy first, then its file. True once the file is written. */
+  const save = async (options?: { silent?: boolean; workingCopyOnly?: boolean }): Promise<boolean> => {
+    lastSaveKept = false;
+    const changesSaved = changesSinceFile;
+    const silent = Boolean(options?.silent);
+    const capturedProjectId = state.currentProjectId;
+    const capturedFileName = state.currentFileName;
+    const capturedFileData = state.fileData;
+    try {
+      const svg = Engine.exportSVG();
+      if (!svg) return false;
+      const name = /\.svg$/i.test(fileName) ? fileName : `${fileName.replace(/\.[^/.]+$/, "") || "pattern"}.svg`;
+      await Engine.saveSettings();
+
+      const res = await savePattern({
+        projectId: capturedProjectId,
+        svg,
+        name,
+        silent,
+        workingCopyOnly: options?.workingCopyOnly,
+      });
+
+      lastSaveKept = res.workingCopySaved;
+      if (res.workingCopySaved) {
+        keptChanges = changesSaved;
+        const { invalidateLoadViewCache } = await import("@/views/load");
+        invalidateLoadViewCache();
+        if (state.currentFileName === capturedFileName && state.fileData === capturedFileData) {
+          state.currentProjectId = res.projectId;
+          state.currentSvg = svg;
+          state.thumbnail = res.record?.thumbnail || state.thumbnail;
+          state.fileData = new File([svg], res.record?.name || name, {
+            type: "image/svg+xml",
+            lastModified: res.record?.lastOpenedAt || Date.now(),
+          });
+          state.currentFileName = res.record?.name || name;
+          // The project view shows this version from now on, not what it had cached.
+          const { resetSession } = await import("@/views/import/engine");
+          resetSession(state.currentFileName);
+        }
+      }
+
+      // Never report clean from the working-copy write alone; only when the file itself was written.
+      if (isDestroyed()) return res.fileSaved;
+      if (res.fileSaved) {
+        markClean();
+      }
+      return res.fileSaved;
+    } catch (err) {
+      console.error("Couldn't save the edited pattern", err);
+      if (!silent && !isDestroyed()) {
+        showToast(t("Edit.saveFailed"));
+      }
+      return false;
+    }
+  };
+
+  const handleManualSave = async (): Promise<boolean> => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    return await save({ silent: false });
+  };
+
+  // Switching to Project from the rail keeps the changes first, without asking for a file.
+  setBeforeLeavingEdit(async () => {
+    if (autosaveTimer) {
+      window.clearTimeout(autosaveTimer);
+      autosaveTimer = null;
+    }
+    if (!isDirty) return true;
+    await save({ silent: true });
+    return lastSaveKept;
+  });
+
+  const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (isDirty) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  };
+  window.addEventListener("beforeunload", handleBeforeUnload);
+
+  const handleVisibilityOrHide = () => {
+    if (document.visibilityState === "hidden" && isDirty) {
+      void save({ silent: true, workingCopyOnly: isNativePlatform() });
+    }
+  };
+  const handlePageHide = () => {
+    if (isDirty) {
+      void save({ silent: true, workingCopyOnly: isNativePlatform() });
+    }
+  };
+  const handleNativePause = () => {
+    if (isDirty) {
+      void save({ silent: true });
+    }
+  };
+  document.addEventListener("visibilitychange", handleVisibilityOrHide);
+  window.addEventListener("pagehide", handlePageHide);
+  document.addEventListener("pause", handleNativePause);
+
+  return {
+    markDirty,
+    isDirty: () => isDirty,
+    save: handleManualSave,
+    refreshStatusChip: refreshSaveStatusChip,
+    destroy: () => {
+      setBeforeLeavingEdit(null);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("visibilitychange", handleVisibilityOrHide);
+      window.removeEventListener("pagehide", handlePageHide);
+      document.removeEventListener("pause", handleNativePause);
+      if (autosaveTimer) {
+        window.clearTimeout(autosaveTimer);
+        autosaveTimer = null;
+      }
+      if (nativeHomeTimer) {
+        window.clearTimeout(nativeHomeTimer);
+        nativeHomeTimer = null;
+      }
+      // Not again when leaving already saved it: that save, done after the next view has read the
+      // pattern, would start that view over (Project's "Getting your pattern ready" then never ends).
+      if (isDirty && changesSinceFile !== keptChanges) {
+        void save({ silent: true, workingCopyOnly: isNativePlatform() });
+      }
+      releaseProjectLock();
+      unsubscribeSaveState();
+    },
+  };
+}

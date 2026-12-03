@@ -342,7 +342,7 @@ function moveNotches(group: paper.Item | null, from: paper.Path[], to: paper.Pat
 }
 
 /** A path's curves as lines (with their control points), in pattern coordinates, along with their curve indices. */
-export function pathToEditLinesWithIndices(path: paper.Path): { lines: EditLine[]; curveIndices: number[] } {
+function pathToEditLinesWithIndices(path: paper.Path): { lines: EditLine[]; curveIndices: number[] } {
   const lines: EditLine[] = [];
   const curveIndices: number[] = [];
   for (let i = 0; i < path.curves.length; i++) {

@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import "@/components/input/index.css";
 
-export interface InputOptions {
+interface InputOptions {
   type?: string;
   value?: string;
   placeholder?: string;
