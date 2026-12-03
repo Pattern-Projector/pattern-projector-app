@@ -10,8 +10,8 @@ android {
         applicationId "com.patternprojector.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // CI passes -PversionCode so every upload to Google Play has a higher number.
-        versionCode (project.findProperty("versionCode") ?: "2").toInteger()
+        // CI passes -PplayVersionCode so every upload to Google Play has a higher number.
+        versionCode = rootProject.hasProperty("playVersionCode") ? rootProject.property("playVersionCode").toString().toInteger() : 2
         versionName "1.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -40,7 +40,7 @@ jobs:
       - name: Build the signed bundle
         working-directory: android
         # The run number plus 100 keeps the version code above what is already on Google Play.
-        run: ./gradlew bundleRelease -PversionCode=$((GITHUB_RUN_NUMBER + 100))
+        run: ./gradlew bundleRelease -PplayVersionCode=$((GITHUB_RUN_NUMBER + 100))
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/upload-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
