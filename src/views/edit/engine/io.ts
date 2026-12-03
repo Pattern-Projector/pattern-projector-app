@@ -1,3 +1,4 @@
+import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
 import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
@@ -885,6 +886,53 @@ function pointCopiesAtPieces(svg: Element) {
 }
 
 /**
+ * Turns a grid drawn as hundreds of boxes into its lines. A 1 inch grid over a big pattern can be
+ * thousands of boxes, each its own path to draw, pick and save, and every line inside is drawn
+ * twice (once for each box beside it). Only plain boxes that look the same in the same group
+ * count, and only when there are many of them: a box someone drew stays a box. A grid comes out
+ * as one path of its lines. Returns how many paths were taken out.
+ */
+function mergeGridRectangles(doc: Document): number {
+  interface Cell { el: Element; box: Box }
+  // Where a group puts what's in it: PDFs can start a new, same-looking group every few hundred lines.
+  const placeOf = new Map<Element, string>();
+  const placeOfGroup = (group: Element): string => {
+    let place = placeOf.get(group);
+    if (place === undefined) {
+      const own = ["transform", "clip-path", "mask", "filter"].map((name) => group.getAttribute(name) ?? "").join(",");
+      place = `${group.parentElement ? placeOfGroup(group.parentElement) : ""}/${own}`;
+      placeOf.set(group, place);
+    }
+    return place;
+  };
+  const groups = new Map<string, Cell[]>();
+  for (const el of Array.from(doc.querySelectorAll("path"))) {
+    const box = boxOfData(el.getAttribute("d") || "");
+    if (!box || !el.parentElement) continue;
+    const dash = drawnStyle(el, "stroke-dasharray");
+    if (drawnStyle(el, "fill") !== "none" || (dash && dash !== "none") || isSeeThrough(el)) continue;
+    if (/marker/i.test(Array.from(el.attributes, (a) => `${a.name}=${a.value}`).join(" "))) continue;
+    const key = `${placeOfGroup(el.parentElement)}|${el.getAttribute("transform") ?? ""}|${lookKey(el, ["d"])}|${el.getAttribute("data-paper-data") ?? ""}`;
+    if (groups.has(key)) groups.get(key)!.push({ el, box });
+    else groups.set(key, [{ el, box }]);
+  }
+  let taken = 0;
+  for (const cells of groups.values()) {
+    if (cells.length < MIN_BOXES_IN_GRID) continue;
+    // All of a grid's lines in one path: lines that meet at the corners aren't then joined into a snake by joinLinePieces.
+    const [first, ...rest] = cells.map((c) => c.el);
+    first.setAttribute("d", gridLinesData(cells.map((c) => c.box)));
+    // Square ends reach the corners the boxes' mitred joins filled in.
+    const cap = first.getAttribute("stroke-linecap");
+    const join = first.getAttribute("stroke-linejoin");
+    if ((!cap || cap === "butt") && (!join || join === "miter")) first.setAttribute("stroke-linecap", "square");
+    rest.forEach((el) => el.remove());
+    taken += rest.length;
+  }
+  return taken;
+}
+
+/**
  * Joins lines drawn in pieces, end to end, into one path. Some PDFs draw a long line as hundreds
  * of short ones, and each would be a path of its own to draw, pick and save. Only plain lines are
  * joined: ones that look the same in the same group, with the same app data, no dashes (they'd
@@ -1236,6 +1284,8 @@ export function prepareSvgForPaperImport(
 
   // 10b. Paths that draw nothing, or draw what's drawn again above.
   if (opts.cleanUp && CLEAN_UP_IMPORTED_PATHS) {
+    // A grid drawn as boxes: its lines.
+    mergeGridRectangles(doc);
     removeRedundantPaths(doc);
     // 10c. Lines drawn in pieces, end to end: one path each.
     joinLinePieces(doc);

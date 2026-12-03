@@ -42,3 +42,6 @@ coverage/
 corpus/
 # Store screenshots (npm run shots)
 marketing/shots/out/
+
+# Files Claude writes for review
+Claude outputs/

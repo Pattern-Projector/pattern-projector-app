@@ -251,6 +251,14 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   return true;
 }
 
+/** Whether an item is drawn: not hidden itself, nor inside something hidden (a hidden size, say). */
+export function isItemShown(item: paper.Item): boolean {
+  for (let cur: paper.Item | null = item; cur; cur = cur.parent) {
+    if (cur.visible === false) return false;
+  }
+  return true;
+}
+
 /**
  * Whether a point is inside a lasso: its box first, then its outline as straight lines. Much
  * quicker than paper's contains for a lasso with hundreds of points.
@@ -281,7 +289,7 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
       );
       candidatePaths = eligibleLayers.flatMap((layer) =>
         layer.getItems({
-          match: (item: paper.Item) => item !== selectionPath && item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
+          match: (item: paper.Item) => item !== selectionPath && item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper && isItemShown(item)
         }) as paper.Path[]
       );
     }

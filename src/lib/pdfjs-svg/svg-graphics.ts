@@ -20,6 +20,7 @@
  */
 import { OPS, DrawOPS, ImageKind, TextRenderingMode } from "./ops.js";
 import { encodePng, encodeJpeg, looksPhotographic, base64 } from "./png.js";
+import { mergeGridBoxes } from "./grid.js";
 
 type M = [number, number, number, number, number, number];
 const IDENTITY: M = [1, 0, 0, 1, 0, 0];
@@ -227,7 +228,7 @@ export class SvgGraphics {
   private closeFrame(fr: Frame): string {
     for (let i = fr.open.length; i > 0; i--) fr.body.push("</g>");
     fr.open = [];
-    return fr.body.join("\n");
+    return mergeGridBoxes(fr.body).join("\n");
   }
 
   // ---------------------------------------------------------------- execution

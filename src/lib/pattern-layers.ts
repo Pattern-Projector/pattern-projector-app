@@ -196,17 +196,39 @@ export function readPieces(svg: Element): PatternLayer[] {
   return Array.from(names, (name) => ({ id: name, name, visible: !hidden.has(name) }));
 }
 
+/** The most (in characters of SVG) a hidden layer can be and still be kept in the file: past this it's left out. */
+const MAX_HIDDEN_LAYER_CHARS = 2_000_000;
+
 /**
  * Tags the layers of an SVG made at import and hides the ones turned off there. They stay in
- * the file so they can be shown again when projecting.
+ * the file so they can be shown again when projecting. With `leftOut`, a hidden layer too big
+ * to be worth keeping (it slows every opening and save) is taken out instead, and its name is
+ * added to `leftOut`.
  */
-export function tagLayersInSvg(svgText: string, hiddenNames: string[]): string {
+export function tagLayersInSvg(
+  svgText: string,
+  hiddenNames: string[],
+  opts: { leftOut?: string[]; maxHiddenChars?: number } = {},
+): string {
   if (!/groupmode="layer"/.test(svgText)) return svgText;
   const doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
   const svg = doc.documentElement;
   if (svg.localName !== "svg") return svgText;
   const hidden = new Set(hiddenNames.map((n) => n.trim()));
-  const layers = readLayers(svg).map((l) => (hidden.has(l.name) ? { ...l, visible: false } : l));
+  let layers = readLayers(svg).map((l) => (hidden.has(l.name) ? { ...l, visible: false } : l));
+  const { leftOut, maxHiddenChars = MAX_HIDDEN_LAYER_CHARS } = opts;
+  if (leftOut) {
+    const serializer = new XMLSerializer();
+    layers = layers.filter((layer) => {
+      if (layer.visible) return true;
+      const groups = Array.from(svg.querySelectorAll(`g[data-layer=${cssString(layer.id)}]`));
+      const size = groups.reduce((total, g) => total + serializer.serializeToString(g).length, 0);
+      if (size <= maxHiddenChars) return true;
+      groups.forEach((g) => g.remove());
+      leftOut.push(layer.name);
+      return false;
+    });
+  }
   applyLayerVisibility(svg, layers);
   return new XMLSerializer().serializeToString(doc);
 }

@@ -816,6 +816,36 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(matched).toContain(rasterInside);
   });
 
+  it('a lasso or box leaves out hidden lines, and lines in hidden groups', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+    scope.project.clear();
+
+    const shown = new scope.Path.Rectangle(new scope.Rectangle(10, 10, 50, 50));
+    const hidden = new scope.Path.Rectangle(new scope.Rectangle(20, 20, 30, 30));
+    hidden.visible = false;
+    const group = new scope.Group();
+    const inHiddenGroup = new scope.Path.Rectangle(new scope.Rectangle(30, 30, 10, 10));
+    group.addChild(inHiddenGroup);
+    group.visible = false;
+
+    for (const isBox of [false, true]) {
+      const lasso = new scope.Path([new scope.Point(0, 0), new scope.Point(100, 0), new scope.Point(100, 100), new scope.Point(0, 100)]);
+      lasso.closed = true;
+      lasso.data = { isBox };
+      scope.project.deselectAll();
+      const matched = Engine.selectItemsInPath(lasso);
+      expect(matched).toContain(shown);
+      expect(matched).not.toContain(hidden);
+      expect(matched).not.toContain(inHiddenGroup);
+      expect(hidden.selected).toBe(false);
+      expect(inHiddenGroup.selected).toBe(false);
+      lasso.remove();
+    }
+  });
+
   it('parses length strings with fractions, units, and decimals', () => {
     expect(AlterEngine.parseLengthToPx("5/8 in", "in")).toBeCloseTo((5 / 8) * 96, 2);
     expect(AlterEngine.parseLengthToPx("1/2", "in")).toBeCloseTo(0.5 * 96, 2);

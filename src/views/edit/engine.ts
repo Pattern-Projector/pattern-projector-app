@@ -79,6 +79,7 @@ import {
   getSelectedStampItem,
   getSelectedTextItem,
   lassoContains,
+  isItemShown,
 } from "./engine/tools";
 
 
@@ -466,6 +467,8 @@ export function selectItemsInPath(selectionPath: paper.Path, append = false): pa
       if (curr.data?.isHelper || curr.name === 'fabricBoundary') return false;
       curr = curr.parent;
     }
+    // Hidden (a size that's switched off) isn't picked by a box or loop round it.
+    if (!isItemShown(item)) return false;
 
     return isLassoLayerEligible(item.layer);
   };

@@ -72,6 +72,28 @@ describe("tagLayersInSvg", () => {
     expect(layers.find((l) => l.name === "Size S")!.visible).toBe(true);
   });
 
+  it("leaves out a hidden layer that's too big, and says so", () => {
+    const leftOut: string[] = [];
+    const big = `<g inkscape:groupmode="layer" inkscape:label="Size XL">${'<path d="M0 0L1 1"/>'.repeat(200)}</g>`;
+    const text = LAYERED.replace("</svg>", `${big}</svg>`);
+    const out = tagLayersInSvg(text, ["Size M & L", "Size XL"], { leftOut, maxHiddenChars: 1000 });
+    expect(leftOut).toEqual(["Size XL"]);
+    const layers = readLayers(parse(out));
+    expect(layers.map((l) => l.name)).toEqual(["Size S", "Size M & L"]);
+    expect(layers.find((l) => l.name === "Size M & L")!.visible).toBe(false);
+    expect(out).not.toContain("Size XL");
+    expect((out.match(/<path/g) || []).length).toBe(3);
+  });
+
+  it("keeps a big layer that's shown, and every hidden layer when not asked", () => {
+    const big = `<g inkscape:groupmode="layer" inkscape:label="Size XL">${'<path d="M0 0L1 1"/>'.repeat(200)}</g>`;
+    const text = LAYERED.replace("</svg>", `${big}</svg>`);
+    const leftOut: string[] = [];
+    tagLayersInSvg(text, [], { leftOut, maxHiddenChars: 1000 });
+    expect(leftOut).toEqual([]);
+    expect((tagLayersInSvg(text, ["Size XL"]).match(/<path/g) || []).length).toBe(203);
+  });
+
   it("leaves an SVG without layers alone", () => {
     const plain = `<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>`;
     expect(tagLayersInSvg(plain, [])).toBe(plain);

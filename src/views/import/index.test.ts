@@ -352,7 +352,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       // Stitch + one Show/Hide button for Layers, Styles and Paths.
       expect(rail().querySelectorAll(".import-rail-tab").length).toBe(2);
       expect(rail().querySelector(".import-rail-visibility")).toBeTruthy();
-      expect(rail().querySelector(".import-rail-visibility")?.getAttribute("data-label")).toBe("Sizes/Layers");
+      expect(rail().querySelector(".import-rail-visibility")?.getAttribute("data-label")).toBe("Sizes & Layers");
       expect(rail().querySelector(".import-rail-print")).toBeTruthy();
       expect(rail().querySelector(".import-rail-print")?.getAttribute("data-label")).toBe("Print");
       expect(view.element.querySelector(".import-next-btn")).toBeNull();

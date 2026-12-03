@@ -172,3 +172,59 @@ describe("copies on stitched pages", () => {
     expect(new DOMParser().parseFromString(out, "image/svg+xml").querySelectorAll("text")).toHaveLength(1);
   });
 });
+
+describe("grids drawn as boxes", () => {
+  const box = (x: number, y: number, w = 10, extra = "") => `<path d="M${x} ${y}L${x + w} ${y}L${x + w} ${y + w}L${x} ${y + w}Z" fill="none" stroke="#000" ${extra}/>`;
+  const grid = (cols: number, rows: number, extra = "") =>
+    Array.from({ length: cols * rows }, (_, i) => box((i % cols) * 10, Math.floor(i / cols) * 10, 10, extra)).join("");
+
+  it("makes a grid of boxes into one path of its lines, each drawn once", () => {
+    const paths = prepare(grid(6, 5));
+    expect(paths).toHaveLength(1);
+    const d = paths[0].getAttribute("d")!;
+    // 6 lines across and 7 down, not 30 boxes.
+    expect(d.match(/M/g)).toHaveLength(13);
+    expect(d).toContain("M0 0L60 0");
+    expect(d).toContain("M0 0L0 50");
+    expect(d).toContain("M60 0L60 50");
+  });
+
+  it("keeps a few boxes as boxes", () => {
+    const paths = prepare(grid(3, 3));
+    expect(paths).toHaveLength(9);
+  });
+
+  it("keeps what the lines look like", () => {
+    const paths = prepare(grid(5, 5, 'stroke-width="2"'));
+    expect(paths.every((p) => p.getAttribute("stroke-width") === "2")).toBe(true);
+  });
+
+  it("keeps boxes that are filled", () => {
+    const filled = Array.from({ length: 25 }, (_, i) => `<path d="M${i * 10} 0L${i * 10 + 10} 0L${i * 10 + 10} 10L${i * 10} 10Z" fill="#f00" stroke="#000"/>`).join("");
+    expect(prepare(filled)).toHaveLength(25);
+  });
+
+  it("keeps boxes that look different apart", () => {
+    const red = Array.from({ length: 25 }, (_, i) => box((i % 5) * 10 + 500, Math.floor(i / 5) * 10, 10).replace("#000", "#f00")).join("");
+    const paths = prepare(grid(5, 5) + red);
+    expect(paths.map((p) => p.getAttribute("stroke")).sort()).toEqual(["#000", "#f00"]);
+  });
+
+  it("makes a grid split over many same-looking clipped groups into one path, as PDFs write them", () => {
+    const rows = Array.from({ length: 6 }, (_, r) => `<g clip-path="url(#page)">${Array.from({ length: 8 }, (_, c) => box(c * 10, r * 10)).join("")}</g>`).join("");
+    const paths = prepare(`<defs><clipPath id="page"><path d="M0 0H100V100H0Z"/></clipPath></defs>${rows}`);
+    const grid = paths.filter((p) => p.getAttribute("stroke") === "#000");
+    expect(grid).toHaveLength(1);
+    // 7 lines across and 9 down.
+    expect(grid[0].getAttribute("d")!.match(/M/g)).toHaveLength(16);
+  });
+
+  it("keeps boxes that aren't upright", () => {
+    const slanted = Array.from({ length: 25 }, (_, i) => `<path d="M${i * 10} 0L${i * 10 + 10} 2L${i * 10 + 10} 12L${i * 10} 10Z" fill="none" stroke="#000"/>`).join("");
+    expect(prepare(slanted)).toHaveLength(25);
+  });
+
+  it("leaves a grid alone unless asked", () => {
+    expect(prepare(grid(6, 5), false)).toHaveLength(30);
+  });
+});

@@ -3,7 +3,7 @@
  * to save before leaving any other way.
  */
 import { state } from "@/state";
-import { t } from "@/lib/i18n";
+import { t, tCount } from "@/lib/i18n";
 import { showToast } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import { invalidateLoadViewCache } from "@/views/load";
@@ -43,12 +43,14 @@ export function createSaveActions({ vs, showStatus, hideStatus, isReadingFile }:
     let exportData = data.data;
     const lineStyles = Engine.cachedPrepData?.lineStyles || [];
     let decodedSvgString: string | null = null;
+    /** Hidden layers too big to keep in the file. */
+    const leftOut: string[] = [];
     if (data.format === "svg" && exportData) {
       decodedSvgString = new TextDecoder().decode(exportData);
       const hiddenLayerNames = (Engine.cachedPrepData?.layers || [])
         .filter((l: any) => l.visible === false)
         .map((l: any) => String(l.name || ""));
-      decodedSvgString = tagLayersInSvg(decodedSvgString, hiddenLayerNames);
+      decodedSvgString = tagLayersInSvg(decodedSvgString, hiddenLayerNames, { leftOut });
       // Styles and paths hidden here stay in the file, hidden, so the project view can show them.
       decodedSvgString = embedImportEdits(
         decodedSvgString,
@@ -96,6 +98,8 @@ export function createSaveActions({ vs, showStatus, hideStatus, isReadingFile }:
       hideStatus();
       return;
     }
+
+    if (leftOut.length > 0) showToast(tCount("Import.hiddenLayersLeftOut", leftOut.length));
 
     const savedName = res.record?.name || fileName;
     savedProjectId = res.projectId;
@@ -148,7 +152,8 @@ export function createSaveActions({ vs, showStatus, hideStatus, isReadingFile }:
     const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false && s.type === "image").map((s: any) => s.id);
     vs.loadPendingExport = true;
     showStatus(t("Common.saving"));
-    // Hidden paths are kept in the file too (marked hidden by handleExportResult).
+    // Hidden paths are kept in the file too (marked hidden by handleExportResult). A hidden layer
+    // that's very big is left out there.
     Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined, []);
   };
 

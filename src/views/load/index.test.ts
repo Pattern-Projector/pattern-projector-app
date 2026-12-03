@@ -48,7 +48,7 @@ describe("Load View", () => {
       expect(card?.querySelector(".card-mode-tab.is-project")?.textContent).toContain("Project");
       expect(card?.querySelector(".card-mode-tab.is-project")?.classList.contains("is-active")).toBe(true);
       expect(card?.querySelector(".open-card-tagline")?.textContent).toBe(
-        "Mirror on the fly, draw on the pattern, and project from this screen or a 2nd window",
+        "Mirror pattern pieces, draw changes, and project to a separate screen.",
       );
       // Tapping the lit tab leaves it lit; tapping the other one picks it.
       (card?.querySelector(".card-mode-tab.is-project") as HTMLButtonElement).click();

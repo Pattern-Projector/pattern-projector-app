@@ -615,6 +615,10 @@
     "doneProject": "Save and open in Project",
     "pagesLoaded": "{n} pages loaded",
     "layersLoaded": "{n} layers loaded",
+    "hiddenLayersLeftOut": {
+      "one": "A hidden layer was too big to keep, so it was left out. Import the PDF again to use it.",
+      "other": "{n} hidden layers were too big to keep, so they were left out. Import the PDF again to use them."
+    },
     "finalizing": "Finishing the PDF…",
     "preparing": "Preparing the PDF…",
     "exportFailed": "Export failed: {error}",
