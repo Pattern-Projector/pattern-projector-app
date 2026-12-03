@@ -635,6 +635,18 @@ html[data-theme="dark"] .card-tabbar {
   justify-content: center;
 }
 
+/* The card clips what's outside it, so these two don't jump on hover (the ghost button's lift would
+   cut off their top edge): hover is a light tint inside the button. */
+@media (hover: hover) {
+  .recent-card .card-tabbar .btn-card-menu:not(:disabled):hover,
+  .recent-card .card-tabbar .btn-remove-card:not(:disabled):hover {
+    transform: none;
+    box-shadow: none;
+    border-color: transparent;
+    background: color-mix(in srgb, var(--primary-contrast) 10%, transparent);
+  }
+}
+
 @media (pointer: coarse) {
   .recent-card .card-tabbar .btn-card-menu,
   .recent-card .card-tabbar .btn-remove-card {
