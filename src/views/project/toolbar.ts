@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { renderToolbar } from "@/components/toolbar";
+import { renderToolbar, renderToolbarGroup } from "@/components/toolbar";
+import { renderButton } from "@/components/button";
 import * as Engine from "@/views/project/engine";
 import { renderShowButton } from "@/components/show-hide-bar";
 import { withShortcut } from "@/lib/shortcuts";
@@ -52,16 +53,18 @@ function alignIcon(): HTMLElement {
 function lineColourButton(actions: ProjectActions): HTMLElement {
   const colour = getLineColour();
   const title = `${t("Project.lineColour")}: ${lineColourLabel(colour)}`;
-  return el("button", {
-    class: "btn-ghost btn-line-colour",
+  return renderButton({
+    variant: "ghost",
+    className: "btn-line-colour",
+    icon: colourModeIcon(colour),
     title,
-    "aria-label": title,
-    "data-label": t("Project.lineColour"),
+    ariaLabel: title,
+    label: t("Project.lineColour"),
     onclick: () => {
       setLineColour(nextLineColour(colour));
       actions.refreshView();
     },
-  }, [colourModeIcon(colour)]);
+  });
 }
 
 /**
@@ -72,26 +75,30 @@ function lineColourButton(actions: ProjectActions): HTMLElement {
 function renderCalibrateRail(s: Engine.ProjectSettings, actions: ProjectActions): HTMLElement {
   const extendButton = renderProjectOnButton();
   return renderToolbar([
-    el("div", { class: "toolbar-group" }, [
+    renderToolbarGroup([
       lineColourButton(actions),
       ...(extendButton ? [extendButton] : []),
-      el("button", {
-        class: "btn-ghost btn-reset-calibrate",
+      renderButton({
+        variant: "ghost",
+        className: "btn-reset-calibrate",
+        icon: "undo",
         title: t("Common.reset"),
-        "aria-label": t("Common.reset"),
-        "data-label": t("Common.reset"),
+        ariaLabel: t("Common.reset"),
+        label: t("Common.reset"),
         onclick: () => {
           actions.resetSession();
           actions.refreshView();
         },
-      }, [icon("undo")]),
-      el("button", {
-        class: "btn-primary btn-done btn-save-project-calibrate",
+      }),
+      renderButton({
+        variant: "done",
+        className: "btn-save-project-calibrate",
+        icon: "check",
         title: t("Project.saveCalibration"),
-        "aria-label": t("Project.saveCalibration"),
-        "data-label": t("Project.saveCalibration"),
+        ariaLabel: t("Project.saveCalibration"),
+        label: t("Project.saveCalibration"),
         onclick: () => actions.startProjecting(),
-      }, [icon("check")]),
+      }),
     ]),
   ]);
 }
@@ -106,20 +113,23 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   });
   rotateEllipsis.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="4" viewBox="0 0 12 4" fill="currentColor"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="10" cy="2" r="1.3"/></svg>`;
 
-  const rotateBtn: HTMLButtonElement = el("button", {
-    class: `btn-ghost btn-rotate ${isCustomAngle ? "has-custom-angle" : ""} ${s.showRotateMenu ? "active" : ""}`,
+  const rotateBtn = renderButton({
+    variant: "ghost",
+    className: `btn-rotate ${isCustomAngle ? "has-custom-angle" : ""}`.trim(),
+    icon: "rotate_right",
     title: withShortcut(t("Common.rotateRight"), "rotateCW"),
-    "data-label": t("Common.rotate"),
-  }, [
-    icon("rotate_right"),
-    rotateEllipsis,
-    ...(isCustomAngle ? [
+    label: t("Common.rotate"),
+    active: s.showRotateMenu,
+  });
+  rotateBtn.appendChild(rotateEllipsis);
+  if (isCustomAngle) {
+    rotateBtn.appendChild(
       el("span", {
         class: "rotate-btn-badge",
         title: t("Project.rotated").replace("{n}", String(Math.round(s.rotation))),
-      }, [`${Math.round(s.rotation)}°`])
-    ] : []),
-  ]) as HTMLButtonElement;
+      }, [`${Math.round(s.rotation)}°`]),
+    );
+  }
   // A tap turns a quarter; a long press, right-click or the ellipsis opens the rotation toolbar.
   bindHoldButton(rotateBtn, {
     isOpen: () => !!s.showRotateMenu,
@@ -130,62 +140,78 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   });
 
   // 1. Pattern Orientation: Rotate (action + more options ⋯), Flip H, Flip V
-  const orientationGroup = el("div", { class: "toolbar-group" }, [
+  const orientationGroup = renderToolbarGroup([
     rotateBtn,
-    el("button", {
-      class: "btn-ghost",
+    renderButton({
+      variant: "ghost",
+      icon: "flip",
       title: withShortcut(t("Common.flipHorizontal"), "flipH"),
-      "data-label": t("Common.flipH"),
+      label: t("Common.flipH"),
       onclick: () => actions.flipH(),
-    }, [icon("flip")]),
-    el("button", {
-      class: "btn-ghost",
+    }),
+    renderButton({
+      variant: "ghost",
+      icon: icon("flip", { style: "transform: rotate(90deg)" }),
       title: withShortcut(t("Common.flipVertical"), "flipV"),
-      "data-label": t("Common.flipV"),
+      label: t("Common.flipV"),
       onclick: () => actions.flipV(),
-    }, [icon("flip", { style: "transform: rotate(90deg)" })]),
+    }),
   ]);
 
   // 2. View: Magnify (mode), Zoom Out (one-shot action)
-  const viewportGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: `btn-ghost btn-magnify has-mode ${s.isMagnifying ? "active" : ""}`,
+  const viewportGroup = renderToolbarGroup([
+    renderButton({
+      variant: "ghost",
+      className: "btn-magnify has-mode",
+      icon: "zoom_in",
       title: withShortcut(t("Header.magnify"), "magnify"),
+      active: s.isMagnifying,
       onclick: () => actions.toggleMagnify(),
-    }, [icon("zoom_in")]),
-    el("button", {
-      class: `btn-ghost btn-zoom-out has-mode ${s.isZoomedOut ? "active" : ""}`,
+    }),
+    renderButton({
+      variant: "ghost",
+      className: "btn-zoom-out has-mode",
+      icon: "picture_in_picture",
       title: withShortcut(t("Header.zoomOut"), "fit"),
+      active: s.isZoomedOut,
       onclick: () => actions.toggleZoomOut(),
-    }, [icon("picture_in_picture")]),
+    }),
   ]);
 
   // 3. On-Pattern Tools: Align & Measure (mode), Pen (mode)
-  const toolGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: `btn-ghost btn-guideline has-mode ${s.showGuideline ? "active" : ""}`,
+  const toolGroup = renderToolbarGroup([
+    renderButton({
+      variant: "ghost",
+      className: "btn-guideline has-mode",
+      icon: alignIcon(),
       title: withShortcut(t("Core.guideline"), "guideline"),
-      "data-label": t("Core.align"),
+      label: t("Core.align"),
+      active: s.showGuideline,
       onclick: () => actions.toggleGuideline(),
-    }, [alignIcon()]),
-    el("button", {
-      class: `btn-ghost btn-pen btn-drafting has-mode ${s.showDraftingToolbar ? "active" : ""}`,
+    }),
+    renderButton({
+      variant: "ghost",
+      className: "btn-pen btn-drafting has-mode",
+      icon: "pen",
       title: withShortcut(t("Edit.pen"), "line"),
-      "data-label": t("Edit.pen"),
+      label: t("Edit.pen"),
+      active: s.showDraftingToolbar,
       onclick: () => actions.toggleDraftingToolbar(),
-    }, [icon("pen")]),
+    }),
   ]);
 
   // 4. Setup: Show (when pattern has layers), Display (popover), Calibrate (mode)
-  const setupGroup = el("div", { class: "toolbar-group" }, [
+  const setupGroup = renderToolbarGroup([
     ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
     renderDisplayButton(s.patternScale, actions.refreshView),
-    el("button", {
-      class: "btn-ghost btn-recalibrate",
+    renderButton({
+      variant: "ghost",
+      className: "btn-recalibrate",
+      icon: "perspective",
       title: t("Core.navCalibration"),
-      "data-label": t("Core.navCalibration"),
+      label: t("Core.navCalibration"),
       onclick: () => actions.recalibrate(),
-    }, [icon("perspective")]),
+    }),
   ]);
 
   const content: HTMLElement[] = [orientationGroup, viewportGroup, toolGroup, setupGroup];

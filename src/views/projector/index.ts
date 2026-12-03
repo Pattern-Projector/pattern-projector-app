@@ -7,6 +7,7 @@ import * as Engine from "@/views/project/engine";
 import { updateTransform, setStitchedDimensionsOverride } from "@/views/project/rendering";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { renderButton } from "@/components/button";
 import { el, isFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
@@ -75,13 +76,14 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
   workspace.append(calWrapper, patternLayer, mirroredLayer, webglRenderer.canvas, viewportRect, guidelinesSvg, draftingSvg);
   const waiting = el("div", { class: "projector-waiting" }, [t(native ? "Extend.waitingApp" : "Extend.waiting")]);
   const picker = el("div", { class: "projector-picker", style: "display: none;" });
-  const fullscreenBtn = el("button", {
-    type: "button",
-    class: "btn-primary projector-fullscreen-btn",
-    style: "display: none;",
-    title: t("Header.fullscreen"),
+  const fullscreenBtn = renderButton({
+    variant: "primary",
+    className: "projector-fullscreen-btn",
+    icon: "fullscreen",
+    text: t("Header.fullscreen"),
     onclick: () => void goFullscreenOn(),
-  }, [icon("fullscreen"), el("span", {}, [t("Header.fullscreen")])]);
+  });
+  fullscreenBtn.style.display = "none";
   const mainArea = el("div", { class: "project-main-area" }, [filtersSvg, workspace, gridOverlay]);
   // The controller's pointer, so you can see on the mat where it is.
   const cursor = el("svg", { class: "projector-cursor", "aria-hidden": "true" }) as SVGSVGElement;

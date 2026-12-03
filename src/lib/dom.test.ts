@@ -44,14 +44,14 @@ describe("DOM Helper (el)", () => {
   });
 
   it("should mirror title to data-tooltip and detect icon-only buttons", () => {
-    const iconBtn = el("button", { class: "btn-ghost", title: "Rotate 90 (R)" }, [
+    const iconBtn = el("button", { class: "ui-btn--ghost", title: "Rotate 90 (R)" }, [
       icon("rotate_right")
     ]);
     expect(iconBtn.getAttribute("title")).toBe("Rotate 90 (R)");
     expect(iconBtn.getAttribute("data-tooltip")).toBe("Rotate 90 (R)");
     expect(iconBtn.getAttribute("data-icon-only")).toBe("true");
 
-    const textBtn = el("button", { class: "btn-primary", title: "Confirm Action" }, [
+    const textBtn = el("button", { class: "ui-btn--primary", title: "Confirm Action" }, [
       "Confirm Action"
     ]);
     expect(textBtn.getAttribute("data-tooltip")).toBe("Confirm Action");

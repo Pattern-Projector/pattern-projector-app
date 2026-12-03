@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { renderButton } from "@/components/button";
 import { t, tCount } from "@/lib/i18n";
 
 /**
@@ -45,18 +46,22 @@ export function renderSelectionBar(callbacks: SelectionBarCallbacks): HTMLElemen
   const none = total === 0;
 
   // Text, not an eye icon: the eye already means the Show/Hide tool itself.
-  const showAllBtn = el("button", {
-    class: `btn-ghost keep-selected-btn show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`,
+  const showAllBtn = renderButton({
+    variant: "ghost",
+    className: `keep-selected-btn show-all-btn ${hiddenCount === 0 ? "disabled" : ""}`.trim(),
+    text: t("Common.showAll"),
     disabled: hiddenCount === 0,
     onclick: () => callbacks.onShowAll(),
-  }, [t("Common.showAll")]);
+  });
 
   const action = (cls: string, label: string, onclick: () => void) =>
-    el("button", {
-      class: `btn-ghost keep-selected-btn ${cls} ${none ? "disabled" : ""}`,
+    renderButton({
+      variant: "ghost",
+      className: `keep-selected-btn ${cls} ${none ? "disabled" : ""}`.trim(),
+      text: label,
       disabled: none,
       onclick,
-    }, [label]);
+    });
 
   const selectedGroup = el("div", { class: "control-group selected-actions-group" }, [
     el("label", summary ? { title: summary } : {}, [none ? t("LayerMenu.selected") : `${t("LayerMenu.selected")} (${summary})`]),

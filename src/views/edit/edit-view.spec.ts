@@ -380,7 +380,7 @@ test.describe("Edit view", () => {
     await page.mouse.move(ws!.x + 220, ws!.y + 200);
     await page.mouse.up();
 
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await expect(page.locator(".view-load")).toBeVisible();
 

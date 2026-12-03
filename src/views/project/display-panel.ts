@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { icon, type IconName } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 import * as Engine from "@/views/project/engine";
 import * as Extend from "@/lib/extend/controller";
 import { anchoredPopover } from "@/components/anchored-popover";
@@ -120,12 +121,13 @@ function fillDisplayPanel(panel: HTMLElement, onRefresh?: () => void) {
 /** The rail button that opens the Display panel. It shows a scale that isn't 100%. */
 export function renderDisplayButton(patternScale = 100, onRefresh?: () => void): HTMLElement {
   const open = displayPanel.isOpen();
-  const btn: HTMLElement = el("button", {
-    class: `btn-ghost btn-display has-popover ${open ? "active" : ""}`,
+  const btn = renderButton({
+    variant: "ghost",
+    className: "btn-display has-popover",
+    icon: "tune",
     title: t("Core.display"),
-    "data-label": t("Core.display"),
-    "aria-haspopup": "dialog",
-    "aria-expanded": open ? "true" : "false",
+    label: t("Core.display"),
+    active: open,
     onclick: () => {
       if (displayPanel.isOpen()) {
         displayPanel.close();
@@ -147,15 +149,17 @@ export function renderDisplayButton(patternScale = 100, onRefresh?: () => void):
         document.querySelector(".btn-display")?.classList.remove("active");
       });
     },
-  }, [
-    icon("tune"),
-    ...(patternScale !== 100
-      ? [el("span", {
-          class: "rail-value-badge",
-          title: t("Project.patternScale").replace("{n}", String(Math.round(patternScale))),
-        }, [`${Math.round(patternScale)}%`])]
-      : []),
-  ]);
+  });
+  btn.setAttribute("aria-haspopup", "dialog");
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (patternScale !== 100) {
+    btn.appendChild(
+      el("span", {
+        class: "rail-value-badge",
+        title: t("Project.patternScale").replace("{n}", String(Math.round(patternScale))),
+      }, [`${Math.round(patternScale)}%`]),
+    );
+  }
   return btn;
 }
 
@@ -166,12 +170,15 @@ export function renderDisplayButton(patternScale = 100, onRefresh?: () => void):
 export function renderProjectOnButton(): HTMLElement | null {
   if (!Extend.canExtend()) return null;
   const extended = Extend.isExtended();
-  const btn: HTMLElement = el("button", {
-    class: `btn-ghost btn-extend has-popover ${extended ? "active" : ""}`.trim(),
-    title: `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
-    "aria-label": `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`,
-    "data-label": t("Extend.projectFrom"),
-    "aria-haspopup": "menu",
+  const label = `${t("Extend.projectFrom")}: ${extended ? t("Extend.extendedDisplay") : t("Extend.thisScreen")}`;
+  const btn = renderButton({
+    variant: "ghost",
+    className: "btn-extend has-popover",
+    icon: extended ? "launch" : "desktop_windows",
+    title: label,
+    ariaLabel: label,
+    label: t("Extend.projectFrom"),
+    active: extended,
     onclick: () => {
       if (projectOnMenu.isOpen()) {
         projectOnMenu.close();
@@ -200,6 +207,7 @@ export function renderProjectOnButton(): HTMLElement | null {
       ]);
       projectOnMenu.show(menu, btn, () => { closedAt = Date.now(); });
     },
-  }, [icon(extended ? "launch" : "desktop_windows")]);
+  });
+  btn.setAttribute("aria-haspopup", "menu");
   return btn;
 }

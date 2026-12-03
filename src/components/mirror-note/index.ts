@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { renderButton } from "@/components/button";
 import "./index.css";
 import { t } from "@/lib/i18n";
 
@@ -10,6 +11,11 @@ import { t } from "@/lib/i18n";
 export function renderMirrorNote(message: string, onTurnOffMirror: () => void): HTMLElement {
   return el("div", { class: "mirror-note", role: "note" }, [
     el("span", { class: "mirror-note-text" }, [message]),
-    el("button", { type: "button", class: "btn-primary mirror-note-btn", onclick: () => onTurnOffMirror() }, [t("Project.turnOffMirror")]),
+    renderButton({
+      variant: "primary",
+      className: "mirror-note-btn",
+      text: t("Project.turnOffMirror"),
+      onclick: () => onTurnOffMirror(),
+    }),
   ]);
 }

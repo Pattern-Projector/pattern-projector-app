@@ -10,6 +10,7 @@
  * Enter or Tab), or tapped to open its cutting under its row in the drawer.
  */
 import { el } from "@/lib/dom";
+import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 import { icon } from "@/lib/icons";
 import { MAIN_FABRIC_ID, MAX_CUT_COUNT, guessCutting, isUsualTurn, rightWayUp, turnedOver, withTurns, type CutRow, type FabricKind } from "@/lib/cutting";
@@ -149,22 +150,25 @@ function rowElement(piece: paper.Layer, row: CutRow, rows: CutRow[], pieceOnFold
   const top = el("div", { class: "edit-cutting-row-top" }, [
     fabric,
     ...(inline ? [inline] : []),
-    el("button", {
-      type: "button",
-      class: "btn-ghost icon-only edit-cutting-remove",
+    renderButton({
+      variant: "ghost",
+      iconOnly: true,
+      className: "edit-cutting-remove",
+      icon: "close",
       title: t("Common.remove"),
-      "aria-label": t("Common.remove"),
+      ariaLabel: t("Common.remove"),
       onclick: () => changeRows(piece, a, (next) => next.filter((r) => r.fabric !== row.fabric)),
-    }, [icon("close")]),
+    }),
   ]);
   // On the fold for the whole piece; with more than one fabric, one can be the exception.
   const notOnFold = pieceOnFold && rows.length > 1
-    ? [el("button", {
-        type: "button",
-        class: `btn-ghost edit-cutting-not-fold ${row.onFold ? "" : "active"}`.trim(),
-        "aria-pressed": String(!row.onFold),
+    ? [renderButton({
+        variant: "ghost",
+        className: "edit-cutting-not-fold",
+        text: t("Edit.notOnFold"),
+        active: !row.onFold,
         onclick: () => replace((r) => ({ ...r, onFold: !r.onFold })),
-      }, [t("Edit.notOnFold")])]
+      })]
     : [];
   const secondary = [...extra, ...notOnFold];
   return el("div", { class: "edit-cutting-row", "data-fabric": row.fabric }, [
@@ -298,13 +302,15 @@ function renderLineChip(opts: {
       ]),
     ]),
     ...(opts.onClear
-      ? [el("button", {
-          type: "button",
-          class: "btn-ghost icon-only edit-cutting-line-clear",
+      ? [renderButton({
+          variant: "ghost",
+          iconOnly: true,
+          className: "edit-cutting-line-clear",
+          icon: "close",
           title: t("Common.remove"),
-          "aria-label": t("Common.remove"),
+          ariaLabel: t("Common.remove"),
           onclick: opts.onClear,
-        }, [icon("close")])]
+        })]
       : []),
   ]);
 }
@@ -390,13 +396,15 @@ export function renderCuttingEditor(piece: paper.Layer, a: Redraw): HTMLElement 
     ...rows.map((row) => rowElement(piece, row, rows, onFold, a)),
     ...(rows.length === 0 ? [note("edit-cutting-left-out", t("Edit.leftOut"))] : []),
     ...(more
-      ? [el("button", {
-          type: "button",
-          class: "btn-ghost edit-cutting-add",
+      ? [renderButton({
+          variant: "ghost",
+          className: "edit-cutting-add",
+          icon: "add",
+          text: t("Edit.addFabric"),
           onclick: () => {
             changeRows(piece, a, (next) => [...next, { fabric: resolveChoice(more.value), count: 1, onFold }]);
           },
-        }, [icon("add"), t("Edit.addFabric")])]
+        })]
       : []),
   ]);
 }

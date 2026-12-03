@@ -1,6 +1,7 @@
 import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { createModal } from "@/components/modal";
+import { renderButton } from "@/components/button";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { state } from "@/state";
 import { icon, type IconName } from "@/lib/icons";
@@ -102,31 +103,25 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
   }
 
   const modalActions = [
-    el(
-      "button",
-      {
-        class: "btn-primary",
-        onclick: () => close(),
-      },
-      [t("Common.gotIt")]
-    ),
+    renderButton({
+      variant: "primary",
+      text: t("Common.gotIt"),
+      onclick: () => close(),
+    }),
   ];
 
   if (reason === "open") {
     modalActions.unshift(
-      el(
-        "button",
-        {
-          class: "btn-ghost",
-          onclick: () => {
-            localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
-            close();
-            state.notifyChrome();
-            showOpenInstructions("install");
-          },
+      renderButton({
+        variant: "ghost",
+        text: t("Core.reinstall"),
+        onclick: () => {
+          localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+          close();
+          state.notifyChrome();
+          showOpenInstructions("install");
         },
-        [t("Core.reinstall")]
-      )
+      }),
     );
   }
 

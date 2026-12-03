@@ -14,6 +14,7 @@ import { openPatternMode, type PatternMode } from "@/lib/navigation";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
 import { icon, patternEditIcon } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 
 /** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
 function isRailHorizontal(): boolean {
@@ -125,49 +126,60 @@ export function renderLibraryActions(): HTMLElement[] {
       : 0;
     const isUnsupportedDesktop = !isMobile && !isChromium && safariVersion < 17;
 
-    const installBtn = el(
-      "button",
-      {
-        id: "btn-install",
-        class: "btn-ghost library-action",
-        onclick: async () => {
-          if (looksInstalled) {
-            if (isChromeAndroid) {
-              // On Android Chrome, navigating to scope triggers the intent if installed.
-              // We set a flag to detect if it fails and just reloads the page.
-              sessionStorage.setItem(STORAGE_KEYS.PWA_OPEN_ATTEMPT, "true");
-              window.location.href = "/";
-            } else {
-              showOpenInstructions("open");
+    const installBtn = renderButton({
+      id: "btn-install",
+      variant: "action",
+      className: "library-action",
+      icon: looksInstalled ? "launch" : "install_desktop",
+      text: looksInstalled ? t("Core.open") : t("Core.install"),
+      onclick: async () => {
+        if (looksInstalled) {
+          if (isChromeAndroid) {
+            // On Android Chrome, navigating to scope triggers the intent if installed.
+            // We set a flag to detect if it fails and just reloads the page.
+            sessionStorage.setItem(STORAGE_KEYS.PWA_OPEN_ATTEMPT, "true");
+            window.location.href = "/";
+          } else {
+            showOpenInstructions("open");
+          }
+        } else {
+          if (isUnsupportedDesktop) {
+            showOpenInstructions("unsupported");
+            return;
+          }
+
+          if (isInstallable) {
+            installState.prompt.prompt();
+            const { outcome } = await installState.prompt.userChoice;
+            if (outcome === "accepted") {
+              state.notifyChrome();
             }
           } else {
-            if (isUnsupportedDesktop) {
-              showOpenInstructions("unsupported");
-              return;
-            }
-            
-            if (isInstallable) {
-              installState.prompt.prompt();
-              const { outcome } = await installState.prompt.userChoice;
-              if (outcome === "accepted") {
-                state.notifyChrome();
-              }
-            } else {
-              // Show instructions on how to manually install the app
-              showOpenInstructions("install");
-            }
+            // Show instructions on how to manually install the app
+            showOpenInstructions("install");
           }
-        },
+        }
       },
-      [
-        icon(looksInstalled ? "launch" : "install_desktop"),
-        el("span", {}, [looksInstalled ? t("Core.open") : t("Core.install")]),
-      ],
-    );
+    });
     actions.push(installBtn);
   }
 
   return actions;
+}
+
+/** Shared logo/menu button used in both the app rail and the library header. */
+export function renderMenuButton(className?: string): HTMLButtonElement {
+  const logoSpan = el("span", { class: "logo" });
+  logoSpan.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
+  return renderButton({
+    variant: "menu",
+    className,
+    icon: logoSpan,
+    title: t("Core.menu"),
+    ariaLabel: t("Core.menu"),
+    label: t("Core.alpha"),
+    onclick: () => toggleSidebar(),
+  });
 }
 
 export function renderHeader() {
@@ -178,22 +190,8 @@ export function renderHeader() {
   const actions: HTMLElement[] = state.headerActions ? [...state.headerActions] : [];
 
   const horizontal = isRailHorizontal();
-  const logoSpan = el("span", { class: "logo" });
-  logoSpan.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
 
-  const headerLeftContent: HTMLElement[] = [
-    el(
-      "button",
-      {
-        class: "btn-ghost icon-only btn-menu",
-        title: t("Core.menu"),
-        "aria-label": t("Core.menu"),
-        "data-label": t("Core.alpha"),
-        onclick: () => toggleSidebar(),
-      },
-      [logoSpan],
-    ),
-  ];
+  const headerLeftContent: HTMLElement[] = [renderMenuButton()];
 
   // Alter / Project folder tabs live under the logo on the rail in both Alter and Project views.
   // Since there are only two modes, tapping anywhere on the tab strip toggles to the other mode

@@ -14,9 +14,9 @@ describe("makeFloatingDraggable", () => {
     Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
   });
 
-  it("prepends a drag handle without adding a button that could intercept .btn-ghost selectors", () => {
+  it("prepends a drag handle without adding a button that could intercept .ui-btn--ghost selectors", () => {
     const panel = el("div", { class: "test-toolbar" }, [
-      el("button", { class: "btn-ghost" }, ["First tool"]),
+      el("button", { class: "ui-btn--ghost" }, ["First tool"]),
     ]);
     const handle = makeFloatingDraggable(panel, {
       id: "test-toolbar",
@@ -27,7 +27,7 @@ describe("makeFloatingDraggable", () => {
     expect(handle.classList.contains("floating-drag-handle")).toBe(true);
     expect(handle.classList.contains("floating-drag-handle-horizontal")).toBe(true);
     expect(handle.querySelector(".floating-drag-pill")).not.toBeNull();
-    expect(panel.querySelector(".btn-ghost")?.textContent).toBe("First tool");
+    expect(panel.querySelector(".ui-btn--ghost")?.textContent).toBe("First tool");
   });
 
   it("adds a second handle at the far end, and doesn't pile handles up on re-render", () => {

@@ -315,7 +315,7 @@
   background: var(--bg-header);
 }
 
-.rail-tools .toolbar-group .btn-ghost:not(.active) {
+.rail-tools .toolbar-group .ui-btn--ghost:not(.active) {
   background: transparent;
 }
 
@@ -346,7 +346,7 @@
   display: block;
 }
 
-.app-rail .btn-menu {
+.app-rail .ui-btn--menu {
   background: transparent;
   border: none;
   border-radius: 9px;
@@ -356,19 +356,19 @@
   transition: background 0.15s ease, transform 0.1s ease;
 }
 
-.app-rail.rail-horizontal .btn-menu {
+.app-rail.rail-horizontal .ui-btn--menu {
   margin-top: 0;
   margin-left: 6px;
 }
 
 @media (hover: hover) {
-  .app-rail .btn-menu:hover {
+  .app-rail .ui-btn--menu:hover {
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
     color: var(--text-main);
   }
 }
 
-.app-rail .btn-menu:active {
+.app-rail .ui-btn--menu:active {
   transform: scale(0.95);
 }
 

@@ -376,45 +376,14 @@
     ) !important;
   }
 
-.import-panel-strip {
-  --floating-left: var(--rail-offset, 76px);
-  --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-height: 54px;
-  padding: 0.4rem 0.6rem;
-  box-sizing: border-box;
-  border: 2px solid var(--border-main);
-  border-radius: 12px;
-  background: var(--bg-header);
-  overflow: visible;
-  /* Floats over the pattern, sized to its content with rounded corners, overflowing the screen rather than shrinking. */
-  position: absolute;
-  top: var(--floating-top);
-  left: var(--floating-left);
-  /* Centred across the screen to start, with as much room each side as the rail takes (too wide
-     to fit, it starts by the rail). Moved, it stays where it's put. */
-  right: var(--floating-left);
-  margin-inline: auto;
-  width: max-content;
-  max-width: none;
-  z-index: 20;
-}
-
-/* The tools sit straight on the toolbar's tint, as the rail's do. */
-.import-panel-strip .btn-ghost:not(.active) {
+/* The tools sit straight on the toolbar's tint, as the rail's do (positioning & surface from .ui-toolbar-strip). */
+.import-panel-strip .ui-btn--ghost:not(.active) {
   background: transparent;
 }
 
 .import-panel-strip > .app-toolbar {
   flex: 0 0 auto;
   width: max-content;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
 }
 
 .import-panel-strip .toolbar-section {

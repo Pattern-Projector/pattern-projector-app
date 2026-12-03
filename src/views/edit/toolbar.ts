@@ -10,6 +10,8 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { canDeleteForTool, deleteForTool } from "@/views/edit/delete";
 import { renderDropdown } from "@/components/dropdown";
+import { renderButton } from "@/components/button";
+import { renderToolbarGroup } from "@/components/toolbar";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
@@ -55,16 +57,19 @@ export interface EditActions {
 }
 
 function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); title: string; label?: string; active?: boolean; disabled?: boolean; className?: string; onclick: () => void; iconStyle?: string }) {
-  return el("button", {
-    class: `btn-ghost ${opts.className ?? ""} ${opts.active ? "active" : ""}`.trim(),
-    title: opts.title,
-    ...(opts.label ? { "data-label": opts.label } : {}),
-    "aria-pressed": opts.active === undefined ? undefined : String(opts.active),
-    disabled: !!opts.disabled,
-    onclick: opts.onclick,
-  }, [typeof opts.icon === "string"
+  const glyph = typeof opts.icon === "string"
     ? icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) })
-    : opts.icon()]);
+    : opts.icon();
+  return renderButton({
+    variant: "ghost",
+    className: opts.className,
+    icon: glyph,
+    title: opts.title,
+    label: opts.label,
+    active: opts.active,
+    disabled: opts.disabled,
+    onclick: opts.onclick,
+  });
 }
 
 
@@ -88,27 +93,31 @@ function alterModeButtons(actions: EditActions): HTMLElement {
     actions.refresh();
     actions.refreshCanvas();
   };
-  return el("div", { class: "toolbar-group edit-mode-buttons" }, [
-    el("button", {
-      type: "button",
-      class: "btn-ghost edit-alter-cancel",
+  return renderToolbarGroup([
+    renderButton({
+      variant: "ghost",
+      className: "edit-alter-cancel",
+      icon: "close",
+      text: t("Common.cancel"),
       title: withShortcut(t("Common.cancel"), "cancel"),
       onclick: () => {
         AlterEngine.cancelAlteration();
         redraw();
       },
-    }, [icon("close"), t("Common.cancel")]),
-    el("button", {
-      type: "button",
-      class: "btn-primary edit-alter-apply",
+    }),
+    renderButton({
+      variant: "primary",
+      className: "edit-alter-apply",
+      icon: "check",
+      text: t("Common.apply"),
       disabled: !isAlterReady(),
       onclick: () => {
         if (isCommitSpread) AlterEngine.commitAlteration();
         else AlterEngine.commitBustAlteration();
         redraw();
       },
-    }, [icon("check"), t("Common.apply")]),
-  ]);
+    }),
+  ], "edit-mode-buttons");
 }
 
 /** The rail: the tools (filled while on), then Delete. */
@@ -202,16 +211,19 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
 }
 
 function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
-  return el("button", {
-    class: `btn-ghost icon-only ${opts.className ?? ""} ${opts.danger ? "danger" : ""} ${opts.active ? "active" : ""}`.trim(),
+  return renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: `${opts.className ?? ""} ${opts.danger ? "danger" : ""}`.trim(),
+    icon: icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }),
     title: opts.title,
-    ...(opts.label ? { "data-label": opts.label } : {}),
-    disabled: !!opts.disabled,
-    ...(opts.active === undefined ? {} : { "aria-pressed": String(opts.active) }),
+    label: opts.label,
+    active: opts.active,
+    disabled: opts.disabled,
     onclick: () => {
       if (!opts.disabled) opts.onclick();
     },
-  }, [icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) })]);
+  });
 }
 
 function selectedItems(): paper.Item[] {
@@ -687,15 +699,18 @@ const PX_PER: Record<"in" | "cm", number> = { in: 96, cm: 96 / 2.54 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function textButton(opts: { icon?: IconName; text: string; title?: string; primary?: boolean; active?: boolean; disabled?: boolean; className?: string; onclick: () => void }) {
-  return el("button", {
-    class: `${opts.primary ? "btn-primary" : "btn-ghost"} ${opts.active ? "active" : ""} ${opts.className ?? ""}`.trim(),
-    title: opts.title ?? opts.text,
-    disabled: !!opts.disabled,
-    ...(opts.active === undefined ? {} : { "aria-pressed": String(opts.active) }),
+  return renderButton({
+    variant: opts.primary ? "primary" : "ghost",
+    className: opts.className,
+    icon: opts.icon,
+    text: opts.text,
+    ...(opts.title ? { title: opts.title } : {}),
+    active: opts.active,
+    disabled: opts.disabled,
     onclick: () => {
       if (!opts.disabled) opts.onclick();
     },
-  }, [...(opts.icon ? [icon(opts.icon)] : []), opts.text]);
+  });
 }
 
 /** The rectangle's size. */

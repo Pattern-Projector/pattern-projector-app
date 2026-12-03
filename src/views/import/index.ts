@@ -20,6 +20,7 @@ import { createPageGrid } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
 import { computeConnectedPathGroups } from "./path-connectivity";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
+import { renderToolbarStrip } from "@/components/toolbar";
 import { spinner } from "@/lib/icons";
 import { createViewState } from "./view-state";
 import { createSelectionActions } from "./selection";
@@ -418,7 +419,7 @@ export function renderImportView(): ViewResult {
   body.appendChild(preview.element);
 
   const viewChildren: HTMLElement[] = [body, status];
-  const importStrip = el("div", { class: "import-panel-strip" }, [toolbar]);
+  const importStrip = renderToolbarStrip([toolbar], { className: "import-panel-strip" });
   makeFloatingDraggable(importStrip, { id: "import-toolbar", orientation: "horizontal" });
   viewChildren.unshift(importStrip);
 

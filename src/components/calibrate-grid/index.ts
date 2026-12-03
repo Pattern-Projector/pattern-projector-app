@@ -10,7 +10,8 @@ import { INSET_INDEX, getInsetPoint, getHandlePoint, moveInsetPoint } from "./in
 import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 import { nudgeCalibrationPoints, heldNudgePixels } from "@/components/movement-pad";
-import { icon, setSpinner } from "@/lib/icons";
+import { renderButton } from "@/components/button";
+import { setSpinner } from "@/lib/icons";
 
 const ARROW_DIRECTIONS: Record<string, "up" | "down" | "left" | "right"> = {
   ArrowUp: "up",
@@ -32,11 +33,14 @@ export function renderCalibrateControls(
 
   if (onSaveAndProject) {
     controls.push(
-      el("button", {
-        class: "rail-btn-labeled btn-primary btn-done btn-save-project-calibrate",
-        title: t("Core.saveAndProject"),
-        "aria-label": t("Core.saveAndProject"),
-        "data-label": t("Core.saveAndProject"),
+      renderButton({
+        variant: "done",
+        labeled: true,
+        className: "btn-save-project-calibrate",
+        icon: "videocam",
+        text: t("Core.saveAndProject"),
+        ariaLabel: t("Core.saveAndProject"),
+        label: t("Core.saveAndProject"),
         onclick: (e: MouseEvent) => {
           // Says right away that it's working: drawing a big pattern can take a few seconds.
           const btn = e.currentTarget as HTMLButtonElement;
@@ -49,24 +53,21 @@ export function renderCalibrateControls(
           }
           onSaveAndProject();
         },
-      }, [
-        icon("videocam"),
-        el("span", { class: "rail-btn-label" }, [t("Core.saveAndProject")]),
-      ]),
+      }),
     );
   }
 
   controls.push(
-    el("button", { 
-      class: "rail-btn-labeled btn-reset-calibrate", 
-      title: t("Common.reset"),
-      "aria-label": t("Common.reset"),
-      "data-label": t("Common.reset"),
+    renderButton({
+      variant: "ghost",
+      labeled: true,
+      className: "btn-reset-calibrate",
+      icon: "undo",
+      text: t("Common.reset"),
+      ariaLabel: t("Common.reset"),
+      label: t("Common.reset"),
       onclick: () => { onReset(); onUpdate(); },
-    }, [
-      icon("undo"),
-      el("span", { class: "rail-btn-label" }, [t("Common.reset")]),
-    ]),
+    }),
   );
 
   return controls;

@@ -94,7 +94,7 @@
   touch-action: manipulation;
 }
 
-.view-edit .edit-notch-count .btn-ghost {
+.view-edit .edit-notch-count .ui-btn--ghost {
   width: 32px;
   height: 32px;
   min-width: 32px;
@@ -114,41 +114,15 @@
   display: none;
 }
 
-/* The top toolbar: floating, single-row. Too wide for the screen, it runs off the edge and slides along like the rail. */
+/* The top toolbar: floating, single-row (positioning & surface from .ui-toolbar-strip). */
 .view-edit .edit-panel-strip {
-  --floating-left: var(--rail-offset, 76px);
-  --floating-top: calc(8px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
-  position: absolute;
-  top: var(--floating-top);
-  left: var(--floating-left);
-  /* Centred across the screen to start, with as much room each side as the rail takes (too wide
-     to fit, it starts by the rail). Moved, it stays where it's put. */
-  right: var(--floating-left);
-  margin-inline: auto;
-  width: max-content;
-  max-width: none;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.4rem 0.6rem;
-  background: var(--bg-header);
-  border: 2px solid var(--border-main);
-  border-radius: 12px;
   height: auto;
-  min-height: 54px;
-  box-sizing: border-box;
-  overflow: visible;
 }
 
 .view-edit .edit-panel-strip > .app-toolbar {
   flex: 1 1 auto;
   min-width: 0;
   width: auto;
-  border: none;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
   overflow-x: auto;
   overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
@@ -203,7 +177,7 @@ html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
   top: calc(64px + 16px + env(safe-area-inset-top, 0px) + var(--rail-top-offset, 0px));
 }
 
-.view-edit .edit-drawer-toggle .btn-ghost:not(.active) {
+.view-edit .edit-drawer-toggle .ui-btn--ghost:not(.active) {
   background: var(--bg-header);
 }
 
@@ -212,7 +186,7 @@ html[data-show-labels="true"] .view-edit .edit-drawer-toggle {
   transform: rotate(180deg);
 }
 
-.view-edit .edit-panel-strip .btn-ghost:not(.active) {
+.view-edit .edit-panel-strip .ui-btn--ghost:not(.active) {
   background: var(--bg-header);
 }
 
@@ -326,7 +300,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   margin-left: auto;
 }
 
-.view-edit .edit-drawer-header-actions .btn-ghost.btn-ghost {
+.view-edit .edit-drawer-header-actions .ui-btn--ghost.ui-btn--ghost {
   width: var(--drawer-btn);
   min-width: 0;
   height: var(--drawer-btn);
@@ -358,7 +332,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   flex-shrink: 0;
 }
 
-.view-edit .edit-drawer-header .btn-ghost:not(.active) {
+.view-edit .edit-drawer-header .ui-btn--ghost:not(.active) {
   background: transparent;
 }
 
@@ -445,7 +419,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   display: none;
 }
 
-.view-edit .edit-drawer-tab-actions .btn-ghost:not(.active) {
+.view-edit .edit-drawer-tab-actions .ui-btn--ghost:not(.active) {
   color: var(--primary-contrast);
   background: transparent;
 }
@@ -488,7 +462,7 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   box-shadow: inset 3px 0 0 var(--primary-contrast);
 }
 
-.view-edit .edit-drawer .menu-item .btn-ghost {
+.view-edit .edit-drawer .menu-item .ui-btn--ghost {
   background: transparent;
 }
 
@@ -530,12 +504,12 @@ html[data-theme="dark"] .view-edit .edit-drawer {
    hovering near its bottom or right edge doesn't make it jump back and forth. It sits behind the
    button's content, so the buttons on a row still get their clicks. */
 @media (hover: hover) {
-  .view-edit .edit-drawer :is(.menu-item, .btn-ghost, .btn-primary),
+  .view-edit .edit-drawer :is(.menu-item, .ui-btn--ghost, .ui-btn--primary),
   .edit-piece-menu .dropdown-item {
     position: relative;
   }
 
-  .view-edit .edit-drawer :is(.menu-item, .btn-ghost, .btn-primary):hover::after,
+  .view-edit .edit-drawer :is(.menu-item, .ui-btn--ghost, .ui-btn--primary):hover::after,
   .edit-piece-menu .dropdown-item:hover::after {
     content: "";
     position: absolute;
@@ -992,7 +966,7 @@ html[data-theme="dark"] .view-edit .edit-fabric-actions .edit-autofit.is-busy:di
 
 /* With button labels on, a row's buttons put their name beside the icon, so the row keeps
    its height. */
-html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.ui-btn--icon {
   flex-direction: row !important;
   gap: 2px;
   min-height: 0 !important;
@@ -1000,12 +974,12 @@ html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edi
   padding: 0 6px !important;
 }
 
-html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only::before {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.ui-btn--icon::before {
   margin-bottom: 0;
 }
 
 @media (pointer: coarse) {
-  .view-edit .edit-notch-count .btn-ghost {
+  .view-edit .edit-notch-count .ui-btn--ghost {
     width: 44px;
     height: 44px;
     min-width: 44px;
@@ -1022,7 +996,7 @@ html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edi
     align-items: center;
   }
 
-  html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.icon-only {
+  html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn.ui-btn--icon {
     min-width: 44px !important;
     min-height: 44px !important;
     height: 44px !important;
@@ -1082,7 +1056,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle {
   padding: 0 2px;
 }
 
-html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle .btn-ghost {
+html:not([data-show-labels="true"]) .view-edit .edit-drawer-toggle .ui-btn--ghost {
   margin-inline: 5px;
 }
 
@@ -1106,7 +1080,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-pieces {
   gap: 0;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .btn-ghost:is([data-icon-only="true"], .icon-only, .edit-row-btn) {
+html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn) {
   position: relative;
   width: 34px !important;
   height: 34px !important;
@@ -1115,7 +1089,7 @@ html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-dr
   padding: 0 !important;
 }
 
-html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .btn-ghost:is([data-icon-only="true"], .icon-only, .edit-row-btn)::before {
+html:not([data-show-labels="true"]) .view-edit :is(.edit-drawer-toggle, .edit-drawer) .ui-btn--ghost:is([data-icon-only="true"], .ui-btn--icon, .edit-row-btn)::before {
   content: "";
   position: absolute;
   inset: -5px;
@@ -1128,7 +1102,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count {
   gap: 10px;
 }
 
-html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost {
+html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost {
   position: relative;
   width: 34px;
   height: 34px;
@@ -1136,7 +1110,7 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost {
   min-height: 34px;
 }
 
-html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::before {
+html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost::before {
   content: "";
   position: absolute;
   inset: -5px;
@@ -1237,8 +1211,8 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 .view-edit .edit-cutting .stepper { height: 30px; }
 .view-edit .edit-cutting .stepper button { padding: 0 0.3rem; }
 .view-edit .edit-cutting .stepper-input { width: 2.2ch; min-width: 2.2ch; }
-.view-edit .edit-cutting-row .icon-only { min-width: 28px; min-height: 28px; padding: 0; color: var(--text-muted); }
-.view-edit .edit-cutting-row .icon-only:hover { color: var(--text-main); }
+.view-edit .edit-cutting-row .ui-btn--icon { min-width: 28px; min-height: 28px; padding: 0; color: var(--text-muted); }
+.view-edit .edit-cutting-row .ui-btn--icon:hover { color: var(--text-main); }
 .view-edit .edit-cutting-add {
   align-self: flex-start;
   height: 28px;
@@ -1397,13 +1371,13 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .btn-ghost::bef
 
 /* With labels on, any button in the top strip with a label and an icon puts the label under the
    icon, in the rail's label size, so the strip reads like the rail. */
-html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger) {
+html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.ui-btn--ghost, .ui-btn--primary, .dropdown-trigger) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 1px;
 }
-html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.btn-ghost, .btn-primary, .dropdown-trigger):has(> .icon) {
+html[data-show-labels="true"] .view-edit .edit-panel-strip :is(.ui-btn--ghost, .ui-btn--primary, .dropdown-trigger):has(> .icon) {
   font-size: var(--label-font-size);
   font-weight: var(--label-font-weight);
   line-height: 1.1;

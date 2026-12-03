@@ -116,7 +116,7 @@ test.describe("Import View", () => {
     await expect(page.locator('.page-item svg text:has-text("Loading…")')).toHaveCount(0, { timeout: 15000 });
 
     // Leaving via Patterns in the menu prompts to save; Exit without saving leaves the library empty.
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await expect(page.locator(".modal-overlay")).toContainText("Save this pattern?");
     await page.locator(".modal-discard-btn").click();
@@ -130,7 +130,7 @@ test.describe("Import View", () => {
 
     const doneBtn = page.locator(".import-rail-done");
     await expect(doneBtn).toBeVisible();
-    await expect(doneBtn).toHaveClass(/btn-ghost/);
+    await expect(doneBtn).toHaveClass(/ui-btn--done/);
     await doneBtn.click();
     await page.waitForSelector(".view-project, .view-edit", { timeout: 15000 });
   });

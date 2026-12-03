@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { renderButton } from "@/components/button";
 import { icon } from "@/lib/icons";
 
 interface SharedListItem {
@@ -42,10 +43,12 @@ export function createSharedList<T extends SharedListItem>(
 
     const anyVisible = items.some((item) => item.visible !== false);
     
-    const toggleAllBtn = el("button", { 
-      class: "btn-ghost icon-only",
+    const toggleAllBtn = renderButton({
+      variant: "ghost",
+      iconOnly: true,
+      icon: anyVisible ? "visibility_off" : "visibility",
       title: anyVisible ? t("Common.hideAll") : t("Common.showAll"),
-      onclick: () => { 
+      onclick: () => {
         if (callbacks.onHighlightItem) callbacks.onHighlightItem(null);
 
         const target = !anyVisible;
@@ -55,8 +58,8 @@ export function createSharedList<T extends SharedListItem>(
           items.forEach((item) => (item.visible = target));
         }
         render(); callbacks.onItemChange();
-      } 
-    }, [icon(anyVisible ? "visibility_off" : "visibility")]);
+      },
+    });
 
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
       toggleAllBtn

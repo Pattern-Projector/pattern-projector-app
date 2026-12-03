@@ -8,6 +8,7 @@ import { state } from "@/state";
 import { bboxContainsPoint, pointInPolygon, polygonCentroid } from "@/lib/pattern-geometry/polygon";
 import * as Engine from "./engine";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { renderButton } from "@/components/button";
 import type { DrawerActions } from "./drawer";
 import { icon } from "@/lib/icons";
 import { withShortcut } from "@/lib/shortcuts";
@@ -595,33 +596,28 @@ export function renderFindPiecesDiscoveryBanner(
     return el("div", { class: "edit-find-pieces-card edit-find-pieces-raster-hint" }, [
       el("span", { class: "edit-find-pieces-card-text" }, [t("Edit.rasterOnlyHint")]),
       el("div", { class: "edit-find-pieces-card-side" }, [
-        el(
-          "button",
-          {
-            type: "button",
-            class: "btn-ghost icon-only edit-find-pieces-card-close",
-            title: t("Common.close"),
-            "aria-label": t("Common.close"),
-            onclick: () => {
-              dismissCard("raster-hint");
-              actions.refresh();
-            },
+        renderButton({
+          variant: "ghost",
+          iconOnly: true,
+          className: "edit-find-pieces-card-close",
+          icon: "close",
+          title: t("Common.close"),
+          ariaLabel: t("Common.close"),
+          onclick: () => {
+            dismissCard("raster-hint");
+            actions.refresh();
           },
-          [icon("close")],
-        ),
+        }),
         ...(onSelectPenTool
           ? [
-              el(
-                "button",
-                {
-                  type: "button",
-                  class: "btn-ghost icon-only",
-                  title: withShortcut(t("Edit.pen"), "line"),
-                  "aria-label": t("Edit.pen"),
-                  onclick: () => onSelectPenTool(),
-                },
-                [icon("pen")],
-              ),
+              renderButton({
+                variant: "ghost",
+                iconOnly: true,
+                icon: "pen",
+                title: withShortcut(t("Edit.pen"), "line"),
+                ariaLabel: t("Edit.pen"),
+                onclick: () => onSelectPenTool(),
+              }),
             ]
           : []),
       ]),
@@ -648,27 +644,21 @@ export function renderFindPiecesDiscoveryBanner(
       el("span", { class: "edit-find-pieces-card-text" }, [promptText]),
     ]),
     el("div", { class: "edit-find-pieces-card-actions" }, [
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-primary edit-find-pieces-card-btn",
-          onclick: () => openFindPiecesWizard(actions),
+      renderButton({
+        variant: "primary",
+        className: "edit-find-pieces-card-btn",
+        text: t("Edit.previewPieces"),
+        onclick: () => openFindPiecesWizard(actions),
+      }),
+      renderButton({
+        variant: "ghost",
+        className: "edit-find-pieces-card-btn",
+        text: t("Common.notNow"),
+        onclick: () => {
+          dismissFindPiecesDiscovery();
+          actions.refresh();
         },
-        [t("Edit.previewPieces")],
-      ),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-ghost edit-find-pieces-card-btn",
-          onclick: () => {
-            dismissFindPiecesDiscovery();
-            actions.refresh();
-          },
-        },
-        [t("Common.notNow")],
-      ),
+      }),
     ]),
   ]);
 }
@@ -771,15 +761,17 @@ function fillCutLinesMenu(menu: HTMLElement, actions: Pick<DrawerActions, "refre
 export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | "refreshCanvas">): HTMLElement {
   wizardActions = actions;
   const plan = findPiecesState.plan;
-  const cancel = el("button", {
-    type: "button",
-    class: "btn-ghost edit-find-pieces-cancel",
+  const cancel = renderButton({
+    variant: "ghost",
+    className: "edit-find-pieces-cancel",
+    icon: "close",
+    text: t("Common.cancel"),
     title: withShortcut(t("Common.cancel"), "cancel"),
     onclick: () => {
       cutLinesMenu.close();
       closeFindPiecesWizard(actions);
     },
-  }, [icon("close"), t("Common.cancel")]);
+  });
 
   // Looking, or nothing to split: a short note in place of the menu.
   const note = searching
@@ -794,10 +786,10 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     ]);
   }
 
-  const menuButton: HTMLElement = el("button", {
-    type: "button",
-    class: "btn-ghost edit-cut-lines-btn",
-    "aria-haspopup": "menu",
+  const menuButton = renderButton({
+    variant: "ghost",
+    className: "edit-cut-lines-btn",
+    icon: "select_styles",
     onclick: () => {
       if (cutLinesMenu.isOpen()) {
         cutLinesMenu.close();
@@ -810,21 +802,25 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
         refillCutLines = null;
       });
     },
-  }, [icon("select_styles"), el("span", { class: "edit-cut-lines-label" }, [t("Edit.cutLines"), icon("expand_more")])]);
+  });
+  menuButton.setAttribute("aria-haspopup", "menu");
+  menuButton.appendChild(el("span", { class: "edit-cut-lines-label" }, [t("Edit.cutLines"), icon("expand_more")]));
 
   // Picking pieces to join: the rest of the toolbar waits.
   const joining = findPiecesState.joining;
   if (joining) return renderJoinToolbar(joining.length, () => setJoining(false), joinPickedPieces);
 
-  const joinButton = el("button", {
-    type: "button",
-    class: "btn-ghost edit-join-pieces-btn",
+  const joinButton = renderButton({
+    variant: "ghost",
+    className: "edit-join-pieces-btn",
+    icon: "unite",
+    text: t("Edit.joinPieces"),
     disabled: plan.pieces.length < 2,
     onclick: () => {
       cutLinesMenu.close();
       setJoining(true);
     },
-  }, [icon("unite"), t("Edit.joinPieces")]);
+  });
 
   const count = plan.pieces.filter((p) => p.enabled).length;
   return el("div", { class: "edit-find-pieces-wizard" }, [
@@ -833,14 +829,16 @@ export function renderFindPiecesWizard(actions: Pick<DrawerActions, "refresh" | 
     joinButton,
     ...(note ? [el("p", { class: `edit-drawer-note${searching ? " edit-find-pieces-searching" : " edit-find-pieces-warn"}` }, [note])] : []),
     el("span", { class: "edit-find-pieces-spacer" }),
-    el("button", {
-      type: "button",
-      class: "btn-primary btn-done edit-find-pieces-apply",
+    renderButton({
+      variant: "done",
+      className: "edit-find-pieces-apply",
+      icon: "check",
+      text: tCount("Edit.splitPieces", count),
       disabled: !canApplyFindPiecesWizard(),
       onclick: () => {
         cutLinesMenu.close();
         applyFindPiecesWizard(actions);
       },
-    }, [icon("check"), tCount("Edit.splitPieces", count)]),
+    }),
   ]);
 }

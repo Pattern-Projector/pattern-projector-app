@@ -2,6 +2,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { icon, type IconName } from "@/lib/icons";
 import { heldNudgePixels } from "@/components/movement-pad";
+import { renderButton } from "@/components/button";
 import "./index.css";
 
 export type NudgeDirection = "up" | "right" | "down" | "left";
@@ -51,22 +52,24 @@ export function createLoupeNudgeButtons(
 
   // No tooltip: it would cover the loupe. The arrows say which way they go.
   const buttons = arrows().map(([direction, iconName, label]) => {
-    const btn = el("button", {
-      type: "button",
-      class: `btn-ghost icon-only loupe-nudge-btn loupe-nudge-${direction}`,
-      "aria-label": label,
-      onpointerdown: (e: PointerEvent) => {
-        btn.setPointerCapture?.(e.pointerId);
-        start(direction, e);
-      },
-      onpointerup: stop,
-      onpointercancel: stop,
-      onpointerleave: stop,
+    const btn = renderButton({
+      variant: "ghost",
+      iconOnly: true,
+      className: `loupe-nudge-btn loupe-nudge-${direction}`,
+      icon: iconName,
+      ariaLabel: label,
       onclick: (e: MouseEvent) => {
         e.preventDefault();
         e.stopPropagation();
       },
-    }, [icon(iconName)]) as HTMLElement;
+    });
+    btn.onpointerdown = (e: PointerEvent) => {
+      btn.setPointerCapture?.(e.pointerId);
+      start(direction, e);
+    };
+    btn.onpointerup = stop;
+    btn.onpointercancel = stop;
+    btn.onpointerleave = stop;
     return btn;
   });
 

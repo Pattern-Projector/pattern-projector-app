@@ -17,6 +17,8 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { nudgeCalibrationPoints } from "@/components/movement-pad";
 import { createLoupeNudgeButtons, createNudgeOpenButton, type NudgeDirection } from "@/components/loupe-nudge";
 import { renderStepper } from "@/components/stepper";
+import { renderButton } from "@/components/button";
+import { renderToolbarGroup } from "@/components/toolbar";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { withShortcut, findShortcut } from "@/lib/shortcuts";
 import {
@@ -913,21 +915,24 @@ export function renderImageImportView(): ViewResult {
   };
 
   const railToggle = (opts: { cls: string; active: boolean; iconName: IconName; label: string; title: string; onclick: () => void }) =>
-    el("button", {
-      class: `btn-ghost has-mode ${opts.cls} ${opts.active ? "active" : ""}`.trim(),
+    renderButton({
+      variant: "ghost",
+      className: `has-mode ${opts.cls}`,
+      icon: opts.iconName,
       title: opts.title,
-      "aria-label": opts.label,
-      "data-label": opts.label,
-      "aria-pressed": String(opts.active),
+      ariaLabel: opts.label,
+      label: opts.label,
+      active: opts.active,
       onclick: opts.onclick,
-    }, [icon(opts.iconName)]);
+    });
 
-  const thickenBtn = el("button", {
-    class: "btn-ghost has-popover import-rail-thicken",
+  const thickenBtn = renderButton({
+    variant: "ghost",
+    className: "has-popover import-rail-thicken",
+    icon: icon("line_weight", { style: "transform: scaleY(-1)" }),
     title: t("ImageImport.thicken"),
-    "aria-label": t("ImageImport.thicken"),
-    "data-label": t("ImageImport.thicken"),
-    "aria-haspopup": "dialog",
+    ariaLabel: t("ImageImport.thicken"),
+    label: t("ImageImport.thicken"),
     onclick: () => {
       if (thickenPopover.isOpen()) {
         thickenPopover.close();
@@ -962,27 +967,32 @@ export function renderImageImportView(): ViewResult {
         redrawCalibrate?.();
       });
     },
-  }, [icon("line_weight", { style: "transform: scaleY(-1)" })]);
+  });
+  thickenBtn.setAttribute("aria-haspopup", "dialog");
 
-  const rotateBtn = el("button", {
-    class: "btn-ghost import-rail-rotate",
+  const rotateBtn = renderButton({
+    variant: "ghost",
+    className: "import-rail-rotate",
+    icon: "rotate_right",
     title: withShortcut(t("Common.rotateRight"), "rotatePhoto"),
-    "aria-label": t("Common.rotate"),
-    "data-label": t("Common.rotate"),
+    ariaLabel: t("Common.rotate"),
+    label: t("Common.rotate"),
     onclick: rotate,
-  }, [icon("rotate_right")]);
+  });
 
-  const resetGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: "btn-ghost import-rail-reset",
+  const resetGroup = renderToolbarGroup([
+    renderButton({
+      variant: "ghost",
+      className: "import-rail-reset",
+      icon: "undo",
       title: t("Common.reset"),
-      "aria-label": t("Common.reset"),
-      "data-label": t("Common.reset"),
+      ariaLabel: t("Common.reset"),
+      label: t("Common.reset"),
       onclick: resetCorners,
-    }, [icon("undo")]),
+    }),
   ]);
 
-  const enhanceGroup = el("div", { class: "toolbar-group" }, [
+  const enhanceGroup = renderToolbarGroup([
     rotateBtn,
     railToggle({
       cls: "import-rail-crop",
@@ -1004,14 +1014,16 @@ export function renderImageImportView(): ViewResult {
   ]);
 
   const doneTitle = t(peekPendingImportTarget() === "project" ? "Import.doneProject" : "Import.doneEdit");
-  const doneGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: "btn-ghost btn-done import-rail-done",
+  const doneGroup = renderToolbarGroup([
+    renderButton({
+      variant: "done",
+      className: "import-rail-done",
+      icon: "check",
       title: doneTitle,
-      "aria-label": doneTitle,
-      "data-label": t("Import.title"),
+      ariaLabel: doneTitle,
+      label: t("Import.title"),
       onclick: () => void finishImport(),
-    }, [icon("check")]),
+    }),
   ]);
 
   state.headerToolbar = el("div", { class: "rail-toolbar" }, [enhanceGroup, resetGroup, doneGroup]);

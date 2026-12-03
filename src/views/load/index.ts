@@ -16,9 +16,8 @@ import { el, isStandalonePWA } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/views/load/style.css";
 import { icon, patternEditIcon, spinner } from "@/lib/icons";
-import { renderLibraryActions } from "@/components/header";
-import { toggleSidebar } from "@/components/sidebar";
-import { LOGO_SVG } from "@/components/icons";
+import { renderLibraryActions, renderMenuButton } from "@/components/header";
+import { renderButton } from "@/components/button";
 import {
   openPatternMode,
   getPatternLastMode,
@@ -170,7 +169,7 @@ function createModeTabs(
         role: "tab",
         class: `card-mode-tab is-${m}`,
         "data-mode": m,
-        title: modeLabel(m),
+        ...(!options.labels ? { title: modeLabel(m) } : {}),
         "aria-label": modeLabel(m),
         onclick: (e: Event) => {
           e.stopPropagation();
@@ -395,17 +394,15 @@ function renderCard(file: ProjectRecord) {
     state.triggerNotify();
   };
 
-  const removeBtn = el(
-    "button",
-    {
-      type: "button",
-      class: "btn-ghost icon-only btn-remove-card",
-      title: t("Core.finishAndRemove"),
-      "aria-label": t("Core.finishAndRemove"),
-      onclick: handleRemove,
-    },
-    [removeIcon],
-  );
+  const removeBtn = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: "btn-remove-card",
+    icon: removeIcon,
+    title: t("Core.finishAndRemove"),
+    ariaLabel: t("Core.finishAndRemove"),
+    onclick: handleRemove,
+  });
 
   const loadingOverlay = isFetching 
     ? el("div", { class: "loading-overlay" }, [spinner()])
@@ -427,29 +424,29 @@ function renderCard(file: ProjectRecord) {
     return new TextDecoder().decode(loaded.data);
   };
 
-  const menuBtn = el(
-    "button",
-    {
-      type: "button",
-      class: "btn-ghost icon-only btn-card-menu",
-      title: t("Common.options"),
-      "aria-label": t("Common.options"),
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        if (menuEl) {
-          closeMenu();
-          return;
-        }
-        // Close any other open card menu
-        document.querySelectorAll(".card-menu-popover").forEach((n) => n.remove());
-        menuEl = el("div", {
-          class: "card-menu-popover",
-          onclick: (ev: Event) => ev.stopPropagation(),
-        }, [
-          el("button", {
-            type: "button",
-            class: "card-menu-item",
-            onclick: async () => {
+  const menuBtn = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: "btn-card-menu",
+    icon: "more_horiz",
+    title: t("Common.options"),
+    ariaLabel: t("Common.options"),
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      if (menuEl) {
+        closeMenu();
+        return;
+      }
+      // Close any other open card menu
+      document.querySelectorAll(".card-menu-popover").forEach((n) => n.remove());
+      menuEl = el("div", {
+        class: "card-menu-popover",
+        onclick: (ev: Event) => ev.stopPropagation(),
+      }, [
+        el("button", {
+          type: "button",
+          class: "card-menu-item",
+          onclick: async () => {
               closeMenu();
               const svgText = await loadProjectSvg();
               if (!svgText) return;
@@ -483,9 +480,7 @@ function renderCard(file: ProjectRecord) {
         cardEl.appendChild(menuEl);
         setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
       },
-    },
-    [icon("more_horiz")],
-  );
+  });
 
   const modeTabs = createModeTabs(
     currentMode,
@@ -705,14 +700,14 @@ export function renderLoadView(): ViewResult {
         class: "idb-warning"
       }, [
         el("span", {}, [t("Core.idbWarning")]),
-        el("button", { 
-          class: "btn-ghost",
-          style: "white-space: nowrap;",
+        renderButton({
+          variant: "ghost",
+          text: t("Common.close"),
           onclick: () => {
             try { localStorage.setItem(STORAGE_KEYS.IDB_WARNING_DISMISSED, "true"); } catch (e) {}
             warning.remove();
-          } 
-        }, [t("Common.close")])
+          },
+        }),
       ]);
       viewLoad.prepend(warning);
     }
@@ -740,32 +735,34 @@ export function renderLoadView(): ViewResult {
 
   let recentNoteHidden = false;
   try { recentNoteHidden = !!localStorage.getItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED); } catch (e) {}
-  const renderRecentHeading = () => {
-    const title = el("h2", { class: "recent-title" }, [t("Core.recentTitle")]);
+  const renderRecentNote = (): HTMLElement | null => {
     const safariLine = isSafariTab
       ? el("p", { class: "safari-tab-warning" }, [t("Files.safariTabWarning")])
       : null;
     if (recentNoteHidden) {
-      return el("div", { class: "recent-heading" }, [title, safariLine].filter(Boolean) as HTMLElement[]);
+      return safariLine ? el("div", { class: "recent-heading" }, [safariLine]) : null;
     }
+    let headingEl: HTMLElement;
     const note = el("div", { class: "recent-note" }, [
       el("p", { class: "recent-heading-text" }, [tCount("Core.recentNote", MAX_RECENT_FILES)]),
-      el(
-        "button",
-        {
-          type: "button",
-          class: "btn-ghost icon-only recent-heading-close",
-          "aria-label": t("Common.close"),
-          onclick: () => {
-            try { localStorage.setItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED, "true"); } catch (e) {}
-            recentNoteHidden = true;
-            note.remove();
-          },
+      renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: "recent-heading-close",
+        icon: "close",
+        ariaLabel: t("Common.close"),
+        onclick: () => {
+          try { localStorage.setItem(STORAGE_KEYS.RECENT_NOTE_DISMISSED, "true"); } catch (e) {}
+          recentNoteHidden = true;
+          note.remove();
+          if (!safariLine) {
+            headingEl.remove();
+          }
         },
-        [icon("close")],
-      ),
+      }),
     ]);
-    return el("div", { class: "recent-heading" }, [title, safariLine, note].filter(Boolean) as HTMLElement[]);
+    headingEl = el("div", { class: "recent-heading" }, [safariLine, note].filter(Boolean) as HTMLElement[]);
+    return headingEl;
   };
 
   if (cachedRecentFiles) {
@@ -789,23 +786,66 @@ export function renderLoadView(): ViewResult {
     loadRecentsLazy();
   }
 
+  if (showHeading) {
+    const recentNoteEl = renderRecentNote();
+    if (recentNoteEl) {
+      recentGridContainer.prepend(recentNoteEl);
+    }
+  }
+
+  // Exact 96-DPI (96 CSS px/in) measuring-tape tick strip along the bottom edge.
+  const edgeSvg = (cls: string, id: string, subPath: string, inchPath: string) =>
+    `<svg class="${cls}" width="100%" height="14" focusable="false">` +
+    `<defs><pattern id="${id}" width="96" height="14" patternUnits="userSpaceOnUse">` +
+    `<path d="${subPath}" stroke="currentColor" stroke-width="1" fill="none"/>` +
+    `<path d="${inchPath}" stroke="currentColor" stroke-width="1.5" fill="none"/>` +
+    `</pattern></defs><rect width="100%" height="14" fill="url(#${id})"/></svg>`;
+
+  const renderTapeTicks = () => {
+    const ticks = el("div", { class: "library-tape-ticks", "aria-hidden": "true" });
+    // Exact multiples of 6px + 0.5px for crisp 1px pixel-grid alignment:
+    // 1/16" (h=2), 1/8" (h=4), 1/4" (h=6), 1/2" (h=9)
+    const subTicks = [
+      "M6.5 14V12",   // 1/16
+      "M12.5 14V10",  // 1/8
+      "M18.5 14V12",  // 3/16
+      "M24.5 14V8",   // 1/4
+      "M30.5 14V12",  // 5/16
+      "M36.5 14V10",  // 3/8
+      "M42.5 14V12",  // 7/16
+      "M48.5 14V5",   // 1/2
+      "M54.5 14V12",  // 9/16
+      "M60.5 14V10",  // 5/8
+      "M66.5 14V12",  // 11/16
+      "M72.5 14V8",   // 3/4
+      "M78.5 14V12",  // 13/16
+      "M84.5 14V10",  // 7/8
+      "M90.5 14V12",  // 15/16
+    ].join("");
+    const inchTick = "M0.75 14V0";
+    ticks.innerHTML = edgeSvg(
+      "library-tape-edge is-bottom",
+      "tape-ticks-bottom",
+      subTicks,
+      inchTick,
+    );
+    return ticks;
+  };
+
   // The library's header (it has no rail): the menu (the app's logo, as on the rail), the title,
   // then Tidy up and Install.
-  const logo = el("span", { class: "logo" });
-  logo.innerHTML = `<span class="logo-icon">${LOGO_SVG}</span>`;
-  const menuBtn = el("button", {
-    type: "button",
-    class: "btn-ghost icon-only btn-menu library-menu",
-    title: t("Core.menu"),
-    "aria-label": t("Core.menu"),
-    "data-label": t("Core.alpha"),
-    onclick: () => toggleSidebar(),
-  }, [logo]);
+  const menuBtn = renderMenuButton("library-menu");
   const libraryActions = el("div", { class: "library-header-actions" }, renderLibraryActions());
+  const headerTitle = showHeading
+    ? el("h2", { class: "recent-title" }, [t("Core.recentTitle")])
+    : el("div", { class: "library-header-spacer" });
   const libraryHeader = el("header", { class: "library-header" }, [
-    menuBtn,
-    showHeading ? renderRecentHeading() : el("div", { class: "library-header-spacer" }),
-    libraryActions,
+    renderTapeTicks(),
+    el("div", { class: "library-header-inner" }, [
+      menuBtn,
+      headerTitle,
+      libraryActions,
+    ]),
   ]);
   // Install turns into Open once the app is installed, and shows when the browser offers it.
   const stopChromeUpdates = state.onChromeChange(() => {

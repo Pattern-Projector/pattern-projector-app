@@ -66,8 +66,9 @@ describe("Load View", () => {
       expect(card?.textContent).not.toContain("Or drop a file here");
       expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("apparel");
       expect(Array.from(card!.querySelectorAll(".icon")).map((i) => i.getAttribute("data-icon"))).toContain("add");
-      // No recent patterns, so no heading for them.
+      // No recent patterns, so no heading or title for them.
       expect(view.element.querySelector(".recent-heading")).toBeNull();
+      expect(view.element.querySelector(".library-header .recent-title")).toBeNull();
 
       unsub();
       view.destroy();
@@ -99,7 +100,14 @@ describe("Load View", () => {
       expect(cards[0].querySelector(".open-card-filetypes")?.textContent).toBe(
         "PDF, SVG, JPEG, or PNG",
       );
-      expect(view.element.querySelector(".recent-heading")?.textContent).toContain("Up to 11 patterns");
+      expect(view.element.querySelector(".library-header .library-header-inner .recent-title")?.textContent).toBe("Patterns");
+      expect(view.element.querySelector(".recent-projects .recent-heading")?.textContent).toContain("Up to 11 patterns");
+
+      const closeBtn = view.element.querySelector(".recent-heading-close") as HTMLButtonElement | null;
+      expect(closeBtn).not.toBeNull();
+      closeBtn?.click();
+      expect(view.element.querySelector(".recent-heading")).toBeNull();
+      expect(view.element.querySelector(".library-header .recent-title")?.textContent).toBe("Patterns");
 
       const fileCard = cards[1];
       const children = Array.from(fileCard.children).filter((c) => !c.classList.contains("loading-overlay"));

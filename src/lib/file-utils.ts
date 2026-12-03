@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { renderButton } from "@/components/button";
 import {
   findProjectByHandle,
   findProjectByNativeRef,
@@ -139,12 +140,8 @@ export async function handleFileSelection(
               }
             },
             actions: [
-              el("button", { type: "button", class: "btn-ghost", onclick: () => finish("file") }, [
-                t("Files.openThisFile"),
-              ]),
-              el("button", { type: "button", class: "btn-primary", onclick: () => finish("active") }, [
-                t("Files.keepActiveCopy"),
-              ]),
+              renderButton({ variant: "ghost", text: t("Files.openThisFile"), onclick: () => finish("file") }),
+              renderButton({ variant: "primary", text: t("Files.keepActiveCopy"), onclick: () => finish("active") }),
             ],
           });
         });

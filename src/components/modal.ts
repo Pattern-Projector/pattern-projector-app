@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
 
 interface ModalOptions {
@@ -65,13 +66,14 @@ export async function alert(message: string, title?: string): Promise<void> {
       title,
       body: message,
       actions: [
-        el("button", {
-          class: "btn-primary",
+        renderButton({
+          variant: "primary",
+          text: t("Common.gotIt"),
           onclick: () => {
             close();
             resolve();
-          }
-        }, [t("Common.gotIt")])
+          },
+        }),
       ],
       onClose: () => resolve()
     });
@@ -92,19 +94,21 @@ export async function confirm(message: string, title?: string, options: ConfirmO
       title,
       body: message,
       actions: [
-        el("button", {
-          class: "btn-ghost",
+        renderButton({
+          variant: "ghost",
+          text: t("Common.cancel"),
           onclick: () => {
             close();
-          }
-        }, [t("Common.cancel")]),
-        el("button", {
-          class: options.danger ? "btn-primary btn-danger" : "btn-primary",
+          },
+        }),
+        renderButton({
+          variant: options.danger ? "danger" : "primary",
+          text: options.confirmLabel || t("Common.confirm"),
           onclick: () => {
             result = true;
             close();
-          }
-        }, [options.confirmLabel || t("Common.confirm")])
+          },
+        }),
       ],
       onClose: () => resolve(result)
     });

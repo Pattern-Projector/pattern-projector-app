@@ -10,6 +10,7 @@ import { isNativePlatform } from "@/lib/native-file-picker";
 import { invalidateLoadViewCache } from "@/views/load";
 
 import { icon, type IconName } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 
 type SidebarSection = "main" | "about";
 
@@ -103,7 +104,6 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         const fullscreenButton = canUseFullscreen()
           ? el("button", {
               class: "menu-item btn-fullscreen-toggle",
-              title: fullscreenLabel,
               onclick: async () => {
                 if (isFullscreen()) {
                   await exitFullscreen();
@@ -446,18 +446,15 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
 /** The back or close button at the top of a sidebar drawer. */
 function sidebarHeaderButton(label: string, iconName: IconName, onClick: () => void): HTMLElement {
-  return el(
-    "button",
-    {
-      class: "btn-ghost",
-      style: "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;",
-      // The chevron or arrow says what it does, so no tooltip; screen readers still get the name.
-      "aria-label": label,
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        onClick();
-      },
+  const btn = renderButton({
+    variant: "ghost",
+    icon: iconName,
+    ariaLabel: label,
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      onClick();
     },
-    [icon(iconName)],
-  );
+  });
+  btn.style.cssText = "padding: 0 0.5rem; height: 32px; color: var(--text-main) !important;";
+  return btn;
 }

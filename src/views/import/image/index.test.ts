@@ -95,8 +95,8 @@ describe("Image Import View", () => {
     expect(leftBtn).toBeTruthy();
 
     // Styled as regular icon buttons
-    expect(upBtn.classList.contains("btn-ghost")).toBe(true);
-    expect(upBtn.classList.contains("icon-only")).toBe(true);
+    expect(upBtn.classList.contains("ui-btn--ghost")).toBe(true);
+    expect(upBtn.classList.contains("ui-btn--icon")).toBe(true);
     expect(upBtn.classList.contains("loupe-nudge-btn")).toBe(true);
 
     const callout = view.element.querySelector(".magnifier-callout") as SVGElement;
@@ -327,7 +327,7 @@ describe("Image Import View", () => {
     expect(modal?.textContent).toContain("Exit without saving");
 
     // Clicking cancel keeps the user on the import view
-    const cancelBtn = modal?.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement;
+    const cancelBtn = modal?.querySelector(".ui-btn--ghost:not(.modal-discard-btn)") as HTMLButtonElement;
     cancelBtn.click();
     expect(document.querySelector(".modal-overlay")).toBeNull();
     expect(state.view).toBe("import");
@@ -661,7 +661,7 @@ describe("Image Import View", () => {
     const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
     expect(doneBtn).toBeTruthy();
     expect(doneBtn.getAttribute("data-label")).toBe("Import");
-    expect(doneBtn.classList.contains("btn-ghost")).toBe(true);
+    expect(doneBtn.classList.contains("ui-btn--done")).toBe(true);
 
     // Picker cancelled: workingCopySaved is true, fileSaved is false -> deletes temporary working copy, stays unsaved.
     doneBtn.click();

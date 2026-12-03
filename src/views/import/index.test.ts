@@ -360,7 +360,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(rail().querySelector(".import-rail-project")).toBeNull();
       expect(rail().querySelector(".import-rail-done")?.getAttribute("title")).toBe("Save and open in Project");
       expect(rail().querySelector(".import-rail-done")?.getAttribute("data-label")).toBe("Import");
-      expect(rail().querySelector(".import-rail-done")?.classList.contains("btn-ghost")).toBe(true);
+      expect(rail().querySelector(".import-rail-done")?.classList.contains("ui-btn--done")).toBe(true);
       expect(rail().querySelector(".import-rail-done [data-icon]")?.getAttribute("data-icon")).toBe("check");
 
       // Print downloads a PDF straight away: there's no print mode, so the rail doesn't change.
@@ -1166,7 +1166,7 @@ describe("Import Wizard Steps & Path Deletion", () => {
       const modal1 = document.querySelector(".modal-overlay")!;
       expect(modal1.textContent).toContain("Save this pattern?");
       expect(modal1.textContent).toContain("Exit without saving");
-      (modal1.querySelector(".btn-ghost:not(.modal-discard-btn)") as HTMLButtonElement).click();
+      (modal1.querySelector(".ui-btn--ghost:not(.modal-discard-btn)") as HTMLButtonElement).click();
       expect(document.querySelector(".modal-overlay")).toBeNull();
       expect(state.view).toBe("import");
 

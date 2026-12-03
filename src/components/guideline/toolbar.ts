@@ -4,7 +4,7 @@ import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { t } from "@/lib/i18n";
 import "@/components/guideline/toolbar.css";
-import { icon } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
@@ -24,34 +24,37 @@ export function renderGuidelineToolbar(
     ? settings.lines[settings.selectedLineIndex]
     : null;
 
-  const delBtn = el("button", {
-    class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
+  const delBtn = renderButton({
+    variant: "ghost",
+    icon: "delete",
     disabled: !selectedLine,
     title: withShortcut(t("Common.delete"), "delete"),
-    "data-label": t("Common.delete"),
-    onclick: () => actions.onDeleteLine()
-  }, [icon("delete")]);
+    label: t("Common.delete"),
+    onclick: () => actions.onDeleteLine(),
+  });
 
-  const alignBtn = el("button", {
-    class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
+  const alignBtn = renderButton({
+    variant: "ghost",
+    icon: el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
+      el("path", { d: "m621-321-160-160 56-56 64 64v-7c0-66.667-23.5-123.33-70.5-170s-104.17-70-171.5-70c-17.333 0-34.333 2-51 6s-33 10-49 18l-60-60c25.333-14.667 51.333-25.667 78-33s54-11 82-11c89.333 0 165.33 31 228 93s94 137.67 94 227v7l64-64 56 56z" }),
+      el("path", { d: "m179-187.12h602", "stroke-width": "83.761" }),
+    ]),
     disabled: !selectedLine,
     title: withShortcut(t("Guideline.align"), "alignCenter"),
-    "data-label": t("Guideline.alignLabel"),
-    onclick: () => actions.onAlignToCenter()
-  }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
-    el("path", { d: "m621-321-160-160 56-56 64 64v-7c0-66.667-23.5-123.33-70.5-170s-104.17-70-171.5-70c-17.333 0-34.333 2-51 6s-33 10-49 18l-60-60c25.333-14.667 51.333-25.667 78-33s54-11 82-11c89.333 0 165.33 31 228 93s94 137.67 94 227v7l64-64 56 56z" }),
-    el("path", { d: "m179-187.12h602", "stroke-width": "83.761" })
-  ])]);
+    label: t("Guideline.alignLabel"),
+    onclick: () => actions.onAlignToCenter(),
+  });
 
-  const moveBtn = el("button", {
-    class: `btn-ghost ${!selectedLine ? "disabled" : ""}`,
+  const moveBtn = renderButton({
+    variant: "ghost",
+    icon: el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
+      el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" }),
+    ]),
     disabled: !selectedLine,
     title: withShortcut(t("Guideline.shift"), "moveByLine"),
-    "data-label": t("Guideline.shiftLabel"),
-    onclick: () => actions.onTranslatePatternByLine()
-  }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
-    el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
-  ])]);
+    label: t("Guideline.shiftLabel"),
+    onclick: () => actions.onTranslatePatternByLine(),
+  });
 
   // Length and angle are edited beside the line itself (src/components/measure-inputs).
   const toolbar = el("div", { class: "line-settings-toolbar guideline-toolbar" }, [

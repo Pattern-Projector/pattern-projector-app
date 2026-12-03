@@ -5,6 +5,7 @@ import type { Point } from "@/lib/canvas-utils";
 import { getInsetPoint, getHandlePoint, moveInsetPoint, INSET_INDEX } from "@/components/calibrate-grid/inset-point";
 import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 import { icon, type IconName } from "@/lib/icons";
+import { renderButton } from "@/components/button";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
 const HOLD_DELAY_MS = 400;
@@ -170,46 +171,49 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   const createMoveBtn = (direction: "up" | "down" | "left" | "right", iconName: IconName, label: string, gridClass: string) => {
     // No tooltip: the arrows say what they do, and a tooltip would cover the pattern while nudging.
-    return el("button", {
-      class: `btn-ghost move-btn ${gridClass}`,
-      "aria-label": label,
-      type: "button",
-      onpointerdown: (e: PointerEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        (e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId);
-        handleStart(direction);
-      },
-      onpointerup: (e: PointerEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        handleStop();
-      },
-      onpointercancel: (e: PointerEvent) => {
-        e.preventDefault();
-        e.stopPropagation();
-        handleStop();
-      },
-      onpointerleave: () => {
-        handleStop();
-      },
-      oncontextmenu: (e: MouseEvent) => {
-        e.preventDefault();
-      }
-    }, [icon(iconName)]);
+    const btn = renderButton({
+      variant: "ghost",
+      className: `move-btn ${gridClass}`,
+      icon: iconName,
+      ariaLabel: label,
+    });
+    btn.onpointerdown = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      (e.currentTarget as HTMLElement)?.setPointerCapture?.(e.pointerId);
+      handleStart(direction);
+    };
+    btn.onpointerup = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handleStop();
+    };
+    btn.onpointercancel = (e: PointerEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handleStop();
+    };
+    btn.onpointerleave = () => {
+      handleStop();
+    };
+    btn.oncontextmenu = (e: MouseEvent) => {
+      e.preventDefault();
+    };
+    return btn;
   };
 
-  const cycleBtn = el("button", {
-    class: "btn-ghost move-btn move-cycle",
+  const cycleBtn = renderButton({
+    variant: "ghost",
+    className: "move-btn move-cycle",
+    icon: "sync",
     title: t("MovementPad.next"),
-    "data-label": t("MovementPad.next"),
-    type: "button",
+    label: t("MovementPad.next"),
     onclick: (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
       cycleCorner();
-    }
-  }, [icon("sync")]);
+    },
+  });
 
   const amountInput = el("input", {
     class: "technical-input move-amount-input move-cycle",
@@ -232,9 +236,10 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     }
   }) as HTMLInputElement;
 
-  const unitIndicator = el("button", {
-    type: "button",
-    class: "btn-ghost move-btn move-unit",
+  const unitIndicator = renderButton({
+    variant: "ghost",
+    className: "move-btn move-unit",
+    text: state.unit || "in",
     title: t("Common.unit"),
     onclick: (e: MouseEvent) => {
       e.preventDefault();
@@ -248,8 +253,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       updatePadState();
       options.onUpdate();
       options.onSave?.();
-    }
-  }, [state.unit || "in"]);
+    },
+  });
 
   // Top left. Tap it (or drag the pad off the right or bottom edge) to put the pad away in the
   // bottom right corner: this stays on screen, and a tap brings the whole pad back.

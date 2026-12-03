@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t, tNode } from "@/lib/i18n";
 import { createModal, alert as showAlert } from "@/components/modal";
+import { renderButton } from "@/components/button";
 import { pdfToSvgPages, scrambleSvg, scrambleSvgPages } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 import { icon, setIcon } from "@/lib/icons";
@@ -42,10 +43,13 @@ export function handleGlobalError(error: any) {
 
   const copyIconSpan = icon("content_copy");
 
-  const copyBtn = el("button", {
-    class: "btn-ghost icon-only error-copy-btn",
+  const copyBtn = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: "error-copy-btn",
+    icon: copyIconSpan,
     title: t("Core.copyError"),
-    "aria-label": t("Core.copyError"),
+    ariaLabel: t("Core.copyError"),
     onclick: async () => {
       try {
         await navigator.clipboard.writeText(messageStr);
@@ -54,8 +58,8 @@ export function handleGlobalError(error: any) {
       } catch (err) {
         console.error("Failed to copy", err);
       }
-    }
-  }, [copyIconSpan]);
+    },
+  });
 
   const textAreaContainer = el("div", {
     style: "position: relative; width: 100%; margin-top: 10px;"
@@ -77,27 +81,30 @@ export function handleGlobalError(error: any) {
   ];
 
   const actions = [
-    el("button", {
-      class: "btn-ghost",
+    renderButton({
+      variant: "ghost",
+      text: t("Common.close"),
       onclick: () => {
         modal.close();
-      }
-    }, [t("Common.close")]),
-    el("button", {
-      class: "btn-primary",
+      },
+    }),
+    renderButton({
+      variant: "primary",
+      text: t("Core.reportIssue"),
       onclick: () => {
         window.open(ISSUES_URL, "_blank");
-      }
-    }, [t("Core.reportIssue")])
+      },
+    }),
   ];
 
   if (state.fileData || state.currentFileName || state.currentSvg) {
-    actions.splice(1, 0, el("button", {
-      class: "btn-primary",
+    actions.splice(1, 0, renderButton({
+      variant: "primary",
+      text: t("Core.downloadScrambled"),
       onclick: async () => {
         await downloadScrambledPattern();
-      }
-    }, [t("Core.downloadScrambled")]));
+      },
+    }));
   }
 
   const modal = createModal({

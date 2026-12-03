@@ -117,7 +117,7 @@ test.describe("Load View Integration", () => {
       }
 
       const addCard = page.locator(".add-pattern-card.is-hero");
-      const menuBtn = page.locator(".library-header .btn-menu");
+      const menuBtn = page.locator(".library-header .ui-btn--menu");
       const tabbar = addCard.locator(".card-tabbar");
       const badge = addCard.locator(".open-card-icon-badge");
       const plus = addCard.locator(".add-pattern-plus");
@@ -191,7 +191,7 @@ test.describe("Load View Integration", () => {
     await page.mouse.up();
     await expect(page.locator(".guidelines-overlay line.line-main").first()).toBeAttached();
 
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await page.waitForSelector(".view-load");
     const card = page.locator(".recent-card:not(.add-pattern-card)");
@@ -237,7 +237,7 @@ test.describe("Load View Integration", () => {
     await page.goto("/");
     await page.waitForSelector(".add-pattern-card");
     await openPattern(page, SVG_FIXTURE);
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     const card = page.locator(".recent-card:not(.add-pattern-card)");
     await expect(card.locator(".thumbnail-preview img")).toBeVisible();
@@ -248,13 +248,13 @@ test.describe("Load View Integration", () => {
     await page.waitForSelector(".add-pattern-card");
     await expect(page.locator(".app-rail")).toHaveCount(0);
     await expect(page.locator(".library-footer")).toHaveCount(0);
-    await page.locator(".library-header .btn-menu").click();
+    await page.locator(".library-header .ui-btn--menu").click();
     await expect(page.locator(".sidebar-overlay")).toBeVisible();
   });
 
   test("a card opens where the pattern was last, and each tab opens its own mode", async ({ page }) => {
     const backToPatterns = async () => {
-      await page.locator(".app-rail .btn-menu").click();
+      await page.locator(".app-rail .ui-btn--menu").click();
       await page.locator(".sidebar-overlay .btn-nav-patterns").click();
       await page.waitForSelector(".view-load");
     };

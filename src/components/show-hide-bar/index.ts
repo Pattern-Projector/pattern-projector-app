@@ -3,6 +3,7 @@ import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import "./index.css";
 import { renderSelectionChip } from "@/components/selection-chip";
+import { renderButton } from "@/components/button";
 import { icon } from "@/lib/icons";
 
 export interface ShowHideBarCallbacks {
@@ -26,14 +27,16 @@ export interface ShowHideBarCallbacks {
  */
 export function renderShowButton(options: { active: boolean; onClick: () => void; className?: string; label?: string }): HTMLElement {
   const label = options.label ?? t("Common.show");
-  return el("button", {
-    class: `btn-ghost btn-appearance has-popover ${options.className ?? ""} ${options.active ? "active" : ""}`,
+  return renderButton({
+    variant: "ghost",
+    className: ["btn-appearance has-popover", options.className ?? ""].filter(Boolean).join(" "),
+    icon: "visibility",
     title: withShortcut(label, "show"),
-    "aria-label": label,
-    "data-label": label,
-    "aria-pressed": String(options.active),
+    ariaLabel: label,
+    label,
+    active: options.active,
     onclick: options.onClick,
-  }, [icon("visibility")]);
+  });
 }
 
 /**
@@ -56,25 +59,21 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
       container.appendChild(chip);
 
       // Action Buttons (Hide & Show Only)
-      const hideBtn = el("button", {
-        type: "button",
-        class: "btn-ghost show-hide-btn btn-hide",
-        title: t("Common.hide"),
+      const hideBtn = renderButton({
+        variant: "ghost",
+        className: "show-hide-btn btn-hide",
+        icon: "visibility_off",
+        text: t("Common.hide"),
         onclick: () => callbacks.onHide(),
-      }, [
-        icon("visibility_off"),
-        el("span", { class: "btn-text-label" }, [t("Common.hide")]),
-      ]);
+      });
 
-      const showOnlyBtn = el("button", {
-        type: "button",
-        class: "btn-ghost show-hide-btn show-hide-btn-primary btn-show-only",
-        title: t("Common.showOnly"),
+      const showOnlyBtn = renderButton({
+        variant: "primary",
+        className: "show-hide-btn btn-show-only",
+        icon: "visibility",
+        text: t("Common.showOnly"),
         onclick: () => callbacks.onShowOnly(),
-      }, [
-        icon("visibility"),
-        el("span", { class: "btn-text-label" }, [t("Common.showOnly")]),
-      ]);
+      });
 
       const actionGroup = el("div", { class: "show-hide-actions" }, [hideBtn, showOnlyBtn]);
       container.appendChild(actionGroup);
@@ -95,40 +94,44 @@ export function createShowHideBar(callbacks: ShowHideBarCallbacks) {
 
     if (callbacks.onUndo) {
       const canUndo = callbacks.canUndo ? callbacks.canUndo() : false;
-      const undoBtn = el("button", {
-        type: "button",
-        class: `btn-ghost icon-only btn-undo ${canUndo ? "" : "disabled"}`,
+      const undoBtn = renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: `btn-undo ${canUndo ? "" : "disabled"}`.trim(),
+        icon: "undo",
         disabled: !canUndo,
         title: t("Common.undo"),
         onclick: () => callbacks.onUndo?.(),
-      }, [icon("undo")]);
+      });
       globalGroup.appendChild(undoBtn);
     }
 
     if (callbacks.onRedo) {
       const canRedo = callbacks.canRedo ? callbacks.canRedo() : false;
-      const redoBtn = el("button", {
-        type: "button",
-        class: `btn-ghost icon-only btn-redo ${canRedo ? "" : "disabled"}`,
+      const redoBtn = renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: `btn-redo ${canRedo ? "" : "disabled"}`.trim(),
+        icon: "redo",
         disabled: !canRedo,
         title: t("Common.redo"),
         onclick: () => callbacks.onRedo?.(),
-      }, [icon("redo")]);
+      });
       globalGroup.appendChild(redoBtn);
     }
 
     const hasHidden = hiddenCount > 0;
-    const showAllBtn = el("button", {
-      type: "button",
-      class: `btn-ghost show-hide-btn btn-show-all ${hasHidden ? "" : "disabled"}`,
+    const showAllBtn = renderButton({
+      variant: "ghost",
+      className: `show-hide-btn btn-show-all ${hasHidden ? "" : "disabled"}`.trim(),
+      icon: "visibility",
+      text: t("Common.showAll"),
       disabled: !hasHidden,
-      title: t("Common.showAll"),
       onclick: () => callbacks.onShowAll(),
-    }, [
-      icon("visibility"),
-      el("span", { class: "btn-text-label" }, [t("Common.showAll")]),
-      ...(hasHidden ? [el("span", { class: "show-hide-badge" }, [`${hiddenCount}`])] : []),
-    ]);
+    });
+    if (hasHidden) {
+      showAllBtn.appendChild(el("span", { class: "show-hide-badge" }, [`${hiddenCount}`]));
+    }
     globalGroup.appendChild(showAllBtn);
 
     container.appendChild(globalGroup);

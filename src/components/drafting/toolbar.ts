@@ -5,7 +5,8 @@ import { withShortcut } from "@/lib/shortcuts";
 import { renderMirrorNote } from "@/components/mirror-note";
 import { getActiveMirror } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
-import { icon, type IconName } from "@/lib/icons";
+import { renderButton } from "@/components/button";
+import { type IconName } from "@/lib/icons";
 
 export interface DraftingToolbarActions {
   onSetMode?: (mode: "none" | "rectangle" | "line" | "text") => void;
@@ -41,10 +42,15 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
   }
 
   // The tools for what's selected (or the tool that's on).
-  const iconBtn = (iconName: IconName, title: string, onclick: () => void, label?: string) =>
-    el("button", { class: "btn-ghost", title, ...(label ? { "data-label": label } : {}), onclick }, [
-      icon(iconName),
-    ]);
+  const iconBtn = (iconName: IconName, title: string, onclick: () => void, label?: string, disabled = false) =>
+    renderButton({
+      variant: "ghost",
+      icon: iconName,
+      title,
+      label,
+      disabled,
+      onclick,
+    });
   const delBtn = () => iconBtn("delete", withShortcut(t("Common.delete"), "delete"), () => actions.onDeleteSelected());
 
   const rect = s.selectedRectangleIndex >= 0 ? s.rectangles[s.selectedRectangleIndex] : undefined;
@@ -61,10 +67,13 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     // first closes it. Undo and Done wait for the first point.
     const pen = s.penLineIndex >= 0 ? s.draftingLines[s.penLineIndex] : undefined;
     const none = (pen?.nodes.length ?? 0) === 0;
-    const undoBtn = iconBtn("undo", t("Common.undo"), () => actions.onPenUndo?.(), t("Common.undo")) as HTMLButtonElement;
-    const doneBtn = el("button", { class: "btn-primary", onclick: () => actions.onPenDone?.(false) }, [t("Common.done")]) as HTMLButtonElement;
-    undoBtn.disabled = none;
-    doneBtn.disabled = none;
+    const undoBtn = iconBtn("undo", t("Common.undo"), () => actions.onPenUndo?.(), t("Common.undo"), none);
+    const doneBtn = renderButton({
+      variant: "primary",
+      text: t("Common.done"),
+      disabled: none,
+      onclick: () => actions.onPenDone?.(false),
+    });
     container.append(undoBtn, doneBtn);
   }
 

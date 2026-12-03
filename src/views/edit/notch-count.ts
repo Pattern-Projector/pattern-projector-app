@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
+import { renderButton } from "@/components/button";
 import { t } from "@/lib/i18n";
-import { icon } from "@/lib/icons";
 import * as Engine from "@/views/edit/engine";
 
 /** How far (px) above the notch's ring the buttons sit. */
@@ -42,12 +42,14 @@ export function createNotchCount(deps: {
   };
 
   const button = (delta: number) =>
-    el("button", {
-      type: "button",
-      class: `btn-ghost icon-only edit-notch-count-${delta < 0 ? "fewer" : "more"}`,
-      "aria-label": delta < 0 ? t("Common.remove") : t("Common.add"),
+    renderButton({
+      variant: "ghost",
+      iconOnly: true,
+      className: `edit-notch-count-${delta < 0 ? "fewer" : "more"}`,
+      icon: delta < 0 ? "remove" : "add",
+      ariaLabel: delta < 0 ? t("Common.remove") : t("Common.add"),
       onclick: () => change(delta),
-    }, [icon(delta < 0 ? "remove" : "add")]);
+    });
 
   const fewer = button(-1) as HTMLButtonElement;
   const more = button(1) as HTMLButtonElement;

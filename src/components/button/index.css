@@ -1,0 +1,238 @@
+/* Shared button primitive: consistent sizing, states, and variants across rails, toolbars, and headers. */
+
+.ui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 40px;
+  padding: 0 0.75rem;
+  border-radius: 9px;
+  border: 1.5px solid transparent;
+  background: transparent;
+  color: var(--primary-contrast);
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  position: relative;
+  box-sizing: border-box;
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.ui-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.ui-btn:disabled,
+.ui-btn.disabled {
+  opacity: 1;
+  color: var(--disabled-fg) !important;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none;
+  box-shadow: none;
+}
+
+.ui-btn--ghost {
+  color: var(--primary-contrast);
+  border-color: transparent;
+  background: transparent;
+}
+
+@media (hover: hover) {
+  .ui-btn--ghost:not(:disabled):not(.active):hover {
+    transform: translate(-3px, -3px);
+    border-color: var(--primary-contrast);
+    box-shadow: 3px 3px 0 var(--primary-contrast);
+  }
+}
+
+.ui-btn--ghost:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.ui-btn--ghost.active {
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  border-color: var(--primary-contrast);
+}
+
+.ui-btn--primary {
+  background: var(--primary-contrast);
+  color: var(--btn-text);
+  border-color: var(--primary-contrast);
+}
+
+@media (hover: hover) {
+  .ui-btn--primary:not(:disabled):hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 3px 3px 0 var(--primary-contrast);
+  }
+}
+
+.ui-btn--primary:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.ui-btn--danger {
+  --btn-danger-bg: #dc2626;
+  --btn-danger-text: #ffffff;
+  background: var(--btn-danger-bg);
+  color: var(--btn-danger-text);
+  border-color: var(--btn-danger-bg);
+}
+
+html[data-theme="dark"] .ui-btn--danger {
+  --btn-danger-bg: #f87171;
+  --btn-danger-text: #000000;
+}
+
+@media (hover: hover) {
+  .ui-btn--danger:not(:disabled):hover {
+    transform: translate(-3px, -3px);
+    box-shadow: 3px 3px 0 var(--btn-danger-bg);
+  }
+}
+
+.ui-btn--danger:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.ui-btn--done {
+  --done-edge: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--done-edge);
+}
+
+@media (hover: hover) {
+  .ui-btn--done:not(:disabled):hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 2px 2px 0 var(--done-edge);
+  }
+}
+
+.ui-btn--done:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+.ui-btn--action {
+  background: var(--card-bg);
+  color: var(--primary-contrast);
+  border-color: var(--border-main);
+  padding: 0 0.85rem 0 0.65rem;
+}
+
+@media (hover: hover) {
+  .ui-btn--action:not(:disabled):hover {
+    transform: translate(-3px, -3px);
+    border-color: var(--primary-contrast);
+    box-shadow: 3px 3px 0 var(--primary-contrast);
+  }
+}
+
+.ui-btn--action:not(:disabled):active {
+  transform: translate(0, 0);
+  box-shadow: none;
+}
+
+/* Logo / menu trigger used in both the app rail and the library header. */
+.ui-btn--menu {
+  flex-direction: column;
+  gap: 1px;
+  width: auto;
+  min-width: 48px;
+  height: auto;
+  min-height: 44px;
+  padding: 2px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-main);
+}
+
+.ui-btn--menu::before {
+  content: none !important;
+  display: none !important;
+}
+
+.ui-btn--menu::after {
+  content: attr(data-label);
+  display: block;
+  font-size: var(--label-font-size);
+  font-weight: var(--label-font-weight);
+  line-height: 1.1;
+  color: var(--text-main);
+  pointer-events: none;
+}
+
+.ui-btn--menu[data-label=""]::after,
+.ui-btn--menu:not([data-label])::after {
+  display: none;
+}
+
+@media (hover: hover) {
+  .ui-btn--menu:not(:disabled):hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    color: var(--text-main);
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+.ui-btn--menu:not(:disabled):active {
+  transform: scale(0.95);
+  box-shadow: none;
+}
+
+.ui-btn--icon {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+}
+
+.ui-btn--labeled {
+  flex-direction: column;
+  gap: 2px;
+  width: 52px;
+  height: auto;
+  min-height: 44px;
+  padding: 0.35rem 0.15rem;
+}
+
+.ui-btn-label {
+  font-family: inherit;
+  font-weight: var(--label-font-weight);
+  font-size: var(--label-font-size);
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: visible;
+}
+
+/* When Show Button Labels is enabled, icon-only .ui-btn instances expand cleanly to fit their label. */
+html[data-show-labels="true"] .ui-btn--icon[data-tooltip]:not([style*="display: none"]),
+html[data-show-labels="true"] .ui-btn[data-icon-only="true"][data-tooltip]:not([style*="display: none"]) {
+  flex-direction: column;
+  gap: 1px;
+  width: auto;
+  min-width: 44px;
+  height: auto;
+  min-height: 44px;
+  padding: 3px 4px;
+}

@@ -39,7 +39,7 @@ test.describe("Project Drafting & Overlays", () => {
     await page.waitForTimeout(200);
     await ws.click({ position: { x: 450, y: 300 } });
     await page.waitForTimeout(200);
-    const doneBtn = page.locator('.line-settings-toolbar button.btn-primary:has-text("Done")');
+    const doneBtn = page.locator('.line-settings-toolbar button.ui-btn--primary:has-text("Done")');
     await expect(doneBtn).toBeVisible();
     await doneBtn.click();
     await expect(page.locator(".drafting-overlay path").first()).toBeAttached();

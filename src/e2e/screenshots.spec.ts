@@ -98,7 +98,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await openPattern(page, SVG_FIXTURE);
 
     // Back to the library with the menu's Patterns
-    await page.locator('.app-rail .btn-menu').click();
+    await page.locator('.app-rail .ui-btn--menu').click();
     await page.locator('.sidebar-overlay .btn-nav-patterns').click();
     await page.waitForSelector('.recent-grid');
     await page.waitForSelector('.recent-card:not(.add-pattern-card)');
@@ -245,7 +245,7 @@ test.describe('Full App Visual Screenshot Suite', () => {
     await page.waitForSelector('.add-pattern-card');
 
     // Open the menu from the library's Settings button
-    await page.locator('.library-header .btn-menu').click();
+    await page.locator('.library-header .ui-btn--menu').click();
     await page.waitForSelector('.sidebar-overlay');
     await page.waitForSelector('.sidebar-main');
 

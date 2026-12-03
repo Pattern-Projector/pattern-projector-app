@@ -204,8 +204,8 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   gap: 10px;
 }
 
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost[data-icon-only="true"],
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost.icon-only {
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .ui-btn--ghost[data-icon-only="true"],
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .ui-btn--ghost.ui-btn--icon {
   position: relative;
   width: var(--control-size) !important;
   height: var(--control-size) !important;
@@ -214,22 +214,22 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-gh
   padding: 0;
 }
 
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost[data-icon-only="true"]::before,
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-ghost.icon-only::before {
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .ui-btn--ghost[data-icon-only="true"]::before,
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .ui-btn--ghost.ui-btn--icon::before {
   content: "";
   position: absolute;
   inset: calc((var(--control-size) - var(--touch-size)) / 2);
 }
 
 /* Text buttons (the pen's Done) are as high as the icon buttons, so the toolbar stays slim. */
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .btn-primary:not(.icon-only, [data-icon-only="true"]) {
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar .ui-btn--primary:not(.ui-btn--icon, [data-icon-only="true"]) {
   height: var(--control-size);
   min-height: var(--control-size);
   font-size: 0.8rem;
 }
 
 /* Standing up, it's only as wide as an icon button. */
-html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinned-vertical .btn-primary:not(.icon-only, [data-icon-only="true"]) {
+html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinned-vertical .ui-btn--primary:not(.ui-btn--icon, [data-icon-only="true"]) {
   width: var(--control-size);
   min-width: var(--control-size);
   padding: 0;

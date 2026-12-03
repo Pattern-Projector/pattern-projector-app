@@ -2,6 +2,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { withShortcut } from "@/lib/shortcuts";
 import { renderStepper } from "@/components/stepper";
+import { renderButton } from "@/components/button";
 import { icon, type IconName } from "@/lib/icons";
 import * as Engine from "@/views/project/engine";
 
@@ -50,24 +51,28 @@ function createValueToolbar(o: ValueToolbarOptions): ValueToolbar {
   });
   const input = stepper.querySelector("input.stepper-input") as HTMLInputElement;
   const resetBtn = o.reset
-    ? el("button", {
-        class: "btn-ghost icon-only value-toolbar-reset",
-        type: "button",
+    ? renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: "value-toolbar-reset",
+        icon: "undo",
         title: o.reset.title,
-        "aria-label": o.reset.title,
-        "data-label": t("Common.reset"),
+        ariaLabel: o.reset.title,
+        label: t("Common.reset"),
         onclick: () => o.reset!.onClick(),
-      }, [icon("undo")]) as HTMLButtonElement
+      })
     : null;
   const closeBtn = o.onClose
-    ? el("button", {
-        class: "btn-ghost icon-only value-toolbar-close",
-        type: "button",
+    ? renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: "value-toolbar-close",
+        icon: "close",
         title: t("Common.close"),
-        "aria-label": t("Common.close"),
-        "data-label": t("Common.close"),
+        ariaLabel: t("Common.close"),
+        label: t("Common.close"),
         onclick: () => o.onClose!(),
-      }, [icon("close")]) as HTMLButtonElement
+      })
     : null;
   const controls = [stepper, ...(resetBtn ? [resetBtn] : []), ...(closeBtn ? [closeBtn] : [])];
   // In the Display panel the section's heading names it, so the stepper (and reset after it,

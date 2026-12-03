@@ -5,7 +5,10 @@ test.describe("Global Layout", () => {
     await page.goto("/");
     const header = page.locator(".library-header");
     await expect(header).toBeVisible();
-    await expect(header.locator(".btn-menu")).toBeVisible();
+    await expect(header.locator(".ui-btn--menu")).toBeVisible();
+
+    const headerBox = (await header.boundingBox())!;
+    expect(headerBox.height).toBeLessThanOrEqual(58);
 
     // Ensure the critical file input exists
     await expect(page.locator("#header-file-input")).toBeAttached();

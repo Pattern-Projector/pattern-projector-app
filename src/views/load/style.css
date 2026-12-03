@@ -68,6 +68,12 @@ html[data-theme="dark"] .view-load {
     );
   }
 
+  .library-header {
+    min-height: 0;
+    padding-top: calc(4px + env(safe-area-inset-top, 0px));
+    padding-bottom: 14px;
+  }
+
   @supports (height: 100dvh) {
     .view-load {
       --load-card-height: clamp(
@@ -190,9 +196,10 @@ html[data-theme="dark"] .view-load {
 
 .recent-title {
   margin: 0;
-  font-size: 1.5rem;
+  font-size: clamp(1.55rem, 2.6vw, 1.85rem);
   font-weight: 800;
-  letter-spacing: -0.01em;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
   color: var(--text-main);
 }
 
@@ -449,9 +456,13 @@ html[data-theme="dark"] .view-load {
   gap: 2px;
   flex-shrink: 0;
   padding: 0 6px 0 0;
-  background: color-mix(in srgb, var(--card-bg) 82%, black);
+  background: color-mix(in srgb, var(--border-main) 26%, var(--card-bg));
   border-bottom: 1px solid var(--border-main);
   z-index: 6;
+}
+
+html[data-theme="dark"] .card-tabbar {
+  background: color-mix(in srgb, var(--card-bg) 82%, black);
 }
 
 .card-tabbar-title {
@@ -865,10 +876,19 @@ html[data-theme="dark"] .view-load {
     grid-row: 2;
   }
 
-  .view-load:has(.empty-recent) > .library-header {
+  .view-load:has(.empty-recent) > .library-header,
+  html[data-theme="dark"] .view-load:has(.empty-recent) > .library-header {
     align-self: start;
     z-index: 2;
     pointer-events: none;
+    background: transparent;
+    border-bottom-color: transparent;
+    padding-top: var(--load-pad-top);
+    padding-bottom: 0;
+  }
+
+  .view-load:has(.empty-recent) > .library-header > .library-tape-ticks {
+    display: none;
   }
 
   .view-load:has(.empty-recent) > .library-header .library-menu,
@@ -915,41 +935,68 @@ html[data-theme="dark"] .view-load {
   }
 }
 
-/* The library's header: the menu and the title on the left; Tidy up and Install on the right. */
+/* The library's header: a full-width 96-DPI measuring-tape bar with bottom ticks, menu, title, and actions. */
 .library-header {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 76px;
+  box-sizing: border-box;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--load-pad-right) 18px var(--load-pad-left);
+  background-color: var(--bg-header);
+  border-bottom: 2px solid var(--card-border);
+  --tape-tick-color: color-mix(in srgb, var(--card-border) 88%, var(--text-muted));
+}
+
+html[data-theme="dark"] .library-header {
+  background-color: color-mix(in srgb, var(--card-bg) 82%, black);
+  --tape-tick-color: color-mix(in srgb, var(--card-border) 85%, var(--text-muted));
+}
+
+.library-tape-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--tape-tick-color);
+}
+
+.library-tape-edge {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 14px;
+  display: block;
+}
+
+.library-tape-edge.is-bottom {
+  bottom: 0;
+}
+
+.library-header-inner {
+  position: relative;
+  z-index: 1;
   max-width: 1440px;
   margin: 0 auto;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 1rem;
   width: 100%;
   box-sizing: border-box;
-  padding: var(--load-pad-top) var(--load-pad-right) 0 var(--load-pad-left);
 }
 
-.library-header .recent-heading,
+.library-header .recent-title,
 .library-header-spacer {
   flex: 1;
   min-width: 0;
   margin: 0;
 }
 
-/* The menu: the app's logo, as at the top of the rail. */
+/* The menu: the app's logo, via the shared .ui-btn--menu component. */
 .library-header .library-menu {
   flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  padding: 0;
-  margin: -4px 0 0 -6px;
-  justify-content: center;
-  color: var(--text-main);
-}
-
-@media (hover: hover) {
-  html[data-theme] .library-header .library-menu:hover {
-    color: var(--text-main) !important;
-  }
+  margin: 0 0 0 -4px;
 }
 
 .library-header-actions {
@@ -961,16 +1008,7 @@ html[data-theme="dark"] .view-load {
 }
 
 .library-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 44px;
-  padding: 0 0.85rem 0 0.65rem;
-  border: 1.5px solid var(--border-main);
-  border-radius: 10px;
-  background: var(--card-bg);
-  color: var(--primary-contrast);
-  font-weight: 600;
+  min-height: 38px;
 }
 
 /* On a narrow screen the buttons keep just their icons. */

@@ -2,6 +2,7 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { createModal } from "@/components/modal";
+import { renderButton } from "@/components/button";
 import { renderDropdown } from "@/components/dropdown";
 import type { PdfExportOptions, PdfPageSize, PdfTilingStyle, PdfOrientation } from "@/lib/pdf-export";
 
@@ -153,28 +154,27 @@ export function showExportModal(options: ExportModalOptions) {
     title: t("SaveMenu.save"),
     body: container,
     actions: [
-      el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
-        t("Common.close"),
-      ]),
-      el(
-        "button",
-        {
-          class: "btn-primary",
-          onclick: () => {
-            options.onExport(localFormat, exportName, {
-              stitch: localStitch,
-              loadAfterExport: loadAfterExport,
-              pdfOptions: localFormat === "pdf" ? {
-                pageSize: localPageSize,
-                tilingStyle: localTilingStyle,
-                orientation: localOrientation
-              } : undefined
-            });
-            modal.close();
-          },
+      renderButton({
+        variant: "ghost",
+        text: t("Common.close"),
+        onclick: () => modal.close(),
+      }),
+      renderButton({
+        variant: "primary",
+        text: t("SaveMenu.save"),
+        onclick: () => {
+          options.onExport(localFormat, exportName, {
+            stitch: localStitch,
+            loadAfterExport: loadAfterExport,
+            pdfOptions: localFormat === "pdf" ? {
+              pageSize: localPageSize,
+              tilingStyle: localTilingStyle,
+              orientation: localOrientation
+            } : undefined
+          });
+          modal.close();
         },
-        [t("SaveMenu.save")],
-      ),
+      }),
     ]
   });
 }

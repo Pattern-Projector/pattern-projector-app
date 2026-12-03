@@ -20,6 +20,7 @@ import { autoOpenFindPiecesWizardIfEligible, closeFindPiecesWizard, isFindPieces
 import { cancelJoiningPieces } from "@/views/edit/join-pieces";
 import { setCuttingOpener, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
+import { renderToolbarStrip } from "@/components/toolbar";
 import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persistence";
 import { getProject, getProjectWithContent } from "@/lib/storage";
 import {
@@ -47,7 +48,7 @@ export async function renderEditView(): Promise<ViewResult> {
   const fileName = state.currentFileName || (state.fileData as File | null)?.name || "";
   let drawerOpen = loadPatternDrawerOpen(fileName);
 
-  const strip = el("div", { class: "edit-panel-strip" });
+  const strip = renderToolbarStrip([], { className: "edit-panel-strip" });
   const drawerSlot = el("div", { class: "edit-drawer-slot" });
   const unplaceDrawer = placeEditDrawer(drawerSlot);
   const drawerToggleSlot = el("div", { class: "edit-drawer-toggle-slot" });

@@ -41,14 +41,14 @@
 }
 
 /* Primary accent for "Show Only" */
-.show-hide-btn-primary {
+.show-hide-btn.ui-btn--primary {
   background: var(--primary-contrast) !important;
   color: var(--btn-text) !important;
   border: 1px solid var(--primary-contrast);
 }
 
 @media (hover: hover) {
-  .show-hide-btn-primary:hover:not(:disabled) {
+  .show-hide-btn.ui-btn--primary:hover:not(:disabled) {
     opacity: 0.92;
     transform: translate(-1px, -1px);
     box-shadow: 1px 1px 0 var(--border-main);
@@ -96,7 +96,7 @@
     gap: 0.35rem;
   }
 
-  .show-hide-bar .show-hide-btn .btn-text-label {
+  .show-hide-bar .show-hide-btn .ui-btn-text {
     display: none !important;
   }
 

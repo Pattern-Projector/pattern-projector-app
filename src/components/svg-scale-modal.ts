@@ -1,4 +1,5 @@
 import { createModal } from "@/components/modal";
+import { renderButton } from "@/components/button";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
@@ -33,23 +34,21 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
       resolve(perInch);
     };
 
-    const options = COMMON_PER_INCH.map((perInch) =>
-      el(
-        "button",
-        {
-          type: "button",
-          class: perInch === guess.perInch ? "btn-primary svg-scale-option" : "btn-ghost svg-scale-option",
-          "data-per-inch": String(perInch),
-          onclick: () => finish(perInch),
-        },
-        [
-          el("strong", {}, [sizeLabel(svg, perInch)]),
-          el("span", { class: "svg-scale-note" }, [
-            t("SvgScale.dpi").replace("{n}", String(perInch)) + " · " + optionNote(perInch, guess),
-          ]),
-        ],
-      ),
-    );
+    const options = COMMON_PER_INCH.map((perInch) => {
+      const btn = renderButton({
+        variant: perInch === guess.perInch ? "primary" : "ghost",
+        className: "svg-scale-option",
+        onclick: () => finish(perInch),
+      });
+      btn.setAttribute("data-per-inch", String(perInch));
+      btn.append(
+        el("strong", {}, [sizeLabel(svg, perInch)]),
+        el("span", { class: "svg-scale-note" }, [
+          t("SvgScale.dpi").replace("{n}", String(perInch)) + " · " + optionNote(perInch, guess),
+        ]),
+      );
+      return btn;
+    });
 
     const otherInput = el("input", {
       type: "number",
@@ -76,7 +75,7 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
         el("label", { class: "svg-scale-other" }, [
           el("span", {}, [t("SvgScale.otherDpi")]),
           otherInput,
-          el("button", { type: "button", class: "btn-ghost", onclick: applyOther }, [t("Common.apply")]),
+          renderButton({ variant: "ghost", text: t("Common.apply"), onclick: applyOther }),
         ]),
       ],
       onClose: () => {

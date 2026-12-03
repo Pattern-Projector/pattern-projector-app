@@ -4,6 +4,8 @@ import { state } from "@/state";
 import { defaultOpenMode, peekPendingImportTarget } from "@/lib/navigation";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
+import { renderButton } from "@/components/button";
+import { renderToolbarGroup } from "@/components/toolbar";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import "@/views/import/toolbar.css";
@@ -105,14 +107,16 @@ function renderImportTabs(
     }
     const tab = RAIL_BUTTONS[name];
     const meta = { icon: tab?.icon ?? "tune", label: tab ? t(tab.labelKey) : name };
-    buttons.push(el("button", {
-      class: `btn-ghost has-popover import-rail-tab ${i === tabIndex ? "active" : ""}`.trim(),
+    buttons.push(renderButton({
+      variant: "ghost",
+      className: "has-popover import-rail-tab",
+      icon: meta.icon,
       title: meta.label,
-      "aria-label": meta.label,
-      "data-label": meta.label,
-      "aria-pressed": String(i === tabIndex),
+      ariaLabel: meta.label,
+      label: meta.label,
+      active: i === tabIndex,
       onclick: () => onNavigate(i),
-    }, [icon(meta.icon)]));
+    }));
   });
   return buttons;
 }
@@ -135,30 +139,34 @@ export function renderImportToolbar(
   const globalActions: HTMLElement[] = [];
 
   const tabButtons = renderImportTabs(tabs, tabIndex, onNavigate, hasLayers, singlePage);
-  const prepGroup = tabButtons.length > 0 ? el("div", { class: "toolbar-group" }, tabButtons) : null;
+  const prepGroup = tabButtons.length > 0 ? renderToolbarGroup(tabButtons) : null;
 
   const printGroup = onPrint
-    ? el("div", { class: "toolbar-group" }, [
-        el("button", {
-          class: "btn-ghost import-rail-print",
+    ? renderToolbarGroup([
+        renderButton({
+          variant: "ghost",
+          className: "import-rail-print",
+          icon: "print",
           title: t("Import.printTitle"),
-          "aria-label": t("Common.print"),
-          "data-label": t("Common.print"),
+          ariaLabel: t("Common.print"),
+          label: t("Common.print"),
           onclick: onPrint,
-        }, [icon("print")]),
+        }),
       ])
     : null;
 
   const doneTarget = peekPendingImportTarget() ?? defaultOpenMode(state.currentFileName);
   const doneTitle = t(doneTarget === "edit" ? "Import.doneEdit" : "Import.doneProject");
-  const doneGroup = el("div", { class: "toolbar-group" }, [
-    el("button", {
-      class: "btn-ghost btn-done import-rail-done",
+  const doneGroup = renderToolbarGroup([
+    renderButton({
+      variant: "done",
+      className: "import-rail-done",
+      icon: "check",
       title: doneTitle,
-      "aria-label": doneTitle,
-      "data-label": t("Import.title"),
+      ariaLabel: doneTitle,
+      label: t("Import.title"),
       onclick: onDone,
-    }, [icon("check")]),
+    }),
   ]);
 
   let content: HTMLElement[] = [];
@@ -209,22 +217,28 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       ? [
           el("div", { class: "control-group stitch-icon-group" }, [
             el("label", {}, [t("StitchMenu.auto")]),
-            el("button", {
-              class: "btn-ghost icon-only auto-stitch-btn",
+            renderButton({
+              variant: "ghost",
+              iconOnly: true,
+              className: "auto-stitch-btn",
+              icon: "auto_fix_high",
               title: t("StitchMenu.autoTooltip"),
               onclick: () => actions.autoStitch(),
-            }, [icon("auto_fix_high")]),
+            }),
           ]),
         ]
       : []),
     el("div", { class: "control-group stitch-icon-group" }, [
       el("label", {}, [t("Common.reset")]),
-      el("button", {
-        class: "btn-ghost icon-only stitch-reset-btn",
+      renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: "stitch-reset-btn",
+        icon: "undo",
         title: t("Common.reset"),
-        "aria-label": t("Common.reset"),
+        ariaLabel: t("Common.reset"),
         onclick: () => actions.resetStitch(),
-      }, [icon("undo")]),
+      }),
     ]),
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),
@@ -292,49 +306,54 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       ]),
       el("div", { class: "control-group stitch-icon-group" }, [
         el("label", {}, [t("Import.drag")]),
-        el("button", {
-          class: `btn-ghost icon-only stitch-drag-btn ${s.isDraggingOverlap ? "active" : ""}`,
-          style: "height: 44px; width: 44px; display: grid; place-content: center;",
-          title: t("StitchMenu.dragOverlap"),
-          onclick: (e: MouseEvent) => {
-            s.isDraggingOverlap = !s.isDraggingOverlap;
-            const btn = e.currentTarget as HTMLElement;
-            btn.classList.toggle("active", s.isDraggingOverlap);
-            const dragIcon = btn.querySelector(".icon");
-            if (dragIcon) setIcon(dragIcon, s.isDraggingOverlap ? "pan_tool_alt" : "open_with");
-            actions.updateGridLayout(false);
-          },
-        }, [
-          icon(s.isDraggingOverlap ? "pan_tool_alt" : "open_with")
-        ]),
+        (() => {
+          const btn = renderButton({
+            variant: "ghost",
+            iconOnly: true,
+            className: "stitch-drag-btn",
+            icon: s.isDraggingOverlap ? "pan_tool_alt" : "open_with",
+            title: t("StitchMenu.dragOverlap"),
+            active: s.isDraggingOverlap,
+            onclick: (e: MouseEvent) => {
+              s.isDraggingOverlap = !s.isDraggingOverlap;
+              const target = e.currentTarget as HTMLElement;
+              target.classList.toggle("active", s.isDraggingOverlap);
+              const dragIcon = target.querySelector(".icon");
+              if (dragIcon) setIcon(dragIcon, s.isDraggingOverlap ? "pan_tool_alt" : "open_with");
+              actions.updateGridLayout(false);
+            },
+          });
+          btn.style.cssText = "height: 44px; width: 44px; display: grid; place-content: center;";
+          return btn;
+        })(),
       ]),
     ]),
     el("div", { class: "control-group stitch-icon-group" }, [
       el("label", {}, [t("Common.more")]),
-      el(
-        "button",
-        {
-          class: `btn-ghost icon-only toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
-          title: t("Common.options"),
-          onclick: () => {
-            s.showAdvancedStitch = !s.showAdvancedStitch;
-            actions.refreshView();
-            if (s.showAdvancedStitch) {
-              setTimeout(() => {
-                const container = document.querySelector(".app-toolbar .toolbar-menu-content");
-                if (container && container.scrollWidth > container.clientWidth) {
-                  if (typeof container.scrollBy === "function") {
-                    container.scrollBy({ left: 120, behavior: "smooth" });
-                  } else {
-                    container.scrollLeft += 120;
-                  }
+      renderButton({
+        variant: "ghost",
+        iconOnly: true,
+        className: "toggle-advanced",
+        icon: "tune",
+        title: t("Common.options"),
+        active: s.showAdvancedStitch,
+        onclick: () => {
+          s.showAdvancedStitch = !s.showAdvancedStitch;
+          actions.refreshView();
+          if (s.showAdvancedStitch) {
+            setTimeout(() => {
+              const container = document.querySelector(".app-toolbar .toolbar-menu-content");
+              if (container && container.scrollWidth > container.clientWidth) {
+                if (typeof container.scrollBy === "function") {
+                  container.scrollBy({ left: 120, behavior: "smooth" });
+                } else {
+                  container.scrollLeft += 120;
                 }
-              }, 100);
-            }
-          },
+              }
+            }, 100);
+          }
         },
-        [icon("tune")],
-      ),
+      }),
     ]),
     s.showAdvancedStitch
       ? el("div", { class: "advanced-controls" }, [
@@ -394,16 +413,16 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ]),
           el("div", { class: "control-group stitch-icon-group" }, [
             el("label", {}, [t("Common.rotate")]),
-            el("button", {
-              class: "btn-ghost icon-only",
+            renderButton({
+              variant: "ghost",
+              iconOnly: true,
+              icon: "rotate_right",
               title: t("Common.rotate"),
               onclick: () => {
                 s.pageRotation = ((s.pageRotation || 0) + 90) % 360;
                 actions.triggerRender();
-              }
-            }, [
-              icon("rotate_right")
-            ])
+              },
+            }),
           ]),
         ])
       : el("span", {}, []),

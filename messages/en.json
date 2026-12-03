@@ -75,8 +75,8 @@
     },
     "recentTitle": "Patterns",
     "finishAndRemove": "Close",
-    "openEditTagline": "Trace pattern photos, make bust or slash-and-spread adjustments, and lay out on fabric",
-    "openProjectTagline": "Mirror on the fly, draw on the pattern, and project from this screen or a 2nd window",
+    "openEditTagline": "Plan your layout, clean up pattern photos, and make bust or fit alterations.",
+    "openProjectTagline": "Mirror pattern pieces, draw changes, and project to a separate screen.",
     "openIn": "Open in",
     "about": "About",
     "aboutText": "Pattern Projector is a free and open-source app for sewing. Stitch PDF patterns together, show just your size, and project or print them.",
@@ -628,7 +628,7 @@
     "shiftRow": "Shift row",
     "shiftCol": "Shift column",
     "title": "Import",
-    "sizesLayers": "Sizes/Layers"
+    "sizesLayers": "Sizes & Layers"
   },
   "Bust": {
     "chooseCentreFront": "Choose the centre front",

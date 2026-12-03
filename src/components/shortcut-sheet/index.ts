@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { createModal } from "@/components/modal";
+import { renderButton } from "@/components/button";
 import {
   SHORTCUTS,
   formatShortcutKeys,
@@ -45,7 +46,11 @@ function showShortcutSheet(scope: ShortcutScope) {
     ])
   ));
 
-  const closeBtn = el("button", { class: "btn-primary", onclick: () => modal.close() }, [t("Common.done")]);
+  const closeBtn = renderButton({
+    variant: "primary",
+    text: t("Common.done"),
+    onclick: () => modal.close(),
+  });
 
   // While the sheet is open, keys belong to it: Esc or ? closes it, the rest do nothing.
   const onKey = (e: KeyboardEvent) => {

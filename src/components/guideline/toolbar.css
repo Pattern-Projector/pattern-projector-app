@@ -1,4 +1,4 @@
-.guideline-toolbar .btn-ghost:disabled {
+.guideline-toolbar .ui-btn--ghost:disabled {
   /* Opaque but clearly unavailable: muted colour instead of see-through. */
   opacity: 1;
   color: var(--disabled-fg) !important;

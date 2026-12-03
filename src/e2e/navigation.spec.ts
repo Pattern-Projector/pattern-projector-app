@@ -13,7 +13,7 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
 
     // Open the menu from the library's Settings button
-    await page.locator(".library-header .btn-menu").click();
+    await page.locator(".library-header .ui-btn--menu").click();
     const mainDrawer = page.locator(".sidebar-drawer.sidebar-main");
     await expect(mainDrawer).toBeVisible();
     await expect(mainDrawer.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
@@ -34,7 +34,7 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".add-pattern-card");
 
     // Open the menu
-    await page.locator(".library-header .btn-menu").click();
+    await page.locator(".library-header .ui-btn--menu").click();
     const drawer = page.locator(".sidebar-drawer");
     await expect(drawer).toBeVisible();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Pattern Projector");
@@ -59,7 +59,7 @@ test.describe("Navigation & Sidebar", () => {
     await page.waitForSelector(".calibrate-grid-svg");
 
     // The menu has Patterns (back to the library) and settings, without Edit | Project.
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.waitForSelector(".sidebar-overlay");
     await expect(page.locator(".sidebar-overlay .btn-nav-patterns")).toBeVisible();
     await expect(page.locator(".sidebar-overlay .mode-tabs")).toHaveCount(0);
@@ -84,7 +84,7 @@ test.describe("Navigation & Sidebar", () => {
     await expect(page.locator(".app-rail")).toHaveCount(0);
 
     await openPattern(page, SVG_FIXTURE);
-    await page.locator(".app-rail .btn-menu").click();
+    await page.locator(".app-rail .ui-btn--menu").click();
     await page.locator(".sidebar-overlay .btn-nav-patterns").click();
     await expect(page.locator(".view-load")).toBeVisible();
     await expect(page.locator(".sidebar-overlay")).toHaveCount(0);

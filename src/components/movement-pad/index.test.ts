@@ -183,7 +183,7 @@ describe("movement-pad", () => {
   it("switches corner button to amount input in projecting mode", () => {
     isProjectingMode = true;
     const pad = createPad();
-    const cycleBtn = pad.querySelector(".btn-ghost.move-cycle") as HTMLElement;
+    const cycleBtn = pad.querySelector(".move-btn.move-cycle") as HTMLElement;
     const amountInput = pad.querySelector(".move-amount-input") as HTMLInputElement;
 
     expect(cycleBtn.style.display).toBe("none");

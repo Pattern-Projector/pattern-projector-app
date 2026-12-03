@@ -119,7 +119,7 @@ describe("handleFileSelection", () => {
       if (!button) throw new Error("no dialog yet");
       return button;
     });
-    expect(option.classList.contains("btn-primary")).toBe(true);
+    expect(option.classList.contains("ui-btn--primary")).toBe(true);
     expect(option.textContent).toContain("10 × 5 in");
     option.click();
     await opening;

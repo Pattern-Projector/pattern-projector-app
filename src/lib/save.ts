@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { renderButton } from "@/components/button";
 import {
   MAX_RECENT_FILES,
   deleteProject,
@@ -145,15 +146,9 @@ async function askFileChangedAction(fileName: string): Promise<"replace" | "copy
         }
       },
       actions: [
-        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("cancel") }, [
-          t("Common.cancel"),
-        ]),
-        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("copy") }, [
-          t("Files.saveAsCopy"),
-        ]),
-        el("button", { type: "button", class: "btn-primary", onclick: () => finish("replace") }, [
-          t("Files.replaceIt"),
-        ]),
+        renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") }),
+        renderButton({ variant: "ghost", text: t("Files.saveAsCopy"), onclick: () => finish("copy") }),
+        renderButton({ variant: "primary", text: t("Files.replaceIt"), onclick: () => finish("replace") }),
       ],
     });
   });
@@ -182,15 +177,9 @@ function askSaveOrDiscard(text: { title: string; body: string; discardLabel: str
         }
       },
       actions: [
-        el("button", { type: "button", class: "btn-ghost", onclick: () => finish("cancel") }, [
-          t("Common.cancel"),
-        ]),
-        el("button", { type: "button", class: "btn-ghost btn-danger modal-discard-btn", onclick: () => finish("discard") }, [
-          text.discardLabel,
-        ]),
-        el("button", { type: "button", class: "btn-primary modal-save-btn", onclick: () => finish("save") }, [
-          saveLabel,
-        ]),
+        renderButton({ variant: "ghost", text: t("Common.cancel"), onclick: () => finish("cancel") }),
+        renderButton({ variant: "danger", className: "modal-discard-btn", text: text.discardLabel, onclick: () => finish("discard") }),
+        renderButton({ variant: "primary", className: "modal-save-btn", text: saveLabel, onclick: () => finish("save") }),
       ],
     });
   });

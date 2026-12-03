@@ -380,7 +380,7 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const resetBtn = controls[0] as HTMLButtonElement;
     expect(resetBtn.classList.contains("rail-btn-outline")).toBe(false);
     expect(resetBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("undo");
-    expect(resetBtn.querySelector(".rail-btn-label")?.textContent).toBe("Reset");
+    expect(resetBtn.querySelector(".ui-btn-label")?.textContent).toBe("Reset");
 
     resetBtn.click();
     expect(onReset).toHaveBeenCalled();
@@ -396,9 +396,9 @@ describe("renderCalibrateControls & stepper unit toggle", () => {
     const controls = renderCalibrateControls(onUpdate, onReset, onSaveAndProject);
     expect(controls.length).toBe(2);
     const saveAndProjectBtn = controls[0] as HTMLButtonElement;
-    expect(saveAndProjectBtn.classList.contains("btn-primary")).toBe(true);
+    expect(saveAndProjectBtn.classList.contains("ui-btn--done")).toBe(true);
     expect(saveAndProjectBtn.querySelector(".icon")?.getAttribute("data-icon")).toBe("videocam");
-    expect(saveAndProjectBtn.querySelector(".rail-btn-label")?.textContent).toBe("Save and project");
+    expect(saveAndProjectBtn.querySelector(".ui-btn-label")?.textContent).toBe("Save and project");
 
     saveAndProjectBtn.click();
     expect(onSaveAndProject).toHaveBeenCalled();

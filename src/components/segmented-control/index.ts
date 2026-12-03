@@ -69,10 +69,11 @@ export function renderSegmentedControl<V extends string>(opts: SegmentedControlO
       }
     }
     children.push(el("span", { class: `segmented-label ${hasIcon && labels === "auto" ? "segmented-label-auto" : ""}`.trim() }, [o.text ?? o.label]));
+    const tooltip = o.title ?? (hasIcon && labels === "auto" ? o.label : undefined);
     const btn = el("button", {
       type: "button",
       class: ["segmented-option", o.className, o.value === current ? "active" : ""].filter(Boolean).join(" "),
-      title: o.title ?? o.label,
+      ...(tooltip ? { title: tooltip } : {}),
       "aria-label": o.label,
       "aria-pressed": String(o.value === current),
       "data-value": o.value,

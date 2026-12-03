@@ -137,9 +137,9 @@
   --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
-  /* Workshop colours: an oatmeal page with unbleached-calico cards, and warm ink. */
+  /* Workshop colours: an oatmeal page with unbleached-calico cards, warm linen bars, and warm ink. */
   --bg-app: #ebe3d4;
-  --bg-header: #fffdf8;
+  --bg-header: #f5efe4;
   --text-main: #2c2520;
   --btn-text: #fffdf8;
   --text-muted: #6b5d50;
@@ -251,7 +251,7 @@ html[data-theme="dark"] {
 }
 
 @media (hover: hover) {
-  html[data-theme="dark"] .btn-ghost:not(.active):not(.btn-menu):hover,
+  html[data-theme="dark"] .ui-btn--ghost:not(.active):not(.ui-btn--menu):hover,
   html[data-theme="dark"] .menu-item:not(.active):hover {
     background: var(--card-bg) !important;
     color: var(--primary-contrast) !important;
@@ -452,10 +452,10 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
 
 /* Buttons on the floating rail get a solid background so icons and labels stay readable over the
    pattern, while the rail itself stays a 50% tint you can see through. */
-.app-rail[data-view="project"] .btn-ghost:not(.active):not(.btn-menu),
-.app-rail[data-view="project"] .rail-btn-labeled,
-.app-rail[data-view="import"] .btn-ghost:not(.active):not(.btn-menu),
-.app-rail[data-view="edit"] .btn-ghost:not(.active):not(.btn-menu),
+.app-rail[data-view="project"] .ui-btn--ghost:not(.active):not(.ui-btn--menu),
+.app-rail[data-view="project"] .ui-btn--labeled,
+.app-rail[data-view="import"] .ui-btn--ghost:not(.active):not(.ui-btn--menu),
+.app-rail[data-view="edit"] .ui-btn--ghost:not(.active):not(.ui-btn--menu),
 .app-rail .segmented {
   background: var(--bg-header);
 }
@@ -668,7 +668,8 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
   color: var(--primary-contrast);
 }
 
-.btn-primary .stitch-spinner {
+.ui-btn--primary .stitch-spinner,
+.ui-btn--done .stitch-spinner {
   color: inherit;
 }
 
@@ -691,32 +692,6 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
 
 /* --- Shared UI Components --- */
 
-/* Buttons */
-.btn-primary,
-.btn-ghost {
-  height: 44px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  position: relative;
-  transition:
-    transform 0.2s,
-    box-shadow 0.2s,
-    border-color 0.2s,
-    background 0.2s;
-}
-
-.btn-primary {
-  padding: 0 0.75rem;
-  border: none;
-  background: var(--primary-contrast);
-  color: var(--btn-text);
-}
-
 .app-toolbar {
   position: relative;
   z-index: 1100; /* Higher than workspace content */
@@ -731,135 +706,8 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
   z-index: 1200;
 }
 
-@media (hover: hover) {
-  .btn-primary:hover {
-    transform: translate(-4px, -4px);
-    box-shadow: 4px 4px 0 var(--primary-contrast);
-  }
-}
-
-/* Destructive confirm buttons (Delete, Delete all data): a deep red with white text in the light
-   theme, a lighter red with dark text in the dark and green themes (both readable). */
-.btn-primary.btn-danger {
-  --btn-danger-bg: #dc2626;
-  --btn-danger-text: #ffffff;
-  background: var(--btn-danger-bg);
-  color: var(--btn-danger-text);
-}
-
-html[data-theme="dark"] .btn-primary.btn-danger {
-  --btn-danger-bg: #f87171;
-  --btn-danger-text: #000000;
-}
-
-@media (hover: hover) {
-  .btn-primary.btn-danger:hover {
-    box-shadow: 4px 4px 0 var(--btn-danger-bg);
-  }
-}
-
-.btn-ghost {
-  padding: 0 0.5rem;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--primary-contrast);
-}
-
-@media (hover: hover) {
-  .btn-ghost:hover {
-    transform: translate(-4px, -4px);
-    border-color: var(--primary-contrast);
-    box-shadow: 4px 4px 0 var(--primary-contrast);
-  }
-}
-
-/* A toggle that's on (nudge pad, guideline, magnify...): filled, like the menu's selected item. */
-.btn-ghost.active {
-  background: var(--primary-contrast);
-  color: var(--btn-text);
-  border-color: var(--primary-contrast);
-}
-
-@media (hover: hover) {
-  .btn-ghost.active:hover {
-    background: var(--primary-contrast);
-    color: var(--btn-text);
-    border-color: var(--primary-contrast);
-  }
-}
-
-.btn-ghost.active:active {
-  transform: none;
-  box-shadow: none;
-}
-
-/* Disabled ghost buttons (e.g. Hide / Keep / Clear with nothing selected) look unavailable. */
-.btn-ghost:disabled,
-.btn-ghost.disabled {
-  /* Opaque but clearly unavailable: muted colour instead of see-through. */
-  opacity: 1;
-  color: var(--disabled-fg) !important;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-/* A primary button that can't be used yet (Done before the pen's first point): no fill, muted. */
-.btn-primary:disabled:not(.is-busy) {
-  background: transparent !important;
-  border-color: var(--disabled-fg) !important;
-  color: var(--disabled-fg) !important;
-  box-shadow: none !important;
-  transform: none !important;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-
-/* The way out of a mode, once it's done: Done in calibration, Save in import, Split and Join in
-   the edit view. Yellow (the accent), not the purple that means "on". The edge is a darker yellow
-   so it holds on light themes. !important beats the themes' ghost-button hovers. */
-.btn-done {
-  --done-edge: color-mix(in srgb, var(--accent) 65%, var(--accent-ink));
-  background: var(--accent) !important;
-  color: var(--accent-ink) !important;
-  border: 1.5px solid var(--done-edge) !important;
-}
-
-@media (hover: hover) {
-  /* The dark and green themes turn every ghost button's hover purple with !important at
-     html[data-theme] .btn-ghost:not(.active):hover, so this repeats that selector's weight. */
-  html[data-theme] .btn-ghost.btn-done:not(.active):hover,
-  .btn-done:hover {
-    background: var(--accent) !important;
-    color: var(--accent-ink) !important;
-    transform: translate(-2px, -2px);
-    box-shadow: 2px 2px 0 var(--done-edge);
-  }
-}
-
-.btn-done:active {
-  transform: translate(0, 0);
-  box-shadow: none;
-}
-
-/* Not yet (Split with every piece left out): unfilled and muted, like any primary button. */
-.btn-done:disabled {
-  background: transparent !important;
-  border-color: var(--disabled-fg) !important;
-  color: var(--disabled-fg) !important;
-}
-
-.icon-only {
-  padding: 0.5rem !important;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  justify-content: center;
-}
-
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip]::before,
 html[data-show-labels="true"] [data-icon-only="true"][title]::before,
-html[data-show-labels="true"] .icon-only[data-tooltip]::before,
-html[data-show-labels="true"] .icon-only[title]::before,
 /* Every button on the import rail has its name above it, so its Show button does too. */
 .app-rail[data-view="import"] .btn-appearance::before {
   content: attr(data-tooltip);
@@ -882,8 +730,6 @@ html[data-show-labels="true"] .icon-only[title]::before,
    otherwise bring them back, e.g. the nudge pad's Next Corner button in the project view. */
 html[data-show-labels="true"] [data-icon-only="true"][data-tooltip]:not([style*="display: none"]),
 html[data-show-labels="true"] [data-icon-only="true"][title]:not([style*="display: none"]),
-html[data-show-labels="true"] .icon-only[data-tooltip]:not([style*="display: none"]),
-html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]),
 .app-rail[data-view="import"] .btn-appearance {
   display: inline-flex !important;
   flex-direction: column !important;
@@ -899,7 +745,6 @@ html[data-show-labels="true"] .icon-only[title]:not([style*="display: none"]),
 
 /* Prefer the short label over the full tooltip when a button has one. */
 html[data-show-labels="true"] [data-label][data-icon-only="true"]::before,
-html[data-show-labels="true"] .icon-only[data-label]::before,
 .app-rail[data-view="import"] .btn-appearance::before {
   content: attr(data-label);
 }
@@ -921,54 +766,20 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"]::before,
   overflow-wrap: anywhere;
 }
 
-.btn-ghost.btn-menu,
-.btn-ghost.btn-menu::before,
-html[data-show-labels="true"] .btn-ghost.btn-menu::before,
-html[data-theme] .btn-ghost.btn-menu:not(.active):hover,
-html[data-theme] .btn-ghost.btn-menu:not(.active):hover::before {
-  color: var(--text-main) !important;
-}
-
-/* Under the logo, "Alpha" always shows, with button labels on or off. */
-.btn-ghost.btn-menu {
-  display: inline-flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 1px !important;
-  width: auto !important;
-  min-width: 48px !important;
-  height: auto !important;
-  min-height: 44px !important;
-  padding: 2px !important;
-}
-
-.btn-ghost.btn-menu::before {
-  content: attr(data-label) !important;
-  display: block !important;
-  position: static !important;
-  order: 2;
-  font-size: var(--label-font-size);
-  font-weight: var(--label-font-weight);
-  line-height: 1.1;
-  pointer-events: none;
-}
-
 /* A sideways narrow rail is low: a smaller logo leaves room for the word under it. */
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal .btn-ghost.btn-menu {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal .ui-btn--menu {
   gap: 0 !important;
   padding: 0 2px !important;
 }
 
-html:not([data-show-labels="true"]) .app-rail.rail-horizontal .btn-menu .logo svg {
+html:not([data-show-labels="true"]) .app-rail.rail-horizontal .ui-btn--menu .logo svg {
   width: 30px;
   height: 30px;
 }
 
 /* The nudge pad is a fixed grid of small squares (arrows, next corner, drag handle) that explain
    themselves; a label above each icon would overflow them. */
-html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before,
-html[data-show-labels="true"] .movement-pad .icon-only::before {
+html[data-show-labels="true"] .movement-pad [data-icon-only="true"]::before {
   content: none;
   display: none;
 }
@@ -998,8 +809,7 @@ html[data-show-labels="true"] .movement-pad .move-cycle::after {
 }
 
 /* Buttons already named by their control group's label (e.g. "Drag", "More") need no second label. */
-html[data-show-labels="true"] .control-group:has(> label) [data-icon-only="true"]::before,
-html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
+html[data-show-labels="true"] .control-group:has(> label) [data-icon-only="true"]::before {
   content: none;
   display: none;
 }
@@ -1193,7 +1003,7 @@ html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
   text-align: left;
 }
 
-.svg-scale-option.btn-ghost {
+.svg-scale-option.ui-btn--ghost {
   border-color: var(--primary-contrast);
 }
 
@@ -1421,17 +1231,17 @@ html[data-show-labels="true"] .control-group:has(> label) .icon-only::before {
   -webkit-backdrop-filter: none !important;
 }
 
-/* Solid, over the pattern: except a toggle that's on, which stays filled (see .btn-ghost.active). */
-.line-settings-toolbar .btn-ghost:not(.active),
-.app-toolbar .btn-ghost:not(.active) {
+/* Solid, over the pattern: except a toggle that's on, which stays filled (see .ui-btn--ghost.active). */
+.line-settings-toolbar .ui-btn--ghost:not(.active),
+.app-toolbar .ui-btn--ghost:not(.active) {
   background: var(--bg-header);
 }
 
 /* Touch targets. The rail's buttons are at least 44x44 (Apple's minimum for touch; the rail is
    60px wide, so they fit). With "Show Button Labels" on, its own 44px minimum would win, hence
    the longer selectors. */
-.app-rail .btn-ghost,
-.app-rail .rail-btn-labeled,
+.app-rail .ui-btn--ghost,
+.app-rail .ui-btn--labeled,
 html[data-show-labels="true"] .app-rail [data-icon-only="true"][title],
 html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
   min-width: 44px !important;
@@ -1442,27 +1252,27 @@ html[data-show-labels="true"] .app-rail [data-icon-only="true"][data-tooltip] {
 /* On a touch screen, every button is at least 40px tall (toolbars too); a mouse keeps the
    compact sizes. */
 @media (pointer: coarse) {
-  .btn-ghost,
-  .btn-primary {
+  .ui-btn--ghost,
+  .ui-btn--primary {
     min-height: 40px;
   }
 
-  .view-edit .btn-ghost,
-  .view-edit .btn-primary {
+  .view-edit .ui-btn--ghost,
+  .view-edit .ui-btn--primary {
     min-height: 44px;
   }
 
-  .view-edit .btn-ghost[data-icon-only="true"],
-  .view-edit .btn-ghost.icon-only {
+  .view-edit .ui-btn--ghost[data-icon-only="true"],
+  .view-edit .ui-btn--ghost.ui-btn--icon {
     min-width: 44px;
     min-height: 44px;
   }
 
   /* Icon-only buttons in the toolbars: 44 wide (with labels on, theirs is 38, hence the rest). */
-  .btn-ghost[data-icon-only="true"],
-  .btn-ghost.icon-only,
-  html[data-show-labels="true"] .btn-ghost[data-icon-only="true"][title],
-  html[data-show-labels="true"] .btn-ghost[data-icon-only="true"][data-tooltip] {
+  .ui-btn--ghost[data-icon-only="true"],
+  .ui-btn--ghost.ui-btn--icon,
+  html[data-show-labels="true"] .ui-btn--ghost[data-icon-only="true"][title],
+  html[data-show-labels="true"] .ui-btn--ghost[data-icon-only="true"][data-tooltip] {
     min-width: 44px !important;
     justify-content: center;
   }

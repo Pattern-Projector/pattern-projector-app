@@ -23,6 +23,7 @@ import {
 import { isJoiningPieces, isPickedToJoin, startJoiningPieces, toggleJoinPiece } from "@/views/edit/join-pieces";
 import { createLayerList } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { renderButton } from "@/components/button";
 import { renderStepper } from "@/components/stepper";
 import "@/components/stepper/index.css";
 import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
@@ -144,16 +145,18 @@ function smallButton(
   opts: { label?: string; className?: string; disabled?: boolean; plain?: boolean; row?: boolean } = {},
 ) {
   const { label, className = "", disabled = false, plain = false, row = true } = opts;
-  return el("button", {
-    type: "button",
-    class: `btn-ghost icon-only ${row ? "edit-row-btn" : ""} ${className} ${disabled ? "disabled" : ""}`.trim(),
-    ...(plain ? { "aria-label": title } : { title, ...(label ? { "data-label": label } : {}) }),
+  return renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: `${row ? "edit-row-btn" : ""} ${className} ${disabled ? "disabled" : ""}`.trim(),
+    icon: iconName,
+    ...(plain ? { ariaLabel: title } : { title, label }),
     disabled,
     onclick: (e: Event) => {
       e.stopPropagation();
       if (!disabled) onclick(e);
     },
-  }, [icon(iconName)]);
+  });
 }
 
 function pieceLayers(): paper.Layer[] {
@@ -760,15 +763,16 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     return stepper;
   };
 
-  const autofitButton = el("button", {
-    type: "button",
-    class: `btn-primary edit-autofit ${autofittingFabricId === fab.id ? "is-busy" : ""}`.trim(),
-    disabled: autofittingFabricId === fab.id,
-    ...(autofittingFabricId === fab.id ? { "aria-busy": "true" } : {}),
+  const isBusy = autofittingFabricId === fab.id;
+  const autofitButton = renderButton({
+    variant: "primary",
+    className: `edit-autofit ${isBusy ? "is-busy" : ""}`.trim(),
+    icon: isBusy ? spinner({ class: "spinner" }) : "auto_awesome_mosaic",
+    text: t(isBusy ? "Edit.autofitting" : "Edit.autofit"),
+    disabled: isBusy,
     onclick: () => void fit(),
-  }, autofittingFabricId === fab.id
-    ? [spinner({ class: "spinner" }), t("Edit.autofitting")]
-    : [icon("auto_awesome_mosaic"), t("Edit.autofit")]) as HTMLButtonElement;
+  });
+  if (isBusy) autofitButton.setAttribute("aria-busy", "true");
 
   const fit = async () => {
     if (autofittingFabricId) return;
@@ -805,35 +809,39 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
 
   // Nap, Folded and the gap, behind one button: they're set once for a fabric.
   const fillOptions = (menu: HTMLElement) => menu.replaceChildren(
-    el("button", {
-      type: "button",
-      class: `btn-ghost edit-fabric-nap ${fab.nap ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!fab.nap),
+    renderButton({
+      variant: "ghost",
+      className: "edit-fabric-nap",
+      icon: "south",
+      text: t("Edit.nap"),
+      active: !!fab.nap,
       title: t("Edit.napTitle"),
       onclick: () => change(() => {
         fab.nap = !fab.nap;
       }),
-    }, [icon("south"), t("Edit.nap")]),
-    el("button", {
-      type: "button",
-      class: `btn-ghost edit-fabric-folded ${fab.folded ? "active" : ""}`.trim(),
-      "aria-pressed": String(!!fab.folded),
+    }),
+    renderButton({
+      variant: "ghost",
+      className: "edit-fabric-folded",
+      icon: "folded",
+      text: t("Edit.folded"),
+      active: !!fab.folded,
       title: t("Edit.foldedTitle"),
       onclick: () => change(() => {
         fab.folded = !fab.folded;
         Engine.syncLayoutCopies();
       }),
-    }, [icon("folded"), t("Edit.folded")]),
+    }),
     size("gap"),
   );
   // Drawn again after a change: what's open shows the fabric as it is now.
   if (fabricOptionsMenu.isOpen() && fabricOptionsEl && fabricOptionsId === fab.id) fillOptions(fabricOptionsEl);
-  const optionsButton: HTMLElement = el("button", {
-    type: "button",
-    class: `btn-ghost edit-fabric-options ${fab.nap || fab.folded ? "has-set" : ""}`.trim(),
+  const optionsButton = renderButton({
+    variant: "ghost",
+    className: `edit-fabric-options ${fab.nap || fab.folded ? "has-set" : ""}`.trim(),
+    icon: "tune",
     title: t("Edit.fabricOptionsTitle"),
-    "aria-label": t("Common.options"),
-    "aria-haspopup": "dialog",
+    ariaLabel: t("Common.options"),
     onclick: () => {
       if (fabricOptionsMenu.isOpen() && fabricOptionsId === fab.id) {
         fabricOptionsMenu.close();
@@ -848,7 +856,8 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
         fabricOptionsId = null;
       });
     },
-  }, [icon("tune")]);
+  });
+  optionsButton.setAttribute("aria-haspopup", "dialog");
 
   const renderRest = (full: boolean) => {
     if (!full) {
@@ -860,11 +869,14 @@ function renderFabricControls(fab: Fabric, sizeEl: HTMLElement, actions: DrawerA
     // Pieces on this fabric whose cutting is a guess (dashed on the fabric): a tap opens the first.
     const guessed = Engine.getGuessedPieceNames(fab.id);
     if (guessed.length > 0) {
-      restChildren.push(el("button", {
-        type: "button",
-        class: "btn-ghost edit-fabric-guesses",
+      const guessBtn = renderButton({
+        variant: "ghost",
+        className: "edit-fabric-guesses",
+        icon: el("span", { class: "edit-attention-dot", "aria-hidden": "true" }),
+        text: tCount("Edit.guessedCutting", guessed.length),
         onclick: () => openCuttingAt(guessed[0]),
-      }, [el("span", { class: "edit-attention-dot", "aria-hidden": "true" }), tCount("Edit.guessedCutting", guessed.length)]));
+      });
+      restChildren.push(guessBtn);
     }
     restChildren.push(
       el("div", { class: "edit-fabric-actions" }, [
@@ -1161,18 +1173,17 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     actions.refreshCanvas();
   };
 
-  const drawerToggle = el(
-    "button",
-    {
-      type: "button",
-      class: "btn-ghost icon-only btn-edit-drawer edit-drawer-close active",
-      title: t("Common.collapse"),
-      "aria-label": t("Common.collapse"),
-      "data-label": t("Common.collapse"),
-      onclick: actions.close,
-    },
-    [icon("view_sidebar")],
-  );
+  const drawerToggle = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    className: "btn-edit-drawer edit-drawer-close",
+    icon: "view_sidebar",
+    title: t("Common.collapse"),
+    ariaLabel: t("Common.collapse"),
+    label: t("Common.collapse"),
+    active: true,
+    onclick: actions.close,
+  });
 
   return el("aside", {
     class: `edit-drawer${shouldAnimate ? "" : " drawer-no-animate"}`,
