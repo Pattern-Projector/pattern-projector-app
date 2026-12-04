@@ -26,12 +26,12 @@ const PAD = 0.5 * IN;
 const GAP = 0.75 * IN;
 
 /** Each size: how far it is from the drafted size (M), and its line style. Lines differ by style only. */
-const SIZES = [
+export const SIZES = [
   { name: "S", step: -1, dash: [5, 2.5] },
   { name: "M", step: 0, dash: [] },
   { name: "L", step: 1, dash: [9, 2.5, 1.5, 2.5] },
 ];
-const LINE_WIDTH = 0.75;
+export const LINE_WIDTH = 0.75;
 /** Grade per size, as a share of the piece: across and down. */
 const GRADE = { across: 0.04, down: 0.02 };
 /** Page furniture (frame, overlap lines) is grey so it reads apart from the pattern. */
@@ -334,7 +334,8 @@ function drawCover(doc, pieces, grid) {
 
 // ---------------------------------------------------------------------------------------------
 
-async function main() {
+/** The pieces, graded and placed side by side. Sizes are in pattern points with y down. */
+export async function layout() {
   const cache = {};
   const pieces = [];
   for (const piece of PIECES) {
@@ -348,6 +349,11 @@ async function main() {
 
   const width = Math.max(...pieces.map((p) => p.box.x1)) + PAD;
   const height = Math.max(...pieces.map((p) => p.box.y1)) + PAD;
+  return { pieces, width, height };
+}
+
+async function main() {
+  const { pieces, width, height } = await layout();
   const box = { w: PAGE.width - 2 * MARGIN, h: PAGE.height - 2 * MARGIN };
   const step = { x: box.w - OVERLAP, y: box.h - OVERLAP };
   const cols = Math.ceil((width - OVERLAP) / step.x);
@@ -413,4 +419,5 @@ async function main() {
   console.log(`Stitch: pages ${range}, ${cols} across, overlap ${(2 * MARGIN + OVERLAP).toFixed(1)} pt.`);
 }
 
-await main();
+// Other scripts (the feature graphic) import `layout`; only run the build when started directly.
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main();
