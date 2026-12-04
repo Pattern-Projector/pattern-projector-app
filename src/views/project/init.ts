@@ -8,6 +8,7 @@ import type { ProjectContext } from "./types";
 import { applyLayerVisibility, applyPieceVisibility } from "@/lib/pattern-layers";
 import { loadStylesFromSvg, applyStyleEdits } from "./edits";
 import { placePatternSvg } from "./place-pattern";
+import { afterPaint } from "@/lib/opening";
 
 const hasRealContent = () => 
   PrepEngine.cachedPrepData?.fileName === state.currentFileName && 
@@ -29,6 +30,10 @@ export const initPattern = async (
 
   if (hasRealContent() || vs.renderingFile === state.currentFileName) {
     if (hasRealContent()) {
+      // Stitching and drawing the pages can keep the page busy, so the loader gets drawn first.
+      vs.renderingFile = state.currentFileName;
+      refreshView();
+      await afterPaint();
       const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
       const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
       // An SVG opened here goes back as it was first put there. Wrapped in another SVG, as imported
@@ -43,12 +48,17 @@ export const initPattern = async (
       applyStyleEdits(dom.patternLayer, [dom.magContent]);
       applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
       applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
+      vs.renderingFile = "";
       updateTransform();
+      refreshView();
       projectIfAsked();
     }
     return;
   }
   vs.renderingFile = state.currentFileName;
+  // The loader is drawn (and its spinner started) before the pattern keeps the page busy: a spinner
+  // that hasn't started can't turn while the page is stuck.
+  await afterPaint();
 
   /** There's nothing to show, so there's nothing to wait for: the loader goes and says why. */
   const giveUp = () => {

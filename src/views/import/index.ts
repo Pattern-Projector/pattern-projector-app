@@ -3,7 +3,7 @@
  * worker sends back.
  */
 import { getPageNumbers } from "@/lib/pagination";
-import { openingText } from "@/lib/opening";
+import { afterPaint, openingText } from "@/lib/opening";
 import { state, type ViewResult } from "@/state";
 import { t, tCount } from "@/lib/i18n";
 import { el, showToast } from "@/lib/dom";
@@ -326,6 +326,7 @@ export function renderImportView(): ViewResult {
       autoStitching = true;
       const fileName = Engine.cachedPrepData?.fileName;
       showStatus(t("StitchMenu.autoWorking"));
+      await afterPaint();
       const guess = await Engine.detectStitch(sniffMimeType(Engine.currentPdfBuffer) || vs.mime);
       autoStitching = false;
       // Another file was opened meanwhile.

@@ -13,6 +13,7 @@
 import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { afterPaint } from "@/lib/opening";
 import { renderStepper } from "@/components/stepper";
 import { renderButton } from "@/components/button";
 import { renderToolbarGroup } from "@/components/toolbar";
@@ -168,8 +169,10 @@ export function renderImageImportView(): ViewResult {
   const save = async (): Promise<boolean> => {
     try {
       setStatus(t("Common.saving"));
+      await afterPaint();
       const plan = await ensureResult(s, setStatus);
       setStatus(t("Common.saving"));
+      await afterPaint();
       // The pixels as cleaned up, so the edit view and everything else show them the same.
       const crop = s.enhance.cropToGrid;
       const imageHref = s.gl!.toDataUrl(crop ? cropRect(plan) : null);

@@ -4,6 +4,7 @@
  */
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
+import { afterPaint } from "@/lib/opening";
 import * as Engine from "@/views/project/engine";
 import {
   computeSourceFingerprint,
@@ -248,6 +249,7 @@ export async function ensureResult(s: Session, setStatus: (text: string | null) 
   if (!gl) throw new Error("No WebGL");
   if (!gl.photoSize || !s.natural) {
     setStatus(t("ImageImport.straightening"));
+    await afterPaint();
     const img = await loadImage(state.fileData as Blob);
     s.natural ??= turnedSize(s.turns, img.naturalWidth, img.naturalHeight);
     if (!gl.photoSize) gl.setPhoto(img);

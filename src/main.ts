@@ -13,10 +13,12 @@ import { installShortcutSheetKey } from "@/components/shortcut-sheet";
 import * as ProjectEngine from "@/views/project/engine";
 import { handleGlobalError } from "@/lib/error-handler";
 import { initOpenedFiles } from "@/lib/opened-files";
-import { isNativeApp, isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
+import { el, isNativeApp, isStandalonePWA, showToast, isFullscreen, canUseFullscreen, requestFullscreen } from "@/lib/dom";
 import { getProjectorLaunch } from "@/lib/extend/protocol";
 import { resumeExtend, listenForNativeDisplay } from "@/lib/extend/controller";
 import { t } from "@/lib/i18n";
+import { spinner } from "@/lib/icons";
+import { afterPaint } from "@/lib/opening";
 import { applyTheme } from "@/lib/theme";
 import { installState } from "@/lib/install-state";
 import { installPressMenus } from "@/lib/press-menus";
@@ -196,14 +198,39 @@ async function bootstrap() {
   let routeToken = 0;
   let inFlightAsyncRoute: Promise<void> | null = null;
 
-  const route = async () => {
+  /** Covers the view while the app goes between editing and projecting, which can take a while on a phone. */
+  let switchLoader: HTMLElement | null = null;
+  const showSwitchLoader = () => {
+    switchLoader = el("div", { class: "full-page-loader", role: "status", "aria-live": "polite" }, [
+      spinner({ class: "spinner", style: "font-size: 3rem;" }),
+      el("div", { class: "loading-text" }, [t("Common.loading")]),
+    ]);
+    viewContainer.append(switchLoader);
+  };
+  const hideSwitchLoader = () => {
+    switchLoader?.remove();
+    switchLoader = null;
+  };
+
+  const routeNow = async () => {
     const token = ++routeToken;
     if (inFlightAsyncRoute) {
       await inFlightAsyncRoute;
       if (token !== routeToken) return;
     }
     const enteringProject = state.view === "project" && currentActiveView !== "project";
+    const switchingModes =
+      (state.view === "project" && currentActiveView === "edit") ||
+      (state.view === "edit" && currentActiveView === "project");
     currentActiveView = state.view;
+
+    // The loader is drawn before the old view is taken down and the new one built, so it turns
+    // while the page is busy. The new view replaces it when it's ready.
+    if (switchingModes) {
+      showSwitchLoader();
+      await afterPaint();
+      if (token !== routeToken) return;
+    }
 
     if (enteringProject && state.autoFullScreen && canUseFullscreen() && !isFullscreen()) {
       requestFullscreen();
@@ -298,6 +325,17 @@ async function bootstrap() {
 
     // Clearing and updating in one step prevents footers or views from stacking if route() overlaps
     viewContainer.replaceChildren(viewNode);
+    switchLoader = null;
+  };
+
+  const route = async () => {
+    try {
+      await routeNow();
+    } catch (e) {
+      // The loader mustn't stay up for good if the view can't be drawn.
+      hideSwitchLoader();
+      throw e;
+    }
   };
 
   window.addEventListener("popstate", (event) => {

@@ -9,6 +9,7 @@ import "./style.css";
 import { state, type ViewResult } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { afterPaint } from "@/lib/opening";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
@@ -183,6 +184,7 @@ export async function renderEditView(): Promise<ViewResult> {
     if (svg) {
       state.currentSvg = svg;
       status.style.display = "flex";
+      await afterPaint();
       await importInitialSvg(svg, t("Edit.pattern"), {
         onRasterLoad: () => {
           if (freshlyImported) fitToScreen();
