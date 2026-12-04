@@ -4,6 +4,13 @@
   touch-action: none;
 }
 
+/* A list that scrolls inside a bar (the Show chips) ends the bar's touch-action: the browser only
+   reads it up to the nearest scroller. Without this, a finger on a chip starts the browser's own
+   pan and cancels the drag, so the bar jerks along. */
+.floating-bar .shared-list-scrollable {
+  touch-action: none;
+}
+
 /* Drag handle for floating rail and toolbars */
 .floating-drag-handle {
   display: inline-flex;
