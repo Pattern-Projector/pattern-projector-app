@@ -70,9 +70,16 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
       }
     },
     onPointerUp: (e, clickDist) => {
-      // Zoomed out too far for page numbers: a tap on a page opens its menu instead.
-      if (clickDist < 5 && vs.activeTab === "stitch" && !settings.isDraggingOverlap && preview.classList.contains("page-numbers-hidden")) {
-        const index = pageAt(e.clientX, e.clientY);
+      // A tap on a page's number opens its menu. Zoomed out too far for numbers, a tap anywhere on
+      // the page does.
+      if (clickDist < 5 && vs.activeTab === "stitch" && !settings.isDraggingOverlap) {
+        const tappedChip = initialTapTarget?.closest(".page-more-btn");
+        const numbersHidden = preview.classList.contains("page-numbers-hidden");
+        const index = tappedChip
+          ? Array.from(deps.pageGrid.querySelectorAll(".page-item")).indexOf(tappedChip.closest(".page-item")!)
+          : numbersHidden
+            ? pageAt(e.clientX, e.clientY)
+            : -1;
         if (index >= 0) {
           showPageMenu(deps, index, e as unknown as MouseEvent);
           return;

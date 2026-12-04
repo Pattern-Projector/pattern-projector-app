@@ -416,10 +416,11 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
       const pageIdx = i;
       const moreBtn = el("button", { 
         class: "page-more-btn",
-        onclick: (e: MouseEvent) => callbacks.onShowPageMenu(pageIdx, e),
-        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
-        onpointerup: (e: PointerEvent) => e.stopPropagation(),
-        onpointercancel: (e: PointerEvent) => e.stopPropagation()
+        // A press or tap with a pointer goes to the pattern's gestures (a drag pans, a tap opens
+        // the menu: src/views/import/gestures.ts). Only a key press opens it from here.
+        onclick: (e: MouseEvent) => {
+          if (e.detail === 0) callbacks.onShowPageMenu(pageIdx, e);
+        },
       }, [
         getPageLabel(i)
       ]);
