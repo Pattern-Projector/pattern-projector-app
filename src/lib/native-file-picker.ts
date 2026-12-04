@@ -1,4 +1,4 @@
-import { registerPlugin, type PluginListenerHandle } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { isNativeApp } from "@/lib/dom";
 
 export interface NativeFile {
@@ -10,7 +10,9 @@ export interface NativeFile {
 
 interface NativeFilePickerPlugin {
   open(): Promise<NativeFile>;
-  create(options: { name: string; mimeType?: string; data: string }): Promise<{ ref?: string; name: string }>;
+  create(options: { name: string; mimeType?: string; data?: string }): Promise<{ ref?: string; name: string }>;
+  /** Android only: sends part of the file for the next create, as base64. */
+  stage(options: { index: number; data: string }): Promise<void>;
   read(options: { ref: string }): Promise<NativeFile>;
   write(options: { ref: string; data: string }): Promise<{ lastModified?: number }>;
   release(options: { ref: string }): Promise<void>;
@@ -48,4 +50,25 @@ export async function blobToBase64(blob: Blob): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(blob);
   });
+}
+
+// A multiple of 4, so each piece is valid base64 on its own.
+const STAGE_CHUNK_LENGTH = 1024 * 1024;
+
+/**
+ * Asks where to save a file, then saves it. On Android the data is sent in pieces first: Android
+ * crashes the app if the call that opens the save screen is large.
+ */
+export async function createNativeFile(
+  name: string,
+  mimeType: string,
+  base64: string,
+): Promise<{ ref?: string; name: string }> {
+  if (Capacitor.getPlatform() !== "android") {
+    return NativeFilePicker.create({ name, mimeType, data: base64 });
+  }
+  for (let i = 0, index = 0; i < base64.length || index === 0; i += STAGE_CHUNK_LENGTH, index++) {
+    await NativeFilePicker.stage({ index, data: base64.slice(i, i + STAGE_CHUNK_LENGTH) });
+  }
+  return NativeFilePicker.create({ name, mimeType });
 }

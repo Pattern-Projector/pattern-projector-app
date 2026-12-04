@@ -300,15 +300,11 @@ export async function convertSvgsToPdf(
 }
 
 export async function downloadBlob(blob: Blob, fileName: string) {
-  const { isNativePlatform, NativeFilePicker, blobToBase64 } = await import("@/lib/native-file-picker");
+  const { isNativePlatform, createNativeFile, blobToBase64 } = await import("@/lib/native-file-picker");
   if (isNativePlatform()) {
     try {
       const base64 = await blobToBase64(blob);
-      await NativeFilePicker.create({
-        name: fileName,
-        mimeType: blob.type || "application/octet-stream",
-        data: base64,
-      });
+      await createNativeFile(fileName, blob.type || "application/octet-stream", base64);
       return;
     } catch (err: any) {
       if (err?.message?.includes("cancel") || err === "User cancelled file save") {

@@ -15,7 +15,7 @@ import { isProjectInFile } from "@/lib/save-status";
 import { writePatternBlock } from "@/lib/pattern-block";
 import { showToast } from "@/lib/dom";
 import { createModal } from "@/components/modal";
-import { isNativePlatform, NativeFilePicker, blobToBase64 } from "@/lib/native-file-picker";
+import { isNativePlatform, NativeFilePicker, blobToBase64, createNativeFile } from "@/lib/native-file-picker";
 import { t } from "@/lib/i18n";
 
 interface RuntimeSaveState {
@@ -390,11 +390,7 @@ export async function savePattern(options: SavePatternOptions): Promise<SavePatt
       }
 
       if (!silent || options.forceSaveAs) {
-        const created = await NativeFilePicker.create({
-          name: svgName,
-          mimeType: "image/svg+xml",
-          data: base64,
-        });
+        const created = await createNativeFile(svgName, "image/svg+xml", base64);
         const finalName = created?.name || svgName;
         const updated = await updateProject(id, (cur) => ({
           ...cur,

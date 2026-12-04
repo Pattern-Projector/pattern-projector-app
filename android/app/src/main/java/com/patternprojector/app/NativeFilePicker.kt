@@ -13,12 +13,40 @@ import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 @CapacitorPlugin(name = "NativeFilePicker")
 class NativeFilePicker : Plugin() {
 
     private var pendingCreateData: String? = null
+
+    /**
+     * Data for the next create, sent in pieces with stage(). Capacitor keeps the last call's options
+     * in the activity's saved state while the system save screen is open, and Android crashes the app
+     * if that is over about 1 MB. Keeping the data out of the call's options avoids that.
+     */
+    private val stagedFile: File
+        get() = File(context.cacheDir, "pending-create.bin")
+
+    @PluginMethod
+    fun stage(call: PluginCall) {
+        val index = call.getInt("index")
+        val chunk = call.getString("data")
+        if (index == null || chunk == null) {
+            call.reject("Missing index or data")
+            return
+        }
+        try {
+            val bytes = Base64.decode(chunk, Base64.NO_WRAP)
+            FileOutputStream(stagedFile, index != 0).use { it.write(bytes) }
+            call.resolve()
+        } catch (e: Throwable) {
+            stagedFile.delete()
+            call.reject("Failed to stage file: ${e.message}")
+        }
+    }
 
     @PluginMethod
     fun open(call: PluginCall) {
@@ -65,7 +93,8 @@ class NativeFilePicker : Plugin() {
     fun create(call: PluginCall) {
         val name = call.getString("name", "pattern") ?: "pattern"
         val mimeType = call.getString("mimeType", "application/octet-stream") ?: "application/octet-stream"
-        pendingCreateData = call.getString("data", "") ?: ""
+        // Without data, the file was sent with stage().
+        pendingCreateData = call.getString("data")
 
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -85,28 +114,32 @@ class NativeFilePicker : Plugin() {
         if (call == null) return
         val data = result.data
         if (result.resultCode != Activity.RESULT_OK || data == null) {
-            pendingCreateData = null
+            clearPendingCreate()
             call.reject("User cancelled file save")
             return
         }
         val uri = data.data
         if (uri == null) {
-            pendingCreateData = null
+            clearPendingCreate()
             call.reject("No destination selected")
             return
         }
         takePersistablePermission(uri, data.flags)
         try {
-            val bytes = Base64.decode(pendingCreateData ?: "", Base64.NO_WRAP)
-            pendingCreateData = null
-            writeUriBytes(uri, bytes)
+            val inline = pendingCreateData
+            if (inline != null) {
+                writeUriBytes(uri, Base64.decode(inline, Base64.NO_WRAP))
+            } else {
+                copyStagedTo(uri)
+            }
+            clearPendingCreate()
             val displayName = queryDisplayName(uri) ?: "pattern.svg"
             call.resolve(JSObject().apply {
                 put("ref", uri.toString())
                 put("name", displayName)
             })
-        } catch (e: Exception) {
-            pendingCreateData = null
+        } catch (e: Throwable) {
+            clearPendingCreate()
             call.reject("Failed to save file: ${e.message}")
         }
     }
@@ -183,6 +216,20 @@ class NativeFilePicker : Plugin() {
             it.write(bytes)
             it.flush()
         }
+    }
+
+    private fun clearPendingCreate() {
+        pendingCreateData = null
+        stagedFile.delete()
+    }
+
+    private fun copyStagedTo(uri: Uri) {
+        val file = stagedFile
+        if (!file.exists()) throw IOException("Nothing to save")
+        val os = context.contentResolver.openOutputStream(uri, "wt")
+            ?: context.contentResolver.openOutputStream(uri)
+            ?: throw IOException("Unable to open output stream")
+        os.use { out -> file.inputStream().use { it.copyTo(out) } }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
