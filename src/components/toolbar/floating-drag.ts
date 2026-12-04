@@ -688,13 +688,11 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
     panel.addEventListener("pointerdown", (e: PointerEvent) => {
       if (e.button !== 0 && e.pointerType === "mouse") return;
       const target = e.target as HTMLElement | null;
-      if (
-        target?.closest(
-          ".floating-drag-handle, input, select, textarea, [contenteditable='true']",
-        )
-      ) {
-        return;
-      }
+      if (target?.closest(".floating-drag-handle")) return;
+      // A mouse on a field selects its text, and a field that's being edited keeps its caret and
+      // selection. A finger on any other field drags the bar, and a tap still focuses the field.
+      const field = target?.closest("input, select, textarea, [contenteditable='true']");
+      if (field && (e.pointerType === "mouse" || field === document.activeElement)) return;
 
       cancelInertia(options.id);
       const size = getPanelAxisSize(panel, options.orientation);
