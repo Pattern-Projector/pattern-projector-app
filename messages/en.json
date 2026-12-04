@@ -214,7 +214,7 @@
   "Extend": {
     "projectorTitle": "Projector",
     "waiting": "Open a pattern in the other window.",
-    "waitingApp": "Open a pattern in the app to show it here.",
+    "waitingApp": "Nothing to project yet. On your phone or tablet, open a pattern in the app. It shows on this display.",
     "pickTitle": "Project on which display?",
     "pickBody": "Select your projector's display. This window goes full screen there, and the other window controls it.",
     "pickBodyManual": "Drag this window onto your projector's display, then go full screen. The other window controls it.",

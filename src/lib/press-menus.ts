@@ -2,6 +2,9 @@
  * Menus open when the button is pressed, and a choice is made when the pointer is let go over it,
  * so one press-drag-release picks an item. A keyboard press still clicks as usual.
  *
+ * A button on a bar that can be dragged (the rail) opens on a tap instead: a press there may be
+ * the start of a drag, and it mustn't open the menu.
+ *
  * It works for every menu at once: a button that says `aria-haspopup` opens on pointer down, and
  * an item in a menu or popover chooses on pointer up. Each one runs its own click handler.
  */
@@ -42,7 +45,7 @@ export function installPressMenus(): void {
       // A touch stays with the element it started on; let it go so the menu's items get the release.
       if (e.target.hasPointerCapture?.(e.pointerId)) e.target.releasePointerCapture(e.pointerId);
       const opener = e.target.closest(OPENER);
-      if (opener) clickNow(opener);
+      if (opener && !opener.closest(".floating-bar")) clickNow(opener);
     },
     true,
   );

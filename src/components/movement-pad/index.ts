@@ -8,6 +8,7 @@ import { nudgePattern, type CalibrateSettings } from "@/views/project/engine";
 import type { IconName } from "@/lib/icons";
 import { renderButton } from "@/components/button";
 import { renderInput } from "@/components/input";
+import { attachFractionAccessory } from "@/components/fraction-accessory-bar";
 
 export const PIXEL_LIST = [1, 4, 8, 16];
 const HOLD_DELAY_MS = 400;
@@ -237,6 +238,8 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
       }
     },
   });
+
+  attachFractionAccessory(amountInput);
 
   const unitIndicator = renderButton({
     variant: "ghost",

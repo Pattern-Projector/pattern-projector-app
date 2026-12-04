@@ -65,11 +65,32 @@ export function getSafeInsets(): Insets {
   return insets;
 }
 
+/**
+ * How much of the bottom of the page the browser says the keyboard leaves free but it doesn't.
+ * On Android in full screen the page reaches under the gesture bar, and the keyboard's top is
+ * worked out about one bar's height too low (24 px on a Pixel).
+ */
+const FULLSCREEN_KEYBOARD_ERROR_PX = 24;
+
+/**
+ * Where the visible part of the page ends, in window pixels: the top of the on-screen keyboard
+ * when it's up, and the bottom of the window when it isn't.
+ */
+export function visibleBottom(): number {
+  const vv = window.visualViewport;
+  const height = window.innerHeight || 768;
+  if (!vv) return height;
+  const bottom = vv.offsetTop + vv.height;
+  const keyboardUp = height - bottom > 100;
+  const androidFullscreen = !!document.fullscreenElement && /Android/i.test(navigator.userAgent);
+  return keyboardUp && androidFullscreen ? bottom - FULLSCREEN_KEYBOARD_ERROR_PX : bottom;
+}
+
 /** How far up from the bottom of the window the on-screen keyboard (and the fraction bar on it) reaches. */
 function keyboardRoom(): number {
   const vv = window.visualViewport;
   const height = window.innerHeight || 768;
-  let room = vv ? Math.max(0, height - (vv.offsetTop + vv.height)) : 0;
+  let room = vv ? Math.max(0, height - visibleBottom()) : 0;
   // The fraction bar sits on the keyboard, at the bottom of what's showing.
   const bar = document.querySelector(".fraction-accessory-bar");
   const r = bar?.getBoundingClientRect();

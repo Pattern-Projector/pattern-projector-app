@@ -35,15 +35,10 @@ describe("calibrate-grid geometry & selection", () => {
     expect(selectIndicesAt(101, 395, quad)).toEqual([3]);
   });
 
-  it("selects edge handles when close to an edge segment", () => {
-    // Top edge (between 0 and 1)
-    expect(selectIndicesAt(300, 105, quad)).toEqual([0, 1]);
-    // Right edge (between 1 and 2)
-    expect(selectIndicesAt(498, 250, quad)).toEqual([1, 2]);
-    // Bottom edge (between 2 and 3)
-    expect(selectIndicesAt(300, 395, quad)).toEqual([2, 3]);
-    // Left edge (between 3 and 0)
-    expect(selectIndicesAt(104, 250, quad)).toEqual([3, 0]);
+  it("doesn't grab an edge: near an edge it moves the whole grid, and outside the grid it selects nothing", () => {
+    expect(selectIndicesAt(300, 105, quad)).toEqual([0, 1, 2, 3]);
+    expect(selectIndicesAt(498, 250, quad)).toEqual([0, 1, 2, 3]);
+    expect(selectIndicesAt(10, 10, quad)).toEqual([]);
   });
 
   it("selects all corners for pan when clicking inside the quad", () => {

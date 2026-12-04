@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import "./index.css";
 import { t } from "@/lib/i18n";
+import { visibleBottom } from "@/lib/reach";
 
 /** The keys of the bar: operators have a translated name, fractions show their value. */
 export const FRACTION_ITEMS: { label: string; insert?: string; fraction?: string; isOperator?: boolean; title?: string; titleKey?: string }[] = [
@@ -64,19 +65,64 @@ export function insertFraction(input: HTMLInputElement, fractionStr: string) {
  * Placed from the top, since an iPhone's window height doesn't always shrink for the keyboard,
  * so a gap measured from the bottom can leave the bar behind it.
  */
+function setStyle(bar: HTMLElement, prop: "top" | "bottom" | "left" | "width", value: string) {
+  if (bar.style[prop] !== value) bar.style[prop] = value;
+}
+
 function updateBarPosition(bar: HTMLElement) {
   const vv = window.visualViewport;
-  if (vv) {
+  // Where the keyboard shrinks the page itself (Firefox on Android), the bottom of the page is the
+  // top of the keyboard, and the browser keeps the bar there with no help.
+  const pageShrinks = !!vv && Math.abs(window.innerHeight - (vv.offsetTop + vv.height)) < 2;
+  if (vv && !pageShrinks) {
     const height = bar.offsetHeight || 44;
-    bar.style.top = `${Math.max(0, vv.offsetTop + vv.height - height)}px`;
-    bar.style.bottom = "auto";
-    bar.style.left = `${vv.offsetLeft}px`;
-    bar.style.width = `${vv.width}px`;
+    setStyle(bar, "top", `${Math.max(0, visibleBottom() - height)}px`);
+    setStyle(bar, "bottom", "auto");
+    setStyle(bar, "left", `${vv.offsetLeft}px`);
+    setStyle(bar, "width", `${vv.width}px`);
   } else {
-    bar.style.bottom = "0px";
-    bar.style.left = "0px";
-    bar.style.width = "100%";
+    setStyle(bar, "top", "auto");
+    setStyle(bar, "bottom", "0px");
+    setStyle(bar, "left", "0px");
+    setStyle(bar, "width", "100%");
   }
+}
+
+/** How much shorter the visible page is with the keyboard up than without it (px). Any keyboard is taller. */
+const KEYBOARD_MIN_PX = 100;
+
+/**
+ * Calls `onClosed` when the on-screen keyboard goes away. Closing it with its own button leaves
+ * the field focused, so there's no blur to go by: the visible page getting tall again is the sign.
+ */
+function watchKeyboardClose(onClosed: () => void): () => void {
+  const vv = window.visualViewport;
+  if (!vv) return () => {};
+  let tallest = vv.height;
+  let width = vv.width;
+  let sawKeyboard = false;
+  const onResize = () => {
+    // Turning the screen changes the size without a keyboard: start over.
+    if (vv.width !== width) {
+      width = vv.width;
+      tallest = vv.height;
+      sawKeyboard = false;
+      return;
+    }
+    tallest = Math.max(tallest, vv.height);
+    const up = vv.height < tallest - KEYBOARD_MIN_PX;
+    if (up) sawKeyboard = true;
+    else if (sawKeyboard) onClosed();
+  };
+  vv.addEventListener("resize", onResize);
+  return () => vv.removeEventListener("resize", onResize);
+}
+
+/** Finishes with the field: commits what's typed, puts the keyboard away and takes the bar down. */
+function finishEditing(input: HTMLInputElement) {
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  input.blur();
+  hideFractionAccessory();
 }
 
 export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
@@ -131,9 +177,7 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
 
   doneBtn.addEventListener("click", (e) => {
     e.preventDefault();
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-    input.blur();
-    hideFractionAccessory();
+    finishEditing(input);
   });
 
   bar.appendChild(scrollContainer);
@@ -144,15 +188,22 @@ export function showFractionAccessory(input: HTMLInputElement): HTMLElement {
 
   updateBarPosition(bar);
 
-  const onViewport = () => updateBarPosition(bar);
-  window.visualViewport?.addEventListener("resize", onViewport);
-  window.visualViewport?.addEventListener("scroll", onViewport);
-  window.addEventListener("resize", onViewport);
+  // Followed on every frame while it's up: the keyboard slides in and changes size (its tool row
+  // comes and goes) without the browser always saying so, and a position worked out once can end up
+  // half behind it.
+  let frame = 0;
+  const follow = () => {
+    if (!bar.isConnected) return;
+    updateBarPosition(bar);
+    frame = requestAnimationFrame(follow);
+  };
+  frame = requestAnimationFrame(follow);
+
+  const stopWatchingKeyboard = watchKeyboardClose(() => finishEditing(input));
 
   cleanupListeners = () => {
-    window.visualViewport?.removeEventListener("resize", onViewport);
-    window.visualViewport?.removeEventListener("scroll", onViewport);
-    window.removeEventListener("resize", onViewport);
+    stopWatchingKeyboard();
+    cancelAnimationFrame(frame);
   };
 
   return bar;

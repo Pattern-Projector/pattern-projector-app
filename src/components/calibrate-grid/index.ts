@@ -73,16 +73,6 @@ export function renderCalibrateControls(
   return controls;
 }
 
-function distToSegment(p: { x: number, y: number }, p1: { x: number, y: number }, p2: { x: number, y: number }): number {
-  const dx = p2.x - p1.x;
-  const dy = p2.y - p1.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq === 0) return Math.hypot(p.x - p1.x, p.y - p1.y);
-  let t = ((p.x - p1.x) * dx + (p.y - p1.y) * dy) / lenSq;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(p.x - (p1.x + t * dx), p.y - (p1.y + t * dy));
-}
-
 export function isPointInQuad(p: { x: number, y: number }, pts: { x: number, y: number }[]): boolean {
   if (pts.length < 4) return false;
   let positive = false;
@@ -106,30 +96,14 @@ export function isNearCenter(p: { x: number, y: number }, pts: { x: number, y: n
 }
 
 /**
- * The handles under a point: a corner, the inset point (when there's one), an edge's two
- * corners, or all four inside the grid.
+ * The handles under a point: a corner, the inset point (when there's one), or all four inside
+ * the grid.
  */
 export function selectIndicesAt(x: number, y: number, pts: { x: number, y: number }[], inset: Point | null = null): number[] {
   if (pts.length === 0) return [];
   const cornerIdx = pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
   if (cornerIdx !== -1) return [cornerIdx];
   if (inset && Math.hypot(inset.x - x, inset.y - y) < 24) return [INSET_INDEX];
-
-  let edgeIdx = -1;
-  let minEdgeDist = 24;
-  if (pts.length >= 4) {
-    for (let i = 0; i < 4; i++) {
-      const j = (i + 1) % 4;
-      const d = distToSegment({ x, y }, pts[i], pts[j]);
-      if (d < minEdgeDist) {
-        minEdgeDist = d;
-        edgeIdx = i;
-      }
-    }
-  }
-  if (edgeIdx !== -1) {
-    return [edgeIdx, (edgeIdx + 1) % 4];
-  }
 
   if (pts.length >= 4 && (isPointInQuad({ x, y }, pts) || isNearCenter({ x, y }, pts))) {
     return [0, 1, 2, 3];
@@ -144,10 +118,6 @@ function gridCursor(dragging: number[], hovering: number[], focused: number[]): 
   if (hovering.length === 4) {
     // The whole grid moves only once it's selected: until then, a press selects it.
     return focused.length === 4 ? "grab" : "pointer";
-  }
-  if (hovering.length === 2) {
-    const isTB = (hovering.includes(0) && hovering.includes(1)) || (hovering.includes(2) && hovering.includes(3));
-    return isTB ? "ns-resize" : "ew-resize";
   }
   return hovering.length === 1 ? "move" : "";
 }
@@ -195,7 +165,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onSaveAndProject?: () => void,
   /** Draws the grid's lines somewhere else (a canvas) instead of in the SVG. */
   onGridLines?: (lines: ScreenLine[]) => void,
-  /** False: only corners and edges move, and a drag inside the grid is left to whoever holds it (to pan). */
+  /** False: only corners move, and a drag inside the grid is left to whoever holds it (to pan). */
   moveWholeGrid?: boolean,
   /** Shows the inset point (see inset-point.ts), which sets the width and height. */
   insetPoint?: boolean,
@@ -223,7 +193,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     return true;
   };
 
-  /** The corners under a point: one, an edge's two, or (when it can move) the whole grid's four. */
+  /** The corners under a point: one, or (when it can move) the whole grid's four. */
   const indicesAt = (x: number, y: number) => {
     const found = selectIndicesAt(x, y, s.points, insetPoint());
     return options.moveWholeGrid === false && found.length === 4 ? [] : found;
@@ -241,7 +211,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const warningBanner = renderWarningBanner(t("Core.warningCornersConvex"), false);
 
   // The grid's lines go to a WebGL canvas (unless whoever made the grid draws them itself, or
-  // there's no WebGL: then they're in the SVG). The corners and edges stay in the SVG.
+  // there's no WebGL: then they're in the SVG). The corners stay in the SVG.
   const linesCanvas = options.onGridLines ? null : createGridLinesCanvas();
   const onGridLines = options.onGridLines ?? (linesCanvas
     ? (lines: ScreenLine[]) => linesCanvas.draw(resolveLineColors(lines, svgOverlay), container.clientWidth, container.clientHeight)
@@ -555,18 +525,12 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       return;
     }
 
-    let dx = x - startDragPos.x;
-    let dy = y - startDragPos.y;
+    const dx = x - startDragPos.x;
+    const dy = y - startDragPos.y;
 
     container.classList.add("is-dragging-grid");
     document.body.classList.add("is-calibrating-drag");
 
-    if (dragIndices.length === 2) {
-      const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
-      const isLR = (dragIndices.includes(0) && dragIndices.includes(3)) || (dragIndices.includes(1) && dragIndices.includes(2));
-      if (isTB) dx = 0;
-      else if (isLR) dy = 0;
-    }
     if (dragIndices.length === 1 && dragIndices[0] === INSET_INDEX && startInset) {
       // The corners stay put; the size changes so the point lands where it's dragged.
       moveInsetPoint(s, { x: startInset.x + dx, y: startInset.y + dy });
