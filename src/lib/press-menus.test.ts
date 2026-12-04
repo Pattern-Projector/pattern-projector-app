@@ -61,4 +61,28 @@ describe("press menus", () => {
     pointer("pointerup", item);
     expect(chosen).toBe(0);
   });
+
+  it("doesn't choose again when the menu is drawn again under a touch", () => {
+    let chosen = 0;
+    const menu = document.createElement("div");
+    menu.className = "dropdown-menu";
+    const makeItem = () => {
+      const item = document.createElement("button");
+      item.className = "dropdown-item";
+      item.onclick = () => {
+        chosen++;
+        menu.replaceChildren(makeItem());
+      };
+      return item;
+    };
+    const first = makeItem();
+    menu.append(first);
+    document.body.append(menu);
+    pointer("pointerdown", first, { pointerType: "touch" });
+    pointer("pointerup", first, { pointerType: "touch" });
+    expect(chosen).toBe(1);
+    // On touch, the click lands on the new item now under the finger.
+    menu.firstElementChild!.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    expect(chosen).toBe(1);
+  });
 });

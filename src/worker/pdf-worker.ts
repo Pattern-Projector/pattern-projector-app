@@ -1,4 +1,6 @@
 /// <reference lib="webworker" />
+// First, so pdf.js finds what it needs on older Safari.
+import "./older-safari";
 import { handlePdfMessage } from "./pdf-actions";
 import { handleSvgMessage } from "./svg-actions";
 

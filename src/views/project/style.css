@@ -708,16 +708,6 @@ html.dragging-handle-active *,
   margin-left: auto;
 }
 
-.display-panel .display-toggle.active .display-toggle-state {
-  color: var(--accent);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 75%, transparent));
-}
-
-html[data-theme="dark"] .display-panel .display-toggle.active .display-toggle-state {
-  color: var(--accent);
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.35));
-}
-
 /* Line width and scale in the Display panel: the stepper (scale has reset after it). */
 .display-panel .display-stepper {
   display: flex;

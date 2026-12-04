@@ -158,7 +158,14 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }),
   ]);
 
-  // 2. View: Magnify (mode), Zoom Out (one-shot action)
+  // 2. Layers & Pieces (when the pattern has layers or pieces): opens the show/hide toolbar.
+  const showGroup = actions.hasLayers?.()
+    ? renderToolbarGroup([
+      renderShowButton({ active: s.showLayers, label: t("Project.layersAndPieces"), onClick: () => actions.toggleLayers() }),
+    ])
+    : null;
+
+  // 3. View: Magnify (mode), Zoom Out (one-shot action)
   const viewportGroup = renderToolbarGroup([
     renderButton({
       variant: "ghost",
@@ -178,7 +185,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }),
   ]);
 
-  // 3. On-Pattern Tools: Align & Measure (mode), Pen (mode)
+  // 4. On-Pattern Tools: Align & Measure (mode), Pen (mode)
   const toolGroup = renderToolbarGroup([
     renderButton({
       variant: "ghost",
@@ -200,9 +207,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }),
   ]);
 
-  // 4. Setup: Show (when pattern has layers), Display (popover), Calibrate (mode)
+  // 5. Setup: Display (popover), Calibrate (mode)
   const setupGroup = renderToolbarGroup([
-    ...(actions.hasLayers?.() ? [renderShowButton({ active: s.showLayers, onClick: () => actions.toggleLayers() })] : []),
     renderDisplayButton(s.patternScale, actions.refreshView),
     renderButton({
       variant: "ghost",
@@ -214,7 +220,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }),
   ]);
 
-  const content: HTMLElement[] = [orientationGroup, viewportGroup, toolGroup, setupGroup];
+  const content: HTMLElement[] = [orientationGroup, ...(showGroup ? [showGroup] : []), viewportGroup, toolGroup, setupGroup];
   const globalActions: HTMLElement[] = [];
 
   return renderToolbar(content, globalActions);

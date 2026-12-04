@@ -68,7 +68,11 @@ export function installPressMenus(): void {
       const target = handled;
       if (!target || e.detail === 0) return;
       handled = null;
-      if (e.target instanceof Node && target.contains(e.target)) {
+      // A menu that's drawn again when an item is chosen (a switch in the Display panel) has a
+      // new item under the finger by the time the click comes. On touch the click goes to that
+      // new item, and would choose it a second time.
+      const redrawn = !target.isConnected && e.target instanceof Element && !!e.target.closest(CHOICE);
+      if ((e.target instanceof Node && target.contains(e.target)) || redrawn) {
         e.stopPropagation();
         e.preventDefault();
       }
