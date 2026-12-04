@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { el } from "@/lib/dom";
 import {
   makeFloatingDraggable,
@@ -261,7 +261,7 @@ describe("makeFloatingDraggable", () => {
     expect(handle.title).toBe("Drag to move. Double-tap to turn.");
   });
 
-  it("gripOnly prevents dragging a panel by its buttons, snapToEdge settles at the nearest edge, and swipeToHide leaves a non-overlapping edge tab", () => {
+  it("gripOnly prevents dragging a panel by its buttons, and snapToEdge settles at the nearest edge", () => {
     const btn = el("button", {}, ["Action"]);
     const panel = el("div", {}, [btn]);
     panel.style.left = "100px";
@@ -271,11 +271,10 @@ describe("makeFloatingDraggable", () => {
     document.body.appendChild(panel);
 
     const handle = makeFloatingDraggable(panel, {
-      id: "grip-snap-hide",
+      id: "grip-snap",
       orientation: "horizontal",
       gripOnly: true,
       snapToEdge: true,
-      swipeToHide: { label: "Options" },
     });
 
     // Dragging on the button inside the panel must not move it (A1)
@@ -289,18 +288,135 @@ describe("makeFloatingDraggable", () => {
     handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 2, clientX: 150, clientY: 50, pointerType: "touch" }));
     handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 150, clientY: 50, pointerType: "touch" }));
     expect(panel.style.top).toBe("8px");
+  });
 
-    // Swiping past the left edge hides the panel and leaves a tab at the left dock (A3)
-    handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 3, clientX: 150, clientY: 8, pointerType: "touch" }));
-    handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 3, clientX: -120, clientY: 8, pointerType: "touch" }));
-    handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, clientX: -120, clientY: 8, pointerType: "touch" }));
-    expect(panel.classList.contains("is-floating-hidden")).toBe(true);
-    const tab = document.querySelector<HTMLButtonElement>(".floating-edge-dock-left .floating-edge-tab[data-floating-tab='grip-snap-hide']");
-    expect(tab).not.toBeNull();
+  describe("a moved bar that's out of reach", () => {
+    // The rects stand in for layout, which jsdom doesn't have.
+    const barAt = (rect: { left: number; top: number; width: number; height: number }) => {
+      const bar = el("div", { class: "app-rail" });
+      bar.style.left = `${rect.left}px`;
+      bar.style.top = `${rect.top}px`;
+      bar.style.setProperty("--floating-left", `${rect.left}px`);
+      bar.style.setProperty("--floating-top", `${rect.top}px`);
+      const read = () => ({
+        ...rect,
+        right: rect.left + rect.width,
+        bottom: rect.top + rect.height,
+        x: rect.left,
+        y: rect.top,
+        toJSON: () => ({}),
+      });
+      bar.getBoundingClientRect = read as () => DOMRect;
+      document.body.appendChild(bar);
+      return { bar, move: (to: Partial<typeof rect>) => Object.assign(rect, to) };
+    };
 
-    // Tapping the tab restores the panel and removes the tab (A3)
-    tab!.click();
-    expect(panel.classList.contains("is-floating-hidden")).toBe(false);
-    expect(document.querySelector(".floating-edge-tab[data-floating-tab='grip-snap-hide']")).toBeNull();
+    it("goes back to its usual place when the screen gets smaller", () => {
+      resetFloatingPositions();
+      const { bar, move } = barAt({ left: 8, top: 8, width: 68, height: 300 });
+      makeFloatingDraggable(bar, { id: "app-rail", orientation: "vertical" });
+      // It was moved (a saved position), then the screen got shorter.
+      const handle = bar.firstElementChild as HTMLElement;
+      handle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 10, clientY: 10, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 10, clientY: 110, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+      expect(getFloatingPosition("app-rail")).toBeDefined();
+
+      move({ top: 590 }); // 10px of a 300px bar left on a 600px screen
+      window.dispatchEvent(new Event("resize"));
+
+      expect(getFloatingPosition("app-rail")).toBeUndefined();
+      expect(bar.style.top).toBe("");
+      expect(bar.style.getPropertyValue("--floating-top")).toBe("");
+    });
+
+    it("stays where it was put while enough of it shows", () => {
+      resetFloatingPositions();
+      const { bar, move } = barAt({ left: 8, top: 8, width: 68, height: 300 });
+      makeFloatingDraggable(bar, { id: "app-rail", orientation: "vertical" });
+      const handle = bar.firstElementChild as HTMLElement;
+      handle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 10, clientY: 10, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 10, clientY: 110, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+
+      move({ top: 540 }); // 60px showing, enough to grab
+      window.dispatchEvent(new Event("resize"));
+
+      expect(getFloatingPosition("app-rail")).toBeDefined();
+    });
+  });
+
+  it("keeps a scrolled bar out from under the system's insets", () => {
+    const real = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((node: Element, pseudo?: string | null) =>
+      node instanceof HTMLElement && node.style.position === "fixed" && node.style.visibility === "hidden"
+        ? ({ paddingTop: "30px", paddingRight: "0px", paddingBottom: "20px", paddingLeft: "0px" } as CSSStyleDeclaration)
+        : real(node, pseudo),
+    );
+    Object.defineProperty(window, "innerHeight", { value: 601, configurable: true }); // a new size, so the insets are read again
+
+    const rail = el("header", { class: "app-rail" });
+    rail.style.left = "8px";
+    rail.style.top = "40px";
+    Object.defineProperty(rail, "offsetHeight", { value: 850, configurable: true });
+    document.body.appendChild(rail);
+    makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical" });
+
+    // Visible bounds are 8 + 30 .. 601 - 8 - 20, so the top stops at 38 + 64 - 850, not 8 + 64 - 850.
+    rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
+    expect(rail.style.top).toBe("-748px");
+    // And the bottom at 573 - 64.
+    rail.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true, cancelable: true }));
+    expect(rail.style.top).toBe("509px");
+    vi.restoreAllMocks();
+  });
+
+  describe("when a scrolled bar gets shorter", () => {
+    let notifyResize: () => void;
+
+    // A bar that's scrolled up until only its end handle shows, then has its content swapped for
+    // something shorter (the rail's calibrate tools, say).
+    const scrolledRail = (height: number) => {
+      const rail = el("header", { class: "app-rail" });
+      rail.style.left = "8px";
+      rail.style.top = "8px";
+      const setHeight = (h: number) => Object.defineProperty(rail, "offsetHeight", { value: h, configurable: true });
+      setHeight(height);
+      document.body.appendChild(rail);
+      makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical" });
+      notifyResize(); // the observer's first report, at the full height
+      rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
+      return { rail, shrinkTo: (h: number) => { setHeight(h); notifyResize(); } };
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(cb: () => void) { notifyResize = cb; }
+        observe() {}
+        disconnect() {}
+      });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("brings the whole bar back on screen if it fits", () => {
+      const { rail, shrinkTo } = scrolledRail(850);
+      expect(rail.style.top).toBe("-778px");
+      shrinkTo(300);
+      expect(rail.style.top).toBe("8px");
+      expect(getFloatingPosition("app-rail")?.top).toBe(8);
+    });
+
+    it("keeps as much of a bar that still doesn't fit as the scrolling allows", () => {
+      const { rail, shrinkTo } = scrolledRail(850);
+      shrinkTo(700);
+      expect(rail.style.top).toBe("-628px");
+    });
+
+    it("leaves a bar that's been moved but isn't shorter where it is", () => {
+      const { rail } = scrolledRail(850);
+      notifyResize();
+      expect(rail.style.top).toBe("-778px");
+    });
   });
 });

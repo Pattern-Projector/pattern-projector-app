@@ -4,7 +4,6 @@
   "description": "Fast, framework-free pattern projection.",
   "start_url": "/",
   "display": "fullscreen",
-  "orientation": "landscape",
   "background_color": "#fffdf8",
   "theme_color": "#fffdf8",
   "icons": [

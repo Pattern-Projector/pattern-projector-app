@@ -4,8 +4,10 @@ import Capacitor
 // MARK: - Extended Display View Controller
 open class ExtendedBridgeViewController: CAPBridgeViewController {
     override open var prefersStatusBarHidden: Bool { true }
-    override open var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
-    override open var preferredInterfaceOrientationForPresentation: UIInterfaceOrientation { .landscapeRight }
+    // Follows the device's rotation. (The extended display, above, stays landscape.)
+    override open var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        UIDevice.current.userInterfaceIdiom == .pad ? .all : .allButUpsideDown
+    }
     override open var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
 
     override open func viewDidLoad() {

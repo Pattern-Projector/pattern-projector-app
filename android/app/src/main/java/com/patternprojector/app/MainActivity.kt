@@ -1,6 +1,5 @@
 package com.patternprojector.app
 
-import android.content.pm.ActivityInfo
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
@@ -19,7 +18,6 @@ class MainActivity : BridgeActivity(), DisplayManager.DisplayListener {
     private var activeDisplayId: Int? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         registerPlugin(NativeFilePicker::class.java)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -65,7 +63,6 @@ class MainActivity : BridgeActivity(), DisplayManager.DisplayListener {
 
     override fun onResume() {
         super.onResume()
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         applyFullscreen()
         checkExistingDisplays()
     }

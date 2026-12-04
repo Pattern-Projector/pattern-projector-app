@@ -38,10 +38,6 @@ document.addEventListener(
   { passive: false }
 );
 
-if (typeof screen !== "undefined" && (screen as any).orientation?.lock) {
-  (screen as any).orientation.lock("landscape").catch(() => {});
-}
-
 /** Browser and extension noise that isn't the app's fault and shouldn't show an error. */
 function isHarmlessBrowserError(details: string): boolean {
   return ["ResizeObserver", "Script error", "viewportDominantIFrame"].some((s) => details.includes(s));

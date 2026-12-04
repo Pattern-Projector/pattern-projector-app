@@ -18,7 +18,6 @@
             android:label="@string/title_activity_main"
             android:launchMode="singleTask"
             android:resizeableActivity="true"
-            android:screenOrientation="sensorLandscape"
             android:theme="@style/AppTheme.NoActionBarLaunch">
             <meta-data
                 android:name="android.activity.canDisplayOnRemoteDevices"

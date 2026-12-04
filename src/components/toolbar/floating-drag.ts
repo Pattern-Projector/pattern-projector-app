@@ -16,16 +16,12 @@ interface FloatingDragOptions {
   gripOnly?: boolean;
   /** When true, releasing a moved bar snaps it to the nearest screen edge. */
   snapToEdge?: boolean;
-  /** When set, swiping the bar past a screen edge hides it behind a tab at that edge. */
-  swipeToHide?: { label: string };
   /**
    * When true, the bar may slide behind the edit view's drawer (it's drawn under it), but never
    * so far that less than `PEEK_UNDER_DRAWER` of it is left showing.
    */
   peekUnderDrawer?: boolean;
 }
-
-type ScreenEdge = "left" | "right" | "top" | "bottom";
 
 /** Two taps on a handle closer together than this (ms) are a double tap. */
 const DOUBLE_TAP_MS = 350;
@@ -38,28 +34,12 @@ interface SavedPosition {
 }
 
 const savedPositions = new Map<string, SavedPosition>();
-const hiddenEdges = new Map<string, ScreenEdge>();
-
-function removeEdgeTab(id: string) {
-  if (typeof document === "undefined") return;
-  document.querySelectorAll(`.floating-edge-tab[data-floating-tab="${id}"]`).forEach((tab) => tab.remove());
-}
-
-function ensureEdgeDock(edge: ScreenEdge): HTMLElement {
-  const cls = `floating-edge-dock-${edge}`;
-  let dock = document.querySelector(`.${cls}`) as HTMLElement | null;
-  if (!dock) {
-    dock = el("div", { class: `floating-edge-dock ${cls}` });
-    document.body.appendChild(dock);
-  }
-  return dock;
-}
 
 function snapPositionToEdge(
   panel: HTMLElement,
   left: number,
   top: number,
-): { left: number; top: number; edge: ScreenEdge } {
+): { left: number; top: number } {
   const margin = 8;
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
@@ -76,66 +56,49 @@ function snapPositionToEdge(
   const clampX = (x: number) => Math.max(margin, Math.min(Math.max(margin, vw - margin - width), x));
   const clampY = (y: number) => Math.max(margin, Math.min(Math.max(margin, vh - margin - height), y));
 
-  if (min === dLeft) return { left: margin, top: clampY(top), edge: "left" };
-  if (min === dRight) return { left: Math.max(margin, vw - margin - width), top: clampY(top), edge: "right" };
-  if (min === dTop) return { left: clampX(left), top: margin, edge: "top" };
-  return { left: clampX(left), top: Math.max(margin, vh - margin - height), edge: "bottom" };
-}
-
-function showEdgeTab(panel: HTMLElement, options: FloatingDragOptions, edge: ScreenEdge) {
-  if (!options.swipeToHide || typeof document === "undefined") return;
-  removeEdgeTab(options.id);
-  hiddenEdges.set(options.id, edge);
-  panel.classList.add("is-floating-hidden");
-
-  const restore = () => {
-    hiddenEdges.delete(options.id);
-    removeEdgeTab(options.id);
-    panel.classList.remove("is-floating-hidden");
-    const pos = readPanelPosition(panel);
-    const snapped = snapPositionToEdge(panel, pos.left, pos.top);
-    applyFloatingPosition(panel, snapped.left, snapped.top);
-    const rounded = { left: Math.round(snapped.left), top: Math.round(snapped.top) };
-    savedPositions.set(options.id, rounded);
-    options.onMove?.(rounded);
-  };
-
-  const tab = el(
-    "button",
-    {
-      type: "button",
-      class: `floating-edge-tab floating-edge-tab-${edge}`,
-      "data-floating-tab": options.id,
-      "aria-label": options.swipeToHide.label,
-      title: options.swipeToHide.label,
-    },
-    [options.swipeToHide.label],
-  );
-
-  let startX = 0;
-  let startY = 0;
-  let dragged = false;
-  tab.addEventListener("pointerdown", (e: PointerEvent) => {
-    startX = e.clientX;
-    startY = e.clientY;
-    dragged = false;
-  });
-  tab.addEventListener("pointermove", (e: PointerEvent) => {
-    if (!startX && !startY) return;
-    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
-      dragged = true;
-      restore();
-    }
-  });
-  tab.addEventListener("click", () => {
-    if (!dragged) restore();
-  });
-
-  ensureEdgeDock(edge).appendChild(tab);
+  if (min === dLeft) return { left: margin, top: clampY(top) };
+  if (min === dRight) return { left: Math.max(margin, vw - margin - width), top: clampY(top) };
+  if (min === dTop) return { left: clampX(left), top: margin };
+  return { left: clampX(left), top: Math.max(margin, vh - margin - height) };
 }
 
 /** Minimum length (px) of a bar kept visible on screen so it can always be scrolled or dragged back. */
 const MIN_KEEP_VISIBLE = 64;
+/** At least this much of a bar's end (its handle and a bit more) stays on screen, enough to grab. */
+const MIN_GRAB_PX = 48;
+/** How far in from the screen's edge a bar can be pushed, besides the system's own insets. */
+const EDGE_MARGIN_PX = 4;
+
+type Insets = { top: number; right: number; bottom: number; left: number };
+let insetsCache: { key: string; insets: Insets } | null = null;
+
+/**
+ * The room the system keeps at each edge (camera cutouts, status and navigation bars), so a bar
+ * can't be pushed under them where it can't be reached. Read from CSS: the browser's own
+ * env(safe-area-inset-*), or the --safe-area-inset-* values the Android app sets where the web
+ * view doesn't give those.
+ */
+function getSafeInsets(): Insets {
+  const none = { top: 0, right: 0, bottom: 0, left: 0 };
+  if (typeof document === "undefined" || !document.body) return none;
+  const key = `${window.innerWidth}x${window.innerHeight}`;
+  if (insetsCache?.key === key) return insetsCache.insets;
+  const probe = document.createElement("div");
+  const side = (name: string) => `padding-${name}:max(env(safe-area-inset-${name}, 0px), var(--safe-area-inset-${name}, 0px));`;
+  probe.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;${["top", "right", "bottom", "left"].map(side).join("")}`;
+  document.body.appendChild(probe);
+  const cs = getComputedStyle(probe);
+  const insets = {
+    top: parseFloat(cs.paddingTop) || 0,
+    right: parseFloat(cs.paddingRight) || 0,
+    bottom: parseFloat(cs.paddingBottom) || 0,
+    left: parseFloat(cs.paddingLeft) || 0,
+  };
+  probe.remove();
+  insetsCache = { key, insets };
+  return insets;
+}
+
 /** How much of a bar that's under the drawer stays showing, so it can be grabbed back. */
 const PEEK_UNDER_DRAWER = 44;
 
@@ -171,10 +134,6 @@ function cancelInertia(id: string) {
 
 export function resetFloatingPositions(): void {
   savedPositions.clear();
-  hiddenEdges.clear();
-  if (typeof document !== "undefined") {
-    document.querySelectorAll(".floating-edge-tab").forEach((tab) => tab.remove());
-  }
   clearActiveWheelSession();
   for (const id of activeInertiaFrames.keys()) {
     cancelInertia(id);
@@ -184,8 +143,43 @@ export function resetFloatingPositions(): void {
 /** Forgets where a bar was moved to, so it goes back to its usual place. */
 export function forgetFloatingPosition(id: string): void {
   savedPositions.delete(id);
-  hiddenEdges.delete(id);
-  removeEdgeTab(id);
+}
+
+/** The bars on the page, so a change of screen size can check each one is still within reach. */
+const livePanels = new Map<string, { panel: HTMLElement }>();
+let resizeListenerInstalled = false;
+
+/** Back to where its styles put it, with no moved position kept. */
+function putBackInPlace(panel: HTMLElement, id: string) {
+  forgetFloatingPosition(id);
+  for (const prop of ["left", "top", "right", "bottom", "transform"]) panel.style.removeProperty(prop);
+  panel.style.removeProperty("--floating-left");
+  panel.style.removeProperty("--floating-top");
+}
+
+/**
+ * Whether less of a moved bar is on screen than it takes to grab it: after the screen turned or
+ * got smaller, a position that was fine before can leave it out of reach.
+ */
+function isOutOfReach(panel: HTMLElement): boolean {
+  const rect = panel.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return false; // not laid out yet
+  const inset = getSafeInsets();
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const showingX = Math.min(rect.right, vw - inset.right) - Math.max(rect.left, inset.left);
+  const showingY = Math.min(rect.bottom, vh - inset.bottom) - Math.max(rect.top, inset.top);
+  return showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height);
+}
+
+function putStrandedBarsBack() {
+  for (const [id, { panel }] of livePanels) {
+    if (!panel.isConnected) {
+      livePanels.delete(id);
+    } else if (savedPositions.has(id) && isOutOfReach(panel)) {
+      putBackInPlace(panel, id);
+    }
+  }
 }
 
 export function getFloatingPosition(id: string): SavedPosition | undefined {
@@ -246,7 +240,7 @@ function getEditDrawerLeft(panel: HTMLElement): number | null {
  */
 function peekOutOfDrawer(panel: HTMLElement): { left: number; top: number } | null {
   const slot = document.querySelector(".view-edit.drawer-open .edit-drawer-slot") as HTMLElement | null;
-  if (!slot || slot.contains(panel) || panel.classList.contains("is-floating-hidden")) return null;
+  if (!slot || slot.contains(panel)) return null;
   const d = slot.getBoundingClientRect();
   const r = panel.getBoundingClientRect();
   if (d.width <= 0 || r.width <= 0 || r.height <= 0) return null;
@@ -272,13 +266,14 @@ function getVisibleBounds(
   const margin = 8;
   const vw = window.innerWidth || 1024;
   const vh = window.innerHeight || 768;
+  const inset = getSafeInsets();
 
   if (orientation === "vertical") {
-    return { start: margin, end: vh - margin };
+    return { start: margin + inset.top, end: vh - margin - inset.bottom };
   }
 
-  let start = margin;
-  let end = vw - margin;
+  let start = margin + inset.left;
+  let end = vw - margin - inset.right;
 
   const rail = document.querySelector(".app-rail") as HTMLElement | null;
   const panelRect = panel.getBoundingClientRect();
@@ -317,8 +312,12 @@ function handleRange(panel: HTMLElement, orientation: "vertical" | "horizontal")
   const startSpan = vertical ? s.bottom - bar.top : s.right - bar.left;
   const endSpan = vertical ? bar.bottom - e.top : bar.right - e.left;
   const viewport = vertical ? window.innerHeight || 768 : window.innerWidth || 1024;
-  const margin = 4;
-  return { min: margin + endSpan - size, max: viewport - margin - startSpan };
+  const inset = getSafeInsets();
+  const before = EDGE_MARGIN_PX + (vertical ? inset.top : inset.left);
+  const after = EDGE_MARGIN_PX + (vertical ? inset.bottom : inset.right);
+  // A bar shorter than the room to grab it in is never pushed off, so it keeps the most it can.
+  const grab = Math.min(MIN_GRAB_PX, size);
+  return { min: before + Math.max(endSpan, grab) - size, max: viewport - after - Math.max(startSpan, grab) };
 }
 
 function getScrollRange(
@@ -474,18 +473,20 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
 
   const saved = savedPositions.get(options.id);
   if (saved) applyFloatingPosition(panel, saved.left, saved.top);
-  const hiddenEdge = hiddenEdges.get(options.id);
-  if (hiddenEdge && options.swipeToHide) {
-    showEdgeTab(panel, options, hiddenEdge);
-  } else {
-    panel.classList.remove("is-floating-hidden");
-    removeEdgeTab(options.id);
+  livePanels.set(options.id, { panel });
+  if (!resizeListenerInstalled && typeof window !== "undefined") {
+    resizeListenerInstalled = true;
+    window.addEventListener("resize", putStrandedBarsBack);
   }
   // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
   // drawer opened over it, pull it back enough that at least MIN_KEEP_VISIBLE stays on screen
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
+    if (savedPositions.has(options.id) && isOutOfReach(panel)) {
+      putBackInPlace(panel, options.id);
+      return;
+    }
     // Bars start centred (in CSS, with auto margins). One longer than the screen would then
     // start off the top (or left) edge, out of reach: it starts at that edge instead.
     if (!savedPositions.has(options.id)) {
@@ -502,6 +503,13 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       }
     }
     if (!savedPositions.has(options.id) && getEditDrawerLeft(panel) === null) return;
+    keepOnScreen(false);
+  });
+
+  // A bar can be scrolled until only its end handle shows. If its content then gets shorter (the
+  // rail swaps to the calibrate tools, say), it's pulled back so the whole bar is on screen
+  // again where it fits, and otherwise as much as the scrolling allows.
+  const keepOnScreen = (refit: boolean) => {
     const size = getPanelAxisSize(panel, options.orientation);
     if (size <= 0) return;
     const { left, top } = readPanelPosition(panel);
@@ -509,8 +517,12 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
     const { start: visibleStart, end: visibleEnd } = getVisibleBounds(panel, options.orientation);
     const keep = Math.min(MIN_KEEP_VISIBLE, Math.max(32, size));
     const handles = handleRange(panel, options.orientation);
-    const minAllowed = Math.min(visibleStart + keep - size, handles?.min ?? Infinity);
-    const maxAllowed = Math.max(visibleEnd - keep, handles?.max ?? -Infinity);
+    let minAllowed = Math.min(visibleStart + keep - size, handles?.min ?? Infinity);
+    let maxAllowed = Math.max(visibleEnd - keep, handles?.max ?? -Infinity);
+    if (refit && visibleEnd - visibleStart >= size) {
+      minAllowed = visibleStart;
+      maxAllowed = visibleEnd - size;
+    }
     const clampedPos = Math.min(Math.max(currentPos, minAllowed), maxAllowed);
     if (Math.round(clampedPos) !== Math.round(currentPos)) {
       const nextLeft = options.orientation === "horizontal" ? clampedPos : left;
@@ -518,7 +530,22 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       applyFloatingPosition(panel, nextLeft, nextTop);
       savedPositions.set(options.id, { left: Math.round(nextLeft), top: Math.round(nextTop) });
     }
-  });
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    let lastSize = -1;
+    const sizeObserver = new ResizeObserver(() => {
+      if (!panel.isConnected) {
+        sizeObserver.disconnect();
+        return;
+      }
+      const size = getPanelAxisSize(panel, options.orientation);
+      const shrank = lastSize > 0 && size < lastSize;
+      lastSize = size;
+      if (shrank && savedPositions.has(options.id)) keepOnScreen(true);
+    });
+    sizeObserver.observe(panel);
+  }
 
   // 1. Free 2D dragging via the drag handle
   let isHandleDragging = false;
@@ -527,11 +554,6 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   let startLeft = 0;
   let startTop = 0;
   let lastTapTime = 0;
-  let handleMoveTime = 0;
-  let handlePrevX = 0;
-  let handlePrevY = 0;
-  let handleVx = 0;
-  let handleVy = 0;
 
   const bindHandle = (h: HTMLElement) => {
     h.addEventListener("pointerdown", (e: PointerEvent) => {
@@ -540,11 +562,6 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       isHandleDragging = true;
       startClientX = e.clientX;
       startClientY = e.clientY;
-      handleMoveTime = performance.now();
-      handlePrevX = e.clientX;
-      handlePrevY = e.clientY;
-      handleVx = 0;
-      handleVy = 0;
 
       const current = readPanelPosition(panel);
       startLeft = current.left;
@@ -562,15 +579,6 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
 
     h.addEventListener("pointermove", (e: PointerEvent) => {
       if (!isHandleDragging) return;
-      const now = performance.now();
-      const dt = now - handleMoveTime;
-      if (dt > 0) {
-        handleVx = handleVx * 0.4 + ((e.clientX - handlePrevX) / dt) * 0.6;
-        handleVy = handleVy * 0.4 + ((e.clientY - handlePrevY) / dt) * 0.6;
-        handleMoveTime = now;
-        handlePrevX = e.clientX;
-        handlePrevY = e.clientY;
-      }
       const dx = e.clientX - startClientX;
       const dy = e.clientY - startClientY;
 
@@ -579,12 +587,13 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       const rect = panel.getBoundingClientRect();
       const width = rect.width || panel.offsetWidth || 0;
       const height = rect.height || panel.offsetHeight || 0;
-      let minLeft = options.swipeToHide ? -width * 0.75 : Math.min(4, vw - MIN_KEEP_VISIBLE - width);
-      let minTop = options.swipeToHide ? -height * 0.75 : Math.min(4, vh - MIN_KEEP_VISIBLE - height);
+      const inset = getSafeInsets();
+      let minLeft = Math.min(EDGE_MARGIN_PX + inset.left, vw - MIN_KEEP_VISIBLE - width);
+      let minTop = Math.min(EDGE_MARGIN_PX + inset.top, vh - MIN_KEEP_VISIBLE - height);
       // Not right under the edit view's drawer: enough is kept beside it to grab again.
       const drawerLeft = getEditDrawerLeft(panel);
-      let maxLeft = options.swipeToHide ? vw - width * 0.25 : Math.min(vw, drawerLeft ?? vw) - MIN_KEEP_VISIBLE;
-      let maxTop = options.swipeToHide ? vh - height * 0.25 : vh - MIN_KEEP_VISIBLE;
+      let maxLeft = Math.min(vw - inset.right, drawerLeft ?? vw) - MIN_KEEP_VISIBLE;
+      let maxTop = vh - inset.bottom - MIN_KEEP_VISIBLE;
       // Along its length it can go off either end, as long as one of its handles is still there.
       const handles = handleRange(panel, options.orientation);
       if (handles && options.orientation === "vertical") {
@@ -627,30 +636,15 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
       }
       const moved = Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > TAP_SLOP_PX;
       if (moved && !doubleTapped) {
-        const vw = window.innerWidth || 1024;
-        const vh = window.innerHeight || 768;
         const pos = readPanelPosition(panel);
-        const rect = panel.getBoundingClientRect();
-        const width = rect.width || panel.offsetWidth || 0;
-        const height = rect.height || panel.offsetHeight || 0;
-
-        let hidEdge: ScreenEdge | null = null;
-        if (options.swipeToHide) {
-          if (pos.left < -width * 0.35 || (handleVx < -0.4 && pos.left < 24)) hidEdge = "left";
-          else if (pos.left + width > vw + width * 0.35 || (handleVx > 0.4 && pos.left + width > vw - 24)) hidEdge = "right";
-          else if (pos.top < -height * 0.35 || (handleVy < -0.4 && pos.top < 24)) hidEdge = "top";
-          else if (pos.top + height > vh + height * 0.35 || (handleVy > 0.4 && pos.top + height > vh - 24)) hidEdge = "bottom";
-        }
-        if (hidEdge) {
-          showEdgeTab(panel, options, hidEdge);
-        } else if (options.snapToEdge) {
+        if (options.snapToEdge) {
           const snapped = snapPositionToEdge(panel, pos.left, pos.top);
           applyFloatingPosition(panel, snapped.left, snapped.top);
           const rounded = { left: Math.round(snapped.left), top: Math.round(snapped.top) };
           savedPositions.set(options.id, rounded);
           options.onMove?.(rounded);
         }
-        if (options.peekUnderDrawer && !hidEdge) {
+        if (options.peekUnderDrawer) {
           const peek = peekOutOfDrawer(panel);
           if (peek) {
             applyFloatingPosition(panel, peek.left, peek.top);

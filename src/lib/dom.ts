@@ -341,26 +341,17 @@ export function isFullscreen(): boolean {
   );
 }
 
-async function lockLandscape(): Promise<void> {
-  try {
-    if (screen?.orientation && typeof (screen.orientation as any).lock === "function") {
-      await (screen.orientation as any).lock("landscape");
-    }
-  } catch {}
-}
-
 export function requestFullscreen(element: Element = document.documentElement): Promise<void> {
   const el = element as HTMLElement & {
     webkitRequestFullscreen?: () => Promise<void> | void;
   };
-  lockLandscape();
   if (typeof el.requestFullscreen === "function") {
-    return el.requestFullscreen().then(() => { lockLandscape(); }).catch(() => {});
+    return el.requestFullscreen().catch(() => {});
   }
   if (typeof el.webkitRequestFullscreen === "function") {
     try {
       const res = el.webkitRequestFullscreen();
-      if (res instanceof Promise) return res.then(() => { lockLandscape(); }).catch(() => {});
+      if (res instanceof Promise) return res.catch(() => {});
     } catch {}
   }
   return Promise.resolve();
@@ -370,11 +361,6 @@ export function exitFullscreen(): Promise<void> {
   const doc = document as Document & {
     webkitExitFullscreen?: () => Promise<void> | void;
   };
-  try {
-    if (screen?.orientation && typeof (screen.orientation as any).unlock === "function") {
-      (screen.orientation as any).unlock();
-    }
-  } catch {}
   if (typeof doc.exitFullscreen === "function") {
     return doc.exitFullscreen().catch(() => {});
   }
