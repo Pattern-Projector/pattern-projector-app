@@ -8,6 +8,7 @@ import { renderButton } from "@/components/button";
 import { renderInput } from "@/components/input";
 import { renderToolbarGroup } from "@/components/toolbar";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
+import { pinFloatingPosition, nudgeFloatingIntoView } from "@/components/toolbar/floating-drag";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 import { renderShowButton } from "@/components/show-hide-bar";
@@ -338,18 +339,12 @@ function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         active: s.showAdvancedStitch,
         onclick: () => {
           s.showAdvancedStitch = !s.showAdvancedStitch;
+          // The bar stays where it is and grows. If it now runs off the screen, it slides left a
+          // little to show some of the new tools.
+          pinFloatingPosition("import-toolbar");
           actions.refreshView();
           if (s.showAdvancedStitch) {
-            setTimeout(() => {
-              const container = document.querySelector(".app-toolbar .toolbar-menu-content");
-              if (container && container.scrollWidth > container.clientWidth) {
-                if (typeof container.scrollBy === "function") {
-                  container.scrollBy({ left: 120, behavior: "smooth" });
-                } else {
-                  container.scrollLeft += 120;
-                }
-              }
-            }, 100);
+            requestAnimationFrame(() => requestAnimationFrame(() => nudgeFloatingIntoView("import-toolbar", 120)));
           }
         },
       }),

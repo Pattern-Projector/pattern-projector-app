@@ -171,6 +171,32 @@ function putStrandedBarsBack() {
   }
 }
 
+/**
+ * Keeps a bar where it is now through a redraw of its view, even if it was never moved (so it
+ * would otherwise go back to its usual place).
+ */
+export function pinFloatingPosition(id: string): void {
+  const panel = livePanels.get(id)?.panel;
+  if (!panel?.isConnected) return;
+  savedPositions.set(id, readPanelPosition(panel));
+}
+
+/**
+ * After a bar grew past the edge of the screen, slides it left by up to `maxPx` so some of what
+ * it gained shows. It never slides far enough to push its start off screen.
+ */
+export function nudgeFloatingIntoView(id: string, maxPx: number): void {
+  const panel = livePanels.get(id)?.panel;
+  if (!panel?.isConnected) return;
+  const area = safeArea({ margin: 8 });
+  const rect = panel.getBoundingClientRect();
+  const shift = Math.min(rect.right - area.right, maxPx, rect.left - area.left);
+  if (shift <= 0) return;
+  const pos = readPanelPosition(panel);
+  applyFloatingPosition(panel, pos.left - shift, pos.top);
+  savedPositions.set(id, { left: Math.round(pos.left - shift), top: Math.round(pos.top) });
+}
+
 export function getFloatingPosition(id: string): SavedPosition | undefined {
   return savedPositions.get(id);
 }
