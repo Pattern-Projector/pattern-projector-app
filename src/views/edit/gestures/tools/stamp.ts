@@ -22,7 +22,7 @@ export function placeStampAt(ctx: ToolContext, pt: paper.Point, iconName?: strin
 
   const stampGroup = new Engine.paperScope.Group();
   // The same size and way round as the last stamp that was resized or turned.
-  const size = s.stampSize || 20;
+  const size = s.stampSize || Engine.DEFAULT_STAMP_SIZE;
   const rotation = s.stampRotation || 0;
   stampGroup.data = { isStamp: true, icon, size, rotation };
 

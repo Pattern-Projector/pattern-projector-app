@@ -1,6 +1,6 @@
 import { el, suppressNextClick } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { EDGE_MARGIN_PX, getSafeInsets, isReachable, onViewportChange, safeArea } from "@/lib/reach";
+import { EDGE_MARGIN_PX, getSafeInsets, isKeyboardUp, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 import "@/components/toolbar/floating-drag.css";
 
 interface FloatingDragOptions {
@@ -162,6 +162,8 @@ function settleInReach(panel: HTMLElement, options: FloatingDragOptions, before?
 }
 
 function putStrandedBarsBack() {
+  // The keyboard covers the bottom of the screen for a while: a bar under it stays where it is.
+  if (isKeyboardUp()) return;
   for (const [id, { panel }] of livePanels) {
     if (!panel.isConnected) {
       livePanels.delete(id);
@@ -171,15 +173,6 @@ function putStrandedBarsBack() {
   }
 }
 
-/**
- * Keeps a bar where it is now through a redraw of its view, even if it was never moved (so it
- * would otherwise go back to its usual place).
- */
-export function pinFloatingPosition(id: string): void {
-  const panel = livePanels.get(id)?.panel;
-  if (!panel?.isConnected) return;
-  savedPositions.set(id, readPanelPosition(panel));
-}
 
 /**
  * After a bar grew past the edge of the screen, slides it left by up to `maxPx` so some of what
@@ -495,7 +488,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // (with its handle, so it can still be grabbed).
   requestAnimationFrame(() => {
     if (!panel.isConnected) return;
-    if (savedPositions.has(options.id) && isOutOfReach(panel)) {
+    if (savedPositions.has(options.id) && !isKeyboardUp() && isOutOfReach(panel)) {
       putBackInPlace(panel, options.id);
       return;
     }
@@ -679,6 +672,19 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   // 2. Whole-bar scrolling: moves the entire bar along its axis while keeping enough on screen to scroll back
   if (!panel.dataset.floatingScrollBound) {
     panel.dataset.floatingScrollBound = "true";
+
+    // A bar that's never been moved sits in its usual place, centred by its styles. Selecting
+    // something in it can change what it holds (Duplicate, New piece), which would centre it
+    // again: so it's kept where it is from then on.
+    panel.addEventListener(
+      "click",
+      (e: MouseEvent) => {
+        if (!panel.isConnected || savedPositions.has(options.id)) return;
+        if ((e.target as Element | null)?.closest?.(".floating-drag-handle")) return;
+        savedPositions.set(options.id, readPanelPosition(panel));
+      },
+      true,
+    );
 
     panel.addEventListener(
       "wheel",

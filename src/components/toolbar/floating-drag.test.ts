@@ -14,6 +14,24 @@ describe("makeFloatingDraggable", () => {
     Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
   });
 
+  it("stays where it is when a button in it changes what it holds", () => {
+    const button = el("button", { class: "ui-btn--ghost" }, ["Duplicate"]);
+    const panel = el("div", { class: "test-toolbar" }, [button]);
+    document.body.append(panel);
+    vi.spyOn(panel, "getBoundingClientRect").mockReturnValue(new DOMRect(150, 20, 300, 40));
+    makeFloatingDraggable(panel, { id: "clicked-toolbar", orientation: "horizontal" });
+    expect(getFloatingPosition("clicked-toolbar")).toBeUndefined();
+
+    button.click();
+    expect(getFloatingPosition("clicked-toolbar")).toEqual({ left: 150, top: 20 });
+
+    // Drawn again: it keeps that place instead of going back to the centre.
+    const again = el("div", { class: "test-toolbar" }, [el("button", {}, ["New piece"])]);
+    makeFloatingDraggable(again, { id: "clicked-toolbar", orientation: "horizontal" });
+    expect(again.style.left).toBe("150px");
+    expect(again.style.top).toBe("20px");
+  });
+
   it("prepends a drag handle without adding a button that could intercept .ui-btn--ghost selectors", () => {
     const panel = el("div", { class: "test-toolbar" }, [
       el("button", { class: "ui-btn--ghost" }, ["First tool"]),

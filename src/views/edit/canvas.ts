@@ -163,7 +163,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     const s = Engine.settings;
     if (s.activeTool === "stamp") {
       const icon = s.currentStampIcon && s.currentStampIcon !== "svg-custom" ? s.currentStampIcon : "svg-buttonhole";
-      const size = s.stampSize || 20;
+      const size = s.stampSize || Engine.DEFAULT_STAMP_SIZE;
       const zoom = s.zoom || 1;
       const cursor = getSymbolCursor(icon, size, zoom, s.stampRotation || 0);
       workspace.style.cursor = cursor;

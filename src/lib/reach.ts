@@ -181,7 +181,33 @@ export function isReachable(grips: Element[], area: Area = safeArea()): boolean 
 const watchers = new Set<() => void>();
 let watching = false;
 
+/** The window's height with no keyboard up, at its width now (it's measured again when it turns). */
+let fullWindow = { width: 0, height: 0 };
+
+function noteWindowSize() {
+  const width = window.innerWidth || 1024;
+  const height = window.innerHeight || 768;
+  if (width !== fullWindow.width) fullWindow = { width, height };
+  else fullWindow.height = Math.max(fullWindow.height, height);
+}
+
+/**
+ * Whether the on-screen keyboard is up, or coming or going: something is being typed in, or the
+ * window or what shows of it is well short of its full height. Some browsers (Chrome on Android)
+ * make the window itself shorter, so the keyboard doesn't show as a gap at the bottom.
+ */
+export function isKeyboardUp(): boolean {
+  const active = document.activeElement;
+  if (active?.matches("input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea, [contenteditable='true']")) return true;
+  if (typeof matchMedia === "function" && !matchMedia("(pointer: coarse)").matches) return false;
+  noteWindowSize();
+  const height = window.innerHeight || 768;
+  const showing = Math.min(height, visibleBottom());
+  return fullWindow.height - showing > 100;
+}
+
 function notifyWatchers() {
+  noteWindowSize();
   for (const fn of [...watchers]) fn();
 }
 
@@ -193,6 +219,7 @@ export function onViewportChange(fn: () => void): () => void {
   watchers.add(fn);
   if (!watching && typeof window !== "undefined") {
     watching = true;
+    noteWindowSize();
     window.addEventListener("resize", notifyWatchers);
     window.addEventListener("orientationchange", notifyWatchers);
     window.visualViewport?.addEventListener("resize", notifyWatchers);

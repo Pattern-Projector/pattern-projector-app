@@ -1,13 +1,19 @@
 /**
  * Where the edit view's drawer floats: in the top right below the toolbar until it's dragged by a
  * grip somewhere else (it can go off any edge, as long as one of its two grips stays on screen),
- * and shrunk above the on-screen keyboard while something in it is being typed.
+ * and shrunk above the on-screen keyboard while something in it is being typed. Like the nudge
+ * pad, a tap on its top grip puts it away in the bottom right, with only its header showing, and
+ * another tap brings it back.
  */
 import { makeDraggable } from "@/lib/dom";
-import { clampToReach, gripBoxes, inflate, isReachable, onViewportChange, safeArea } from "@/lib/reach";
+import { clampToReach, gripBoxes, inflate, isKeyboardUp, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 
 /** Where it was dragged to, from the top right of the view. Kept while the app is open. */
 let place: { right: number; top: number } | null = null;
+/** Where it was before it was put away, to bring it back to. */
+let placeBeforePutAway: { right: number; top: number } | null = null;
+/** Whether it's put away in the bottom right. */
+let putAway = false;
 
 /** Makes the drawer's slot draggable by its grip, snapped to the nearest edge, or pushed down until only its grip shows. */
 export function placeEditDrawer(slot: HTMLElement): () => void {
@@ -39,6 +45,34 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   /** Where it was when a drag began, to go back to if it's dropped where it can't be grabbed. */
   let placeBeforeDrag = place;
 
+  /** Slides it to `to` (null: its usual place). */
+  const slideTo = (to: { right: number; top: number } | null) => {
+    slot.classList.add("is-returning");
+    place = to;
+    apply();
+    window.setTimeout(() => slot.classList.remove("is-returning"), 250);
+  };
+
+  /** Puts it away in the bottom right, as far down as leaves its header (and top grip) showing. */
+  const putAwayInCorner = () => {
+    const header = slot.querySelector(".edit-drawer-header");
+    const r = slot.getBoundingClientRect();
+    const h = header?.getBoundingClientRect();
+    const headerBox = { left: 0, top: 0, width: r.width, height: h ? h.bottom - r.top : 52 };
+    const at = clampToReach(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, [headerBox], area());
+    const view = viewBox();
+    placeBeforePutAway = place;
+    putAway = true;
+    slideTo({ right: Math.round(view.left + view.width - (at.left + r.width)), top: Math.round(at.top - view.top) });
+  };
+
+  /** Whether the press that's about to be a tap began on the top grip. */
+  let pressedTopGrip = false;
+  const notePress = (e: PointerEvent) => {
+    pressedTopGrip = !!(e.target as Element | null)?.closest?.(".edit-drawer-grip-top");
+  };
+  slot.addEventListener("pointerdown", notePress, true);
+
   const stopDragging = makeDraggable(slot, slot, {
     threshold: 4,
     // Only a grip drags.
@@ -48,6 +82,17 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     area,
     onDragStart: () => {
       placeBeforeDrag = place;
+      putAway = false;
+    },
+    // A tap on the top grip puts it away, or brings it back if it's put away.
+    onTap: () => {
+      if (!pressedTopGrip) return;
+      if (putAway) {
+        putAway = false;
+        slideTo(placeBeforePutAway);
+      } else {
+        putAwayInCorner();
+      }
     },
     onDragEnd: () => {
       const r = slot.getBoundingClientRect();
@@ -92,13 +137,15 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     const typing = !!active && slot.contains(active) && active.matches("input, textarea");
     const inset = typing && vv ? Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) : 0;
     slot.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
-    // A smaller window, a turned screen or the on-screen keyboard can leave every grip out of
-    // reach: back to the top right.
-    if (place) {
+    // A smaller window or a turned screen can leave every grip out of reach: back to the top
+    // right. The on-screen keyboard only moves it while something in it is being typed: typing
+    // on the pattern leaves it where it is.
+    if (place && (typing || !isKeyboardUp())) {
       const r = slot.getBoundingClientRect();
       const kept = clampToReach(r.left, r.top, gripBoxes(slot, grips()).map((g) => inflate(g)), area());
       if (Math.abs(kept.left - r.left) > 1 || Math.abs(kept.top - r.top) > 1 || !isReachable(grips(), area())) {
         place = null;
+        putAway = false;
         apply();
       }
     }
@@ -112,6 +159,7 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
 
   return () => {
     stopDragging();
+    slot.removeEventListener("pointerdown", notePress, true);
     vv?.removeEventListener("scroll", fit);
     stopWatchingViewport();
     slot.removeEventListener("focusin", fitSoon);

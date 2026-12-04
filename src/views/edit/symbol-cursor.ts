@@ -1,4 +1,4 @@
-import { EDIT_ANNOTATION_COLOR } from "./engine/state";
+import { DEFAULT_STAMP_SIZE, EDIT_ANNOTATION_COLOR } from "./engine/state";
 
 /**
  * How big the symbols' marks are drawn, as a share of the symbol's size. Shared by the stamp and
@@ -38,18 +38,18 @@ interface SymbolCursorInfo {
  * Generates an SVG cursor for the given symbol, matching its placement size on screen.
  *
  * @param icon The symbol icon name (e.g. "svg-buttonhole", "close", "radio_button_unchecked", "add_circle", "star")
- * @param stampSize The symbol's base size in project units (defaults to 20)
+ * @param stampSize The symbol's base size in project units
  * @param zoom The current canvas zoom scale (defaults to 1)
  * @param rotation Which way round the symbol will be placed, in degrees clockwise (defaults to 0)
  */
 export function getSymbolCursorSvg(
   icon: string,
-  stampSize: number = 20,
+  stampSize: number = DEFAULT_STAMP_SIZE,
   zoom: number = 1,
   rotation: number = 0
 ): SymbolCursorInfo {
   const effectiveIcon = icon && icon !== "svg-custom" ? icon : "svg-buttonhole";
-  const size = Math.max(1, stampSize || 20);
+  const size = Math.max(1, stampSize || DEFAULT_STAMP_SIZE);
   const z = Math.max(0.01, zoom || 1);
   const rawScreenSize = size * z;
   // Browser CSS cursors clamp/fail if dimension exceeds 128x128. Clamp to [8, 128] for safe CSS cursor rendering.
@@ -193,7 +193,7 @@ export function getSymbolCursorSvg(
 
 export function getSymbolCursor(
   icon: string,
-  stampSize: number = 20,
+  stampSize: number = DEFAULT_STAMP_SIZE,
   zoom: number = 1,
   rotation: number = 0
 ): string {

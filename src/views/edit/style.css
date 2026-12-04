@@ -249,6 +249,11 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   --fold-line-color: #c09be8;
 }
 
+/* Put away or brought back with a tap on its top grip: it slides there. */
+.view-edit .edit-drawer-slot.is-returning {
+  transition: right 0.2s ease, top 0.2s ease;
+}
+
 .view-edit .edit-drawer-slot.is-dragging .edit-drawer {
   box-shadow: 0 12px 32px var(--shadow-color);
 }
@@ -344,8 +349,9 @@ html[data-theme="dark"] .view-edit .edit-drawer {
   inset: -8px -6px;
 }
 
+/* Level with the header's buttons. */
 .view-edit .edit-drawer-grip-top {
-  top: 2px;
+  top: 19px;
 }
 
 .view-edit .edit-drawer-grip-bottom {

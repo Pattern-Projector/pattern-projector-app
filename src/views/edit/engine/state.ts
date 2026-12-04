@@ -175,6 +175,9 @@ export interface EditSettings {
 /** A unit fabric is measured in. */
 export type FabricUnit = "in" | "yd" | "cm" | "m";
 
+/** How big a stamp is when it's first placed, in pattern units (96 per inch). */
+export const DEFAULT_STAMP_SIZE = 40;
+
 export const defaultSettings: EditSettings = {
   zoom: 1,
   panX: 0,
@@ -206,7 +209,7 @@ export const defaultSettings: EditSettings = {
   rectangleUnit: "in",
 
   currentStampIcon: "svg-buttonhole",
-  stampSize: 20,
+  stampSize: DEFAULT_STAMP_SIZE,
   stampRotation: 0,
   notchType: 1,
   grainlineArrows: "none",
