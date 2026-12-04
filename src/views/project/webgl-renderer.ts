@@ -282,6 +282,7 @@ export class WebGLPatternRenderer {
   private uMRow1: WebGLUniformLocation | null = null;
   private uMRow2: WebGLUniformLocation | null = null;
   private uTexture: WebGLUniformLocation | null = null;
+  private blankTexture: WebGLTexture | null = null;
   private uIdTexture: WebGLUniformLocation | null = null;
   private uSelTexture: WebGLUniformLocation | null = null;
   private uHasSelection: WebGLUniformLocation | null = null;
@@ -525,6 +526,12 @@ export class WebGLPatternRenderer {
   /**
    * Fills in the texture's mipmap levels on the GPU, each from the one above with the pooling
    * shader (darkest, not average). Returns how many levels there are below the full size.
+   *
+   * Each level is drawn into a separate scratch texture and then copied into place. Drawing
+   * straight into one level while reading another of the same texture is allowed by the spec,
+   * but Chromium on some phones (a Mali GPU, for one) refuses the draw as reading and writing the
+   * same texture, which left every level empty. The result is checked, and if the last level
+   * is still empty there are no levels, so the pattern is drawn from its full size alone.
    */
   private buildMinMipmaps(tex: WebGLTexture, w: number, h: number): number {
     const gl = this.gl2;
@@ -532,37 +539,81 @@ export class WebGLPatternRenderer {
     let levels = mipLevelCount(w, h);
     if (levels < 1) return 0;
     const size = (n: number, level: number) => Math.max(1, n >> level);
+
+    const scratch = gl.createTexture();
+    if (!scratch) return 0;
+    gl.bindTexture(gl.TEXTURE_2D, scratch);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size(w, 1), size(h, 1), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    this.poolFramebuffer ??= gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.poolFramebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, scratch, 0);
+    const canDraw = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+
+    // Every level is defined up front, so the texture is complete whatever happens below.
     gl.bindTexture(gl.TEXTURE_2D, tex);
     for (let level = 1; level <= levels; level++) {
       gl.texImage2D(gl.TEXTURE_2D, level, gl.RGBA, size(w, level), size(h, level), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     }
-    this.poolFramebuffer ??= gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.poolFramebuffer);
-    gl.useProgram(this.poolProgram);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
-    gl.enableVertexAttribArray(this.poolPos);
-    gl.vertexAttribPointer(this.poolPos, 2, gl.FLOAT, false, 0, 0);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1i(this.uPoolSrc, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    for (let level = 1; level <= levels; level++) {
-      // Drawing this level, reading the one above: the drawn level has to be in the texture's
-      // range, and with a filter that isn't mipmapped only the range's first level is read.
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, level - 1);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, level);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, level);
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
-        levels = level - 1;
-        break;
+    const problems: string[] = [];
+    if (canDraw) {
+      gl.useProgram(this.poolProgram);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
+      gl.enableVertexAttribArray(this.poolPos);
+      gl.vertexAttribPointer(this.poolPos, 2, gl.FLOAT, false, 0, 0);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(this.uPoolSrc, 0);
+      for (let level = 1; level <= levels; level++) {
+        // Reading the level above: with a filter that isn't mipmapped, only the range's first
+        // level is read, so the range is just that one.
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, level - 1);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, level - 1);
+        const levelW = size(w, level);
+        const levelH = size(h, level);
+        gl.viewport(0, 0, levelW, levelH);
+        gl.uniform2i(this.uPoolSrcSize, size(w, level - 1), size(h, level - 1));
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        const drawError = gl.getError();
+        if (drawError !== gl.NO_ERROR) problems.push(`draw L${level} error ${drawError}`);
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, level, 0, 0, 0, 0, levelW, levelH);
+        const copyError = gl.getError();
+        if (copyError !== gl.NO_ERROR) problems.push(`copy L${level} error ${copyError}`);
       }
-      gl.viewport(0, 0, size(w, level), size(h, level));
-      gl.uniform2i(this.uPoolSrcSize, size(w, level - 1), size(h, level - 1));
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    } else {
+      problems.push("scratch framebuffer isn't complete");
     }
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels);
+
+    // Is the last level drawn? (Empty means see-through: nothing ever wrote to it.) Anything
+    // that can't be checked counts as not drawn.
+    let drawn = canDraw && problems.length === 0;
+    if (drawn) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, levels);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+        const px = new Uint8Array(4);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        drawn = px[3] !== 0;
+        if (!drawn) problems.push("the last level is still see-through");
+      } else {
+        drawn = false;
+        problems.push("the last level can't be read back");
+      }
+    }
+    while (gl.getError() !== gl.NO_ERROR) {
+      // Anything left over is dropped, so it isn't taken for a later call's.
+    }
+    if (!drawn) {
+      console.warn(`[pp-gl] mip levels not built, drawing from full size only: ${problems.join("; ")}`);
+      levels = 0;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 0);
+    }
+
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteTexture(scratch);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, levels > 0 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     return levels;
   }
@@ -1302,10 +1353,12 @@ export class WebGLPatternRenderer {
     gl.uniform1i(this.uTexture, 0);
     gl.uniform1i(this.uIdTexture, 1);
     gl.uniform1i(this.uSelTexture, 2);
-    if (this.hasSelection && this.selTexture) {
-      gl.activeTexture(gl.TEXTURE2);
-      gl.bindTexture(gl.TEXTURE_2D, this.selTexture);
-    }
+    // Every sampler needs a texture, even when nothing is selected, or the driver logs a warning on each draw.
+    const blank = this.getBlankTexture(gl);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, blank);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.hasSelection && this.selTexture ? this.selTexture : blank);
     gl.activeTexture(gl.TEXTURE0);
 
     this.drawPass(gl, params.matrix);
@@ -1313,6 +1366,19 @@ export class WebGLPatternRenderer {
     if (params.mirroredMatrix) {
       this.drawPass(gl, params.mirroredMatrix);
     }
+  }
+
+  /** A 1×1 black texture for the samplers that have nothing to read. */
+  private getBlankTexture(gl: WebGLRenderingContext): WebGLTexture | null {
+    if (!this.blankTexture) {
+      this.blankTexture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.blankTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }
+    return this.blankTexture;
   }
 
   private drawPass(gl: WebGLRenderingContext, m: Matrix3x3) {
@@ -1346,6 +1412,8 @@ export class WebGLPatternRenderer {
     if (this.detailTimer) clearTimeout(this.detailTimer);
     if (this.selTexture && this.gl) this.gl.deleteTexture(this.selTexture);
     this.selTexture = null;
+    if (this.blankTexture && this.gl) this.gl.deleteTexture(this.blankTexture);
+    this.blankTexture = null;
     if (this.pickFramebuffer && this.gl) this.gl.deleteFramebuffer(this.pickFramebuffer);
     this.pickFramebuffer = null;
     if (this.observer) {
