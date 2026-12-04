@@ -610,7 +610,6 @@
   "Import": {
     "doneEdit": "Save and open in Edit",
     "doneProject": "Save and open in Project",
-    "pageMatter": "Page markings",
     "pagesLoaded": {
       "one": "{n} page loaded",
       "other": "{n} pages loaded"
@@ -623,6 +622,7 @@
       "one": "A hidden layer was too big to keep, so it was left out. Import the PDF again to use it.",
       "other": "{n} hidden layers were too big to keep, so they were left out. Import the PDF again to use them."
     },
+    "openFailed": "Couldn't open this file. It may be damaged. Try another file.",
     "finalizing": "Finishing the PDF…",
     "preparing": "Preparing the PDF…",
     "exportFailed": "Couldn't export the pattern: {error}",
@@ -635,7 +635,7 @@
     "alignment": "Alignment",
     "shiftRow": "Shift row",
     "shiftCol": "Shift column",
-    "title": "Import",
+    "title": "Save SVG & Import",
     "sizesLayers": "Sizes & Layers"
   },
   "Bust": {

@@ -71,6 +71,8 @@ async function handle(event: MessageEvent) {
     }
 
     if (!buffer || buffer.byteLength === 0) {
+      // An empty file would otherwise never answer, and the import view would wait for it.
+      if (event.data?.type === "GET_METADATA") throw new Error("The file is empty");
       return;
     }
 

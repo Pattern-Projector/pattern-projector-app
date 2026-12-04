@@ -660,7 +660,7 @@ describe("Image Import View", () => {
 
     const doneBtn = state.headerToolbar?.querySelector(".import-rail-done") as HTMLButtonElement;
     expect(doneBtn).toBeTruthy();
-    expect(doneBtn.getAttribute("data-label")).toBe("Import");
+    expect(doneBtn.getAttribute("data-label")).toBe("Save SVG & Import");
     expect(doneBtn.classList.contains("ui-btn--done")).toBe(true);
 
     // Picker cancelled: workingCopySaved is true, fileSaved is false -> deletes temporary working copy, stays unsaved.

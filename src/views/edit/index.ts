@@ -359,11 +359,6 @@ export async function renderEditView(): Promise<ViewResult> {
               if (page) fitToScreen(page.rect.expand(page.rect.width * 0.1, page.rect.height * 0.1));
               refreshUI();
               canvas.renderDrawings();
-              const widthInput = drawerSlot.querySelector<HTMLInputElement>(".edit-fabric-open .edit-fabric-controls .stepper-input");
-              if (widthInput) {
-                widthInput.focus({ preventScroll: true });
-                widthInput.select();
-              }
               requestAnimationFrame(() => drawerSlot.querySelector(".edit-fabric-open")?.scrollIntoView({ block: "nearest" }));
             },
           }, { animate })]

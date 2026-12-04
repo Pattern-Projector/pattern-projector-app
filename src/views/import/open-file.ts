@@ -22,10 +22,15 @@ interface OpenFileContext {
   onReopen: () => void;
   triggerRender: () => void;
   onNewFile: () => void;
+  /** Called when the file can't be read, or the worker never answers about it. */
+  onFailed: () => void;
 }
 
+/** How long to wait for the worker to say what's in a file before giving up on it. */
+const METADATA_TIMEOUT_MS = 60_000;
+
 /** Starts reading a new file, or carries on with the one already read. */
-export function openImportFile({ vs, showStatus, showSvg, onReopen, triggerRender, onNewFile }: OpenFileContext) {
+export function openImportFile({ vs, showStatus, showSvg, onReopen, triggerRender, onNewFile, onFailed }: OpenFileContext) {
   const { settings } = Engine;
   const transform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
 
@@ -48,6 +53,12 @@ export function openImportFile({ vs, showStatus, showSvg, onReopen, triggerRende
       Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: actualMime, sessionId: Engine.currentSessionId });
     }
     Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: actualMime, sessionId: Engine.currentSessionId });
+
+    // A file the worker can't make sense of may never answer.
+    const sessionId = Engine.currentSessionId;
+    window.setTimeout(() => {
+      if (sessionId === Engine.currentSessionId && state.view === "import" && !Engine.cachedPrepData?.pageCount) onFailed();
+    }, METADATA_TIMEOUT_MS);
   };
 
   const isNewFile = state.fileData && Engine.cachedPrepData?.fileName !== state.currentFileName;
@@ -73,7 +84,7 @@ export function openImportFile({ vs, showStatus, showSvg, onReopen, triggerRende
         });
 
         const reader = new FileReader();
-        reader.onerror = () => { isReadingFile = false; };
+        reader.onerror = () => { isReadingFile = false; onFailed(); };
         reader.onload = () => {
           isReadingFile = false;
           const buf = reader.result as ArrayBuffer;
@@ -84,6 +95,10 @@ export function openImportFile({ vs, showStatus, showSvg, onReopen, triggerRende
             const text = new TextDecoder().decode(buf);
             Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
             const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+            if (!svgEl || doc.querySelector("parsererror")) {
+              onFailed();
+              return;
+            }
             if (svgEl && Engine.cachedPrepData) {
               const vb = svgEl.viewBox.baseVal;
               let w = vb.width || 1000;

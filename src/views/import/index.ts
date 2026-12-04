@@ -14,7 +14,7 @@ import { createUnusedPages } from "./hidden-pages";
 import { setLastAppearanceTab } from "@/components/appearance-tabs";
 import { createShowHideBar } from "@/components/show-hide-bar";
 import { sniffMimeType } from "@/lib/file-utils";
-import { consumePendingImportTarget, defaultOpenMode } from "@/lib/navigation";
+import { closePattern, consumePendingImportTarget, defaultOpenMode } from "@/lib/navigation";
 import { createLayerList } from "@/components/layer-list";
 import { createPageGrid } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
@@ -66,9 +66,6 @@ function skipStitchForOnePage(): boolean {
   tabIndex = tabs.indexOf(Engine.hasLayers() ? "Layers" : "Styles");
   return true;
 }
-
-/** The file already taken straight to its pattern, so it isn't done twice as the view redraws. */
-let skippedImportFor = "";
 
 export function renderImportView(): ViewResult {
   trackSavedProject();
@@ -203,17 +200,19 @@ export function renderImportView(): ViewResult {
 
   const saving = createSaveActions({ vs, showStatus, hideStatus, isReadingFile: isFileBeingRead });
 
-  // A PDF of one page has nothing to stitch or tidy: once its pages and layers are known, it's
-  // turned into the pattern and opened, as Done would.
-  const skipImportForOnePage = () => {
-    const prep = Engine.cachedPrepData;
-    if (!prep || prep.pageCount !== 1 || !prep.layers || vs.mime !== "application/pdf") return;
-    if (skippedImportFor === prep.fileName) return;
-    skippedImportFor = prep.fileName;
-    void saving.doImport(consumePendingImportTarget() ?? defaultOpenMode(state.currentFileName));
+  // A file that can't be read: say so and go back to the library, rather than loading forever.
+  const failOpening = () => {
+    hideStatus();
+    showToast(t("Import.openFailed"));
+    Engine.resetSession(state.currentFileName);
+    closePattern();
   };
 
   const handleMetadata = (data: any) => {
+    if (!(data.pageCount >= 1)) {
+      failOpening();
+      return;
+    }
     current?.setStatus(tCount("Import.pagesLoaded", data.pageCount));
     if (Engine.cachedPrepData) {
       Engine.cachedPrepData.pageCount = data.pageCount;
@@ -226,7 +225,6 @@ export function renderImportView(): ViewResult {
     // rail also drops the Stitch button for a single page.
     if (tabChanged || data.pageCount >= 1) refreshView();
     triggerRender();
-    skipImportForOnePage();
   };
 
   const handleLayers = (data: any) => {
@@ -237,7 +235,6 @@ export function renderImportView(): ViewResult {
       refreshView();
     }
     triggerRender();
-    skipImportForOnePage();
   };
 
   const handleStyles = () => {
@@ -258,8 +255,6 @@ export function renderImportView(): ViewResult {
 
     (current?.updateGridLayout ?? updateGridLayout)(true);
     current?.applyHighlight();
-    // Page matter is listed with the layers, so the Layers tab appears once it's found.
-    if (Engine.detectPageMatter()) refreshView();
 
     if (isFirst || (vs.panX === 0 && vs.panY === 0)) {
       current?.fitToScreen();
@@ -284,6 +279,10 @@ export function renderImportView(): ViewResult {
   const handleError = (data: any) => {
     const msg = data.message || data.error || t("Import.unknownError");
     console.error("[ImportView] Worker reported error:", msg);
+    if (data.requestType === "GET_METADATA" || data.requestType === "GET_SVG_METADATA") {
+      failOpening();
+      return;
+    }
     hideStatus();
     if (vs.loadPendingExport || data.requestType === "EXPORT") {
       vs.loadPendingExport = false;
@@ -400,6 +399,7 @@ export function renderImportView(): ViewResult {
       showHideBar.update();
     },
     onNewFile: () => { tabIndex = 0; },
+    onFailed: failOpening,
   });
 
   state.onNavigateRequest = saving.askBeforeLeaving;

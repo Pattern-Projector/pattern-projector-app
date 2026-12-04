@@ -3820,7 +3820,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       document.body.replaceChildren();
     });
 
-    it("automatically focuses and selects the width input when expanding a fabric, and collapses on Escape", async () => {
+    it("leaves the keyboard down when expanding a fabric, and collapses on Escape", async () => {
       const { renderEditView } = await import("./index");
       const { selectDrawerTab, savePatternDrawerOpen } = await import("./drawer");
       const { state } = await import("@/state");
@@ -3840,9 +3840,8 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
 
       const widthInput = editView.element.querySelector<HTMLInputElement>(".edit-fabric-open .edit-fabric-controls .stepper-input")!;
       expect(widthInput).not.toBeNull();
-      expect(document.activeElement).toBe(widthInput);
-      expect(widthInput.selectionStart).toBe(0);
-      expect(widthInput.selectionEnd).toBe(widthInput.value.length);
+      // Picking a fabric doesn't focus the width, so the on-screen keyboard stays down.
+      expect(document.activeElement).not.toBe(widthInput);
 
       widthInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(Engine.getSelectedFabric()).toBeNull();
