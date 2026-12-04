@@ -379,6 +379,9 @@ body:has(.view-edit) #header-container {
  */
 :root {
   --rail-floating-width: calc(76px + env(safe-area-inset-left, 0px));
+  /* The one colour behind every floating bar: the rail, the top toolbar, and the edit view's
+     drawer and its toggle. Buttons on them sit on --bg-header. */
+  --bar-bg: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
   /* Disabled controls: the text colour blended into the solid header colour, so they look
      unavailable while staying opaque (readable over the pattern), in light and dark themes. */
   --disabled-fg: color-mix(in srgb, var(--text-main) 35%, var(--bg-header));

@@ -107,7 +107,7 @@ html[data-theme="dark"] .svg-scale-stage {
   user-select: none;
 }
 
-.svg-scale-handle.is-dragging {
+.svg-scale-panel.is-dragging .svg-scale-handle {
   cursor: grabbing;
 }
 

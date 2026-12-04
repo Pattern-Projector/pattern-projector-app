@@ -1,7 +1,7 @@
 import { renderButton } from "@/components/button";
 import { renderSegmentedControl } from "@/components/segmented-control";
 import { renderStepper } from "@/components/stepper";
-import { el } from "@/lib/dom";
+import { el, makeDraggable } from "@/lib/dom";
 import { icon } from "@/lib/icons";
 import { t } from "@/lib/i18n";
 import { setupWorkspaceGestures } from "@/lib/workspace";
@@ -217,26 +217,10 @@ export function askSvgPerInch(svg: string, guess: PerInchGuess): Promise<number>
     ]);
     overlay.append(panel);
 
-    // Drag the panel by its heading, and keep it on screen.
-    handle.addEventListener("pointerdown", (e) => {
-      const from = { x: e.clientX, y: e.clientY, left: panel.offsetLeft, top: panel.offsetTop };
-      handle.setPointerCapture(e.pointerId);
-      handle.classList.add("is-dragging");
-      const move = (ev: PointerEvent) => {
-        const left = Math.min(Math.max(0, from.left + ev.clientX - from.x), window.innerWidth - panel.offsetWidth);
-        const top = Math.min(Math.max(0, from.top + ev.clientY - from.y), window.innerHeight - handle.offsetHeight);
-        panel.style.left = `${left}px`;
-        panel.style.top = `${top}px`;
-      };
-      const end = () => {
-        handle.classList.remove("is-dragging");
-        handle.removeEventListener("pointermove", move);
-        handle.removeEventListener("pointerup", end);
-        handle.removeEventListener("pointercancel", end);
-      };
-      handle.addEventListener("pointermove", move);
-      handle.addEventListener("pointerup", end);
-      handle.addEventListener("pointercancel", end);
+    // Drag the panel by its heading, and keep the heading within reach.
+    makeDraggable(panel, handle, {
+      ignore: (target) => !!target.closest("button, input, .segmented"),
+      grips: () => [{ left: handle.offsetLeft, top: handle.offsetTop, width: handle.offsetWidth, height: handle.offsetHeight }],
     });
 
     document.body.appendChild(overlay);

@@ -317,24 +317,24 @@ describe("movement-pad", () => {
     pad.style.left = "100px";
     pad.style.top = "100px";
 
-    // Swipe far past the bottom right corner: only the handle stays on screen.
+    // Swipe far past the bottom right corner: only the handle (and a finger's room round it) stays within the safe area.
     handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, clientX: 110, clientY: 110 }));
     handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 5000, clientY: 5000 }));
     handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 5000, clientY: 5000 }));
-    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 60);
-    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 60);
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 64);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 64);
 
     // A tap on the handle brings the whole pad back.
     handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 2, clientX: 10, clientY: 10 }));
     handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 2, clientX: 10, clientY: 10 }));
-    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 164);
-    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 164);
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 168);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 168);
 
     // Another tap on the handle puts it away in the bottom right, as far as a drag would.
     handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 }));
     handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3, clientX: 10, clientY: 10 }));
-    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 60);
-    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 60);
+    expect(parseFloat(pad.style.left)).toBe(window.innerWidth - 64);
+    expect(parseFloat(pad.style.top)).toBe(window.innerHeight - 64);
 
     // A tap on its background (not the handle) of a pad in view leaves it where it is.
     pad.style.left = "100px";

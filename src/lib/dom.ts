@@ -1,3 +1,5 @@
+import { clampToReach, onViewportChange, safeArea, type Area, type Box } from "@/lib/reach";
+
 /**
  * Lightweight helper to create DOM elements with attributes
  */
@@ -95,7 +97,7 @@ export function el(
 }
 
 /**
- * Enables pointer drag-to-reposition for floating elements within viewport boundaries.
+ * Enables pointer drag-to-reposition for floating elements, kept within reach (see lib/reach.ts).
  * `threshold`: how far (px) the pointer must move before the element does, so a press that just
  * misses a control doesn't nudge it. `ignore`: presses on these targets never start a drag (the
  * element's own buttons, when the whole element is the handle).
@@ -109,10 +111,13 @@ export function makeDraggable(
     draggingClass?: string;
     threshold?: number;
     ignore?: (target: Element) => boolean;
-    /** How much of the element, from its top left, must stay on screen (default: all of it). */
-    keepVisible?: () => { width: number; height: number };
-    /** Where the element may go instead of the screen's bounds: given where it's headed, gives where it ends up. */
-    clamp?: (left: number, top: number) => { left: number; top: number };
+    /**
+     * The grips that can pull the element back, measured from its top left. It can go off any edge,
+     * as long as one of them stays fully on screen (default: the whole element is the grip).
+     */
+    grips?: () => Box[];
+    /** Where a grip can be (default: the safe area, clear of the system's bars). */
+    area?: () => Area;
     /** A press and release that didn't move it. */
     onTap?: () => void;
   }
@@ -123,6 +128,25 @@ export function makeDraggable(
   let dragStartOffset = { left: 0, top: 0 };
   const draggingClass = options?.draggingClass || "is-dragging";
   const threshold = options?.threshold ?? 0;
+
+  /** Where the element ends up when it's headed for (left, top): a grip stays within reach. */
+  const clampInReach = (left: number, top: number) => {
+    const grips = options?.grips?.() ?? [
+      { left: 0, top: 0, width: element.offsetWidth || 150, height: element.offsetHeight || 150 },
+    ];
+    return clampToReach(left, top, grips, options?.area?.() ?? safeArea());
+  };
+
+  /** After the window turns or resizes, a menu that was moved is pulled back to where it can be grabbed. */
+  const stopWatching = onViewportChange(() => {
+    if (!element.isConnected || !element.style.left || !element.style.top) return;
+    const rect = element.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return;
+    const kept = clampInReach(rect.left, rect.top);
+    if (Math.abs(kept.left - rect.left) < 1 && Math.abs(kept.top - rect.top) < 1) return;
+    element.style.left = `${kept.left}px`;
+    element.style.top = `${kept.top}px`;
+  });
 
   const startDragging = () => {
     isDragging = true;
@@ -161,17 +185,7 @@ export function makeDraggable(
     let newLeft = dragStartOffset.left + dx;
     let newTop = dragStartOffset.top + dy;
 
-    if (options?.clamp) {
-      ({ left: newLeft, top: newTop } = options.clamp(newLeft, newTop));
-    } else {
-      const keep = options?.keepVisible?.() ?? {
-        width: element.offsetWidth || 150,
-        height: element.offsetHeight || 150,
-      };
-      newLeft = Math.max(0, Math.min(window.innerWidth - keep.width, newLeft));
-      newTop = Math.max(0, Math.min(window.innerHeight - keep.height, newTop));
-    }
-
+    ({ left: newLeft, top: newTop } = clampInReach(newLeft, newTop));
     element.style.left = `${newLeft}px`;
     element.style.top = `${newTop}px`;
   };
@@ -200,6 +214,7 @@ export function makeDraggable(
   handle.addEventListener("lostpointercapture", onPointerUp);
 
   return () => {
+    stopWatching();
     handle.removeEventListener("pointerdown", onPointerDown);
     handle.removeEventListener("pointermove", onPointerMove);
     handle.removeEventListener("pointerup", onPointerUp);

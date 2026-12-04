@@ -1,5 +1,6 @@
 import { el, suppressNextClick } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { EDGE_MARGIN_PX, getSafeInsets, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 import "@/components/toolbar/floating-drag.css";
 
 interface FloatingDragOptions {
@@ -40,65 +41,33 @@ function snapPositionToEdge(
   left: number,
   top: number,
 ): { left: number; top: number } {
-  const margin = 8;
-  const vw = window.innerWidth || 1024;
-  const vh = window.innerHeight || 768;
+  // Settles against the edge of the safe area, not under the camera cutout or system bars.
+  const area = safeArea({ margin: 8 });
   const rect = panel.getBoundingClientRect();
   const width = rect.width || panel.offsetWidth || 0;
   const height = rect.height || panel.offsetHeight || 0;
+  const maxLeft = Math.max(area.left, area.right - width);
+  const maxTop = Math.max(area.top, area.bottom - height);
 
-  const dLeft = Math.max(0, left - margin);
-  const dRight = Math.max(0, vw - margin - (left + width));
-  const dTop = Math.max(0, top - margin);
-  const dBottom = Math.max(0, vh - margin - (top + height));
+  const dLeft = Math.max(0, left - area.left);
+  const dRight = Math.max(0, maxLeft - left);
+  const dTop = Math.max(0, top - area.top);
+  const dBottom = Math.max(0, maxTop - top);
 
   const min = Math.min(dLeft, dRight, dTop, dBottom);
-  const clampX = (x: number) => Math.max(margin, Math.min(Math.max(margin, vw - margin - width), x));
-  const clampY = (y: number) => Math.max(margin, Math.min(Math.max(margin, vh - margin - height), y));
+  const clampX = (x: number) => Math.max(area.left, Math.min(maxLeft, x));
+  const clampY = (y: number) => Math.max(area.top, Math.min(maxTop, y));
 
-  if (min === dLeft) return { left: margin, top: clampY(top) };
-  if (min === dRight) return { left: Math.max(margin, vw - margin - width), top: clampY(top) };
-  if (min === dTop) return { left: clampX(left), top: margin };
-  return { left: clampX(left), top: Math.max(margin, vh - margin - height) };
+  if (min === dLeft) return { left: area.left, top: clampY(top) };
+  if (min === dRight) return { left: maxLeft, top: clampY(top) };
+  if (min === dTop) return { left: clampX(left), top: area.top };
+  return { left: clampX(left), top: maxTop };
 }
 
 /** Minimum length (px) of a bar kept visible on screen so it can always be scrolled or dragged back. */
 const MIN_KEEP_VISIBLE = 64;
 /** At least this much of a bar's end (its handle and a bit more) stays on screen, enough to grab. */
 const MIN_GRAB_PX = 48;
-/** How far in from the screen's edge a bar can be pushed, besides the system's own insets. */
-const EDGE_MARGIN_PX = 4;
-
-type Insets = { top: number; right: number; bottom: number; left: number };
-let insetsCache: { key: string; insets: Insets } | null = null;
-
-/**
- * The room the system keeps at each edge (camera cutouts, status and navigation bars), so a bar
- * can't be pushed under them where it can't be reached. Read from CSS: the browser's own
- * env(safe-area-inset-*), or the --safe-area-inset-* values the Android app sets where the web
- * view doesn't give those.
- */
-function getSafeInsets(): Insets {
-  const none = { top: 0, right: 0, bottom: 0, left: 0 };
-  if (typeof document === "undefined" || !document.body) return none;
-  const key = `${window.innerWidth}x${window.innerHeight}`;
-  if (insetsCache?.key === key) return insetsCache.insets;
-  const probe = document.createElement("div");
-  const side = (name: string) => `padding-${name}:max(env(safe-area-inset-${name}, 0px), var(--safe-area-inset-${name}, 0px));`;
-  probe.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;${["top", "right", "bottom", "left"].map(side).join("")}`;
-  document.body.appendChild(probe);
-  const cs = getComputedStyle(probe);
-  const insets = {
-    top: parseFloat(cs.paddingTop) || 0,
-    right: parseFloat(cs.paddingRight) || 0,
-    bottom: parseFloat(cs.paddingBottom) || 0,
-    left: parseFloat(cs.paddingLeft) || 0,
-  };
-  probe.remove();
-  insetsCache = { key, insets };
-  return insets;
-}
-
 /** How much of a bar that's under the drawer stays showing, so it can be grabbed back. */
 const PEEK_UNDER_DRAWER = 44;
 
@@ -147,7 +116,7 @@ export function forgetFloatingPosition(id: string): void {
 
 /** The bars on the page, so a change of screen size can check each one is still within reach. */
 const livePanels = new Map<string, { panel: HTMLElement }>();
-let resizeListenerInstalled = false;
+let stopWatchingViewport: (() => void) | null = null;
 
 /** Back to where its styles put it, with no moved position kept. */
 function putBackInPlace(panel: HTMLElement, id: string) {
@@ -169,7 +138,27 @@ function isOutOfReach(panel: HTMLElement): boolean {
   const vh = window.innerHeight || 768;
   const showingX = Math.min(rect.right, vw - inset.right) - Math.max(rect.left, inset.left);
   const showingY = Math.min(rect.bottom, vh - inset.bottom) - Math.max(rect.top, inset.top);
-  return showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height);
+  if (showingX < Math.min(MIN_GRAB_PX, rect.width) || showingY < Math.min(MIN_GRAB_PX, rect.height)) return true;
+  // Enough shows, but a handle has to be there to grab, not under the system's bars or another bar.
+  return !isReachable(Array.from(panel.querySelectorAll(".floating-drag-handle")));
+}
+
+/**
+ * After a bar's been moved: if none of its handles can be grabbed, it goes back to where it was
+ * before (when that was within reach), and otherwise to its usual place.
+ */
+function settleInReach(panel: HTMLElement, options: FloatingDragOptions, before?: SavedPosition) {
+  if (!isOutOfReach(panel)) return;
+  if (before) {
+    applyFloatingPosition(panel, before.left, before.top);
+    if (!isOutOfReach(panel)) {
+      const pos = { left: Math.round(before.left), top: Math.round(before.top) };
+      savedPositions.set(options.id, pos);
+      options.onMove?.(pos);
+      return;
+    }
+  }
+  putBackInPlace(panel, options.id);
 }
 
 function putStrandedBarsBack() {
@@ -474,10 +463,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   const saved = savedPositions.get(options.id);
   if (saved) applyFloatingPosition(panel, saved.left, saved.top);
   livePanels.set(options.id, { panel });
-  if (!resizeListenerInstalled && typeof window !== "undefined") {
-    resizeListenerInstalled = true;
-    window.addEventListener("resize", putStrandedBarsBack);
-  }
+  stopWatchingViewport ??= onViewportChange(putStrandedBarsBack);
   // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
   // drawer opened over it, pull it back enough that at least MIN_KEEP_VISIBLE stays on screen
   // (with its handle, so it can still be grabbed).
@@ -654,6 +640,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
           }
         }
       }
+      if (moved && !doubleTapped) settleInReach(panel, options, { left: startLeft, top: startTop });
       if (doubleTapped) options.onHandleDoubleTap?.();
     };
 

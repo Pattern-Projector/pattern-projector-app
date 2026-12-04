@@ -1,4 +1,5 @@
 import { el, makeDraggable } from "@/lib/dom";
+import { GRIP_REACH_PX, clampToReach, safeArea } from "@/lib/reach";
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import type { Point } from "@/lib/canvas-utils";
@@ -273,6 +274,17 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     },
   }, [el("span", { class: "floating-drag-pill", "aria-hidden": "true" })]);
 
+  /**
+   * The part of the pad that always stays within reach: from its top left to past the drag handle
+   * (with room for a finger). So it can go off the right and bottom edges, but not the left or top.
+   */
+  const handleBox = () => ({
+    left: 0,
+    top: 0,
+    width: dragHandle.offsetLeft + dragHandle.offsetWidth + GRIP_REACH_PX,
+    height: dragHandle.offsetTop + dragHandle.offsetHeight + GRIP_REACH_PX,
+  });
+
   // Moved by its drag handle or its background (anywhere that isn't a control).
   const pad = el("div", { class: "movement-pad" }, [
     dragHandle,
@@ -320,10 +332,7 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   makeDraggable(pad, pad, {
     threshold: 5,
     ignore: (target) => !!target.closest("button, input, .segmented"),
-    keepVisible: () => ({
-      width: dragHandle.offsetLeft + dragHandle.offsetWidth + 8,
-      height: dragHandle.offsetTop + dragHandle.offsetHeight + 8,
-    }),
+    grips: () => [handleBox()],
     // A tap brings a pad that's put away back; a tap on the handle of one in view puts it away.
     onTap: () => {
       ignoreClicksUntil = performance.now() + 400;
@@ -352,11 +361,15 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
     if (!instant) setTimeout(() => pad.classList.remove("is-returning"), 250);
   }
 
+  /** Where a pad of this size, headed for (left, top), fits wholly inside the safe area. */
+  function fitInView(size: { width: number; height: number }, left: number, top: number) {
+    return clampToReach(left, top, [{ left: 0, top: 0, width: size.width, height: size.height }], safeArea());
+  }
+
   /** Slides a pad that's partly off screen back into full view. Returns false if it was already. */
   function bringBackOnScreen(): boolean {
     const rect = pad.getBoundingClientRect();
-    const left = Math.max(0, Math.min(rect.left, window.innerWidth - rect.width));
-    const top = Math.max(0, Math.min(rect.top, window.innerHeight - rect.height));
+    const { left, top } = fitInView(rect, rect.left, rect.top);
     if (Math.round(left) === Math.round(rect.left) && Math.round(top) === Math.round(rect.top)) return false;
     slideTo(left, top);
     options.onPutAwayChange?.(false);
@@ -365,11 +378,9 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
 
   /** Slides the pad off the bottom right, all but its drag handle, as far as a drag can. */
   function putAway(instant = false) {
-    slideTo(
-      window.innerWidth - (dragHandle.offsetLeft + dragHandle.offsetWidth + 8),
-      window.innerHeight - (dragHandle.offsetTop + dragHandle.offsetHeight + 8),
-      instant,
-    );
+    // As far down and right as the drag handle allows.
+    const { left, top } = clampToReach(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER, [handleBox()], safeArea());
+    slideTo(left, top, instant);
     options.onPutAwayChange?.(true);
   }
 
@@ -377,16 +388,15 @@ export function renderMovementPad(s: CalibrateSettings, options: MovementPadOpti
   function isPutAway(): boolean {
     if (pad.style.display === "none" || !pad.isConnected) return false;
     const rect = pad.getBoundingClientRect();
-    return rect.width > 0 && (rect.right > window.innerWidth + 1 || rect.bottom > window.innerHeight + 1);
+    const edge = safeArea({ margin: 0 });
+    return rect.width > 0 && (rect.right > edge.right + 1 || rect.bottom > edge.bottom + 1);
   }
 
   /** Brings the pad out (from being put away, or anywhere) centred on (x, y), kept on screen. */
   function bringTo(x: number, y: number) {
     const rect = pad.getBoundingClientRect();
-    slideTo(
-      Math.max(0, Math.min(x - rect.width / 2, window.innerWidth - rect.width)),
-      Math.max(0, Math.min(y - rect.height / 2, window.innerHeight - rect.height)),
-    );
+    const { left, top } = fitInView(rect, x - rect.width / 2, y - rect.height / 2);
+    slideTo(left, top);
     options.onPutAwayChange?.(false);
   }
 

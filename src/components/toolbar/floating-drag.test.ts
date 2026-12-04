@@ -419,4 +419,38 @@ describe("makeFloatingDraggable", () => {
       expect(rail.style.top).toBe("-778px");
     });
   });
+
+  describe("a bar dropped with its handles out of reach", () => {
+    afterEach(() => Reflect.deleteProperty(document, "elementFromPoint"));
+
+    it("goes back to where the drag began when its handles end up under something else", () => {
+      // Layout stand-ins: the bar is 300 wide, with a 16 wide handle at each end.
+      const bar = el("div", { class: "app-toolbar" });
+      document.body.appendChild(bar);
+      const barLeft = () => parseFloat(bar.style.left) || 100;
+      const barTop = () => parseFloat(bar.style.top) || 100;
+      const rectOf = (left: number, top: number, width: number, height: number) =>
+        ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+      bar.getBoundingClientRect = () => rectOf(barLeft(), barTop(), 300, 54);
+      const handle = makeFloatingDraggable(bar, { id: "covered-bar", orientation: "horizontal" });
+      const handles = Array.from(bar.querySelectorAll<HTMLElement>(".floating-drag-handle"));
+      handles[0].getBoundingClientRect = () => rectOf(barLeft() + 4, barTop() + 9, 16, 36);
+      handles[1].getBoundingClientRect = () => rectOf(barLeft() + 280, barTop() + 9, 16, 36);
+
+      // Something else (the rail, say) covers everything from 300px along.
+      const cover = el("div", {});
+      document.body.appendChild(cover);
+      Object.defineProperty(document, "elementFromPoint", {
+        configurable: true,
+        value: () => (barLeft() > 300 ? cover : handle),
+      });
+
+      handle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, clientX: 110, clientY: 110, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointermove", { pointerId: 1, clientX: 510, clientY: 110, bubbles: true }));
+      handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, clientX: 510, clientY: 110, bubbles: true }));
+
+      expect(getFloatingPosition("covered-bar")).toEqual({ left: 100, top: 100 });
+      expect(bar.style.left).toBe("100px");
+    });
+  });
 });

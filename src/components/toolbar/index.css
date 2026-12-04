@@ -17,7 +17,7 @@
   padding: 0.4rem 0.6rem;
   border-radius: 12px;
   border: 2px solid var(--border-main);
-  background: var(--bg-header);
+  background: var(--bar-bg);
   box-sizing: border-box;
   overflow: visible;
   backdrop-filter: none;

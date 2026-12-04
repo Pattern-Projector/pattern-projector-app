@@ -167,7 +167,7 @@
   flex-direction: row;
   align-items: center;
   padding: 0.4rem 0.2rem;
-  background: var(--bg-header);
+  background: var(--bar-bg);
   border: 2px solid var(--border-main);
   border-radius: 12px;
   box-sizing: border-box;
@@ -223,7 +223,7 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
 }
 
 .view-edit .edit-drawer {
-  --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bg-header));
+  --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bar-bg));
   --cutting-badge: #ea580c;
   --grain-line-color: #2f5d8a;
   --fold-line-color: #7341a8;
@@ -232,7 +232,7 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
   flex: 0 1 auto;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--border-main) 28%, var(--bg-header));
+  background: var(--bar-bg);
   border: 2px solid var(--border-main);
   border-radius: 12px;
   box-shadow: 0 8px 24px var(--shadow-color);

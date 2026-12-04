@@ -4,31 +4,10 @@
  * and shrunk above the on-screen keyboard while something in it is being typed.
  */
 import { makeDraggable } from "@/lib/dom";
+import { clampToReach, gripBoxes, inflate, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 
 /** Where it was dragged to, from the top right of the view. Kept while the app is open. */
 let place: { right: number; top: number } | null = null;
-
-/** Where a grip sits in the drawer, from its corner (see .edit-drawer-grip in style.css). */
-const GRIP = { inset: 6, edgeGap: 2, width: 40, height: 14 };
-/** Space kept round a grip that's on screen, so a finger can reach it. */
-const GRIP_REACH = 8;
-
-/**
- * Where the drawer ends up when it's headed for (left, top): the nearest place where at least one
- * of its grips (top left, bottom left) is fully on screen.
- */
-function keepAGripOnScreen(left: number, top: number, drawer: { width: number; height: number }, view: { width: number; height: number }) {
-  const x0 = GRIP_REACH - GRIP.inset;
-  const x1 = view.width - GRIP_REACH - GRIP.inset - GRIP.width;
-  const clampX = Math.max(x0, Math.min(x1, left));
-  // The top grip is GRIP.edgeGap below the drawer's top; the bottom grip, one grip's height above its bottom.
-  const topGripOffset = GRIP.edgeGap;
-  const bottomGripOffset = drawer.height - GRIP.edgeGap - GRIP.height;
-  const best = [topGripOffset, bottomGripOffset]
-    .map((offset) => Math.max(GRIP_REACH - offset, Math.min(view.height - GRIP_REACH - GRIP.height - offset, top)))
-    .reduce((a, b) => (Math.abs(a - top) <= Math.abs(b - top) ? a : b));
-  return { left: clampX, top: best };
-}
 
 /** Makes the drawer's slot draggable by its grip, snapped to the nearest edge, or pushed down until only its grip shows. */
 export function placeEditDrawer(slot: HTMLElement): () => void {
@@ -54,15 +33,21 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     };
   };
 
+  /** Its grips (top left, bottom left): one of them always stays within reach. */
+  const grips = () => Array.from(slot.querySelectorAll(".edit-drawer-grip"));
+  const area = () => safeArea();
+  /** Where it was when a drag began, to go back to if it's dropped where it can't be grabbed. */
+  let placeBeforeDrag = place;
+
   const stopDragging = makeDraggable(slot, slot, {
     threshold: 4,
     // Only a grip drags.
     ignore: (target) => !target.closest(".edit-drawer-grip"),
-    // Anywhere, as long as one grip is left on screen.
-    clamp: (left, top) => {
-      const view = viewBox();
-      const kept = keepAGripOnScreen(left - view.left, top - view.top, { width: slot.offsetWidth, height: slot.offsetHeight }, view);
-      return { left: kept.left + view.left, top: kept.top + view.top };
+    // Anywhere, as long as one grip is left within reach.
+    grips: () => gripBoxes(slot, grips()).map((g) => inflate(g)),
+    area,
+    onDragStart: () => {
+      placeBeforeDrag = place;
     },
     onDragEnd: () => {
       const r = slot.getBoundingClientRect();
@@ -89,6 +74,15 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
       place = { right: Math.round(right), top: Math.round(topOffset) };
       for (const prop of ["left", "top", "right", "bottom", "transform"]) slot.style.removeProperty(prop);
       apply();
+      // Dropped under the rail or the system's bars: back to where it was.
+      if (!isReachable(grips(), area())) {
+        place = placeBeforeDrag;
+        apply();
+        if (!isReachable(grips(), area())) {
+          place = null;
+          apply();
+        }
+      }
     },
   });
 
@@ -98,12 +92,12 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
     const typing = !!active && slot.contains(active) && active.matches("input, textarea");
     const inset = typing && vv ? Math.max(0, window.innerHeight - (vv.offsetTop + vv.height)) : 0;
     slot.style.setProperty("--keyboard-inset", `${Math.round(inset)}px`);
-    // A smaller window or on-screen keyboard can leave both grips off screen: back to the top right.
+    // A smaller window, a turned screen or the on-screen keyboard can leave every grip out of
+    // reach: back to the top right.
     if (place) {
       const r = slot.getBoundingClientRect();
-      const view = { width: window.innerWidth, height: window.innerHeight - inset };
-      const kept = keepAGripOnScreen(r.left, r.top, { width: r.width, height: r.height }, view);
-      if (Math.abs(kept.left - r.left) > 1 || Math.abs(kept.top - r.top) > 1) {
+      const kept = clampToReach(r.left, r.top, gripBoxes(slot, grips()).map((g) => inflate(g)), area());
+      if (Math.abs(kept.left - r.left) > 1 || Math.abs(kept.top - r.top) > 1 || !isReachable(grips(), area())) {
         place = null;
         apply();
       }
@@ -111,17 +105,15 @@ export function placeEditDrawer(slot: HTMLElement): () => void {
   };
   // Focus moves before the keyboard is up or down, so this looks again once it has.
   const fitSoon = () => window.setTimeout(fit, 50);
-  vv?.addEventListener("resize", fit);
   vv?.addEventListener("scroll", fit);
-  window.addEventListener("resize", fit);
+  const stopWatchingViewport = onViewportChange(fit);
   slot.addEventListener("focusin", fitSoon);
   slot.addEventListener("focusout", fitSoon);
 
   return () => {
     stopDragging();
-    vv?.removeEventListener("resize", fit);
     vv?.removeEventListener("scroll", fit);
-    window.removeEventListener("resize", fit);
+    stopWatchingViewport();
     slot.removeEventListener("focusin", fitSoon);
     slot.removeEventListener("focusout", fitSoon);
   };

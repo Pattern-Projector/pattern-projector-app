@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { el, canUseFullscreen, showToast } from "./dom";
+import { el, canUseFullscreen, showToast, makeDraggable } from "./dom";
 import { icon } from "@/lib/icons";
 
 describe("DOM Helper (el)", () => {
@@ -183,5 +183,57 @@ describe("canUseFullscreen: offered only where it makes a difference", () => {
     setUA("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605", "iPhone", 5);
     setDisplayMode("browser");
     expect(canUseFullscreen()).toBe(false);
+  });
+});
+
+describe("makeDraggable", () => {
+  /** A menu 200 wide and 100 high, placed by its style (jsdom has no layout), with a grip at its top left. */
+  function menu() {
+    const panel = el("div", {});
+    panel.getBoundingClientRect = () => {
+      const left = parseFloat(panel.style.left) || 100;
+      const top = parseFloat(panel.style.top) || 100;
+      return { left, top, width: 200, height: 100, right: left + 200, bottom: top + 100, x: left, y: top, toJSON: () => ({}) } as DOMRect;
+    };
+    Object.defineProperty(panel, "offsetWidth", { value: 200, configurable: true });
+    Object.defineProperty(panel, "offsetHeight", { value: 100, configurable: true });
+    document.body.appendChild(panel);
+    return panel;
+  }
+  const press = (target: Element, type: string, x: number, y: number) =>
+    target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }));
+
+  it("lets a menu go off any edge, but keeps its grip fully on screen", () => {
+    Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+    const panel = menu();
+    makeDraggable(panel, panel, { grips: () => [{ left: 0, top: 0, width: 40, height: 20 }] });
+
+    press(panel, "pointerdown", 110, 110);
+    press(panel, "pointermove", 9000, 9000);
+    press(panel, "pointerup", 9000, 9000);
+    // 4px in from the right and bottom edges.
+    expect(panel.style.left).toBe("756px");
+    expect(panel.style.top).toBe("576px");
+
+    press(panel, "pointerdown", 760, 580);
+    press(panel, "pointermove", -9000, -9000);
+    press(panel, "pointerup", -9000, -9000);
+    expect(panel.style.left).toBe("4px");
+    expect(panel.style.top).toBe("4px");
+    panel.remove();
+  });
+
+  it("keeps the whole menu on screen when it has no grips", () => {
+    Object.defineProperty(window, "innerWidth", { value: 800, configurable: true });
+    Object.defineProperty(window, "innerHeight", { value: 600, configurable: true });
+    const panel = menu();
+    makeDraggable(panel, panel);
+    press(panel, "pointerdown", 110, 110);
+    press(panel, "pointermove", 9000, 9000);
+    press(panel, "pointerup", 9000, 9000);
+    expect(panel.style.left).toBe("596px");
+    expect(panel.style.top).toBe("496px");
+    panel.remove();
   });
 });
