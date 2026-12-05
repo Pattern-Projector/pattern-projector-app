@@ -6,7 +6,7 @@ import {
   DRAFTING_TEXT_FONT,
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
+import { mmul, getProjectorMatrix3x3, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
 import { draftingLinePathD, draftingSegmentCount, draftingWaymarks } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 
@@ -43,9 +43,7 @@ export function renderDraftingOverlay(
       const zoomOut = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
       return reflect ? mmul(zoomOut, reflect) : zoomOut;
     }
-    const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH, reflect);
-    const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-    return mmul(calMatrix, U_old);
+    return getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH, true, reflect);
   };
 
   const mirror = getActiveMirror(settings);
@@ -323,9 +321,7 @@ export function getDraftingViewMatrix(settings: ProjectSettings, ctx: { workspac
   if (settings.isZoomedOut) {
     return getZoomedOutView(settings, ctx.workspaceRect as DOMRect, ctx.totalW, ctx.totalH).matrix;
   }
-  const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
-  const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-  return mmul(calMatrix, U_old);
+  return getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH);
 }
 
 function escapeXml(s: string): string {

@@ -304,7 +304,7 @@ export function renderProjectView(): ViewResult {
         const r = workspace.getBoundingClientRect();
         const { totalW, totalH } = getStitchedDimensions();
         const s = Engine.settings;
-        const invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const invCal = Engine.screenToMatMatrix(s);
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         return findPatternLineAt({
           patternLayer,

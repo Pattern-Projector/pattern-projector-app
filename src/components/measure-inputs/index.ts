@@ -2,9 +2,7 @@ import { evaluateMath, renderStepper } from "@/components/stepper";
 import {
   type ProjectSettings,
   type Matrix3x3,
-  mmul,
-  getPatternToMatMatrix,
-  getPerspectiveMatrix,
+  getProjectorMatrix3x3,
   getZoomedOutView,
   transformPointSafe,
 } from "@/views/project/engine";
@@ -97,8 +95,7 @@ function viewMatrix(settings: ProjectSettings, ctx: MeasureViewContext): Matrix3
   if (settings.isZoomedOut) {
     return getZoomedOutView(settings, ctx.workspaceRect as DOMRect, ctx.totalW, ctx.totalH).matrix;
   }
-  const U = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
-  return mmul(getPerspectiveMatrix(settings.points, settings.width, settings.height), U);
+  return getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH);
 }
 
 /** The boxes to show for the current selection, in workspace (screen) coordinates. */

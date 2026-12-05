@@ -64,17 +64,12 @@ export function createGestureEnv(ctx: ProjectInteractionContext): GestureEnv {
   const patternToClient: GestureEnv["patternToClient"] = (p) => {
     const r = workspace.getBoundingClientRect();
     const { totalW, totalH } = getStitchedDimensions();
-    const m = Engine.mmul(
-      Engine.getPerspectiveMatrix(Engine.settings.points, Engine.settings.width, Engine.settings.height),
-      Engine.getPatternToMatMatrix(Engine.settings, totalW, totalH),
-    );
-    const q = Engine.transformPoint(p, m);
+    const q = Engine.transformPoint(p, Engine.getProjectorMatrix3x3(Engine.settings, totalW, totalH));
     return { x: q.x + r.left, y: q.y + r.top };
   };
 
   const prepareDrag = () => {
-    const s = Engine.settings;
-    vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+    vs.invCal = Engine.screenToMatMatrix(Engine.settings);
   };
 
   const setDragging = (dragging: boolean) => {
