@@ -98,7 +98,7 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
       return bustTurnDrag(ctx, centre, pt.subtract(centre).angle);
     }
     if (hitButton?.item?.data?.isBustFlip) {
-      return bustFlipDrag(ctx);
+      return bustFlipDrag(ctx, !!hitButton.item.data.flipUpAndDown);
     }
 
     const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
@@ -278,13 +278,13 @@ function bustTurnDrag(ctx: ToolContext, centre: paper.Point, startAngle: number)
   );
 }
 
-/** The bust template's Flip button: it flips when let go, unless dragged. */
-function bustFlipDrag(ctx: ToolContext): Drag {
+/** The bust template's Flip buttons: it flips when let go, unless dragged. */
+function bustFlipDrag(ctx: ToolContext, upAndDown: boolean): Drag {
   return {
     move: () => {},
     end: (_e, _pt, wasTap) => {
       if (!wasTap) return;
-      AlterEngine.flipBustTemplate();
+      AlterEngine.flipBustTemplate(upAndDown);
       ctx.redraw();
     },
     cancel: () => {},

@@ -861,6 +861,19 @@ describe("edit view gestures", () => {
     wrapper.dispatchEvent(pointer("pointerup", flip.x, flip.y));
     expect(along().dot(waistBefore)).toBeLessThan(0);
 
+    // The other Flip turns it top to bottom; tapped twice, it's back where it was.
+    const flipV = AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.flipUpAndDown)!.bounds.center;
+    const flippedAcross = along();
+    for (let i = 0; i < 2; i++) {
+      wrapper.dispatchEvent(pointer("pointerdown", flipV.x, flipV.y));
+      wrapper.dispatchEvent(pointer("pointerup", flipV.x, flipV.y));
+      if (i === 0) {
+        expect(along().x).toBeCloseTo(flippedAcross.x, 3);
+        expect(along().y).toBeCloseTo(-flippedAcross.y, 3);
+      }
+    }
+    expect(along().y).toBeCloseTo(flippedAcross.y, 3);
+
     // Dragged round 88 degrees about the template's middle: it settles on 90.
     const centre = AlterEngine.bustTemplateArea()!.bounds.center;
     const start = button("isBustTurn").bounds.center;

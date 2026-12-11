@@ -8,7 +8,8 @@
  * tap on it is in its own pixels as usual. Only the corners are in screen pixels; everything else
  * (pan, zoom, guidelines, drafting) is in pattern units and is the same in both windows.
  */
-import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { matToScreenMatrix } from "@/lib/calibration-map";
 import type { CalibrationContext } from "@/lib/calibration-context";
 import type { LineColour } from "@/lib/theme";
 
@@ -84,6 +85,9 @@ export const LOCAL_KEYS = new Set([
   "showRotateMenu",
   "showLineWeightMenu",
   "activePointIndex",
+  // The handles for moving pieces are for the controller; the projection shows them moved.
+  "piecesUnlocked",
+  "selectedPiece",
 ]);
 
 /** The settings to send: everything but the local ones, with the corners in projector pixels. */
@@ -165,6 +169,6 @@ export function cursorOnProjector(
   if (frame) return toProjector([p], frame)[0];
   if (!flat || projectorPoints.length < 4 || flat.unitScale <= 0) return null;
   const onMat = { x: (p.x - flat.offsetX) / flat.unitScale, y: (p.y - flat.offsetY) / flat.unitScale };
-  const at = transformPointSafe(onMat, getPerspectiveMatrix(projectorPoints, mat.width, mat.height));
+  const at = transformPointSafe(onMat, matToScreenMatrix({ points: projectorPoints, width: mat.width, height: mat.height }));
   return at && Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
 }

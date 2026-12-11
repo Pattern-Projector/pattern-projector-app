@@ -42,6 +42,8 @@ describe("edit view gestures: tools, cancelling, keys and the wheel", () => {
     scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
+    // The last test's selection box would still be there, its buttons catching presses.
+    Engine.clearLayoutSelectionBoxes();
     Engine.setActiveTracePath(null);
     Engine.setPiecePicked(false);
     Engine.setSelectedCopy(null);

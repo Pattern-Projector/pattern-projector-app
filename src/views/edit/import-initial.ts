@@ -58,6 +58,7 @@ export async function importInitialSvg(
           };
         }
         Engine.normalizeImportedStrokes(item, scope);
+        Engine.restoreHiddenDrawnLines(item);
         // Laid out before the fabric was a page of its own: the pieces go back to where the
         // copies' places were measured from.
         const fabricCorner = Engine.takeLayoutFromImport(item);

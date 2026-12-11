@@ -6,6 +6,7 @@ import { renderDraftingOverlay } from "@/components/drafting/overlay";
 import { Point, toMatrix3dString } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
 import { getMirrorClipLine, pageStrokeMargin, type MirrorClipLine } from "./webgl-renderer";
+import { pageReach, patternReach } from "./piece-moves";
 import { markExtendStateDirty } from "@/lib/extend/controller";
 import { readPages, type SvgPage } from "@/lib/svg-pages";
 import { getLineColour, type LineColour } from "@/lib/theme";
@@ -40,6 +41,27 @@ function shownPageRect(patternLayer: Element, picked: string | undefined, width:
   if (!page || !vb || !(vb.width > 0)) return null;
   const k = width / vb.width;
   return { x: (page.x - vb.x) * k, y: (page.y - vb.y) * k, w: page.width * k, h: page.height * k };
+}
+
+/** How far past the pattern's edges to draw, so a piece that's gone over one still shows (to the next 48 units). */
+function bleedPast(width: number, height: number): number {
+  const reach = patternReach();
+  if (!reach) return 0;
+  const past = Math.max(0, -reach.x, -reach.y, reach.x + reach.w - width, reach.y + reach.h - height);
+  return past > 0 ? Math.min(1920, Math.ceil((past + 8) / 48) * 48) : 0;
+}
+
+/** The page shown, widened to take in what's gone past its edges. */
+function widenPage(page: { x: number; y: number; w: number; h: number }, id: string): { x: number; y: number; w: number; h: number } {
+  const over = pageReach(id);
+  if (!over) return page;
+  const x = Math.min(page.x, over.x * Engine.PDF_TO_CSS_UNITS), y = Math.min(page.y, over.y * Engine.PDF_TO_CSS_UNITS);
+  return {
+    x,
+    y,
+    w: Math.max(page.x + page.w, (over.x + over.w) * Engine.PDF_TO_CSS_UNITS) - x,
+    h: Math.max(page.y + page.h, (over.y + over.h) * Engine.PDF_TO_CSS_UNITS) - y,
+  };
 }
 
 function getMirrorClipPolygon(
@@ -298,8 +320,11 @@ export function updateTransform(ctx: ProjectContext) {
   const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
   const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
   // A pattern with pages shows one at a time: the rest isn't drawn, and the view centres on it.
-  const page = shownPageRect(dom.patternLayer, s.page, patternW_px);
-  s.pageRect = page && { x: page.x / Engine.PDF_TO_CSS_UNITS, y: page.y / Engine.PDF_TO_CSS_UNITS, w: page.w / Engine.PDF_TO_CSS_UNITS, h: page.h / Engine.PDF_TO_CSS_UNITS };
+  const ownPage = shownPageRect(dom.patternLayer, s.page, patternW_px);
+  // Pieces that have gone past the page's edge are still drawn: the page's clip and the drawing grow to take them in.
+  const page = ownPage && widenPage(ownPage, shownPage(dom.patternLayer, s.page)?.id ?? "pattern");
+  const bleed = bleedPast(patternW_px, patternH_px);
+  s.pageRect = ownPage && { x: ownPage.x / Engine.PDF_TO_CSS_UNITS, y: ownPage.y / Engine.PDF_TO_CSS_UNITS, w: ownPage.w / Engine.PDF_TO_CSS_UNITS, h: ownPage.h / Engine.PDF_TO_CSS_UNITS };
   
 
   const newLineWeight = `${s.lineWeight}px`;
@@ -390,6 +415,7 @@ export function updateTransform(ctx: ProjectContext) {
       mirroredMatrix: mirrorFlip ? Engine.mmul(zoomOutMatrix, mirrorFlip) : null,
       clipLine,
       page,
+      bleed,
       theme: colour,
       lineWeight: s.lineWeight,
       visible: !s.isCalibrating,
@@ -436,6 +462,7 @@ export function updateTransform(ctx: ProjectContext) {
     mirroredMatrix: mirroredMatrix3x3,
     clipLine,
     page,
+    bleed,
     theme: colour,
     lineWeight: s.lineWeight,
     visible: !s.isCalibrating,

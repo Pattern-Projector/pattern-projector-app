@@ -4,7 +4,7 @@ import { mayHaveLayers, readLayers, readPieces, type PatternLayer } from "@/lib/
 import { mayHaveMarkings, readMarkingsFromSvgEl, tagSvgForEditing, type MarkingsData } from "./edits";
 
 /** A pattern's size in pixels, from its width and height, or its viewBox when they're missing. */
-function svgSize(svgEl: SVGSVGElement): { width: number; height: number } {
+export function svgSize(svgEl: SVGSVGElement): { width: number; height: number } {
   const vb = svgEl.viewBox.baseVal;
   return {
     width: parseSvgLengthToPixels(svgEl.getAttribute("width"), vb.width || 1000),

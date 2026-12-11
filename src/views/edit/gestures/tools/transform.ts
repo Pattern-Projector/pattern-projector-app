@@ -231,13 +231,18 @@ export function pressSelectionHandle(ctx: ToolContext, e: PointerEvent, pt: pape
   const tool = Engine.settings.activeTool;
   const box = Engine.layoutSelectionGroup;
   if (!box || (tool !== "select" && tool !== "stamp" && tool !== "text")) return null;
-  const buttonAt = (key: "isMoveHandle" | "isRotateHandle" | "isScaleHandle") =>
-    box.hitTest(pt, {
+  // The buttons are close together, so the one whose middle is nearest the press is the one pressed
+  // (a plain hit test would give the one drawn last of those in reach).
+  const keys = ["isMoveHandle", "isRotateHandle", "isFlipHandle", "isScaleHandle"] as const;
+  const near = box
+    .hitTestAll(pt, {
       fill: true,
       stroke: true,
       tolerance: handleTolerance(e),
-      match: (h: paper.HitResult) => !!h.item?.data?.[key],
-    })?.item.data;
+      match: (h: paper.HitResult) => keys.some((k) => h.item?.data?.[k]),
+    })
+    .sort((a, b) => pt.getDistance(a.item.bounds.center) - pt.getDistance(b.item.bounds.center))[0]?.item.data;
+  const buttonAt = (key: (typeof keys)[number]) => (near?.[key] ? near : undefined);
 
   // The move button: drags what's picked, the piece or the items in it.
   const move = buttonAt("isMoveHandle");
@@ -251,6 +256,17 @@ export function pressSelectionHandle(ctx: ToolContext, e: PointerEvent, pt: pape
   if (rotate) {
     ctx.cursor.applyRotateCursor();
     return rotateDrag(ctx, pt, rotate);
+  }
+  // The flip buttons flip when let go, unless dragged.
+  const flip = buttonAt("isFlipHandle");
+  if (flip) {
+    return {
+      move: () => {},
+      end: (_e, _pt, wasTap) => {
+        if (wasTap) ctx.deps.onShortcut?.(flip.flipUpAndDown ? "editFlipV" : "flipH");
+      },
+      cancel: () => {},
+    };
   }
   const scale = buttonAt("isScaleHandle");
   if (scale) {

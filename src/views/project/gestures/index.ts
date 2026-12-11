@@ -10,6 +10,7 @@ import { createShapes } from "./shapes";
 import { createPenNudge } from "./pen-nudge";
 import { createDraftedLine } from "./drafted-line";
 import { createView } from "./view";
+import { createPieces } from "./pieces";
 
 /**
  * Pointer handling for the project view: what a press, drag and release do to the pattern, the
@@ -27,6 +28,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const shapes = createShapes(env, press);
   const penNudge = createPenNudge(env);
   const line = createDraftedLine(env, press, penNudge);
+  const pieces = createPieces(env);
 
   let isTwoFingerPanning = false;
   let hadTwoPointers = false;
@@ -38,6 +40,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
    * for me. Otherwise whether the press carries on as a drag (false: it's dealt with).
    */
   const presses: Array<(e: PointerEvent, target: SVGElement) => boolean | undefined> = [
+    pieces.downOnHandle,
     guideline.downOnHandle,
     guideline.downOnLine,
     shapes.downOnRectHandle,
@@ -46,6 +49,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     line.downOnLine,
     shapes.downOnTextHandle,
     shapes.downOnText,
+    pieces.downOnPiece,
     guideline.downNew,
     line.downPen,
     view.downZoomedOut,
@@ -53,7 +57,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   /** A second finger has landed: whatever one finger was doing is dropped. Only one of them is going on. */
   const cancelSinglePointerActions = () => {
-    [line.cancelPen, guideline.cancel, press.cancel, line.cancelDrag, shapes.cancel].some((cancel) => cancel());
+    [line.cancelPen, guideline.cancel, press.cancel, line.cancelDrag, shapes.cancel, pieces.cancel].some((cancel) => cancel());
     pan.cancel();
   };
 
@@ -110,7 +114,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             }
           : workspace.getBoundingClientRect();
       // Whatever's being dragged takes the move; if nothing is, the pattern pans.
-      guideline.move(e, rect) || shapes.move(e, rect) || line.move(e) || pan.move(e, rect);
+      pieces.move(e, rect) || guideline.move(e, rect) || shapes.move(e, rect) || line.move(e) || pan.move(e, rect);
       return false;
     },
     onPointerUp: (e: PointerEvent, clickDistance: number) => {
@@ -139,7 +143,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
         return;
       }
-      if (press.end(clickDistance) || guideline.end(e) || line.end(e) || shapes.end()) return;
+      if (pieces.end() || press.end(clickDistance) || guideline.end(e) || line.end(e) || shapes.end()) return;
       pan.end();
     },
   });

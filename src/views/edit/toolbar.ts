@@ -14,6 +14,7 @@ import { renderButton } from "@/components/button";
 import { renderToolbarGroup } from "@/components/toolbar";
 import { renderStepper } from "@/components/stepper";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { syncSeamSideLabels } from "./seam-labels";
 import { isRailHorizontal } from "@/components/header";
 import { withShortcut, type ShortcutId } from "@/lib/shortcuts";
 import "@/components/toolbar/index.css";
@@ -518,6 +519,7 @@ function renderNodePositionControls(selectedNodes: paper.Segment[], actions: Edi
 
 export function renderEditToolbar(actions: EditActions): HTMLElement {
   const s = Engine.settings;
+  syncSeamSideLabels();
   const content: HTMLElement[] = [];
   if (s.activeTool !== "select" && s.activeTool !== "trace" && s.activeTool !== "node") newPieceName = null;
 
@@ -751,17 +753,6 @@ function buttonholeIcon() {
   ]);
 }
 
-/** Letters a, b, c… (then aa, ab…) for a piece's sides in the seam allowance stepper. */
-function seamSideLabel(index: number): string {
-  let n = index;
-  let label = "";
-  do {
-    label = String.fromCharCode(97 + (n % 26)) + label;
-    n = Math.floor(n / 26) - 1;
-  } while (n >= 0);
-  return label;
-}
-
 function renderPatternControls(actions: EditActions, content: HTMLElement[]): void {
   const s = Engine.settings;
   const tool = currentPatternTool()!;
@@ -773,7 +764,7 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
   if (tool === "seam_allowance") {
     const path = Engine.activeSeamAllowancePath;
     const side = path ? Engine.selectedSeamSegmentIndex : -1;
-    const sideLabel = side >= 0 ? seamSideLabel(side) : "SA";
+    const sideLabel = path && side >= 0 ? Engine.seamSideLetter(Engine.seamSideNumber(path, side)) : "SA";
     const unit: "in" | "cm" = s.seamAllowanceUnit === "cm" ? "cm" : "in";
     let value = parseFloat(s.seamAllowanceDistance) || (unit === "cm" ? 1.5 : 0.5);
     const override = side >= 0 ? path?.data?.segmentOverrides?.[side] : undefined;
@@ -800,19 +791,57 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
     });
     stepper.querySelector("input")?.setAttribute("aria-label", side >= 0 ? `${t("Edit.seamAllowance")} ${sideLabel}` : t("Edit.seamAllowance"));
     content.push(stepper);
-    // Like an aspect-ratio lock: linked, every side changes together. Unlinking picks the first
-    // side to change on its own; picking a side on the pattern unlinks too.
+    // Per piece: the line drawn is the stitching line (allowance added outside), or the cut line (taken off inside).
     if (path) {
-      const linked = Engine.seamSidesLinked();
+      content.push(renderSegmentedControl<Engine.SeamDirection>({
+        options: [
+          { value: "add", label: t("Common.add") },
+          { value: "remove", label: t("Common.remove") },
+        ],
+        value: Engine.seamDirectionOf(path),
+        onChange: (direction) => {
+          Engine.setSeamDirection(direction);
+          redraw();
+        },
+        ariaLabel: t("Edit.seamAllowance"),
+        className: "edit-seam-direction",
+      }));
+    }
+    // Hide the line drawn (the allowance line stays), or let the allowance line go as a line of its own.
+    if (path) {
+      const hidden = Engine.drawnLineHidden(path);
+      content.push(
+        iconButton({
+          icon: hidden ? "visibility_off" : "visibility",
+          title: hidden ? t("Common.show") : t("Common.hide"),
+          label: hidden ? t("Common.show") : t("Common.hide"),
+          className: "edit-seam-hide",
+          onclick: () => {
+            Engine.toggleDrawnLineHidden();
+            redraw();
+          },
+        }),
+        iconButton({
+          icon: "call_split",
+          title: t("Edit.seamDetach"),
+          label: t("Edit.seamDetach"),
+          className: "edit-seam-detach",
+          onclick: () => {
+            Engine.detachSeamLine();
+            redraw();
+          },
+        }),
+      );
+    }
+    // Back to one allowance for every side, undoing any set on its own.
+    if (path && Engine.seamSidesDiffer()) {
       content.push(iconButton({
-        icon: linked ? "link" : "link_off",
-        title: t("Edit.seamSameAllSides"),
-        label: t("Edit.seamSameAllSides"),
-        active: linked,
+        icon: "link",
+        title: t("Edit.seamResetSides"),
+        label: t("Edit.seamResetSides"),
         className: "edit-seam-link",
         onclick: () => {
-          if (linked) Engine.setActiveSeamAllowancePath(path, 0);
-          else Engine.linkSeamSides();
+          Engine.linkSeamSides();
           redraw();
         },
       }));

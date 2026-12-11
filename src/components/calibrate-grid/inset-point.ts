@@ -1,4 +1,5 @@
-import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { matToScreenMatrix, screenToMatMatrix } from "@/lib/calibration-map";
 import type { CalibrateSettings } from "@/views/project/engine";
 
 /**
@@ -24,7 +25,7 @@ export function insetGridPoint(s: Pick<CalibrateSettings, "width" | "height" | "
 export function getInsetPoint(s: CalibrateSettings): Point | null {
   const d = insetDistance(s.unit);
   if (s.points.length < 4 || s.width <= d || s.height <= d) return null;
-  const p = transformPointSafe(insetGridPoint(s), getPerspectiveMatrix(s.points, s.width, s.height));
+  const p = transformPointSafe(insetGridPoint(s), matToScreenMatrix(s));
   return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
 }
 
@@ -42,7 +43,7 @@ const MAX_SIZE = 1000;
  */
 export function sizeFromInsetPoint(s: CalibrateSettings, p: Point): { width: number; height: number } | null {
   if (s.points.length < 4) return null;
-  const q = transformPointSafe(p, getPerspectiveMatrix(s.points, 1, 1, true));
+  const q = transformPointSafe(p, screenToMatMatrix({ points: s.points, width: 1, height: 1 }));
   if (!q) return null;
   const across = q.x;
   const up = 1 - q.y;

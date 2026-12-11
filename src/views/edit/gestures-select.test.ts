@@ -226,14 +226,15 @@ describe("edit view gestures: panning, picking and moving", () => {
     });
 
     it("the Turn button turns the picked piece, and a press elsewhere doesn't carry on turning it", () => {
-      new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
+      const outline = new scope.Path.Rectangle({ point: [100, 200], size: [200, 100], strokeColor: "black", parent: layer });
       tap(200, 250);
       const from = handle("isRotateHandle");
       const to = from.rotate(90, new scope.Point(200, 250));
       drag([from.x, from.y], [to.x, to.y]);
-      expect(piece().bounds.width).toBeCloseTo(100, 0);
+      // The piece's own line, not the layer: its bounds take in the selection box's row of buttons.
+      expect(outline.bounds.width).toBeCloseTo(100, 0);
       send("pointermove", 700, 100);
-      expect(piece().bounds.width).toBeCloseTo(100, 0);
+      expect(outline.bounds.width).toBeCloseTo(100, 0);
     });
   });
 

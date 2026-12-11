@@ -401,9 +401,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(resolved.data.segmentOverrides[1]).toBe(1.5);
 
     // A side of its own breaks the link; linking gives every side the same allowance again.
-    expect(Engine.seamSidesLinked()).toBe(false);
+    expect(Engine.seamSidesDiffer()).toBe(true);
     Engine.linkSeamSides();
-    expect(Engine.seamSidesLinked()).toBe(true);
+    expect(Engine.seamSidesDiffer()).toBe(false);
     expect(Engine.selectedSeamSegmentIndex).toBe(-1);
     expect(resolved.data.segmentOverrides).toEqual({});
     expect(scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance })).toHaveLength(1);
@@ -453,6 +453,95 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.updateSelectedSeamAllowanceSegment(0.25);
     expect(p.data.segmentOverrides[4]).toBe(0.25);
     expect(p.data.segmentOverrides[5]).toBeUndefined();
+  });
+
+  it('takes seam allowance off inside the line when the piece is set to remove', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const path = new scope.Path.Rectangle(new scope.Point(100, 100), new scope.Size(200, 200));
+    const outer = Engine.applySeamAllowanceToPath(path)!;
+    expect(outer.bounds.width).toBeGreaterThan(200);
+    expect(Engine.seamDirectionOf(path)).toBe('add');
+
+    Engine.setActiveSeamAllowancePath(path, -1);
+    Engine.setSeamDirection('remove');
+    const inner = scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance }) as paper.Path[];
+    expect(inner).toHaveLength(1);
+    expect(inner[0].bounds.width).toBeLessThan(200);
+    expect(inner[0].bounds.width).toBeCloseTo(200 - (outer.bounds.width - 200), 0);
+    expect(path.data.seamDirection).toBe('remove');
+
+    // Per side amounts keep their meaning, and going back puts the line outside again.
+    Engine.setSeamDirection('add');
+    const again = scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance }) as paper.Path[];
+    expect(again[0].bounds.width).toBeCloseTo(outer.bounds.width, 0);
+
+    Engine.setSeamDirection('remove');
+    Engine.deleteActiveSeamAllowance();
+    expect(path.data.seamDirection).toBeUndefined();
+  });
+
+  it('hides the drawn line, keeps it hidden through changes, and shows it again when detached', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const path = new scope.Path.Rectangle(new scope.Point(100, 100), new scope.Size(200, 200));
+    Engine.applySeamAllowanceToPath(path);
+    const line = () => Engine.cutLineOf(path)!;
+    Engine.setActiveSeamAllowancePath(path, -1);
+
+    Engine.toggleDrawnLineHidden();
+    expect(Engine.drawnLineHidden(path)).toBe(true);
+    expect(path.visible).toBe(false);
+    expect(path.selected).toBe(false);
+    expect(line().visible).toBe(true);
+    Engine.setActiveSeamAllowancePath(path, 0);
+    Engine.updateSelectedSeamAllowanceSegment(1);
+    expect(path.visible).toBe(false);
+    expect(line().visible).toBe(true);
+
+    // Showing a pattern's layers again (as when it's opened) keeps it hidden.
+    path.data = { ...path.data, layer: 'Layer 1' };
+    Engine.showPatternLayers();
+    expect(path.visible).toBe(false);
+
+    // A reopened pattern: the line comes back visible, then is hidden again.
+    path.visible = true;
+    Engine.restoreHiddenDrawnLines(scope.project.activeLayer);
+    expect(path.visible).toBe(false);
+
+    const kept = line();
+    expect(Engine.detachSeamLine()).toBe(true);
+    expect(path.visible).toBe(true);
+    expect(kept.data.isSeamAllowance).toBeUndefined();
+    expect(path.data.seamLinkId).toBeUndefined();
+    expect(path.data.seamHidden).toBeUndefined();
+    expect(scope.project.getItems({ match: (i: any) => !!i.data?.isSeamAllowance })).toHaveLength(0);
+    expect(Engine.activeSeamAllowancePath).toBeNull();
+  });
+
+  it('numbers a piece\'s sides in order, not by curve', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const p = new scope.Path({
+      segments: [[50, 50], [120, 50], [120, 50], [123, 50.2], [250, 50], [250, 200], [50, 200]],
+      closed: true,
+    });
+    // The top is three curves (0, 2, 3), then the right (4), bottom (5) and left (6).
+    expect(Engine.seamSideNumber(p, 0)).toBe(0);
+    expect(Engine.seamSideNumber(p, 3)).toBe(0);
+    expect(Engine.seamSideNumber(p, 4)).toBe(1);
+    expect(Engine.seamSideNumber(p, 5)).toBe(2);
+    expect(Engine.seamSides(p).map((side) => side.letter)).toEqual(['A', 'B', 'C', 'D']);
+    expect(Engine.seamSideLetter(26)).toBe('AA');
   });
 
   it('duplicates what is selected, a little below and to the right in the same piece', () => {
@@ -3605,12 +3694,14 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(tbAll.querySelector(".stepper-prefix")?.textContent).toBe("SA");
       expect(tbAll.querySelector(".control-group label")).toBeNull();
 
-      for (const [idx, expected] of [[0, "a"], [1, "b"], [2, "c"], [26, "aa"]] as const) {
+      for (const [idx, expected] of [[0, "A"], [1, "B"], [2, "C"]] as const) {
         Engine.setActiveSeamAllowancePath(path, idx);
         const tbSide = renderEditToolbar(actions);
         expect(tbSide.querySelector(".stepper-prefix")?.textContent).toBe(expected);
         expect(tbSide.querySelector(".control-group label")).toBeNull();
       }
+      // A piece with more than 26 sides carries on AA, AB… (the rectangle here has only four).
+      expect(Engine.seamSideLetter(26)).toBe("AA");
 
       Engine.setActiveSeamAllowancePath(null, -1);
       Engine.settings.activeTool = "select";

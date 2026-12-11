@@ -28,6 +28,8 @@ interface PatternBlockEdit {
 interface PatternBlockProject {
   lines?: unknown[];
   lineWeight?: number;
+  /** Where pieces have been moved to, by name (see piece-moves.ts). */
+  pieceMoves?: unknown;
   /** Legacy fields kept optional for reading older SVGs; new saves use the Markings piece. */
   rectangles?: unknown[];
   draftingLines?: unknown[];

@@ -216,6 +216,8 @@ describe("movement-pad", () => {
 
   it("moves when its background is dragged, past a small threshold, but not from its buttons", () => {
     const pad = createPad();
+    // In view, so a tap on it has nowhere to bring it back from.
+    pad.getBoundingClientRect = () => new DOMRect(100, 100, 120, 80);
     const press = (target: Element, type: string, x: number, y: number) =>
       target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, pointerId: 1 }));
 

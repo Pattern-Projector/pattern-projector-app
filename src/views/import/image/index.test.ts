@@ -543,8 +543,11 @@ describe("Image Import View", () => {
     unsub();
     loadPhoto(view.element, 1200, 900);
 
-    const inputs = Array.from(view.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
-    expect(inputs.map((i) => i.value)).toEqual(["24", "18"]);
+    // The saved corners are read in the background, so give them time to arrive.
+    await vi.waitFor(() => {
+      const inputs = Array.from(view!.element.querySelectorAll(".calibrate-stepper input")) as HTMLInputElement[];
+      expect(inputs.map((i) => i.value)).toEqual(["24", "18"]);
+    });
   });
 
   it("leaves the loupe where it is while its arrows are clicked, and gives them no tooltips", async () => {

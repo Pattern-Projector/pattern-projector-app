@@ -10,7 +10,8 @@
 import * as Engine from "@/views/project/engine";
 import { getStitchedDimensions } from "@/views/project/rendering";
 import { state } from "@/state";
-import { getPerspectiveMatrix, transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { transformPointSafe, type Point } from "@/lib/canvas-utils";
+import { screenToMatMatrix } from "@/lib/calibration-map";
 import type { CalibrationContext } from "@/lib/calibration-context";
 import { setCalibrationNudgeScale } from "@/components/movement-pad";
 import { exitFullscreen, isFullscreen, isNativeApp, showToast } from "@/lib/dom";
@@ -517,7 +518,7 @@ function currentFrame(): FrameTransform | null {
  */
 function getProjectorFootprint(points: Point[], size: Size, s: { width: number; height: number }): Point[] | null {
   if (points.length < 4) return null;
-  const inv = getPerspectiveMatrix(points, s.width, s.height, true);
+  const inv = screenToMatMatrix({ points, width: s.width, height: s.height });
   const corners = [{ x: 0, y: 0 }, { x: size.width, y: 0 }, { x: size.width, y: size.height }, { x: 0, y: size.height }];
   const out: Point[] = [];
   for (const c of corners) {

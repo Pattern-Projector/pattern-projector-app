@@ -3,11 +3,14 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed, but set to 1.
 
 export * from "@/lib/canvas-utils";
-import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
+export * from "@/lib/calibration-map";
+import { matToScreenMatrix } from "@/lib/calibration-map";
+import { Point, Matrix3x3, matTranslate, matScale, matRotate, mmul, toMatrix3dString } from "@/lib/canvas-utils";
 import { type CalibrationContext } from "@/lib/calibration-context";
 import { getSessionCalibration } from "@/lib/calibration-session";
 import { fitCubic, fromLineFrame, nearestT, toLineFrame } from "@/lib/curve-fit";
 import { markExtendStateDirty } from "@/lib/extend/controller";
+import { readPieceMoves, type PieceMoves } from "@/lib/piece-moves";
 
 export interface Line {
   points: [Point, Point];
@@ -484,6 +487,12 @@ export interface ProjectSettings extends CalibrateSettings {
   isCalibrating: boolean;
   isMagnifying: boolean;
   showLayers: boolean;
+  /** Pieces can be dragged, turned and flipped: the lock in the Show toolbar is open. */
+  piecesUnlocked: boolean;
+  /** The piece with handles on it, by name. */
+  selectedPiece: string | null;
+  /** Where each piece has been moved to, by name. */
+  pieceMoves: PieceMoves;
   /** The page shown, for a pattern with pages (fabrics laid out beside it): its id, "pattern" when unset. */
   page?: string;
   /**
@@ -576,6 +585,9 @@ export const settings: ProjectSettings = {
   isCalibrating: true,
   isMagnifying: false,
   showLayers: false,
+  piecesUnlocked: false,
+  selectedPiece: null,
+  pieceMoves: {},
   activePointIndex: null,
   showGrid: false,
   showWrongSide: true,
@@ -654,6 +666,9 @@ function stripPatternSpecificFields(obj: any) {
   delete obj.rectangles;
   delete obj.draftingLines;
   delete obj.draftingTexts;
+  delete obj.piecesUnlocked;
+  delete obj.selectedPiece;
+  delete obj.pieceMoves;
   delete obj.rotation;
   delete obj.flipH;
   delete obj.flipV;
@@ -746,6 +761,7 @@ export async function saveSettings() {
         project: {
           lines: settings.lines,
           lineWeight: settings.lineWeight,
+          pieceMoves: settings.pieceMoves,
         },
       });
       const updatedSvg = syncMarkingsInSvg(withBlock, {
@@ -777,7 +793,7 @@ export async function saveSettings() {
 let savedDrawings = "";
 
 function drawingsKey(): string {
-  return JSON.stringify([settings.lines, settings.rectangles, settings.draftingLines, settings.draftingTexts]);
+  return JSON.stringify([settings.lines, settings.rectangles, settings.draftingLines, settings.draftingTexts, settings.pieceMoves]);
 }
 
 export function resetPatternState() {
@@ -792,6 +808,9 @@ export function resetPatternState() {
   settings.rectangles = [];
   settings.draftingLines = [];
   settings.draftingTexts = [];
+  settings.pieceMoves = {};
+  settings.piecesUnlocked = false;
+  settings.selectedPiece = null;
   settings.patternScale = 100;
   settings.savedCalibrationContext = getSessionCalibration();
   settings.selectedLineIndex = -1;
@@ -841,6 +860,9 @@ export async function loadPatternSettings(_fileName: string) {
   settings.rectangles = markings?.rectangles ?? (blockProject?.rectangles as any[]) ?? [];
   settings.draftingLines = normalizeDraftingLines(markings?.draftingLines ?? blockProject?.draftingLines);
   settings.draftingTexts = markings?.draftingTexts ?? (blockProject?.draftingTexts as any[]) ?? [];
+  settings.pieceMoves = readPieceMoves(blockProject?.pieceMoves);
+  settings.piecesUnlocked = false;
+  settings.selectedPiece = null;
   settings.patternScale = 100;
   settings.savedCalibrationContext = getSessionCalibration();
   settings.selectedLineIndex = -1;
@@ -933,7 +955,7 @@ export function nudgePattern(
 }
 
 export function getProjectorMatrix3x3(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): Matrix3x3 {
-  const calMatrix: Matrix3x3 = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const calMatrix: Matrix3x3 = includePerspective ? matToScreenMatrix(s) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   return mmul(calMatrix, getPatternToMatMatrix(s, pdfW, pdfH, extraTransform));
 }
 

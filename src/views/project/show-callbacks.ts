@@ -4,6 +4,16 @@ import { state } from "@/state";
 import { uniqueLayers } from "@/components/layer-list";
 import { applyLayerVisibility, applyPieceVisibility, setHiddenInSvgText } from "@/lib/pattern-layers";
 import { patternPages, shownPage, updateTransform } from "./rendering";
+import {
+  applyPieceMoves,
+  canUndoPieces,
+  forgetPieceBounds,
+  forgetPieceReach,
+  forgetPieceHistory,
+  holdPieces,
+  rememberPieceMoves,
+  undoPieceMoves,
+} from "./piece-moves";
 import type { WebGLPatternRenderer } from "./webgl-renderer";
 import type { ProjectContext } from "./types";
 
@@ -44,7 +54,48 @@ export function createShowCallbacks(opts: {
   };
   const onPieceChange = () => {
     applyPieceVisibility(patternLayer, patternPieces());
+    forgetPieceBounds();
     afterShowChange();
+  };
+  /**
+   * Pieces have been moved, turned or flipped: the pattern and its copies follow. `live`: still
+   * being dragged, so only the page is changed. Otherwise the GPU's picture is made again, and the
+   * page shows the pattern until it's ready.
+   */
+  const piecesMoved = (live = false) => {
+    applyPieceMoves(patternLayer);
+    copies.forEach((c) => (c.innerHTML = ""));
+    holdPieces(true);
+    if (!live) {
+      forgetPieceReach();
+      webglRenderer.invalidateTexture();
+    }
+    updateTransform(ctx);
+    if (live) return;
+    const started = performance.now();
+    const release = () => {
+      if (webglRenderer.isSyncing() && performance.now() - started < 10000) {
+        requestAnimationFrame(release);
+        return;
+      }
+      holdPieces(false);
+    };
+    requestAnimationFrame(release);
+  };
+
+  /** A piece moved by hand: shown where it is, and the toolbar's Undo and Reset brought up to date once it's let go. */
+  const piecesChanged = (live = false) => {
+    piecesMoved(live);
+    if (!live) ctx.refreshView();
+  };
+
+  /** Puts the pieces back as they were before the last change. */
+  const undoPieces = (): boolean => {
+    if (!Engine.settings.piecesUnlocked || !undoPieceMoves()) return false;
+    Engine.saveSettings();
+    piecesMoved();
+    ctx.refreshView();
+    return true;
   };
 
   const callbacks = {
@@ -63,6 +114,27 @@ export function createShowCallbacks(opts: {
         patternPieces().forEach((p) => (p.visible = targetVisible));
         onPieceChange();
       },
+      /** The lock: pieces can only be moved while it's open. */
+      lock: {
+        isUnlocked: () => Engine.settings.piecesUnlocked,
+        toggle: () => {
+          const s = Engine.settings;
+          s.piecesUnlocked = !s.piecesUnlocked;
+          if (!s.piecesUnlocked) s.selectedPiece = null;
+          forgetPieceHistory();
+          ctx.refreshView();
+        },
+        canUndo: canUndoPieces,
+        undo: undoPieces,
+        canReset: () => Object.keys(Engine.settings.pieceMoves).length > 0,
+        reset: () => {
+          rememberPieceMoves();
+          Engine.settings.pieceMoves = {};
+          Engine.saveSettings();
+          piecesMoved();
+          ctx.refreshView();
+        },
+      },
     },
     pages: {
       getPages: () => patternPages(patternLayer),
@@ -78,5 +150,5 @@ export function createShowCallbacks(opts: {
     refresh: () => ctx.refreshView(),
   };
 
-  return { hasShowList, callbacks };
+  return { hasShowList, callbacks, piecesMoved, piecesChanged, undoPieces };
 }

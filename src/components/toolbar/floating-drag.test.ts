@@ -366,7 +366,7 @@ describe("makeFloatingDraggable", () => {
 
   it("keeps a scrolled bar out from under the system's insets", () => {
     const real = window.getComputedStyle;
-    vi.spyOn(window, "getComputedStyle").mockImplementation((node: Element, pseudo?: string | null) =>
+    const computedStyle = vi.spyOn(window, "getComputedStyle").mockImplementation((node: Element, pseudo?: string | null) =>
       node instanceof HTMLElement && node.style.position === "fixed" && node.style.visibility === "hidden"
         ? ({ paddingTop: "30px", paddingRight: "0px", paddingBottom: "20px", paddingLeft: "0px" } as CSSStyleDeclaration)
         : real(node, pseudo),
@@ -386,7 +386,7 @@ describe("makeFloatingDraggable", () => {
     // And the bottom at 573 - 64.
     rail.dispatchEvent(new WheelEvent("wheel", { deltaY: -2000, bubbles: true, cancelable: true }));
     expect(rail.style.top).toBe("509px");
-    vi.restoreAllMocks();
+    computedStyle.mockRestore(); // not restoreAllMocks, which would also clear the ResizeObserver mock from the test setup
   });
 
   describe("when a scrolled bar gets shorter", () => {

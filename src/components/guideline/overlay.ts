@@ -1,4 +1,4 @@
-import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, getZoomedOutView } from "@/views/project/engine";
+import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, getPatternToMatMatrix, getProjectorMatrix3x3, getZoomedOutView } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
 import { t } from "@/lib/i18n";
 import { ICONS } from "@/lib/icon-data";
@@ -104,9 +104,7 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
     // Same overview as the pattern: rotated and flipped as on the mat.
     combinedMatrix = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
   } else {
-    const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
-    const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-    combinedMatrix = mmul(calMatrix, U_old);
+    combinedMatrix = getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH);
   }
 
   let paths = "";

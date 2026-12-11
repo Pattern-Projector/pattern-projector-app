@@ -379,6 +379,11 @@ export function cancelOrDeselect(ctx: ProjectInteractionContext) {
     return;
   }
 
+  if (s.selectedPiece) {
+    s.selectedPiece = null;
+    changed = true;
+  }
+
   if (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0) {
     s.selectedRectangleIndex = -1;
     s.selectedDraftingLineIndex = -1;

@@ -1,6 +1,7 @@
 import type { CalibrateSettings } from "@/views/project/engine";
 import { getInsetPoint, insetDistance, insetGridPoint } from "./inset-point";
-import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
+import { matToScreenMatrix, screenToMatMatrix } from "@/lib/calibration-map";
+import { transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex, type ScreenLine } from "@/lib/canvas-utils";
 
 function clipLineAgainstHorizon(p1: { x: number, y: number }, p2: { x: number, y: number }, m: number[], minW = 0.1): [{ x: number, y: number }, { x: number, y: number }] | null {
   const w1 = m[6] * p1.x + m[7] * p1.y + m[8];
@@ -104,7 +105,7 @@ export function updateSvgGrid(
   const globalAlpha = isOverlay ? 0.4 : 1.0;
   const sEng: any = s;
   const isConvex = isQuadConvex(pts);
-  const calMatrix3x3 = getPerspectiveMatrix(pts, s.width, s.height);
+  const calMatrix3x3 = matToScreenMatrix(s);
 
   const wCorners = [
     calMatrix3x3[8],
@@ -183,7 +184,7 @@ export function updateSvgGrid(
       const vp = { minX: -W * 0.25, minY: -H * 0.25, maxX: W * 1.25, maxY: H * 1.25 };
 
       if (!isOverlay) {
-        const revMatrix = getPerspectiveMatrix(pts, s.width, s.height, true);
+        const revMatrix = screenToMatMatrix(s);
         const viewCorners = [
           { x: -W * 0.5, y: -H * 0.5 },
           { x: W * 1.5, y: -H * 0.5 },

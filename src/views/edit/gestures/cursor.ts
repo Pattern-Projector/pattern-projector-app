@@ -1,5 +1,5 @@
 /** The cursor over the canvas while something's moved, turned or resized, or Space is held. */
-import { getMoveCursor, getResizeCursor, getRotateCursor } from "../rotate-cursor";
+import { getMoveCursor, getResizeCursor, getRotateCursor } from "@/lib/handle-cursor";
 import type { EditGestureDeps } from "./context";
 
 export function createGestureCursor(wrapper: HTMLElement, deps: EditGestureDeps) {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { getMoveCursor, getMoveCursorSvg, getResizeCursor, getResizeCursorSvg, getRotateCursor, getRotateCursorSvg } from "./rotate-cursor";
+import { getMoveCursor, getMoveCursorSvg, getResizeCursor, getResizeCursorSvg, getRotateCursor, getRotateCursorSvg } from "@/lib/handle-cursor";
 import { setupEditGestures } from "./gestures";
 import { createEditCanvas } from "./canvas";
 import * as Engine from "./engine";

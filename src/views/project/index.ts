@@ -35,6 +35,7 @@ import { createProjectLoader } from "./loader";
 import { createProjectWarnings } from "./project-warnings";
 import { createProjectSave } from "./project-save";
 import { createShowCallbacks } from "./show-callbacks";
+import { isPieceHeld, setPieceLayer } from "./piece-moves";
 import { createSaveStatusChip } from "./save-status-chip";
 import { setupPadDoubleTap } from "./pad-double-tap";
 
@@ -228,7 +229,7 @@ export function renderProjectView(): ViewResult {
 
     railPins?.place();
 
-    workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
+    workspace.className = `project-workspace ${webglRenderer.hasTexture() ? "webgl-ready" : ""} ${isPieceHeld() ? "moving-piece" : ""} ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.showDraftingToolbar && s.draftingMode === "line" ? "drafting-line" : ""} ${s.showDraftingToolbar && s.draftingMode === "text" ? "drafting-text" : ""} ${s.isDrawing ? "drawing" : ""}`;
     if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
       magnifier.style.display = "none";
       magnifier.classList.remove("magnifier-lens");
@@ -291,6 +292,7 @@ export function renderProjectView(): ViewResult {
 
   const show = createShowCallbacks({ ctx, patternLayer, webglRenderer, copies: [magContent, magMirror, mirroredLayer] });
   const hasShowList = show.hasShowList;
+  setPieceLayer(patternLayer);
 
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg, callout },
@@ -304,7 +306,7 @@ export function renderProjectView(): ViewResult {
         const r = workspace.getBoundingClientRect();
         const { totalW, totalH } = getStitchedDimensions();
         const s = Engine.settings;
-        const invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const invCal = Engine.screenToMatMatrix(s);
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         return findPatternLineAt({
           patternLayer,
@@ -318,6 +320,8 @@ export function renderProjectView(): ViewResult {
       snapToLines: () => getSnapToLines(),
       editDraftingText: (index) => textEditor.start(index),
       hasLayers: hasShowList,
+      piecesChanged: show.piecesChanged,
+    undoPieces: show.undoPieces,
     }
   });
 
@@ -572,6 +576,8 @@ export function renderProjectView(): ViewResult {
           vs.resizeObserver.disconnect();
           vs.resizeObserver.observe(workspace);
         }
+        // Moves kept with the pattern are known now: the pattern may already be showing without them.
+        if (Object.keys(Engine.settings.pieceMoves).length > 0) show.piecesMoved();
         updateTransform(ctx);
         calibrateGridNode.updateHandlesVisibility();
         ctx.refreshView();

@@ -6,9 +6,11 @@ import {
   DRAFTING_TEXT_FONT,
   DRAFTING_TEXT_LINE_HEIGHT,
 } from "@/views/project/engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
+import { mmul, getProjectorMatrix3x3, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
 import { draftingLinePathD, draftingSegmentCount, draftingWaymarks } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
+import { pieceBoxes } from "@/views/project/piece-moves";
+import { piecesEditable, renderPieceHandles } from "@/components/pieces/overlay";
 
 interface DraftingOverlayContext {
   isPanning: boolean;
@@ -43,13 +45,18 @@ export function renderDraftingOverlay(
       const zoomOut = getZoomedOutView(settings, ctx.workspaceRect, ctx.totalW, ctx.totalH).matrix;
       return reflect ? mmul(zoomOut, reflect) : zoomOut;
     }
-    const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH, reflect);
-    const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-    return mmul(calMatrix, U_old);
+    return getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH, true, reflect);
   };
 
   const mirror = getActiveMirror(settings);
-  if (!mirror) return { display: "block", innerHTML: drawShapes(viewMatrix()) };
+  // Pieces that can be moved: their outlines and the picked one's handles, over the drawn shapes.
+  if (!mirror) {
+    const view = viewMatrix();
+    const pieces = piecesEditable(settings)
+      ? renderPieceHandles(pieceBoxes(), settings.selectedPiece, view, ctx.workspaceRect)
+      : { under: "", over: "" };
+    return { display: "block", innerHTML: pieces.under + drawShapes(view) + pieces.over };
+  }
 
   // Mirrored: the marks go with the pattern. The kept side shows them as drawn; the other side
   // shows the kept side's marks reflected across the line, and marks drawn on that side are
@@ -323,9 +330,7 @@ export function getDraftingViewMatrix(settings: ProjectSettings, ctx: { workspac
   if (settings.isZoomedOut) {
     return getZoomedOutView(settings, ctx.workspaceRect as DOMRect, ctx.totalW, ctx.totalH).matrix;
   }
-  const U_old = getPatternToMatMatrix(settings, ctx.totalW, ctx.totalH);
-  const calMatrix = getPerspectiveMatrix(settings.points, settings.width, settings.height);
-  return mmul(calMatrix, U_old);
+  return getProjectorMatrix3x3(settings, ctx.totalW, ctx.totalH);
 }
 
 function escapeXml(s: string): string {
