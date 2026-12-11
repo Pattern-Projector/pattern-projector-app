@@ -21,8 +21,15 @@ import { svgSize } from "./place-pattern";
  * layer it's on). Its move is written as a transform on those groups, in front of the transform
  * they came with, which is kept in BASE so the move can be taken off again. The pattern's text
  * isn't changed: moves are kept beside it (settings.pieceMoves) and put on when it's shown.
+ *
+ * A fabric page shows copies of the pieces: <use>s of them (see writeFabricPages in the edit
+ * view). Each copy has a move of its own, under its copy key, and the copies don't follow a move
+ * of the piece they're a copy of: their transform takes that move off again.
  */
 const BASE = "data-pp-base";
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** A copy's key starts with this, so it can't be taken for a piece's name. */
+const COPY = "copy:";
 
 let layer: HTMLElement | null = null;
 /** Each piece's box before it's moved, so it's measured once. */
@@ -72,6 +79,13 @@ function transformOf(el: Element): PieceMove {
   return matrix ? toMove(matrix) : NO_MOVE;
 }
 
+/** The transform an element came with, before any move was put on it. */
+function baseTransformOf(el: Element): PieceMove {
+  const probe = document.createElementNS(SVG_NS, "g");
+  probe.setAttribute("transform", el.getAttribute(BASE) ?? el.getAttribute("transform") ?? "");
+  return transformOf(probe);
+}
+
 /** The pattern's drawing units as pattern units (96 per inch from its top left). */
 function unitsToPattern(svg: SVGSVGElement): PieceMove {
   const vb = svg.viewBox?.baseVal;
@@ -103,22 +117,85 @@ export function applyPieceMoves(root: Element | null = layer, moves: PieceMoves 
   if (!svg) return;
   const units = unitsToPattern(svg);
   const fromPattern = invert(units);
-  for (const g of groupsOf(svg)) {
-    const move = moves[g.getAttribute("data-piece")!];
-    const moved = g.hasAttribute(BASE);
-    if (!move && !moved) continue;
-    if (!moved) g.setAttribute(BASE, g.getAttribute("transform") ?? "");
-    const base = g.getAttribute(BASE)!;
-    if (!move || isNoMove(move)) {
-      if (base) g.setAttribute("transform", base);
-      else g.removeAttribute("transform");
-      g.removeAttribute(BASE);
+  // A move on the pattern's page, as it's written in the group's own space.
+  const localMove = (el: Element, move: PieceMove | undefined): PieceMove | null => {
+    if (!move || isNoMove(move)) return null;
+    const inside = insideGroups(el, svg);
+    return multiply(invert(inside), multiply(fromPattern, multiply(move, multiply(units, inside))));
+  };
+  for (const g of groupsOf(svg)) restyle(g, localMove(g, moves[g.getAttribute("data-piece")!]), null);
+  // After the pieces, since a copy takes off the move of the piece it shows.
+  for (const copy of copiesOf(svg)) {
+    const front = localMove(copy.el, moves[copy.key]);
+    const own = copy.el.localName === "use";
+    if (!own) restyle(copy.el, front, null);
+    for (const use of leavesOf(copy.el)) restyle(use, own ? front : null, takenOff(use, svg));
+  }
+}
+
+/**
+ * Sets an element's transform to the one it came with (kept in BASE), with `front` before it and
+ * `back` after it. With neither, it goes back to the one it came with.
+ */
+function restyle(el: Element, front: PieceMove | null, back: PieceMove | null) {
+  const changed = el.hasAttribute(BASE);
+  if (!front && !back && !changed) return;
+  if (!changed) el.setAttribute(BASE, el.getAttribute("transform") ?? "");
+  const base = el.getAttribute(BASE)!;
+  if (!front && !back) {
+    if (base) el.setAttribute("transform", base);
+    else el.removeAttribute("transform");
+    el.removeAttribute(BASE);
+    return;
+  }
+  el.setAttribute("transform", [front && moveToSvg(front), base, back && moveToSvg(back)].filter(Boolean).join(" "));
+}
+
+/** A copy on a fabric's page: what it's a copy of, which one, and the fabric. */
+interface Copy {
+  el: Element;
+  key: string;
+  fabric: string;
+}
+
+/** The copies on the fabric pages, as the edit view wrote them (a copy's other half, opened out over a fold, shares its key). */
+function copiesOf(svg: Element): Copy[] {
+  const copies: Copy[] = [];
+  for (const el of Array.from(svg.querySelectorAll("g[data-fabric] [data-paper-data]"))) {
+    let data: { isLayoutCopy?: boolean; layoutCopyOf?: unknown; layoutCopyIndex?: unknown };
+    try {
+      data = JSON.parse(el.getAttribute("data-paper-data") || "{}");
+    } catch {
       continue;
     }
-    const inside = insideGroups(g, svg);
-    const local = multiply(invert(inside), multiply(fromPattern, multiply(move, multiply(units, inside))));
-    g.setAttribute("transform", `${moveToSvg(local)} ${base}`.trim());
+    if (!data.isLayoutCopy) continue;
+    const fabric = el.closest("g[data-fabric]")!.getAttribute("data-fabric")!;
+    copies.push({ el, fabric, key: `${COPY}${fabric}:${data.layoutCopyOf}:${Number(data.layoutCopyIndex) || 0}` });
   }
+  return copies;
+}
+
+/** The <use>s in a copy: itself, or the ones in it (the piece and its part on each layer). */
+function leavesOf(el: Element): Element[] {
+  return el.localName === "use" ? [el] : Array.from(el.querySelectorAll("use"));
+}
+
+/** What a <use> shows. */
+function shownBy(use: Element, svg: Element): Element | null {
+  const href = use.getAttribute("href") ?? use.getAttribute("xlink:href");
+  if (!href?.startsWith("#")) return null;
+  return svg.querySelector(`[id="${href.slice(1).replace(/["\\]/g, "")}"]`);
+}
+
+/**
+ * What a copy takes off again: the move of the piece it shows (a <use> shows the piece as it is,
+ * moved or not), so the copy stays where its fabric's page has it.
+ */
+function takenOff(use: Element, svg: Element): PieceMove | null {
+  const piece = shownBy(use, svg);
+  if (!piece?.hasAttribute(BASE)) return null;
+  const off = multiply(baseTransformOf(piece), invert(transformOf(piece)));
+  return isNoMove(off) ? null : off;
 }
 
 /** The pattern's SVG, wherever it's shown. */
@@ -182,63 +259,93 @@ export function pageReach(pageId: string): Rect | null {
     const id = pageId.replace(/["\\]/g, "");
     return measuredReach(`page:${id}`, (svg) => (svg.querySelector(`g[data-fabric="${id}"]`) as SVGGraphicsElement | null)?.getBBox() ?? null);
   }
+  // Read from the moves and the pattern itself, not from the piece list, which the projection doesn't have.
   let moved: Rect | null = null;
-  for (const box of pieceBoxes()) {
-    if (isNoMove(Engine.settings.pieceMoves[box.name] ?? NO_MOVE)) continue;
-    const xs = box.quad.map((p) => p.x), ys = box.quad.map((p) => p.y);
+  for (const [name, move] of Object.entries(Engine.settings.pieceMoves)) {
+    const box = name.startsWith(COPY) || isNoMove(move) ? null : boundsOf(name);
+    if (!box) continue;
+    const quad = movedQuad(box, move);
+    const xs = quad.map((p) => p.x), ys = quad.map((p) => p.y);
     const x = Math.min(...xs), y = Math.min(...ys);
     moved = unite(moved, { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y });
   }
   return moved;
 }
 
-/** A piece's box on the pattern before it's moved, in pattern units. Null while it can't be measured (hidden). */
-function pieceBounds(name: string): Rect | null {
-  const known = bounds.get(name);
-  if (known) return known;
-  const svg = shownSvg();
-  if (!svg) return null;
+/** The box round parts of the pattern, in pattern units: each part's own space and what takes it to the drawing's units. */
+function boxOfParts(svg: SVGSVGElement, parts: { el: Element; to: PieceMove }[]): Rect | null {
   const units = unitsToPattern(svg);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   whileShown(svg, () => {
-    for (const g of groupsOf(svg, name)) {
+    for (const { el, to } of parts) {
       let box: DOMRect;
       try {
-        box = (g as SVGGraphicsElement).getBBox();
+        box = (el as SVGGraphicsElement).getBBox();
       } catch {
         continue;
       }
       if (!box.width && !box.height) continue;
-      // getBBox is in the group's own space, without its own transform.
-      const probe = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      probe.setAttribute("transform", g.getAttribute(BASE) ?? g.getAttribute("transform") ?? "");
-      const toPattern = multiply(units, multiply(insideGroups(g, svg), transformOf(probe)));
+      // getBBox is in the part's own space, without its own transform.
+      const toPattern = multiply(units, to);
       for (const [cx, cy] of [[box.x, box.y], [box.x + box.width, box.y], [box.x + box.width, box.y + box.height], [box.x, box.y + box.height]]) {
         const p = applyMove(toPattern, { x: cx, y: cy });
         x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
       }
     }
   });
-  if (!(x1 > x0 || y1 > y0)) return null;
-  const rect = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
-  bounds.set(name, rect);
+  return x1 > x0 || y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+/** A piece's box on the pattern, or a copy's on its fabric, before it's moved, in pattern units. Null while it can't be measured (hidden). */
+function boundsOf(name: string): Rect | null {
+  const known = bounds.get(name);
+  if (known) return known;
+  const svg = shownSvg();
+  if (!svg) return null;
+  const parts = name.startsWith(COPY)
+    ? copiesOf(svg)
+        .filter((c) => c.key === name)
+        .flatMap((c) =>
+          leavesOf(c.el).flatMap((use) => {
+            const piece = shownBy(use, svg);
+            // A <use> shows the piece without the groups it's in.
+            const own = multiply(baseTransformOf(c.el), use === c.el ? NO_MOVE : baseTransformOf(use));
+            return piece ? [{ el: piece, to: multiply(insideGroups(c.el, svg), multiply(own, baseTransformOf(piece))) }] : [];
+          }),
+        )
+    : groupsOf(svg, name).map((g) => ({ el: g, to: multiply(insideGroups(g, svg), baseTransformOf(g)) }));
+  const rect = boxOfParts(svg, parts);
+  if (rect) bounds.set(name, rect);
   return rect;
 }
 
-/** The pieces shown, each with its box where it's been moved to. */
-export function pieceBoxes(): { name: string; quad: Quad }[] {
+/** The pieces of the pattern's page, each with its box where it's been moved to. */
+function patternPieceBoxes(): { name: string; quad: Quad }[] {
   const boxes: { name: string; quad: Quad }[] = [];
   for (const piece of PrepEngine.cachedPrepData?.pieces ?? []) {
     if (!piece.visible) continue;
-    const box = pieceBounds(piece.id);
+    const box = boundsOf(piece.id);
     if (box) boxes.push({ name: piece.id, quad: movedQuad(box, Engine.settings.pieceMoves[piece.id] ?? NO_MOVE) });
+  }
+  return boxes;
+}
+
+/** The pieces shown (the copies on the fabric's page, when a fabric's is), each with its box where it's been moved to. */
+export function pieceBoxes(): { name: string; quad: Quad }[] {
+  const svg = shownSvg();
+  const page = Engine.settings.page;
+  if (!svg || !page || page === "pattern" || !svg.querySelector(`g[data-fabric="${page.replace(/["\\]/g, "")}"]`)) return patternPieceBoxes();
+  const boxes: { name: string; quad: Quad }[] = [];
+  for (const key of new Set(copiesOf(svg).filter((c) => c.fabric === page).map((c) => c.key))) {
+    const box = boundsOf(key);
+    if (box) boxes.push({ name: key, quad: movedQuad(box, Engine.settings.pieceMoves[key] ?? NO_MOVE) });
   }
   return boxes;
 }
 
 /** Where a piece's middle is now. */
 export function pieceCentre(name: string): { x: number; y: number } | null {
-  const box = pieceBounds(name);
+  const box = boundsOf(name);
   return box ? applyMove(Engine.settings.pieceMoves[name] ?? NO_MOVE, rectCentre(box)) : null;
 }
 
