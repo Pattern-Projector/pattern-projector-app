@@ -1253,6 +1253,7 @@ async function importSvgAsPiece(file: File): Promise<void> {
           (g as paper.Group).clipped = false;
         });
         Engine.normalizeImportedStrokes(item, scope);
+        Engine.restoreHiddenDrawnLines(item);
         const createdLayers = Engine.unpackImportedSvgLayers(item, file.name);
         Engine.applyBlendModeToLayers(createdLayers, "multiply");
         Engine.showPatternLayers();

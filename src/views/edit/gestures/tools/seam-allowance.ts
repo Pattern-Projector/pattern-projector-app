@@ -2,9 +2,36 @@
 import * as Engine from "@/views/edit/engine";
 import type { ToolContext } from "../drag";
 
+/** Picks the side of the piece a curve is on, to change its allowance on its own. */
+function pickSide(ctx: ToolContext, path: paper.Path, curveIdx: number) {
+  Engine.setActiveSeamAllowancePath(path, curveIdx);
+  Engine.paperScope!.project.deselectAll();
+  // A hidden line isn't picked: paper.js would still draw it.
+  if (path.visible) {
+    path.selected = true;
+    for (const idx of Engine.getSeamSideCurveIndices(path, curveIdx)) {
+      if (path.curves[idx]) {
+        path.curves[idx].selected = true;
+      }
+    }
+  }
+  ctx.redraw();
+}
+
 export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
   const s = Engine.settings;
   if (!Engine.paperScope) return;
+  // A side's letter picks the side, like pressing the side itself.
+  const letter = Engine.paperScope.project.hitTest(pt, {
+    fill: true,
+    tolerance: 10 / s.zoom,
+    match: (h: paper.HitResult) => h.item?.data?.seamSideCurve !== undefined,
+  });
+  const active = Engine.activeSeamAllowancePath;
+  if (letter && active) {
+    pickSide(ctx, active, letter.item.data.seamSideCurve);
+    return;
+  }
   let targetPath: paper.Path | null = null;
   let clickedCurveIdx: number = -1;
 
@@ -112,15 +139,7 @@ export function pressSeamAllowance(ctx: ToolContext, pt: paper.Point) {
 
     if (hasExistingSA && !actualPath.data?.isSeamAllowance) {
       // Already has a seam allowance: clicking a segment selects its logical side for editing
-      Engine.setActiveSeamAllowancePath(actualPath, clickedCurveIdx);
-      Engine.paperScope.project.deselectAll();
-      actualPath.selected = true;
-      for (const idx of Engine.getSeamSideCurveIndices(actualPath, clickedCurveIdx)) {
-        if (actualPath.curves[idx]) {
-          actualPath.curves[idx].selected = true;
-        }
-      }
-      ctx.redraw();
+      pickSide(ctx, actualPath, clickedCurveIdx);
     } else if (!actualPath.data?.isSeamAllowance) {
       // First click: apply seam allowance to the whole path
       Engine.pushHistory();

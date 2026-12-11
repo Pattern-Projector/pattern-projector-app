@@ -122,7 +122,8 @@ export function showPatternLayers() {
   if (!project) return;
   const hidden = new Set((settings.patternLayers || []).filter((l) => !l.visible).map((l) => l.id));
   project.getItems({ match: (i: paper.Item) => typeof i.data?.layer === "string" }).forEach((item) => {
-    const visible = !hidden.has(item.data.layer);
+    // A line hidden on its own (the one a seam allowance is made from) stays hidden.
+    const visible = !hidden.has(item.data.layer) && !item.data.seamHidden;
     if (!visible) item.selected = false;
     item.visible = visible;
   });

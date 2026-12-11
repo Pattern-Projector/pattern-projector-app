@@ -14,6 +14,7 @@ import { createPenNudge, type PenNudge } from "./pen-nudge";
 import { createNotchCount, type NotchCount } from "./notch-count";
 import { styleSelectedImage, styleSelectedText, styleSelectionOutline } from "./engine/ink";
 import { createPanSnapshot } from "./pan-snapshot";
+import { syncSeamSideLabels } from "./seam-labels";
 
 interface EditCanvasContext {
   workspace: HTMLElement;
@@ -135,6 +136,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
+    if (zoomChanged) syncSeamSideLabels();
     if (zoomChanged && getOpenCuttingPiece()) {
       renderCuttingChoices();
     }

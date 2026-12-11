@@ -229,7 +229,7 @@ function makeHighlightStroke(curve: paper.Curve): paper.Path {
 
 function highlightSeamSegment(path: paper.Path | null, segIdx: number) {
   clearSeamSegmentHighlight();
-  if (!paperScope || !path || segIdx < 0 || !path.curves[segIdx]) return;
+  if (!paperScope || !path || segIdx < 0 || !path.curves[segIdx] || !path.visible) return;
 
   const indices = getSeamSideCurveIndices(path, segIdx);
   if (indices.length === 0) return;
@@ -455,6 +455,8 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   const { lines: editLines, curveIndices } = pathToEditLinesWithIndices(actualPath);
   if (editLines.length === 0) return null;
 
+  // Taking allowance off: the line drawn is the cut line, and the line made sits inside it.
+  const sign = seamDirectionOf(actualPath) === "remove" ? -1 : 1;
   const distancesPx: number[] = editLines.map((_, i) => {
     const curveIdx = curveIndices[i];
     if (existingOverrides[curveIdx] !== undefined) {
@@ -463,9 +465,9 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
       if (!/[a-zA-Z]$/.test(sStr)) {
         sStr += (settings.seamAllowanceUnit || "in");
       }
-      return parseDistanceToPixels(sStr, activeFabric());
+      return sign * parseDistanceToPixels(sStr, activeFabric());
     }
-    return defaultDistPx;
+    return sign * defaultDistPx;
   });
 
   const newEditLines = offsetPath(editLines, distancesPx, isClosed);
@@ -502,6 +504,103 @@ export function applySeamAllowanceToPath(targetPath: paper.Path | paper.Compound
   return saPath;
 }
 
+/** Whether the line drawn for a piece (not its seam allowance line) is hidden. */
+export function drawnLineHidden(path: paper.Item | null): boolean {
+  return !!path?.data?.seamHidden;
+}
+
+/** Hides or shows the line drawn for the piece picked, leaving its seam allowance line. */
+export function toggleDrawnLineHidden() {
+  const path = activeSeamAllowancePath;
+  if (!path) return;
+  pushHistory();
+  const hidden = !drawnLineHidden(path);
+  path.data = { ...(path.data || {}), seamHidden: hidden };
+  path.visible = !hidden;
+  // paper.js draws what's picked even when it's hidden, so a hidden line mustn't stay picked.
+  path.selected = !hidden;
+  path.curves.forEach((c) => (c.selected = false));
+  setActiveSeamAllowancePath(path, selectedSeamSegmentIndex);
+  seamHooks.saveSettings?.();
+}
+
+/** After a pattern is opened: lines hidden when it was saved are hidden again (a saved file doesn't keep that). */
+export function restoreHiddenDrawnLines(root: paper.Item) {
+  for (const path of root.getItems({ match: (i: paper.Item) => !!i.data?.seamHidden && !!i.data?.seamLinkId })) {
+    path.visible = false;
+  }
+}
+
+/**
+ * Lets go of the line the allowance made: it stays on the piece as a line of its own, and the
+ * allowance is no longer worked out from the piece's line.
+ */
+export function detachSeamLine(): boolean {
+  const path = activeSeamAllowancePath;
+  const line = path ? cutLineOf(path) : null;
+  if (!path || !line) return false;
+  pushHistory();
+  path.visible = true;
+  for (const key of ["isSeamAllowance", "sourcePathId", "seamLinkId", "seamFromSplit"]) delete line.data[key];
+  for (const key of ["seamAllowancePathId", "seamLinkId", "segmentOverrides", "seamDirection", "seamHidden", "seamFromSplit"]) {
+    delete path.data[key];
+  }
+  clearSeamSegmentHighlight();
+  activeSeamAllowancePath = null;
+  selectedSeamSegmentIndex = -1;
+  seamHooks.saveSettings?.();
+  return true;
+}
+
+/** Letters A, B, C… (then AA, AB…) for a piece's sides, counted from 0. */
+export function seamSideLetter(index: number): string {
+  let n = index;
+  let label = "";
+  do {
+    label = String.fromCharCode(65 + (n % 26)) + label;
+    n = Math.floor(n / 26) - 1;
+  } while (n >= 0);
+  return label;
+}
+
+/** Each of a piece's sides, in order round it: its letter, and the curves it runs over. */
+export function seamSides(path: paper.Path): { letter: string; curves: number[] }[] {
+  const seen = new Set<number>();
+  const sides: number[][] = [];
+  for (let i = 0; i < path.curves.length; i++) {
+    const side = getSeamSideCurveIndices(path, i);
+    if (side.length === 0 || seen.has(Math.min(...side))) continue;
+    seen.add(Math.min(...side));
+    sides.push(side);
+  }
+  sides.sort((a, b) => Math.min(...a) - Math.min(...b));
+  return sides.map((curves, i) => ({ letter: seamSideLetter(i), curves }));
+}
+
+/** Whether a piece's seam allowance is added outside its line, or taken off inside it. */
+export type SeamDirection = "add" | "remove";
+
+export function seamDirectionOf(path: paper.Item | null): SeamDirection {
+  return path?.data?.seamDirection === "remove" ? "remove" : "add";
+}
+
+/** Changes the piece picked between adding allowance outside its line and taking it off inside. */
+export function setSeamDirection(direction: SeamDirection) {
+  const path = activeSeamAllowancePath;
+  if (!path || seamDirectionOf(path) === direction) return;
+  pushHistory();
+  path.data = { ...(path.data || {}), seamDirection: direction };
+  const side = selectedSeamSegmentIndex;
+  applySeamAllowanceToPath(path, path.data?.segmentOverrides || {});
+  setActiveSeamAllowancePath(path, side);
+  seamHooks.saveSettings?.();
+}
+
+/** Which side (0 for the first) a curve is on, counting the piece's sides in order round it. */
+export function seamSideNumber(path: paper.Path, curveIdx: number): number {
+  return seamSides(path).findIndex((side) => side.curves.includes(curveIdx));
+}
+
 export function updateSelectedSeamAllowanceSegment(distanceVal: number | string) {
   if (!activeSeamAllowancePath) return;
   const num = typeof distanceVal === "string" ? parseFloat(distanceVal) : distanceVal;
@@ -527,13 +626,13 @@ export function updateSelectedSeamAllowanceSegment(distanceVal: number | string)
   seamHooks.saveSettings?.();
 }
 
-/** Whether every side of the piece picked has the same allowance, and they're changed together. */
-export function seamSidesLinked(): boolean {
-  if (!activeSeamAllowancePath || selectedSeamSegmentIndex >= 0) return false;
-  return Object.keys(activeSeamAllowancePath.data?.segmentOverrides || {}).length === 0;
+/** Whether a side of the piece picked is picked or has an allowance of its own: what resetting would undo. */
+export function seamSidesDiffer(): boolean {
+  if (!activeSeamAllowancePath) return false;
+  return selectedSeamSegmentIndex >= 0 || Object.keys(activeSeamAllowancePath.data?.segmentOverrides || {}).length > 0;
 }
 
-/** Gives every side of the piece picked the same allowance again, and changes them together. */
+/** Gives every side of the piece picked the same allowance again, and goes back to changing them together. */
 export function linkSeamSides() {
   const path = activeSeamAllowancePath;
   if (!path) return;
@@ -624,6 +723,9 @@ export function deleteActiveSeamAllowance(): boolean {
   delete activeSeamAllowancePath.data.seamAllowancePathId;
   delete activeSeamAllowancePath.data.seamLinkId;
   delete activeSeamAllowancePath.data.segmentOverrides;
+  delete activeSeamAllowancePath.data.seamDirection;
+  delete activeSeamAllowancePath.data.seamHidden;
+  activeSeamAllowancePath.visible = true;
 
   clearSeamSegmentHighlight();
   activeSeamAllowancePath = null;
