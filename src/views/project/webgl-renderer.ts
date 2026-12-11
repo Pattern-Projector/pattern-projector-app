@@ -19,6 +19,8 @@ interface WebGLRenderParams {
   clipLine: MirrorClipLine | null;
   /** The page shown, in pattern units (see svg-pages.ts): the rest isn't drawn. Null shows it all. */
   page?: { x: number; y: number; w: number; h: number } | null;
+  /** How far past the pattern's edges to rasterize (pattern units), for pieces that have gone over them. */
+  bleed?: number;
   theme: string;
   lineWeight: number;
   visible: boolean;
@@ -319,6 +321,8 @@ export class WebGLPatternRenderer {
    * file several metres across) is far below a pixel per screen pixel, so lines come out blurry.
    * Once the view settles, the visible region is rasterized again at screen resolution.
    */
+  /** See WebGLRenderParams.bleed. */
+  private bleed = 0;
   private detail: (TileTexture & { baseKey: string; pxPerUnit: number; texW: number; texH: number; lineWeight: number }) | null = null;
   private detailPendingKey = "";
   private detailTimer: ReturnType<typeof setTimeout> | null = null;
@@ -634,6 +638,11 @@ export class WebGLPatternRenderer {
     return this.gl !== null && this.program !== null;
   }
 
+  /** Whether a new picture of the pattern is still being made. */
+  public isSyncing(): boolean {
+    return this.pendingKey !== "";
+  }
+
   public hasTexture(): boolean {
     return this.isSupported() && this.textureReady && this.tiles.length > 0;
   }
@@ -670,7 +679,12 @@ export class WebGLPatternRenderer {
 
   /** Identifies what the textures were rasterized from: the SVG, its size and the line weight. */
   private baseKey(patternW: number, patternH: number, lineWeight: number) {
-    return `${this.svgRevision}:${Math.round(patternW)}:${Math.round(patternH)}:${lineWeight}`;
+    return `${this.svgRevision}:${Math.round(patternW)}:${Math.round(patternH)}:${lineWeight}:${this.bleed}`;
+  }
+
+  /** Room past the pattern's edges that's rasterized: for strokes on the edge, or for what's gone over it. */
+  private margin(lineWeight: number) {
+    return Math.max(pageStrokeMargin(lineWeight), this.bleed);
   }
 
   /** The pattern SVG as a standalone document sized patternW × patternH, styled for the texture. */
@@ -767,7 +781,7 @@ export class WebGLPatternRenderer {
     }
 
     const gl = this.gl!;
-    const pad = pageStrokeMargin(lineWeight);
+    const pad = this.margin(lineWeight);
     const baseRect = { x: -pad, y: -pad, w: patternW + pad * 2, h: patternH + pad * 2 };
     const constrained = this.isConstrainedDevice();
     const maxGlTex = Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096, 4096);
@@ -876,6 +890,7 @@ export class WebGLPatternRenderer {
 
   public render(params: WebGLRenderParams) {
     this.lastParams = params;
+    this.bleed = params.bleed ?? 0;
     if (!this.isSupported() || this.destroyed) return;
 
     if (!params.visible) {
@@ -923,7 +938,7 @@ export class WebGLPatternRenderer {
     const baseKey = this.baseKey(pw, ph, params.lineWeight);
     if (this.syncedKey !== baseKey) return;
 
-    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page, pageStrokeMargin(params.lineWeight));
+    const plan = planDetailRegion(params.matrix, pw, ph, sw, sh, params.page, this.margin(params.lineWeight));
     if (!plan) return;
 
     const constrained = this.isConstrainedDevice();
@@ -1343,7 +1358,7 @@ export class WebGLPatternRenderer {
       gl.uniform1f(this.uHasClip, 0.0);
     }
     if (params.page && params.page.w > 0 && params.page.h > 0) {
-      const pad = pageStrokeMargin(params.lineWeight);
+      const pad = this.margin(params.lineWeight);
       gl.uniform1f(this.uHasPage, 1.0);
       gl.uniform4f(this.uPage, params.page.x - pad, params.page.y - pad, params.page.w + pad * 2, params.page.h + pad * 2);
     } else {

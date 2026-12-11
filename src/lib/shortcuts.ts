@@ -57,7 +57,7 @@ const k = (key: string, mods: Omit<KeyCombo, "key"> = {}): KeyCombo => ({ key, .
 
 export const SHORTCUTS = [
   // General
-  { id: "undo", labelKey: "Common.undo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true }), k("u", { mod: true })] },
+  { id: "undo", labelKey: "Common.undo", group: "general", scopes: ALL, keys: [k("z", { mod: true }), k("u", { mod: true })] },
   { id: "redo", labelKey: "Common.redo", group: "general", scopes: IMPORT_EDIT, keys: [k("z", { mod: true, shift: true }), k("y", { mod: true })] },
   { id: "save", labelKey: "Common.save", group: "general", scopes: PROJECT_EDIT, keys: [k("s", { mod: true })] },
   { id: "delete", labelKey: "Common.delete", group: "general", scopes: ALL, keys: [k("Delete"), k("Backspace")] },

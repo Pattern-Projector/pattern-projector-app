@@ -490,6 +490,9 @@
     "lineColourGreen": "Green on black",
     "lines": "Lines",
     "layersAndPieces": "Layers & Pieces",
+    "lockPieces": "Lock pieces",
+    "unlockPieces": "Unlock pieces",
+    "movePiece": "Move piece",
     "page": "Page",
     "saveCalibration": "Save calibration"
   },

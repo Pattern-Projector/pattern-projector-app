@@ -68,6 +68,7 @@ describe("shortcuts", () => {
   it("treats ⌘ and Ctrl alike, and needs the exact modifiers", () => {
     expect(findShortcut(press("z", { metaKey: true }), "import")).toBe("undo");
     expect(findShortcut(press("z", { ctrlKey: true }), "import")).toBe("undo");
+    expect(findShortcut(press("z", { metaKey: true }), "project")).toBe("undo");
     expect(findShortcut(press("Z", { metaKey: true, shiftKey: true }), "import")).toBe("redo");
     expect(findShortcut(press("y", { ctrlKey: true }), "import")).toBe("redo");
     // ⌘R is the browser's reload, not the rectangle tool.

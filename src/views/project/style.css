@@ -365,6 +365,17 @@ html:not([data-show-labels="true"]) .view-project .line-settings-toolbar.is-pinn
   filter: none !important;
 }
 
+/* A piece is being moved: the pattern as it is on the page, until the GPU's picture is made again. */
+.project-workspace.moving-piece .pattern-layer:not(.magnifier-content) > svg {
+  display: block !important;
+  opacity: 1 !important;
+  filter: var(--theme-filter, none) !important;
+}
+
+.project-workspace.moving-piece > canvas {
+  visibility: hidden !important;
+}
+
 .project-workspace.webgl-ready .mirrored-layer {
   display: none !important;
 }

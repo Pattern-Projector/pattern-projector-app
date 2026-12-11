@@ -85,6 +85,8 @@ const ICONS = {
   // The "mirror this side" buttons beside a guideline: an arc over toward the line.
   mirror_side_left: "arrow-arc-left:bold",
   mirror_side_right: "arrow-arc-right:bold",
+  lock: "lock",
+  lock_open: "lock-open",
   more_horiz: "dots-three:regular",
   more_vert: "dots-three-vertical:bold",
   near_me: "navigation-arrow",
@@ -103,6 +105,7 @@ const ICONS = {
   rect_select: "selection",
   redo: "arrow-u-up-right:regular",
   remove: "minus:regular",
+  reset: "arrow-counter-clockwise:regular",
   resize: "resize",
   rotate_right: "arrow-clockwise:regular",
   // A cut piece the right way up; turned over, it's shown mirrored.

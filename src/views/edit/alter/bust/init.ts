@@ -247,29 +247,34 @@ export function reinitBustTemplate() {
   initBustTemplate(lastBox);
 }
 
-export function flipBustTemplate() {
+/** Turns the template over, side to side (or top to bottom with `upAndDown`), about its middle. */
+export function flipBustTemplate(upAndDown = false) {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
 
-  const centerX = templateCentre(t).x;
+  const middle = templateCentre(t);
+  const mirror = (p: paper.Point) => {
+    if (upAndDown) p.y = 2 * middle.y - p.y;
+    else p.x = 2 * middle.x - p.x;
+  };
 
-  t.apex.x = 2 * centerX - t.apex.x;
-  if (t.cfNeck) t.cfNeck.x = 2 * centerX - t.cfNeck.x;
-  t.waistPoint.x = 2 * centerX - t.waistPoint.x;
-  t.armholePoint1.x = 2 * centerX - t.armholePoint1.x;
-  if (t.armscyeSide) t.armscyeSide.x = 2 * centerX - t.armscyeSide.x;
-  t.shoulderPoint.x = 2 * centerX - t.shoulderPoint.x;
-  t.neckPoint.x = 2 * centerX - t.neckPoint.x;
-  t.armholePoint4.x = 2 * centerX - t.armholePoint4.x;
-  t.armholePoint5.x = 2 * centerX - t.armholePoint5.x;
-  if (t.waistSide) t.waistSide.x = 2 * centerX - t.waistSide.x;
-  if (t.waistCenter) t.waistCenter.x = 2 * centerX - t.waistCenter.x;
-  if (t.sideSeamControl) t.sideSeamControl.x = 2 * centerX - t.sideSeamControl.x;
-  if (t.sideSeamControlUpper) t.sideSeamControlUpper.x = 2 * centerX - t.sideSeamControlUpper.x;
-  if (t.sideSeamControlLower) t.sideSeamControlLower.x = 2 * centerX - t.sideSeamControlLower.x;
-  for (const p of Object.values(t.extraPoints || {})) p.x = 2 * centerX - p.x;
-  t.waistSlashStart.x = 2 * centerX - t.waistSlashStart.x;
-  t.waistSlashEnd.x = 2 * centerX - t.waistSlashEnd.x;
+  mirror(t.apex);
+  if (t.cfNeck) mirror(t.cfNeck);
+  mirror(t.waistPoint);
+  mirror(t.armholePoint1);
+  if (t.armscyeSide) mirror(t.armscyeSide);
+  mirror(t.shoulderPoint);
+  mirror(t.neckPoint);
+  mirror(t.armholePoint4);
+  mirror(t.armholePoint5);
+  if (t.waistSide) mirror(t.waistSide);
+  if (t.waistCenter) mirror(t.waistCenter);
+  if (t.sideSeamControl) mirror(t.sideSeamControl);
+  if (t.sideSeamControlUpper) mirror(t.sideSeamControlUpper);
+  if (t.sideSeamControlLower) mirror(t.sideSeamControlLower);
+  for (const p of Object.values(t.extraPoints || {})) mirror(p);
+  mirror(t.waistSlashStart);
+  mirror(t.waistSlashEnd);
   alterState.waistCutStart = t.waistSlashStart.clone();
   alterState.waistCutEnd = t.waistSlashEnd.clone();
 

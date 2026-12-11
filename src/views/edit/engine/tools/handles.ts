@@ -437,7 +437,7 @@ function arrowHead(tip: paper.Point, dir: paper.Point, size: number): paper.Path
 
 /**
  * The box round what's picked: a soft rounded outline, with round buttons to drag: above it to
- * move (left) and turn (right) it, and at its top-right corner to resize it (when it can be).
+ * move, turn and flip it, and at its top-right corner to resize it (when it can be).
  */
 function isCoarsePointer(): boolean {
   if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
@@ -492,25 +492,22 @@ export function drawTurnButton(group: paper.Group, center: paper.Point, zoom: nu
   buttonMark(group, new scope.Path([to.add(tangent), to.add(side), to.subtract(side)]), true);
 }
 
-/** A round Flip button, drawn as a shape and its mirror image either side of a line. */
-export function drawFlipButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>) {
+/**
+ * A round Flip button, drawn as a shape and its mirror image either side of a line. `upAndDown`:
+ * the mirror lines are across, for flipping top to bottom.
+ */
+export function drawFlipButton(group: paper.Group, center: paper.Point, zoom: number, data: Record<string, unknown>, upAndDown = false) {
   const scope = paperScope!;
   const r = buttonRadius(zoom);
   selectionButton(group, center, r, data);
   const h = r * 0.42;
   const gap = r * 0.12;
   const w = r * 0.5;
-  buttonMark(group, new scope.Path.Line(center.add(new scope.Point(0, -h - gap)), center.add(new scope.Point(0, h + gap))));
-  buttonMark(group, new scope.Path([
-    center.add(new scope.Point(-gap * 1.5, -h)),
-    center.add(new scope.Point(-gap * 1.5, h)),
-    center.add(new scope.Point(-w, h)),
-  ]), true);
-  const mirror = new scope.Path([
-    center.add(new scope.Point(gap * 1.5, -h)),
-    center.add(new scope.Point(gap * 1.5, h)),
-    center.add(new scope.Point(w, h)),
-  ]);
+  // Points along the mirror line (a) and across it (b); turned a quarter for top to bottom.
+  const at = (along: number, across: number) => center.add(upAndDown ? new scope.Point(along, across) : new scope.Point(across, along));
+  buttonMark(group, new scope.Path.Line(at(-h - gap, 0), at(h + gap, 0)));
+  buttonMark(group, new scope.Path([at(-h, -gap * 1.5), at(h, -gap * 1.5), at(h, -w)]), true);
+  const mirror = new scope.Path([at(-h, gap * 1.5), at(h, gap * 1.5), at(h, w)]);
   mirror.closed = true;
   buttonMark(group, mirror);
 }
@@ -545,15 +542,14 @@ function drawSelectionBox(
 
   const { y: topY, spacing: pairSpacing } = topButtonRow(bounds, zoom);
 
-  // Move (left) and Turn (right): side by side above the box.
-  if (moveData) {
-    const moveCenter = new scope.Point(bounds.center.x - pairSpacing, topY);
-    drawMoveButton(group, moveCenter, zoom, { ...moveData, isMoveHandle: true });
-  }
-
-  // Turn: above the box (to the right of Move when Move is present, or centered).
-  const center = new scope.Point(moveData ? bounds.center.x + pairSpacing : bounds.center.x, topY);
-  drawTurnButton(group, center, zoom, { ...rotateData, isRotateHandle: true });
+  // Move, Turn and the two Flips, side by side above the box and centred on it (no Move when it's dragged itself).
+  const row: ((center: paper.Point) => void)[] = [
+    ...(moveData ? [(c: paper.Point) => drawMoveButton(group, c, zoom, { ...moveData, isMoveHandle: true })] : []),
+    (c: paper.Point) => drawTurnButton(group, c, zoom, { ...rotateData, isRotateHandle: true }),
+    (c: paper.Point) => drawFlipButton(group, c, zoom, { isFlipHandle: true }),
+    (c: paper.Point) => drawFlipButton(group, c, zoom, { isFlipHandle: true, flipUpAndDown: true }, true),
+  ];
+  row.forEach((draw, i) => draw(new scope.Point(bounds.center.x + (i - (row.length - 1) / 2) * 2 * pairSpacing, topY)));
 
   // Resize: on the top-right corner, with a two-way "/" arrow across it.
   if (!scaleData) return;

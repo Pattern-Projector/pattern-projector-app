@@ -85,6 +85,9 @@ export const LOCAL_KEYS = new Set([
   "showRotateMenu",
   "showLineWeightMenu",
   "activePointIndex",
+  // The handles for moving pieces are for the controller; the projection shows them moved.
+  "piecesUnlocked",
+  "selectedPiece",
 ]);
 
 /** The settings to send: everything but the local ones, with the corners in projector pixels. */

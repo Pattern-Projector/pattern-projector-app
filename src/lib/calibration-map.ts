@@ -5,7 +5,7 @@ import { getPerspectiveMatrix, type Matrix3x3, type Point } from "./canvas-utils
  * grid is. Every view that goes between the mat and the screen does it through this file, so
  * there is one place to change how the mat is mapped.
  */
-export interface Calibration {
+interface Calibration {
   points: Point[];
   width: number;
   height: number;

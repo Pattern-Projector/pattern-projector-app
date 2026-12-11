@@ -5,18 +5,16 @@
  * points as small chips the colour of the cards.
  */
 import { paperScope } from "./state";
+import { INK_KEY, INK_SURFACE } from "@/lib/ink-colours";
 
-/**
- * The light theme's colours, whatever the theme: what's drawn sits on the pattern's white paper,
- * so the dark themes' pale colours wouldn't show up on it. The edit view's denim and the cards.
- */
-export const INK_KEY = "#2f5d8a";
+export { INK_KEY } from "@/lib/ink-colours";
+
 /**
  * The colour of what's drawn onto the pattern (lines, notches, grainlines), apart from the key
  * colour the selection and points use, so a drawn line never reads as picked.
  */
 export const PATH_COLOR = "#7341a8";
-const SURFACE = "#fffdf8";
+const SURFACE = INK_SURFACE;
 
 /** The dashes of a guide line, on screen: like the stitch round what's picked elsewhere. */
 const STITCH_DASH = [5, 4];

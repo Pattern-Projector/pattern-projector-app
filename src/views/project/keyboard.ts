@@ -19,6 +19,9 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
       case "save":
         ctx.callbacks.save?.();
         return true;
+      case "undo":
+        // Only takes back piece moves, and only while the pieces are unlocked.
+        return ctx.callbacks.undoPieces?.() ?? false;
       case "cancel":
         Actions.cancelOrDeselect(ctx);
         return true;

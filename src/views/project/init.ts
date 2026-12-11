@@ -8,6 +8,7 @@ import type { ProjectContext } from "./types";
 import { applyLayerVisibility, applyPieceVisibility } from "@/lib/pattern-layers";
 import { loadStylesFromSvg, applyStyleEdits } from "./edits";
 import { placePatternSvg } from "./place-pattern";
+import { applyPieceMoves, forgetPieceBounds } from "./piece-moves";
 import { afterPaint } from "@/lib/opening";
 
 const hasRealContent = () => 
@@ -48,6 +49,8 @@ export const initPattern = async (
       applyStyleEdits(dom.patternLayer, [dom.magContent]);
       applyLayerVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.layers || []);
       applyPieceVisibility(dom.patternLayer, PrepEngine.cachedPrepData?.pieces || []);
+      forgetPieceBounds();
+      applyPieceMoves(dom.patternLayer);
       vs.renderingFile = "";
       updateTransform();
       refreshView();
@@ -75,6 +78,8 @@ export const initPattern = async (
     if (dom.mirroredLayer) dom.mirroredLayer.innerHTML = "";
     updateCachedPages();
     loadStylesFromSvg(finalText);
+    forgetPieceBounds();
+    applyPieceMoves(dom.patternLayer);
     vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
   };
 

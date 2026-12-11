@@ -171,6 +171,10 @@ export interface ProjectInteractionContext {
     editDraftingText?: (index: number) => void;
     /** Whether the pattern has layers (the Layers tab is hidden otherwise). */
     hasLayers?: () => boolean;
+    /** Pieces have been moved, turned or flipped: show them where they are now. */
+    piecesChanged?: (live?: boolean) => void;
+    /** Takes back the last piece move. False if there's nothing to take back. */
+    undoPieces?: () => boolean;
   };
 }
 

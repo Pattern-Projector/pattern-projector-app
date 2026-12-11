@@ -9,6 +9,8 @@ import {
 import { mmul, getProjectorMatrix3x3, transformPointSafe, getZoomedOutView, getActiveMirror, getFlipAlongLineMatrix, type Matrix3x3 } from "@/views/project/engine";
 import { draftingLinePathD, draftingSegmentCount, draftingWaymarks } from "@/views/project/engine";
 import { getMirrorClipLine } from "@/views/project/webgl-renderer";
+import { pieceBoxes } from "@/views/project/piece-moves";
+import { piecesEditable, renderPieceHandles } from "@/components/pieces/overlay";
 
 interface DraftingOverlayContext {
   isPanning: boolean;
@@ -47,7 +49,14 @@ export function renderDraftingOverlay(
   };
 
   const mirror = getActiveMirror(settings);
-  if (!mirror) return { display: "block", innerHTML: drawShapes(viewMatrix()) };
+  // Pieces that can be moved: their outlines and the picked one's handles, over the drawn shapes.
+  if (!mirror) {
+    const view = viewMatrix();
+    const pieces = piecesEditable(settings)
+      ? renderPieceHandles(pieceBoxes(), settings.selectedPiece, view, ctx.workspaceRect)
+      : { under: "", over: "" };
+    return { display: "block", innerHTML: pieces.under + drawShapes(view) + pieces.over };
+  }
 
   // Mirrored: the marks go with the pattern. The kept side shows them as drawn; the other side
   // shows the kept side's marks reflected across the line, and marks drawn on that side are

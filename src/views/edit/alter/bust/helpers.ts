@@ -775,7 +775,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   addHandle(wSide, "waistSide", i18n("Bust.marks.waistSide"), blue, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(wCenter, "waistCenter", i18n(isPrincess ? "Bust.marks.waistPanel" : "Bust.marks.waistCenter"), blue, 6.5, new scope.Point(0, -14 / zoom));
 
-  // Move, Turn and Flip, above the template while it's being put on the piece.
+  // Move, Turn and the two Flips, above the template while it's being put on the piece.
   if (!isAdjusted && !isPrincess) {
     const area = bustTemplateArea();
     if (area) {
@@ -785,10 +785,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       const clear = clearViewArea() ?? box;
       const step = spacing * 2;
       const y = Math.max(above, clear.top + r + 4 / zoom);
-      const x = Math.min(Math.max(box.center.x, clear.left + step + r), clear.right - step - r);
-      Engine.drawMoveButton(hGroup, new scope.Point(x - step, y), zoom, { isHelper: true, isBustMove: true });
-      Engine.drawTurnButton(hGroup, new scope.Point(x, y), zoom, { isHelper: true, isBustTurn: true });
-      Engine.drawFlipButton(hGroup, new scope.Point(x + step, y), zoom, { isHelper: true, isBustFlip: true });
+      const x = Math.min(Math.max(box.center.x, clear.left + step * 1.5 + r), clear.right - step * 1.5 - r);
+      Engine.drawMoveButton(hGroup, new scope.Point(x - step * 1.5, y), zoom, { isHelper: true, isBustMove: true });
+      Engine.drawTurnButton(hGroup, new scope.Point(x - step * 0.5, y), zoom, { isHelper: true, isBustTurn: true });
+      Engine.drawFlipButton(hGroup, new scope.Point(x + step * 0.5, y), zoom, { isHelper: true, isBustFlip: true });
+      Engine.drawFlipButton(hGroup, new scope.Point(x + step * 1.5, y), zoom, { isHelper: true, isBustFlip: true, flipUpAndDown: true }, true);
     }
   }
 

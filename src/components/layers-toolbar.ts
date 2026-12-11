@@ -5,6 +5,7 @@ import { renderSegmentedControl } from "@/components/segmented-control";
 import { ProjectSettings } from "@/views/project/engine";
 import { attachScrollPersistence } from "@/lib/scroll-persistence";
 import { makeFloatingDraggable } from "@/components/toolbar/floating-drag";
+import { renderButton } from "@/components/button";
 
 type ShowList = "layers" | "pieces";
 
@@ -22,9 +23,19 @@ interface ShowPageActions {
   pick: (id: string) => void;
 }
 
+/** The lock on pieces: locked, they can't be moved by mistake. */
+interface PieceLockActions {
+  isUnlocked: () => boolean;
+  toggle: () => void;
+  canUndo: () => boolean;
+  undo: () => void;
+  canReset: () => boolean;
+  reset: () => void;
+}
+
 interface LayersToolbarActions {
   layers: ShowListActions;
-  pieces: ShowListActions;
+  pieces: ShowListActions & { lock?: PieceLockActions };
   pages?: ShowPageActions;
   /** Draws the toolbar again, after switching lists. */
   refresh: () => void;
@@ -87,10 +98,29 @@ export function renderLayersToolbar(
           }),
         ])]
       : []),
+    ...(current === "pieces" && hasPieces && actions.pieces.lock ? pieceLockButtons(actions.pieces.lock) : []),
     ...(hasLayers || hasPieces ? [listComponent.container] : []),
   ]);
 
   makeFloatingDraggable(toolbar, { id: "project-toolbar", orientation: "horizontal" });
   attachScrollPersistence(toolbar, "layers-toolbar", "x");
   return toolbar;
+}
+
+function pieceLockButtons(lock: PieceLockActions): HTMLElement[] {
+  const unlocked = lock.isUnlocked();
+  const lockButton = renderButton({
+    variant: "ghost",
+    iconOnly: true,
+    active: unlocked,
+    icon: unlocked ? "lock_open" : "lock",
+    title: unlocked ? t("Project.lockPieces") : t("Project.unlockPieces"),
+    onclick: lock.toggle,
+  });
+  if (!unlocked) return [lockButton];
+  return [
+    lockButton,
+    renderButton({ variant: "ghost", iconOnly: true, icon: "undo", title: t("Common.undo"), disabled: !lock.canUndo(), onclick: lock.undo }),
+    renderButton({ variant: "ghost", iconOnly: true, icon: "reset", title: t("Common.reset"), disabled: !lock.canReset(), onclick: lock.reset }),
+  ];
 }

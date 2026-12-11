@@ -1,6 +1,7 @@
 import * as Engine from "@/views/project/engine";
 import { state } from "@/state";
 import { applyDraftedBoundsToPatternLayer, getProjectSvgWithAnnotations } from "./drafted-svg";
+import { withoutPieceBase } from "./piece-moves";
 import type { ProjectContext } from "./types";
 
 /** Saving the project, and exporting it as a PDF or SVG, with what's drafted on it written in. */
@@ -15,7 +16,7 @@ export function createProjectSave(ctx: ProjectContext) {
     Engine.saveSettings();
     ctx.refreshView();
     import("@/lib/pdf-export").then(({ exportSvgContent }) => {
-      exportSvgContent(svgContent, format, fileName, loadAfterExport, pdfOptions);
+      exportSvgContent(withoutPieceBase(svgContent), format, fileName, loadAfterExport, pdfOptions);
     });
   };
 

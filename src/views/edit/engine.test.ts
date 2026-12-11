@@ -3694,12 +3694,14 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       expect(tbAll.querySelector(".stepper-prefix")?.textContent).toBe("SA");
       expect(tbAll.querySelector(".control-group label")).toBeNull();
 
-      for (const [idx, expected] of [[0, "a"], [1, "b"], [2, "c"], [26, "aa"]] as const) {
+      for (const [idx, expected] of [[0, "A"], [1, "B"], [2, "C"]] as const) {
         Engine.setActiveSeamAllowancePath(path, idx);
         const tbSide = renderEditToolbar(actions);
         expect(tbSide.querySelector(".stepper-prefix")?.textContent).toBe(expected);
         expect(tbSide.querySelector(".control-group label")).toBeNull();
       }
+      // A piece with more than 26 sides carries on AA, AB… (the rectangle here has only four).
+      expect(Engine.seamSideLetter(26)).toBe("AA");
 
       Engine.setActiveSeamAllowancePath(null, -1);
       Engine.settings.activeTool = "select";
