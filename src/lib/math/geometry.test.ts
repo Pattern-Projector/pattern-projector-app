@@ -190,3 +190,73 @@ describe("offsetPath", () => {
     }
   });
 });
+
+describe("offsetPath on curves", () => {
+  type Pt = { x: number; y: number };
+  const at = (l: EditLine, t: number): Pt => {
+    if (l.cx1 === undefined) return { x: l.x1 + (l.x2 - l.x1) * t, y: l.y1 + (l.y2 - l.y1) * t };
+    const m = 1 - t;
+    const f = (a: number, b: number, c: number, d: number) => m * m * m * a + 3 * m * m * t * b + 3 * m * t * t * c + t * t * t * d;
+    return { x: f(l.x1, l.cx1, l.cx2!, l.x2), y: f(l.y1, l.cy1!, l.cy2!, l.y2) };
+  };
+  const dense = (lines: EditLine[], n = 400) => lines.flatMap((l) => Array.from({ length: n }, (_, i) => at(l, i / n)));
+  /** Where the line turns by more than 5°: a corner is mitred, so it isn't `d` from the line there. */
+  const cornersOf = (src: EditLine[]): Pt[] =>
+    src.flatMap((l, i) => {
+      const dir = (line: EditLine, t: number) => {
+        const a = at(line, Math.max(0, t - 1e-4));
+        const b = at(line, Math.min(1, t + 1e-4));
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+      };
+      const a = dir(l, 1);
+      const b = dir(src[(i + 1) % src.length], 0);
+      return a.x * b.x + a.y * b.y < Math.cos((5 * Math.PI) / 180) ? [{ x: l.x2, y: l.y2 }] : [];
+    });
+  /** How far the offset strays from `d` away from the original line and its corners, at its worst. */
+  const worstError = (src: EditLine[], out: EditLine[], d: number) => {
+    const ref = dense(src, 800);
+    const corners = cornersOf(src);
+    let worst = 0;
+    for (const p of dense(out, 60)) {
+      if (corners.some((c) => Math.hypot(p.x - c.x, p.y - c.y) < 2.2 * Math.abs(d))) continue;
+      let best = Infinity;
+      for (const q of ref) best = Math.min(best, Math.hypot(p.x - q.x, p.y - q.y));
+      worst = Math.max(worst, Math.abs(best - Math.abs(d)));
+    }
+    return worst;
+  };
+  const K = 0.5523;
+  /** A rectangle with round corners of radius r. */
+  const rounded = (w: number, h: number, r: number): EditLine[] => [
+    { x1: r, y1: 0, x2: w - r, y2: 0 },
+    { x1: w - r, y1: 0, x2: w, y2: r, cx1: w - r + K * r, cy1: 0, cx2: w, cy2: r - K * r },
+    { x1: w, y1: r, x2: w, y2: h - r },
+    { x1: w, y1: h - r, x2: w - r, y2: h, cx1: w, cy1: h - r + K * r, cx2: w - r + K * r, cy2: h },
+    { x1: w - r, y1: h, x2: r, y2: h },
+    { x1: r, y1: h, x2: 0, y2: h - r, cx1: r - K * r, cy1: h, cx2: 0, cy2: h - r + K * r },
+    { x1: 0, y1: h - r, x2: 0, y2: r },
+    { x1: 0, y1: r, x2: r, y2: 0, cx1: 0, cy1: r - K * r, cx2: r - K * r, cy2: 0 },
+  ];
+  /** A long strip with a tight, lopsided end (like a facing). */
+  const strip: EditLine[] = [
+    { x1: 0, y1: 400, x2: 20, y2: 60, cx1: 5, cy1: 250, cx2: 0, cy2: 150 },
+    { x1: 20, y1: 60, x2: 90, y2: 0, cx1: 20, cy1: 20, cx2: 55, cy2: 0 },
+    { x1: 90, y1: 0, x2: 110, y2: 400, cx1: 125, cy1: 60, cx2: 115, cy2: 250 },
+    { x1: 110, y1: 400, x2: 0, y2: 400 },
+  ];
+
+  it("keeps the allowance the same width round a rounded corner", () => {
+    const src = rounded(300, 200, 40);
+    for (const d of [48, -20]) expect(worstError(src, offsetPath(src, d, true), d)).toBeLessThan(0.5);
+  });
+
+  it("keeps the allowance the same width round a tight lopsided end", () => {
+    for (const d of [48, -48]) expect(worstError(strip, offsetPath(strip, d, true), d)).toBeLessThan(0.5);
+  });
+
+  it("keeps the allowance the same width along a single open curve", () => {
+    const arc = [rounded(300, 200, 100)[1]];
+    expect(worstError(arc, offsetPath(arc, 48, false), 48)).toBeLessThan(0.5);
+  });
+});
