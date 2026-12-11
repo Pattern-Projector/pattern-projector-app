@@ -6,6 +6,7 @@
 import { setSeamBaseWidths } from "@/lib/seam-strokes";
 import * as Engine from "@/views/project/engine";
 import { updateTransform, setStitchedDimensionsOverride } from "@/views/project/rendering";
+import { forgetPieceBounds } from "@/views/project/piece-moves";
 import { WebGLPatternRenderer } from "@/views/project/webgl-renderer";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderButton } from "@/components/button";
@@ -148,6 +149,8 @@ export function startProjectorWindow(sessionId: string, { native = false }: { na
       patternLayer.innerHTML = p.svg;
       setSeamBaseWidths(patternLayer);
       mirroredLayer.innerHTML = "";
+      // Pieces may have moved: how far the page reaches is measured again.
+      forgetPieceBounds();
       webglRenderer.invalidateTexture();
       hasPattern = true;
     }
