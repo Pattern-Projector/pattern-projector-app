@@ -201,6 +201,105 @@ function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.Path
   return part;
 }
 
+/** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
+const CORNER_REACH = 40;
+
+/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
+function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
+  const [first] = [...lines].sort((a, b) => b.length - a.length);
+  if (!first) return null;
+  const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
+  const used = new Set([first]);
+  for (;;) {
+    const tail = ring[ring.length - 1].line.lastSegment.point;
+    if (ring.length >= 3 && tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH) return ring;
+    let best: { source: paper.Path; flip: boolean } | null = null;
+    let bestDist = CORNER_REACH;
+    for (const source of lines) {
+      if (used.has(source)) continue;
+      for (const flip of [false, true]) {
+        const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
+        if (d <= bestDist) {
+          best = { source, flip };
+          bestDist = d;
+        }
+      }
+    }
+    if (!best) return null;
+    used.add(best.source);
+    const line = best.source.clone({ insert: false }) as paper.Path;
+    if (best.flip) line.reverse();
+    ring.push({ source: best.source, line });
+  }
+}
+
+/** Where two straight lines meeting at a gap would cross if carried on, or null (a curve, or lines running on, not turning). */
+function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
+  const end = a.lastSegment;
+  const start = b.firstSegment;
+  if (!end.handleIn.isZero() || !start.handleOut.isZero()) return null;
+  const da = a.getTangentAt(a.length);
+  const db = b.getTangentAt(0);
+  const cross = da.x * db.y - da.y * db.x;
+  if (Math.abs(cross) < 0.2) return null;
+  const gap = start.point.subtract(end.point);
+  const along = (gap.x * db.y - gap.y * db.x) / cross;
+  const meet = end.point.add(da.multiply(along));
+  return meet.getDistance(end.point) <= CORNER_REACH * 2 && meet.getDistance(start.point) <= CORNER_REACH * 2 ? meet : null;
+}
+
+/**
+ * A piece drawn as separate lines (with small gaps at the corners, so no closed outline) gets one
+ * closed outline in place of those lines, so the seam can split it. Lines that turn at a gap are
+ * carried on to where they cross; lines that run on are joined straight across. Returns the
+ * outline, or null if the lines don't go round a piece.
+ */
+function closeDrawnOutline(items: paper.Item[]): paper.Path | null {
+  const scope = Engine.paperScope!;
+  const lines = items.filter(
+    (i): i is paper.Path => i.className === "Path" && !(i as paper.Path).closed && (i as paper.Path).length > 20 && !i.data?.isNotch && !i.data?.isGrainline,
+  );
+  const ring = ringOfLines(lines);
+  if (!ring) return null;
+  // Carry each corner's two lines on to where they cross.
+  ring.forEach(({ line }, i) => {
+    const next = ring[(i + 1) % ring.length].line;
+    const meet = cornerBetween(line, next);
+    if (!meet) return;
+    line.lastSegment.point = meet;
+    next.firstSegment.point = meet.clone();
+  });
+  const outline = new scope.Path({ insert: false });
+  for (const { line } of ring) {
+    for (const seg of line.segments) {
+      const last = outline.lastSegment;
+      if (last && last.point.getDistance(seg.point) < 1e-6) last.handleOut = seg.handleOut.clone();
+      else outline.add(new scope.Segment(seg.point, seg.handleIn, seg.handleOut));
+    }
+  }
+  const [head, tail] = [outline.firstSegment, outline.lastSegment];
+  if (outline.segments.length > 1 && head.point.getDistance(tail.point) < 1e-6) {
+    head.handleIn = tail.handleIn.clone();
+    tail.remove();
+  }
+  outline.closed = true;
+
+  const [{ source: main }] = [...ring].sort((a, b) => b.source.length - a.source.length);
+  outline.strokeColor = main.strokeColor;
+  outline.strokeWidth = main.strokeWidth;
+  outline.dashArray = main.dashArray;
+  outline.strokeScaling = main.strokeScaling;
+  outline.fillColor = null;
+  outline.data = { ...(main.data || {}) };
+  outline.insertAbove(main);
+  for (const { source } of ring) {
+    items.splice(items.indexOf(source), 1);
+    source.remove();
+  }
+  items.push(outline);
+  return outline;
+}
+
 /**
  * Splits what's in `layer` along the seam: the outline (with seam allowance added along the seam)
  * and lines inside it are cut, and everything else goes to the side it's on. Each item is marked
@@ -218,9 +317,15 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tin
   const crossing = (item: paper.Item) =>
     (item.className === "Path" || item.className === "CompoundPath") && (item as paper.PathItem).getIntersections(areas.long).length > 0;
   // The outermost outline crossed is the cutting line: it gets the seam allowance.
-  const outline = items
-    .filter((i) => isClosedShape(i) && crossing(i))
-    .sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height)[0] as paper.PathItem | undefined;
+  const outermost = () =>
+    items
+      .filter((i) => isClosedShape(i) && crossing(i))
+      .sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height)[0] as paper.PathItem | undefined;
+  let outline = outermost();
+  if (!outline) {
+    closeDrawnOutline(items);
+    outline = outermost();
+  }
   if (!outline) {
     for (const item of items) markSide(item, areas.sideAt(item.bounds.center));
     return false;

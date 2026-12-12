@@ -632,6 +632,36 @@ describe("Where a bodice's centre front is", () => {
     });
   });
 
+  it("splits a piece drawn as separate lines with small gaps at its corners", () => {
+    const piece = new scope.Layer({ name: "Leg" });
+    piece.activate();
+    Engine.settings.activeLayerName = "Leg";
+    // The same 200 by 300 shape as the skirt, but four lines that stop short of each corner.
+    const sides: Array<[number, number, number, number]> = [
+      [108, 100, 292, 100],
+      [300, 108, 300, 392],
+      [292, 400, 108, 400],
+      [100, 392, 100, 108],
+    ];
+    for (const [x1, y1, x2, y2] of sides) {
+      new scope.Path.Line({ from: [x1, y1], to: [x2, y2], strokeColor: "black", parent: piece });
+    }
+    AlterEngine.startAlteration("add_seam");
+    expect(AlterEngine.seamSplitsPiece()).toBe(true);
+
+    const sa = alter.bustSeamAllowancePx;
+    AlterEngine.commitAlteration();
+    const top = layerNamed("Leg part 1")!;
+    const bottom = layerNamed("Leg part 2")!;
+    expect(top.visible && bottom.visible).toBe(true);
+    // Each part has a closed outline reaching the seam allowance past the seam.
+    const heights = [outlineOf(top), outlineOf(bottom)].map((o) => o.bounds.height).sort((a, b) => a - b);
+    expect(heights[0]).toBeCloseTo(100 + sa, 0);
+    expect(heights[1]).toBeCloseTo(200 + sa, 0);
+    // The corners are carried on to where the lines cross, not cut off across the gaps.
+    for (const part of [top, bottom]) expect(outlineOf(part).bounds.width).toBeCloseTo(200, 0);
+  });
+
   it("goes by a centre front label", () => {
     const layer = new scope.Layer();
     new scope.Path.Rectangle({ point: [100, 100], size: [200, 300], strokeColor: "black" });
