@@ -1,7 +1,7 @@
 import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { holdWaypoints, setSelectedWaypoint, splitLineAt, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
+import { getSelectedWaypoints, holdWaypoints, isSameWaypoint, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 import { getLayerContentBounds } from "../layout";
 
@@ -222,9 +222,19 @@ export function closeLine(path: paper.Path, record = true): boolean {
   return true;
 }
 
+/** Where the points and waypoints picked are (in their line's coordinates). */
+export function selectedNodePositions(): paper.Point[] {
+  return [...selectedSegmentsForHandles.map((seg) => seg.point), ...selectedWaypointPoints()];
+}
+
+/** How many points and waypoints are picked. */
+export function selectedNodeCount(): number {
+  return selectedSegmentsForHandles.length + getSelectedWaypoints().length;
+}
+
 export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   if (!paperScope || !paperScope.project) return false;
-  if (!selectedPathForHandles || selectedSegmentsForHandles.length === 0) return false;
+  if (!selectedPathForHandles || selectedNodeCount() === 0) return false;
   if (deltaX === 0 && deltaY === 0) return false;
 
   const path = selectedPathForHandles;
@@ -236,13 +246,14 @@ export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
   selectedPathForHandles = path;
   selectedSegmentsForHandles = segmentsToMove;
 
-  // Waypoints stay where they are, and the lines bend through them from the points' new places.
+  // The waypoints not picked stay where they are, and the lines bend through them from the
+  // points' new places.
   const held = holdWaypoints(path);
   const delta = new paperScope.Point(deltaX, deltaY);
   for (const seg of selectedSegmentsForHandles) {
     seg.point = seg.point.add(delta);
   }
-  held.refit();
+  held.refit((p) => p.add(delta));
   updatePathHandles(selectedPathForHandles);
   if (handlesHooks.saveSettings) {
     handlesHooks.saveSettings();
@@ -296,27 +307,38 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
   }
 
   const matchedSegments: paper.Segment[] = [];
+  const matchedWaypoints: WaypointRef[] = [];
   let matchedPath: paper.Path | null = selectedPathForHandles;
   const isBox = !!selectionPath.data?.isBox;
   const boxBounds = selectionPath.bounds;
   const inLasso = lassoContains(selectionPath);
   // Points just outside the lasso's line count too.
   const nearBounds = boxBounds.expand(12);
+  const isInside = (globalPt: paper.Point) =>
+    isBox
+      ? boxBounds.contains(globalPt)
+      : inLasso(globalPt) || (nearBounds.contains(globalPt) && !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
 
   for (const path of candidatePaths) {
     for (const seg of path.segments) {
-      const globalPt = path.localToGlobal(seg.point);
-      const isInside = isBox
-        ? boxBounds.contains(globalPt)
-        : inLasso(globalPt) || (nearBounds.contains(globalPt) && !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
-      if (isInside) {
+      if (isInside(path.localToGlobal(seg.point))) {
         matchedSegments.push(seg);
         if (!matchedPath) {
           matchedPath = path;
         }
       }
     }
-    if (matchedSegments.length > 0 && !selectedPathForHandles) {
+    // The waypoints on the lines are picked the same way.
+    for (const [curve, points] of waypointLines(path)) {
+      points.forEach((p, index) => {
+        if (!isInside(path.localToGlobal(p))) return;
+        matchedWaypoints.push({ path, curve, index });
+        if (!matchedPath) {
+          matchedPath = path;
+        }
+      });
+    }
+    if ((matchedSegments.length > 0 || matchedWaypoints.length > 0) && !selectedPathForHandles) {
       break;
     }
   }
@@ -332,8 +354,11 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
         selectedSegmentsForHandles.push(seg);
       }
     }
+    const kept = getSelectedWaypoints();
+    setSelectedWaypoints([...kept, ...matchedWaypoints.filter((ref) => !kept.some((r) => isSameWaypoint(r, ref)))]);
   } else {
     selectedSegmentsForHandles = matchedSegments;
+    setSelectedWaypoints(matchedWaypoints);
   }
 
   updatePathHandles(selectedPathForHandles);
@@ -767,6 +792,7 @@ export function clearPathHandles(clearSegment: boolean = true) {
   if (clearSegment) {
     selectedPathForHandles = null;
     selectedSegmentsForHandles = [];
+    setSelectedWaypoints([]);
   }
 }
 
@@ -796,6 +822,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     handlesHooks.onUpdateHandles(path);
   }
   selectedSegmentsForHandles = selectedSegmentsForHandles.filter(s => path.segments.includes(s));
+  setSelectedWaypoints(getSelectedWaypoints().filter((ref) => ref.path === path));
 
   pathHandlesGroup = new paperScope.Group();
   pathHandlesGroup.data = { isHelper: true };

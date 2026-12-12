@@ -44,14 +44,15 @@ export function nudgeSelection(id: "nudgeSelection" | "nudgeSelectionLarge", key
     target.move(d, !held);
     return done();
   }
-  // Several points picked on the line whose points are shown.
+  // Several points and waypoints picked on the line whose points are shown.
   const path = Engine.selectedPathForHandles;
   const points = Engine.getSelectedSegmentsForHandles();
-  if (path && points.length > 0) {
+  if (path && Engine.selectedNodeCount() > 0) {
     if (!held) Engine.pushHistory(t("Edit.historyMovedPoints"));
     const kept = Engine.holdWaypoints(path);
-    for (const seg of points) seg.point = path.globalToLocal(path.localToGlobal(seg.point).add(d));
-    kept.refit();
+    const shift = (p: paper.Point) => path.globalToLocal(path.localToGlobal(p).add(d));
+    for (const seg of points) seg.point = shift(seg.point);
+    kept.refit(shift);
     return done();
   }
   // The piece picked, whole.

@@ -286,28 +286,59 @@ export function waypointPoint(ref: WaypointRef): paper.Point | null {
 /**
  * The path's waypoints where they are now (not relative to the ends), so they stay put while
  * its points are dragged: `refit` bends each line through them again from where its ends are.
+ * The waypoints picked move with the points: `refit` takes how a spot in the path moves.
  */
-export function holdWaypoints(path: paper.Path): { refit: () => void } {
+export function holdWaypoints(path: paper.Path): { refit: (shift?: (p: paper.Point) => paper.Point) => void } {
   const held = waypointLines(path);
+  const picked = getSelectedWaypoints().filter((ref) => ref.path === path);
   return {
-    refit: () => {
-      for (const [k, points] of held) setWaypoints(path, k, points);
+    refit: (shift) => {
+      for (const [k, points] of held) {
+        const moved = shift ? points.map((p, i) => (picked.some((ref) => ref.curve === k && ref.index === i) ? shift(p) : p)) : points;
+        setWaypoints(path, k, moved);
+      }
     },
   };
 }
 
 // ---- Picking one, and showing them ----
 
-let selectedWaypoint: WaypointRef | null = null;
+let selectedWaypoints: WaypointRef[] = [];
 
-export function getSelectedWaypoint(): WaypointRef | null {
+export const isSameWaypoint = (a: WaypointRef, b: WaypointRef) => a.path === b.path && a.curve === b.curve && a.index === b.index;
+
+/** The waypoints picked, the ones that are still there. */
+export function getSelectedWaypoints(): WaypointRef[] {
   // Gone when the pattern's been replaced (undo) or the waypoint deleted.
-  if (selectedWaypoint && (!selectedWaypoint.path.isInserted() || !waypointPoint(selectedWaypoint))) selectedWaypoint = null;
-  return selectedWaypoint;
+  if (selectedWaypoints.some((ref) => !ref.path.isInserted() || !waypointPoint(ref))) {
+    selectedWaypoints = selectedWaypoints.filter((ref) => ref.path.isInserted() && waypointPoint(ref));
+  }
+  return selectedWaypoints;
+}
+
+/** The waypoint picked, when it's the only one. */
+export function getSelectedWaypoint(): WaypointRef | null {
+  const picked = getSelectedWaypoints();
+  return picked.length === 1 ? picked[0] : null;
+}
+
+export function setSelectedWaypoints(refs: WaypointRef[]) {
+  selectedWaypoints = refs.filter((ref) => !ref.ghost);
 }
 
 export function setSelectedWaypoint(ref: WaypointRef | null) {
-  selectedWaypoint = ref;
+  setSelectedWaypoints(ref ? [ref] : []);
+}
+
+/** Picks a waypoint too, or lets go of it if it's picked. */
+export function toggleSelectedWaypoint(ref: WaypointRef) {
+  const picked = getSelectedWaypoints();
+  setSelectedWaypoints(picked.some((r) => isSameWaypoint(r, ref)) ? picked.filter((r) => !isSameWaypoint(r, ref)) : [...picked, ref]);
+}
+
+/** Where each waypoint picked is (in its path's coordinates). */
+export function selectedWaypointPoints(): paper.Point[] {
+  return getSelectedWaypoints().flatMap((ref) => waypointPoint(ref) ?? []);
 }
 
 /** Which waypoint each diamond is (kept out of the item's data, which goes into the history). */
@@ -320,7 +351,7 @@ const markerRefs = new Map<paper.Item, WaypointRef>();
  */
 export function waypointMarkers(path: paper.Path, zoom: number): paper.Item[] {
   markerRefs.clear();
-  const selected = getSelectedWaypoint();
+  const selected = getSelectedWaypoints();
   const out: paper.Item[] = [];
   for (const [curve, points] of ghostWaypoints(path)) {
     points.forEach((p, index) => {
@@ -334,7 +365,7 @@ export function waypointMarkers(path: paper.Path, zoom: number): paper.Item[] {
   }
   for (const [curve, points] of waypointLines(path)) {
     points.forEach((p, index) => {
-      const isSelected = selected?.path === path && selected.curve === curve && selected.index === index;
+      const isSelected = selected.some((ref) => ref.path === path && ref.curve === curve && ref.index === index);
       const diamond = inkPoint(path.localToGlobal(p), isSelected ? 5 : 4, zoom, { square: true, filled: isSelected });
       diamond.rotate(45);
       diamond.data = { isHelper: true, isWaypoint: true };

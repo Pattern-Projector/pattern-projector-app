@@ -45,6 +45,8 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
   const startPoints = Engine.getSelectedSegmentsForHandles().map((seg) => ({ seg, origPoint: seg.point.clone() }));
   return {
     move: (e, pt) => {
+      /** How the waypoints picked move, when the points do as a group. */
+      let shift: ((p: paper.Point) => paper.Point) | undefined;
       if (startPoints.length > 0) {
         const delta = pt.subtract(pressed);
         if (startPoints.length === 1 && hit.path.segments.length === 2 && !hit.path.closed) {
@@ -59,11 +61,12 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
           for (const item of startPoints) {
             item.seg.point = item.origPoint.add(delta);
           }
+          shift = (p) => p.add(delta);
         }
       } else {
         hit.segment.point = pt;
       }
-      heldWaypoints.refit();
+      heldWaypoints.refit(shift);
       Engine.updatePathHandles(hit.path);
       ctx.deps.renderDrawings();
       // The loupe shows where the point's going.
@@ -182,6 +185,15 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
     return null;
   }
   const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
+  const additive = e.shiftKey || Engine.isSelectMore();
+  if (waypoint && !waypoint.ghost && additive && waypoint.path === Engine.selectedPathForHandles) {
+    // Shift or Select more: picks it too, or lets go of it, with the points and waypoints picked.
+    Engine.toggleSelectedWaypoint(waypoint);
+    Engine.updatePathHandles(waypoint.path);
+    deps.refreshUI?.();
+    ctx.redraw();
+    return null;
+  }
   if (waypoint) {
     // A faint one (a curved line with none yet): made real once it's dragged.
     Engine.setSelectedWaypoint(waypoint.ghost ? null : waypoint);
@@ -197,12 +209,15 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
 
   const hit = shownPointAt(pt, e, anyPath);
   if (!hit) return undefined;
-  Engine.setSelectedWaypoint(null);
   const current = Engine.getSelectedSegmentsForHandles();
+  // The waypoints picked stay picked when the point's added to them, or is one of them.
+  if (!(e.shiftKey || Engine.isSelectMore() || (current.includes(hit.segment) && hit.path === Engine.selectedPathForHandles))) {
+    Engine.setSelectedWaypoint(null);
+  }
   if (e.shiftKey || Engine.isSelectMore()) {
     const next = current.includes(hit.segment) ? current.filter((s) => s !== hit.segment) : [...current, hit.segment];
     Engine.setSelectedSegmentsForHandles(next);
-    if (next.length === 0) Engine.setSelectMore(false);
+    if (next.length === 0 && Engine.getSelectedWaypoints().length === 0) Engine.setSelectMore(false);
   } else if (!current.includes(hit.segment) || hit.path !== Engine.selectedPathForHandles) {
     Engine.setSelectedSegmentsForHandles([hit.segment]);
   }

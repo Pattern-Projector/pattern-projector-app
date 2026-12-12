@@ -43,7 +43,7 @@ export function nudgeTarget(): NudgeTarget | null {
     };
   }
   if (Engine.isLinesTool(tool) && !trace) {
-    const waypoint = Engine.getSelectedWaypoint();
+    const waypoint = Engine.getSelectedSegmentsForHandles().length === 0 ? Engine.getSelectedWaypoint() : null;
     const local = waypoint && Engine.waypointPoint(waypoint);
     if (waypoint && local) {
       const owner = waypoint.path;
@@ -59,7 +59,7 @@ export function nudgeTarget(): NudgeTarget | null {
     }
     const path = Engine.selectedPathForHandles;
     const picked = Engine.getSelectedSegmentsForHandles();
-    if (path && picked.length === 1) {
+    if (path && picked.length === 1 && Engine.getSelectedWaypoints().length === 0) {
       const seg = picked[0];
       return {
         at: path.localToGlobal(seg.point),
