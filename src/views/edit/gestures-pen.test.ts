@@ -188,6 +188,23 @@ describe("edit view gestures: pen and points", () => {
       expect(Engine.getSelectedWaypoint()).not.toBeNull();
       expect(waypoints()).toEqual([[200, 260]]);
     });
+
+    it("a drag on the line near a waypoint moves it, rather than adding another beside it", () => {
+      line();
+      drag([200, 200], [200, 260]);
+      Engine.commitHistory();
+      drag([215, 258], [215, 300]);
+      expect(waypoints()).toEqual([[215, 300]]);
+    });
+
+    it("a drag on the line further off adds another", () => {
+      line();
+      drag([200, 200], [200, 260]);
+      Engine.commitHistory();
+      const far = theLine().getNearestPoint(new paper.Point(400, 230));
+      drag([far.x, far.y], [400, 250]);
+      expect(waypoints()).toHaveLength(2);
+    });
   });
 
   describe("two-finger tap", () => {

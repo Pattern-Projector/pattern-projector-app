@@ -107,21 +107,24 @@ describe("waypoints", () => {
     expect(onCurve(path.curves[0], p)).toBeLessThan(0.5);
   });
 
-  it("are shown as diamonds with the line's round points, no handles, and found under the pointer", () => {
+  it("are shown as circles with the line's square points, no handles, and found under the pointer", () => {
     const path = square(scope);
     path.curves[1].handle1 = new scope.Point(20, 20);
     Engine.addWaypoint(path, 0, { x: 200, y: 60 });
     Engine.settings.activeTool = "trace";
     Engine.updatePathHandles(path);
-    const diamonds = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity === 1 });
+    const circles = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity === 1 });
     const faint = () => scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isWaypoint && i.opacity < 1 });
     const points = scope.project.getItems({ match: (i: paper.Item) => i.data?.handleType === "vertex" });
-    expect(diamonds()).toHaveLength(1);
-    // No handles; the points are round (no corners to their outline).
+    /** A circle's outline has no straight stretch: every point of it has both handles. */
+    const isRound = (item: paper.Item) => (item as paper.Path).segments.every((seg) => !seg.handleIn.isZero() && !seg.handleOut.isZero());
+    expect(circles()).toHaveLength(1);
+    expect(isRound(circles()[0])).toBe(true);
+    // No handles; the points are squares (straight sides, rounded corners).
     expect(scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isHandle && i.data.handleType !== "vertex" })).toHaveLength(0);
     expect(points).toHaveLength(4);
-    expect((points[0] as paper.Path).segments).toHaveLength(4);
-    expect((points[0] as paper.Path).segments.every((seg) => !seg.handleIn.isZero())).toBe(true);
+    expect(isRound(points[0])).toBe(false);
+    expect(points[0].bounds.width).toBeCloseTo(points[0].bounds.height);
     // The curved line with no waypoints shows two faint ones, a third and two thirds along it.
     expect(faint()).toHaveLength(2);
     expect(Engine.waypointAt(path.curves[1].getPointAtTime(1 / 3), 5)).toMatchObject({ path, curve: 1, index: 0, ghost: true });
@@ -134,7 +137,7 @@ describe("waypoints", () => {
     expect(path.curves[1].getNearestPoint(mid).getDistance(mid)).toBeLessThan(1);
 
     Engine.clearPathHandles();
-    expect(diamonds()).toHaveLength(0);
+    expect(circles()).toHaveLength(0);
     expect(Engine.waypointAt(new scope.Point(201, 61), 5)).toBeNull();
   });
 
@@ -146,6 +149,17 @@ describe("waypoints", () => {
     expect(path.segments.indexOf(seg!)).toBe(1);
     expect(Engine.waypointLines(path).get(0)?.map((p) => Math.round(p.x))).toEqual([150]);
     expect(Engine.waypointLines(path).get(1)?.map((p) => Math.round(p.x))).toEqual([250]);
+  });
+
+  it("the one nearest the pointer is found, when two are in reach", () => {
+    const path = square(scope);
+    Engine.addWaypoint(path, 0, { x: 170, y: 80 });
+    Engine.addWaypoint(path, 0, { x: 230, y: 80 }, { x: 230, y: 100 });
+    Engine.settings.activeTool = "node";
+    Engine.updatePathHandles(path);
+    expect(Engine.waypointAt(new scope.Point(205, 80), 40)).toMatchObject({ path, curve: 0, index: 1 });
+    expect(Engine.waypointAt(new scope.Point(195, 80), 40)).toMatchObject({ path, curve: 0, index: 0 });
+    Engine.clearPathHandles();
   });
 
   it("a waypoint made a point sits where the waypoint was, and the others stay with their half", () => {
@@ -314,6 +328,150 @@ describe("waypoints", () => {
       // The bottom line was the third; it's the fourth now.
       expect([...Engine.waypointLines(line).keys()].sort()).toEqual([0, 3]);
       expect(onCurve(line.curves[3], Engine.waypointLines(line).get(3)![0])).toBeLessThan(0.5);
+    });
+  });
+
+  describe("a line that takes more than one cubic", () => {
+    /** Waypoints that wave up and down along the top: more than one cubic can follow. */
+    const wave = [{ x: 130, y: 70 }, { x: 160, y: 125 }, { x: 190, y: 70 }, { x: 220, y: 125 }, { x: 250, y: 70 }, { x: 280, y: 110 }];
+    const wavy = () => {
+      const path = square(scope);
+      wave.forEach((p) => Engine.addWaypoint(path, 0, p, { x: p.x, y: 100 }));
+      return path;
+    };
+    /** How far a point is from the line starting at curve `start` (all its cubics). */
+    const offLine = (path: paper.Path, start: number, p: paper.Point | { x: number; y: number }) => {
+      const pt = new scope.Point(p.x, p.y);
+      const curves = Engine.lineCurves(path, path.curves[start]);
+      return Math.min(...curves.map((c) => onCurve(c, pt)));
+    };
+
+    it("is made of cubics between points the user didn't place, which aren't the user's points", () => {
+      const path = wavy();
+      expect(path.segments.length).toBeGreaterThan(4);
+      expect(Engine.userSegments(path).map((s) => [s.point.x, s.point.y])).toEqual([[100, 100], [300, 100], [300, 300], [100, 300]]);
+      expect([...Engine.waypointLines(path).keys()]).toEqual([0]);
+      expect(Engine.lineCurves(path, path.curves[0]).length).toBe(path.segments.length - 3);
+      for (const p of wave) expect(offLine(path, 0, p)).toBeLessThanOrEqual(2.01);
+    });
+
+    it("is kept apart from one-cubic lines, which are kept as they always were", () => {
+      const path = wavy();
+      Engine.addWaypoint(path, path.curves.length - 2, { x: 200, y: 330 });
+      expect(path.data.waypointRuns).toHaveLength(1);
+      expect(path.data.waypointRuns[0].n).toBeGreaterThan(1);
+      expect(path.data.waypoints).toHaveLength(1);
+      expect(Object.keys(path.data.waypoints[0]).sort()).toEqual(["h", "i", "p"]);
+      expect(path.data.waypoints[0].h).toHaveLength(4);
+    });
+
+    it("an older version, which only reads waypoints, leaves the line as it is and puts its waypoints on no other", () => {
+      const path = wavy();
+      const before = path.pathData;
+      path.data = { ...path.data };
+      delete path.data.waypointRuns;
+      expect(Engine.waypointLines(path).size).toBe(0);
+      expect(path.pathData).toBe(before);
+    });
+
+    it("a line after it keeps its waypoints as it becomes more or fewer cubics", () => {
+      const path = square(scope);
+      Engine.addWaypoint(path, 2, { x: 200, y: 340 });
+      wave.forEach((p) => Engine.addWaypoint(path, 0, p, { x: p.x, y: 100 }));
+      const bottom = [...Engine.waypointLines(path).keys()][1];
+      expect(bottom).toBe(Engine.lineCurves(path, path.curves[0]).length + 1);
+      expect(offLine(path, bottom, { x: 200, y: 340 })).toBeLessThan(0.5);
+      // Straighter again: fewer cubics, and the bottom line's still found.
+      for (let k = wave.length - 1; k >= 1; k--) Engine.removeWaypoint({ path, curve: 0, index: k });
+      const lines = [...Engine.waypointLines(path).keys()];
+      expect(lines).toHaveLength(2);
+      expect(offLine(path, lines[1], { x: 200, y: 340 })).toBeLessThan(0.5);
+    });
+
+    it("waypoints picked on a later line stay picked as an earlier line changes", () => {
+      const path = square(scope);
+      Engine.addWaypoint(path, 2, { x: 200, y: 340 });
+      Engine.setSelectedWaypoint({ path, curve: 2, index: 0 });
+      wave.forEach((p) => Engine.addWaypoint(path, 0, p, { x: p.x, y: 100 }));
+      const picked = Engine.getSelectedWaypoint();
+      expect(picked).not.toBeNull();
+      expect(Engine.waypointPoint(picked!)!.y).toBeCloseTo(340);
+    });
+
+    it("dragging a corner makes it again through its waypoints at each step", () => {
+      const path = wavy();
+      const corner = Engine.userSegments(path)[1];
+      const held = Engine.holdWaypoints(path);
+      for (const x of [310, 330, 350, 320]) {
+        corner.point = new scope.Point(x, 90);
+        held.refit();
+        expect(Engine.userSegments(path)).toHaveLength(4);
+        for (const p of wave) expect(offLine(path, 0, p)).toBeLessThanOrEqual(2.01);
+      }
+      expect(Engine.userSegments(path)[1].point.x).toBe(320);
+    });
+
+    it("a point added on it keeps its shape, and its waypoints go to whichever half they're on", () => {
+      const path = wavy();
+      const before = [0.2, 0.5, 0.8].map((t) => path.curves[0].getPointAtTime(t));
+      const mid = path.getNearestLocation(new scope.Point(205, 98));
+      const seg = Engine.splitLineAt(path, mid.curve.index, mid.time);
+      expect(seg).not.toBeNull();
+      expect(Engine.userSegments(path)).toHaveLength(5);
+      expect(Engine.userSegments(path)).toContain(seg);
+      const lines = Engine.waypointLines(path);
+      expect([...lines.values()].map((p) => p.length).reduce((a, b) => a + b, 0)).toBe(wave.length);
+      for (const p of before) expect(path.getNearestPoint(p).getDistance(p)).toBeLessThan(0.01);
+    });
+
+    it("a waypoint made a point is the user's, and the line's shape is kept", () => {
+      const path = wavy();
+      const seg = Engine.waypointToPoint({ path, curve: 0, index: 2 });
+      expect(seg).not.toBeNull();
+      expect(seg!.point.getDistance(new scope.Point(190, 70))).toBeLessThan(2.01);
+      expect(Engine.userSegments(path)).toHaveLength(5);
+      const counts = [...Engine.waypointLines(path).values()].map((p) => p.length);
+      expect(counts.reduce((a, b) => a + b, 0)).toBe(wave.length - 1);
+    });
+
+    it("deleting the point between two lines with waypoints makes one line through them all", () => {
+      const path = square(scope);
+      Engine.addWaypoint(path, 0, { x: 200, y: 70 });
+      Engine.addWaypoint(path, 1, { x: 330, y: 200 });
+      Engine.deletePoints(path, [Engine.userSegments(path)[1]]);
+      expect(Engine.userSegments(path)).toHaveLength(3);
+      const lines = Engine.waypointLines(path);
+      expect([...lines.keys()]).toEqual([0]);
+      expect(lines.get(0)).toHaveLength(2);
+      expect(offLine(path, 0, { x: 200, y: 70 })).toBeLessThanOrEqual(2.01);
+      expect(offLine(path, 0, { x: 330, y: 200 })).toBeLessThanOrEqual(2.01);
+    });
+
+    it("an allowance set on its side covers all its cubics, and the sides after it keep theirs", () => {
+      const path = square(scope);
+      path.data = { segmentOverrides: { 0: 1, 2: 0.25 } };
+      wave.forEach((p) => Engine.addWaypoint(path, 0, p, { x: p.x, y: 100 }));
+      const n = Engine.lineCurves(path, path.curves[0]).length;
+      const overrides = path.data.segmentOverrides;
+      for (let k = 0; k < n; k++) expect(overrides[k]).toBe(1);
+      expect(overrides[n + 1]).toBe(0.25);
+      expect(Object.keys(overrides)).toHaveLength(n + 1);
+    });
+
+    it("are saved with the pattern and come back the same", () => {
+      Object.assign(Engine.activeFabric(), { width: 10, length: 20, unit: "in" });
+      const path = wavy();
+      const count = path.segments.length;
+      const svg = Engine.exportSVG();
+      const opened = new paper.PaperScope();
+      opened.setup(new paper.Size(800, 600));
+      Engine.setPaperScope(opened);
+      const { svg: prepared } = Engine.prepareSvgForPaperImport(svg);
+      Engine.unpackImportedSvgLayers(opened.project.importSVG(prepared) as paper.Item, "pattern.svg");
+      const line = opened.project.getItems({ match: (i: paper.Item) => Array.isArray(i.data?.waypointRuns) })[0] as paper.Path;
+      expect(line.segments).toHaveLength(count);
+      expect(Engine.userSegments(line)).toHaveLength(4);
+      expect(Engine.waypointLines(line).get(0)).toHaveLength(wave.length);
     });
   });
 });

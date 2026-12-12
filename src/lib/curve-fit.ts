@@ -159,6 +159,162 @@ export function fitError(c: Cubic, pts: Pt[]): number {
   return pts.reduce((m, p) => Math.max(m, dist(cubicPoint(c, nearestT(c, p)), p)), 0);
 }
 
+// ---- Hobby's curve ----
+
+const angleOf = (p: Pt) => Math.atan2(p.y, p.x);
+const rotate = (p: Pt, a: number): Pt => ({ x: p.x * Math.cos(a) - p.y * Math.sin(a), y: p.x * Math.sin(a) + p.y * Math.cos(a) });
+/** An angle brought into -π to π. */
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** How long a handle is for Hobby's curve (as a share of the chord), from its angles at the two ends. */
+function velocity(theta: number, phi: number): number {
+  const st = Math.sin(theta), ct = Math.cos(theta), sp = Math.sin(phi), cp = Math.cos(phi);
+  const num = 2 + Math.SQRT2 * (st - sp / 16) * (sp - st / 16) * (ct - cp);
+  const den = 3 * (1 + 0.5 * (Math.sqrt(5) - 1) * ct + 0.5 * (3 - Math.sqrt(5)) * cp);
+  return num / den;
+}
+
+/**
+ * Hobby's curve through the knots, in order: one cubic between each two, joined smoothly at each
+ * knot, as METAFONT draws a path with tension 1. The ends are free (curl 1). Knots on top of the
+ * one before are left out.
+ */
+export function hobby(points: Pt[], curl = 1): Cubic[] {
+  const z = points.filter((p, k) => k === 0 || dist(p, points[k - 1]) > 1e-9);
+  const n = z.length - 1;
+  if (n < 1) return [];
+  const chords = z.slice(1).map((p, k) => sub(p, z[k]));
+  const d = chords.map((c) => Math.hypot(c.x, c.y));
+  // How much the path turns at each knot, from one chord to the next (none at the ends).
+  const psi = z.map((_, k) => (k > 0 && k < n ? wrap(angleOf(chords[k]) - angleOf(chords[k - 1])) : 0));
+  // θ at each knot, from a tridiagonal system: a θ[k-1] + b θ[k] + c θ[k+1] = r.
+  const a: number[] = [], b: number[] = [], c: number[] = [], r: number[] = [];
+  const chi = curl;
+  a[0] = 0; b[0] = chi + 2; c[0] = 2 * chi + 1; r[0] = -(2 * chi + 1) * psi[1];
+  for (let k = 1; k < n; k++) {
+    a[k] = 1 / d[k - 1];
+    b[k] = 2 / d[k - 1] + 2 / d[k];
+    c[k] = 1 / d[k];
+    r[k] = (-2 * psi[k]) / d[k - 1] - psi[k + 1] / d[k];
+  }
+  a[n] = 2 * chi + 1; b[n] = chi + 2; c[n] = 0; r[n] = 0;
+  // The Thomas algorithm.
+  const cp: number[] = [], rp: number[] = [];
+  for (let k = 0; k <= n; k++) {
+    const m = b[k] - (k > 0 ? a[k] * cp[k - 1] : 0);
+    cp[k] = c[k] / m;
+    rp[k] = (r[k] - (k > 0 ? a[k] * rp[k - 1] : 0)) / m;
+  }
+  const theta: number[] = [];
+  for (let k = n; k >= 0; k--) theta[k] = rp[k] - (k < n ? cp[k] * theta[k + 1] : 0);
+  const out: Cubic[] = [];
+  for (let k = 0; k < n; k++) {
+    const th = theta[k];
+    const ph = -psi[k + 1] - theta[k + 1];
+    const rho = velocity(th, ph), sigma = velocity(ph, th);
+    out.push({
+      p0: z[k],
+      c1: add(z[k], mul(rotate(chords[k], th), rho)),
+      c2: sub(z[k + 1], mul(rotate(chords[k], -ph), sigma)),
+      p3: z[k + 1],
+    });
+  }
+  return out;
+}
+
+const unit = (p: Pt): Pt => {
+  const l = Math.hypot(p.x, p.y);
+  return l > 1e-12 ? { x: p.x / l, y: p.y / l } : { x: 0, y: 0 };
+};
+
+/**
+ * One cubic from p0 to p3 leaving and arriving in the directions given (t0, t1: unit vectors),
+ * nearest the points; only how long its handles are is found. Null when the points can't be
+ * reached that way (a handle would point backwards).
+ */
+function fitWithDirections(p0: Pt, p3: Pt, t0: Pt, t1: Pt, pts: WeightedPt[]): Cubic | null {
+  const chain = [p0, ...pts, p3];
+  const lengths = [0];
+  for (let k = 1; k < chain.length; k++) lengths.push(lengths[k - 1] + dist(chain[k - 1], chain[k]));
+  const total = lengths[lengths.length - 1] || 1;
+  let ts = pts.map((_, i) => lengths[i + 1] / total);
+  let c: Cubic | null = null;
+  for (let iter = 0; iter < 6; iter++) {
+    let a11 = 0, a12 = 0, a22 = 0, r1 = 0, r2 = 0;
+    pts.forEach((p, i) => {
+      const t = ts[i], m = 1 - t;
+      const b0 = m * m * m, b1 = 3 * m * m * t, b2 = 3 * m * t * t, b3 = t * t * t;
+      const A = mul(t0, b1), B = mul(t1, -b2);
+      const rest = sub(p, add(mul(p0, b0 + b1), mul(p3, b2 + b3)));
+      a11 += p.w * dot(A, A); a12 += p.w * dot(A, B); a22 += p.w * dot(B, B);
+      r1 += p.w * dot(A, rest); r2 += p.w * dot(B, rest);
+    });
+    const det = a11 * a22 - a12 * a12;
+    if (Math.abs(det) < 1e-12) return null;
+    const alpha = (r1 * a22 - r2 * a12) / det;
+    const beta = (r2 * a11 - r1 * a12) / det;
+    if (!(alpha > 0) || !(beta > 0)) return null;
+    c = { p0, c1: add(p0, mul(t0, alpha)), c2: sub(p3, mul(t1, beta)), p3 };
+    const cur = c;
+    ts = pts.map((p, i) => refineT(cur, p, ts[i]));
+  }
+  return c;
+}
+
+/** How far a point is from the curve. */
+const distanceTo = (c: Cubic, p: Pt) => dist(cubicPoint(c, nearestT(c, p)), p);
+
+/**
+ * Hobby's curve through the knots, as few cubics as keep within `tolerance` of it: where one
+ * cubic can't follow it closely enough (and through the knots it passes), it's split at the knot
+ * it misses most. Every knot that starts a cubic is on the curve exactly. Returns the cubics, and
+ * which knot (index into `points`) each starts at.
+ */
+export function hobbyWithin(points: Pt[], tolerance: number): { cubics: Cubic[]; starts: number[] } {
+  const keep = points.map((p, k) => k === 0 || dist(p, points[k - 1]) > 1e-9);
+  const index = points.map((_, k) => k).filter((k) => keep[k]);
+  const knots = index.map((k) => points[k]);
+  const curve = hobby(knots);
+  if (!curve.length) return { cubics: [], starts: [] };
+  /** Along Hobby's curve between knots i and j: points to fit to, and how much each counts. */
+  const along = (i: number, j: number): { pts: WeightedPt[]; knotsAt: number[] } => {
+    const pts: WeightedPt[] = [];
+    const knotsAt: number[] = [];
+    for (let k = i; k < j; k++) {
+      if (k > i) {
+        knotsAt.push(pts.length);
+        pts.push({ ...knots[k], w: 20 });
+      }
+      for (let s = 1; s < 8; s++) pts.push({ ...cubicPoint(curve[k], s / 8), w: 1 });
+    }
+    return { pts, knotsAt };
+  };
+  const fit = (i: number, j: number): { cubics: Cubic[]; starts: number[] } => {
+    if (j === i + 1) return { cubics: [curve[i]], starts: [i] };
+    const t0 = unit(sub(curve[i].c1, curve[i].p0));
+    const t1 = unit(sub(curve[j - 1].p3, curve[j - 1].c2));
+    const { pts, knotsAt } = along(i, j);
+    const one = fitWithDirections(knots[i], knots[j], t0, t1, pts);
+    const misses = pts.map((p) => (one ? distanceTo(one, p) : Infinity));
+    if (one && misses.every((m) => m <= tolerance)) return { cubics: [one], starts: [i] };
+    // Split at the knot it misses most (the middle one, when it can't be fitted at all).
+    let worst = Math.floor((i + j) / 2);
+    if (one) {
+      let most = -1;
+      knotsAt.forEach((at, q) => {
+        if (misses[at] > most) {
+          most = misses[at];
+          worst = i + 1 + q;
+        }
+      });
+    }
+    const left = fit(i, worst), right = fit(worst, j);
+    return { cubics: [...left.cubics, ...right.cubics], starts: [...left.starts, ...right.starts] };
+  };
+  const out = fit(0, knots.length - 1);
+  return { cubics: out.cubics, starts: out.starts.map((k) => index[k]) };
+}
+
 /**
  * Where a printed line runs along a curve: at points spread along it, the middle of the ink
  * nearest the curve, looking `radius` pixels either side of it. The curve is in the image's

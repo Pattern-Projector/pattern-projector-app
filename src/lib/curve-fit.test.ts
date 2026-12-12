@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cubicPoint, fitCubic, fitError, inkAlongCurve, nearestT, type Cubic } from "./curve-fit";
+import { cubicPoint, fitCubic, fitError, hobby, hobbyWithin, inkAlongCurve, nearestT, type Cubic } from "./curve-fit";
 import type { Pt, Raster } from "./line-snap";
 
 const p0 = { x: 0, y: 0 };
@@ -93,5 +93,85 @@ describe("following the ink", () => {
     expect(inkAlongCurve(blank, { p0: { x: 5, y: 5 }, c1: { x: 15, y: 5 }, c2: { x: 30, y: 5 }, p3: { x: 45, y: 5 } }, { radius: 5, samples: 10 })).toEqual([]);
     const far = { p0: { x: 10, y: 95 }, c1: { x: 60, y: 95 }, c2: { x: 100, y: 95 }, p3: { x: 150, y: 95 } };
     expect(inkAlongCurve(image, far, { radius: 4, samples: 10 })).toEqual([]);
+  });
+});
+
+describe("hobby", () => {
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  /** The direction a cubic leaves or arrives in. */
+  const dirOut = (c: Cubic) => Math.atan2(c.c1.y - c.p0.y, c.c1.x - c.p0.x);
+  const dirIn = (c: Cubic) => Math.atan2(c.p3.y - c.c2.y, c.p3.x - c.c2.x);
+
+  it("goes through every knot, one cubic between each two", () => {
+    const knots = [{ x: 0, y: 0 }, { x: 50, y: 40 }, { x: 120, y: 30 }, { x: 200, y: 80 }];
+    const curve = hobby(knots);
+    expect(curve).toHaveLength(3);
+    curve.forEach((c, k) => {
+      expect(near(c.p0, knots[k])).toBeLessThan(1e-9);
+      expect(near(c.p3, knots[k + 1])).toBeLessThan(1e-9);
+    });
+  });
+
+  it("turns smoothly through each knot: no corner", () => {
+    const curve = hobby([{ x: 0, y: 0 }, { x: 60, y: 50 }, { x: 140, y: -20 }, { x: 200, y: 30 }]);
+    for (let k = 1; k < curve.length; k++) expect(Math.abs(Math.sin(dirIn(curve[k - 1]) - dirOut(curve[k])))).toBeLessThan(1e-9);
+  });
+
+  it("is straight through knots in a row", () => {
+    const curve = hobby([{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }]);
+    for (const c of curve) {
+      expect(c.c1.y).toBeCloseTo(0);
+      expect(c.c2.y).toBeCloseTo(0);
+    }
+  });
+
+  it("through knots on a circle, stays near the circle", () => {
+    const knots = [0, 1, 2, 3, 4].map((k) => ({ x: 100 * Math.cos((k * Math.PI) / 8), y: 100 * Math.sin((k * Math.PI) / 8) }));
+    for (const c of hobby(knots)) {
+      for (let s = 1; s < 8; s++) expect(Math.abs(Math.hypot(cubicPoint(c, s / 8).x, cubicPoint(c, s / 8).y) - 100)).toBeLessThan(1);
+    }
+  });
+
+  it("is the same turned round: it doesn't favour one end", () => {
+    const knots = [{ x: 0, y: 0 }, { x: 50, y: 40 }, { x: 100, y: 0 }];
+    const [first, second] = hobby(knots);
+    expect(first.c1.y).toBeCloseTo(second.c2.y);
+    expect(first.c1.x).toBeCloseTo(100 - second.c2.x);
+  });
+});
+
+describe("hobbyWithin", () => {
+  const knots = [{ x: 0, y: 0 }, { x: 40, y: 30 }, { x: 90, y: -25 }, { x: 140, y: 35 }, { x: 190, y: -20 }, { x: 240, y: 0 }];
+  const missed = (cubics: Cubic[], p: { x: number; y: number }) =>
+    Math.min(...cubics.map((c) => { const q = cubicPoint(c, nearestT(c, p)); return Math.hypot(q.x - p.x, q.y - p.y); }));
+
+  it("a gentle curve through one knot is one cubic, near the knot", () => {
+    const { cubics, starts } = hobbyWithin([{ x: 0, y: 0 }, { x: 100, y: 30 }, { x: 200, y: 0 }], 1);
+    expect(cubics).toHaveLength(1);
+    expect(starts).toEqual([0]);
+    expect(missed(cubics, { x: 100, y: 30 })).toBeLessThan(1);
+  });
+
+  it("a wavy line takes more cubics, and every knot is within the tolerance", () => {
+    const { cubics, starts } = hobbyWithin(knots, 1);
+    expect(cubics.length).toBeGreaterThan(1);
+    expect(starts[0]).toBe(0);
+    for (const p of knots) expect(missed(cubics, p)).toBeLessThanOrEqual(1);
+    // Each cubic starts on its knot and the last ends on the last knot.
+    cubics.forEach((c, k) => expect(Math.hypot(c.p0.x - knots[starts[k]].x, c.p0.y - knots[starts[k]].y)).toBeLessThan(1e-9));
+    expect(cubics[cubics.length - 1].p3).toEqual(knots[knots.length - 1]);
+  });
+
+  it("joins its cubics smoothly", () => {
+    const { cubics } = hobbyWithin(knots, 1);
+    for (let k = 1; k < cubics.length; k++) {
+      const a = cubics[k - 1], b = cubics[k];
+      const inDir = Math.atan2(a.p3.y - a.c2.y, a.p3.x - a.c2.x), outDir = Math.atan2(b.c1.y - b.p0.y, b.c1.x - b.p0.x);
+      expect(Math.abs(Math.sin(inDir - outDir))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("with no tolerance, is Hobby's curve itself: one cubic for each two knots", () => {
+    expect(hobbyWithin(knots, 0).cubics).toHaveLength(knots.length - 1);
   });
 });

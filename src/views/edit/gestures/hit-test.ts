@@ -11,6 +11,10 @@ export function reach(e: PointerEvent, finger: number, mouse: number): number {
 /** How near a press has to be to a line to be on it. */
 export const lineTolerance = (e: PointerEvent) => reach(e, 20, 10);
 
+/** How near a press has to be to a waypoint to grab it: wide, so a drag near one moves it rather
+ * than adding another just beside it. */
+export const waypointTolerance = (e: PointerEvent) => reach(e, 44, 28);
+
 /** The same for picking something. */
 export const pickTolerance = (e: PointerEvent) => reach(e, 20, 12);
 

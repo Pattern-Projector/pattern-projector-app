@@ -1,7 +1,7 @@
 import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
-import { getSelectedWaypoints, holdWaypoints, isSameWaypoint, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
+import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
 import { inkKey, inkPoint, inkSurface } from "../ink";
 import { getLayerContentBounds } from "../layout";
 
@@ -35,10 +35,10 @@ export function updateTraceNodeMarkers() {
   traceNodeGroup.data = { isHelper: true };
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
-  // As the project view's pen draws them: each point a dot in the key colour, the first a chip
-  // (tapping it closes the shape).
+  // Each point a square in the key colour, as the line's points are drawn; the first open
+  // (selecting it closes the shape).
   activeTracePath.segments.forEach((seg, index) => {
-    const dot = inkPoint(seg.point, index === 0 ? 6 : 5, zoom, { filled: index !== 0 });
+    const dot = inkPoint(seg.point, index === 0 ? 6 : 5, zoom, { filled: index !== 0, square: true });
     dot.data = { isHelper: true };
     traceNodeGroup!.addChild(dot);
   });
@@ -132,25 +132,19 @@ export function deleteSelectedNodes(): boolean {
   if (!paperScope || !paperScope.project) return false;
   if (!selectedPathForHandles || selectedSegmentsForHandles.length === 0) return false;
   const path = selectedPathForHandles;
-  const segmentsToDelete = [...selectedSegmentsForHandles];
-  const indicesToDelete = segmentsToDelete
-    .map(s => path.segments.indexOf(s))
-    .filter(idx => idx !== -1)
-    .sort((a, b) => b - a);
-
-  if (indicesToDelete.length === 0) return false;
-  if (path.segments.length - indicesToDelete.length < 2) {
-    indicesToDelete.splice(path.segments.length - 2);
-  }
-  if (indicesToDelete.length === 0) return false;
+  // Only the points the user placed; at least two are left.
+  const users = userSegments(path);
+  const doomed = selectedSegmentsForHandles
+    .filter((s) => users.includes(s))
+    .sort((a, b) => b.index - a.index)
+    .slice(0, Math.max(0, users.length - 2));
+  if (doomed.length === 0) return false;
 
   if (handlesHooks.pushHistory) {
     handlesHooks.pushHistory(t("Edit.historyDeletePoints"));
   }
   selectedPathForHandles = path;
-  for (const idx of indicesToDelete) {
-    path.removeSegment(idx);
-  }
+  deletePoints(path, doomed);
   selectedSegmentsForHandles = [];
   updatePathHandles(path);
   if (handlesHooks.saveSettings) {
@@ -171,7 +165,9 @@ export function addPointAt(path: paper.Path, global: paper.Point): paper.Segment
   const loc = path.getNearestLocation(path.globalToLocal(global));
   if (!loc?.curve) return null;
   const tooNear = 2 / (paperScope?.view.zoom || 1);
-  if (loc.point.getDistance(loc.curve.point1) < tooNear || loc.point.getDistance(loc.curve.point2) < tooNear) return null;
+  // Near the line's ends (not the points made between its cubics, which aren't the user's).
+  const line = lineCurves(path, loc.curve);
+  if (loc.point.getDistance(line[0].point1) < tooNear || loc.point.getDistance(line[line.length - 1].point2) < tooNear) return null;
   handlesHooks.pushHistory?.(t("Edit.historyAddedPoint"));
   const seg = splitLineAt(path, loc.curve.index, loc.time);
   if (!seg) return null;
@@ -198,7 +194,7 @@ export function makePointOfWaypoint(ref: WaypointRef): paper.Segment | null {
 function canCloseLine(path: paper.Path | null): path is paper.Path {
   if (!path || path.closed || path.segments.length < 2) return false;
   if (path.parent?.data?.isGrainline || path.parent?.data?.isArrowGroup) return false;
-  return path.segments.length >= 3 || endsMeet(path);
+  return userSegments(path).length >= 3 || endsMeet(path);
 }
 
 const endsMeet = (path: paper.Path) => path.firstSegment.point.getDistance(path.lastSegment.point) < 1;
@@ -320,7 +316,7 @@ export function selectNodesInPath(selectionPath: paper.Path, append = false): pa
       : inLasso(globalPt) || (nearBounds.contains(globalPt) && !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
 
   for (const path of candidatePaths) {
-    for (const seg of path.segments) {
+    for (const seg of userSegments(path)) {
       if (isInside(path.localToGlobal(seg.point))) {
         matchedSegments.push(seg);
         if (!matchedPath) {
@@ -834,11 +830,14 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   for (const marker of waypointMarkers(path, zoom)) pathHandlesGroup.addChild(marker);
 
   const touch = isCoarsePointer();
-  // The points: round, as the Points icon draws them, filled with the key colour when picked.
+  // The points: squares, filled with the key colour when picked (waypoints are circles).
+  // Not the points made between a line's cubics: they're not the user's.
+  const users = new Set(userSegments(path));
   path.segments.forEach((seg, index) => {
+    if (!users.has(seg)) return;
     const isSelected = selectedSegmentsForHandles.includes(seg);
     const radius = isSelected ? (touch ? 11 : 7) : (touch ? 10 : 6);
-    const vertex = inkPoint(path.localToGlobal(seg.point), radius, zoom, { filled: isSelected });
+    const vertex = inkPoint(path.localToGlobal(seg.point), radius, zoom, { filled: isSelected, square: true });
     vertex.data = { isHandle: true, handleType: "vertex", segment: seg, segmentIndex: index, path };
     pathHandlesGroup!.addChild(vertex);
   });
