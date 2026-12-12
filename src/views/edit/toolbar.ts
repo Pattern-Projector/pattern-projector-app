@@ -477,13 +477,14 @@ function renderPieceAssignmentControls(picked: paper.Item[], actions: EditAction
   }
 }
 
-function renderNodePositionControls(selectedNodes: paper.Segment[], actions: EditActions, content: HTMLElement[]): void {
+function renderNodePositionControls(actions: EditActions, content: HTMLElement[]): void {
+  const selectedNodes = Engine.selectedNodePositions();
   if (selectedNodes.length === 0) return;
   const s = Engine.settings;
   const unit: "in" | "cm" = s.nodeUnit === "cm" ? "cm" : "in";
   const avg = {
-    x: selectedNodes.reduce((sum, n) => sum + n.point.x, 0) / selectedNodes.length,
-    y: selectedNodes.reduce((sum, n) => sum + n.point.y, 0) / selectedNodes.length,
+    x: selectedNodes.reduce((sum, n) => sum + n.x, 0) / selectedNodes.length,
+    y: selectedNodes.reduce((sum, n) => sum + n.y, 0) / selectedNodes.length,
   };
   const toggleUnit = () => {
     s.nodeUnit = unit === "in" ? "cm" : "in";
@@ -602,7 +603,6 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
     if (hasSelection) renderPieceAssignmentControls(picked, actions, content);
     else newPieceName = null;
   } else if (s.activeTool === "node") {
-    const selectedNodes = Engine.getSelectedSegmentsForHandles();
     content.push(
       selectModeControl(s.nodeSelectTool ?? "pointer", (mode) => {
         s.nodeSelectTool = mode === "lasso" || mode === "rect" ? mode : "pointer";
@@ -611,8 +611,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       }, "nodes"),
       selectMoreButton(actions),
     );
-    if (selectedNodes.length > 0) {
-      content.push(renderSelectionChip(selectedNodes.length, () => {
+    if (Engine.selectedNodeCount() > 0) {
+      content.push(renderSelectionChip(Engine.selectedNodeCount(), () => {
         Engine.setSelectedWaypoint(null);
         Engine.clearSelectedSegmentsForHandles();
         Engine.setSelectMore(false);
@@ -626,17 +626,16 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderOpenPathControls(openPath, actions, content);
     }
     renderPieceAssignmentControls(selectedItems(), actions, content);
-    renderNodePositionControls(selectedNodes, actions, content);
+    renderNodePositionControls(actions, content);
   } else if (s.activeTool === "trace") {
     content.push(snapAngleButton(actions));
     if (!Engine.activeTracePath) {
-      const selectedNodes = Engine.getSelectedSegmentsForHandles();
       const openPath = Engine.getActiveNodeOpenPath();
       if (openPath) {
         renderOpenPathControls(openPath, actions, content);
       }
       renderPieceAssignmentControls(selectedItems(), actions, content);
-      renderNodePositionControls(selectedNodes, actions, content);
+      renderNodePositionControls(actions, content);
     }
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);

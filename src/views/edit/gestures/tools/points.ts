@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import type { BendHover } from "../bend-hover";
 import type { Drag, Press, ToolContext } from "../drag";
-import { bendableCurveAt, handleTolerance, lineTolerance, pathAt, type Bend } from "../hit-test";
+import { bendableCurveAt, handleTolerance, lineTolerance, pathAt, waypointTolerance, type Bend } from "../hit-test";
 import { panDrag } from "./pan";
 import { boxDrag, lassoDrag } from "./selection-shape";
 
@@ -32,7 +32,7 @@ export function shownPointAt(pt: paper.Point, e: PointerEvent, anyPath = false):
           .flatMap((l) => l.getItems({ match: (i: paper.Item) => i.className === "Path" && i.name !== "fabricBoundary" && !i.data?.isHelper }) as paper.Path[])
       : [];
   for (const path of paths) {
-    const segment = path.segments.find((seg) => pt.getDistance(path.localToGlobal(seg.point)) <= tolerance);
+    const segment = Engine.userSegments(path).find((seg) => pt.getDistance(path.localToGlobal(seg.point)) <= tolerance);
     if (segment) return { segment, path };
   }
   return null;
@@ -45,10 +45,13 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
   const startPoints = Engine.getSelectedSegmentsForHandles().map((seg) => ({ seg, origPoint: seg.point.clone() }));
   return {
     move: (e, pt) => {
+      /** How the waypoints picked move, when the points do as a group. */
+      let shift: ((p: paper.Point) => paper.Point) | undefined;
       if (startPoints.length > 0) {
         const delta = pt.subtract(pressed);
-        if (startPoints.length === 1 && hit.path.segments.length === 2 && !hit.path.closed) {
-          const other = hit.path.segments[0] === hit.segment ? hit.path.segments[1] : hit.path.segments[0];
+        const users = Engine.userSegments(hit.path);
+        if (startPoints.length === 1 && users.length === 2 && !hit.path.closed) {
+          const other = users[0] === hit.segment ? users[1] : users[0];
           hit.segment.point = Engine.snapTracePoint(
             other.point,
             startPoints[0].origPoint.add(delta),
@@ -59,11 +62,12 @@ function pointDrag(ctx: ToolContext, hit: ShownPoint, pressed: paper.Point): Dra
           for (const item of startPoints) {
             item.seg.point = item.origPoint.add(delta);
           }
+          shift = (p) => p.add(delta);
         }
       } else {
         hit.segment.point = pt;
       }
-      heldWaypoints.refit();
+      heldWaypoints.refit(shift);
       Engine.updatePathHandles(hit.path);
       ctx.deps.renderDrawings();
       // The loupe shows where the point's going.
@@ -119,7 +123,7 @@ function waypointDrag(ctx: ToolContext, hover: BendHover, waypoint: DraggedWaypo
           waypoint.seed = false;
           Engine.setSelectedWaypoint(waypoint.ref);
         }
-        Engine.moveWaypoint(waypoint.ref, local);
+        waypoint.ref = Engine.moveWaypoint(waypoint.ref, local);
       } else {
         Engine.pushHistory(t("Edit.historyAddedWaypoint"));
         waypoint.ref = Engine.addWaypoint(waypoint.path, waypoint.curve, local, waypoint.grabbed);
@@ -175,13 +179,28 @@ export function bendDrag(ctx: ToolContext, hover: BendHover, bend: Bend, grabbed
  */
 export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEvent, pt: paper.Point, anyPath: boolean, isDoubleTap: boolean): Press | undefined {
   const { deps } = ctx;
-  // A double-click on a waypoint makes it a point, if it's close enough to it.
-  const near = Engine.waypointAt(pt, lineTolerance(e));
-  if (isDoubleTap && near && !near.ghost && Engine.makePointOfWaypoint(near)) {
+  // A waypoint near the press is grabbed, unless one of the line's points is nearer: a drag near
+  // a waypoint moves it, rather than adding another just beside it.
+  const hit = shownPointAt(pt, e, anyPath);
+  // The faint ones on a curved line keep a small reach, so a double-click on the line still adds a point.
+  const inReach = Engine.waypointAt(pt, waypointTolerance(e));
+  const near = inReach?.ghost ? Engine.waypointAt(pt, lineTolerance(e) / 2) : inReach;
+  const pointNearer = !!hit && !!near && pt.getDistance(hit.path.localToGlobal(hit.segment.point)) <= pt.getDistance(near.at);
+  const waypoint = near && !pointNearer ? { path: near.path, curve: near.curve, index: near.index, ghost: near.ghost } : null;
+  // A double-click on a waypoint makes it a point.
+  if (isDoubleTap && waypoint && !waypoint.ghost && Engine.makePointOfWaypoint(waypoint)) {
     ctx.redraw();
     return null;
   }
-  const waypoint = Engine.waypointAt(pt, lineTolerance(e) / 2);
+  const additive = e.shiftKey || Engine.isSelectMore();
+  if (waypoint && !waypoint.ghost && additive && waypoint.path === Engine.selectedPathForHandles) {
+    // Shift or Select more: picks it too, or lets go of it, with the points and waypoints picked.
+    Engine.toggleSelectedWaypoint(waypoint);
+    Engine.updatePathHandles(waypoint.path);
+    deps.refreshUI?.();
+    ctx.redraw();
+    return null;
+  }
   if (waypoint) {
     // A faint one (a curved line with none yet): made real once it's dragged.
     Engine.setSelectedWaypoint(waypoint.ghost ? null : waypoint);
@@ -195,14 +214,16 @@ export function grabShownPoint(ctx: ToolContext, hover: BendHover, e: PointerEve
     return waypointDrag(ctx, hover, { path: waypoint.path, curve: waypoint.curve, ref, seed: !!waypoint.ghost });
   }
 
-  const hit = shownPointAt(pt, e, anyPath);
   if (!hit) return undefined;
-  Engine.setSelectedWaypoint(null);
   const current = Engine.getSelectedSegmentsForHandles();
+  // The waypoints picked stay picked when the point's added to them, or is one of them.
+  if (!(e.shiftKey || Engine.isSelectMore() || (current.includes(hit.segment) && hit.path === Engine.selectedPathForHandles))) {
+    Engine.setSelectedWaypoint(null);
+  }
   if (e.shiftKey || Engine.isSelectMore()) {
     const next = current.includes(hit.segment) ? current.filter((s) => s !== hit.segment) : [...current, hit.segment];
     Engine.setSelectedSegmentsForHandles(next);
-    if (next.length === 0) Engine.setSelectMore(false);
+    if (next.length === 0 && Engine.getSelectedWaypoints().length === 0) Engine.setSelectMore(false);
   } else if (!current.includes(hit.segment) || hit.path !== Engine.selectedPathForHandles) {
     Engine.setSelectedSegmentsForHandles([hit.segment]);
   }

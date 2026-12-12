@@ -17,7 +17,7 @@ export function createGestureMagnifier(deps: EditGestureDeps) {
     magnifier.style.height = `${magSize}px`;
 
     const magPos = deps.callout
-      ? deps.callout.place(e.clientX, e.clientY, magSize, { pointerType: e.pointerType, zoom: 2.5 })
+      ? deps.callout.place(e.clientX, e.clientY, magSize, { pointerType: e.pointerType, element: magnifier })
       : getMagnifierPosition({ cursorX: e.clientX, cursorY: e.clientY, magWidth: magSize, magHeight: magSize });
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;

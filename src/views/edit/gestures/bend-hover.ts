@@ -17,11 +17,12 @@ export function createBendHover(ctx: ToolContext) {
     bendHighlight?.remove();
     bendHighlight = null;
     if (!bend || !Engine.paperScope) return;
-    const c = bend.curve;
     const scope = Engine.paperScope;
+    // The whole line, all its cubics.
+    const curves = Engine.lineCurves(bend.path, bend.curve);
     const line = new scope.Path([
-      new scope.Segment(c.point1, undefined, c.handle1),
-      new scope.Segment(c.point2, c.handle2, undefined),
+      new scope.Segment(curves[0].point1, undefined, curves[0].handle1),
+      ...curves.map((c, k) => new scope.Segment(c.point2, c.handle2, k < curves.length - 1 ? curves[k + 1].handle1 : undefined)),
     ]);
     line.transform(bend.path.globalMatrix);
     line.strokeColor = inkKey(0.3);

@@ -71,7 +71,7 @@ export function createGestureKeyboard(
     }
     if (gesture.cancelShape()) return true;
     // Lines: lets go of the points picked, then of the line. It stays in the mode it's in.
-    if (key === "Escape" && Engine.isLinesTool(Engine.settings.activeTool) && (Engine.selectedPathForHandles || Engine.getSelectedWaypoint())) {
+    if (key === "Escape" && Engine.isLinesTool(Engine.settings.activeTool) && (Engine.selectedPathForHandles || Engine.getSelectedWaypoints().length > 0)) {
       Engine.setSelectedWaypoint(null);
       if (Engine.getSelectedSegmentsForHandles().length > 0) {
         Engine.clearSelectedSegmentsForHandles();

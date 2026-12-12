@@ -1,5 +1,6 @@
 import { el, suppressNextClick } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { icon } from "@/lib/icons";
 import { EDGE_MARGIN_PX, getSafeInsets, isKeyboardUp, isReachable, onViewportChange, safeArea } from "@/lib/reach";
 import "@/components/toolbar/floating-drag.css";
 
@@ -22,6 +23,11 @@ interface FloatingDragOptions {
    * so far that less than `PEEK_UNDER_DRAWER` of it is left showing.
    */
   peekUnderDrawer?: boolean;
+  /**
+   * When true, a button with the tools icon shows in the bar's usual place while most of the bar
+   * is off screen. Selecting it brings the bar back.
+   */
+  restoreTab?: boolean;
 }
 
 /** Two taps on a handle closer together than this (ms) are a double tap. */
@@ -103,6 +109,8 @@ function cancelInertia(id: string) {
 
 export function resetFloatingPositions(): void {
   savedPositions.clear();
+  for (const tab of restoreTabs.values()) tab.remove();
+  restoreTabs.clear();
   clearActiveWheelSession();
   for (const id of activeInertiaFrames.keys()) {
     cancelInertia(id);
@@ -112,6 +120,64 @@ export function resetFloatingPositions(): void {
 /** Forgets where a bar was moved to, so it goes back to its usual place. */
 export function forgetFloatingPosition(id: string): void {
   savedPositions.delete(id);
+}
+
+/** The buttons that bring a bar back, by the bar's id. */
+const restoreTabs = new Map<string, HTMLElement>();
+
+/** Less of a bar than this shows: it counts as put away. */
+const PUT_AWAY_FRACTION = 0.5;
+
+/** How much of a bar's length is on screen, from 0 to 1. */
+function shownFraction(panel: HTMLElement, orientation: "vertical" | "horizontal"): number {
+  const rect = panel.getBoundingClientRect();
+  const size = orientation === "vertical" ? rect.height : rect.width;
+  if (size <= 0) return 1; // not laid out yet
+  const inset = getSafeInsets();
+  const shown = orientation === "vertical"
+    ? Math.min(rect.bottom, (window.innerHeight || 768) - inset.bottom) - Math.max(rect.top, inset.top)
+    : Math.min(rect.right, (window.innerWidth || 1024) - inset.right) - Math.max(rect.left, inset.left);
+  return Math.max(0, shown) / size;
+}
+
+/** Shows a bar's restore button while most of the bar is off screen, and hides it otherwise. */
+function updateRestoreTab(id: string) {
+  const tab = restoreTabs.get(id);
+  const panel = livePanels.get(id)?.panel;
+  if (!tab) return;
+  if (!panel?.isConnected) {
+    tab.remove();
+    restoreTabs.delete(id);
+    return;
+  }
+  // The keyboard covers the bottom of the screen for a while: that's not a bar put away.
+  if (isKeyboardUp()) return;
+  const orientation = panel.classList.contains("floating-bar-horizontal") ? "horizontal" : "vertical";
+  const putAway = savedPositions.has(id) && shownFraction(panel, orientation) < PUT_AWAY_FRACTION;
+  if (putAway) tab.title = tab.ariaLabel = t("Common.showTools");
+  tab.hidden = !putAway;
+}
+
+function addRestoreTab(panel: HTMLElement, id: string) {
+  restoreTabs.get(id)?.remove();
+  const tab = el(
+    "button",
+    {
+      type: "button",
+      class: "floating-restore-tab",
+      hidden: true,
+      onclick: () => {
+        putBackInPlace(panel, id);
+        updateRestoreTab(id);
+      },
+    },
+    [icon("build")],
+  );
+  document.body.append(tab);
+  restoreTabs.set(id, tab);
+  // Moves are written to the bar's style, so watching it catches every way the bar can move.
+  new MutationObserver(() => updateRestoreTab(id)).observe(panel, { attributes: true, attributeFilter: ["style"] });
+  requestAnimationFrame(() => updateRestoreTab(id));
 }
 
 /** The bars on the page, so a change of screen size can check each one is still within reach. */
@@ -162,6 +228,7 @@ function settleInReach(panel: HTMLElement, options: FloatingDragOptions, before?
 }
 
 function putStrandedBarsBack() {
+  for (const id of restoreTabs.keys()) updateRestoreTab(id);
   // The keyboard covers the bottom of the screen for a while: a bar under it stays where it is.
   if (isKeyboardUp()) return;
   for (const [id, { panel }] of livePanels) {
@@ -482,6 +549,7 @@ export function makeFloatingDraggable(panel: HTMLElement, options: FloatingDragO
   const saved = savedPositions.get(options.id);
   if (saved) applyFloatingPosition(panel, saved.left, saved.top);
   livePanels.set(options.id, { panel });
+  if (options.restoreTab) addRestoreTab(panel, options.id);
   stopWatchingViewport ??= onViewportChange(putStrandedBarsBack);
   // If the bar's content shrank on re-render while it was scrolled far off to one side, or a
   // drawer opened over it, pull it back enough that at least MIN_KEEP_VISIBLE stays on screen

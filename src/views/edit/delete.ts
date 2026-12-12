@@ -90,14 +90,16 @@ function deletion(onUndoRedraw?: () => void): (() => void) | null {
     case "trace": {
       // While drawing a line: its last point.
       if (s.activeTool === "trace" && Engine.activeTracePath) return () => Engine.deleteLastTracePoint();
-      // A point or waypoint of the line shown, picked.
-      const waypoint = Engine.getSelectedWaypoint();
-      if (waypoint) {
+      // Points and waypoints of the line shown, picked.
+      const waypoints = Engine.getSelectedWaypoints();
+      if (waypoints.length > 0) {
         return () => {
           Engine.pushHistory(t("Edit.historyDeletedWaypoint"));
-          Engine.removeWaypoint(waypoint);
+          // Last first, so taking one away doesn't move the places of the others.
+          for (const ref of [...waypoints].sort((a, b) => b.index - a.index)) Engine.removeWaypoint(ref);
           Engine.setSelectedWaypoint(null);
-          Engine.updatePathHandles(waypoint.path);
+          Engine.updatePathHandles(waypoints[0].path);
+          if (Engine.getSelectedSegmentsForHandles().length > 0) Engine.deleteSelectedNodes();
         };
       }
       if (Engine.getSelectedSegmentsForHandles().length > 0) return () => void Engine.deleteSelectedNodes();

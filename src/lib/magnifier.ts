@@ -104,7 +104,61 @@ export function getMagnifierPosition(options: MagnifierPositionOptions): { left:
   return { left, top };
 }
 
-interface LoupeTrailOptions {
+// ---- Where the loupe goes beside the pointer ----
+
+/**
+ * Tuning for where the loupe sits. It picks one of eight spots round the pointer, each scored:
+ * a base score (above first, as a right hand covers below and to the right), less for touch where
+ * the hand is, more for spots off to the side of the way the pointer's moving and much less for
+ * spots right on its line (drawing up or down, it goes up and to the left), and more for the spot
+ * it's in already, so it doesn't flick back and forth.
+ */
+export const LOUPE_PLACEMENT = {
+  /** The loupe's radius when no size is given (the mouse loupe's). Screen pixels. */
+  loupeRadius: LOUPE_SIZE / 2,
+  /** Space between the pointer and the loupe's edge: more round a finger. */
+  padding: { touch: 45, other: 24 },
+  /** Space kept between the loupe and the edge of the screen. */
+  margin: 12,
+  /** Added to the spot it's in already: another has to beat it by this much to take over. */
+  hysteresisBonus: 25,
+  /** Most added to a spot off to the side of the way the pointer's moving, at full speed. Small,
+   * so a spot straight out to the side doesn't win over one a little ahead of it, up and to the left. */
+  velocityBonusMax: 15,
+  /** Most taken off a spot right ahead of or behind the pointer, on the line being drawn, at full speed. */
+  aheadPenaltyMax: 40,
+  /** How square to the way it's going a spot has to be (1, straight ahead) to count as on the line. */
+  aheadAlignment: 0.75,
+  /** Slower than this (px/s), the pointer's being nudged into place: which way doesn't count. */
+  minVelocityThreshold: 40,
+  /** From this fast (px/s), the way it's moving counts in full. */
+  fullVelocity: 200,
+  /** Taken off spots below and to the right with touch or a pen, where the hand is. */
+  handPenalty: 30,
+  /** How quickly the speed follows the pointer (ms): smooths out a shaky hand. */
+  velocitySmoothingMs: 60,
+  /** How long the loupe takes to glide to a new spot (ms). */
+  glideMs: 120,
+};
+
+/** The eight spots round the pointer, as directions, with how much each is liked. */
+const ANCHORS = [
+  { name: "top", x: 0, y: -1, score: 100 },
+  { name: "top-left", x: -Math.SQRT1_2, y: -Math.SQRT1_2, score: 90 },
+  { name: "top-right", x: Math.SQRT1_2, y: -Math.SQRT1_2, score: 90 },
+  { name: "left", x: -1, y: 0, score: 75 },
+  { name: "bottom-left", x: -Math.SQRT1_2, y: Math.SQRT1_2, score: 65 },
+  { name: "right", x: 1, y: 0, score: 55 },
+  { name: "bottom", x: 0, y: 1, score: 45 },
+  { name: "bottom-right", x: Math.SQRT1_2, y: Math.SQRT1_2, score: 20 },
+] as const;
+type Anchor = (typeof ANCHORS)[number];
+/** Where a right hand holding a finger or pen to the screen covers it. */
+const UNDER_THE_HAND = new Set<Anchor["name"]>(["bottom", "right", "bottom-right"]);
+/** Spots that would cover the cursor, or the pointer when it's off the spot magnified. */
+const COVERS_POINTER_PENALTY = 1000;
+
+interface LoupePlaceOptions {
   /** The pointer's type, from the pointer event. Left out, a coarse pointer counts as touch. */
   pointerType?: string;
   /** Where the pointer is, when that isn't the spot being magnified (a corner grabbed off-centre). */
@@ -112,27 +166,18 @@ interface LoupeTrailOptions {
   viewportWidth?: number;
   viewportHeight?: number;
   margin?: number;
-  /** Space between the cursor and the loupe's edge. */
-  gap?: number;
-  /** Magnification factor: when set (and no separate `pointer`), places the loupe so its edge touches the sample circle. */
-  zoom?: number;
+  /** Space between the spot and the loupe's edge, in place of LOUPE_PLACEMENT.padding. */
+  padding?: number;
+  /** When this update happened (ms), for the pointer's speed; now, when it's left out. */
+  time?: number;
+  /** The loupe itself: moved on each frame while it glides to a new spot, between pointer moves. */
+  element?: HTMLElement;
 }
 
-// The loupe starts above the pointer.
-const TRAIL_START_ANGLE = -Math.PI / 2;
-// How far the pointer moves before the loupe turns to follow, so a shaky hand doesn't spin it.
-const TRAIL_STEP = 4;
-// How much of the way round it turns at each step: smooth, without lagging far behind. Faster
-// when it's ahead of the pointer (you've turned round), to get out of the way.
-const TRAIL_EASE = 0.25;
-const TRAIL_EASE_AHEAD = 0.5;
-// Room for the cursor round its hot spot: an arrow reaches down and right, a crosshair or hand
-// spreads round it. The loupe keeps clear of all of it.
-const CURSOR_BOX = { left: 12, top: 12, right: 18, bottom: 26 };
-// The screen draws the cursor a frame or two before the page catches up, so when the pointer
-// heads towards the loupe, the loupe stands this many steps' worth further off.
-const LEAD_STEPS = 2;
-const MAX_LEAD = 60;
+// Room for the cursor round its hot spot: an arrow reaches down and right, a crosshair spreads
+// round it. Every spot is clear of it at the usual padding; one pushed over it (by the pointer
+// being off the spot) is a last resort.
+const CURSOR_BOX = { left: 12, top: 12, right: 12, bottom: 20 };
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -146,95 +191,138 @@ const cursorBox = (x: number, y: number): Box => ({
 const distanceToBox = (x: number, y: number, b: Box) =>
   Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom));
 
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
 /**
- * Keeps the loupe trailing behind the pointer, on the side it's coming from, so it's never where
- * you're heading. It swings round the pointer when you change direction, and round the edge of
- * the screen when there's no room behind. It never covers the cursor. With touch or a pen it
- * stays above the point instead, because the hand covers what's below and behind.
+ * Keeps the loupe beside the pointer, in the best of eight spots round it (see LOUPE_PLACEMENT),
+ * always on the screen. It follows the pointer exactly; only when it changes spot does it glide
+ * round to the new one.
  */
-export function createLoupeTrail() {
-  let angle = TRAIL_START_ANGLE;
-  let anchor: { x: number; y: number } | null = null;
-  let last: { x: number; y: number } | null = null;
+export function createLoupeAnchors() {
+  let current: Anchor | null = null;
+  /** The pointer's speed (px/s), smoothed. */
+  let velocity = { x: 0, y: 0 };
+  let last: { x: number; y: number; time: number } | null = null;
+  /** The glide to a new spot: from the offset it was at (as an angle and distance), when it began. */
+  let glide: { angle: number; distance: number; from: number } | null = null;
+  /** Where the loupe is from the spot, once any glide is over. */
+  let target = { x: 0, y: 0 };
+  /** The last spot, size and screen, to work out the loupe's place while it glides. */
+  let view = { x: 0, y: 0, half: 0, minX: 0, maxX: 0, minY: 0, maxY: 0 };
+
+  /** The offset from the spot at a time: the target, or part of the way round to it. */
+  const offsetAt = (time: number) => {
+    if (!glide) return target;
+    const t = Math.min(1, (time - glide.from) / LOUPE_PLACEMENT.glideMs);
+    if (t >= 1) {
+      glide = null;
+      return target;
+    }
+    // Round the spot, not across it, so it never passes over what's magnified.
+    const to = Math.atan2(target.y, target.x);
+    const turn = Math.atan2(Math.sin(to - glide.angle), Math.cos(to - glide.angle));
+    const k = easeOut(t);
+    const angle = glide.angle + turn * k;
+    const distance = glide.distance + (Math.hypot(target.x, target.y) - glide.distance) * k;
+    return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+  };
+
+  /** Where the loupe's top left is at a time: kept on the screen, gliding from a spot that's gone off it too. */
+  const positionAt = (time: number) => {
+    const o = offsetAt(time);
+    const x = Math.max(view.minX, Math.min(view.maxX, view.x + o.x));
+    const y = Math.max(view.minY, Math.min(view.maxY, view.y + o.y));
+    return { left: x - view.half, top: y - view.half };
+  };
 
   return {
-    place(cursorX: number, cursorY: number, size: number, options: LoupeTrailOptions = {}): { left: number; top: number } {
+    place(cursorX: number, cursorY: number, size: number, options: LoupePlaceOptions = {}): { left: number; top: number } {
       const {
         pointerType,
         pointer,
         viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1920,
         viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1080,
-        margin = 12,
-        gap = 16,
-        zoom,
+        margin = LOUPE_PLACEMENT.margin,
+        time = typeof performance !== "undefined" ? performance.now() : Date.now(),
       } = options;
-      const half = size / 2;
-      const touchGap = zoom !== undefined ? Math.max(8, half / Math.max(1, zoom)) : gap;
-      const handInTheWay = pointerType
-        ? pointerType === "touch" || pointerType === "pen"
-        : typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
-      if (handInTheWay) {
-        return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap: touchGap });
-      }
+      const half = size > 0 ? size / 2 : LOUPE_PLACEMENT.loupeRadius;
+      const kind = pointerType ?? (typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches ? "touch" : "mouse");
+      const isTouch = kind === "touch";
+      const handInTheWay = isTouch || kind === "pen";
+      const padding = options.padding ?? (isTouch ? LOUPE_PLACEMENT.padding.touch : LOUPE_PLACEMENT.padding.other);
+      const reach = half + padding;
 
-      if (!anchor) anchor = { x: cursorX, y: cursorY };
-      const dx = cursorX - anchor.x;
-      const dy = cursorY - anchor.y;
-      if (Math.hypot(dx, dy) >= TRAIL_STEP) {
-        // Behind the pointer: the opposite way to where it's going, turning the short way round.
-        const target = Math.atan2(-dy, -dx);
-        const turn = Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
-        angle += turn * (Math.abs(turn) > Math.PI / 2 ? TRAIL_EASE_AHEAD : TRAIL_EASE);
-        anchor = { x: cursorX, y: cursorY };
+      // How fast and which way the pointer's going, smoothed.
+      if (last && time > last.time) {
+        const dt = time - last.time;
+        const now = { x: ((cursorX - last.x) / dt) * 1000, y: ((cursorY - last.y) / dt) * 1000 };
+        const k = 1 - Math.exp(-dt / LOUPE_PLACEMENT.velocitySmoothingMs);
+        velocity = { x: velocity.x + (now.x - velocity.x) * k, y: velocity.y + (now.y - velocity.y) * k };
       }
-      const step = last ? { x: cursorX - last.x, y: cursorY - last.y } : { x: 0, y: 0 };
-      last = { x: cursorX, y: cursorY };
+      last = { x: cursorX, y: cursorY, time };
+      const speed = Math.hypot(velocity.x, velocity.y);
+      const { minVelocityThreshold: slow, fullVelocity: fast } = LOUPE_PLACEMENT;
+      const speedFactor = speed < slow ? 0 : Math.min(1, (speed - slow) / Math.max(1, fast - slow));
+      const heading = speed > 0 ? { x: velocity.x / speed, y: velocity.y / speed } : { x: 0, y: 0 };
 
-      // Keep clear of the cursor, and of the spot being magnified if the pointer is elsewhere.
-      const here = cursorBox(cursorX, cursorY);
+      // The loupe's middle has to stay this far in from the edges of the screen.
+      const minX = margin + half, maxX = viewportWidth - margin - half;
+      const minY = margin + half, maxY = viewportHeight - margin - half;
       const clear = pointer
-        ? (({ left, top, right, bottom }) => ({
-            left: Math.min(here.left, left),
-            top: Math.min(here.top, top),
-            right: Math.max(here.right, right),
-            bottom: Math.max(here.bottom, bottom),
-          }))(cursorBox(pointer.x, pointer.y))
-        : here;
+        ? (({ left, top, right, bottom }) => {
+            const here = cursorBox(cursorX, cursorY);
+            return { left: Math.min(here.left, left), top: Math.min(here.top, top), right: Math.max(here.right, right), bottom: Math.max(here.bottom, bottom) };
+          })(cursorBox(pointer.x, pointer.y))
+        : cursorBox(cursorX, cursorY);
 
-      // The loupe's middle in direction `a`: touching the sample circle when `zoom` is given, or clear of the cursor.
-      const spot = (a: number) => {
-        const ux = Math.cos(a);
-        const uy = Math.sin(a);
-        if (zoom !== undefined && !pointer) {
-          const reach = half + Math.max(8, half / Math.max(1, zoom));
-          return { x: cursorX + reach * ux, y: cursorY + reach * uy };
-        }
-        const lead = Math.min(MAX_LEAD, Math.max(0, step.x * ux + step.y * uy) * LEAD_STEPS);
-        let reach = half;
-        while (distanceToBox(cursorX + reach * ux, cursorY + reach * uy, clear) < half + gap + lead) reach += 2;
-        return { x: cursorX + reach * ux, y: cursorY + reach * uy };
-      };
-      const fits = (c: { x: number; y: number }) =>
-        c.x - half >= margin && c.x + half <= viewportWidth - margin && c.y - half >= margin && c.y + half <= viewportHeight - margin;
+      const scored = ANCHORS.map((anchor) => {
+        const x = cursorX + anchor.x * reach, y = cursorY + anchor.y * reach;
+        const outside = Math.max(0, minX - x, x - maxX) + Math.max(0, minY - y, y - maxY);
+        let score = anchor.score;
+        if (handInTheWay && UNDER_THE_HAND.has(anchor.name)) score -= LOUPE_PLACEMENT.handPenalty;
+        // Off to the side of the way it's moving, not on the line being drawn.
+        const alignment = Math.abs(anchor.x * heading.x + anchor.y * heading.y);
+        const { velocityBonusMax, aheadPenaltyMax, aheadAlignment } = LOUPE_PLACEMENT;
+        score += velocityBonusMax * (1 - alignment) * speedFactor;
+        score -= aheadPenaltyMax * Math.max(0, (alignment - aheadAlignment) / (1 - aheadAlignment)) * speedFactor;
+        if (anchor === current) score += LOUPE_PLACEMENT.hysteresisBonus;
+        // With a mouse, not over the cursor; anywhere, not over the pointer when it's elsewhere.
+        if ((!handInTheWay || pointer) && distanceToBox(x, y, handInTheWay ? cursorBox(pointer!.x, pointer!.y) : clear) < half) score -= COVERS_POINTER_PENALTY;
+        return { anchor, x, y, outside, score };
+      });
+      const fits = scored.filter((c) => c.outside === 0);
+      // Off the screen everywhere (a corner of a small screen): the one that's off it least, kept on it.
+      const pool = fits.length ? fits : [...scored].sort((a, b) => (Math.abs(a.outside - b.outside) > 1e-6 ? a.outside - b.outside : b.score - a.score)).slice(0, 1);
+      // Highest score; ties go to the one liked more.
+      const best = pool.reduce((a, b) => (b.score > a.score ? b : a));
+      const stay = pool.find((c) => c.anchor === current);
+      const chosen = stay && best.score <= stay.score ? stay : best;
 
-      // Behind if there's room; otherwise the nearest way round that's on the screen.
-      for (let k = 0; k <= 36; k++) {
-        for (const a of k === 0 ? [angle] : [angle + (k * Math.PI) / 36, angle - (k * Math.PI) / 36]) {
-          const c = spot(a);
-          if (fits(c)) {
-            angle = a;
-            return { left: c.x - half, top: c.y - half };
-          }
-        }
+      const offset = { x: chosen.anchor.x * reach, y: chosen.anchor.y * reach };
+      if (current && chosen.anchor !== current && !reducedMotion()) {
+        // Glide round from where it is now (part way through a glide, perhaps) to the new spot.
+        const from = offsetAt(time);
+        glide = { angle: Math.atan2(from.y, from.x), distance: Math.hypot(from.x, from.y), from: time };
+      } else if (!current) {
+        glide = null;
       }
-      // A screen too small to fit it anywhere clear.
-      return getMagnifierPosition({ cursorX, cursorY, magWidth: size, magHeight: size, viewportWidth, viewportHeight, margin, gap });
+      current = chosen.anchor;
+      target = offset;
+      view = { x: cursorX, y: cursorY, half, minX, maxX, minY, maxY };
+      return positionAt(time);
     },
-    /** Starts again above the pointer, for the next time the loupe shows. */
+    /** Whether it's gliding to a new spot, so the loupe should move between pointer moves. */
+    gliding: (time: number) => !!glide && time - glide.from < LOUPE_PLACEMENT.glideMs,
+    /** Where the loupe's top left is now, part way through a glide. */
+    positionAt,
+    /** Starts afresh, above the pointer, for the next time the loupe shows. */
     reset() {
-      angle = TRAIL_START_ANGLE;
-      anchor = null;
+      current = null;
+      velocity = { x: 0, y: 0 };
       last = null;
+      glide = null;
     },
   };
 }
@@ -281,8 +369,9 @@ export function computeCalloutTangents(
 
 export interface MagnifierCallout {
   element: SVGSVGElement;
-  /** Where the loupe goes: trailing behind the pointer (see createLoupeTrail). */
-  place: (cursorX: number, cursorY: number, size: number, options?: LoupeTrailOptions) => { left: number; top: number };
+  /** Where the loupe goes: the best spot beside the pointer (see createLoupeAnchors). Given the
+   * loupe's element, it glides it to a new spot between pointer moves. */
+  place: (cursorX: number, cursorY: number, size: number, options?: LoupePlaceOptions) => { left: number; top: number };
   update: (cursorX: number, cursorY: number, magLeft: number, magTop: number, magSize: number, zoom: number) => void;
   show: () => void;
   hide: () => void;
@@ -312,61 +401,93 @@ export function createMagnifierCallout(container: HTMLElement = document.body): 
   svg.append(line1, line2, reticle);
   container.appendChild(svg);
 
-  const trail = createLoupeTrail();
+  const anchors = createLoupeAnchors();
+  /** The last spot drawn, to draw the callout again while the loupe glides. */
+  let drawn: { cursorX: number; cursorY: number; magSize: number; zoom: number } | null = null;
+  let frame = 0;
+
+  /** Moves the loupe a frame further round to its new spot, and the callout with it. */
+  const glide = (element: HTMLElement) => {
+    frame = 0;
+    if (svg.style.display === "none") return;
+    const now = performance.now();
+    const pos = anchors.positionAt(now);
+    element.style.left = `${pos.left}px`;
+    element.style.top = `${pos.top}px`;
+    if (drawn) update(drawn.cursorX, drawn.cursorY, pos.left, pos.top, drawn.magSize, drawn.zoom);
+    if (anchors.gliding(now)) frame = requestAnimationFrame(() => glide(element));
+  };
+
+  const update = (cursorX: number, cursorY: number, magLeft: number, magTop: number, magSize: number, zoom: number) => {
+    drawn = { cursorX, cursorY, magSize, zoom };
+    const magRadius = magSize / 2;
+    const magCenterX = magLeft + magRadius;
+    const magCenterY = magTop + magRadius;
+    const sampleRadius = Math.max(8, magRadius / Math.max(1, zoom));
+
+    reticle.setAttribute("cx", String(cursorX));
+    reticle.setAttribute("cy", String(cursorY));
+    reticle.setAttribute("r", String(sampleRadius));
+
+    const tangents = computeCalloutTangents(
+      { x: cursorX, y: cursorY },
+      sampleRadius,
+      { x: magCenterX, y: magCenterY },
+      magRadius,
+    );
+
+    if (tangents) {
+      const { p1Small, p1Large, p2Small, p2Large } = tangents;
+      line1.setAttribute("x1", String(p1Small.x));
+      line1.setAttribute("y1", String(p1Small.y));
+      line1.setAttribute("x2", String(p1Large.x));
+      line1.setAttribute("y2", String(p1Large.y));
+
+      line2.setAttribute("x1", String(p2Small.x));
+      line2.setAttribute("y1", String(p2Small.y));
+      line2.setAttribute("x2", String(p2Large.x));
+      line2.setAttribute("y2", String(p2Large.y));
+
+      line1.style.display = "";
+      line2.style.display = "";
+    } else {
+      line1.style.display = "none";
+      line2.style.display = "none";
+    }
+
+    if (svg.style.display !== "block") svg.style.display = "block";
+    // Only when it changes: it's called every frame while dragging.
+    if (!document.body.classList.contains("magnifier-active")) document.body.classList.add("magnifier-active");
+  };
+
+  const stopGlide = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+  };
 
   return {
     element: svg,
-    place: trail.place,
-    update: (cursorX, cursorY, magLeft, magTop, magSize, zoom) => {
-      const magRadius = magSize / 2;
-      const magCenterX = magLeft + magRadius;
-      const magCenterY = magTop + magRadius;
-      const sampleRadius = Math.max(8, magRadius / Math.max(1, zoom));
-
-      reticle.setAttribute("cx", String(cursorX));
-      reticle.setAttribute("cy", String(cursorY));
-      reticle.setAttribute("r", String(sampleRadius));
-
-      const tangents = computeCalloutTangents(
-        { x: cursorX, y: cursorY },
-        sampleRadius,
-        { x: magCenterX, y: magCenterY },
-        magRadius,
-      );
-
-      if (tangents) {
-        const { p1Small, p1Large, p2Small, p2Large } = tangents;
-        line1.setAttribute("x1", String(p1Small.x));
-        line1.setAttribute("y1", String(p1Small.y));
-        line1.setAttribute("x2", String(p1Large.x));
-        line1.setAttribute("y2", String(p1Large.y));
-
-        line2.setAttribute("x1", String(p2Small.x));
-        line2.setAttribute("y1", String(p2Small.y));
-        line2.setAttribute("x2", String(p2Large.x));
-        line2.setAttribute("y2", String(p2Large.y));
-
-        line1.style.display = "";
-        line2.style.display = "";
-      } else {
-        line1.style.display = "none";
-        line2.style.display = "none";
-      }
-
-      if (svg.style.display !== "block") svg.style.display = "block";
-      // Only when it changes: it's called every frame while dragging.
-      if (!document.body.classList.contains("magnifier-active")) document.body.classList.add("magnifier-active");
+    place: (cursorX, cursorY, size, options = {}) => {
+      const pos = anchors.place(cursorX, cursorY, size, options);
+      stopGlide();
+      const { element } = options;
+      if (element && anchors.gliding(options.time ?? performance.now())) frame = requestAnimationFrame(() => glide(element));
+      return pos;
     },
+    update,
     show: () => {
       svg.style.display = "block";
       document.body.classList.add("magnifier-active");
     },
     hide: () => {
-      trail.reset();
+      stopGlide();
+      drawn = null;
+      anchors.reset();
       svg.style.display = "none";
       document.body.classList.remove("magnifier-active");
     },
     destroy: () => {
+      stopGlide();
       document.body.classList.remove("magnifier-active");
       if (svg.parentElement) {
         svg.parentElement.removeChild(svg);

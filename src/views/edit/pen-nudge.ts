@@ -43,23 +43,24 @@ export function nudgeTarget(): NudgeTarget | null {
     };
   }
   if (Engine.isLinesTool(tool) && !trace) {
-    const waypoint = Engine.getSelectedWaypoint();
+    const waypoint = Engine.getSelectedSegmentsForHandles().length === 0 ? Engine.getSelectedWaypoint() : null;
     const local = waypoint && Engine.waypointPoint(waypoint);
     if (waypoint && local) {
       const owner = waypoint.path;
+      let moving = waypoint;
       return {
         at: owner.localToGlobal(local),
         move: (d, first) => {
           if (first) Engine.pushHistory(t("Edit.historyMovedWaypoint"));
-          const now = Engine.waypointPoint(waypoint);
-          if (now) Engine.moveWaypoint(waypoint, owner.globalToLocal(owner.localToGlobal(now).add(d)));
+          const now = Engine.waypointPoint(moving);
+          if (now) moving = Engine.moveWaypoint(moving, owner.globalToLocal(owner.localToGlobal(now).add(d)));
           Engine.updatePathHandles(owner);
         },
       };
     }
     const path = Engine.selectedPathForHandles;
     const picked = Engine.getSelectedSegmentsForHandles();
-    if (path && picked.length === 1) {
+    if (path && picked.length === 1 && Engine.getSelectedWaypoints().length === 0) {
       const seg = picked[0];
       return {
         at: path.localToGlobal(seg.point),
@@ -175,7 +176,7 @@ export function createPenNudge(deps: {
     opener.hide();
     const d = pos ? Math.hypot(at.x - (pos.left + SIZE / 2), at.y - (pos.top + SIZE / 2)) : 0;
     if (!pos || d < SIZE / 2 + 16 || d > SIZE * 1.5) {
-      pos = callout.place(at.x, at.y, SIZE, { pointerType: "touch", margin: 24, zoom: ZOOM });
+      pos = callout.place(at.x, at.y, SIZE, { pointerType: "touch", margin: 24 });
       container.style.left = `${pos.left}px`;
       container.style.top = `${pos.top}px`;
     }

@@ -11,6 +11,10 @@ export function reach(e: PointerEvent, finger: number, mouse: number): number {
 /** How near a press has to be to a line to be on it. */
 export const lineTolerance = (e: PointerEvent) => reach(e, 20, 10);
 
+/** How near a press has to be to a waypoint to grab it: wide, so a drag near one moves it rather
+ * than adding another just beside it. */
+export const waypointTolerance = (e: PointerEvent) => reach(e, 44, 28);
+
 /** The same for picking something. */
 export const pickTolerance = (e: PointerEvent) => reach(e, 20, 12);
 
@@ -157,7 +161,8 @@ export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null
   }
   if (!best) return null;
   const path = best.bend.path;
-  if (path.segments.some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
+  // Near one of its points (the user's, not those made between a line's cubics), it's the point that's pressed.
+  if (Engine.userSegments(path).some((seg) => path.localToGlobal(seg.point).getDistance(pt) <= tolerance * 1.5)) return null;
   return best.bend;
 }
 

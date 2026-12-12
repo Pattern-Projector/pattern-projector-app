@@ -37,7 +37,8 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   const openLabel = alterState.spreadDirection === "remove" ? t("Common.overlap") : t("Edit.spread");
   for (const [name, at, other] of handles) {
     const handle = new scope.Path.Circle(at, handleRadius / zoom);
-    handle.fillColor = new scope.Color("#ffffff");
+    // Clear, so the line under it shows; nearly invisible, not none, so it can still be picked up.
+    handle.fillColor = new scope.Color(1, 1, 1, 0.01);
     handle.strokeColor = new scope.Color(GUIDE_BLUE);
     handle.strokeWidth = 2;
     handle.strokeScaling = false;

@@ -17,9 +17,9 @@ export function projectMagnifierKind(isMagnifying: boolean, isTouch: boolean): M
 }
 
 /** Where the loupe goes: trailing the pointer, or beside it without a callout to keep track. */
-function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number, pointerType: string | undefined, size: number) {
+function placeLoupe(callout: MagnifierCallout | undefined, x: number, y: number, pointerType: string | undefined, size: number, element?: HTMLElement) {
   return callout
-    ? callout.place(x, y, size, { pointerType })
+    ? callout.place(x, y, size, { pointerType, element })
     : getMagnifierPosition({ cursorX: x, cursorY: y, magWidth: size, magHeight: size });
 }
 
@@ -73,7 +73,7 @@ export function updateProjectMagnifier(
     setMagnifierView(magContent, s, totalW, totalH, { x: clientX - rect.left, y: clientY - rect.top }, magHalf);
     const magPos = kind === "lens"
       ? getLensPosition(clientX, clientY, magSize)
-      : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse", magSize);
+      : placeLoupe(elements.callout, clientX, clientY, isTouch ? "touch" : "mouse", magSize, magnifier);
     magnifier.style.left = `${magPos.left}px`;
     magnifier.style.top = `${magPos.top}px`;
     magnifier.classList.toggle("magnifier-lens", kind === "lens");
@@ -139,7 +139,7 @@ export function createMagnifierControls(ctx: ProjectInteractionContext) {
   /** The small magnifier beside the pointer while placing or moving a point. */
   const showLoupeAt = (e: PointerEvent) => {
     const size = loupeSize(e.pointerType, Engine.settings.draftingMode === "line");
-    showLoupe(e.clientX, e.clientY, size, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType, size));
+    showLoupe(e.clientX, e.clientY, size, placeLoupe(elements.callout, e.clientX, e.clientY, e.pointerType, size, elements.magnifier));
   };
 
   return { follow, refreshAfterScroll, hide, showLoupe, showLoupeAt };

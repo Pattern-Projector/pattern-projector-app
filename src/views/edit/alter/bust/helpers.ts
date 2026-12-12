@@ -587,6 +587,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     c.strokeColor = new scope.Color(col);
     c.strokeWidth = 2;
     c.strokeScaling = false;
+    // Clear, so the lines under it show; nearly invisible, not none, so the inside can be picked up.
+    c.fillColor = new scope.Color(1, 1, 1, 0.01);
     c.data = { isHelper: true, isBustHandle: name };
     hGroup.addChild(c);
 

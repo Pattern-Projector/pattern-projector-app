@@ -98,3 +98,27 @@
   transition: none !important;
   user-select: none;
 }
+
+/* Where the rail usually sits, for the button that brings it back while it's put away. */
+.floating-restore-tab {
+  position: fixed;
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  z-index: 1500;
+  width: var(--touch-size);
+  height: var(--touch-size);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-main);
+  border-radius: 12px;
+  background: var(--bar-bg);
+  color: var(--primary-contrast, currentColor);
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.floating-restore-tab[hidden] {
+  display: none;
+}
