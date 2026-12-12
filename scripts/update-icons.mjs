@@ -29,6 +29,7 @@ const ICONS = {
   auto_awesome_mosaic: "squares-four",
   auto_fix_high: "magic-wand",
   bug_report: "bug",
+  build: "wrench",
   call_split: "arrows-split:regular",
   check: "check:regular",
   chevron_left: "caret-left:regular",

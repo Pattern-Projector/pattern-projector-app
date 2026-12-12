@@ -199,6 +199,28 @@ describe("makeFloatingDraggable", () => {
     expect(panel.style.left).toBe("-328px");
   });
 
+  it("shows a button while most of the rail is off screen, and the button puts the rail back", async () => {
+    const rail = el("header", { class: "app-rail" });
+    rail.style.left = "8px";
+    rail.style.top = "8px";
+    Object.defineProperty(rail, "offsetHeight", { value: 850, configurable: true });
+    vi.spyOn(rail, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(8, parseFloat(rail.style.top) || 0, 68, 850),
+    );
+    document.body.appendChild(rail);
+    makeFloatingDraggable(rail, { id: "app-rail", orientation: "vertical", restoreTab: true });
+    const tab = document.querySelector(".floating-restore-tab") as HTMLElement;
+    expect(tab.hidden).toBe(true);
+
+    // Scrolled until only its end is left on screen.
+    rail.dispatchEvent(new WheelEvent("wheel", { deltaY: 1500, bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(tab.hidden).toBe(false));
+
+    tab.click();
+    expect(rail.style.top).toBe("");
+    expect(tab.hidden).toBe(true);
+  });
+
   it("scrolls a vertical app rail while keeping enough visible on screen to scroll back", () => {
     // Viewport height is 600 (visible bounds: 8..592, keep = 64). Rail is 850px tall starting at top = 8px.
     // Allowed range: minPos = 8 + 64 - 850 = -778px, maxPos = 592 - 64 = 528px.

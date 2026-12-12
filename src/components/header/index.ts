@@ -265,6 +265,7 @@ export function renderHeader() {
     handleContainer: railContent,
     onHandleDoubleTap: toggleRailOrientation,
     peekUnderDrawer: state.view === "edit",
+    restoreTab: true,
   });
 
   return header;
