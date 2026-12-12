@@ -361,11 +361,45 @@ export function addWaypoint(path: paper.Path, curveIndex: number, point: Pt, gra
   return { path, curve: start, index };
 }
 
-export function moveWaypoint(ref: WaypointRef, point: Pt) {
-  const points: Pt[] = [...(waypointLines(ref.path).get(ref.curve) ?? [])];
-  if (!points[ref.index]) return;
-  points[ref.index] = point;
-  setWaypoints(ref.path, ref.curve, points);
+/** Where a point goes among a line's waypoints (from a to b): by the stretch of the line through
+ * them, as straight lines, it's nearest. */
+function placeAmong(a: Pt, b: Pt, others: Pt[], p: Pt): number {
+  const chain = [a, ...others, b];
+  let best = Infinity, at = 0;
+  for (let k = 0; k < chain.length - 1; k++) {
+    const u = chain[k], v = chain[k + 1];
+    const dx = v.x - u.x, dy = v.y - u.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - u.x) * dx + (p.y - u.y) * dy) / l2)) : 0;
+    const d = Math.hypot(p.x - (u.x + t * dx), p.y - (u.y + t * dy));
+    if (d < best) {
+      best = d;
+      at = k;
+    }
+  }
+  return at;
+}
+
+/**
+ * Moves a waypoint. Dragged past the one next to it, it changes places with it, so the line never
+ * has to double back to go through them in order. Returns where it is now among them.
+ */
+export function moveWaypoint(ref: WaypointRef, point: Pt): WaypointRef {
+  const run = runAt(ref.path, ref.curve);
+  if (!run || !run.points[ref.index]) return ref;
+  const others = run.points.filter((_, k) => k !== ref.index);
+  const a = ref.path.curves[run.start].point1, b = ref.path.curves[run.start + run.count - 1].point2;
+  const index = placeAmong(a, b, others, point);
+  rebuildRun(ref.path, run.start, run.count, [...others.slice(0, index), point, ...others.slice(index)]);
+  if (index !== ref.index) {
+    // The waypoints picked on the line are still the same ones.
+    const order = run.points.map((_, k) => k).filter((k) => k !== ref.index);
+    order.splice(index, 0, ref.index);
+    selectedWaypoints = selectedWaypoints.map((r) =>
+      r.path === ref.path && r.curve === run.start ? { ...r, index: order.indexOf(r.index) } : r,
+    );
+  }
+  return { path: ref.path, curve: run.start, index };
 }
 
 /** Takes a waypoint away; the line's bent through the rest (straight again with none). */

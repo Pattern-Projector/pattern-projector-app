@@ -197,6 +197,24 @@ describe("edit view gestures: pen and points", () => {
       expect(waypoints()).toEqual([[215, 300]]);
     });
 
+    it("a drag from where two of a line's cubics meet bends it: that's not a point of the user's", () => {
+      const path = shownLine([100, 200], [500, 200]);
+      for (const [x, y] of [[160, 260], [200, 150], [240, 260], [280, 150], [320, 260], [360, 150]]) {
+        Engine.addWaypoint(path, 0, { x, y }, path.getNearestPoint(new paper.Point(x, 200)));
+      }
+      const made = path.segments.find((seg) => !Engine.userSegments(path).includes(seg))!;
+      expect(made).toBeTruthy();
+      // The line's points aren't shown: the pen's on a fresh line.
+      Engine.clearPathHandles();
+      Engine.settings.activeTool = "trace";
+      const before = Engine.waypointLines(path).get(0)!.length;
+      // A pixel or two off it, as a press is.
+      const from: [number, number] = [made.point.x + 1, made.point.y + 2];
+      drag(from, [from[0], from[1] + 30]);
+      expect(Engine.activeTracePath).toBeNull();
+      expect(Engine.waypointLines(path).get(0)!.length).toBe(before + 1);
+    });
+
     it("a drag on the line further off adds another", () => {
       line();
       drag([200, 200], [200, 260]);

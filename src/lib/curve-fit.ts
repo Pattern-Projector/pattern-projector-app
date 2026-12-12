@@ -166,12 +166,13 @@ const rotate = (p: Pt, a: number): Pt => ({ x: p.x * Math.cos(a) - p.y * Math.si
 /** An angle brought into -π to π. */
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** How long a handle is for Hobby's curve (as a share of the chord), from its angles at the two ends. */
+/** How long a handle is for Hobby's curve (as a share of the chord), from its angles at the two
+ * ends. At most 4, as METAFONT has it: sharper turns would make it run away into a loop. */
 function velocity(theta: number, phi: number): number {
   const st = Math.sin(theta), ct = Math.cos(theta), sp = Math.sin(phi), cp = Math.cos(phi);
   const num = 2 + Math.SQRT2 * (st - sp / 16) * (sp - st / 16) * (ct - cp);
   const den = 3 * (1 + 0.5 * (Math.sqrt(5) - 1) * ct + 0.5 * (3 - Math.sqrt(5)) * cp);
-  return num / den;
+  return den > 0 ? Math.min(4, num / den) : 4;
 }
 
 /**
@@ -211,7 +212,17 @@ export function hobby(points: Pt[], curl = 1): Cubic[] {
   for (let k = 0; k < n; k++) {
     const th = theta[k];
     const ph = -psi[k + 1] - theta[k + 1];
-    const rho = velocity(th, ph), sigma = velocity(ph, th);
+    let rho = velocity(th, ph), sigma = velocity(ph, th);
+    // Bending one way, the handles stay inside the triangle the chord and the two directions
+    // make (METAFONT's "tension at least 1"), so the cubic can't overshoot into a loop.
+    const st = Math.sin(th), sf = Math.sin(ph);
+    if ((st >= 0 && sf >= 0) || (st <= 0 && sf <= 0)) {
+      const sine = Math.abs(st) * Math.cos(ph) + Math.abs(sf) * Math.cos(th);
+      if (sine > 0) {
+        rho = Math.min(rho, Math.abs(sf) / sine);
+        sigma = Math.min(sigma, Math.abs(st) / sine);
+      }
+    }
     out.push({
       p0: z[k],
       c1: add(z[k], mul(rotate(chords[k], th), rho)),

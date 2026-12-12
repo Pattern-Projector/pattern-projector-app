@@ -132,6 +132,18 @@ describe("hobby", () => {
     }
   });
 
+  it("bending one way, keeps its handles inside the turn, so it can't loop", () => {
+    // A sharp turn: without the limit, the handles run out past where the two directions meet.
+    for (const c of hobby([{ x: 0, y: 0 }, { x: 100, y: 10 }, { x: 0, y: 20 }])) {
+      const d = { x: c.p3.x - c.p0.x, y: c.p3.y - c.p0.y };
+      const side = (p: { x: number; y: number }) => d.x * (p.y - c.p0.y) - d.y * (p.x - c.p0.x);
+      // Both handles on the same side of the chord, and neither past the other's end.
+      expect(Math.sign(side(c.c1))).toBe(Math.sign(side(c.c2)));
+      const along = (p: { x: number; y: number }) => ((p.x - c.p0.x) * d.x + (p.y - c.p0.y) * d.y) / (d.x * d.x + d.y * d.y);
+      expect(along(c.c1)).toBeLessThanOrEqual(along(c.c2) + 1e-9);
+    }
+  });
+
   it("is the same turned round: it doesn't favour one end", () => {
     const knots = [{ x: 0, y: 0 }, { x: 50, y: 40 }, { x: 100, y: 0 }];
     const [first, second] = hobby(knots);

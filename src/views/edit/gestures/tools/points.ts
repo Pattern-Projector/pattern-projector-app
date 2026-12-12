@@ -123,7 +123,7 @@ function waypointDrag(ctx: ToolContext, hover: BendHover, waypoint: DraggedWaypo
           waypoint.seed = false;
           Engine.setSelectedWaypoint(waypoint.ref);
         }
-        Engine.moveWaypoint(waypoint.ref, local);
+        waypoint.ref = Engine.moveWaypoint(waypoint.ref, local);
       } else {
         Engine.pushHistory(t("Edit.historyAddedWaypoint"));
         waypoint.ref = Engine.addWaypoint(waypoint.path, waypoint.curve, local, waypoint.grabbed);

@@ -151,6 +151,22 @@ describe("waypoints", () => {
     expect(Engine.waypointLines(path).get(1)?.map((p) => Math.round(p.x))).toEqual([250]);
   });
 
+  it("dragged past the one next to it, changes places with it, and the line doesn't double back", () => {
+    const path = square(scope);
+    Engine.addWaypoint(path, 0, { x: 150, y: 80 });
+    Engine.addWaypoint(path, 0, { x: 250, y: 80 }, { x: 250, y: 100 });
+    Engine.setSelectedWaypoint({ path, curve: 0, index: 1 });
+    let ref: Engine.WaypointRef = { path, curve: 0, index: 0 };
+    for (const x of [170, 200, 230, 270]) ref = Engine.moveWaypoint(ref, { x, y: 70 });
+    expect(ref.index).toBe(1);
+    expect(Engine.waypointLines(path).get(0)!.map((p) => Math.round(p.x))).toEqual([250, 270]);
+    // The one that was picked is still picked, though it's first now.
+    expect(Engine.getSelectedWaypoint()).toMatchObject({ index: 0 });
+    // Left to right along the top, never back.
+    const xs = Engine.lineCurves(path, path.curves[0]).flatMap((c) => [0, 0.25, 0.5, 0.75].map((t) => c.getPointAtTime(t).x));
+    expect(xs).toEqual([...xs].sort((a, b) => a - b));
+  });
+
   it("the one nearest the pointer is found, when two are in reach", () => {
     const path = square(scope);
     Engine.addWaypoint(path, 0, { x: 170, y: 80 });
