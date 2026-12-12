@@ -414,9 +414,11 @@ function drawSeamHelpers() {
   }
   alterState.seamPoints.forEach((p, i) => {
     const handle = new scope.Path.Circle(p.point, POINT_RADIUS / zoom);
-    handle.fillColor = new scope.Color(i === alterState.selectedSeamPoint ? GUIDE_BLUE : "#ffffff");
+    // Clear, so the line under it shows; nearly invisible, not none, so it can still be picked up.
+    handle.fillColor = new scope.Color(1, 1, 1, 0.01);
     handle.strokeColor = new scope.Color(GUIDE_BLUE);
-    handle.strokeWidth = 2;
+    // The selected point has a heavier ring, as it can't be filled in.
+    handle.strokeWidth = i === alterState.selectedSeamPoint ? 4 : 2;
     handle.strokeScaling = false;
     handle.data = { isHelper: true, isSeamPoint: i };
     group.addChild(handle);

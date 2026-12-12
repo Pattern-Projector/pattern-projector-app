@@ -141,24 +141,45 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
   return null;
 }
 
-/** One end of the slash, while spreading. */
+/**
+ * One end of the slash, while spreading. Each move redoes the whole cut, so it's done once a frame
+ * for where the pointer has got to, not for every move event between frames.
+ */
 function slashDrag(ctx: ToolContext, end: "start" | "end"): Drag {
+  let latest: { e: PointerEvent; pt: paper.Point } | null = null;
+  let frame = 0;
+  const apply = () => {
+    frame = 0;
+    if (!latest) return;
+    const { e, pt } = latest;
+    latest = null;
+    const { slashStart, slashEnd } = AlterEngine.alterState;
+    if (end === "start" && slashEnd) AlterEngine.performSlash(pt, slashEnd);
+    else if (end === "end" && slashStart) AlterEngine.performSlash(slashStart, pt);
+    ctx.deps.renderDrawings();
+    ctx.magnifier.updateMagnifier(e);
+    ctx.deps.refreshUI?.();
+  };
+  const drop = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    latest = null;
+  };
   return {
     move: (e, pt) => {
-      if (end === "start" && AlterEngine.alterState.slashEnd) {
-        AlterEngine.performSlash(pt, AlterEngine.alterState.slashEnd);
-      } else if (end === "end" && AlterEngine.alterState.slashStart) {
-        AlterEngine.performSlash(AlterEngine.alterState.slashStart, pt);
-      }
-      ctx.deps.renderDrawings();
-      ctx.magnifier.updateMagnifier(e);
-      ctx.deps.refreshUI?.();
+      latest = { e, pt };
+      if (!frame) frame = requestAnimationFrame(apply);
     },
     end: () => {
+      if (frame) cancelAnimationFrame(frame);
+      apply();
       ctx.magnifier.hideMagnifier();
       ctx.redraw();
     },
-    cancel: () => ctx.deps.renderDrawings(),
+    cancel: () => {
+      drop();
+      ctx.deps.renderDrawings();
+    },
   };
 }
 
