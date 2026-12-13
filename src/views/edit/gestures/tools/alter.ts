@@ -31,7 +31,12 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
       return slashDrag(ctx, "end");
     }
 
-    return panDrag(ctx, e);
+    // Picking the grainline: selecting a line on the piece picks it.
+    return panDrag(ctx, e, AlterEngine.alterState.pickingGrain ? (tap) => {
+      if (!AlterEngine.pickGrainAt(tap, 10 / s.zoom)) return;
+      ctx.deps.renderDrawings();
+      ctx.deps.refreshUI?.();
+    } : undefined);
   } else if (AlterEngine.alterState.mode === "add_seam") {
     const hit = AlterEngine.seamHitAt(pt, handleTolerance(e));
     if (hit?.kind === "point") {
@@ -154,8 +159,10 @@ function slashDrag(ctx: ToolContext, end: "start" | "end"): Drag {
     const { e, pt } = latest;
     latest = null;
     const { slashStart, slashEnd } = AlterEngine.alterState;
-    if (end === "start" && slashEnd) AlterEngine.performSlash(pt, slashEnd);
-    else if (end === "end" && slashStart) AlterEngine.performSlash(slashStart, pt);
+    // With Along grain on, an end near square or level to the grainline settles there.
+    const to = (fixed: paper.Point) => AlterEngine.snapToGrain(fixed, pt);
+    if (end === "start" && slashEnd) AlterEngine.performSlash(to(slashEnd), slashEnd);
+    else if (end === "end" && slashStart) AlterEngine.performSlash(slashStart, to(slashStart));
     ctx.deps.renderDrawings();
     ctx.magnifier.updateMagnifier(e);
     ctx.deps.refreshUI?.();

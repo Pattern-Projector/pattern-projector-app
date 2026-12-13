@@ -23,7 +23,7 @@ import {
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
 import { isMadeByHand, paperSafeName, uniquePieceName } from "./io";
-import { keepLayer } from "./layers";
+import { dropOrphanedOriginals, keepLayer } from "./layers";
 import { adoptPrintedSeamAllowance, forgetPrintedSeamAllowance } from "./seam";
 
 export type { PieceDetectionPlan } from "./piece-plan";
@@ -603,6 +603,11 @@ function removeEmptyGroups(layer: paper.Layer) {
  * grainline, and puts remaining items in a Leftovers piece.
  */
 export function applyPieceDetectionPlan(plan: PieceDetectionPlan): paper.Layer[] {
+  // An altered piece split into pieces isn't altered any more: the piece it was altered from goes.
+  return dropOrphanedOriginals(() => applyPlan(plan));
+}
+
+function applyPlan(plan: PieceDetectionPlan): paper.Layer[] {
   if (!paperScope?.project) return [];
   const enabledPieces = plan.pieces.filter((p) => p.enabled);
   if (enabledPieces.length === 0) return [];

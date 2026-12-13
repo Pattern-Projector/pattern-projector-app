@@ -3,6 +3,8 @@
  * (filled while on), the tool's options along the top, the unique-to-edit panel in a drawer from
  * the right (src/views/edit/drawer.ts).
  */
+import { grainDirectionText, renderLineChip } from "@/views/edit/line-chip";
+import { setAlterGrainHovered } from "@/views/edit/cutting";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
@@ -26,6 +28,7 @@ import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/f
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { listedPieces, showOpenStepAmount } from "@/views/edit/drawer-alterations";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
 
 type Tool = Engine.EditSettings["activeTool"];
@@ -80,8 +83,9 @@ function isAlterReady(): boolean {
   const isSlash = alter.mode === "slash_spread";
   const isSeam = alter.mode === "add_seam";
   const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
+  // A slash and spread of 0 changes nothing, so it isn't a step.
   return isSlash
-    ? alter.slashStart !== null && alter.slashEnd !== null
+    ? alter.slashStart !== null && alter.slashEnd !== null && alter.spreadAmount > 0
     : isSeam
       ? AlterEngine.seamSplitsPiece()
       : !princess || !!alter.cfAlteredLayerName;
@@ -401,7 +405,8 @@ function renderOpenPathControls(
 
 /** Which piece what's picked is in, to move it to another or to a new one. */
 function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
-  const pieces = Engine.getPatternLayers();
+  // The pieces the drawer lists.
+  const pieces = listedPieces();
   const inPieces = new Set(picked.map((i) => i.layer?.name).filter((n): n is string => !!n));
   const current = inPieces.size === 1 ? [...inPieces][0] : "";
   const choice = renderDropdown(
@@ -882,6 +887,11 @@ function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
   const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
     alter.spreadAmount = val;
     onChange();
+    // Apply is ready once there's an amount. Set here, not by drawing the toolbar again, so the
+    // field being typed in stays as it is.
+    const apply = document.querySelector<HTMLButtonElement>(".edit-alter-apply");
+    if (apply) apply.disabled = !isAlterReady();
+    showOpenStepAmount();
   }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
     unit,
     ...(shave ? { prefix: t("Bust.takeIn") } : {}),
@@ -1028,7 +1038,10 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
           actions.refresh();
         },
       ),
-      renderSegmentedControl<"pivot" | "parallel">({
+    );
+    // A lengthen or shorten is always spread evenly: only a slash and spread can pivot.
+    if (!alter.lengthen) {
+      content.push(renderSegmentedControl<"pivot" | "parallel">({
         options: [
           { value: "pivot", text: t("Edit.pivotShort"), label: t("Edit.pivot") },
           { value: "parallel", text: t("Edit.parallelShort"), label: t("Edit.parallel") },
@@ -1036,13 +1049,63 @@ function renderAlterControls(actions: EditActions, content: HTMLElement[]): void
         value: alter.spreadType === "parallel" ? "parallel" : "pivot",
         onChange: (v) => {
           alter.spreadType = v;
+          // A pivot doesn't go by the grainline: no line is picked for it.
+          if (v === "pivot") alter.pickingGrain = false;
           applySlash();
           actions.refresh();
+          actions.refreshCanvas();
         },
         ariaLabel: t("Edit.spreadType"),
         className: "edit-alter-spread-type",
-      }),
-    );
+      }));
+    }
+    // The grainline and Along grain, for an even spread: a pivot turns about its hinge whichever way the grain runs.
+    if (alter.spreadType === "parallel") {
+      // The piece's grainline, or one picked on the piece if it has none yet.
+      const known = alter.grainAngle !== null;
+      // As in a piece's panel: select it to pick another line, then select the line on the piece.
+      const grainChip = renderLineChip({
+        kind: "grain",
+        label: t("Core.grainline"),
+        status: alter.pickingGrain
+          ? t("Edit.tapGrainline")
+          : alter.grainAngle !== null
+            ? grainDirectionText({ a: { x: 0, y: 0 }, b: { x: Math.cos((alter.grainAngle * Math.PI) / 180), y: Math.sin((alter.grainAngle * Math.PI) / 180) } })
+            : t("Edit.lineNotSet"),
+        missing: !known && !alter.pickingGrain,
+        picking: alter.pickingGrain,
+        title: t("Edit.pickGrainTitle"),
+        onToggle: () => {
+          alter.pickingGrain = !alter.pickingGrain;
+          actions.refresh();
+          actions.refreshCanvas();
+        },
+        onHover: (on) => {
+          setAlterGrainHovered(on);
+          actions.refreshCanvas();
+        },
+      });
+      grainChip.classList.add("edit-alter-grain");
+      content.push(grainChip);
+      // Whether the spread goes along that line, and the cut snaps square or level to it.
+      // With no grainline yet, it starts picking one: once picked, the spread goes along it.
+      content.push(textButton({
+        text: t("Edit.alongGrain"),
+        title: t("Edit.alongGrainTitle"),
+        active: known && alter.alongGrain,
+        className: "edit-alter-along-grain",
+        onclick: () => {
+          if (known) {
+            alter.alongGrain = !alter.alongGrain;
+            applySlash();
+          } else {
+            alter.pickingGrain = !alter.pickingGrain;
+          }
+          actions.refresh();
+          actions.refreshCanvas();
+        },
+      }));
+    }
     // Only a pivot turns about the seam line; a parallel spread moves the whole side.
     if (alter.spreadType !== "parallel") content.push(sa);
   } else {

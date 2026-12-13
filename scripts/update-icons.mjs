@@ -58,6 +58,7 @@ const ICONS = {
   guideline: "pencil-ruler",
   grid_on: "grid-four",
   grid_view: "squares-four",
+  height: "arrows-out-line-vertical",
   horizontal_rule: "minus:regular",
   image: "image",
   instagram: "instagram-logo",

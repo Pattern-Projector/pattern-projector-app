@@ -289,19 +289,18 @@ test.describe("Edit view", () => {
 
     // No steps: the cut is already on the piece, and its options are in the toolbar.
     await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
-    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
+    // It starts at 0, which changes nothing, so there's nothing to apply yet.
+    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
     await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
     await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");
+    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
 
     await page.locator(".edit-alter-apply").click();
 
-    // Applied: the piece's menu can take it back.
-    const altered = page.locator(".edit-drawer .edit-piece.active");
-    await altered.hover();
-    await altered.locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-alteration-revert").click();
-    await page.locator(".edit-drawer .edit-piece.active .edit-piece-more").click();
-    await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
+    // Applied: the piece has its step listed, and deleting the last step takes it back.
+    await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(1);
+    await page.locator(".edit-drawer .edit-alter-step-delete").click();
+    await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(0);
   });
 
   test("cutting: on each piece's row, opened under it to change it", async ({ page }) => {

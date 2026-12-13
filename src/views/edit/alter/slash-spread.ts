@@ -3,7 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { AlterNodeBackup, SlashMethod, SpreadDirection, SpreadType, SpreadUnit } from "./types";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
+import { isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, insetHinge, LABEL_INK } from "./draw";
 
 /**
@@ -52,7 +52,7 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
     const unit = alterState.spreadUnit;
     const length = unit === "cm" ? `${((vec.length / 96) * 2.54).toFixed(1)} cm` : `${(vec.length / 96).toFixed(2)} in`;
     const side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
-    addHaloText(hGroup, p1.add(p2).divide(2).add(side), `${length} • ${getSlashAngle()}°`, 9);
+    addHaloText(hGroup, p1.add(p2).divide(2).add(side), `${length} • ${slashAngleText()}`, 9);
   }
 
   hGroup.bringToFront();
@@ -80,6 +80,75 @@ function getSlashAngle(): number {
   let deg = delta.angle;
   if (deg < 0) deg += 360;
   return Math.round(deg * 10) / 10;
+}
+
+/**
+ * The grainline the spread goes along, as the angle of its line, or null. Only an even spread goes
+ * along it (a pivot turns about its hinge whichever way the grain runs), and only with Along grain on.
+ */
+export function spreadGrain(): number | null {
+  return alterState.alongGrain && alterState.spreadType === "parallel" ? alterState.grainAngle : null;
+}
+
+/** The cut's angle: from the grainline when the spread goes along it ("90° to grain"), otherwise its own. */
+function slashAngleText(): string {
+  const grain = spreadGrain();
+  if (grain === null) return `${getSlashAngle()}°`;
+  let diff = Math.abs((((getSlashAngle() - grain) % 180) + 180) % 180);
+  if (diff > 90) diff = 180 - diff;
+  return t("Edit.angleToGrain").replace("{deg}", String(Math.round(diff * 10) / 10));
+}
+
+/** A piece's grainline as the angle of its line (0 to 180), or null if it has none. */
+function grainAxis(layer: paper.Layer): number | null {
+  const grain = Engine.getGrainline(layer);
+  if (!grain) return null;
+  return (((grain.b.subtract(grain.a).angle % 180) + 180) % 180);
+}
+
+/** Notes the piece's grainline, and whether the spread is to go along it. */
+export function useGrain(layer: paper.Layer, on: boolean) {
+  alterState.grainAngle = grainAxis(layer);
+  alterState.grainLine = null;
+  alterState.alongGrain = on && alterState.grainAngle !== null;
+  alterState.pickingGrain = false;
+}
+
+/** Selecting a straight line inside the piece makes it the line the spread goes along. */
+export function pickGrainAt(pt: paper.Point, tolerance: number): boolean {
+  const layer = Engine.paperScope?.project.layers.find((l) => l.name === alterState.alteredLayerName);
+  const line = layer && Engine.findLineAt(layer, pt, tolerance, "grain");
+  if (!line) return false;
+  alterState.grainAngle = (((line.b.subtract(line.a).angle % 180) + 180) % 180);
+  alterState.grainLine = { a: { x: line.a.x, y: line.a.y }, b: { x: line.b.x, y: line.b.y } };
+  alterState.alongGrain = true;
+  alterState.pickingGrain = false;
+  applySpread();
+  return true;
+}
+
+/** A cut moved to run square to the grainline (the same middle and length), if the spread goes along it. */
+export function levelToGrain(line: { start: paper.Point; end: paper.Point }): { start: paper.Point; end: paper.Point } {
+  const grain = spreadGrain();
+  if (grain === null) return line;
+  const middle = line.start.add(line.end).divide(2);
+  const across = new paper.Point({ angle: grain + 90, length: line.end.subtract(line.start).length / 2 });
+  // From the left, or from the top if it's upright.
+  const flip = across.x < -1e-6 || (Math.abs(across.x) <= 1e-6 && across.y < 0);
+  const half = flip ? across.multiply(-1) : across;
+  return { start: middle.subtract(half), end: middle.add(half) };
+}
+
+/** Where an end of the cut goes: dragged near square or level to the grainline, it settles there. */
+export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3): paper.Point {
+  const grain = spreadGrain();
+  const vec = at.subtract(fixed);
+  if (grain === null || vec.length < 1e-4) return at;
+  for (const turn of [0, 90, 180, 270]) {
+    const off = ((((vec.angle - (grain + turn)) % 360) + 540) % 360) - 180;
+    if (Math.abs(off) <= tolerance) return fixed.add(new paper.Point({ angle: grain + turn, length: vec.length }));
+  }
+  return at;
 }
 
 /**
@@ -174,10 +243,24 @@ function clearScreenSpan(canvas: DOMRect, aimY: number): { y: number; left: numb
   return widest;
 }
 
+/** How far a new cut reaches past the piece at each end, and the least it spans, in screen pixels. */
+const REACH = 32;
+const MIN_SPAN = 80;
+
 /**
- * Where a new cut goes: straight across the screen through the piece (`piece`, its bounds), most
- * of the width that's clear, so it's easy to see and drag into place, and its ends aren't under
- * the drawer. Its start, on the left, is the pivot.
+ * Across the piece (its left and right edges) with a little to spare at each end to grab, not the
+ * whole of `from` to `to`, if that leaves enough of a cut to drag.
+ */
+function acrossPiece(from: number, to: number, edges: number[] | null, reach: number, minSpan: number): { from: number; to: number } {
+  if (!edges || Math.max(...edges) - Math.min(...edges) <= 0) return { from, to };
+  const short = { from: Math.max(from, Math.min(...edges) - reach), to: Math.min(to, Math.max(...edges) + reach) };
+  return short.to - short.from >= minSpan ? short : { from, to };
+}
+
+/**
+ * Where a new cut goes: straight across the piece (`piece`, its bounds), reaching a little past
+ * it at each end so the ends are easy to drag into place, and not under the drawer. Its start,
+ * on the left, is the pivot.
  */
 export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper.Point; end: paper.Point } | null {
   const view = Engine.paperScope?.view;
@@ -186,16 +269,20 @@ export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper
   if (!canvas || canvas.width < 1 || canvas.height < 1) {
     const b = view.bounds;
     const inset = b.width * 0.1;
+    const zoom = view.zoom || 1;
+    const span = acrossPiece(b.left + inset, b.right - inset, piece ? [piece.left, piece.right] : null, REACH / zoom, MIN_SPAN / zoom);
     return {
-      start: new paper.Point(b.left + inset, b.center.y),
-      end: new paper.Point(b.right - inset, b.center.y),
+      start: new paper.Point(span.from, b.center.y),
+      end: new paper.Point(span.to, b.center.y),
     };
   }
   const pieceMiddle = piece && piece.height > 0 ? view.projectToView(piece.center).y + canvas.top : null;
   const { y, left, right } = clearScreenSpan(canvas, pieceMiddle ?? canvas.top + canvas.height / 2);
   const inset = Math.min(60, (right - left) * 0.15);
+  const edges = piece ? [piece.leftCenter, piece.rightCenter].map((p) => view.projectToView(p).x + canvas.left) : null;
+  const { from, to } = acrossPiece(left + inset, right - inset, edges, REACH, MIN_SPAN);
   const toPattern = (x: number) => view.viewToProject(new paper.Point(x - canvas.left, y - canvas.top));
-  return { start: toPattern(left + inset), end: toPattern(right - inset) };
+  return { start: toPattern(from), end: toPattern(to) };
 }
 
 export function performSlash(p1: paper.Point, p2: paper.Point) {
@@ -266,12 +353,59 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   const sideB: paper.Item[] = [];
   const movedNodes: AlterNodeBackup[] = [];
 
+  // A printed line along the cut (a lengthen or shorten line) is kept on both edges of the gap:
+  // the line stays, and a copy goes with the far side.
+  // Only a line of some length that's right on it: not a notch or a mark that happens to be near.
+  const reach = Math.min(6, Math.max(1.5, 4 / (Engine.settings?.zoom || 1)));
+  const lieOnCut = (path: paper.Path) =>
+    !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
+    path.segments.every((seg) => Math.abs(getSide(seg.point)) / vLine.length <= reach);
+
+  /**
+   * Where the cut crosses a line, two points: one stays, and the one on the far side's end moves
+   * with it, so the edge opens at the cut instead of slanting from the corners either side of it.
+   */
+  const openAtCut = (path: paper.Path): { stay: Set<paper.Segment>; move: Set<paper.Segment> } => {
+    const stay = new Set<paper.Segment>();
+    const move = new Set<paper.Segment>();
+    const offsets = path.getIntersections(extendedSlash).map((loc) => loc.offset).sort((x, y) => y - x);
+    for (const offset of offsets) {
+      const len = path.length;
+      const near = (d: number) => path.getPointAt(path.closed ? (offset + d + len) % len : Math.min(len, Math.max(0, offset + d)));
+      // Not at an open line's own end, and only where it crosses (not where it just touches).
+      if (!path.closed && (offset < 0.5 || offset > len - 0.5)) continue;
+      const beforeOnB = getSide(near(-0.5)) < 0;
+      if (beforeOnB === getSide(near(0.5)) < 0) continue;
+      const at = path.getPointAt(offset);
+      const seg = path.divideAt(offset) ?? path.segments.find((sg) => sg.point.getDistance(at) < 1e-6);
+      if (!seg) continue;
+      // `seg` ends what comes before the crossing, `twin` starts what comes after it.
+      const twin = new scope.Segment(seg.point.clone(), new scope.Point(0, 0), seg.handleOut.clone());
+      seg.handleOut = new scope.Point(0, 0);
+      path.insert(seg.index + 1, twin);
+      (beforeOnB ? move : stay).add(seg);
+      (beforeOnB ? stay : move).add(twin);
+    }
+    return { stay, move };
+  };
+
   if (alterState.slashMethod === "move_nodes") {
     // In move_nodes mode, keep pieces intact and collect all segments on Side B (< 0)
     for (const p of pathsToProcess) {
+      if (lieOnCut(p)) {
+        const copy = p.clone();
+        for (const seg of copy.segments) {
+          movedNodes.push({ segment: seg, point: seg.point.clone(), handleIn: seg.handleIn.clone(), handleOut: seg.handleOut.clone() });
+        }
+        sideA.push(p);
+        sideB.push(copy);
+        continue;
+      }
+      // A grainline is moved whole with the side it's on, not bent.
+      const crossing = isGrainPart(p) ? { stay: new Set<paper.Segment>(), move: new Set<paper.Segment>() } : openAtCut(p);
       let hasSideBNode = false;
       for (const seg of p.segments) {
-        if (getSide(seg.point) < 0) {
+        if (crossing.move.has(seg) || (!crossing.stay.has(seg) && getSide(seg.point) < 0)) {
           hasSideBNode = true;
           movedNodes.push({
             segment: seg,
@@ -290,6 +424,11 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   } else {
     // Cut mode: physically split paths at slash line
     const processPath = (path: paper.Path) => {
+      if (lieOnCut(path)) {
+        sideA.push(path);
+        sideB.push(path.clone());
+        return;
+      }
       let intersections = path.getIntersections(extendedSlash);
 
       if (intersections.length === 0) {
@@ -349,6 +488,22 @@ export function applySpread(
   drawSpreadHelpers(edges, hinge);
 }
 
+/**
+ * How far an even spread moves the far side. It goes along the grainline when asked to (so a
+ * level cut lengthens the piece along its grain, and a slanted one still does), and otherwise
+ * straight out from the cut. A cut that runs close to the grain has no way to spread along it.
+ */
+function parallelMove(normal: paper.Point, amountPx: number, direction: SpreadDirection): paper.Point {
+  const sign = direction === "add" ? 1 : -1;
+  const grain = spreadGrain();
+  if (grain !== null) {
+    let along = new paper.Point({ angle: grain, length: 1 });
+    if (along.dot(normal) < 0) along = along.multiply(-1);
+    if (along.dot(normal) > 0.2) return along.multiply(sign * amountPx);
+  }
+  return normal.multiply(sign * amountPx);
+}
+
 /** Moves the far side of the cut: turned about the hinge, or straight out from the cut. */
 function moveSideB(
   p1: paper.Point,
@@ -388,7 +543,7 @@ function moveSideB(
       }
     } else {
       // Parallel
-      const translation = normal.multiply(direction === "add" ? amountPx : -amountPx);
+      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const backup of alterState.movedNodes) {
         backup.segment.point = backup.segment.point.add(translation);
@@ -434,7 +589,7 @@ function moveSideB(
       }
     } else {
       // Parallel spread
-      const translation = normal.multiply(direction === "add" ? amountPx : -amountPx);
+      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const item of alterState.splitSideB) {
         if (item && item.project) {

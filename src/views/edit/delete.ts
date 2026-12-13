@@ -18,7 +18,8 @@ function selectedItems(): paper.Item[] {
 export function deletePieceLayer(piece: paper.Layer, opts?: { redraw?: () => void; undo?: () => void }): void {
   const name = piece.name;
   Engine.pushHistory(t("Edit.historyDeletePiece"));
-  piece.remove();
+  // The piece it was altered from goes too, unless another piece was altered from it.
+  Engine.dropOrphanedOriginals(() => piece.remove());
   Engine.dropUnusedFabrics();
   if (Engine.settings.activeLayerName === name) Engine.settings.activeLayerName = Engine.getPatternLayers()[0]?.name;
   Engine.setPiecePicked(false);

@@ -2049,7 +2049,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.
-      expect(menu.querySelector(".edit-alteration-revert")).toBeNull();
+      expect(menu.querySelector(".edit-alteration-reopen")).toBeNull();
 
       // On a touch screen, holding the row (which also sends a right-click) renames it and
       // doesn't open the menu; a right-click with a mouse opens it.
@@ -2086,7 +2086,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('slash and spread has no steps: a cut across the screen, opened a little, ready to apply', () => {
+  it('slash and spread has no setup steps: a cut across the screen, not opened yet, ready to apply', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -2100,13 +2100,14 @@ describe('Edit Engine (Paper.js version)', () => {
     const alter = AlterEngine.alterState;
     try {
       expect(alter.mode).toBe("slash_spread");
-      // Across the middle of the screen (800 wide), most of the way from side to side.
+      // Across the piece (100 to 300 on a screen 800 wide), a little past it at each end.
       expect(alter.slashStart?.x).toBeCloseTo(80);
       expect(alter.slashStart?.y).toBeCloseTo(300);
-      expect(alter.slashEnd?.x).toBeCloseTo(720);
+      expect(alter.slashEnd?.x).toBeCloseTo(332);
       expect(alter.slashEnd?.y).toBeCloseTo(300);
-      expect(alter.spreadAmount).toBe(0.5);
+      expect(alter.spreadAmount).toBe(0);
       expect(alter.spreadType).toBe("pivot");
+      AlterEngine.applySpread(0.5);
 
       // Pivoting from the left, the piece opens on the right and gets taller than the original.
       const altered = scope.project.layers.find((l) => l.name === alter.alteredLayerName)!;
@@ -2151,7 +2152,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(alter.slashStart!.y).toBeCloseTo(alter.slashEnd!.y);
       const clearOfDrawer = alter.slashEnd!.x < 500 || alter.slashEnd!.y < 250 - 56;
       expect(clearOfDrawer).toBe(true);
-      expect(alter.slashEnd!.x - alter.slashStart!.x).toBeGreaterThan(300);
+      expect(alter.slashEnd!.x - alter.slashStart!.x).toBeGreaterThan(200);
     } finally {
       drawerSlot.remove();
       AlterEngine.cancelAlteration();

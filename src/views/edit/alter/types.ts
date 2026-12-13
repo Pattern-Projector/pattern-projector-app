@@ -38,6 +38,26 @@ export interface SeamPoint {
   smooth?: boolean;
 }
 
+/** One slash and spread, as it's kept on a piece: enough to do it again on the piece before it. */
+export interface SlashStep {
+  type: "slash_spread";
+  /** The piece as it was before any step. */
+  originalLayerName: string | null;
+  spreadAmount: number;
+  spreadUnit: SpreadUnit;
+  spreadDirection: SpreadDirection;
+  spreadType: SpreadType;
+  slashMethod: SlashMethod;
+  slashStart: { x: number; y: number } | null;
+  slashEnd: { x: number; y: number } | null;
+  seamAllowanceStr?: string;
+  seamAllowanceUnit?: SpreadUnit;
+  /** An even spread moved along this line (the piece's grainline, in degrees), not straight out from the cut. */
+  grainAngle?: number | null;
+  /** Started as Lengthen or shorten. */
+  lengthen?: boolean;
+}
+
 export interface AlterNodeBackup {
   segment: paper.Segment;
   point: paper.Point;
@@ -76,10 +96,30 @@ export interface AlterState {
     basePosition: paper.Point;
     segments?: Array<{ point: paper.Point; handleIn: paper.Point; handleOut: paper.Point }> | null;
   }>;
+  /** The piece's grainline, as the angle of its line (0 to 180), if it has one. */
+  grainAngle: number | null;
+  /** The line picked as the grainline in this alteration, if one was; otherwise the piece's own. */
+  grainLine: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
+  /** An even spread moves along the grainline, and the cut snaps square or level to it. */
+  alongGrain: boolean;
+  /** Waiting for the line to go by to be selected, since the piece's grainline isn't known. */
+  pickingGrain: boolean;
+  /** The slash and spread was started as Lengthen or shorten. */
+  lengthen: boolean;
   currentSpreadAngle: number;
   currentSpreadTranslation: paper.Point | null;
   /** What the slash's far side was last turned about, to turn it back. */
   currentSpreadPivot?: paper.Point | null;
+
+  /**
+   * Changing or adding to a piece's slash and spread steps: the piece they belong to (it's put
+   * in place of the one being made), the steps before this one and the steps after it (done
+   * again on the result), and the piece as it was before the first.
+   */
+  stepPieceName: string | null;
+  stepsBefore: SlashStep[];
+  stepsAfter: SlashStep[];
+  stepOriginalName: string | null;
 
   // Bust adjustment state
   bustPatternType: BustPatternType;

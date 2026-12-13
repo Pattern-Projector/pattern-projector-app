@@ -4,7 +4,7 @@
  * paper.js layers; these are the pattern's layers (sizes, views) as the PDF or SVG had them.
  */
 import { readLayers, applyLayerVisibility, type PatternLayer } from "@/lib/pattern-layers";
-import { paperScope, settings } from "./state";
+import { isLayoutCopy, paperScope, settings } from "./state";
 
 const LAYER_GROUP_KEEPS = new Set(["id", "style", "transform", "display"]);
 
@@ -155,8 +155,68 @@ export function withEverythingShown<T>(fn: () => T): T {
   return showingEverything(project, fn);
 }
 
+/** The piece an altered piece was made from (slash and spread, bust adjustment or an added seam), if it was. */
+export function alterationOriginalName(layer: paper.Layer | null | undefined): string | null {
+  const original = layer?.data?.alterationOriginal ?? layer?.data?.alterationRecord?.originalLayerName;
+  return typeof original === "string" && original !== layer?.name ? original : null;
+}
+
+const ALTERATION_DATA = ["isAlteredLayer", "alterationRecord", "alterationSteps", "alterationOriginal", "isStepBase"];
+
+/** A piece's data without what says how it was altered: it's a piece of its own. */
+export function withoutAlteration(data: Record<string, unknown> | null | undefined): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data ?? {})) {
+    if (!ALTERATION_DATA.includes(key)) kept[key] = value;
+  }
+  return kept;
+}
+
+/** Each altered piece with the piece it was altered from. */
+export function alterationOriginalPairs(project: paper.Project | undefined = paperScope?.project): { piece: string; original: string }[] {
+  const pairs: { piece: string; original: string }[] = [];
+  for (const layer of project?.layers ?? []) {
+    if (isLayoutCopy(layer)) continue;
+    const original = alterationOriginalName(layer);
+    if (original) pairs.push({ piece: layer.name, original });
+  }
+  return pairs;
+}
+
+/**
+ * The layers that are kept but aren't pieces of their own: the pieces alterations started from
+ * (hidden while the altered piece stands in for them, and kept so the alteration can be changed
+ * or taken back), and the piece before a step while the step is changed. They're not listed,
+ * shown, laid out or cut.
+ */
+export function putAwayPieceNames(project: paper.Project | undefined = paperScope?.project): Set<string> {
+  const names = new Set(alterationOriginalPairs(project).map((p) => p.original));
+  for (const layer of project?.layers ?? []) if (layer.data?.isStepBase) names.add(layer.name);
+  return names;
+}
+
+/**
+ * Does `fn` (which takes pieces away, or puts others in their place), then takes away the pieces
+ * alterations started from that no piece stands in for any more. Left, they'd be hidden pieces
+ * the drawer lists but no file keeps.
+ */
+export function dropOrphanedOriginals<T>(fn: () => T): T {
+  const before = putAwayOriginals();
+  const result = fn();
+  const still = putAwayOriginals();
+  const project = paperScope?.project;
+  for (const name of before) {
+    if (!still.has(name)) project?.layers.find((l) => l.name === name && !l.data?.isStepBase)?.remove();
+  }
+  return result;
+}
+
+function putAwayOriginals(): Set<string> {
+  return new Set(alterationOriginalPairs().map((p) => p.original));
+}
+
 function showingEverything<T>(project: paper.Project, fn: () => T): T {
-  const hiddenPieces = new Set(settings.hiddenPieceNames || []);
+  const hiddenPieces = new Set([...(settings.hiddenPieceNames || []), ...putAwayPieceNames(project)]);
   const hidden: paper.Item[] = [
     ...project.layers.filter((l) => l.visible === false && hiddenPieces.has(l.name)),
     ...project.getItems({

@@ -211,6 +211,10 @@ export async function renderEditView(): Promise<ViewResult> {
     Engine.settings.activeTool = "trace";
   }
 
+  // An alteration still open from before the view was drawn again was made on the pattern as it
+  // was then, not on this copy of it: it's put away, so the pattern is as it was before it.
+  if (AlterEngine.alterState.mode !== "none") AlterEngine.cancelAlteration();
+
   // The pattern comes back without the copies on its fabrics (they're never saved): made again,
   // back from another view too.
   Engine.syncLayoutCopies();

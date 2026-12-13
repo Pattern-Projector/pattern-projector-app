@@ -10,6 +10,17 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+- You can make more than one alteration to a piece, and change any of them later.
+- Lengthen or shorten, for making a piece longer or shorter along its grainline.
+
+### Changed
+- A piece's alterations are listed under it in the drawer, with its cutting.
+
+### Fixed
+- Altered pieces stay altered after you reload or come back from the project view, and their alterations can still be changed or undone.
+- Slash and spread opens the edges of the piece at the cut, instead of slanting them.
+
 ## 2026-12-12
 
 ### Added

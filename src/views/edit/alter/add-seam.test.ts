@@ -111,10 +111,11 @@ describe("Adding a seam", () => {
 
   it("curves smoothly through a point added to the line, as it's moved", () => {
     AlterEngine.startAlteration("add_seam");
-    AlterEngine.addSeamPoint(new scope.Point(400, 300));
+    // The line starts just wider than the piece (80 to 332).
+    AlterEngine.addSeamPoint(new scope.Point(200, 300));
     const mid = alter.seamPoints[1];
     expect(mid.smooth).toBe(true);
-    AlterEngine.moveSeamPoint(1, new scope.Point(400, 200));
+    AlterEngine.moveSeamPoint(1, new scope.Point(200, 200));
     // Its handles line up (no corner), and lie along the line from one end to the other.
     expect(mid.handleIn.isZero()).toBe(false);
     expect(Math.abs(mid.handleIn.normalize().dot(mid.handleOut.normalize()) + 1)).toBeLessThan(1e-6);
@@ -122,7 +123,7 @@ describe("Adding a seam", () => {
     // The ends stay corners.
     expect(alter.seamPoints[0].handleOut.isZero()).toBe(true);
     // Bending the line beside it keeps it smooth.
-    AlterEngine.bendSeamThrough(0, new scope.Point(250, 320));
+    AlterEngine.bendSeamThrough(0, new scope.Point(140, 320));
     const bent = alter.seamPoints[1];
     expect(Math.abs(bent.handleIn.normalize().dot(bent.handleOut.normalize()) + 1)).toBeLessThan(1e-6);
   });

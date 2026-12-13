@@ -19,8 +19,18 @@ export const alterState: AlterState = {
   movedNodes: [],
   internalItemBackups: [],
   lowerItemBackups: [],
+  grainAngle: null,
+  grainLine: null,
+  alongGrain: false,
+  pickingGrain: false,
+  lengthen: false,
   currentSpreadAngle: 0,
   currentSpreadTranslation: null,
+
+  stepPieceName: null,
+  stepsBefore: [],
+  stepsAfter: [],
+  stepOriginalName: null,
 
   bustPatternType: "dartless",
   bustEndsAtWaist: false,

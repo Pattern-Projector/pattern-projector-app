@@ -2,7 +2,8 @@ import { offsetPath, type EditLine } from "@/lib/math/geometry";
 import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
-import { liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
+import { embedAlterationOriginals, liftAlterationOriginals } from "./alteration-originals";
+import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
@@ -21,6 +22,8 @@ interface IOHooks {
   clearLayoutSelectionBoxes?: () => void;
   /** Draws again what's picked (its points, its box), taken off for saving. */
   redrawSelection?: () => void;
+  /** Saves the pattern as it was before an alteration that's open (see alter/lifecycle.ts). */
+  aroundExport?: <T>(fn: () => T) => T;
 }
 
 let ioHooks: IOHooks = {};
@@ -34,6 +37,24 @@ export function setIOHooks(hooks: IOHooks) {
  * settings in a metadata block.
  */
 export function exportSVG(): string {
+  return ioHooks.aroundExport ? ioHooks.aroundExport(exportWithLayout) : exportWithLayout();
+}
+
+/**
+ * The project view's settings, with each altered piece taking the move the piece it came from had
+ * there (moves are kept by piece name), so altering a piece doesn't put it back where it was.
+ */
+function withMovesForAltered<T extends { pieceMoves?: unknown }>(project: T | undefined): T | undefined {
+  const moves = project?.pieceMoves;
+  if (!project || !moves || typeof moves !== "object") return project;
+  const next: Record<string, unknown> = { ...(moves as Record<string, unknown>) };
+  for (const { piece, original } of alterationOriginalPairs()) {
+    if (next[original] && !next[piece]) next[piece] = next[original];
+  }
+  return { ...project, pieceMoves: next };
+}
+
+function exportWithLayout(): string {
   const undoLayout = addLayoutForSaving();
   try {
     const rawSvg = exportPatternSvg();
@@ -47,7 +68,8 @@ export function exportSVG(): string {
       layers: settings.patternLayers,
       edit: {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
-        hiddenPieceNames: settings.hiddenPieceNames,
+        // The pieces alterations started from are put away too, as the piece styles say.
+        hiddenPieceNames: [...new Set([...(settings.hiddenPieceNames ?? []), ...putAwayPieceNames()])],
         activeLayerName: settings.activeLayerName,
         svgBackgroundColor: settings.svgBackgroundColor,
         guidelines: settings.guidelines,
@@ -61,7 +83,7 @@ export function exportSVG(): string {
         grainlineArrows: settings.grainlineArrows,
         traceArrowMode: settings.traceArrowMode,
       },
-      project: existing?.project ?? cur?.project,
+      project: withMovesForAltered(existing?.project ?? cur?.project),
     }));
   } finally {
     undoLayout();
@@ -221,8 +243,9 @@ function exportPatternSvg(): string {
       // Layers first: a copy on a fabric shows the piece's part on each layer too.
       putLayersOutside(doc.documentElement, settings.patternLayers || []);
       writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
-      const hiddenPieces = new Set(settings.hiddenPieceNames || []);
+      const hiddenPieces = new Set([...(settings.hiddenPieceNames || []), ...putAwayPieceNames()]);
       applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
+      embedAlterationOriginals(doc.documentElement, alterationOriginalPairs());
       svg = new XMLSerializer().serializeToString(doc);
     }
   } catch (e) {
@@ -329,9 +352,11 @@ function writeFabricPages(svg: Element, fabrics: { g: Element; layer: paper.Laye
  * by Find pieces (so the split can be undone later), whether it was traced with the pen (its label
  * says how to cut it); and which layers are the saved layout's
  * copies and fabric (taken out on opening, see takeLayoutFromImport), and whether the fabric is a
- * page beside the pattern.
+ * page beside the pattern; and how an altered piece was altered (its slash and spread steps, or
+ * its bust adjustment or added seam) and the piece it started from, so the alteration can still be
+ * changed or taken back when the pattern is opened again.
  */
-const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isLayoutPage", "isMarkings", "isLeftovers"];
+const KEPT_LAYER_DATA = ["cutInfo", "cutting", "splitFrom", "splitSources", "traced", "madeByHand", "layout", "isLayoutCopy", "layoutCopyOf", "isLayoutFabric", "isLayoutPage", "isMarkings", "isLeftovers", "isAlteredLayer", "alterationRecord", "alterationOriginal", "alterationSteps"];
 
 function keptLayerData(data: unknown): Record<string, unknown> {
   if (!data || typeof data !== "object") return {};
@@ -339,6 +364,9 @@ function keptLayerData(data: unknown): Record<string, unknown> {
   for (const key of KEPT_LAYER_DATA) {
     if (key in data) kept[key] = (data as Record<string, unknown>)[key];
   }
+  // The last step stands for the piece's record, which is how it's known as altered.
+  const steps = kept.alterationSteps;
+  if (Array.isArray(steps) && steps.length > 0) kept.alterationRecord = steps[steps.length - 1];
   return kept;
 }
 
@@ -461,7 +489,9 @@ export function showAsInSvg(svgText: string) {
   const hidden = readHiddenInSvgText(svgText);
   const hiddenLayers = new Set(hidden.layers);
   (settings.patternLayers || []).forEach((l) => (l.visible = !hiddenLayers.has(l.id)));
-  settings.hiddenPieceNames = hidden.pieces.map(paperSafeName);
+  // A piece an alteration started from stays put away, whatever the file says.
+  const putAway = putAwayPieceNames(project);
+  settings.hiddenPieceNames = [...new Set([...hidden.pieces.map(paperSafeName), ...putAway])];
   project.layers.forEach((l) => {
     if (l.name !== "Background" && !isLayoutCopy(l)) l.visible = !settings.hiddenPieceNames!.includes(l.name);
   });
@@ -1118,10 +1148,13 @@ export function prepareSvgForPaperImport(
 
   printedSeamsToStitchLines(doc);
 
+  // A piece altered in the edit view has the piece it came from inside it, hidden: a piece again
+  // (before the layers are lifted, which puts the parts of a piece together).
+  const liftedOriginals = liftAlterationOriginals(svgEl).map(paperSafeName);
   // 0. The pattern's layers become tags on what's in them; pieces are the groups.
   const layers = liftLayers(svgEl, existingLayers);
   // Hidden pieces are kept, hidden (by name, as the pieces are named below).
-  const hiddenPieces = readPieces(svgEl).filter((p) => !p.visible).map((p) => paperSafeName(p.name));
+  const hiddenPieces = [...new Set([...readPieces(svgEl).filter((p) => !p.visible).map((p) => paperSafeName(p.name)), ...liftedOriginals])];
   svgEl.querySelector("style#pp-piece-visibility")?.remove();
   // Two pieces with one name would come in as one: the second is numbered ("Front 2").
   const pieceNames = new Set<string>();

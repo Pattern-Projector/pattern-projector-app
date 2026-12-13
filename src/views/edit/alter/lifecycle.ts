@@ -1,15 +1,19 @@
 import * as Engine from "@/views/edit/engine";
+import { showToast } from "@/lib/dom";
+import { renameOpenCuttingPiece } from "@/views/edit/cutting";
+import { t } from "@/lib/i18n";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { bustFrame, initBustTemplate, rememberBustTemplateSize, refreshBustWorkflow, ensureBustExtras, getBustVariant, setBustSeamAllowance, setBustSeamAllowanceUnit, trueDart, trueWaistDart, outlineHasWaistDart } from "./bust";
 import { cloneBustTemplate, isPrincess } from "./bust/variants";
 import { resetPlacedBustHandles } from "./bust/adjust";
 import { princessMarksPlaced } from "./bust/princess-template";
-import { applySpread, defaultSlashLine, performSlash } from "./slash-spread";
+import { defaultSlashLine, levelToGrain, performSlash, spreadGrain, useGrain } from "./slash-spread";
 import { commitAddSeam, loadSeamPoints, startAddSeam } from "./add-seam";
 import { choosePrincessCentreFront } from "./centre-front";
 import { alteredName, withoutAltered } from "./utils";
-import { BustTemplate } from "./types";
+import { alterationSteps, clearStepState, confirmedGrainline, finishSlashStep, originalOf, removeSlashStep, replaySlashStep } from "./steps";
+import { BustTemplate, SlashStep } from "./types";
 
 type XY = { x: number; y: number };
 
@@ -27,27 +31,16 @@ function serializeBustTemplate(t: BustTemplate): Record<string, any> {
   return out;
 }
 
-export function startAlteration(mode: AlterMode) {
-  cancelAlteration();
-  if (!Engine.paperScope || !Engine.paperScope.project) return;
-
-  const activeLayer = Engine.getActiveLayer();
-  if (!activeLayer || activeLayer.name === "Background") return;
-
-  // A piece made by adding a seam can have another seam added.
-  if (mode !== "add_seam" && activeLayer.data?.alterationRecord?.type === mode) {
-    reopenAlteration(activeLayer);
-    return;
-  }
-
-  Engine.pushHistory();
-
-  alterState.mode = mode;
-  alterState.originalLayerName = activeLayer.name;
+/**
+ * Starts altering a copy of `base`, the piece as it is now: every other piece is put away, the
+ * piece is hidden under its copy, and the copy is named for `nameFrom`.
+ */
+function openWorkingCopy(base: paper.Layer, nameFrom: string): paper.Layer {
+  const scope = Engine.paperScope!;
   alterState.hiddenPieceNames = [];
 
   // Deselect any selected items so alteration starts with clean unselected pieces
-  Engine.paperScope.project.deselectAll();
+  scope.project.deselectAll();
   Engine.clearPathHandles();
   Engine.updateLayoutSelectionBoxes();
   Engine.setActiveGrainlineItem(null);
@@ -55,39 +48,75 @@ export function startAlteration(mode: AlterMode) {
   Engine.setActiveSeamAllowancePath(null, -1);
 
   // Hide all other layers
-  for (const layer of Engine.paperScope.project.layers) {
-    if (layer.name !== "Background" && layer !== activeLayer && layer.visible) {
+  for (const layer of scope.project.layers) {
+    if (layer.name !== "Background" && layer !== base && layer.visible) {
       layer.visible = false;
       alterState.hiddenPieceNames.push(layer.name);
     }
   }
 
   // A copy to alter, named for the piece (and no other piece's name).
-  const alteredLayer = new Engine.paperScope.Layer();
-  alteredLayer.name = alteredName(activeLayer.name);
-
-  for (const item of activeLayer.children) {
+  const working = new scope.Layer();
+  working.name = alteredName(nameFrom);
+  for (const item of base.children) {
     if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
       const cloned = item.clone({ insert: false, deep: true });
       cloned.selected = false;
-      alteredLayer.addChild(cloned);
+      working.addChild(cloned);
     }
   }
 
-  // Hide the original layer so only the preview layer is visible
-  activeLayer.visible = false;
-  alterState.alteredLayerName = alteredLayer.name;
-  Engine.settings.activeLayerName = alteredLayer.name;
+  // Hide the piece itself so only the copy is visible
+  base.visible = false;
+  alterState.originalLayerName = base.name;
+  alterState.alteredLayerName = working.name;
+  Engine.settings.activeLayerName = working.name;
+  return working;
+}
+
+/** `lengthen` starts a slash and spread as a level cut spread evenly: a piece made longer or shorter. */
+export function startAlteration(mode: AlterMode, preset?: "lengthen") {
+  cancelAlteration();
+  if (!Engine.paperScope || !Engine.paperScope.project) return;
+
+  const activeLayer = Engine.getActiveLayer();
+  if (!activeLayer || activeLayer.name === "Background") return;
+
+  // A bust adjustment is opened again, not started over. (Slash and spread adds a step, and a
+  // piece made by adding a seam can have another seam added.)
+  if (mode === "bust_adjustment" && activeLayer.data?.alterationRecord?.type === mode) {
+    reopenAlteration(activeLayer);
+    return;
+  }
+
+  Engine.pushHistory();
+
+  alterState.mode = mode;
+  clearStepState();
+  const steps = mode === "slash_spread" ? alterationSteps(activeLayer) : [];
+  if (steps.length > 0) {
+    // Another step on the piece: it takes the piece's place when it's done.
+    alterState.stepPieceName = activeLayer.name;
+    alterState.stepsBefore = steps;
+    alterState.stepOriginalName = originalOf(activeLayer);
+  }
+  const alteredLayer = openWorkingCopy(activeLayer, steps.length > 0 ? withoutAltered(activeLayer.name) : activeLayer.name);
 
   if (mode === "slash_spread") {
-    // No steps: a cut is placed straight away, opened a little, with its ends to drag.
+    // No setup steps: a cut is placed straight away, not opened yet, with its ends to drag.
     Engine.settings.activeTool = "alter";
-    alterState.spreadAmount = alterState.spreadUnit === "cm" ? 1 : 0.5;
+    alterState.spreadAmount = 0;
     alterState.spreadDirection = "add";
-    alterState.spreadType = "pivot";
+    alterState.spreadType = preset ? "parallel" : "pivot";
+    alterState.lengthen = preset === "lengthen";
     alterState.slashMethod = "move_nodes";
+    useGrain(alteredLayer, true);
     const line = defaultSlashLine(Engine.getLayerContentBounds(alteredLayer));
-    if (line) performSlash(line.start, line.end);
+    // A lengthen starts square to the grainline.
+    if (line) {
+      const square = preset ? levelToGrain(line) : line;
+      performSlash(square.start, square.end);
+    }
   } else if (mode === "add_seam") {
     Engine.settings.activeTool = "alter";
     startAddSeam();
@@ -118,6 +147,36 @@ export function startBustAdjustment() {
   startAlteration("bust_adjustment");
 }
 
+/**
+ * Does `fn` (a save) with the pattern as it was before the alteration being made, if there is one:
+ * the copy being altered, and the piece before a step being changed, taken out, and the pieces
+ * put away while altering shown. A save then keeps the piece and its steps, not a half-made copy.
+ */
+function withoutOpenAlteration<T>(fn: () => T): T {
+  const project = Engine.paperScope?.project;
+  if (alterState.mode === "none" || !project) return fn();
+  const working = new Set([alterState.alteredLayerName, alterState.cfAlteredLayerName]);
+  const taken = project.layers
+    .filter((l) => working.has(l.name) || l.data?.isStepBase)
+    .map((layer) => ({ layer, index: layer.index }));
+  const back = [...alterState.hiddenPieceNames, alterState.stepPieceName ?? alterState.originalLayerName]
+    .map((name) => project.layers.find((l) => l.name === name && !l.data?.isStepBase))
+    .filter((l): l is paper.Layer => !!l && !l.visible);
+  const active = Engine.settings.activeLayerName;
+  const piece = alterState.stepPieceName ?? alterState.originalLayerName;
+  for (const { layer } of taken) layer.remove();
+  for (const layer of back) layer.visible = true;
+  if (piece && project.layers.some((l) => l.name === piece)) Engine.settings.activeLayerName = piece;
+  try {
+    return fn();
+  } finally {
+    Engine.settings.activeLayerName = active;
+    for (const layer of back) layer.visible = false;
+    for (const { layer, index } of taken) project.insertLayer(Math.min(index, project.layers.length), layer);
+  }
+}
+Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
+
 export function cancelAlteration() {
   if (alterState.mode === "none") return;
 
@@ -129,12 +188,16 @@ export function cancelAlteration() {
     }
 
     if (alterState.originalLayerName) {
-      const origLayer = Engine.paperScope.project.layers.find(
-        (l) => l.name === alterState.originalLayerName
-      );
-      if (origLayer) {
-        origLayer.visible = true;
-        Engine.settings.activeLayerName = origLayer.name;
+      const layers = Engine.paperScope.project.layers;
+      const origLayer = layers.find((l) => l.name === alterState.originalLayerName);
+      // A piece having a step changed comes back as it was; the piece before the step, made to
+      // change it, goes.
+      const piece = alterState.stepPieceName ? layers.find((l) => l.name === alterState.stepPieceName) : null;
+      if (origLayer?.data?.isStepBase) origLayer.remove();
+      const back = piece ?? (origLayer?.project ? origLayer : null);
+      if (back) {
+        back.visible = true;
+        Engine.settings.activeLayerName = back.name;
       }
     }
 
@@ -145,6 +208,7 @@ export function cancelAlteration() {
   }
 
   alterState.mode = "none";
+  clearStepState();
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -196,7 +260,7 @@ export function commitAlteration() {
     }
 
     if (alterState.alteredLayerName) {
-      const alteredLayer = Engine.paperScope.project.layers.find(
+      let alteredLayer = Engine.paperScope.project.layers.find(
         (l) => l.name === alterState.alteredLayerName
       );
       if (alteredLayer) {
@@ -204,23 +268,27 @@ export function commitAlteration() {
         Engine.settings.activeLayerName = alteredLayer.name;
       }
       if (alteredLayer && !addingSeam) {
-        alteredLayer.data = {
-          ...(alteredLayer.data || {}),
-          isAlteredLayer: true,
-          alterationRecord: {
-            type: "slash_spread",
-            originalLayerName: alterState.originalLayerName,
-            spreadAmount: alterState.spreadAmount,
-            spreadUnit: alterState.spreadUnit,
-            spreadDirection: alterState.spreadDirection,
-            spreadType: alterState.spreadType,
-            slashMethod: alterState.slashMethod,
-            slashStart: alterState.slashStart ? { x: alterState.slashStart.x, y: alterState.slashStart.y } : null,
-            slashEnd: alterState.slashEnd ? { x: alterState.slashEnd.x, y: alterState.slashEnd.y } : null,
-            seamAllowanceStr: alterState.bustSeamAllowanceStr,
-            seamAllowanceUnit: alterState.bustSeamAllowanceUnit,
-          },
-        };
+        alteredLayer = finishSlashStep(alteredLayer, {
+          type: "slash_spread",
+          originalLayerName: alterState.originalLayerName,
+          spreadAmount: alterState.spreadAmount,
+          spreadUnit: alterState.spreadUnit,
+          spreadDirection: alterState.spreadDirection,
+          spreadType: alterState.spreadType,
+          slashMethod: alterState.slashMethod,
+          slashStart: alterState.slashStart ? { x: alterState.slashStart.x, y: alterState.slashStart.y } : null,
+          slashEnd: alterState.slashEnd ? { x: alterState.slashEnd.x, y: alterState.slashEnd.y } : null,
+          seamAllowanceStr: alterState.bustSeamAllowanceStr,
+          seamAllowanceUnit: alterState.bustSeamAllowanceUnit,
+          grainAngle: spreadGrain(),
+          lengthen: alterState.lengthen,
+        });
+        Engine.settings.activeLayerName = alteredLayer.name;
+        // The line picked as the grainline while altering is the piece's grainline now.
+        const picked = alterState.grainLine;
+        const scope = Engine.paperScope;
+        if (picked && scope) Engine.setGrainlineAt(alteredLayer, new scope.Point(picked.a.x, picked.a.y), new scope.Point(picked.b.x, picked.b.y));
+        renameOpenCuttingPiece(alterState.originalLayerName ?? "", alteredLayer.name);
       }
     }
   }
@@ -229,6 +297,7 @@ export function commitAlteration() {
   Engine.saveSettings();
 
   alterState.mode = "none";
+  clearStepState();
   alterState.slashStart = null;
   alterState.slashEnd = null;
   alterState.originalLayerName = null;
@@ -593,8 +662,18 @@ export function revertAlteration(targetLayer?: paper.Layer) {
     .map((piece) => piece.data?.alterationRecord?.originalLayerName || withoutAltered(piece.name))
     .map((name) => scope.project.layers.find((l) => l.name === name))
     .filter((l): l is paper.Layer => !!l);
-  if (originals.length === 0) return;
-  for (const original of originals) original.visible = true;
+  if (originals.length === 0) {
+    // A pattern saved before originals were kept: the alteration can't be taken back, so the
+    // piece is left as it is, no longer altered, and can be altered again.
+    for (const piece of pieces) {
+      piece.data = Engine.withoutAlteration(piece.data);
+    }
+    showToast(t("Edit.alterationKept"));
+    Engine.pushHistory();
+    Engine.saveSettings();
+    return;
+  }
+  for (const original of originals) Engine.setLayerVisible(original, true);
   Engine.settings.activeLayerName = originals[0].name;
   for (const piece of pieces) piece.remove();
   Engine.pushHistory();
@@ -612,6 +691,13 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   const partOf = layer.data?.alterationRecord?.partOf;
   if (partOf) layer = scope.project.layers.find((l) => l.name === partOf) ?? layer;
 
+  // A slash and spread piece changes its last step.
+  const steps = alterationSteps(layer);
+  if (steps.length > 0) {
+    changeSlashStep(layer, steps.length - 1);
+    return;
+  }
+
   const record = layer.data?.alterationRecord;
   const origName = record?.originalLayerName || withoutAltered(layer.name);
   const origLayer = scope.project.layers.find((l) => l.name === origName && l !== layer);
@@ -620,37 +706,8 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   Engine.pushHistory();
 
-  scope.project.deselectAll();
-  Engine.clearPathHandles();
-  Engine.updateLayoutSelectionBoxes();
-  Engine.setActiveGrainlineItem(null);
-  Engine.setActiveStampItem(null);
-  Engine.setActiveSeamAllowancePath(null, -1);
-
   for (const piece of alteredPieces(layer)) piece.remove();
-
-  alterState.hiddenPieceNames = [];
-  for (const l of scope.project.layers) {
-    if (l.name !== "Background" && l !== origLayer && l.visible) {
-      l.visible = false;
-      alterState.hiddenPieceNames.push(l.name);
-    }
-  }
-
-  const alteredLayer = new scope.Layer();
-  alteredLayer.name = alteredName(origName);
-  for (const item of origLayer.children) {
-    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
-      const cloned = item.clone({ insert: false, deep: true });
-      cloned.selected = false;
-      alteredLayer.addChild(cloned);
-    }
-  }
-  origLayer.visible = false;
-
-  alterState.originalLayerName = origName;
-  alterState.alteredLayerName = alteredLayer.name;
-  Engine.settings.activeLayerName = alteredLayer.name;
+  openWorkingCopy(origLayer, origName);
   Engine.settings.activeTool = "alter";
 
   const mode = record?.type || "bust_adjustment";
@@ -737,22 +794,91 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
       setBustSeamAllowance(record.seamAllowanceStr);
     }
     startAddSeam(loadSeamPoints(record?.seamPoints));
-  } else if (mode === "slash_spread") {
-    alterState.spreadAmount = record?.spreadAmount ?? 0;
-    alterState.spreadUnit = record?.spreadUnit ?? "in";
-    alterState.spreadDirection = record?.spreadDirection ?? "add";
-    alterState.spreadType = record?.spreadType ?? "pivot";
-    alterState.slashMethod = record?.slashMethod ?? "move_nodes";
-    if (record?.seamAllowanceStr) {
-      setBustSeamAllowanceUnit(record.seamAllowanceUnit === "cm" ? "cm" : "in");
-      setBustSeamAllowance(record.seamAllowanceStr);
-    }
-    if (record?.slashStart && record?.slashEnd) {
-      performSlash(
-        new scope.Point(record.slashStart.x, record.slashStart.y),
-        new scope.Point(record.slashEnd.x, record.slashEnd.y)
-      );
-      applySpread(alterState.spreadAmount);
-    }
+  }
+}
+
+/**
+ * Changes one step of a slash and spread piece. The piece is put back as it was before that
+ * step (the original with the steps before it done again), and the step is opened on it; the
+ * steps after it are done again on the result when it's finished.
+ */
+export function changeSlashStep(target: paper.Layer, index: number) {
+  // Picked from the step list while another step is open: the list is the copy's, standing in for the piece.
+  const pieceName = alterState.stepPieceName && target.name === alterState.alteredLayerName ? alterState.stepPieceName : target.name;
+  cancelAlteration();
+  const scope = Engine.paperScope;
+  if (!scope?.project) return;
+  const piece = scope.project.layers.find((l) => l.name === pieceName) ?? target;
+  const steps = alterationSteps(piece);
+  const step = steps[index];
+  const original = scope.project.layers.find((l) => l.name === originalOf(piece) && l !== piece);
+  if (!step) return;
+  if (!original) {
+    showToast(t("Edit.alterationOriginalMissing"));
+    return;
+  }
+
+  Engine.pushHistory();
+
+  let base = original;
+  for (const earlier of steps.slice(0, index)) {
+    const next = replaySlashStep(base.name, earlier);
+    if (!next) continue;
+    if (base !== original) base.remove();
+    base = next;
+  }
+  if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
+
+  clearStepState();
+  alterState.mode = "slash_spread";
+  alterState.stepPieceName = piece.name;
+  alterState.stepsBefore = steps.slice(0, index);
+  alterState.stepsAfter = steps.slice(index + 1);
+  alterState.stepOriginalName = original.name;
+  const working = openWorkingCopy(base, withoutAltered(piece.name));
+  Engine.settings.activeTool = "alter";
+  useGrain(working, step.grainAngle != null);
+  // A grainline set on the piece stays the grainline: the working copy is made from the piece as it was.
+  const chosen = confirmedGrainline(piece);
+  if (chosen) {
+    alterState.grainLine = { a: { x: chosen.a.x, y: chosen.a.y }, b: { x: chosen.b.x, y: chosen.b.y } };
+    alterState.grainAngle = step.grainAngle ?? ((chosen.b.subtract(chosen.a).angle % 180) + 180) % 180;
+    alterState.alongGrain = step.grainAngle != null;
+  }
+
+  const slash: SlashStep = step;
+  alterState.spreadAmount = slash.spreadAmount;
+  alterState.spreadUnit = slash.spreadUnit;
+  alterState.spreadDirection = slash.spreadDirection;
+  alterState.spreadType = slash.spreadType;
+  alterState.slashMethod = slash.slashMethod;
+  alterState.lengthen = !!slash.lengthen;
+  if (slash.seamAllowanceStr) {
+    setBustSeamAllowanceUnit(slash.seamAllowanceUnit === "cm" ? "cm" : "in");
+    setBustSeamAllowance(slash.seamAllowanceStr);
+  }
+  if (slash.slashStart && slash.slashEnd) {
+    performSlash(new scope.Point(slash.slashStart.x, slash.slashStart.y), new scope.Point(slash.slashEnd.x, slash.slashEnd.y));
+  } else {
+    // A step kept without its cut: a new one, to place again.
+    const line = defaultSlashLine(Engine.getLayerContentBounds(working));
+    if (line) performSlash(line.start, line.end);
+  }
+}
+
+/**
+ * Takes the last step off a slash and spread piece; with only the one, it's undone. An earlier
+ * step can't be taken off, so the steps after it are still as they were made.
+ */
+export function deleteAlterationStep(piece: paper.Layer, index: number) {
+  cancelAlteration();
+  if (index !== alterationSteps(piece).length - 1) return;
+  if (alterationSteps(piece).length < 2) {
+    revertAlteration(piece);
+    return;
+  }
+  if (removeSlashStep(piece, index)) {
+    Engine.pushHistory();
+    Engine.saveSettings();
   }
 }
