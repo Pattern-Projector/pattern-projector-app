@@ -30,10 +30,14 @@ describe("Edit View: Find Pieces (Paper.js adapter & wizard)", () => {
   });
 
   /** A grid of `n` by `n` two inch squares, a little apart: closed shapes, none of them pieces. */
+  /**
+   * Many shapes, n across and n down. Each is turned a little: upright ones all the same size would
+   * be a page grid, which isn't pieces.
+   */
   function squares(n: number) {
     for (let i = 0; i < n; i++) {
       for (let j = 0; j < n; j++) {
-        new scope.Path.Rectangle({ point: [i * 220, j * 220], size: [192, 192], strokeColor: "#111111", strokeWidth: 1 });
+        new scope.Path.Rectangle({ point: [i * 220, j * 220], size: [192, 192], strokeColor: "#111111", strokeWidth: 1 }).rotate(5);
       }
     }
   }
