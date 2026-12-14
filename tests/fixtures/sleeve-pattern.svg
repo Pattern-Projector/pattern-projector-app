@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 1728" width="8in" height="18in">
+  <!-- A sleeve: its cap's top at the middle, the underarms at the widest part, and a straight hem. -->
+  <path d="M 100 400 C 160 390 230 100 350 100 C 470 100 540 390 600 400 L 520 1600 L 180 1600 Z" fill="none" stroke="black" stroke-width="2"/>
+  <text x="300" y="900" font-family="sans-serif" font-size="24" fill="black">Sleeve (Cut 2)</text>
+</svg>

@@ -27,6 +27,9 @@ interface EditCanvasContext {
   cleanup: () => void;
 }
 
+/** The edit canvases still showing, oldest first. Two can be open for a moment when the view is redrawn. */
+const liveScopes: paper.PaperScope[] = [];
+
 export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void; onShortcut?: (id: ShortcutId) => boolean; onFabricPicked?: () => void }): EditCanvasContext {
   const workspace = el("div", {
     class: "edit-workspace",
@@ -49,6 +52,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   const scope = new paper.PaperScope();
   scope.setup(canvas);
   (canvas as any).__paperView = scope.view;
+  liveScopes.push(scope);
   Engine.setPaperScope(scope);
   styleSelectionOutline(paper.Path);
   styleSelectedImage(paper.Raster);
@@ -128,11 +132,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     }
     
     Engine.restyleDrawnLines(zoom);
-    // The bust template's marks and buttons stay the same size on screen while it's put on.
-    const alter = AlterEngine.alterState;
-    if (zoomChanged && alter.mode === "bust_adjustment" && Math.abs(alter.spreadAmount) < 1e-4 && !AlterEngine.isPrincess(alter.bustPatternType)) {
-      AlterEngine.drawBustTemplateHelpers();
-    }
+    // The open alteration's marks and guides stay the same size on screen.
+    if (zoomChanged) AlterEngine.openDefinition()?.drawGuides?.();
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
@@ -343,9 +344,13 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
       panSnapshot.destroy();
       cleanupGestures();
       delete (canvas as any).__paperView;
-      if (Engine.paperScope === scope) Engine.setPaperScope(null as any);
       scope.project.clear();
       scope.view.remove();
+      liveScopes.splice(liveScopes.indexOf(scope), 1);
+      // paper.js puts new shapes in whichever canvas it last heard from, which can be this one. A
+      // canvas with no view can't measure text, so drawing goes back to the newest one still showing.
+      const showing = Engine.paperScope === scope ? liveScopes.at(-1) : Engine.paperScope;
+      Engine.setPaperScope(showing ?? (null as any));
     }
   };
 }

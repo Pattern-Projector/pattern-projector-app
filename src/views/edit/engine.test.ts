@@ -662,7 +662,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
     expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
 
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
     expect(AlterEngine.alterState.mode).toBe("none");
     expect(layer.children.length).toBe(1);
     expect((layer.children[0] as paper.Path).closed).toBe(true);
@@ -989,8 +989,8 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(t).toBeDefined();
 
     // Set seam allowance to 5/8 in (60 px)
-    AlterEngine.setBustSeamAllowance("5/8 in");
-    const saPx = AlterEngine.alterState.bustSeamAllowancePx;
+    AlterEngine.setSeamAllowance("5/8 in");
+    const saPx = AlterEngine.alterState.seamAllowancePx;
     expect(saPx).toBeCloseTo((5 / 8) * 96, 2);
 
     // Pivot points should now be inward from the outline bounds
@@ -1004,18 +1004,18 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(saMarkers.length).toBeGreaterThanOrEqual(4);
 
     const neckXBefore = t.neckPoint.x;
-    AlterEngine.setBustSeamAllowance("1/2 in");
+    AlterEngine.setSeamAllowance("1/2 in");
     expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
-    AlterEngine.setBustSeamAllowance("3/4 in");
+    AlterEngine.setSeamAllowance("3/4 in");
     expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
 
     // Verify independent seam allowance unit (e.g. SA in inches and adjustment in cm)
     AlterEngine.alterState.spreadUnit = "cm";
-    AlterEngine.setBustSeamAllowanceUnit("in");
-    AlterEngine.setBustSeamAllowance("0.625 in");
-    expect(AlterEngine.getBustSeamAllowanceUnit()).toBe("in");
+    AlterEngine.setSeamAllowanceUnit("in");
+    AlterEngine.setSeamAllowance("0.625 in");
+    expect(AlterEngine.getSeamAllowanceUnit()).toBe("in");
     expect(AlterEngine.alterState.spreadUnit).toBe("cm");
-    expect(AlterEngine.getBustSeamAllowanceValue()).toBeCloseTo(0.625, 2);
+    expect(AlterEngine.getSeamAllowanceValue()).toBeCloseTo(0.625, 2);
 
     AlterEngine.cancelAlteration();
   });
@@ -1088,7 +1088,7 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.startBustAdjustment();
     AlterEngine.initBustTemplate(pieceBox());
     AlterEngine.applyBustAdjust(0.5, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     expect(AlterEngine.alterState.mode).toBe("none");
 
@@ -1107,7 +1107,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     // Re-apply with updated value
     AlterEngine.applyBustAdjust(0.75, "in", "remove");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
     expect(AlterEngine.alterState.mode).toBe("none");
 
     const updatedAlteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
@@ -1251,7 +1251,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const appliedWaistSide = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
 
     // Commit alteration (saves record)
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     // Find the altered layer
     const alteredLayer = scope.project.layers.find((l) => l.name.includes("Altered"));
@@ -1291,8 +1291,8 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.initBustTemplate(pieceBox());
 
     // Set seam allowance to 0.5 in
-    AlterEngine.setBustSeamAllowance("0.5 in");
-    expect(AlterEngine.alterState.bustSeamAllowancePx).toBeCloseTo(48);
+    AlterEngine.setSeamAllowance("0.5 in");
+    expect(AlterEngine.alterState.seamAllowancePx).toBeCloseTo(48);
 
     // Apply bust adjustment
     AlterEngine.applyBustAdjust(1.0, "in", "add");
@@ -1315,9 +1315,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(segEnd!.handleOut.isZero()).toBe(true);
     expect(segStart!.handleIn.isZero()).toBe(true);
 
-    AlterEngine.setBustSeamAllowance("0.25 in");
+    AlterEngine.setSeamAllowance("0.25 in");
     const posStartQuarter = segStart!.point.clone();
-    AlterEngine.setBustSeamAllowance("1.0 in");
+    AlterEngine.setSeamAllowance("1.0 in");
     const posStartOne = segStart!.point.clone();
     expect(posStartOne.getDistance(posStartQuarter)).toBeGreaterThan(0.5);
 
@@ -1452,9 +1452,9 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual([]);
 
     AlterEngine.applyBustAdjust(0.5, "in", "remove");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
     const altered = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
-    expect(altered.data.alterationRecord.bustPatternType).toBe("princess");
+    expect(altered.data.alterationRecord.settings.bustPatternType).toBe("princess");
 
     Engine.settings.activeLayerName = altered.name;
     AlterEngine.cancelAlteration();
@@ -1496,7 +1496,7 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.updateBustHandle("sideDartLower", new scope.Point(300, 225));
 
     AlterEngine.applyBustAdjust(1.0, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
     expect(alteredLayer).toBeDefined();
@@ -1564,7 +1564,7 @@ describe('Edit Engine (Paper.js version)', () => {
     const foldLine = helpers.find((c) => c instanceof scope.Path && c.dashArray?.length === 2);
     expect(foldLine).toBeDefined();
 
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
     expect(alteredLayer).toBeDefined();
@@ -2117,7 +2117,7 @@ describe('Edit Engine (Paper.js version)', () => {
       AlterEngine.commitAlteration();
       expect(alter.mode).toBe("none");
       expect(altered.data.alterationRecord.type).toBe("slash_spread");
-      expect(altered.data.alterationRecord.spreadAmount).toBe(0.5);
+      expect(altered.data.alterationRecord.settings.spreadAmount).toBe(0.5);
     } finally {
       AlterEngine.cancelAlteration();
       // Nothing left for a later frame to draw (the test canvas can't draw curves).

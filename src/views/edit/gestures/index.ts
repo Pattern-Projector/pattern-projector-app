@@ -252,13 +252,13 @@ export function setupEditGestures(
       })?.item?.data;
       return data?.isMoveHandle ? "move" : data?.isRotateHandle ? "rotate" : data?.isScaleHandle ? "resize" : null;
     }
-    if (s.activeTool === "alter" && AlterEngine.alterState.mode === "bust_adjustment") {
+    if (s.activeTool === "alter" && AlterEngine.openDefinition()?.template) {
       const data = AlterEngine.alterState.helperGroup?.hitTest(pt, {
         fill: true,
         tolerance: 4 / s.zoom,
-        match: (h: paper.HitResult) => !!(h.item?.data?.isBustMove || h.item?.data?.isBustTurn),
+        match: (h: paper.HitResult) => !!(h.item?.data?.isTemplateMove || h.item?.data?.isTemplateTurn),
       })?.item?.data;
-      return data ? (data.isBustMove ? "move" : "rotate") : null;
+      return data ? (data.isTemplateMove ? "move" : "rotate") : null;
     }
     return null;
   };

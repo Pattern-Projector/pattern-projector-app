@@ -179,6 +179,13 @@ export function movePrincessMark(name: PrincessMark, pt: paper.Point) {
   tpl.waistSlashEnd = tpl.waistSide.clone();
   alterState.waistCutStart = tpl.waistCenter.clone();
   alterState.waistCutEnd = tpl.waistSide.clone();
+  // The template as placed, which is what's saved (and opened again), has the marks where they are too.
+  const base = alterState.baseBustTemplate;
+  if (base) {
+    for (const key of ["apex", "waistCenter", "waistSide", "armholePoint5", "shoulderPoint", "waistSlashStart", "waistSlashEnd"] as const) {
+      base[key] = tpl[key].clone();
+    }
+  }
 }
 
 /** The template's outline, curving where it should, in inches. */

@@ -1,9 +1,11 @@
 import paper from "paper";
 import * as Engine from "@/views/edit/engine";
-import { AlterNodeBackup, SlashMethod, SpreadDirection, SpreadType, SpreadUnit } from "./types";
+import { AlterNodeBackup, SlashMethod, SlashSettings, SpreadDirection, SpreadType, SpreadUnit } from "./types";
+import type { AlterationDef } from "./registry";
+import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings } from "./utils";
+import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, insetHinge, LABEL_INK } from "./draw";
 
 /**
@@ -107,7 +109,7 @@ function grainAxis(layer: paper.Layer): number | null {
 }
 
 /** Notes the piece's grainline, and whether the spread is to go along it. */
-export function useGrain(layer: paper.Layer, on: boolean) {
+function useGrain(layer: paper.Layer, on: boolean) {
   alterState.grainAngle = grainAxis(layer);
   alterState.grainLine = null;
   alterState.alongGrain = on && alterState.grainAngle !== null;
@@ -128,7 +130,7 @@ export function pickGrainAt(pt: paper.Point, tolerance: number): boolean {
 }
 
 /** A cut moved to run square to the grainline (the same middle and length), if the spread goes along it. */
-export function levelToGrain(line: { start: paper.Point; end: paper.Point }): { start: paper.Point; end: paper.Point } {
+function levelToGrain(line: { start: paper.Point; end: paper.Point }): { start: paper.Point; end: paper.Point } {
   const grain = spreadGrain();
   if (grain === null) return line;
   const middle = line.start.add(line.end).divide(2);
@@ -599,3 +601,112 @@ function moveSideB(
     }
   }
 }
+
+function layerNamed(name: string | null): paper.Layer | null {
+  return (name && Engine.paperScope?.project.layers.find((l) => l.name === name)) || null;
+}
+
+const toXY = (p: paper.Point | null) => (p ? { x: p.x, y: p.y } : null);
+
+/** The slash and spread being made, as it would be saved. */
+function slashSettings(): SlashSettings {
+  return {
+    spreadAmount: alterState.spreadAmount,
+    spreadUnit: alterState.spreadUnit,
+    spreadDirection: alterState.spreadDirection,
+    spreadType: alterState.spreadType,
+    slashMethod: alterState.slashMethod,
+    slashStart: toXY(alterState.slashStart),
+    slashEnd: toXY(alterState.slashEnd),
+    seamAllowanceStr: alterState.seamAllowanceStr,
+    seamAllowanceUnit: alterState.seamAllowanceUnit,
+    grainAngle: spreadGrain(),
+    lengthen: alterState.lengthen,
+  };
+}
+
+/** Which name a step goes by: what it was started as, and for a lengthen, which way it went. */
+export function slashKind(s: Pick<SlashSettings, "lengthen" | "spreadDirection">): "lengthen" | "shorten" | "slashSpread" {
+  if (!s.lengthen) return "slashSpread";
+  return s.spreadDirection === "remove" ? "shorten" : "lengthen";
+}
+
+/** Starts the cut on a piece: a new one straight across it (square to the grainline for a lengthen), or one as it was saved. */
+function startSlash(saved?: SlashSettings, preset?: string) {
+  const scope = Engine.paperScope!;
+  const working = layerNamed(alterState.alteredLayerName);
+  if (!working) return;
+  if (!saved) {
+    // No setup steps: a cut is placed straight away, not opened yet, with its ends to drag.
+    alterState.spreadAmount = 0;
+    alterState.spreadDirection = "add";
+    alterState.spreadType = preset ? "parallel" : "pivot";
+    alterState.lengthen = preset === "lengthen";
+    alterState.slashMethod = "move_nodes";
+    useGrain(working, true);
+    const line = defaultSlashLine(Engine.getLayerContentBounds(working));
+    // A lengthen starts square to the grainline.
+    if (line) {
+      const square = preset ? levelToGrain(line) : line;
+      performSlash(square.start, square.end);
+    }
+    return;
+  }
+  useGrain(working, saved.grainAngle != null);
+  // A grainline set on the piece stays the grainline: the working copy is made from the piece as it was.
+  const piece = layerNamed(alterState.stepPieceName);
+  const chosen = piece ? confirmedGrainline(piece) : null;
+  if (chosen) {
+    alterState.grainLine = { a: { x: chosen.a.x, y: chosen.a.y }, b: { x: chosen.b.x, y: chosen.b.y } };
+    alterState.grainAngle = saved.grainAngle ?? ((chosen.b.subtract(chosen.a).angle % 180) + 180) % 180;
+    alterState.alongGrain = saved.grainAngle != null;
+  }
+  alterState.spreadAmount = saved.spreadAmount;
+  alterState.spreadUnit = saved.spreadUnit;
+  alterState.spreadDirection = saved.spreadDirection;
+  alterState.spreadType = saved.spreadType;
+  alterState.slashMethod = saved.slashMethod;
+  alterState.lengthen = !!saved.lengthen;
+  if (saved.seamAllowanceStr) useSeamAllowance(saved.seamAllowanceStr, saved.seamAllowanceUnit === "cm" ? "cm" : "in");
+  if (saved.slashStart && saved.slashEnd) {
+    performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y));
+  } else {
+    // A step kept without its cut: a new one, to place again.
+    const line = defaultSlashLine(Engine.getLayerContentBounds(working));
+    if (line) performSlash(line.start, line.end);
+  }
+}
+
+const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0;
+
+export const slashSpread: AlterationDef<SlashSettings> = {
+  version: 1,
+  start: startSlash,
+  // Saved before the registry: the same fields, beside the step's type.
+  upgrade: (old) => {
+    const settings = { ...old };
+    delete settings.type;
+    delete settings.originalLayerName;
+    return settings as unknown as SlashSettings;
+  },
+  refresh: () => applySpread(),
+  // A slash and spread of 0 changes nothing, so it isn't a step.
+  isReady: slashReady,
+  current: slashSettings,
+  finish() {
+    const piece = layerNamed(alterState.alteredLayerName);
+    return piece && slashReady() ? { pieces: [piece], settings: slashSettings() } : null;
+  },
+  finished(piece) {
+    // The line picked as the grainline while altering is the piece's grainline now.
+    const picked = alterState.grainLine;
+    const scope = Engine.paperScope;
+    if (picked && scope) Engine.setGrainlineAt(piece, new scope.Point(picked.a.x, picked.a.y), new scope.Point(picked.b.x, picked.b.y));
+  },
+  reset() {
+    alterState.lengthen = false;
+    alterState.pickingGrain = false;
+    alterState.grainLine = null;
+  },
+  summary: (s) => `${formatFractionOrDecimal(s.spreadAmount, s.spreadUnit, 16)} ${s.spreadUnit}`,
+};

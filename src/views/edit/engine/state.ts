@@ -7,8 +7,10 @@ import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
 
+/** The canvas the edit view draws on. paper.js makes new shapes in the active canvas, so it's made active too. */
 export function setPaperScope(scope: paper.PaperScope) {
   paperScope = scope;
+  scope?.activate();
 }
 
 export function setActiveTracePath(path: paper.Path | null) {

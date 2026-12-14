@@ -1,13 +1,14 @@
 /**
  * What the drawer shows of a piece's alterations, in the panel under it: its slash and spread
- * steps, each to change and the last one to delete, or its bust adjustment or added seam.
+ * steps, each to change and the last one to delete, or its other alteration.
  */
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderButton } from "@/components/button";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import type { SlashStep } from "@/views/edit/alter/types";
+import type { SavedAlteration } from "@/views/edit/alter/types";
+import { alterationUi } from "@/views/edit/alterations";
 
 /**
  * The pieces the drawer lists: the pieces that can be laid out (not those put away, see
@@ -26,13 +27,26 @@ export function shownPieceName(layer: paper.Layer): string {
   return alter.stepPieceName && layer.name === alter.alteredLayerName ? alter.stepPieceName : layer.name;
 }
 
-function stepName(step: SlashStep): string {
-  const kind = AlterEngine.stepKind(step);
-  return kind === "lengthen" ? t("Edit.lengthen") : kind === "shorten" ? t("Edit.shorten") : t("Edit.slashSpread");
+/** A step's name in the list: its alteration's, or what it was started as (a lengthen, say). */
+function stepName(step: SavedAlteration): string {
+  const ui = alterationUi(step.type);
+  const settings = AlterEngine.settingsOf(step);
+  return settings != null && ui.stepName ? ui.stepName(settings) : ui.label();
 }
 
-function stepAmount(step: Pick<SlashStep, "spreadAmount" | "spreadUnit">): string {
-  return `${AlterEngine.formatFractionOrDecimal(step.spreadAmount, step.spreadUnit, 16)} ${step.spreadUnit}`;
+/** How much, beside a step's name. */
+function stepAmount(step: SavedAlteration): string {
+  const settings = AlterEngine.settingsOf(step);
+  const summary = AlterEngine.alterationDef(step.type).summary;
+  return settings != null && summary ? summary(settings) : "";
+}
+
+/** The step being made or changed, as it stands. */
+function currentStep(): SavedAlteration | null {
+  const alter = AlterEngine.alterState;
+  const def = AlterEngine.openDefinition();
+  if (!def || !AlterEngine.isRegistered(alter.mode)) return null;
+  return { type: alter.mode, v: def.version, originalLayerName: alter.stepOriginalName, settings: def.current() };
 }
 
 /**
@@ -41,24 +55,8 @@ function stepAmount(step: Pick<SlashStep, "spreadAmount" | "spreadUnit">): strin
  */
 export function showOpenStepAmount() {
   const amount = document.querySelector(".edit-alter-step.is-editing .edit-alter-step-amount");
-  if (amount) amount.textContent = stepAmount(AlterEngine.alterState);
-}
-
-/** The step being changed, as it stands. */
-function currentStep(): SlashStep {
-  const alter = AlterEngine.alterState;
-  return {
-    type: "slash_spread",
-    originalLayerName: alter.stepOriginalName,
-    spreadAmount: alter.spreadAmount,
-    spreadUnit: alter.spreadUnit,
-    spreadDirection: alter.spreadDirection,
-    spreadType: alter.spreadType,
-    slashMethod: alter.slashMethod,
-    slashStart: alter.slashStart ? { x: alter.slashStart.x, y: alter.slashStart.y } : null,
-    slashEnd: alter.slashEnd ? { x: alter.slashEnd.x, y: alter.slashEnd.y } : null,
-    lengthen: alter.lengthen,
-  };
+  const step = currentStep();
+  if (amount && step) amount.textContent = stepAmount(step);
 }
 
 /** One line of the list: a name and an amount, to select; and an × to delete it, if it can be. */
@@ -109,10 +107,10 @@ function alterationRow(o: {
   ]);
 }
 
-/** A bust adjustment or an added seam: one alteration, changed or taken off as a whole. */
-function otherAlterationName(layer: paper.Layer): string | null {
-  const type = layer.data?.alterationRecord?.type;
-  return type === "bust_adjustment" ? t("Edit.bustAdjustment") : type === "add_seam" ? t("Edit.addSeam") : null;
+/** An alteration that isn't a step (adding a seam, or a bust adjustment): changed or taken off as a whole. Its name and how much. */
+function otherAlteration(layer: paper.Layer): { name: string; amount: string } | null {
+  const record = layer.data?.alterationRecord;
+  return AlterEngine.isRegistered(record?.type) ? { name: alterationUi(record.type).label(), amount: stepAmount(record) } : null;
 }
 
 /**
@@ -129,9 +127,10 @@ export function renderAlterations(
   const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
   // Another piece is being altered: this one's alterations wait.
   if (alter.mode !== "none" && !altering) return null;
-  const slashOpen = altering && alter.mode === "slash_spread";
-  const steps = slashOpen ? [...alter.stepsBefore, currentStep(), ...alter.stepsAfter] : AlterEngine.alterationSteps(layer);
-  const editingAt = slashOpen ? alter.stepsBefore.length : -1;
+  const open = altering ? currentStep() : null;
+  const stepOpen = !!open && AlterEngine.isStepAlteration(open.type);
+  const steps = stepOpen ? [...alter.stepsBefore, open!, ...alter.stepsAfter] : AlterEngine.alterationSteps(layer);
+  const editingAt = stepOpen ? alter.stepsBefore.length : -1;
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
@@ -141,9 +140,9 @@ export function renderAlterations(
   const change = (index: number) => {
     if (index === editingAt) return;
     // The step that's open is applied first, so what was done to it isn't lost.
-    if (slashOpen && alter.spreadAmount > 0) AlterEngine.commitAlteration();
+    if (stepOpen && AlterEngine.isAlterationReady()) AlterEngine.commitAlteration();
     const piece = Engine.paperScope?.project.layers.find((l) => l.name === pieceName) ?? layer;
-    AlterEngine.changeSlashStep(piece, index);
+    AlterEngine.changeStep(piece, index);
     Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
     redraw();
   };
@@ -153,9 +152,9 @@ export function renderAlterations(
     amount: stepAmount(step),
     editing: index === editingAt,
     // A new step being made isn't one of the piece's yet: it can't be gone back to.
-    disabled: slashOpen && !alter.stepPieceName,
+    disabled: stepOpen && !alter.stepPieceName,
     onSelect: () => change(index),
-    onDelete: !slashOpen && index === steps.length - 1
+    onDelete: !stepOpen && index === steps.length - 1
       ? () => {
           Engine.setPendingHistoryLabel(t(steps.length > 1 ? "Edit.deletedAlterationStep" : "Edit.revertedAlteration"));
           AlterEngine.deleteAlterationStep(layer, index);
@@ -164,12 +163,11 @@ export function renderAlterations(
       : null,
   }));
 
-  const other = !altering && steps.length === 0 ? otherAlterationName(layer) : null;
+  const other = !altering && steps.length === 0 ? otherAlteration(layer) : null;
   if (other) {
-    const record = layer.data?.alterationRecord;
     rows.push(alterationRow({
-      name: other,
-      amount: typeof record?.spreadAmount === "number" ? stepAmount(record) : "",
+      name: other.name,
+      amount: other.amount,
       editing: false,
       disabled: false,
       onSelect: () => {
@@ -188,7 +186,7 @@ export function renderAlterations(
   }
 
   // Why only the last step has an ×.
-  const hint = !slashOpen && steps.length > 1 ? t("Edit.lastStepHint") : null;
+  const hint = !stepOpen && steps.length > 1 ? t("Edit.lastStepHint") : null;
 
   const add = renderButton({
     variant: "ghost",

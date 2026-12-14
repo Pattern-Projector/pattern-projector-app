@@ -211,8 +211,8 @@ describe("edit view gestures: how a drag ends", () => {
     it("bust: Flip does nothing if it's dragged or cancelled", () => {
       outline();
       AlterEngine.startAlteration("bust_adjustment");
-      const flip = vi.spyOn(AlterEngine, "flipBustTemplate");
-      const button = AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.isBustFlip)!.bounds.center;
+      const flip = vi.spyOn(AlterEngine.openDefinition()!.template!, "flip");
+      const button = AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.isTemplateFlip)!.bounds.center;
       drag(button, [30, 0]);
       drag(button, [0, 0], "pointercancel");
       expect(flip).not.toHaveBeenCalled();
@@ -221,8 +221,8 @@ describe("edit view gestures: how a drag ends", () => {
     it("bust: Move, cancelled, still cuts the piece again where the template is", () => {
       outline();
       AlterEngine.startAlteration("bust_adjustment");
-      const refresh = vi.spyOn(AlterEngine, "refreshBustWorkflow");
-      const button = AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.isBustMove)!.bounds.center;
+      const refresh = vi.spyOn(AlterEngine.openDefinition()!.template!, "settle");
+      const button = AlterEngine.alterState.helperGroup!.children.find((c) => c.data?.isTemplateMove)!.bounds.center;
       drag(button, [25, 0], "pointercancel");
       expect(refresh).toHaveBeenCalledOnce();
     });

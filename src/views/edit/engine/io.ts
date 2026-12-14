@@ -1,4 +1,5 @@
 import { offsetPath, type EditLine } from "@/lib/math/geometry";
+import { repairFillRules } from "./fill-rule";
 import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
@@ -1553,6 +1554,7 @@ export function liftUniformBlendModeToLayers(layers: paper.Layer[]): void {
  */
 export function normalizeImportedStrokes(item: paper.Item, scope: paper.PaperScope) {
   moveOpacityToShapes(item);
+  repairFillRules(item);
   item.getItems({ match: () => true }).forEach((p: paper.Item) => {
     if (p.className === "Path" || p.className === "CompoundPath" || p.className === "Shape") {
       if (!p.strokeColor && !p.fillColor) {

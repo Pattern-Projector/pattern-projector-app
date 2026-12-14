@@ -1,0 +1,42 @@
+/**
+ * The toolbar and canvas half of the registry's alterations (the rest is in alter/registry.ts):
+ * how each is offered and named, its controls, and, if dragging its handles isn't all, its own
+ * presses.
+ */
+import type { IconName } from "@/lib/icons";
+import type { AlterationId } from "@/views/edit/alter/types";
+import type { EditActions } from "@/views/edit/toolbar";
+import type { Press, ToolContext } from "@/views/edit/gestures/drag";
+import { addSeamUi } from "./add-seam";
+import { bicepAdjustmentUi } from "./bicep";
+import { slashSpreadUi } from "./slash-spread";
+import { bustAdjustmentUi } from "./bust";
+
+/** An item in a piece's Add alteration menu. `preset` is passed to the alteration as it starts. */
+interface MenuItem {
+  icon: IconName;
+  label: string;
+  className: string;
+  preset?: string;
+}
+
+export interface AlterationUi {
+  label: () => string;
+  /** How it's offered in the Add alteration menu (slash and spread is also Lengthen or shorten). */
+  menu: () => MenuItem[];
+  /** A step's name in the piece's list, if it isn't the label (a lengthen, say). */
+  stepName?: (settings: unknown) => string;
+  /** Along the top while it's being made, after Cancel and Apply. */
+  controls: (actions: EditActions) => HTMLElement[];
+  /** A press on the canvas, if it does more than drag the alteration's handles. */
+  press?: (ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean) => Press;
+}
+
+/** Read when needed, so the files can import each other. */
+function all(): Record<AlterationId, AlterationUi> {
+  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi };
+}
+
+export function alterationUi(id: AlterationId): AlterationUi {
+  return all()[id];
+}

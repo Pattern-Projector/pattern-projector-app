@@ -5,6 +5,11 @@ import * as AlterEngine from "../alter-engine";
 import { listedPieces, renderAlterations } from "../drawer-alterations";
 import { deletePieceLayer } from "../delete";
 import { importInitialSvg } from "../import-initial";
+import type { SavedAlteration, SlashSettings } from "./types";
+
+/** A slash and spread step's settings. */
+const settings = (step: SavedAlteration) => AlterEngine.settingsOf(step) as SlashSettings;
+const stepKind = (step: SavedAlteration) => AlterEngine.slashKind(settings(step));
 
 describe("A piece's slash and spread steps", () => {
   let scope: paper.PaperScope;
@@ -59,9 +64,9 @@ describe("A piece's slash and spread steps", () => {
     const steps = AlterEngine.alterationSteps(piece);
 
     expect(steps).toHaveLength(2);
-    expect(steps[0].spreadType).toBe("pivot");
-    expect(steps[1].spreadType).toBe("parallel");
-    expect(AlterEngine.stepKind(steps[1])).toBe("lengthen");
+    expect(settings(steps[0]).spreadType).toBe("pivot");
+    expect(settings(steps[1]).spreadType).toBe("parallel");
+    expect(stepKind(steps[1])).toBe("lengthen");
     // One altered piece with the one name, and the piece it began as kept out of sight.
     expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
     expect(piece.visible).toBe(true);
@@ -85,7 +90,7 @@ describe("A piece's slash and spread steps", () => {
     const piece = twoSteps();
     const lengthened = AlterEngine.alterationSteps(piece)[1];
 
-    AlterEngine.changeSlashStep(piece, 0);
+    AlterEngine.changeStep(piece, 0);
     expect(alter.mode).toBe("slash_spread");
     expect(alter.stepsBefore).toHaveLength(0);
     expect(alter.stepsAfter).toHaveLength(1);
@@ -96,15 +101,15 @@ describe("A piece's slash and spread steps", () => {
     const changed = layerNamed("Skirt (Altered)");
     const steps = AlterEngine.alterationSteps(changed);
     expect(steps).toHaveLength(2);
-    expect(steps[0].spreadAmount).toBe(1);
-    expect(steps[1].spreadAmount).toBe(lengthened.spreadAmount);
+    expect(settings(steps[0]).spreadAmount).toBe(1);
+    expect(settings(steps[1]).spreadAmount).toBe(settings(lengthened).spreadAmount);
     expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
     expect(changed.visible).toBe(true);
   });
 
   it("changing the last step starts from the steps before it", () => {
     const piece = twoSteps();
-    AlterEngine.changeSlashStep(piece, 1);
+    AlterEngine.changeStep(piece, 1);
     try {
       expect(alter.stepsBefore).toHaveLength(1);
       expect(alter.stepsAfter).toHaveLength(0);
@@ -121,7 +126,7 @@ describe("A piece's slash and spread steps", () => {
   it("cancelling a changed step leaves the piece as it was", () => {
     const piece = twoSteps();
     const height = heightOf(piece);
-    AlterEngine.changeSlashStep(piece, 1);
+    AlterEngine.changeStep(piece, 1);
     AlterEngine.cancelAlteration();
 
     expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
@@ -141,7 +146,7 @@ describe("A piece's slash and spread steps", () => {
     const left = layerNamed("Skirt (Altered)");
     const steps = AlterEngine.alterationSteps(left);
     expect(steps).toHaveLength(1);
-    expect(AlterEngine.stepKind(steps[0])).not.toBe("lengthen");
+    expect(stepKind(steps[0])).not.toBe("lengthen");
     expect(names()).toEqual(["Skirt", "Skirt (Altered)"]);
 
     AlterEngine.deleteAlterationStep(left, 0);
@@ -158,9 +163,9 @@ describe("A piece's slash and spread steps", () => {
 
   it("selecting another step in the list while one is open opens that one", () => {
     const piece = twoSteps();
-    AlterEngine.changeSlashStep(piece, 1);
+    AlterEngine.changeStep(piece, 1);
     // The list's rows belong to the copy being altered, which stands in for the piece.
-    AlterEngine.changeSlashStep(layerNamed(alter.alteredLayerName!), 0);
+    AlterEngine.changeStep(layerNamed(alter.alteredLayerName!), 0);
     expect(alter.mode).toBe("slash_spread");
     expect(alter.stepsBefore).toHaveLength(0);
     expect(alter.stepsAfter).toHaveLength(1);
@@ -168,7 +173,7 @@ describe("A piece's slash and spread steps", () => {
 
   it("a save while a step is open keeps the piece and its steps, not the copy being altered", async () => {
     twoSteps();
-    AlterEngine.changeSlashStep(layerNamed("Skirt (Altered)"), 1);
+    AlterEngine.changeStep(layerNamed("Skirt (Altered)"), 1);
     const svg = Engine.exportSVG();
     AlterEngine.cancelAlteration();
 
@@ -223,19 +228,19 @@ describe("A piece's slash and spread steps", () => {
     alter.spreadType = "parallel";
     AlterEngine.applySpread(1);
     AlterEngine.commitAlteration();
-    expect(AlterEngine.alterationSteps(layerNamed("Skirt (Altered)")).map(AlterEngine.stepKind)).toEqual(["lengthen", "slashSpread"]);
+    expect(AlterEngine.alterationSteps(layerNamed("Skirt (Altered)")).map(stepKind)).toEqual(["lengthen", "slashSpread"]);
   });
 
   const panel = (layer: paper.Layer) => renderAlterations(layer, { refresh: () => {}, refreshCanvas: () => {} }, () => {})!;
 
   it("selecting another step in the panel applies the one that's open first", () => {
     twoSteps();
-    AlterEngine.changeSlashStep(layerNamed("Skirt (Altered)"), 1);
+    AlterEngine.changeStep(layerNamed("Skirt (Altered)"), 1);
     AlterEngine.applySpread(2);
     const rows = panel(layerNamed(alter.alteredLayerName!)).querySelectorAll<HTMLElement>(".edit-alter-step");
     rows[0].click();
     expect(alter.stepsBefore).toHaveLength(0);
-    expect(alter.stepsAfter[0].spreadAmount).toBe(2);
+    expect(settings(alter.stepsAfter[0]).spreadAmount).toBe(2);
   });
 
   it("the panel says why only the last step has an ×", () => {
@@ -342,7 +347,7 @@ describe("A piece's slash and spread steps", () => {
     expect(Math.min(off, 180 - off)).toBeLessThan(0.01);
     expect(move.length).toBeCloseTo(96);
     AlterEngine.commitAlteration();
-    expect(AlterEngine.alterationSteps(layerNamed("Skirt (Altered)"))[0].grainAngle).toBeCloseTo(alter.grainAngle ?? 0, 0);
+    expect(settings(AlterEngine.alterationSteps(layerNamed("Skirt (Altered)"))[0]).grainAngle).toBeCloseTo(alter.grainAngle ?? 0, 0);
   });
 
   it("with the grainline off, an even spread goes straight out from the cut", () => {

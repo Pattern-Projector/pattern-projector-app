@@ -72,6 +72,17 @@ describe("Header Component", () => {
     expect(actions.querySelector("#btn-install")).not.toBeNull();
   });
 
+  it("links to the how-to videos from the library's header, in a new tab", () => {
+    const actions = el("div", {}, renderLibraryActions());
+    const link = actions.querySelector<HTMLAnchorElement>("a.library-tutorials")!;
+    expect(link.href).toBe("https://www.youtube.com/playlist?list=PLz35rzAwtPHC0IvLaBdWZWaYQxcr4sMlr");
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toContain("noopener");
+    expect(link.textContent).toBe("Tutorials");
+    expect(link.getAttribute("aria-label")).toBe("Tutorials");
+    expect(link.querySelector('[data-icon="youtube"]')).not.toBeNull();
+  });
+
   it("turns sideways on a double tap of its handle, and back upright on the next", () => {
     localStorage.removeItem("rail-orientation");
     state.view = "project";

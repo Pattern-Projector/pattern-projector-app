@@ -1,5 +1,7 @@
 
-export type AlterMode = "none" | "slash_spread" | "bust_adjustment" | "add_seam";
+/** The alterations made from the registry (registry.ts), by the name saved with them. */
+export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment";
+export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
@@ -38,11 +40,20 @@ export interface SeamPoint {
   smooth?: boolean;
 }
 
-/** One slash and spread, as it's kept on a piece: enough to do it again on the piece before it. */
-export interface SlashStep {
-  type: "slash_spread";
-  /** The piece as it was before any step. */
+/** How one of the registry's alterations is kept on each piece it made (and, for a step, in the piece's steps). */
+export interface SavedAlteration {
+  type: AlterationId;
+  /** The version of its settings. A record without one was saved before the registry. */
+  v?: number;
+  /** The piece it was made from, kept hidden, to undo it or change it. */
   originalLayerName: string | null;
+  /** Every piece it made, when it made more than one. */
+  parts?: string[];
+  settings?: unknown;
+}
+
+/** A slash and spread (or a lengthen or shorten), as saved. */
+export interface SlashSettings {
   spreadAmount: number;
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
@@ -112,13 +123,13 @@ export interface AlterState {
   currentSpreadPivot?: paper.Point | null;
 
   /**
-   * Changing or adding to a piece's slash and spread steps: the piece they belong to (it's put
+   * Changing or adding to a piece's steps: the piece they belong to (it's put
    * in place of the one being made), the steps before this one and the steps after it (done
    * again on the result), and the piece as it was before the first.
    */
   stepPieceName: string | null;
-  stepsBefore: SlashStep[];
-  stepsAfter: SlashStep[];
+  stepsBefore: SavedAlteration[];
+  stepsAfter: SavedAlteration[];
   stepOriginalName: string | null;
 
   // Bust adjustment state
@@ -134,9 +145,9 @@ export interface AlterState {
   lowerSectionItems: paper.Item[];
   cfWaistPoint: paper.Point | null;
   sideWaistPoint: paper.Point | null;
-  bustSeamAllowanceStr: string;
-  bustSeamAllowancePx: number;
-  bustSeamAllowanceUnit: SpreadUnit;
+  seamAllowanceStr: string;
+  seamAllowancePx: number;
+  seamAllowanceUnit: SpreadUnit;
   /** A point of the bust template has been moved (so changing style keeps where it is). */
   bustTemplateMoved: boolean;
   /**

@@ -14,6 +14,7 @@ import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput, fabricRenameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { alterationUi } from "@/views/edit/alterations";
 import {
   closeFindPiecesWizard,
   findPiecesState,
@@ -297,21 +298,18 @@ function alterationStartItems(layer: paper.Layer, redraw: () => void): DrawerMen
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
   };
-  const start = (mode: "slash_spread" | "add_seam" | "bust_adjustment", label: string, preset?: "lengthen") => () => {
+  const start = (mode: AlterEngine.AlterMode, label: string, preset?: string) => () => {
     pick();
-    // Its panel opens, so the steps are there to see once it's applied.
-    if (mode === "slash_spread") setOpenCuttingPiece(layer.name);
+    // A step's panel opens, so the steps are there to see once it's applied.
+    if (AlterEngine.isStepAlteration(mode)) setOpenCuttingPiece(layer.name);
     AlterEngine.startAlteration(mode, preset);
     // One step in the history, named for it, when it's applied.
     Engine.setPendingHistoryLabel(label);
     redraw();
   };
-  return [
-    { icon: "call_split", label: t("Edit.slashSpread"), className: "edit-start-slash", run: start("slash_spread", t("Edit.slashSpread")) },
-    { icon: "height", label: t("Edit.lengthenShorten"), className: "edit-start-lengthen", run: start("slash_spread", t("Edit.lengthenShorten"), "lengthen") },
-    { icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam", run: start("add_seam", t("Edit.addSeam")) },
-    { icon: "tune", label: t("Edit.bustAdjustment"), className: "edit-start-bust", run: start("bust_adjustment", t("Edit.bustAdjustment")) },
-  ];
+  return AlterEngine.alterationIds().flatMap((id) =>
+    alterationUi(id).menu().map((item) => ({ icon: item.icon, label: item.label, className: item.className, run: start(id, item.label, item.preset) })),
+  );
 }
 
 function isAltered(layer: paper.Layer): boolean {

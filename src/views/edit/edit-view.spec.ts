@@ -363,6 +363,27 @@ test.describe("Edit view", () => {
     await expect(bar).toHaveCount(0);
   });
 
+  test("bicep adjustment: offered for a piece, its options in the toolbar, waiting for its template to be put on", async ({ page }) => {
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/sleeve-pattern.svg", "edit");
+    await openDrawer(page);
+
+    const piece = page.locator(".edit-drawer .edit-piece").first();
+    await piece.hover();
+    await piece.locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-start-bicep").click();
+    const bar = page.locator('.edit-toolbar[data-alter="bicep_adjustment"]');
+    await expect(bar).toBeVisible();
+    await bar.locator(".edit-bicep-keep-cap").click();
+    await expect(bar.locator(".edit-bicep-keep-cap")).toHaveClass(/active/);
+    await bar.locator('input[aria-label="How much"]').fill("1");
+    await bar.locator('input[aria-label="How much"]').press("Enter");
+    // The template's marks aren't on the sleeve yet: nothing to apply.
+    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
+    await page.locator(".edit-alter-cancel").click();
+    await expect(bar).toHaveCount(0);
+  });
+
   test("dirty edit save on leaving does not overwrite a newly opened file", async ({ page }) => {
     await openInEditView(page);
     await page.locator(".btn-edit-rectangle").click();

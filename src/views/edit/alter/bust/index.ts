@@ -5,3 +5,4 @@ export * from "./helpers";
 export * from "./adjust";
 export * from "./princess";
 export * from "./princess-template";
+export * from "./definition";

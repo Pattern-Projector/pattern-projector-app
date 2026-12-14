@@ -2,10 +2,8 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { BustPatternType, BustTemplate, ReconnectMethod, SpreadDirection, SpreadUnit } from "../types";
 import { alterState } from "../state";
-import { getUpperOutlines, parseLengthToPx } from "../utils";
+import { getUpperOutlines } from "../utils";
 import { insetHinge } from "../draw";
-import { applySpread } from "../slash-spread";
-import { refreshAddSeam } from "../add-seam";
 import { BustCutKey, bustFrame, cloneBustTemplate, ensureBustExtras, getBustVariant, isPrincess, lerpAlong, outwardNormal, trueDart, trueWaistDart } from "./variants";
 import { backupUpperNodes, insertLandmarkNodesIntoPath, moveWaistDartNotch, performWaistCut } from "./cut";
 import { bustLandmarkBounds, drawBustTemplateHelpers, logBustLandmarkLocations } from "./helpers";
@@ -132,6 +130,14 @@ function redrawDartlessSideSeam(
   }
 }
 
+/**
+ * A mark's been let go: the piece is cut again where the marks are now, so what's shown once the
+ * amount's set is what it makes, and what it shows when opened again.
+ */
+export function settleBustMarks() {
+  if (!isPrincess(alterState.bustPatternType)) refreshBustWorkflow();
+}
+
 export function refreshBustWorkflow() {
   if (!alterState.bustTemplate) return;
   for (const backup of alterState.movedNodes) {
@@ -220,40 +226,6 @@ export function setBustPatternType(type: BustPatternType) {
 export function setBustEndsAtWaist(endsAtWaist: boolean) {
   alterState.bustEndsAtWaist = endsAtWaist;
   refreshBustWorkflow();
-}
-
-export function getBustSeamAllowanceUnit(): "in" | "cm" {
-  return alterState.bustSeamAllowanceUnit || "in";
-}
-
-export function setBustSeamAllowanceUnit(unit: "in" | "cm") {
-  alterState.bustSeamAllowanceUnit = unit;
-  const val = getBustSeamAllowanceValue();
-  alterState.bustSeamAllowanceStr = `${val} ${unit}`;
-}
-
-export function setBustSeamAllowance(val: string) {
-  alterState.bustSeamAllowanceStr = val;
-  alterState.bustSeamAllowancePx = parseLengthToPx(val, alterState.bustSeamAllowanceUnit || "in");
-  // Slash and spread hinges inside the same seam allowance.
-  if (alterState.mode === "slash_spread") {
-    applySpread();
-  } else if (alterState.mode === "add_seam") {
-    refreshAddSeam();
-  } else if (Math.abs(alterState.spreadAmount) > 1e-4 || isPrincess(alterState.bustPatternType)) {
-    applyBustAdjust(alterState.spreadAmount);
-  } else {
-    drawBustTemplateHelpers();
-  }
-}
-
-export function getBustSeamAllowanceValue(): number {
-  const px = alterState.bustSeamAllowancePx;
-  const unit = alterState.bustSeamAllowanceUnit || "in";
-  if (unit === "cm") {
-    return Number(((px / 96) * 2.54).toFixed(2));
-  }
-  return Number((px / 96).toFixed(3));
 }
 
 const placedBustHandles = new Set<string>();
@@ -394,7 +366,12 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
   placedBustHandles.add(canonical);
 
   let mapUnplaced: ((p: paper.Point) => paper.Point) | null = null;
-  if (others.length === 0) {
+  // A dart's marks are details inside the piece: once a mark is placed, they only move themselves.
+  // (Swung about a mark placed near them, they'd throw the far marks off.)
+  const isDartMark = !!(t.extraPoints && canonical in t.extraPoints);
+  if (isDartMark && others.length > 0) {
+    mapUnplaced = null;
+  } else if (others.length === 0) {
     const delta = pt.subtract(oldPt);
     mapUnplaced = (p) => p.add(delta);
   } else if (others.length === 1) {
@@ -494,6 +471,8 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
     bt.waistPoint = t.waistPoint.clone();
   }
 
+  // With no spread yet, only the template moves while a mark's dragged; the piece is cut again
+  // where it's let go (settleBustMarks).
   if (!isExtra && Math.abs(alterState.spreadAmount) < 1e-4) {
     drawBustTemplateHelpers();
     logBustLandmarkLocations();
@@ -687,13 +666,13 @@ export function applyBustAdjust(
   const rotSign = cross >= 0 ? 1 : -1;
 
   // A side that turns as one piece: turned so its waist end moves out by the amount.
-  const rigidReach = Math.abs(sideWaistPt.subtract(insetHinge(baseT[variant.lengthRef], baseT.apex, alterState.bustSeamAllowancePx)).cross(uSide));
+  const rigidReach = Math.abs(sideWaistPt.subtract(insetHinge(baseT[variant.lengthRef], baseT.apex, alterState.seamAllowancePx)).cross(uSide));
   const armLength = Math.max(variant.rigidSide ? rigidReach : vHingeToWaist.length, 50);
   const totalAngleDeg = (amountPx / armLength) * (180 / Math.PI) * rotSign;
 
   const thetas = cuts.map(() => totalAngleDeg / cuts.length);
 
-  const saPx = alterState.bustSeamAllowancePx;
+  const saPx = alterState.seamAllowancePx;
   const getHinge = (edgePt: paper.Point, targetPt: paper.Point) => insetHinge(edgePt, targetPt, saPx);
 
   const baseSlice4Start = baseT.apex.add(baseT.shoulderPoint).multiply(0.5);

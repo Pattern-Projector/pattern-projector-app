@@ -9,7 +9,8 @@ import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { resetAlteredLayer, splitPathAtCrossings } from "./utils";
+import { cuttingLine, isClosedShape, joinedOutline, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import type { AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { defaultSlashLine } from "./slash-spread";
 
@@ -183,9 +184,6 @@ function markSide(item: paper.Item, side: Side) {
   item.data = { ...(item.data || {}), seamSide: side };
 }
 
-function isClosedShape(item: paper.Item): item is paper.PathItem {
-  return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
-}
 
 /** The part of `shape` inside `area`, styled like it, put where it was. */
 function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.PathItem | null {
@@ -201,53 +199,6 @@ function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.Path
   return part;
 }
 
-/** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
-const CORNER_REACH = 40;
-
-/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
-function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
-  const [first] = [...lines].sort((a, b) => b.length - a.length);
-  if (!first) return null;
-  const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
-  const used = new Set([first]);
-  for (;;) {
-    const tail = ring[ring.length - 1].line.lastSegment.point;
-    if (ring.length >= 3 && tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH) return ring;
-    let best: { source: paper.Path; flip: boolean } | null = null;
-    let bestDist = CORNER_REACH;
-    for (const source of lines) {
-      if (used.has(source)) continue;
-      for (const flip of [false, true]) {
-        const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
-        if (d <= bestDist) {
-          best = { source, flip };
-          bestDist = d;
-        }
-      }
-    }
-    if (!best) return null;
-    used.add(best.source);
-    const line = best.source.clone({ insert: false }) as paper.Path;
-    if (best.flip) line.reverse();
-    ring.push({ source: best.source, line });
-  }
-}
-
-/** Where two straight lines meeting at a gap would cross if carried on, or null (a curve, or lines running on, not turning). */
-function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
-  const end = a.lastSegment;
-  const start = b.firstSegment;
-  if (!end.handleIn.isZero() || !start.handleOut.isZero()) return null;
-  const da = a.getTangentAt(a.length);
-  const db = b.getTangentAt(0);
-  const cross = da.x * db.y - da.y * db.x;
-  if (Math.abs(cross) < 0.2) return null;
-  const gap = start.point.subtract(end.point);
-  const along = (gap.x * db.y - gap.y * db.x) / cross;
-  const meet = end.point.add(da.multiply(along));
-  return meet.getDistance(end.point) <= CORNER_REACH * 2 && meet.getDistance(start.point) <= CORNER_REACH * 2 ? meet : null;
-}
-
 /**
  * A piece drawn as separate lines (with small gaps at the corners, so no closed outline) gets one
  * closed outline in place of those lines, so the seam can split it. Lines that turn at a gap are
@@ -255,35 +206,9 @@ function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
  * outline, or null if the lines don't go round a piece.
  */
 function closeDrawnOutline(items: paper.Item[]): paper.Path | null {
-  const scope = Engine.paperScope!;
-  const lines = items.filter(
-    (i): i is paper.Path => i.className === "Path" && !(i as paper.Path).closed && (i as paper.Path).length > 20 && !i.data?.isNotch && !i.data?.isGrainline,
-  );
-  const ring = ringOfLines(lines);
-  if (!ring) return null;
-  // Carry each corner's two lines on to where they cross.
-  ring.forEach(({ line }, i) => {
-    const next = ring[(i + 1) % ring.length].line;
-    const meet = cornerBetween(line, next);
-    if (!meet) return;
-    line.lastSegment.point = meet;
-    next.firstSegment.point = meet.clone();
-  });
-  const outline = new scope.Path({ insert: false });
-  for (const { line } of ring) {
-    for (const seg of line.segments) {
-      const last = outline.lastSegment;
-      if (last && last.point.getDistance(seg.point) < 1e-6) last.handleOut = seg.handleOut.clone();
-      else outline.add(new scope.Segment(seg.point, seg.handleIn, seg.handleOut));
-    }
-  }
-  const [head, tail] = [outline.firstSegment, outline.lastSegment];
-  if (outline.segments.length > 1 && head.point.getDistance(tail.point) < 1e-6) {
-    head.handleIn = tail.handleIn.clone();
-    tail.remove();
-  }
-  outline.closed = true;
-
+  const joined = joinedOutline(items.filter((i): i is paper.Path => i.className === "Path"));
+  if (!joined) return null;
+  const { outline, ring } = joined;
   const [{ source: main }] = [...ring].sort((a, b) => b.source.length - a.source.length);
   outline.strokeColor = main.strokeColor;
   outline.strokeWidth = main.strokeWidth;
@@ -427,15 +352,15 @@ function drawSeamHelpers() {
 }
 
 /** Works the split out again from the piece as it was, and shows it. */
-export function refreshAddSeam() {
+function refreshAddSeam() {
   if (!Engine.paperScope?.project || alterState.mode !== "add_seam") return;
   const { alteredLayer } = resetAlteredLayer();
-  splitsPiece = !!alteredLayer && alterState.seamPoints.length >= 2 && splitLayer(alteredLayer, seamPath(), alterState.bustSeamAllowancePx, true);
+  splitsPiece = !!alteredLayer && alterState.seamPoints.length >= 2 && splitLayer(alteredLayer, seamPath(), alterState.seamAllowancePx, true);
   drawSeamHelpers();
 }
 
 /** Starts with a straight line across the piece, like slash and spread's, to shape. */
-export function startAddSeam(points?: SeamPoint[]) {
+function startAddSeam(points?: SeamPoint[]) {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   const layer = scope.project.layers.find((l) => l.name === alterState.alteredLayerName);
@@ -529,7 +454,7 @@ function saveSeamPoints(points: SeamPoint[]): SavedSeamPoint[] {
   return points.map((p) => ({ x: p.point.x, y: p.point.y, inX: p.handleIn.x, inY: p.handleIn.y, outX: p.handleOut.x, outY: p.handleOut.y, smooth: !!p.smooth }));
 }
 
-export function loadSeamPoints(saved: SavedSeamPoint[] | undefined): SeamPoint[] | undefined {
+function loadSeamPoints(saved: SavedSeamPoint[] | undefined): SeamPoint[] | undefined {
   const scope = Engine.paperScope!;
   return saved?.map((p) => ({
     point: new scope.Point(p.x, p.y),
@@ -548,14 +473,6 @@ function partName(piece: string, n: number): string {
   return name;
 }
 
-/** A piece's cutting line: its biggest closed outline. */
-function cuttingLine(layer: paper.Layer): paper.PathItem | null {
-  const shapes = layer.getItems({
-    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
-  }) as paper.PathItem[];
-  return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
-}
-
 function overlap(a: paper.PathItem, b: paper.PathItem): boolean {
   if (!a.bounds.intersects(b.bounds)) return false;
   return a.getIntersections(b).length > 0 || a.contains(b.interiorPoint) || b.contains(a.interiorPoint);
@@ -566,7 +483,7 @@ function moveApart(first: paper.Layer, second: paper.Layer, away: paper.Point) {
   const a = cuttingLine(first);
   const b = cuttingLine(second);
   if (a && b) {
-    const step = Math.max(4, alterState.bustSeamAllowancePx / 4);
+    const step = Math.max(4, alterState.seamAllowancePx / 4);
     const limit = a.bounds.width + a.bounds.height + b.bounds.width + b.bounds.height;
     for (let moved = 0; moved < limit && overlap(a, b); moved += step) second.translate(away.multiply(step));
   }
@@ -575,16 +492,15 @@ function moveApart(first: paper.Layer, second: paper.Layer, away: paper.Point) {
 
 /**
  * Makes the two pieces: the split's first side stays in the altered piece, the second goes to a
- * new piece just above it, moved a little away so they don't overlap. Both remember the piece
- * they came from, to change or undo the seam.
+ * new piece just above it, moved a little away so they don't overlap.
  */
-export function commitAddSeam(): boolean {
+function makeParts(): paper.Layer[] | null {
   const scope = Engine.paperScope;
-  if (alterState.mode !== "add_seam" || !scope?.project) return false;
+  if (alterState.mode !== "add_seam" || !scope?.project) return null;
   refreshAddSeam();
   const layer = scope.project.layers.find((l) => l.name === alterState.alteredLayerName);
   const original = alterState.originalLayerName;
-  if (!layer || !original || !splitsPiece) return false;
+  if (!layer || !original || !splitsPiece) return null;
   clearHelpers();
 
   const second = new scope.Layer({ insert: false });
@@ -609,18 +525,45 @@ export function commitAddSeam(): boolean {
 
   layer.name = partName(original, 1);
   second.name = partName(original, 2);
-  const record = {
-    type: "add_seam",
-    originalLayerName: original,
-    parts: [layer.name, second.name],
-    seamPoints: saveSeamPoints(alterState.seamPoints),
-    seamAllowanceStr: alterState.bustSeamAllowanceStr,
-    seamAllowanceUnit: alterState.bustSeamAllowanceUnit,
-  };
-  for (const part of [layer, second]) {
-    part.visible = true;
-    part.data = { ...(part.data || {}), isAlteredLayer: true, alterationRecord: record };
-  }
+  for (const part of [layer, second]) part.visible = true;
   alterState.alteredLayerName = layer.name;
-  return true;
+  return [layer, second];
 }
+
+interface SeamSettings {
+  seamPoints: SavedSeamPoint[];
+  seamAllowance: string;
+  seamAllowanceUnit: "in" | "cm";
+}
+
+function seamSettings(): SeamSettings {
+  return { seamPoints: saveSeamPoints(alterState.seamPoints), seamAllowance: alterState.seamAllowanceStr, seamAllowanceUnit: alterState.seamAllowanceUnit };
+}
+
+export const addSeam: AlterationDef<SeamSettings> = {
+  version: 1,
+  step: false,
+  start(saved) {
+    if (saved) useSeamAllowance(saved.seamAllowance, saved.seamAllowanceUnit);
+    startAddSeam(saved ? loadSeamPoints(saved.seamPoints) : undefined);
+  },
+  // Saved before the registry: the same, kept beside the record's other fields.
+  upgrade: (old) => ({
+    seamPoints: (old.seamPoints as SavedSeamPoint[] | undefined) ?? [],
+    seamAllowance: typeof old.seamAllowanceStr === "string" ? old.seamAllowanceStr : "5/8 in",
+    seamAllowanceUnit: old.seamAllowanceUnit === "cm" ? "cm" : "in",
+  }),
+  refresh: refreshAddSeam,
+  drawGuides: drawSeamHelpers,
+  isReady: seamSplitsPiece,
+  current: seamSettings,
+  finish() {
+    const pieces = makeParts();
+    if (!pieces) return null;
+    return { pieces, settings: seamSettings() };
+  },
+  reset() {
+    alterState.seamPoints = [];
+    alterState.selectedSeamPoint = null;
+  },
+};
