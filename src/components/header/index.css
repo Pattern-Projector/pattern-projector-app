@@ -15,8 +15,12 @@
   position: fixed;
   left: var(--floating-left);
   top: var(--floating-top);
+  /* Above the toolbars and the view, with its menus. */
   z-index: 1500;
   overflow: visible;
+  /* No blur: it smears thin grid and pattern lines away behind the rail. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   transition: opacity 0.2s ease, background 0.2s ease;
 }
 
@@ -51,6 +55,10 @@
 
 .app-rail[data-view="edit"] {
   --primary-contrast: var(--color-denim);
+  /* A long press on a tool doesn't select its name or open the system's menu. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .app-rail[data-view="project"] {

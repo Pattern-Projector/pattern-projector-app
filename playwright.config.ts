@@ -53,6 +53,12 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    // iOS lays some things out differently from Chromium: the rail is checked there too.
+    {
+      name: "webkit",
+      use: { ...devices["Desktop Safari"] },
+      testMatch: /rail\.spec\.ts/,
+    },
   ],
   expect: {
     toHaveScreenshot: { animations: "allow" },

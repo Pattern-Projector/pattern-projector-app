@@ -10,6 +10,11 @@ when that matters.
 
 ## [Unreleased]
 
+## 2026-12-12
+
+### Fixed
+- On a phone turned sideways, the menu on the left of the edit view shows its tools again, instead of a small empty box.
+
 ### Added
 - A Tutorials button on the patterns page, for how-to videos on YouTube.
 - You can make more than one alteration to a piece, and change any of them later.
