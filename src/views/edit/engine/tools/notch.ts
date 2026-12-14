@@ -49,6 +49,8 @@ export const MAX_NOTCH_COUNT = 5;
 /** A notch mark is a long, narrow triangle: its base on the outline, its point going in. */
 export const NOTCH_LENGTH = 28;
 export const NOTCH_WIDTH = 12;
+/** The space between the marks of a double or triple notch, so they read as separate marks when projected (1/8 inch). */
+export const NOTCH_GAP = 12;
 
 /** Clamps a notch count to 1 to MAX_NOTCH_COUNT. */
 export function clampNotchCount(n: number): number {
@@ -66,7 +68,7 @@ export function drawNotchMarks(group: paper.Group, at: paper.Point, tangent: pap
   const n = clampNotchCount(count);
   group.removeChildren();
   for (let i = 0; i < n; i++) {
-    const base = at.add(tangent.multiply((i - (n - 1) / 2) * NOTCH_WIDTH));
+    const base = at.add(tangent.multiply((i - (n - 1) / 2) * (NOTCH_WIDTH + NOTCH_GAP)));
     const mark = new scope.Path([
       base.add(tangent.multiply(-NOTCH_WIDTH / 2)),
       base.add(inward.multiply(NOTCH_LENGTH)),

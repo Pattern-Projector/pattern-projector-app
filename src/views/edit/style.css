@@ -68,6 +68,8 @@
   --primary: #2f5d8a;
   --primary-contrast: #2f5d8a;
   --bg-header: #fffdf8;
+  /* The dark theme's hover fills ghost buttons with this, so it stays light here too. */
+  --card-bg: #fffdf8;
   --text-main: #1f1a24;
   --text-muted: #6b6157;
   --border-main: #dccfb9;
