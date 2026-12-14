@@ -10,6 +10,22 @@ when that matters.
 
 ## [Unreleased]
 
+### Added
+- A Tutorials button on the patterns page, for how-to videos on YouTube.
+- You can make more than one alteration to a piece, and change any of them later.
+- Lengthen or shorten, for making a piece longer or shorter along its grainline.
+- Bicep adjustment, for making a sleeve wider (a full bicep) or narrower (a small bicep).
+
+### Changed
+- A piece's alterations are listed under it in the drawer, with its cutting.
+- A new bust adjustment starts with the piece ending at the waist, not past it.
+
+### Fixed
+- A bust adjustment is the same when you open it again as when you made it.
+- A pattern saved from the app and opened again no longer stops drawing with an error.
+- Altered pieces stay altered after you reload or come back from the project view, and their alterations can still be changed or undone.
+- Slash and spread opens the edges of the piece at the cut, instead of slanting them.
+
 ## 2026-12-12
 
 ### Added

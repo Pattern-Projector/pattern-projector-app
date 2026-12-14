@@ -14,7 +14,7 @@ import { openPatternMode, type PatternMode } from "@/lib/navigation";
 import "@/components/header/index.css";
 import { t } from "@/lib/i18n";
 import { icon, patternEditIcon } from "@/lib/icons";
-import { renderButton } from "@/components/button";
+import { renderButton, renderLinkButton } from "@/components/button";
 
 /** Whether the rail is turned sideways. The load view keeps it upright: it's laid out around it. */
 export function isRailHorizontal(): boolean {
@@ -101,6 +101,9 @@ function renderFileInput(): HTMLElement {
  * The library's button beside the menu: Install or Open (the web app, outside the installed
  * app).
  */
+/** The playlist of how-to videos on YouTube. */
+const TUTORIALS_URL = "https://www.youtube.com/playlist?list=PLz35rzAwtPHC0IvLaBdWZWaYQxcr4sMlr";
+
 export function renderLibraryActions(): HTMLElement[] {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isAndroid = /Android/.test(navigator.userAgent);
@@ -112,7 +115,18 @@ export function renderLibraryActions(): HTMLElement[] {
   const isChromeAndroid =
     /Chrome/.test(navigator.userAgent) && isAndroid;
 
-  const actions: HTMLElement[] = [];
+  // How-to videos, for anyone new or stuck.
+  const actions: HTMLElement[] = [
+    renderLinkButton(TUTORIALS_URL, {
+      variant: "action",
+      className: "library-action library-tutorials",
+      icon: "youtube",
+      text: t("Core.aboutTutorials"),
+      title: t("Core.tutorialsTitle"),
+      // On a phone it's just the icon.
+      ariaLabel: t("Core.aboutTutorials"),
+    }),
+  ];
 
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
 

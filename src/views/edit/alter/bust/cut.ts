@@ -321,6 +321,8 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
 
   alterState.upperSectionItems = upperItems.filter((i) => !isScrap(i));
   alterState.lowerSectionItems = lowerItems.filter((i) => !isScrap(i));
+  // Lines on a layer of the pattern that's hidden (another size, say) stay hidden.
+  Engine.showPatternLayers();
 
   if (drawHelpers) {
     drawSlashHelpers(p1, p2);

@@ -1,12 +1,13 @@
 import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
-import { clearViewArea, getUpperMainOutline, renderOriginalGhost } from "../utils";
+import { getUpperMainOutline, renderOriginalGhost } from "../utils";
 import { isOnOutline } from "./cut";
 import { bustFrame, getBustVariant, hasBustCut, trueDart, trueWaistDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 import { t as i18n } from "@/lib/i18n";
 import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, guideTint, insetHinge, LABEL_INK } from "../draw";
+import { drawTemplateButtons } from "../template-buttons";
 
 /** The bust template's area on the canvas (null when not a non-princess bust alteration). */
 export function bustTemplateArea(): paper.Path | null {
@@ -422,7 +423,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   addLineWithInfo(t.apex, t.armholePoint5, blue, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
-  const saPx = alterState.bustSeamAllowancePx;
+  const saPx = alterState.seamAllowancePx;
 
   // Shoulder to bust point measurement line (a princess side front has no shoulder)
   if (!isPrincess && upperPaths.length > 0 && t.neckPoint && t.shoulderPoint) {
@@ -780,19 +781,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   // Move, Turn and the two Flips, above the template while it's being put on the piece.
   if (!isAdjusted && !isPrincess) {
     const area = bustTemplateArea();
-    if (area) {
-      const box = area.bounds;
-      const { r, y: above, spacing } = Engine.topButtonRow(box, zoom);
-      // Above the template, or just under the toolbar when its top is under it or off screen.
-      const clear = clearViewArea() ?? box;
-      const step = spacing * 2;
-      const y = Math.max(above, clear.top + r + 4 / zoom);
-      const x = Math.min(Math.max(box.center.x, clear.left + step * 1.5 + r), clear.right - step * 1.5 - r);
-      Engine.drawMoveButton(hGroup, new scope.Point(x - step * 1.5, y), zoom, { isHelper: true, isBustMove: true });
-      Engine.drawTurnButton(hGroup, new scope.Point(x - step * 0.5, y), zoom, { isHelper: true, isBustTurn: true });
-      Engine.drawFlipButton(hGroup, new scope.Point(x + step * 0.5, y), zoom, { isHelper: true, isBustFlip: true });
-      Engine.drawFlipButton(hGroup, new scope.Point(x + step * 1.5, y), zoom, { isHelper: true, isBustFlip: true, flipUpAndDown: true }, true);
-    }
+    if (area) drawTemplateButtons(hGroup, area.bounds);
   }
 
   const textItems = hGroup.children.filter((c): c is paper.PointText => c instanceof scope.PointText);

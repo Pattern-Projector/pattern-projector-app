@@ -21,6 +21,9 @@ import "@/components/stepper/index.css";
 import * as Engine from "./engine";
 import { INK_KEY } from "./engine/ink";
 import { isEditingText } from "./text-editor";
+import { alterState } from "./alter/state";
+import { spreadGrain } from "./alter/slash-spread";
+import { grainDirectionText, renderLineChip } from "./line-chip";
 
 interface Redraw {
   refresh: () => void;
@@ -49,12 +52,30 @@ export function getOpenCuttingPiece(): paper.Layer | null {
   return Engine.getLayoutPieces().find((l) => l.name === openName) ?? null;
 }
 
+/** A piece whose cutting is open has a new name (an alteration made a copy of it): it stays open. */
+export function renameOpenCuttingPiece(from: string, to: string) {
+  if (openName === from) openName = to;
+}
+
 export function setOpenCuttingPiece(name: string | null) {
   if (name !== openName) {
     pickingLine = null;
     hoveredLine = null;
   }
   openName = name;
+}
+
+/** Whether the grainline button in the slash and spread toolbar is hovered, so the line is picked out. */
+let alterGrainHovered = false;
+export function setAlterGrainHovered(on: boolean) {
+  alterGrainHovered = on;
+}
+
+/** While an even slash and spread is open: the piece being altered, whose grainline is shown. A pivot doesn't go by it. */
+function alteredPiece(): paper.Layer | null {
+  const alter = alterState;
+  if (alter.mode !== "slash_spread" || alter.spreadType !== "parallel" || !alter.alteredLayerName) return null;
+  return Engine.getLayoutPieces().find((l) => l.name === alter.alteredLayerName) ?? null;
 }
 
 export function getPickingLine(): "grain" | "fold" | null {
@@ -253,14 +274,6 @@ function countControls(
   };
 }
 
-function grainDirectionText(grain: { a: paper.Point; b: paper.Point }): string {
-  const deg = (((Math.atan2(grain.b.y - grain.a.y, grain.b.x - grain.a.x) * 180) / Math.PI) % 180 + 180) % 180;
-  if (Math.abs(deg - 90) <= 3) return t("Edit.grainVertical");
-  if (deg <= 3 || deg >= 177) return t("Edit.grainHorizontal");
-  const acute = Math.round(deg <= 90 ? deg : 180 - deg);
-  return t("Edit.lineAngle").replace("{deg}", String(acute));
-}
-
 function foldEdgeText(piece: paper.Layer, fold: { a: paper.Point; b: paper.Point }): string {
   const bounds = Engine.getPieceOutline(piece)?.bounds ?? piece.bounds;
   const dx = Math.abs(fold.b.x - fold.a.x);
@@ -269,52 +282,6 @@ function foldEdgeText(piece: paper.Layer, fold: { a: paper.Point; b: paper.Point
   if (dy > dx * 3) return mid.x <= bounds.center.x ? t("Edit.foldLeftEdge") : t("Edit.foldRightEdge");
   if (dx > dy * 3) return mid.y <= bounds.center.y ? t("Edit.foldTopEdge") : t("Edit.foldBottomEdge");
   return t("Edit.foldAngledEdge");
-}
-
-function renderLineChip(opts: {
-  kind: "grain" | "fold";
-  label: string;
-  status: string;
-  missing: boolean;
-  none?: boolean;
-  picking: boolean;
-  onToggle: () => void;
-  onClear?: () => void;
-  onHover: (on: boolean) => void;
-}): HTMLElement {
-  return el("div", {
-    class: `edit-cutting-line-chip is-${opts.kind} ${opts.picking ? "is-picking" : ""} ${opts.missing ? "is-missing" : ""} ${opts.none ? "is-none" : ""}`.trim(),
-    onpointerenter: () => opts.onHover(true),
-    onpointerleave: () => opts.onHover(false),
-    onfocusin: () => opts.onHover(true),
-    onfocusout: () => opts.onHover(false),
-  }, [
-    el("button", {
-      type: "button",
-      class: "edit-cutting-line-trigger",
-      "aria-pressed": String(opts.picking),
-      "aria-label": `${opts.label}: ${opts.status}`,
-      onclick: opts.onToggle,
-    }, [
-      el("span", { class: "edit-cutting-line-swatch", "aria-hidden": "true" }),
-      el("span", { class: "edit-cutting-line-text" }, [
-        el("span", { class: "edit-cutting-line-name" }, [opts.label]),
-        el("span", { class: "edit-cutting-line-status" }, [opts.status]),
-      ]),
-    ]),
-    ...(opts.onClear
-      ? [renderButton({
-          variant: "ghost",
-          iconOnly: true,
-          className: "edit-cutting-line-clear",
-          icon: "close",
-          title: t("Common.remove"),
-          label: "",
-          ariaLabel: t("Common.remove"),
-          onclick: opts.onClear,
-        })]
-      : []),
-  ]);
 }
 
 /** A piece's cutting, opened under its row in the drawer: layout lines, its rows, and Add fabric. */
@@ -427,8 +394,15 @@ export function renderCuttingChoices() {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isCuttingChoices }).forEach((i) => i.remove());
-  const piece = getOpenCuttingPiece();
+  const altering = alteredPiece();
+  if (!altering) alterGrainHovered = false;
+  const piece = altering ?? getOpenCuttingPiece();
   if (!piece || !piece.visible) return;
+  // A piece that isn't cut (its panel open for its alterations) has no lines to lay it out by.
+  if (!altering && !isTracedPiece(piece) && !Engine.isCutPiece(piece)) return;
+  // Slash and spread shows the grainline only: picked out while its button is on, hovered or being picked.
+  const pickingNow = altering ? (alterState.pickingGrain ? ("grain" as const) : null) : pickingLine;
+  const hoveredNow = altering ? (alterGrainHovered || spreadGrain() !== null ? ("grain" as const) : null) : hoveredLine;
   const host = new scope.Group({ insert: false });
   host.data = { isHelper: true, isCuttingChoices: true };
   piece.addChild(host);
@@ -452,20 +426,23 @@ export function renderCuttingChoices() {
     if (dashed) path.dashArray = [10, 6];
     return path;
   };
-  const onFold = Engine.getCutting(piece).rows.some((r) => r.onFold);
+  const onFold = !altering && Engine.getCutting(piece).rows.some((r) => r.onFold);
   const FOLD = Engine.EDIT_ANNOTATION_COLOR;
-  const grain = Engine.getGrainline(piece);
+  const picked = altering ? alterState.grainLine : null;
+  const grain = picked
+    ? { a: new scope.Point(picked.a.x, picked.a.y), b: new scope.Point(picked.b.x, picked.b.y), guessed: false }
+    : Engine.getGrainline(piece);
   const fold = onFold ? Engine.getFoldEdge(piece) : null;
   const zoom = Engine.settings.zoom || scope.view?.zoom || 1;
   const same = (p: { a: paper.Point; b: paper.Point }, q: { a: paper.Point; b: paper.Point } | null) =>
     !!q && ((p.a.getDistance(q.a) < 2 && p.b.getDistance(q.b) < 2) || (p.a.getDistance(q.b) < 2 && p.b.getDistance(q.a) < 2));
 
-  if (pickingLine !== null) {
+  if (pickingNow !== null) {
     for (const choice of Engine.getStraightLines(piece)) {
-      if (pickingLine === "fold" && choice.outline && !same(choice, fold)) {
+      if (pickingNow === "fold" && choice.outline && !same(choice, fold)) {
         line(choice.a, choice.b, FOLD, 0.18, 14, false, "round");
         line(choice.a, choice.b, FOLD, 0.7, 3.5, true, "round");
-      } else if (pickingLine === "grain" && !choice.outline && !same(choice, grain)) {
+      } else if (pickingNow === "grain" && !choice.outline && !same(choice, grain)) {
         line(choice.a, choice.b, INK_KEY, 0.18, 14, false, "round");
         line(choice.a, choice.b, INK_KEY, 0.7, 3.5, true, "round");
       }
@@ -473,8 +450,8 @@ export function renderCuttingChoices() {
   }
 
   if (grain) {
-    const emphasize = hoveredLine === "grain" || pickingLine === "grain";
-    const dim = hoveredLine === "fold" || pickingLine === "fold";
+    const emphasize = hoveredNow === "grain" || pickingNow === "grain";
+    const dim = hoveredNow === "fold" || pickingNow === "fold";
     line(grain.a, grain.b, INK_KEY, emphasize ? 0.34 : dim ? 0.1 : 0.22, emphasize ? 18 : 14, false, "round");
     line(grain.a, grain.b, INK_KEY, dim ? 0.45 : 0.95, emphasize ? 6 : 4.5, grain.guessed, "round");
 
@@ -505,8 +482,8 @@ export function renderCuttingChoices() {
 
   if (fold) {
     const picked = Engine.isFoldPicked(piece);
-    const emphasize = hoveredLine === "fold" || pickingLine === "fold";
-    const dim = hoveredLine === "grain" || pickingLine === "grain";
+    const emphasize = hoveredNow === "fold" || pickingNow === "fold";
+    const dim = hoveredNow === "grain" || pickingNow === "grain";
     line(fold.a, fold.b, FOLD, emphasize ? 0.36 : dim ? 0.12 : 0.28, emphasize ? 20 : 16, false, "round");
     line(fold.a, fold.b, FOLD, dim ? 0.45 : 1, emphasize ? 7 : 6, !picked, "round");
 

@@ -55,7 +55,7 @@ import {
   uniquePieceName,
   setIOHooks,
 } from "./engine/io";
-import { showPatternLayers } from "./engine/layers";
+import { putAwayPieceNames, showPatternLayers } from "./engine/layers";
 import {
   clearTraceNodeMarkers,
   updateTraceNodeMarkers,
@@ -108,6 +108,8 @@ export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
   if (!layer) return false;
   if (layer.visible === false) return false;
   if (settings.hiddenPieceNames?.includes(layer.name)) return false;
+  // The piece an alteration started from is put away while the altered piece stands in for it.
+  if (putAwayPieceNames().has(layer.name)) return false;
   return true;
 }
 

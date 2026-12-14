@@ -10,6 +10,7 @@
  * so the layout comes back the same after undo or reopening.
  */
 import { t } from "@/lib/i18n";
+import { putAwayPieceNames } from "./layers";
 import { isFoldLabel } from "@/lib/pattern-geometry/cut-notes";
 import { MAIN_FABRIC_ID, clampCutCount, isLaidOut, fabricsFromSaved, guessCutting, rightWayUp, rowsFromLegacyChoice, turnedOver, type CutRow, type Fabric, type LegacyCutChoice, type PieceCutting } from "@/lib/cutting";
 import { paperScope, settings, activeFabric, isLayoutCopy, layoutCopies, layoutCopiesGroup, detachLayoutCopies } from "./state";
@@ -35,7 +36,9 @@ function legacyLayoutData(layer: paper.Layer): LegacyLayoutData {
 
 /** The pieces that can go on the layout: the pattern's layers. */
 export function getLayoutPieces(): paper.Layer[] {
-  return paperScope?.project?.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper && !isLayoutCopy(l)) ?? [];
+  // Not the piece an alteration started from: it's put away, so it's not laid out or cut.
+  const putAway = putAwayPieceNames();
+  return paperScope?.project?.layers.filter((l) => l.name !== "Background" && !l.data?.isHelper && !isLayoutCopy(l) && !putAway.has(l.name)) ?? [];
 }
 
 /** The piece a copy is of. */

@@ -289,19 +289,18 @@ test.describe("Edit view", () => {
 
     // No steps: the cut is already on the piece, and its options are in the toolbar.
     await expect(page.locator('.edit-toolbar[data-alter="slash_spread"]')).toBeVisible();
-    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
+    // It starts at 0, which changes nothing, so there's nothing to apply yet.
+    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
     await page.locator('.edit-toolbar input[aria-label="How much"]').fill("1");
     await page.locator('.edit-toolbar input[aria-label="How much"]').press("Enter");
+    await expect(page.locator(".edit-alter-apply")).toBeEnabled();
 
     await page.locator(".edit-alter-apply").click();
 
-    // Applied: the piece's menu can take it back.
-    const altered = page.locator(".edit-drawer .edit-piece.active");
-    await altered.hover();
-    await altered.locator(".edit-piece-more").click();
-    await page.locator(".edit-piece-menu .edit-alteration-revert").click();
-    await page.locator(".edit-drawer .edit-piece.active .edit-piece-more").click();
-    await expect(page.locator(".edit-piece-menu .edit-alteration-revert")).toHaveCount(0);
+    // Applied: the piece has its step listed, and deleting the last step takes it back.
+    await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(1);
+    await page.locator(".edit-drawer .edit-alter-step-delete").click();
+    await expect(page.locator(".edit-drawer .edit-alter-step")).toHaveCount(0);
   });
 
   test("cutting: on each piece's row, opened under it to change it", async ({ page }) => {
@@ -361,6 +360,27 @@ test.describe("Edit view", () => {
     await bar.locator('input[aria-label="How much"]').fill("1");
     await bar.locator('input[aria-label="How much"]').press("Enter");
     await page.locator(".edit-alter-apply").click();
+    await expect(bar).toHaveCount(0);
+  });
+
+  test("bicep adjustment: offered for a piece, its options in the toolbar, waiting for its template to be put on", async ({ page }) => {
+    await page.goto("/");
+    await openPattern(page, "tests/fixtures/sleeve-pattern.svg", "edit");
+    await openDrawer(page);
+
+    const piece = page.locator(".edit-drawer .edit-piece").first();
+    await piece.hover();
+    await piece.locator(".edit-piece-more").click();
+    await page.locator(".edit-piece-menu .edit-start-bicep").click();
+    const bar = page.locator('.edit-toolbar[data-alter="bicep_adjustment"]');
+    await expect(bar).toBeVisible();
+    await bar.locator(".edit-bicep-keep-cap").click();
+    await expect(bar.locator(".edit-bicep-keep-cap")).toHaveClass(/active/);
+    await bar.locator('input[aria-label="How much"]').fill("1");
+    await bar.locator('input[aria-label="How much"]').press("Enter");
+    // The template's marks aren't on the sleeve yet: nothing to apply.
+    await expect(page.locator(".edit-alter-apply")).toBeDisabled();
+    await page.locator(".edit-alter-cancel").click();
     await expect(bar).toHaveCount(0);
   });
 

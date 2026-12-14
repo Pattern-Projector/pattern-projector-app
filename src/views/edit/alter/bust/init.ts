@@ -3,7 +3,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/edit/engine";
 import type { BustTemplate } from "../types";
 import { alterState } from "../state";
-import { clearViewArea, findCentreFrontSide } from "../utils";
+import { findCentreFrontSide, templateBox } from "../utils";
 import { refreshBustWorkflow, resetPlacedBustHandles } from "./adjust";
 import { drawBustTemplateHelpers } from "./helpers";
 import { placePrincessTemplates } from "./princess-template";
@@ -121,7 +121,6 @@ export function rememberBustTemplateSize() {
 /** The box the last template was put in (for tests), to put the next style's there too. */
 let lastBox: paper.Rectangle | undefined;
 /** How much of the clear part of the screen the template can take up. */
-const TEMPLATE_FILL = 0.9;
 
 /**
  * Where the template goes, standing upright (shoulder to waist): its true size in inches (or the
@@ -129,20 +128,9 @@ const TEMPLATE_FILL = 0.9;
  * fit there. Sideways, its height goes across the screen.
  */
 function defaultTemplateBox(sideways: boolean): paper.Rectangle {
-  const scope = Engine.paperScope!;
-  const clear = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
-  // Room above it for its Turn and Flip buttons.
-  const row = Engine.topButtonRow(clear, Engine.settings.zoom || 1);
-  const buttons = clear.top - row.y + row.r;
-  const area = new scope.Rectangle(clear.left, clear.top + buttons, clear.width, Math.max(clear.height - buttons, clear.height / 2));
-  const across = (sideways ? area.height : area.width) * TEMPLATE_FILL;
-  const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
   const [width, height] = layoutFor().size;
-  const ratio = width / height;
-  const trueHeight = height * templateScale() * PX_PER_INCH;
-  const h = Math.min(trueHeight, down, across / ratio);
-  const w = h * ratio;
-  return new scope.Rectangle(area.center.x - w / 2, area.center.y - h / 2, w, h);
+  const scale = templateScale() * PX_PER_INCH;
+  return templateBox(width * scale, height * scale, sideways);
 }
 
 /**

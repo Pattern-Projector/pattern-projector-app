@@ -53,7 +53,7 @@ export function addHaloText(
  * Where a cut hinges: the seam line, the seam allowance in from the edge towards the far end of
  * the cut (but never more than most of the way there), so the piece turns about the stitching.
  */
-export function insetHinge(edge: paper.Point, towards: paper.Point, seamAllowancePx = alterState.bustSeamAllowancePx): paper.Point {
+export function insetHinge(edge: paper.Point, towards: paper.Point, seamAllowancePx = alterState.seamAllowancePx): paper.Point {
   if (seamAllowancePx <= 0) return edge.clone();
   const dir = towards.subtract(edge);
   if (dir.length < 1e-3) return edge.clone();
@@ -111,8 +111,8 @@ export function addSpreadWedge(group: paper.Group, corners: paper.Point[], remov
   return wedge;
 }
 
-/** A mark to drag, a ring with its name above it. */
-export function addMark(group: paper.Group, at: paper.Point, name: string, label: string, color = GUIDE_BLUE) {
+/** A mark to drag, a ring with its name above it (or `labelAt` away from it, in screen pixels). */
+export function addMark(group: paper.Group, at: paper.Point, name: string, label: string, color = GUIDE_BLUE, labelAt?: paper.Point) {
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const ring = new scope.Path.Circle(at, 6.5 / zoom);
@@ -122,5 +122,6 @@ export function addMark(group: paper.Group, at: paper.Point, name: string, label
   ring.fillColor = new scope.Color(1, 1, 1, 0.01);
   ring.data = { isHelper: true, isBustHandle: name };
   group.addChild(ring);
-  addHaloText(group, at.add(new scope.Point(0, -14 / zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
+  const offset = labelAt ?? new scope.Point(0, -14);
+  addHaloText(group, at.add(offset.divide(zoom)), label, 10, color === GUIDE_BLUE ? LABEL_INK : color);
 }

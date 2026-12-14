@@ -218,6 +218,29 @@ export function clearViewArea(): paper.Rectangle | null {
   return new Engine.paperScope!.Rectangle(toPattern(left, top), toPattern(right, bottom));
 }
 
+/** How much of the clear part of the screen a template can take up. */
+const TEMPLATE_FILL = 0.9;
+
+/**
+ * Where a template goes, standing upright: `width` by `height` (its true size), in the middle of
+ * the clear part of the screen, with room above it for its buttons. Smaller only when it wouldn't
+ * fit there. Sideways, its height goes across the screen.
+ */
+export function templateBox(width: number, height: number, sideways = false): paper.Rectangle {
+  const scope = Engine.paperScope!;
+  const clear = clearViewArea() ?? new scope.Rectangle(100, 100, 600, 500);
+  // Room above it for its Turn and Flip buttons.
+  const row = Engine.topButtonRow(clear, Engine.settings.zoom || 1);
+  const buttons = clear.top - row.y + row.r;
+  const area = new scope.Rectangle(clear.left, clear.top + buttons, clear.width, Math.max(clear.height - buttons, clear.height / 2));
+  const across = (sideways ? area.height : area.width) * TEMPLATE_FILL;
+  const down = (sideways ? area.width : area.height) * TEMPLATE_FILL;
+  const ratio = width / height;
+  const h = Math.min(height, down, across / ratio);
+  const w = h * ratio;
+  return new scope.Rectangle(area.center.x - w / 2, area.center.y - h / 2, w, h);
+}
+
 /**
  * The pieces being altered as they were, dashed under them: just their outlines (the cutting
  * lines), so text and marks aren't doubled.
@@ -252,14 +275,20 @@ export function renderOriginalGhost() {
   hGroup.insertChild(0, ghostGroup);
 }
 
-/** A piece's outlines: its biggest closed shapes (or its longest lines, if it has none closed). */
+/**
+ * A piece's outlines: its biggest closed shapes, and its lines joined round it (a cutting line
+ * drawn as open lines, as from a PDF), the biggest of them. A logo or a letter can be closed, so
+ * size decides, not being closed. With neither, its longest lines.
+ */
 function outlinesOf(layer: paper.Layer): paper.PathItem[] {
   const paths = layer.getItems({
     match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath",
   }) as paper.PathItem[];
   const closed = paths.filter((p) => p.className === "CompoundPath" || (p as paper.Path).closed);
-  const pool = closed.length ? closed : paths;
-  const size = (p: paper.PathItem) => (closed.length ? p.bounds.area : p.bounds.width + p.bounds.height);
+  const joined = joinedOutline(paths.filter((p): p is paper.Path => p.className === "Path"))?.outline;
+  const shapes = joined ? [...closed, joined] : closed;
+  const pool = shapes.length ? shapes : paths;
+  const size = (p: paper.PathItem) => (shapes.length ? p.bounds.area : p.bounds.width + p.bounds.height);
   const biggest = Math.max(0, ...pool.map(size));
   return pool.filter((p) => size(p) >= biggest * 0.2);
 }
@@ -343,4 +372,109 @@ export function getUpperOutlines(): paper.Path[] {
 /** The outline of the upper section: its largest path, running from the waist at centre. */
 export function getUpperMainOutline(): paper.Path | null {
   return getUpperOutlines()[0] ?? null;
+}
+
+/** Sets the seam allowance the alterations use (hinge inside, or add), as typed, in `unit` unless it says. */
+export function useSeamAllowance(value: string, unit: "in" | "cm" = alterState.seamAllowanceUnit || "in") {
+  alterState.seamAllowanceUnit = unit;
+  alterState.seamAllowanceStr = value;
+  alterState.seamAllowancePx = parseLengthToPx(value, unit);
+}
+
+/** A closed outline: a closed line, or a compound shape. */
+export function isClosedShape(item: paper.Item): item is paper.PathItem {
+  return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
+}
+
+/** A piece's cutting line: its biggest closed outline. */
+export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
+  const shapes = layer.getItems({
+    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
+  }) as paper.PathItem[];
+  return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
+}
+
+/** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
+const CORNER_REACH = 40;
+
+/** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
+function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {
+  const [first] = [...lines].sort((a, b) => b.length - a.length);
+  if (!first) return null;
+  const ring = [{ source: first, line: first.clone({ insert: false }) as paper.Path }];
+  const used = new Set([first]);
+  for (;;) {
+    const tail = ring[ring.length - 1].line.lastSegment.point;
+    // Closed up: round three lines or more, or one long line whose ends nearly meet.
+    const closes = tail.getDistance(ring[0].line.firstSegment.point) <= CORNER_REACH;
+    if (closes && (ring.length >= 3 || (ring.length === 1 && first.length > CORNER_REACH * 8))) return ring;
+    let best: { source: paper.Path; flip: boolean } | null = null;
+    let bestDist = CORNER_REACH;
+    for (const source of lines) {
+      if (used.has(source)) continue;
+      for (const flip of [false, true]) {
+        const d = (flip ? source.lastSegment : source.firstSegment).point.getDistance(tail);
+        if (d <= bestDist) {
+          best = { source, flip };
+          bestDist = d;
+        }
+      }
+    }
+    if (!best) return null;
+    used.add(best.source);
+    const line = best.source.clone({ insert: false }) as paper.Path;
+    if (best.flip) line.reverse();
+    ring.push({ source: best.source, line });
+  }
+}
+
+/** Where two straight lines meeting at a gap would cross if carried on, or null (a curve, or lines running on, not turning). */
+function cornerBetween(a: paper.Path, b: paper.Path): paper.Point | null {
+  const end = a.lastSegment;
+  const start = b.firstSegment;
+  if (!end.handleIn.isZero() || !start.handleOut.isZero()) return null;
+  const da = a.getTangentAt(a.length);
+  const db = b.getTangentAt(0);
+  const cross = da.x * db.y - da.y * db.x;
+  if (Math.abs(cross) < 0.2) return null;
+  const gap = start.point.subtract(end.point);
+  const along = (gap.x * db.y - gap.y * db.x) / cross;
+  const meet = end.point.add(da.multiply(along));
+  return meet.getDistance(end.point) <= CORNER_REACH * 2 && meet.getDistance(start.point) <= CORNER_REACH * 2 ? meet : null;
+}
+
+/**
+ * A piece's outline made from its lines where they go round it end to end (a piece drawn as
+ * separate lines, or one line, with small gaps at the corners): one closed line, not in the
+ * pattern. Lines that turn at a gap are carried on to where they cross; lines that run on are
+ * joined straight across. Null if the lines don't go round a piece.
+ */
+export function joinedOutline(paths: paper.Path[]): { outline: paper.Path; ring: { source: paper.Path; line: paper.Path }[] } | null {
+  const scope = Engine.paperScope!;
+  const lines = paths.filter((p) => !p.closed && p.length > 20 && !p.data?.isNotch && !p.data?.isGrainline && !isGrainPart(p));
+  const ring = ringOfLines(lines);
+  if (!ring) return null;
+  // Carry each corner's two lines on to where they cross.
+  ring.forEach(({ line }, i) => {
+    const next = ring[(i + 1) % ring.length].line;
+    const meet = cornerBetween(line, next);
+    if (!meet) return;
+    line.lastSegment.point = meet;
+    next.firstSegment.point = meet.clone();
+  });
+  const outline = new scope.Path({ insert: false });
+  for (const { line } of ring) {
+    for (const seg of line.segments) {
+      const last = outline.lastSegment;
+      if (last && last.point.getDistance(seg.point) < 1e-6) last.handleOut = seg.handleOut.clone();
+      else outline.add(new scope.Segment(seg.point, seg.handleIn, seg.handleOut));
+    }
+  }
+  const [head, tail] = [outline.firstSegment, outline.lastSegment];
+  if (outline.segments.length > 1 && head.point.getDistance(tail.point) < 1e-6) {
+    head.handleIn = tail.handleIn.clone();
+    tail.remove();
+  }
+  outline.closed = true;
+  return { outline, ring };
 }

@@ -1,5 +1,7 @@
 
-export type AlterMode = "none" | "slash_spread" | "bust_adjustment" | "add_seam";
+/** The alterations made from the registry (registry.ts), by the name saved with them. */
+export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment";
+export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
@@ -36,6 +38,35 @@ export interface SeamPoint {
   handleOut: paper.Point;
   /** Added along the line: the line stays smooth through it as it's moved. */
   smooth?: boolean;
+}
+
+/** How one of the registry's alterations is kept on each piece it made (and, for a step, in the piece's steps). */
+export interface SavedAlteration {
+  type: AlterationId;
+  /** The version of its settings. A record without one was saved before the registry. */
+  v?: number;
+  /** The piece it was made from, kept hidden, to undo it or change it. */
+  originalLayerName: string | null;
+  /** Every piece it made, when it made more than one. */
+  parts?: string[];
+  settings?: unknown;
+}
+
+/** A slash and spread (or a lengthen or shorten), as saved. */
+export interface SlashSettings {
+  spreadAmount: number;
+  spreadUnit: SpreadUnit;
+  spreadDirection: SpreadDirection;
+  spreadType: SpreadType;
+  slashMethod: SlashMethod;
+  slashStart: { x: number; y: number } | null;
+  slashEnd: { x: number; y: number } | null;
+  seamAllowanceStr?: string;
+  seamAllowanceUnit?: SpreadUnit;
+  /** An even spread moved along this line (the piece's grainline, in degrees), not straight out from the cut. */
+  grainAngle?: number | null;
+  /** Started as Lengthen or shorten. */
+  lengthen?: boolean;
 }
 
 export interface AlterNodeBackup {
@@ -76,10 +107,30 @@ export interface AlterState {
     basePosition: paper.Point;
     segments?: Array<{ point: paper.Point; handleIn: paper.Point; handleOut: paper.Point }> | null;
   }>;
+  /** The piece's grainline, as the angle of its line (0 to 180), if it has one. */
+  grainAngle: number | null;
+  /** The line picked as the grainline in this alteration, if one was; otherwise the piece's own. */
+  grainLine: { a: { x: number; y: number }; b: { x: number; y: number } } | null;
+  /** An even spread moves along the grainline, and the cut snaps square or level to it. */
+  alongGrain: boolean;
+  /** Waiting for the line to go by to be selected, since the piece's grainline isn't known. */
+  pickingGrain: boolean;
+  /** The slash and spread was started as Lengthen or shorten. */
+  lengthen: boolean;
   currentSpreadAngle: number;
   currentSpreadTranslation: paper.Point | null;
   /** What the slash's far side was last turned about, to turn it back. */
   currentSpreadPivot?: paper.Point | null;
+
+  /**
+   * Changing or adding to a piece's steps: the piece they belong to (it's put
+   * in place of the one being made), the steps before this one and the steps after it (done
+   * again on the result), and the piece as it was before the first.
+   */
+  stepPieceName: string | null;
+  stepsBefore: SavedAlteration[];
+  stepsAfter: SavedAlteration[];
+  stepOriginalName: string | null;
 
   // Bust adjustment state
   bustPatternType: BustPatternType;
@@ -94,9 +145,9 @@ export interface AlterState {
   lowerSectionItems: paper.Item[];
   cfWaistPoint: paper.Point | null;
   sideWaistPoint: paper.Point | null;
-  bustSeamAllowanceStr: string;
-  bustSeamAllowancePx: number;
-  bustSeamAllowanceUnit: SpreadUnit;
+  seamAllowanceStr: string;
+  seamAllowancePx: number;
+  seamAllowanceUnit: SpreadUnit;
   /** A point of the bust template has been moved (so changing style keeps where it is). */
   bustTemplateMoved: boolean;
   /**

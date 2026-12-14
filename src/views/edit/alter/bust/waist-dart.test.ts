@@ -134,7 +134,7 @@ describe("bust adjustment: waist dart only", () => {
 
   it("applied: the waist dart's legs are drawn on the piece, and no side dart", () => {
     AlterEngine.applyBustAdjust(1, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
     const legs = Engine.paperScope!.project.getItems({ match: (i: paper.Item) => !!i.data?.isDartLeg });
     expect(legs.map((l) => l.data.dartType).sort()).toEqual(["waist", "waist"]);
   });
@@ -215,11 +215,11 @@ describe("bust adjustment: angled/curved waist & ends at waist", () => {
     expect(waistHem!.dashArray).toEqual([]);
 
     AlterEngine.applyBustAdjust(1, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.name === "CurvedBodice (Altered)");
     expect(alteredLayer).toBeDefined();
-    expect(alteredLayer!.data?.alterationRecord?.bustEndsAtWaist).toBe(true);
+    expect(alteredLayer!.data?.alterationRecord?.settings?.bustEndsAtWaist).toBe(true);
     const closedOutlines = alteredLayer!.children.filter(
       (c): c is paper.Path => c instanceof scope.Path && c.closed && !c.data?.isHelper
     );
@@ -303,7 +303,7 @@ describe("bust adjustment: cutting and stitching outlines together", () => {
     AlterEngine.updateBustHandle("waistSide", at(10, 17.5));
 
     AlterEngine.applyBustAdjust(1.5, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.name === "SaEndsWaist (Altered)")!;
     expect(alteredLayer).toBeDefined();
@@ -337,7 +337,7 @@ describe("bust adjustment: cutting and stitching outlines together", () => {
     AlterEngine.updateBustHandle("waistSide", at(10, 17.0));
 
     AlterEngine.applyBustAdjust(1.5, "in", "add");
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     const alteredLayer = scope.project.layers.find((l) => l.name === "SaPastWaist (Altered)")!;
     expect(alteredLayer).toBeDefined();
@@ -404,7 +404,7 @@ describe("bust adjustment: the waist dart is drawn once", () => {
       markDart([3.75, 11.5], [3.2, 17.5], [4.3, 17.5]);
       AlterEngine.setBustEndsAtWaist(endsAtWaist);
       AlterEngine.applyBustAdjust(1, "in", "add");
-      AlterEngine.commitBustAlteration();
+      AlterEngine.commitAlteration();
 
       expect(looseLines("Bodice (Altered)")).toHaveLength(0);
       expect(legs()).toHaveLength(2);
@@ -431,7 +431,7 @@ describe("bust adjustment: the waist dart is drawn once", () => {
     AlterEngine.setBustEndsAtWaist(true);
     AlterEngine.applyBustAdjust(1, "in", "add");
     const tip = AlterEngine.alterState.bustTemplate!.extraPoints!.waistDartPoint.clone();
-    AlterEngine.commitBustAlteration();
+    AlterEngine.commitAlteration();
 
     expect(legs()).toHaveLength(0);
     expect(looseLines("Notch (Altered)")).toHaveLength(0);

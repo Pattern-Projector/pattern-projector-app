@@ -520,7 +520,7 @@ function pivotCut(outline: paper.Path, level: number, down: paper.Point, waist: 
  * guess. The seam slants and curves, so it's found by trying.
  */
 function solveOverlap(cut: OverlapCut, guess: number, piece: SmallBustPiece, want: number): number {
-  const sa = alterState.bustSeamAllowancePx;
+  const sa = alterState.seamAllowancePx;
   const lost = (a: number) => {
     const o = cut(null, a);
     const path = o ? mainPath(o.outline) : null;
@@ -588,7 +588,7 @@ function smallBustPiece(piece: SmallBustPiece, cut: OverlapCut | null, guess: nu
   if (shaved) moveWithSeam(layer, outline, shaved.nudge);
   const result = shaved?.outline ?? base;
   if (result !== outline) replaceOutline(outline, result);
-  return stitchedSeam(result, waist, topAfter, alterState.bustSeamAllowancePx, down);
+  return stitchedSeam(result, waist, topAfter, alterState.seamAllowancePx, down);
 }
 
 /** Bigger than this, something on a piece isn't a mark by the seam (a grainline, a label). */
@@ -642,7 +642,7 @@ export function applyPrincessAdjust(amountPx: number, remove: boolean) {
   alterState.lowerItemBackups = [];
   const outline = alteredLayer ? joinBoundaryPaths(alteredLayer) : null;
   const cf = resetCentreFront();
-  const sa = alterState.bustSeamAllowancePx;
+  const sa = alterState.seamAllowancePx;
   const down = princessDown();
   // The side front's panel seam runs from the template's waist there to its top.
   const sideTop = t.armholePoint5;

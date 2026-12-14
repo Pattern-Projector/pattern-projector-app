@@ -42,7 +42,7 @@ describe("Adding a seam", () => {
     expect(alter.seamPoints[0].point.y).toBeCloseTo(300);
     expect(AlterEngine.seamSplitsPiece()).toBe(true);
 
-    const sa = alter.bustSeamAllowancePx;
+    const sa = alter.seamAllowancePx;
     expect(sa).toBeCloseTo((5 / 8) * 96);
     AlterEngine.commitAlteration();
     expect(alter.mode).toBe("none");
@@ -111,10 +111,11 @@ describe("Adding a seam", () => {
 
   it("curves smoothly through a point added to the line, as it's moved", () => {
     AlterEngine.startAlteration("add_seam");
-    AlterEngine.addSeamPoint(new scope.Point(400, 300));
+    // The line starts just wider than the piece (80 to 332).
+    AlterEngine.addSeamPoint(new scope.Point(200, 300));
     const mid = alter.seamPoints[1];
     expect(mid.smooth).toBe(true);
-    AlterEngine.moveSeamPoint(1, new scope.Point(400, 200));
+    AlterEngine.moveSeamPoint(1, new scope.Point(200, 200));
     // Its handles line up (no corner), and lie along the line from one end to the other.
     expect(mid.handleIn.isZero()).toBe(false);
     expect(Math.abs(mid.handleIn.normalize().dot(mid.handleOut.normalize()) + 1)).toBeLessThan(1e-6);
@@ -122,7 +123,7 @@ describe("Adding a seam", () => {
     // The ends stay corners.
     expect(alter.seamPoints[0].handleOut.isZero()).toBe(true);
     // Bending the line beside it keeps it smooth.
-    AlterEngine.bendSeamThrough(0, new scope.Point(250, 320));
+    AlterEngine.bendSeamThrough(0, new scope.Point(140, 320));
     const bent = alter.seamPoints[1];
     expect(Math.abs(bent.handleIn.normalize().dot(bent.handleOut.normalize()) + 1)).toBeLessThan(1e-6);
   });
@@ -212,7 +213,7 @@ describe("Adding a seam", () => {
     AlterEngine.startAlteration("add_seam");
     expect(AlterEngine.seamSplitsPiece()).toBe(true);
 
-    const sa = alter.bustSeamAllowancePx;
+    const sa = alter.seamAllowancePx;
     AlterEngine.commitAlteration();
     const top = layerNamed("Leg part 1")!;
     const bottom = layerNamed("Leg part 2")!;
@@ -496,7 +497,7 @@ describe("Where a bodice's centre front is", () => {
         AlterEngine.applyBustAdjust(0, "in", "remove");
         const was = AlterEngine.princessSeamLengths()!;
         const sideBefore = outlineOf(layerNamed(alter.alteredLayerName)) as paper.Path;
-        const sideSeam = (o: paper.Path) => stitchedSeam(o, new scope.Point(1200, 1350), o.getNearestPoint(new scope.Point(1200, 540)), alter.bustSeamAllowancePx)!.length;
+        const sideSeam = (o: paper.Path) => stitchedSeam(o, new scope.Point(1200, 1350), o.getNearestPoint(new scope.Point(1200, 540)), alter.seamAllowancePx)!.length;
         const sideSeamBefore = sideSeam(sideBefore);
         const cfBefore = outlineOf(layerNamed(alter.cfAlteredLayerName)).bounds.clone();
         alter.princessOverlapPx = 48;
@@ -559,9 +560,9 @@ describe("Where a bodice's centre front is", () => {
         AlterEngine.applyBustAdjust(0.25, "in", "remove");
         const sideName = alter.alteredLayerName!;
         const cfName = alter.cfAlteredLayerName!;
-        AlterEngine.commitBustAlteration();
-        expect(layerNamed(sideName).data.alterationRecord.centreFront.originalLayerName).toBe("Centre front");
-        expect(layerNamed(sideName).data.alterationRecord.princessOverlapPx).toBe(48);
+        AlterEngine.commitAlteration();
+        expect(layerNamed(sideName).data.alterationRecord.settings.centreFront.originalLayerName).toBe("Centre front");
+        expect(layerNamed(sideName).data.alterationRecord.settings.princessOverlapPx).toBe(48);
         expect(layerNamed(cfName).data.alterationRecord.partOf).toBe(sideName);
         expect(layerNamed("Centre front").visible).toBe(false);
         expect(layerNamed(cfName).visible).toBe(true);
@@ -573,7 +574,7 @@ describe("Where a bodice's centre front is", () => {
         expect(alter.cfOriginalLayerName).toBe("Centre front");
         expect(alter.cfSeamTop!.y).toBeCloseTo(330);
         expect(alter.princessOverlapPx).toBe(48);
-        AlterEngine.commitBustAlteration();
+        AlterEngine.commitAlteration();
         AlterEngine.revertAlteration(layerNamed(cfName));
         expect(layerNamed("Side front").visible).toBe(true);
         expect(layerNamed("Centre front").visible).toBe(true);

@@ -9,6 +9,7 @@ import { findStitchLine } from "./piece-plan";
 import { getPieceOutlines } from "./layout";
 import { isLayoutCopy, paperScope, settings } from "./state";
 import { pushHistory } from "./history";
+import { dropOrphanedOriginals, withoutAlteration } from "./layers";
 import { adoptPrintedSeamAllowance } from "./seam";
 
 /** Whether a piece can be joined to others: not one with an alteration on it, which couldn't be taken back after. */
@@ -40,6 +41,11 @@ function loopOf(path: paper.Path): Loop {
  * its seam allowance (see adoptPrintedSeamAllowance). One step in the history.
  */
 export function joinPieceLayers(layers: readonly paper.Layer[]): paper.Layer | null {
+  // The joined piece isn't altered: the pieces its parts were altered from go.
+  return dropOrphanedOriginals(() => joinLayers(layers));
+}
+
+function joinLayers(layers: readonly paper.Layer[]): paper.Layer | null {
   const [target, ...others] = layers;
   if (!paperScope || !target || others.length === 0) return null;
   pushHistory(t("Edit.historyJoinPieces"));
@@ -65,6 +71,10 @@ export function joinPieceLayers(layers: readonly paper.Layer[]): paper.Layer | n
     adoptPrintedSeamAllowance(outlines[i], outlines[loops.indexOf(outer)], !hadSeamAllowance);
     break;
   }
+
+  // The joined piece is a piece of its own: an alteration on the first can't be changed or taken
+  // back without losing what was joined to it.
+  target.data = withoutAlteration(target.data);
 
   const gone = new Set(others.map((l) => l.name));
   settings.hiddenPieceNames = (settings.hiddenPieceNames || []).filter((n) => !gone.has(n));

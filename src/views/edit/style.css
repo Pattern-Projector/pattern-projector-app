@@ -224,9 +224,6 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
 
 .view-edit .edit-drawer {
   --drawer-panel-bg: color-mix(in srgb, var(--primary-contrast) 10%, var(--bar-bg));
-  --cutting-badge: #ea580c;
-  --grain-line-color: #2f5d8a;
-  --fold-line-color: #7341a8;
   width: 100%;
   min-height: 0;
   flex: 0 1 auto;
@@ -243,7 +240,13 @@ html[data-show-labels="true"] .view-edit .edit-drawer-slot {
   animation: editDrawerIn 0.2s ease-out;
 }
 
-html[data-theme="dark"] .view-edit .edit-drawer {
+/* The colours of the grainline, the fold line and the cutting dot, in the drawer and the toolbar. */
+.view-edit {
+  --cutting-badge: #ea580c;
+  --grain-line-color: #2f5d8a;
+  --fold-line-color: #7341a8;
+}
+html[data-theme="dark"] .view-edit {
   --cutting-badge: #fb923c;
   --grain-line-color: #7ab3e0;
   --fold-line-color: #c09be8;
@@ -1219,9 +1222,13 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
 .view-edit .edit-cutting .stepper { height: 30px; }
 .view-edit .edit-cutting .stepper button { padding: 0 0.3rem; }
 .view-edit .edit-cutting .stepper-input { width: 2.2ch; min-width: 2.2ch; }
-.view-edit .edit-cutting-row .ui-btn--icon { min-width: 28px; min-height: 28px; padding: 0; color: var(--text-muted); }
-.view-edit .edit-cutting-row .ui-btn--icon:hover { color: var(--text-main); }
-.view-edit .edit-cutting-add {
+/* The small grey buttons on a cutting row and an alteration step (the × to delete it). */
+.view-edit .edit-cutting-row .ui-btn--icon,
+.view-edit .edit-alter-step .edit-alter-step-delete { flex-shrink: 0; min-width: 28px; min-height: 28px; padding: 0; color: var(--text-muted); }
+.view-edit .edit-cutting-row .ui-btn--icon:hover,
+.view-edit .edit-alter-step .edit-alter-step-delete:hover { color: var(--text-main); }
+.view-edit .edit-cutting-add,
+.view-edit .edit-alter-step-add {
   align-self: flex-start;
   height: 28px;
   min-height: 28px;
@@ -1230,9 +1237,11 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   font-size: 0.82rem;
   color: var(--text-muted);
 }
-.view-edit .edit-cutting-add:hover { color: var(--text-main); }
+.view-edit .edit-cutting-add:hover,
+.view-edit .edit-alter-step-add:hover { color: var(--text-main); }
 .view-edit .edit-cutting-note { margin: 0; font-size: 0.8rem; color: var(--text-muted); }
 
+.view-edit .edit-cutting.is-locked { opacity: 0.55; }
 .view-edit .edit-cutting-lines {
   display: flex;
   flex-direction: column;
@@ -1403,3 +1412,68 @@ html[data-show-labels="true"] .view-edit .edit-panel-strip .edit-piece-choice .d
 .view-edit .edit-cut-lines-label .icon {
   font-size: 1em;
 }
+
+/* A piece's slash and spread steps, in the same panel as its cutting: one line for each. */
+.view-edit .edit-alter-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0.25rem 0.5rem 0;
+}
+.view-edit .edit-cutting + .edit-alter-steps {
+  margin-top: 0.25rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid color-mix(in srgb, var(--border-main) 45%, transparent);
+}
+.view-edit .edit-alter-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--control-size);
+  /* With no number in front, the name needs a little room inside the row's highlight. */
+  padding: 0 0 0 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.view-edit .edit-alter-step:hover,
+.view-edit .edit-alter-step:focus-visible {
+  background: color-mix(in srgb, var(--primary-contrast) 10%, transparent);
+}
+.view-edit .edit-alter-step.is-editing {
+  background: color-mix(in srgb, var(--primary-contrast) 18%, transparent);
+  outline: 2px solid var(--primary-contrast);
+}
+.view-edit .edit-alter-step-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+.view-edit .edit-alter-step-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.view-edit .edit-alter-step-amount {
+  flex-shrink: 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+/* A step that can't be gone back to yet (a new one is being made). */
+.view-edit .edit-alter-step[aria-disabled="true"] { cursor: default; }
+.view-edit .edit-alter-step[aria-disabled="true"]:not(.is-editing) { opacity: 0.55; }
+.view-edit .edit-alter-step[aria-disabled="true"]:hover:not(.is-editing) { background: none; }
+.view-edit .edit-alter-steps .edit-alter-hint { margin: 0.25rem 0 0.25rem 0.35rem; }
+/* In the toolbar the grainline button is as wide as its text, not a share of a row. */
+.view-edit .edit-toolbar .edit-alter-grain {
+  flex: 0 0 auto;
+  min-width: 9rem;
+}
+.view-edit .edit-alter-step-actions {
+  display: flex;
+  padding-top: 0.15rem;
+}
+

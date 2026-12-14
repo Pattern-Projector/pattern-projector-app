@@ -1,5 +1,6 @@
 import { paperScope, settings, setActiveTracePath, snapshotProject } from "./state";
 import { t } from "@/lib/i18n";
+import { repairFillRules } from "./fill-rule";
 
 /**
  * A step: the settings as they were. The pattern itself (paper.js's JSON, megabytes for a big
@@ -237,6 +238,8 @@ function restoreFromSnapshot(entry: HistoryEntry) {
   if (settings.paperJSON && paperScope) {
     paperScope.project.clear();
     paperScope.project.importJSON(settings.paperJSON);
+    // Steps saved before fill rules were repaired on the way in.
+    repairFillRules(paperScope.project);
     purgeHelperAndBackgroundItems();
     for (const l of paperScope.project.layers) {
       if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);

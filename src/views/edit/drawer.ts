@@ -11,9 +11,10 @@ import { deletePieceLayer } from "@/views/edit/delete";
 import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
-import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
+import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { renameInput, fabricRenameInput } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
+import { alterationUi } from "@/views/edit/alterations";
 import {
   closeFindPiecesWizard,
   findPiecesState,
@@ -29,6 +30,7 @@ import "@/components/stepper/index.css";
 import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
+import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
 
@@ -159,7 +161,7 @@ function smallButton(
 }
 
 function pieceLayers(): paper.Layer[] {
-  return Engine.getLayoutPieces();
+  return listedPieces();
 }
 
 /** How long a press on a piece's show/hide button is held to show only that piece. */
@@ -289,75 +291,43 @@ function menuButton(
   return btn;
 }
 
-/** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
-export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
+/** The alterations a piece can start. */
+function alterationStartItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
   const pick = () => {
     if (layer === Engine.getActiveLayer()) return;
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
   };
-  const record = layer.data?.alterationRecord;
-  const altered = !!(layer.data?.isAlteredLayer || record);
+  const start = (mode: AlterEngine.AlterMode, label: string, preset?: string) => () => {
+    pick();
+    // A step's panel opens, so the steps are there to see once it's applied.
+    if (AlterEngine.isStepAlteration(mode)) setOpenCuttingPiece(layer.name);
+    AlterEngine.startAlteration(mode, preset);
+    // One step in the history, named for it, when it's applied.
+    Engine.setPendingHistoryLabel(label);
+    redraw();
+  };
+  return AlterEngine.alterationIds().flatMap((id) =>
+    alterationUi(id).menu().map((item) => ({ icon: item.icon, label: item.label, className: item.className, run: start(id, item.label, item.preset) })),
+  );
+}
 
+function isAltered(layer: paper.Layer): boolean {
+  return !!(layer.data?.isAlteredLayer || layer.data?.alterationRecord);
+}
+
+/** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
+export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): DrawerMenuItem[] {
+  // An altered piece's alterations are changed and taken off in its panel, which this opens.
   return [
-    {
-      icon: "call_split",
-      label: t("Edit.slashSpread"),
-      className: "edit-start-slash",
-      run: () => {
-        pick();
-        AlterEngine.startAlteration("slash_spread");
-        // One step in the history, named for it, when it's applied.
-        Engine.setPendingHistoryLabel(t("Edit.slashSpread"));
-        redraw();
-      },
-    },
-    {
-      icon: "add_seam",
-      label: t("Edit.addSeam"),
-      className: "edit-start-seam",
-      run: () => {
-        pick();
-        AlterEngine.startAlteration("add_seam");
-        Engine.setPendingHistoryLabel(t("Edit.addSeam"));
-        redraw();
-      },
-    },
-    {
-      icon: "tune",
-      label: t("Edit.bustAdjustment"),
-      className: "edit-start-bust",
-      run: () => {
-        pick();
-        AlterEngine.startBustAdjustment();
-        Engine.setPendingHistoryLabel(t("Edit.bustAdjustment"));
-        redraw();
-      },
-    },
-    ...(altered
-      ? [
-          {
-            icon: "edit",
-            label: t("Edit.reopenTitle"),
-            className: "edit-alteration-reopen",
-            run: () => {
-              pick();
-              AlterEngine.reopenAlteration(layer);
-              Engine.setPendingHistoryLabel(t("Edit.changedAlteration"));
-              redraw();
-            },
-          } satisfies DrawerMenuItem,
-          {
-            icon: "undo",
-            label: t("Edit.revertAlteration"),
-            className: "edit-alteration-revert",
-            run: () => {
-              Engine.setPendingHistoryLabel(t("Edit.revertedAlteration"));
-              AlterEngine.revertAlteration(layer);
-              redraw();
-            },
-          } satisfies DrawerMenuItem,
-        ]
+    ...alterationStartItems(layer, redraw),
+    ...(isAltered(layer)
+      ? [{
+          icon: "edit",
+          label: t("Edit.reopenTitle"),
+          className: "edit-alteration-reopen",
+          run: () => openCuttingAt(layer.name),
+        } satisfies DrawerMenuItem]
       : []),
   ];
 }
@@ -499,11 +469,12 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       rawName = Engine.uniquePieceName(t("Edit.pattern"), [layer]);
       layer.name = rawName;
     }
-    const name = layer.data?.isMarkings ? t("Edit.markings") : rawName;
+    const name = layer.data?.isMarkings ? t("Edit.markings") : shownPieceName(layer);
     const nameEl = el("span", { class: "edit-piece-name" }, [name]);
 
     const rename = () => {
-      const input = renameInput(layer, name, actions, "edit-piece-rename");
+      // Its panel stays open under its new name.
+      const input = renameInput(layer, name, actions, "edit-piece-rename", (was) => renameOpenCuttingPiece(was, layer.name));
       input.onclick = (e) => e.stopPropagation();
       drawerMenu.close();
       nameEl.replaceWith(input);
@@ -518,9 +489,16 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
     let pressedWith = "mouse";
 
     // An orange dot while cutting hasn't been reviewed yet; disappears once opened.
-    const cuts = isTracedPiece(layer) || Engine.isCutPiece(layer);
-    const isGuessed = cuts && !Engine.getCutting(layer).confirmed;
-    const isOpen = cuts && getOpenCuttingPiece() === layer;
+    const alter = AlterEngine.alterState;
+    // While an alteration is made, its copy stands in for the piece: the panel stays open on the piece.
+    const altering = alter.mode !== "none" && layer.name === alter.alteredLayerName;
+    const ownerName = altering ? (alter.stepPieceName ?? alter.originalLayerName ?? layer.name) : layer.name;
+    const owner = altering ? (Engine.getLayoutPieces().find((l) => l.name === ownerName) ?? layer) : layer;
+    const cuts = isTracedPiece(owner) || Engine.isCutPiece(owner);
+    const isGuessed = cuts && !Engine.getCutting(owner).confirmed;
+    // One panel under the name holds all of a piece's details: how it's cut, and its alterations.
+    const expandable = cuts || altering || isAltered(layer);
+    const isOpen = expandable && getOpenCuttingPiece()?.name === ownerName;
     // Opened, it's scrolled into view whole; closed, the row stays.
     const toggleCutting = () => {
       if (isOpen) {
@@ -528,7 +506,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
         actions.refresh();
         actions.refreshCanvas();
       } else {
-        openCuttingAt(layer.name);
+        openCuttingAt(ownerName);
       }
     };
     const guessedBadge = isGuessed
@@ -550,7 +528,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       role: "button",
       tabindex: "0",
       "aria-pressed": String(isActive),
-      ...(cuts ? { "aria-expanded": String(isOpen) } : {}),
+      ...(expandable ? { "aria-expanded": String(isOpen) } : {}),
       onclick: (e: MouseEvent) => {
         // Picking pieces to join: a tap picks this one, or lets it go.
         if (isJoiningPieces()) {
@@ -560,7 +538,7 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
           return;
         }
         // A tap on a cuttable row opens or closes its cutting editor. Not the second tap of a double-click, which renames.
-        const cutting = cuts && e.detail < 2;
+        const cutting = expandable && e.detail < 2;
         // In Select, the piece is picked, to move or turn.
         const pickWhole = Engine.settings.activeTool === "select" && visible;
         if (layer === Engine.getActiveLayer() && (!pickWhole || Engine.isPiecePicked())) {
@@ -607,7 +585,21 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
       visibilityButton(layer, visible, actions),
       pieceMenuButton(layer, name, rename, actions),
     ]);
-    return isOpen ? el("div", { class: "edit-piece-open" }, [row, renderCuttingEditor(layer, actions)]) : row;
+    // Opened under the row, in one panel: its cutting, then its alterations.
+    if (!isOpen) return row;
+    const steps = renderAlterations(layer, actions, (button) =>
+      openMenuPopover(drawerMenu, button, t("Edit.alter"), "edit-piece-menu", alterationStartItems(layer, () => {
+        actions.refresh();
+        actions.refreshCanvas();
+      })));
+    // Its cutting waits, greyed, while an alteration is made: the copy being altered has its own lines.
+    const cutting = isOpen && cuts ? renderCuttingEditor(owner, actions) : null;
+    if (cutting && altering) {
+      cutting.setAttribute("inert", "");
+      cutting.classList.add("is-locked");
+    }
+    const under = [...(cutting ? [cutting] : []), ...(steps ? [steps] : [])];
+    return under.length ? el("div", { class: "edit-piece-open" }, [row, ...under]) : row;
   });
 
   const allLayers = pieceLayers();

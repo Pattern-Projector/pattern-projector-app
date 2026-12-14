@@ -21,10 +21,8 @@ interface ButtonOptions {
   onclick?: (e: MouseEvent) => void;
 }
 
-/**
- * Shared button primitive for rails, toolbars, and headers.
- */
-export function renderButton(opts: ButtonOptions): HTMLButtonElement {
+/** The classes and contents a button or a link styled as one has. */
+function buttonParts(opts: ButtonOptions): { classes: string; children: (Node | string)[] } {
   const variant = opts.variant ?? "ghost";
   const classes = [
     "ui-btn",
@@ -50,7 +48,14 @@ export function renderButton(opts: ButtonOptions): HTMLButtonElement {
   if (opts.text) {
     children.push(el("span", { class: opts.labeled ? "ui-btn-label" : "ui-btn-text" }, [opts.text]));
   }
+  return { classes, children };
+}
 
+/**
+ * Shared button primitive for rails, toolbars, and headers.
+ */
+export function renderButton(opts: ButtonOptions): HTMLButtonElement {
+  const { classes, children } = buttonParts(opts);
   return el(
     "button",
     {
@@ -66,4 +71,21 @@ export function renderButton(opts: ButtonOptions): HTMLButtonElement {
     },
     children,
   ) as HTMLButtonElement;
+}
+
+/** A link that looks like a button: to a page outside the app, opened in a new tab. */
+export function renderLinkButton(href: string, opts: ButtonOptions): HTMLAnchorElement {
+  const { classes, children } = buttonParts(opts);
+  return el(
+    "a",
+    {
+      href,
+      target: "_blank",
+      rel: "noopener noreferrer",
+      class: classes,
+      ...(opts.title ? { title: opts.title } : {}),
+      ...(opts.ariaLabel ? { "aria-label": opts.ariaLabel } : {}),
+    },
+    children,
+  ) as HTMLAnchorElement;
 }

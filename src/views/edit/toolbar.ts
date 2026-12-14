@@ -26,6 +26,9 @@ import { isFindPiecesWizardActive, renderFindPiecesWizard } from "@/views/edit/f
 import { isJoiningPieces, renderJoinPiecesToolbar } from "@/views/edit/join-pieces";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { anchoredPopover } from "@/components/anchored-popover";
+import { listedPieces } from "@/views/edit/drawer-alterations";
+import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
+import { alterationUi } from "@/views/edit/alterations";
 import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
 
 type Tool = Engine.EditSettings["activeTool"];
@@ -75,22 +78,8 @@ function railButton(opts: { icon: IconName | (() => SVGElement | HTMLElement); t
 }
 
 
-function isAlterReady(): boolean {
-  const alter = AlterEngine.alterState;
-  const isSlash = alter.mode === "slash_spread";
-  const isSeam = alter.mode === "add_seam";
-  const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
-  return isSlash
-    ? alter.slashStart !== null && alter.slashEnd !== null
-    : isSeam
-      ? AlterEngine.seamSplitsPiece()
-      : !princess || !!alter.cfAlteredLayerName;
-}
-
 /** Cancel and Apply for an alteration, at the start of the toolbar where its options are. */
 function alterModeButtons(actions: EditActions): HTMLElement {
-  const alter = AlterEngine.alterState;
-  const isCommitSpread = alter.mode === "slash_spread" || alter.mode === "add_seam";
   const redraw = () => {
     actions.refresh();
     actions.refreshCanvas();
@@ -112,10 +101,9 @@ function alterModeButtons(actions: EditActions): HTMLElement {
       className: "edit-alter-apply",
       icon: "check",
       text: t("Common.apply"),
-      disabled: !isAlterReady(),
+      disabled: !AlterEngine.isAlterationReady(),
       onclick: () => {
-        if (isCommitSpread) AlterEngine.commitAlteration();
-        else AlterEngine.commitBustAlteration();
+        AlterEngine.commitAlteration();
         redraw();
       },
     }),
@@ -196,22 +184,6 @@ function selectModeControl(value: SelectMode, onChange: (mode: SelectMode) => vo
     value,
     onChange,
     ariaLabel: t("Edit.selectWith"),
-  });
-}
-
-function iconButton(opts: { iconStyle?: string; icon: IconName; title: string; label?: string; disabled?: boolean; active?: boolean; danger?: boolean; className?: string; onclick: () => void }) {
-  return renderButton({
-    variant: "ghost",
-    iconOnly: true,
-    className: `${opts.className ?? ""} ${opts.danger ? "danger" : ""}`.trim(),
-    icon: icon(opts.icon, { ...(opts.iconStyle ? { style: opts.iconStyle } : {}) }),
-    title: opts.title,
-    label: opts.label,
-    active: opts.active,
-    disabled: opts.disabled,
-    onclick: () => {
-      if (!opts.disabled) opts.onclick();
-    },
   });
 }
 
@@ -401,7 +373,8 @@ function renderOpenPathControls(
 
 /** Which piece what's picked is in, to move it to another or to a new one. */
 function pieceChoice(picked: paper.Item[], actions: EditActions): HTMLElement {
-  const pieces = Engine.getPatternLayers();
+  // The pieces the drawer lists.
+  const pieces = listedPieces();
   const inPieces = new Set(picked.map((i) => i.layer?.name).filter((n): n is string => !!n));
   const current = inPieces.size === 1 ? [...inPieces][0] : "";
   const choice = renderDropdown(
@@ -687,21 +660,6 @@ export function renderDrawerToggle(actions: EditActions): HTMLElement {
 const PX_PER: Record<"in" | "cm", number> = { in: 96, cm: 96 / 2.54 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function textButton(opts: { icon?: IconName; text: string; title?: string; primary?: boolean; active?: boolean; disabled?: boolean; className?: string; onclick: () => void }) {
-  return renderButton({
-    variant: opts.primary ? "primary" : "ghost",
-    className: opts.className,
-    icon: opts.icon,
-    text: opts.text,
-    ...(opts.title ? { title: opts.title } : {}),
-    active: opts.active,
-    disabled: opts.disabled,
-    onclick: () => {
-      if (!opts.disabled) opts.onclick();
-    },
-  });
-}
-
 /** The rectangle's size. */
 function renderRectangleControls(actions: EditActions, content: HTMLElement[]): void {
   const s = Engine.settings;
@@ -873,224 +831,9 @@ function renderPatternControls(actions: EditActions, content: HTMLElement[]): vo
 
 // ---- An alteration being set up: its options, then Cancel or Apply ----
 
-/** How much to spread (or overlap), in its unit. */
-function alterAmount(onChange: () => void, redraw: () => void): HTMLElement {
-  const alter = AlterEngine.alterState;
-  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
-  // A princess seam's small bust: this much comes off each panel seam's curve.
-  const shave = alter.mode === "bust_adjustment" && AlterEngine.isPrincess(alter.bustPatternType) && alter.spreadDirection === "remove";
-  const stepper = renderStepper(alter.spreadAmount, 0, 50, (val) => {
-    alter.spreadAmount = val;
-    onChange();
-  }, unit === "cm" ? 0.5 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit), {
-    unit,
-    ...(shave ? { prefix: t("Bust.takeIn") } : {}),
-    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
-  });
-  stepper.querySelector("input")?.setAttribute("aria-label", shave ? t("Bust.takeInTitle") : t("Edit.amount"));
-  if (shave) stepper.title = t("Bust.takeInTitle");
-  return stepper;
-}
-
-/** Inches to cm or back, for the amount (and a princess seam's shortening, shown in the same unit). */
-function toggleAmountUnit(onChange: () => void, redraw: () => void) {
-  const alter = AlterEngine.alterState;
-  const toCm = alter.spreadUnit !== "cm";
-  alter.spreadUnit = toCm ? "cm" : "in";
-  alter.spreadAmount = toCm ? Number((alter.spreadAmount * 2.54).toFixed(1)) : Number((alter.spreadAmount / 2.54).toFixed(2));
-  onChange();
-  redraw();
-}
-
-/** Add or take out: spread or overlap, or a full or small bust. */
-function alterDirection(add: { text: string; label: string }, remove: { text: string; label: string }, onChange: () => void) {
-  const alter = AlterEngine.alterState;
-  return renderSegmentedControl<"add" | "remove">({
-    options: [
-      { value: "add", ...add },
-      { value: "remove", ...remove },
-    ],
-    value: alter.spreadDirection === "remove" ? "remove" : "add",
-    onChange: (d) => {
-      alter.spreadDirection = d;
-      onChange();
-    },
-    ariaLabel: t("Edit.direction"),
-    className: "edit-alter-direction",
-  });
-}
-
-/** A princess seam's centre front, chosen from the pieces to alter with the side front. */
-function centreFrontControls(redraw: () => void): HTMLElement[] {
-  const alter = AlterEngine.alterState;
-  const mine = [alter.originalLayerName, alter.alteredLayerName, alter.cfAlteredLayerName];
-  const pieces = Engine.getLayoutPieces().filter((l) => !l.data?.alterationRecord && !mine.includes(l.name));
-  const choice = renderDropdown(
-    [{ value: "", label: t("Bust.chooseCentreFront") }, ...pieces.map((l) => ({ value: l.name, label: l.name }))],
-    alter.cfOriginalLayerName ?? "",
-    (name: string) => {
-      const layer = Engine.paperScope?.project.layers.find((l) => l.name === name);
-      if (layer) {
-        AlterEngine.choosePrincessCentreFront(layer);
-        AlterEngine.applyBustAdjust();
-      }
-      redraw();
-    },
-  );
-  choice.classList.add("edit-centre-front-choice");
-  choice.setAttribute("title", t("Bust.chooseCentreFront"));
-  return [choice];
-}
-
-/**
- * A princess seam's small bust: how much shorter each stitched panel seam is made, by overlapping
- * (worked out from the panel seams' lengths, shown on them).
- */
-function princessOverlap(onChange: () => void, redraw: () => void): HTMLElement {
-  const alter = AlterEngine.alterState;
-  const unit = alter.spreadUnit === "cm" ? "cm" : "in";
-  const perUnit = unit === "cm" ? 96 / 2.54 : 96;
-  const stepper = renderStepper(alter.princessOverlapPx / perUnit, 0, 50, (val) => {
-    alter.princessOverlapPx = val * perUnit;
-    onChange();
-  }, unit === "cm" ? 0.1 : 0.0625, false, (v) => AlterEngine.formatFractionOrDecimal(v, unit, 16), {
-    unit,
-    prefix: t("Bust.shorten"),
-    onToggleUnit: () => toggleAmountUnit(onChange, redraw),
-  });
-  stepper.title = t("Bust.shortenTitle");
-  stepper.querySelector("input")?.setAttribute("aria-label", t("Bust.shortenTitle"));
-  stepper.classList.add("edit-princess-overlap");
-  return stepper;
-}
-
 function renderAlterControls(actions: EditActions, content: HTMLElement[]): void {
-  const alter = AlterEngine.alterState;
-  const isSlash = alter.mode === "slash_spread";
-  const isSeam = alter.mode === "add_seam";
-  const princess = !isSlash && !isSeam && AlterEngine.isPrincess(alter.bustPatternType);
-  const redraw = () => {
-    actions.refresh();
-    actions.refreshCanvas();
-  };
-  const applySlash = () => {
-    AlterEngine.applySpread();
-    actions.refreshCanvas();
-  };
-  const applyBust = () => {
-    AlterEngine.applyBustAdjust();
-    actions.refreshCanvas();
-  };
-
-  // Both alterations hinge inside the seam allowance.
-  const saUnit = AlterEngine.getBustSeamAllowanceUnit() === "cm" ? "cm" : "in";
-  const sa = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
-    AlterEngine.setBustSeamAllowance(`${val} ${saUnit}`);
-    actions.refreshCanvas();
-  }, saUnit === "cm" ? 0.25 : 0.125, false, (v) => AlterEngine.formatFractionOrDecimal(v, saUnit), {
-    unit: saUnit,
-    prefix: "SA",
-    onToggleUnit: () => {
-      const v = AlterEngine.getBustSeamAllowanceValue();
-      AlterEngine.setBustSeamAllowanceUnit(saUnit === "in" ? "cm" : "in");
-      AlterEngine.setBustSeamAllowance(saUnit === "in" ? `${Number((v * 2.54).toFixed(1))} cm` : `${Number((v / 2.54).toFixed(3))} in`);
-      redraw();
-    },
-  });
-  // Adding a seam adds this much on each side of it; the others hinge inside it.
-  const saTitle = isSeam ? t("Edit.addSeamAllowance") : t("Edit.bustSeamAllowance");
-  sa.querySelector("input")?.setAttribute("aria-label", saTitle);
-  sa.title = saTitle;
-
-  if (isSeam) {
-    content.push(
-      sa,
-      iconButton({
-        icon: "delete",
-        title: withShortcut(t("Edit.deleteSeamPoint"), "delete"),
-        label: t("Common.delete"),
-        className: "edit-seam-delete-point",
-        disabled: !AlterEngine.canRemoveSeamPoint(),
-        onclick: () => {
-          AlterEngine.removeSeamPoint();
-          redraw();
-        },
-      }),
-    );
-  } else if (isSlash) {
-    content.push(
-      alterAmount(applySlash, redraw),
-      alterDirection(
-        { text: t("Edit.spread"), label: t("Edit.spread") },
-        { text: t("Common.overlap"), label: t("Common.overlap") },
-        () => {
-          applySlash();
-          actions.refresh();
-        },
-      ),
-      renderSegmentedControl<"pivot" | "parallel">({
-        options: [
-          { value: "pivot", text: t("Edit.pivotShort"), label: t("Edit.pivot") },
-          { value: "parallel", text: t("Edit.parallelShort"), label: t("Edit.parallel") },
-        ],
-        value: alter.spreadType === "parallel" ? "parallel" : "pivot",
-        onChange: (v) => {
-          alter.spreadType = v;
-          applySlash();
-          actions.refresh();
-        },
-        ariaLabel: t("Edit.spreadType"),
-        className: "edit-alter-spread-type",
-      }),
-    );
-    // Only a pivot turns about the seam line; a parallel spread moves the whole side.
-    if (alter.spreadType !== "parallel") content.push(sa);
-  } else {
-    const variant = AlterEngine.getBustVariant(alter.bustPatternType);
-    const style = renderDropdown(
-      Object.values(AlterEngine.BUST_VARIANTS).map((v) => ({ label: t(`Bust.variants.${v.id}`), value: v.id })),
-      variant.id,
-      (id: string) => {
-        AlterEngine.setBustPatternType(id as typeof alter.bustPatternType);
-        redraw();
-      },
-    );
-    style.classList.add("edit-bust-style");
-    style.setAttribute("title", t("Edit.bustStyle"));
-
-
-    content.push(
-      style,
-      ...(princess
-        ? centreFrontControls(redraw)
-        : [
-            renderSegmentedControl<"waist" | "below">({
-              options: [
-                { value: "waist", text: t("Bust.endsAtWaistShort"), label: t("Bust.endsAtWaist") },
-                { value: "below", text: t("Bust.belowWaistShort"), label: t("Bust.belowWaist") },
-              ],
-              value: alter.bustEndsAtWaist ? "waist" : "below",
-              onChange: (v) => {
-                AlterEngine.setBustEndsAtWaist(v === "waist");
-                redraw();
-              },
-              ariaLabel: t("Bust.pieceLength"),
-              className: "edit-bust-ends-at-waist",
-            }),
-          ]),
-      alterDirection(
-        { text: t("Edit.fbaShort"), label: t("Edit.fba") },
-        { text: t("Edit.sbaShort"), label: t("Edit.sba") },
-        () => {
-          applyBust();
-          actions.refresh();
-        },
-      ),
-      alterAmount(applyBust, redraw),
-      ...(princess && alter.spreadDirection === "remove" ? [princessOverlap(applyBust, redraw)] : []),
-      sa,
-    );
-  }
+  const mode = AlterEngine.alterState.mode;
+  if (mode !== "none") content.push(...alterationUi(mode).controls(actions));
 }
 
 /** A copy picked on a fabric: which it is, and turning it over, turning it, or going to its piece. */
