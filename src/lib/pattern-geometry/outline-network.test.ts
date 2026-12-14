@@ -1,0 +1,254 @@
+import { describe, it, expect } from "vitest";
+import { findOutlines } from "./outline-network";
+import { parsePathSubpaths } from "./svg-path";
+import { IDENTITY_MATRIX, type Point2D, type Stroke } from "./types";
+
+const P = (x: number, y: number): Point2D => ({ x, y });
+const line = (id: string, pts: Point2D[], styleKey = "cut", extra: Partial<Stroke> = {}): Stroke => ({
+  id,
+  styleKey,
+  polylines: [{ points: pts, closed: false }],
+  ...extra,
+});
+
+describe("findOutlines", () => {
+  it("makes a rectangle from four lines drawn in mixed directions", () => {
+    const { loops, openChains } = findOutlines([
+      line("top", [P(0, 0), P(200, 0)]),
+      line("right", [P(200, 300), P(200, 0)]), // reversed
+      line("bottom", [P(200, 300), P(0, 300)]),
+      line("left", [P(0, 0), P(0, 300)]), // reversed
+    ]);
+    expect(openChains).toHaveLength(0);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(60000);
+    expect(loops[0].strokeIds.sort()).toEqual(["bottom", "left", "right", "top"]);
+    expect(loops[0].bridgedGaps).toHaveLength(0);
+  });
+
+  it("keeps closed paths as they are", () => {
+    const { loops } = findOutlines([
+      { id: "sq", styleKey: "cut", polylines: [{ points: [P(0, 0), P(100, 0), P(100, 100), P(0, 100), P(0, 0)], closed: true }] },
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].points).toHaveLength(4);
+    expect(loops[0].area).toBe(10000);
+  });
+
+  it("bridges a short gap between lines heading at each other, and reports it", () => {
+    const { loops } = findOutlines([
+      line("top", [P(0, 0), P(90, 0)]),
+      line("top2", [P(105, 0), P(200, 0)]), // 15pt gap, straight on
+      line("rest", [P(200, 0), P(200, 300), P(0, 300), P(0, 0)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].bridgedGaps).toHaveLength(1);
+    expect(loops[0].bridgedGaps[0].length).toBeCloseTo(15);
+  });
+
+  it("bridges a corner drawn with a gap in it", () => {
+    // Each side stops 8pt short of the corner, so the gap runs across it.
+    const { loops, openChains } = findOutlines([
+      line("top", [P(0, 0), P(192, 0)]),
+      line("right", [P(200, 8), P(200, 192)]),
+      line("bottom", [P(192, 200), P(8, 200)]),
+      line("left", [P(0, 192), P(0, 8)]),
+    ]);
+    expect(openChains).toHaveLength(0);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].bridgedGaps.length).toBeGreaterThan(0);
+  });
+
+  it("bridges a square corner whose lines stop short of the point", () => {
+    // Each line runs on straight toward the next one's end, which is where the corner would be.
+    const { loops, openChains } = findOutlines([
+      line("top", [P(0, 0), P(195, 0)]),
+      line("right", [P(200, 0), P(200, 195)]),
+      line("bottom", [P(200, 200), P(5, 200)]),
+      line("left", [P(0, 200), P(0, 5)]),
+    ]);
+    expect(openChains).toHaveLength(0);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeGreaterThan(38000);
+  });
+
+  it("closes the outline that comes all the way round after backing out of a wrong turn", () => {
+    // A line near the top right corner leads off into the open; the right side, a little further
+    // off, carries on. The last side stops short of where the outline began.
+    const { loops, openChains } = findOutlines([
+      line("top", [P(0, 0), P(194, 0)]),
+      line("wrong", [P(197, 4), P(257, 84)]),
+      line("right", [P(200, 10), P(200, 190)]),
+      line("bottom", [P(194, 200), P(6, 200)]),
+      line("left", [P(0, 190), P(0, 10)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeGreaterThan(36000);
+    expect(openChains.map((c) => c.strokeIds)).toEqual([["wrong"]]);
+  });
+
+  it("closes the outline when a short line leaves it at a corner", () => {
+    // A line running on from the top left corner into the piece goes nowhere: the outline carries on round.
+    const { loops } = findOutlines([
+      line("top", [P(0, 0), P(200, 0)]),
+      line("right", [P(200, 0), P(200, 200)]),
+      line("bottom", [P(200, 200), P(0, 200)]),
+      line("left", [P(0, 200), P(0, 0)]),
+      line("spur", [P(0, 0), P(40, 40)]),
+    ]);
+    expect(loops.some((l) => l.area > 39000)).toBe(true);
+  });
+
+  it("doesn't bridge a gap to a line heading elsewhere", () => {
+    const { loops, openChains } = findOutlines([
+      line("a", [P(0, 0), P(100, 0)]),
+      line("b", [P(110, 10), P(110, 200)]), // starts 10pt off, at a right angle
+    ]);
+    expect(loops).toHaveLength(0);
+    expect(openChains).toHaveLength(2);
+  });
+
+  it("closes an outline that stops a little short, and reports the gap", () => {
+    // 30pt short of closing.
+    const { loops } = findOutlines([line("u", [P(0, 30), P(0, 300), P(300, 300), P(300, 0), P(0, 0)])]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].bridgedGaps).toHaveLength(1);
+    expect(loops[0].bridgedGaps[0].length).toBeCloseTo(30);
+  });
+
+  it("leaves a shape that's far from closed open", () => {
+    const { loops, openChains } = findOutlines([line("l", [P(0, 0), P(300, 0), P(300, 300)])]);
+    expect(loops).toHaveLength(0);
+    expect(openChains).toHaveLength(1);
+  });
+
+  it("drops the doubled-up bit where tiled pages overlap", () => {
+    // A 400 × 200 rectangle printed over two pages that overlap by 36pt (x 182–218).
+    const { loops } = findOutlines([
+      line("left", [P(218, 0), P(0, 0), P(0, 200), P(218, 200)]),
+      line("right", [P(182, 200), P(400, 200), P(400, 0), P(182, 0)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(80000, -1);
+    expect(loops[0].bridgedGaps).toHaveLength(0);
+    // No point is visited twice along the top or bottom.
+    const topXs = loops[0].points.filter((p) => p.y === 0).map((p) => p.x);
+    expect(new Set(topXs).size).toBe(topXs.length);
+  });
+
+  it("ignores a line printed twice", () => {
+    const { loops, openChains } = findOutlines([
+      line("box", [P(0, 0), P(200, 0), P(200, 200), P(0, 200), P(0, 0)]),
+      line("dup", [P(50, 0), P(150, 0)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(openChains).toHaveLength(0);
+  });
+
+  it("finds two pieces side by side", () => {
+    const rect = (id: string, x: number) => [
+      line(`${id}1`, [P(x, 0), P(x + 100, 0), P(x + 100, 150)]),
+      line(`${id}2`, [P(x + 100, 150), P(x, 150), P(x, 0)]),
+    ];
+    const { loops } = findOutlines([...rect("a", 0), ...rect("b", 300)]);
+    expect(loops).toHaveLength(2);
+    expect(loops.map((l) => l.area)).toEqual([15000, 15000]);
+  });
+
+  it("follows a curved outline split into several strokes", () => {
+    const arc = (from: number, to: number) => {
+      const pts: Point2D[] = [];
+      for (let a = from; a <= to + 1e-9; a += Math.PI / 32) pts.push(P(200 + 150 * Math.cos(a), 200 + 150 * Math.sin(a)));
+      return pts;
+    };
+    const { loops } = findOutlines([
+      line("q1", arc(0, Math.PI / 2)),
+      line("q3", arc(Math.PI, (3 * Math.PI) / 2).reverse()),
+      line("q2", arc(Math.PI / 2, Math.PI)),
+      line("q4", arc((3 * Math.PI) / 2, 2 * Math.PI)),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeGreaterThan(Math.PI * 150 * 150 * 0.98);
+  });
+
+  it("works from SVG path data", () => {
+    const sub = parsePathSubpaths("M0 0 C 50 -40 150 -40 200 0 L 200 200 L 0 200", IDENTITY_MATRIX);
+    const { loops } = findOutlines([{ id: "p", styleKey: "cut", polylines: [...sub, { points: [P(0, 200), P(0, 0)], closed: false }] }]);
+    expect(loops).toHaveLength(1);
+  });
+});
+
+describe("findOutlines, where following one line at a time goes wrong", () => {
+  it("keeps a piece whole when a line inside it meets the outline at both ends", () => {
+    // A pocket line across the piece, from the left side to the right, drawn as part of the size.
+    const { loops } = findOutlines([
+      line("left", [P(0, 0), P(0, 400)]),
+      line("top", [P(0, 0), P(200, 0)]),
+      line("right", [P(200, 0), P(200, 400)]),
+      line("bottom", [P(200, 400), P(0, 400)]),
+      line("pocket", [P(0, 150), P(200, 150)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(80000);
+  });
+
+  it("closes the outline when its sides run on past the corners", () => {
+    const { loops, openChains } = findOutlines([
+      line("top", [P(-20, 0), P(220, 0)]),
+      line("right", [P(200, -20), P(200, 320)]),
+      line("bottom", [P(220, 300), P(-20, 300)]),
+      line("left", [P(0, 320), P(0, -20)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(60000);
+    expect(openChains.length).toBeGreaterThan(0);
+  });
+
+  it("finds two outlines that touch at a corner", () => {
+    const { loops } = findOutlines([
+      line("a", [P(0, 0), P(100, 0), P(100, 100), P(0, 100), P(0, 0)]),
+      line("b", [P(100, 100), P(200, 100), P(200, 200), P(100, 200), P(100, 100)]),
+    ]);
+    expect(loops).toHaveLength(2);
+    expect(loops.map((l) => l.area)).toEqual([10000, 10000]);
+  });
+
+  it("keeps two pieces drawn overlapping apart", () => {
+    const { loops } = findOutlines([
+      line("a", [P(0, 0), P(300, 0), P(300, 200), P(0, 200), P(0, 0)]),
+      line("b", [P(200, 100), P(500, 100), P(500, 300), P(200, 300), P(200, 100)]),
+    ]);
+    expect(loops.map((l) => Math.round(l.area)).sort()).toEqual([60000, 60000]);
+  });
+
+  it("keeps a piece whole where a grid of lines runs through it", () => {
+    const grid: Stroke[] = [];
+    for (let k = 0; k <= 4; k++) {
+      grid.push(line(`h${k}`, [P(0, k * 100), P(400, k * 100)]));
+      grid.push(line(`v${k}`, [P(k * 100, 0), P(k * 100, 400)]));
+    }
+    const piece = line("piece", [P(50, 50), P(250, 70), P(330, 330), P(60, 300), P(50, 50)]);
+    const { loops } = findOutlines([...grid, piece]);
+    expect(loops.some((l) => l.strokeIds.length === 1 && l.strokeIds[0] === "piece")).toBe(true);
+  });
+
+  it("leaves a grid of lines that cross as one outline round it", () => {
+    const grid: Stroke[] = [];
+    for (let k = 0; k <= 3; k++) {
+      grid.push(line(`h${k}`, [P(0, k * 100), P(300, k * 100)]));
+      grid.push(line(`v${k}`, [P(k * 100, 0), P(k * 100, 300)]));
+    }
+    const { loops } = findOutlines(grid);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(90000);
+  });
+
+  it("leaves a notch drawn across the outline out of it", () => {
+    const { loops } = findOutlines([
+      line("box", [P(0, 0), P(200, 0), P(200, 200), P(0, 200), P(0, 0)]),
+      line("notch", [P(100, -6), P(100, 6)]),
+    ]);
+    expect(loops).toHaveLength(1);
+    expect(loops[0].area).toBeCloseTo(40000);
+  });
+});

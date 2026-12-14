@@ -4,12 +4,8 @@ import { findExtrasToKeep } from "./keep-extras";
 import { guessCutStyles } from "./pieces";
 import { computeStrokeComponents, DEFAULT_CONNECTIVITY_OPTIONS } from "./connectivity";
 import { polylineLength } from "./polygon";
-import { multiplyMatrix, parsePathSubpaths, parseSvgTransformAttr } from "./svg-path";
-import { IDENTITY_MATRIX, type Matrix2D, type Stroke } from "./types";
-import { detectStitching, type PageOutline } from "@/lib/auto-stitch";
-import { getPageNumbers } from "@/lib/pagination";
-import { pdfjsEngine } from "@/worker/pdf-engine/pdfjs-engine";
-import { processSvgContent } from "@/worker/svg-processor";
+import type { Stroke } from "./types";
+import { pdfPages, readStrokes, svgPages } from "./corpus-strokes";
 
 /**
  * What's kept with a size, on the pattern corpus: `npm run keep-eval`. The patterns aren't in the
@@ -44,79 +40,6 @@ function overlay(strokes: readonly Stroke[], sizeKeys: ReadonlySet<string>, grai
     draw("#0a0", 3, (s) => folds.has(s.id)),
   ].join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${maxX - minX} ${maxY - minY}">${body}</svg>`;
-}
-
-/** A page of the pattern: its drawing, and where it sits in the shared space. */
-interface PageSpot {
-  root: Element;
-  x: number;
-  y: number;
-}
-
-/** Every path on the pages as a stroke in the shared space, styled by its style group. */
-function readStrokes(pages: readonly PageSpot[]): { strokes: Stroke[]; dashed: Map<string, boolean> } {
-  const strokes: Stroke[] = [];
-  const dashed = new Map<string, boolean>();
-  pages.forEach(({ root, x, y }, pageIndex) => {
-    const m: Matrix2D = [1, 0, 0, 1, x, y];
-    root.querySelectorAll("path[data-element-id]").forEach((p) => {
-      const d = p.getAttribute("d");
-      const id = p.getAttribute("data-element-id");
-      const styleKey = p.getAttribute("data-style-group-id");
-      const paint = p.getAttribute("stroke");
-      // A line painted with a pattern or gradient (a grid, a hatch) isn't a line of the pattern.
-      if (!d || !id || !styleKey || paint === null || paint === "none" || paint.startsWith("url(")) return;
-      let t = IDENTITY_MATRIX;
-      for (let n: Element | null = p; n && n !== root; n = n.parentElement) {
-        const attr = n.getAttribute("transform");
-        if (attr) t = multiplyMatrix(parseSvgTransformAttr(attr), t);
-      }
-      const polylines = parsePathSubpaths(d, multiplyMatrix(m, t)).filter((s) => s.points.length >= 2);
-      if (polylines.length === 0) return;
-      dashed.set(styleKey, p.hasAttribute("stroke-dasharray"));
-      strokes.push({ id: `${pageIndex}:${id}`, styleKey, polylines });
-    });
-  });
-  return { strokes, dashed };
-}
-
-/** The pages of an SVG from the import view: each page's place is on it. */
-function svgPages(svg: string): PageSpot[] {
-  const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
-  return [...doc.querySelectorAll("svg.pattern-page")].map((root) => ({
-    root,
-    x: Number(root.getAttribute("data-x")) || 0,
-    y: Number(root.getAttribute("data-y")) || 0,
-  }));
-}
-
-/** The pages of a PDF, stitched as auto stitch guesses and processed as the import view does. */
-async function pdfPages(file: string): Promise<PageSpot[]> {
-  const doc = await pdfjsEngine.open(new Uint8Array(fs.readFileSync(`${CORPUS}/${file}`)), "pdf");
-  const outlines: PageOutline[] = [];
-  for (let i = 0; i < doc.pageCount; i++) outlines.push(await doc.outline(i));
-  const guess = detectStitching(outlines);
-  const { width, height } = await doc.pageSize(0);
-  const lineCount = Math.max(1, guess?.lineCount ?? 1);
-  const numbers = guess ? getPageNumbers(guess.pageRange, outlines.length, lineCount) : outlines.map((_, i) => i);
-  const byColumn = (guess?.lineDirection ?? "column") !== "row";
-  const rows = byColumn ? Math.ceil(numbers.length / lineCount) : lineCount;
-  const pages: PageSpot[] = [];
-  for (const [idx, number] of numbers.entries()) {
-    // A blank page still takes its place in the grid.
-    if (number < 0) continue;
-    const svg = processSvgContent(await doc.renderSvg(number, { enabledLayers: null }), idx);
-    const col = byColumn ? idx % lineCount : Math.floor(idx / lineCount);
-    const row = byColumn ? Math.floor(idx / lineCount) : idx % lineCount;
-    const visualRow = guess?.verticalAlignment === "bottom" ? rows - 1 - row : row;
-    pages.push({
-      root: new DOMParser().parseFromString(svg, "image/svg+xml").documentElement,
-      x: col * (width - (guess?.horizontalMargin ?? 0)),
-      y: visualRow * (height - (guess?.verticalMargin ?? 0)),
-    });
-  }
-  doc.close();
-  return pages;
 }
 
 /** How many grainline candidates were kept or dropped and why, then the best ones that weren't dropped for being near the edge. */
@@ -210,7 +133,7 @@ describe.runIf(process.env.KEEP_EVAL)("what's kept with a size, on the pattern c
     }
     // PDFs only when asked for by name: reading them is slow.
     for (const file of files.filter((f) => ONLY && /\.pdf$/i.test(f) && wanted(f))) {
-      const { strokes, dashed } = readStrokes(await pdfPages(file));
+      const { strokes, dashed } = readStrokes(await pdfPages(`${CORPUS}/${file}`));
       report.push(...analyse(file, strokes, dashed));
     }
     console.log(report.join("\n"));

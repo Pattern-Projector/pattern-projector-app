@@ -78,6 +78,44 @@ describe("detectPieces", () => {
   });
 });
 
+describe("pieces drawn over each other", () => {
+  it("keeps two pieces drawn overlapping apart", () => {
+    const { pieces } = detectPieces(
+      [
+        open("a", "cut", [P(0, 0), P(300, 0), P(300, 200), P(0, 200), P(0, 0)]),
+        open("b", "cut", [P(200, 100), P(500, 100), P(500, 300), P(200, 300), P(200, 100)]),
+      ],
+      ["cut"],
+    );
+    expect(pieces.map((p) => Math.round(p.boundary.area)).sort()).toEqual([60000, 60000]);
+  });
+
+  it("leaves out a strip between two lines along a bigger piece's edge", () => {
+    // Two sizes, the smaller drawn inside the larger, and a third size's outline that runs along
+    // the larger's top and the smaller's: a strip between them, not a piece.
+    const { pieces } = detectPieces(
+      [
+        open("big", "sizeL", [P(0, 0), P(400, 0), P(400, 400), P(0, 400), P(0, 0)]),
+        open("small", "sizeM", [P(30, 30), P(370, 30), P(370, 370), P(30, 370), P(30, 30)]),
+        open("strip", "sizeS", [P(0, 0), P(400, 0), P(400, 2), P(370, 30), P(30, 30), P(0, 2), P(0, 0)]),
+      ],
+      ["sizeL", "sizeM", "sizeS"],
+    );
+    expect(pieces).toHaveLength(1);
+  });
+
+  it("keeps a narrow piece that shares one edge with a bigger one", () => {
+    const { pieces } = detectPieces(
+      [
+        open("body", "cut", [P(0, 0), P(400, 0), P(400, 400), P(0, 400), P(0, 0)]),
+        open("band", "cut", [P(0, 400), P(400, 400), P(400, 440), P(0, 440), P(0, 400)]),
+      ],
+      ["cut"],
+    );
+    expect(pieces).toHaveLength(2);
+  });
+});
+
 describe("pieces whose lines cross instead of meeting", () => {
   // A panel drawn as a solid U, closed by a dashed line that the sides run on past.
   const panel = [
