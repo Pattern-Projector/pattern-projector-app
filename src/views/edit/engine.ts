@@ -2,6 +2,7 @@ import { state } from "@/state";
 import { fabricsFromSaved } from "@/lib/cutting";
 import { getProject, getProjectWithContent, updateProjectView } from "@/lib/storage";
 import { readPatternBlock } from "@/lib/pattern-block";
+import { readSizes } from "@/lib/pattern-geometry/sizes";
 
 export * from "./engine/state";
 export * from "./engine/history";
@@ -12,6 +13,7 @@ export * from "./engine/io";
 export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
+export * from "./engine/size-outlines";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
@@ -415,6 +417,7 @@ export async function loadSettings(fileName: string) {
   const block = svgText ? readPatternBlock(svgText) : null;
   if (block) {
     if (Array.isArray(block.layers)) settings.patternLayers = block.layers;
+    settings.patternSizes = readSizes(block.sizes) ?? null;
     if (block.edit) {
       if (block.edit.fabrics || block.edit.fabricDimensions) settings.fabrics = fabricsFromSaved(block.edit);
       if (Array.isArray(block.edit.hiddenPieceNames)) settings.hiddenPieceNames = block.edit.hiddenPieceNames;

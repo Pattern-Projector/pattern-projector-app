@@ -117,8 +117,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   const moveText = isColFlow
     ? t("StitchMenu.moveRight")
     : settings.currentVerticalAlignment === "bottom"
-      ? t("StitchMenu.moveUp")
-      : t("StitchMenu.moveDown");
+      ? t("Common.moveUp")
+      : t("Common.moveDown");
   const moveIcon = isColFlow
     ? "arrow_forward"
     : settings.currentVerticalAlignment === "bottom"

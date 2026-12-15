@@ -1,7 +1,7 @@
 /**
  * The edit view's own panel, in a drawer from the right (like the menu, from the left): the
- * pattern's pieces, its fabrics and its layers, with Download, Undo and Redo in its header. The canvas stays usable
- * while it's open.
+ * pattern's pieces, its fabrics, its sizes and its layers, with Download, Undo and Redo in its
+ * header. The canvas stays usable while it's open.
  */
 import { el, showToast } from "@/lib/dom";
 import { t, tCount } from "@/lib/i18n";
@@ -12,7 +12,7 @@ import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
-import { renameInput, fabricRenameInput } from "@/views/edit/rename-input";
+import { attachNameRenameTriggers, fabricRenameInput, renameInput, startRename } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { alterationUi } from "@/views/edit/alterations";
 import {
@@ -31,11 +31,12 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
+import { renderSizes } from "@/views/edit/drawer-sizes";
 
-type DrawerTabId = "pieces" | "fabrics" | "layers";
+type DrawerTabId = "pieces" | "fabrics" | "sizes" | "layers";
 
 function isDrawerTabId(value: unknown): value is DrawerTabId {
-  return value === "pieces" || value === "fabrics" || value === "layers";
+  return value === "pieces" || value === "fabrics" || value === "sizes" || value === "layers";
 }
 
 const drawerOpenByPattern = new Map<string, boolean>();
@@ -376,59 +377,6 @@ function pieceMenuButton(layer: paper.Layer, name: string, rename: () => void, a
   return menuButton("more_vert", t("Common.more"), name, "edit-piece-menu", items, { plain: true, className: "edit-piece-more" });
 }
 
-/**
- * Keeps a field being typed in on screen: once the on-screen keyboard is up (the drawer moves up
- * above it), the field is scrolled into the part of the drawer you can see.
- */
-function keepInView(field: HTMLElement) {
-  const vv = window.visualViewport;
-  const show = () => {
-    if (field.isConnected) field.scrollIntoView?.({ block: "nearest" });
-  };
-  show();
-  if (!vv) return;
-  const onResize = () => window.setTimeout(show, 50);
-  vv.addEventListener("resize", onResize);
-  field.addEventListener("blur", () => vv.removeEventListener("resize", onResize), { once: true });
-}
-
-/**
- * Attaches double-click and touch long-press inline rename handlers to a row's name element.
- */
-function attachNameRenameTriggers(
-  nameEl: HTMLElement,
-  onRename: () => void,
-  opts: { onDblClick?: () => void; onHeldChange?: (held: boolean) => void } = {},
-): void {
-  nameEl.ondblclick = (e) => {
-    e.stopPropagation();
-    opts.onDblClick?.();
-    onRename();
-  };
-  let holdTimer: number | null = null;
-  let holdStart = { x: 0, y: 0 };
-  const clearHold = () => {
-    if (holdTimer !== null) window.clearTimeout(holdTimer);
-    holdTimer = null;
-  };
-  nameEl.onpointerdown = (e) => {
-    if (e.pointerType !== "mouse") {
-      opts.onHeldChange?.(false);
-      holdStart = { x: e.clientX, y: e.clientY };
-      clearHold();
-      holdTimer = window.setTimeout(() => {
-        holdTimer = null;
-        opts.onHeldChange?.(true);
-        onRename();
-      }, 500);
-    }
-  };
-  nameEl.onpointermove = (e) => {
-    if (holdTimer !== null && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 10) clearHold();
-  };
-  nameEl.onpointerup = nameEl.onpointercancel = nameEl.onpointerleave = clearHold;
-}
-
 /** Pieces: each piece (a layer of the pattern) to pick, show or hide, rename and delete. */
 function renderPieces(actions: DrawerActions): DrawerTabSpec {
   const fileInput = el("input", { type: "file", accept: ".svg,image/svg+xml", style: "display: none" }) as HTMLInputElement;
@@ -474,13 +422,8 @@ function renderPieces(actions: DrawerActions): DrawerTabSpec {
 
     const rename = () => {
       // Its panel stays open under its new name.
-      const input = renameInput(layer, name, actions, "edit-piece-rename", (was) => renameOpenCuttingPiece(was, layer.name));
-      input.onclick = (e) => e.stopPropagation();
       drawerMenu.close();
-      nameEl.replaceWith(input);
-      input.focus();
-      input.select();
-      keepInView(input);
+      startRename(nameEl, renameInput(layer, name, actions, "edit-piece-rename", (was) => renameOpenCuttingPiece(was, layer.name)));
     };
     // Double-click, or press and hold on a touch screen, to rename.
     attachNameRenameTriggers(nameEl, rename);
@@ -917,14 +860,9 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
 
     const rename = () => {
       if (!nameEl.isConnected) return;
-      const input = fabricRenameInput(fabric, Engine.fabricName(fabric.id), actions, "edit-piece-rename");
-      input.onclick = (e) => e.stopPropagation();
       drawerMenu.close();
       fabricOptionsMenu.close();
-      nameEl.replaceWith(input);
-      input.focus();
-      input.select();
-      keepInView(input);
+      startRename(nameEl, fabricRenameInput(fabric, Engine.fabricName(fabric.id), actions, "edit-piece-rename"));
     };
 
     let held = false;
@@ -1090,8 +1028,9 @@ function downloadMenuButton(): HTMLElement {
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
   const piecesTab = renderPieces(actions);
   const fabricsTab = renderFabrics(actions);
+  const sizesTab: DrawerTabSpec = { id: "sizes", label: t("Edit.sizes"), ...renderSizes(actions, smallButton) };
   const layersTab = renderLayers(actions);
-  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, ...(layersTab ? [layersTab] : [])];
+  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, sizesTab, ...(layersTab ? [layersTab] : [])];
 
   const savedTab = loadDrawerTab();
   let currentTabId: DrawerTabId = tabs.some((tab) => tab.id === savedTab) ? savedTab : "pieces";

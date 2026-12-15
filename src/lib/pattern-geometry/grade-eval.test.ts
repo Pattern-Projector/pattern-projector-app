@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import { detectPieces, guessCutStyles } from "./pieces";
-import { findExtrasToKeep } from "./keep-extras";
 import type { Loop } from "./loops";
 import { bboxOf, pointToSegment, signedArea } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 import { pdfPages, readStrokes, savedSvgStrokes, svgPages } from "./corpus-strokes";
+import { guessSizes } from "./sizes";
+import { sizeOutlines, type SizeOutline } from "./size-outlines";
 
 /**
  * Whether the sizes of each piece can be blended, on the pattern corpus: `npm run grade-eval`. The
@@ -39,13 +40,6 @@ const NOTCH_MIN = 3;
 const TOUCH = 3;
 /** A notch runs across the outline, not along it: its far end is at least this much of its size away. */
 const NOTCH_ACROSS = 0.4;
-/** Outlines of one piece in two sizes next to each other: the smaller is at least this much of the larger's area... */
-const SIZE_AREA_RATIO = 0.6;
-/** ...and at least this much of its box is over the larger's. */
-const SIZE_OVERLAP = 0.8;
-/** A layer named like a size: "12", "00", "Size 6", "XS", "3XL", "1X", "14D"... */
-const SIZE_NAME = /^(size\s*)?(\d{1,2}|\d{1,2}[A-H]{1,2}|[2-6]?X{0,3}[SL]|M|[1-6]X)$/i;
-
 const dist = (a: Point2D, b: Point2D) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Where each point of a closed outline is along it, and the whole length. */
@@ -112,7 +106,7 @@ function placeAlong(points: readonly Point2D[], at: readonly number[], p: Point2
 /** A small mark that might be a notch: its points, and its box to check against first. */
 interface Mark {
   id: string;
-  /** The size it's drawn with (by number), or 0 when it's drawn for every size. */
+  /** The size it's drawn with (by number, from 0), or -1 when it's drawn for every size. */
   size: number;
   points: Point2D[];
   box: ReturnType<typeof bboxOf>;
@@ -124,7 +118,7 @@ function notchesOn(loop: Loop, size: number, marks: readonly Mark[]): Point2D[] 
   const box = loop.bbox;
   const found: { s: number; p: Point2D }[] = [];
   for (const m of marks) {
-    if (m.size !== 0 && m.size !== size) continue;
+    if (m.size !== -1 && m.size !== size) continue;
     if (m.box.maxX < box.minX - TOUCH || m.box.minX > box.maxX + TOUCH || m.box.maxY < box.minY - TOUCH || m.box.minY > box.maxY + TOUCH) continue;
     let best = { s: 0, d: Infinity, p: m.points[0] };
     let far = 0;
@@ -153,57 +147,17 @@ function sameInOrder(a: readonly Point2D[], b: readonly Point2D[], sameWay: bool
 }
 
 /** One size's outline of a piece, and what's on it. */
-interface SizeOutline {
-  /** Which size (by number). */
-  size: number;
-  loop: Loop;
-  /** Whether it needed a line drawn once for every size (a fold, a centre front) to close. */
-  shared: boolean;
+interface ReportOutline extends SizeOutline {
   corners: Point2D[];
   notches: Point2D[];
 }
 
 /** A piece: each size's outline of it, largest first. */
 interface PieceReport {
-  outlines: SizeOutline[];
+  outlines: ReportOutline[];
   missing: number[];
   cornersMatch: boolean;
   notchesMatch: boolean;
-}
-
-/** How much of the smaller box is inside the larger. */
-function overlapOfSmaller(a: Loop["bbox"], b: Loop["bbox"]): number {
-  const w = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
-  const h = Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
-  const area = (r: Loop["bbox"]) => (r.maxX - r.minX) * (r.maxY - r.minY);
-  return (w * h) / Math.max(1, Math.min(area(a), area(b)));
-}
-
-/** Whether two outlines are the same one, found twice (a line drawn over itself, or a piece printed twice for two paper sizes). */
-function sameOutline(a: SizeOutline, b: SizeOutline): boolean {
-  const near = (x: number, y: number) => Math.abs(x - y) <= 2;
-  const p = a.loop.bbox;
-  const q = b.loop.bbox;
-  return a.size === b.size && near(p.minX, q.minX) && near(p.minY, q.minY) && near(p.maxX, q.maxX) && near(p.maxY, q.maxY);
-}
-
-/**
- * Each size's outlines grouped into pieces: an outline joins the piece whose last (smallest so
- * far) outline it sits over, is near the size of, and has no outline of its size yet. An outline
- * found twice counts once.
- */
-function groupIntoPieces(outlines: SizeOutline[]): SizeOutline[][] {
-  const pieces: SizeOutline[][] = [];
-  for (const o of [...outlines].sort((a, b) => b.loop.area - a.loop.area)) {
-    if (pieces.some((p) => p.some((q) => sameOutline(o, q)))) continue;
-    const piece = pieces.find((p) => {
-      const last = p[p.length - 1];
-      return !p.some((q) => q.size === o.size) && o.loop.area >= SIZE_AREA_RATIO * last.loop.area && overlapOfSmaller(o.loop.bbox, last.loop.bbox) >= SIZE_OVERLAP;
-    });
-    if (piece) piece.push(o);
-    else pieces.push([o]);
-  }
-  return pieces;
 }
 
 /** The overlay: every line in grey, the outlines in black, corners in red, notches in blue, what stayed open in purple, and the pieces that don't match numbered. */
@@ -231,13 +185,15 @@ function overlay(strokes: readonly Stroke[], reports: readonly PieceReport[], op
 const totals = { pieces: 0, oneSize: 0, allClosed: 0, shared: 0, bridged: 0, cornersMatch: 0, notchesMatch: 0, both: 0 };
 
 /**
- * The sizes: the pattern's size layers, when it has two or more, with all of each layer's lines
- * as one style (sizes are often told apart by their dashes). Otherwise the guessed cut styles.
+ * The sizes: the pattern's size layers, smallest first, when it has two or more, with all of each
+ * layer's lines as one style (sizes are often told apart by their dashes). Otherwise the guessed
+ * cut styles.
  * With them, the lines, restyled by size.
  */
 function sizesOf(read: ReturnType<typeof readStrokes>): { strokes: Stroke[]; sizeKeys: string[]; by: string } {
   const { strokes, dashed, layerOf } = read;
-  const layers = [...new Set(layerOf.values())].filter((name) => SIZE_NAME.test(name.trim()));
+  const names = [...new Set(layerOf.values())];
+  const layers = guessSizes(names.map((name) => ({ id: name, name }))).map((size) => size.id);
   if (layers.length >= 2) {
     const keyed = strokes.map((s) => {
       const layer = layerOf.get(s.id);
@@ -260,26 +216,19 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
 
   // Each size on its own, closed with the lines every size shares, as showing one size does.
   const open: Point2D[][] = [];
-  const found = sizeKeys.map((key, i) => {
-    const extras = findExtrasToKeep(strokes, [key]);
-    if (ONLY) open.push(...detectPieces(strokes, [key]).openChains.map((c) => c.points));
-    const shared = new Set(extras.sharedEdgeIds);
-    return extras.pieces.map((p) => ({ size: i + 1, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)) }));
-  });
-  const inOutline = new Set(found.flat().flatMap((o) => o.loop.strokeIds));
+  if (ONLY) for (const key of sizeKeys) open.push(...detectPieces(strokes, [key]).openChains.map((c) => c.points));
+  const { pieces, outlineStrokeIds } = sizeOutlines(strokes, sizeKeys);
   const marks: Mark[] = [];
   for (const s of strokes) {
-    if (inOutline.has(s.id) || dashed.get(s.styleKey)) continue;
+    if (outlineStrokeIds.has(s.id) || dashed.get(s.styleKey)) continue;
     const points = s.polylines.flatMap((pl) => pl.points);
     const box = bboxOf(points);
     const across = Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
-    if (across >= NOTCH_MIN && across <= NOTCH_MAX) marks.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey) + 1, points, box });
+    if (across >= NOTCH_MIN && across <= NOTCH_MAX) marks.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey), points, box });
   }
-  const outlines = found.flat().map((o) => ({ ...o, corners: cornersOf(o.loop.points), notches: notchesOn(o.loop, o.size, marks) }));
 
-  const reports: PieceReport[] = groupIntoPieces(outlines).map((group) => {
-    const present = new Set(group.map((o) => o.size));
-    const missing = sizeKeys.map((_, i) => i + 1).filter((n) => !present.has(n));
+  const reports: PieceReport[] = pieces.map(({ outlines: sized, missing }) => {
+    const group = sized.map((o) => ({ ...o, corners: cornersOf(o.loop.points), notches: notchesOn(o.loop, o.size, marks) }));
     // Each size against the next one down.
     let cornersMatch = true;
     let notchesMatch = true;
@@ -299,7 +248,7 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
     totals.pieces++;
     if (r.outlines.length < 2) {
       totals.oneSize++;
-      report.push(`  piece ${i} ${where}: one size only (${r.outlines[0].size})`);
+      report.push(`  piece ${i} ${where}: one size only (${r.outlines[0].size + 1})`);
       continue;
     }
     const shared = r.outlines.filter((o) => o.shared).length;
@@ -310,13 +259,13 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
     if (r.cornersMatch) totals.cornersMatch++;
     if (r.notchesMatch) totals.notchesMatch++;
     if (r.cornersMatch && r.notchesMatch) totals.both++;
-    const counts = (pick: (o: SizeOutline) => Point2D[]) => {
+    const counts = (pick: (o: ReportOutline) => Point2D[]) => {
       const n = r.outlines.map((o) => pick(o).length);
       return n.every((c) => c === n[0]) ? `${n[0]} on each` : n.join(",");
     };
     report.push(
       `  piece ${i} ${where}: ${r.outlines.length} sizes` +
-        (r.missing.length ? `, MISSING ${r.missing.join(",")}` : "") +
+        (r.missing.length ? `, MISSING ${r.missing.map((n) => n + 1).join(",")}` : "") +
         (shared ? `, ${shared} closed with shared lines` : "") +
         (bridged ? `, ${bridged} with gaps bridged` : "") +
         `; corners ${counts((o) => o.corners)}${r.cornersMatch ? "" : " DIFFER"}` +

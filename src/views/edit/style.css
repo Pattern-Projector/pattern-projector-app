@@ -550,12 +550,12 @@ html[data-theme="dark"] .view-edit {
 
 /* Row action and unchecked-cut buttons say what they do: no label over them, even
    with button labels on (the row's too narrow for them). */
-html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) :is(.edit-row-btn, .edit-piece-guessed)::before {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row, .edit-size) :is(.edit-row-btn, .edit-piece-guessed)::before {
   content: none;
   display: none;
 }
 
-html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row) .edit-row-btn {
+html[data-show-labels="true"] .view-edit :is(.edit-piece, .edit-fabric-row, .edit-size) .edit-row-btn {
   width: var(--drawer-btn) !important;
   height: var(--drawer-btn) !important;
   min-height: 0 !important;
@@ -571,14 +571,14 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   padding: 0 !important;
 }
 
-/* A fabric in the drawer: its name, then its size */
-.view-edit .edit-drawer .menu-item.edit-fabric-row {
+/* A fabric in the drawer: its name, then its size. A size: its name, then its buttons. */
+.view-edit .edit-drawer .menu-item:is(.edit-fabric-row, .edit-size) {
   gap: var(--drawer-btn-gap);
   padding-right: var(--drawer-edge);
   text-align: left;
 }
 
-.view-edit .edit-fabric-row-name {
+.view-edit :is(.edit-fabric-row-name, .edit-size-name) {
   flex: 1;
   min-width: 0;
   overflow: hidden;

@@ -1,6 +1,7 @@
 
 import type { EditLine } from "@/lib/math/geometry";
 import type { PatternLayer } from "@/lib/pattern-layers";
+import type { PatternSize } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
 import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
 
@@ -118,6 +119,11 @@ export interface EditSettings {
   hiddenPieceNames?: string[];
   /** The pattern's layers (sizes, views): each path names its layer in data.layer. */
   patternLayers?: PatternLayer[];
+  /**
+   * The pattern's sizes, smallest first, once they've been set. Null until then (they're guessed
+   * from its layers), and not left out, so going back in the history puts it back.
+   */
+  patternSizes: PatternSize[] | null;
 
   activeTool: "select" | "trace" | "node" | "rectangle" | "notch" | "grainline" | "guideline" | "measure" | "text" | "stamp" | "seam_allowance" | "alter";
   selectTool?: "pointer" | "rect" | "lasso" | "style";
@@ -168,7 +174,7 @@ export interface EditSettings {
   /** Whether the fabrics are shown beside the pattern (unset: shown). */
   showFabrics?: boolean;
 
-  drawerActiveTab?: "pieces" | "fabrics" | "layers";
+  drawerActiveTab?: "pieces" | "fabrics" | "sizes" | "layers";
   svgBounds?: { x: number; y: number; width: number; height: number } | null;
   svgBackgroundColor?: string | null;
   hasFittedInitialPattern?: boolean;
@@ -189,6 +195,7 @@ export const defaultSettings: EditSettings = {
   svgBounds: null,
   hiddenPieceNames: [],
   patternLayers: [],
+  patternSizes: null,
   
   activeTool: "select",
   selectTool: "pointer",

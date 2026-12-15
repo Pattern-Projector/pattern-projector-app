@@ -2236,7 +2236,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
 
       const tabs = drawer.querySelectorAll<HTMLElement>('.edit-drawer-tab');
-      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics']);
+      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics', 'sizes']);
 
       const piecesTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="pieces"]')!;
       const fabricsTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="fabrics"]')!;
@@ -2269,6 +2269,7 @@ describe('Edit Engine (Paper.js version)', () => {
       expect([...drawer3.querySelectorAll<HTMLElement>('.edit-drawer-tab')].map((tab) => tab.dataset.tab)).toEqual([
         'pieces',
         'fabrics',
+        'sizes',
         'layers',
       ]);
 
@@ -3260,6 +3261,7 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         "groups",
         "guidelines",
         "hiddenPieceNames",
+        "patternSizes",
       ]);
       expect(parsedPatternRest.hiddenPieceNames).toEqual(["Pocket"]);
       expect(parsedPatternRest.fabrics[0]).toMatchObject({ id: "main", width: 45, length: 60, unit: "in" });
