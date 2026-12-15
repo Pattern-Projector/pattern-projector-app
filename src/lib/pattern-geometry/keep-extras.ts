@@ -4,13 +4,15 @@
  * drawn in another size's style. Text is kept by the caller: it has no lines to sort.
  */
 import { findGrainlineCandidates, pickGrainline } from "./annotations";
-import { DEFAULT_PIECE_OPTIONS, detectPieces, type PieceOptions } from "./pieces";
-import { distanceToPolygon, pointToSegment, polylineLength } from "./polygon";
+import { DEFAULT_PIECE_OPTIONS, detectPieces, type DetectedPiece, type PieceOptions } from "./pieces";
+import { distanceToPolygon, pointInPolygon, pointToSegment, polygonCentroid, polylineLength } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
 interface ExtrasToKeep {
   /** How many pieces the size's lines made (with its shared edges), so a result can be judged against it. */
   pieceCount: number;
+  /** Those pieces, their outlines closed with the shared edges. */
+  pieces: DetectedPiece[];
   /** The brackets that say a piece's edge goes on the fold. */
   foldMarkIds: string[];
   /** Each piece's grainline, with its arrowheads. */
@@ -25,6 +27,8 @@ interface ExtrasToKeep {
 const JOIN_TOLERANCE = 8;
 /** A shared edge is straight: it isn't much longer than the way straight from its start to its end. */
 const MAX_WANDER = 1.25;
+/** The stretch of it that closes the size is at least this much of it: a line across the whole pattern (a guide, a page edge) isn't one size's edge. */
+const MIN_STRETCH_SHARE = 0.5;
 
 /** A grainline's ends are at least this much of its piece's diagonal in from the piece's edge. */
 const GRAINLINE_CLEARANCE = 0.02;
@@ -107,14 +111,19 @@ export function findExtrasToKeep(
           if (dist(p, q) > JOIN_TOLERANCE && (!best || dist(p, q) > dist(best[0], best[1]))) best = [p, q];
         }
       }
-      if (best) bridges.set(s.id, { ...s, styleKey: sizeStyleKeys[0], polylines: [{ points: best, closed: false }] });
+      if (best && dist(best[0], best[1]) >= MIN_STRETCH_SHARE * ends.length) bridges.set(s.id, { ...s, styleKey: sizeStyleKeys[0], polylines: [{ points: best, closed: false }] });
     }
     if (bridges.size > 0) {
       // Try them as part of the size: the ones that end up in an outline are the edge it was missing.
+      // Only the pieces they close are new. The pieces that closed without them stay as they were,
+      // as trying again with more lines can come out differently (a piece taking another's line).
       const closed = detectPieces(strokes.map((s) => bridges.get(s.id) ?? s), sizeStyleKeys, options);
+      const overlapsFound = (p: DetectedPiece) =>
+        first.pieces.some((f) => pointInPolygon(polygonCentroid(p.boundary.points), f.boundary.points) || pointInPolygon(polygonCentroid(f.boundary.points), p.boundary.points));
+      const added = closed.pieces.filter((p) => p.outlines.some((l) => l.strokeIds.some((id) => bridges.has(id))) && !overlapsFound(p));
       const used = new Set(closed.pieces.flatMap((p) => p.outlines.flatMap((l) => l.strokeIds)));
       for (const id of bridges.keys()) if (used.has(id)) sharedEdgeIds.push(id);
-      if (sharedEdgeIds.length > 0) pieces = closed.pieces;
+      pieces = [...first.pieces, ...added];
     }
   }
 
@@ -141,5 +150,5 @@ export function findExtrasToKeep(
     if (!best) continue;
     for (const id of [best.strokeId, ...(best.extraStrokeIds ?? []), ...best.arrowStrokeIds]) grainlineIds.add(id);
   }
-  return { pieceCount: pieces.length, foldMarkIds, grainlineIds: [...grainlineIds], grainlineReport, sharedEdgeIds };
+  return { pieceCount: pieces.length, pieces, foldMarkIds, grainlineIds: [...grainlineIds], grainlineReport, sharedEdgeIds };
 }

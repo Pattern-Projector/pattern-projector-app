@@ -19,12 +19,6 @@
   }
 }
 
-.app-rail[data-view="edit"] {
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
 .view-edit input,
 .view-edit textarea,
 .view-edit select,
@@ -74,6 +68,8 @@
   --primary: #2f5d8a;
   --primary-contrast: #2f5d8a;
   --bg-header: #fffdf8;
+  /* The dark theme's hover fills ghost buttons with this, so it stays light here too. */
+  --card-bg: #fffdf8;
   --text-main: #1f1a24;
   --text-muted: #6b6157;
   --border-main: #dccfb9;
@@ -1127,17 +1123,12 @@ html:not([data-show-labels="true"]) .view-edit .edit-notch-count .ui-btn--ghost:
   inset: -5px;
 }
 
-/* Phone landscape (A7): keep rail on the short (left) edge and drawer narrow. */
+/*
+ * Phone landscape: the drawer narrow, in the top right corner. The rail is left as it is in the
+ * other views: when it's taller than the screen, it's dragged along like any bar. (Capping its
+ * height and scrolling inside it squashed it to an empty strip on iPhone.)
+ */
 @media (max-height: 500px) and (orientation: landscape) {
-  .app-rail[data-view="edit"]:not(.rail-horizontal) {
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  }
-
-  .app-rail[data-view="edit"]:not(.rail-horizontal) .rail-content {
-    overflow-y: auto;
-    max-height: 100%;
-  }
-
   .view-edit .edit-drawer-slot {
     left: auto;
     right: var(--drawer-right, calc(var(--drawer-margin) + env(safe-area-inset-right, 0px)));

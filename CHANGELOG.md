@@ -10,6 +10,13 @@ when that matters.
 
 ## [Unreleased]
 
+### Fixed
+- Split finds the pieces on patterns with a border round every page or a grid behind them, instead of taking the pages for pieces.
+- Split keeps pieces drawn overlapping each other apart, keeps a piece whole where a line inside it (a pocket or lengthen line) meets its edges, and finds a piece once where the pattern draws it more than once.
+- On a phone turned sideways, the menu on the left of the edit view shows its tools again, instead of a small empty box.
+
+## 2026-12-12
+
 ### Added
 - A Tutorials button on the patterns page, for how-to videos on YouTube.
 - You can make more than one alteration to a piece, and change any of them later.

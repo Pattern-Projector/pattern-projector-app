@@ -1599,6 +1599,9 @@ describe('Edit Engine (Paper.js version)', () => {
     // Still centred where it was, still pointing in.
     expect(notch.bounds.center.x).toBeCloseTo(centre.x);
     expect(notch.bounds.center.y).toBeCloseTo(centre.y);
+    // The marks have space between them, so they're easy to tell apart.
+    const [a, b] = notch.children as paper.Path[];
+    expect(b.segments[0].point.x - a.segments[2].point.x).toBeCloseTo(Engine.NOTCH_GAP);
 
     Engine.setNotchCount(notch, 99);
     expect(Engine.notchCount(notch)).toBe(Engine.MAX_NOTCH_COUNT);

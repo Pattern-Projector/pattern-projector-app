@@ -2,8 +2,9 @@
  * Finding a pattern's pieces: which line style(s) are the cut lines, which outlines are the same
  * piece in different sizes, and which piece everything else (text, markings) belongs to.
  */
-import { buildLoops, closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
+import { closeAlongLoop, DEFAULT_LOOP_OPTIONS, scaleLoopOptions, type Loop, type LoopOptions, type OpenChain } from "./loops";
 import { loopsAtCrossings } from "./crossings";
+import { findOutlines } from "./outline-network";
 import { bboxOf, bboxContainsPoint, distanceToPolygon, fractionInside, pointInPolygon, polygonCentroid, polylineLength, samplePolyline, type BBox } from "./polygon";
 import type { Point2D, Stroke } from "./types";
 
@@ -98,6 +99,16 @@ function isInside(inner: Loop, outer: Loop, tolerance: number): boolean {
   return inside.length >= pts.length * 0.95;
 }
 
+/** A piece with this much of its outline along bigger pieces' outlines is a leftover between them. */
+const LEFTOVER_SHARE = 0.6;
+
+/** How much of an outline (as a share of points round it) lies along any of the others. */
+function alongShare(l: Loop, others: readonly Loop[], tolerance: number): number {
+  const pts = samplePolyline([...l.points, l.points[0]], 64);
+  const along = pts.filter((pt) => others.some((o) => distanceToPolygon(pt, o.points) <= tolerance));
+  return along.length / pts.length;
+}
+
 /** Whether an outline is big enough to be a piece. */
 function isPieceSized(l: Loop, options: PieceOptions): boolean {
   const longer = Math.max(l.bbox.maxX - l.bbox.minX, l.bbox.maxY - l.bbox.minY);
@@ -155,13 +166,14 @@ function dashOptions(options: PieceOptions, style: StyleInfo | undefined): Piece
  */
 function loopsForStyle(strokes: readonly Stroke[], options: PieceOptions, style?: StyleInfo) {
   const wide = dashOptions(options, style);
-  const { loops, openChains } = buildLoops(strokes, (wide ?? options).loop);
+  const { loops, openChains } = findOutlines(strokes, (wide ?? options).loop);
   const usual = options.loop.cornerGapTolerance;
   const isSliver = (l: Loop) => {
     const width = (2 * l.area) / polylineLength(l.points, true);
     return l.bridgedGaps.some((g) => g.length > usual && g.length >= MAX_GAP_SHARE_OF_WIDTH * width);
   };
-  return { loops: loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l))), openChains };
+  // Nor are pages.
+  return { loops: withoutPages(loops.filter((l) => isPieceSized(l, options) && !(wide && isSliver(l)))), openChains };
 }
 
 /**
@@ -194,7 +206,7 @@ export function detectPieces(
   }
   // Then what's left of all of them together: sizes often share a stretch (a fold, a centre front).
   if (leftover.length > 0 && byStyle.size > 1) {
-    const pooled = buildLoops(
+    const pooled = findOutlines(
       leftover.map((c, i) => ({
         id: `chain${i}`,
         styleKey: c.styleKeys[0],
@@ -202,8 +214,9 @@ export function detectPieces(
       })),
       options.loop,
     );
-    for (const l of pooled.loops) {
-      if (!isPieceSized(l, options)) continue;
+    // Only outlines of their own: not a strip between sizes inside a piece already found.
+    const own = pooled.loops.filter((l) => isPieceSized(l, options) && !isWithinFound(l, loops));
+    for (const l of own) {
       const src = l.strokeIds.map((id) => leftover[Number(id.slice(5))]);
       loops.push({
         ...l,
@@ -211,7 +224,7 @@ export function detectPieces(
         styleKeys: [...new Set(src.flatMap((c) => c.styleKeys))],
       });
     }
-    const usedChains = new Set(pooled.loops.flatMap((l) => l.strokeIds));
+    const usedChains = new Set(own.flatMap((l) => l.strokeIds));
     leftover = leftover.filter((_, i) => !usedChains.has(`chain${i}`));
   }
   // Still open with both ends on another style's outline: closed along it (a shared fold line).
@@ -281,6 +294,16 @@ export function detectPieces(
     }
     if (best) p.parentId = best.id;
   }
+  // An outline that runs mostly along bigger pieces' outlines is a leftover between them (a strip
+  // between two sizes' lines, a sliver by a dart), not a piece of its own like a pocket.
+  const bySize = [...pieces].sort((a, b) => b.boundary.area - a.boundary.area);
+  const overlaps = (a: BBox, b: BBox) => a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
+  const kept = pieces.filter((p) => {
+    const bigger = bySize.filter((q) => q !== p && q.boundary.area > p.boundary.area && overlaps(q.boundary.bbox, p.boundary.bbox));
+    const lines = bigger.flatMap((q) => q.outlines);
+    return lines.length === 0 || alongShare(p.boundary, lines, options.loop.overlapTolerance) < LEFTOVER_SHARE;
+  });
+  pieces.splice(0, pieces.length, ...kept);
 
   // Reading order: top to bottom, left to right (rows about a piece's height apart).
   pieces.sort((a, b) => {
@@ -297,6 +320,55 @@ interface CutStyleGuess {
   styleKeys: string[];
   /** How sure (0 to 1): the share of the main style's line length that went into outlines. */
   confidence: number;
+}
+
+/**
+ * Whether an outline runs across and down the drawing all the way round (nearly all its length):
+ * a page border or a grid of them, which may have a crop mark or two across a corner.
+ */
+function isUpright(l: Loop): boolean {
+  let along = 0;
+  let total = 0;
+  const n = l.points.length;
+  for (let i = 0; i < n; i++) {
+    const a = l.points[i];
+    const b = l.points[(i + 1) % n];
+    const dx = Math.abs(b.x - a.x);
+    const dy = Math.abs(b.y - a.y);
+    const len = Math.hypot(dx, dy);
+    total += len;
+    if (Math.min(dx, dy) <= UPRIGHT_SLANT * len) along += len;
+  }
+  return total > 0 && along >= UPRIGHT_SHARE * total;
+}
+
+/** A segment this little off across or down (as a share of its length) runs across or down. */
+const UPRIGHT_SLANT = 0.01;
+/** ...and this much of an outline's length runs across or down for it to be upright. */
+const UPRIGHT_SHARE = 0.9;
+/** The shorter side of the smallest page printed on (a letter or A4 sheet, less its margins): 6.5 in. */
+const MIN_PAGE_SIDE = 6.5 * 72;
+/** Two outlines this close in width and height (as a share) are the same size. */
+const SAME_SIZE = 0.02;
+
+/**
+ * A style's outlines less any that are pages, not pieces: upright outlines all the same size (the
+ * border printed on each page, or the squares of the grid a pattern is drawn on). Three alike are
+ * a grid; two alike only if they're page-sized (two pieces drawn as the same rectangle can happen,
+ * two sheets' worth of them hardly). Lines drawn twice are counted once by then.
+ */
+function withoutPages(loops: readonly Loop[]): Loop[] {
+  const upright = loops.filter(isUpright);
+  const w = (l: Loop) => l.bbox.maxX - l.bbox.minX;
+  const h = (l: Loop) => l.bbox.maxY - l.bbox.minY;
+  const near = (a: number, b: number) => Math.abs(a - b) <= SAME_SIZE * Math.max(a, b);
+  const pages = new Set<Loop>();
+  for (const a of upright) {
+    if (pages.has(a)) continue;
+    const alike = upright.filter((b) => near(w(a), w(b)) && near(h(a), h(b)));
+    if (alike.length >= 3 || (alike.length === 2 && Math.min(w(a), h(a)) >= MIN_PAGE_SIDE)) for (const b of alike) pages.add(b);
+  }
+  return pages.size === 0 ? [...loops] : loops.filter((l) => !pages.has(l));
 }
 
 /**
@@ -339,8 +411,10 @@ export function guessCutStyles(
     const loops = r.loops.filter((l) => !drawingArea || l.area < 0.8 * drawingArea);
     if (loops.length === 0) continue;
     const area = loops.reduce((s, l) => s + l.area, 0);
-    const loopLen = loops.reduce((s, l) => s + polylineLength(l.points, true), 0);
-    const closedShare = Math.min(1, loopLen / totalLen);
+    // How much of the style's lines made outlines: all but what was left open. (Lines drawn twice
+    // and lines inside a piece count as used; the length round the outlines wouldn't count them.)
+    const openLen = r.openChains.reduce((s, c) => s + polylineLength(c.points), 0);
+    const closedShare = Math.max(0, Math.min(1, 1 - openLen / totalLen));
     scored.push({ key, loops, score: area * Math.sqrt(loops.length) * closedShare, closedShare });
   }
   scored.sort((a, b) => b.score - a.score);

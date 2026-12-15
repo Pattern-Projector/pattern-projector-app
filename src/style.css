@@ -464,20 +464,6 @@ html:not([data-show-labels="true"]) #app:has(.app-rail:is([data-view="edit"], [d
   background: var(--bg-header);
 }
 
-/* No blur on the floating rail: an 8px blur smears thin calibration-grid and pattern lines away,
-   so they couldn't be seen behind it. A plain 50% tint lets them show through crisply. */
-.app-rail[data-view="project"],
-.app-rail[data-view="import"],
-.app-rail[data-view="edit"] {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-
-.app-rail {
-  /* Ensure header and its dropdowns are above other view content */
-  z-index: 1500; /* Higher than toolbars and view content */
-}
-
 /* Recent pattern grid & card styles live in src/views/load/style.css */
 
 @keyframes pulse {
