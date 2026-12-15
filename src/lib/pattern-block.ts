@@ -1,6 +1,6 @@
 import type { Fabric } from "@/lib/cutting";
 import type { PatternLayer } from "@/lib/pattern-layers";
-import type { PatternSize } from "@/lib/pattern-geometry/sizes";
+import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import type { EditGuideline, GrainlineArrowMode } from "@/views/edit/engine/state";
 
 const PATTERN_BLOCK_NS = "https://patternprojector.com/ns/1";
@@ -42,8 +42,10 @@ interface PatternBlock {
   id?: string;
   revision?: number;
   layers?: PatternLayer[];
-  /** The pattern's sizes, smallest first, each with its layer or line style. */
-  sizes?: PatternSize[];
+  /** The size picked for each body measurement (bust, waist, hip), for blending between sizes. */
+  measurementSizes?: MeasurementSizes;
+  /** The line styles picked as a size each, in a pattern whose sizes aren't in layers and couldn't be found. */
+  styleSizes?: string[];
   lineStyles?: unknown[];
   edit?: PatternBlockEdit;
   project?: PatternBlockProject;

@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import { defaultSettings, setPaperScope, settings } from "./state";
-import { sizeOutlinesOf, patternSizes } from "./size-outlines";
 import { styleKeyOf } from "./style-select";
+import { blendablePieceOf, sizeOutlinesOf } from "./size-outlines";
 
 describe("each size's outline of a piece, in the edit view", () => {
   let scope: paper.PaperScope;
@@ -28,19 +28,13 @@ describe("each size's outline of a piece, in the edit view", () => {
     ];
   });
 
-  it("guesses the sizes from the layers until they're set", () => {
-    expect(patternSizes().map((s) => [s.name, s.layer])).toEqual([["Size 8", "layer-b"], ["Size 10", "layer-c"], ["Size 12", "layer-a"]]);
-    settings.patternSizes = [{ name: "Mine", layer: "layer-a" }];
-    expect(patternSizes()).toEqual([{ name: "Mine", layer: "layer-a" }]);
-  });
-
   it("finds an outline for each size layer, largest first", () => {
     square(400, { layer: "layer-a" });
     square(320, { layer: "layer-b" });
     square(360, { layer: "layer-c" });
     const pieces = sizeOutlinesOf(layer);
     expect(pieces).toHaveLength(1);
-    // Sizes are in the order of the list: Size 8, Size 10, Size 12.
+    // Sizes are in the order of the layers' names: Size 8, Size 10, Size 12.
     expect(pieces[0].outlines.map((o) => o.size)).toEqual([2, 1, 0]);
     expect(pieces[0].missing).toEqual([]);
   });
@@ -59,27 +53,61 @@ describe("each size's outline of a piece, in the edit view", () => {
     expect(sizeOutlinesOf(layer)[0].missing).toEqual([1]);
   });
 
-  it("keys sizes by their layer, so renaming one changes nothing", () => {
-    square(400, { layer: "layer-a" });
-    square(320, { layer: "layer-b" });
-    settings.patternSizes = [
-      { name: "Small", layer: "layer-b" },
-      { name: "Large", layer: "layer-a" },
-    ];
-    expect(sizeOutlinesOf(layer)[0].outlines.map((o) => o.size)).toEqual([1, 0]);
-  });
-
   it("tells sizes apart by line style when the pattern has no size layers", () => {
-    const small = square(320, { width: 2 });
-    const large = square(400, { width: 3 });
+    square(320, { width: 2 });
+    square(400, { width: 3 });
     settings.patternLayers = [];
-    settings.patternSizes = [
-      { name: "Small", style: styleKeyOf(small)! },
-      { name: "Large", style: styleKeyOf(large)! },
-    ];
     const pieces = sizeOutlinesOf(layer);
     expect(pieces).toHaveLength(1);
-    expect(pieces[0].outlines.map((o) => o.size)).toEqual([1, 0]);
+    expect(pieces[0].outlines).toHaveLength(2);
+  });
+
+  it("puts a piece's sizes in order by how big their outlines are, whatever the layers are called", () => {
+    // "Size 12" is named as the largest but drawn smallest here.
+    square(300, { layer: "layer-a" });
+    square(340, { layer: "layer-b" });
+    square(380, { layer: "layer-c" });
+    const piece = blendablePieceOf(layer)!;
+    expect(piece.sizes.map((s) => s.id)).toEqual(["layer-a", "layer-b", "layer-c"]);
+    expect(piece.sizes.map((s) => s.name)).toEqual(["Size 12", "Size 8", "Size 10"]);
+    // Each outline's size is its place in that order.
+    expect(piece.outlines.map((o) => [o.size, Math.round(o.loop.area)]).sort()).toEqual([[0, 90000], [1, 115600], [2, 144400]]);
+  });
+
+  it("names the sizes drawn in line styles by their order", () => {
+    square(320, { width: 2 });
+    square(400, { width: 3 });
+    settings.patternLayers = [];
+    const piece = blendablePieceOf(layer)!;
+    expect(piece.sizes.map((s) => s.name)).toEqual(["Size 1", "Size 2"]);
+  });
+
+  it("uses the line styles that were picked as sizes", () => {
+    const small = square(320, { width: 2 });
+    square(360, { width: 3 });
+    const big = square(400, { width: 4 });
+    settings.patternLayers = [];
+    settings.styleSizes = [styleKeyOf(small)!, styleKeyOf(big)!];
+    const piece = blendablePieceOf(layer)!;
+    expect(piece.sizes).toHaveLength(2);
+    expect(piece.outlines.map((o) => Math.round(o.loop.area)).sort()).toEqual([102400, 160000]);
+  });
+
+  it("tells sizes drawn in different dashes apart", () => {
+    const dashed = (side: number, dashes: number[]) => {
+      const p = square(side, { width: 2 });
+      p.dashArray = dashes;
+      return p;
+    };
+    settings.patternLayers = [];
+    dashed(340, [3, 3]);
+    dashed(380, [15, 5]);
+    square(420, { width: 2 });
+    const piece = blendablePieceOf(layer)!;
+    expect(piece.sizes).toHaveLength(3);
+    expect(new Set(piece.sizes.map((s) => s.id)).size).toBe(3);
+    // Smallest first, so the ranks go with how big the outlines are.
+    expect(piece.outlines.map((o) => [o.size, Math.round(Math.sqrt(o.loop.area))]).sort()).toEqual([[0, 340], [1, 380], [2, 420]]);
   });
 
   it("finds nothing when the pattern has no sizes", () => {

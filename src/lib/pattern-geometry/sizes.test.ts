@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { guessSizes, readSizes } from "./sizes";
+import { guessSizes } from "./sizes";
 
 /** Layers named as given, each with its own id. */
 const layers = (...names: string[]) => names.map((name, i) => ({ id: `layer-${i}`, name }));
@@ -52,20 +52,5 @@ describe("guessSizes", () => {
 
   it("keeps each size's layer", () => {
     expect(guessSizes(layers("8", "6")).map((s) => s.id)).toEqual(["layer-1", "layer-0"]);
-  });
-});
-
-describe("readSizes", () => {
-  it("reads the sizes saved with a pattern", () => {
-    const saved = [{ name: "8", layer: "layer-2" }, { name: "Size 1", style: "000000__1" }];
-    expect(readSizes(saved)).toEqual(saved);
-  });
-
-  it("has none for a file saved before sizes were", () => {
-    expect(readSizes(undefined)).toBeUndefined();
-  });
-
-  it("skips what isn't a size", () => {
-    expect(readSizes([null, 3, { layer: "layer-1" }, { name: "M", layer: 7 }])).toEqual([{ name: "M" }]);
   });
 });

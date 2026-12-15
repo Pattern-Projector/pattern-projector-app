@@ -33,11 +33,11 @@ describe("pattern-block", () => {
     expect(parsed?.project?.lineWeight).toBe(2);
   });
 
-  it("keeps the pattern's sizes, which older files don't have", () => {
-    const svg = '<svg width="10" height="10"></svg>';
-    const sizes = [{ name: "10", layer: "layer-1" }, { name: "Size 2", style: "000000__1__ratio_4 1" }];
-    expect(readPatternBlock(writePatternBlock(svg, { sizes }))?.sizes).toEqual(sizes);
-    expect(readPatternBlock(writePatternBlock(svg, { id: "old" }))?.sizes).toBeUndefined();
+  it("keeps the size picked for each measurement, which older files don't have", () => {
+    const svg = "<svg xmlns='http://www.w3.org/2000/svg'></svg>";
+    const picked = { bust: "layer-1", hip: "layer-3" };
+    expect(readPatternBlock(writePatternBlock(svg, { measurementSizes: picked }))?.measurementSizes).toEqual(picked);
+    expect(readPatternBlock(writePatternBlock(svg, { id: "old" }))?.measurementSizes).toBeUndefined();
   });
 
   it("keeps unknown fields and higher version numbers when updating", () => {

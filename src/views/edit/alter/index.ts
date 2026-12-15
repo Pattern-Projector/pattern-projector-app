@@ -4,6 +4,7 @@ export * from "./utils";
 export * from "./slash-spread";
 export * from "./add-seam";
 export * from "./bicep";
+export * from "./blend-sizes";
 export * from "./centre-front";
 export * from "./bust";
 export * from "./seam-allowance";

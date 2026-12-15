@@ -10,15 +10,13 @@ import {
   svgPages,
 } from "./corpus-strokes";
 import { guessSizes } from "./sizes";
-import { sizeOutlines, type SizeOutline } from "./size-outlines";
+import { sizeMarks, sizeOutlines, type SizeOutline } from "./size-outlines";
 import {
   cornersOf,
-  DEFAULT_MATCH_OPTIONS,
   matchNotches,
   matchOutlines,
   notchesOn,
   sameInOrder,
-  type Mark,
 } from "./match-sizes";
 
 /**
@@ -191,18 +189,7 @@ function analyse(file: string, read: ReturnType<typeof readStrokes>): string[] {
         ...detectPieces(strokes, [key]).openChains.map((c) => c.points)
       );
   const { pieces, outlineStrokeIds } = sizeOutlines(strokes, sizeKeys);
-  const marks: Mark[] = [];
-  for (const s of strokes) {
-    if (outlineStrokeIds.has(s.id) || dashed.get(s.styleKey)) continue;
-    const points = s.polylines.flatMap((pl) => pl.points);
-    const box = bboxOf(points);
-    const across = Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
-    if (
-      across >= DEFAULT_MATCH_OPTIONS.notchMin &&
-      across <= DEFAULT_MATCH_OPTIONS.notchMax
-    )
-      marks.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey), points, box });
-  }
+  const marks = sizeMarks(strokes, outlineStrokeIds, sizeKeys, (s) => !dashed.get(s.styleKey));
 
   const reports: PieceReport[] = pieces.map(({ outlines: sized, missing }) => {
     const group = sized.map((o) => ({

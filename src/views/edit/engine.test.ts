@@ -2236,7 +2236,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
 
       const tabs = drawer.querySelectorAll<HTMLElement>('.edit-drawer-tab');
-      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics', 'sizes']);
+      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics']);
 
       const piecesTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="pieces"]')!;
       const fabricsTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="fabrics"]')!;
@@ -2269,7 +2269,6 @@ describe('Edit Engine (Paper.js version)', () => {
       expect([...drawer3.querySelectorAll<HTMLElement>('.edit-drawer-tab')].map((tab) => tab.dataset.tab)).toEqual([
         'pieces',
         'fabrics',
-        'sizes',
         'layers',
       ]);
 
@@ -2437,7 +2436,7 @@ describe('Edit Engine (Paper.js version)', () => {
     }
   });
 
-  it('has no toolbar for the text and measure tools; the Lines modes have their modes along the top', async () => {
+  it('has no toolbar for the text tool, and only the line lengths for measure; the Lines modes have their modes along the top', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     const origTool = Engine.settings.activeTool;
     const noop = () => {};
@@ -2447,10 +2446,12 @@ describe('Edit Engine (Paper.js version)', () => {
       refresh: noop, refreshCanvas: noop,
     };
     try {
-      for (const tool of ["text", "guideline"] as const) {
-        Engine.settings.activeTool = tool;
-        expect(renderEditToolbar(actions).dataset.empty).toBe("true");
-      }
+      Engine.settings.activeTool = "text";
+      expect(renderEditToolbar(actions).dataset.empty).toBe("true");
+      Engine.settings.activeTool = "guideline";
+      const measure = renderEditToolbar(actions);
+      expect(measure.dataset.empty).toBe("false");
+      expect(measure.querySelectorAll('.edit-line-lengths')).toHaveLength(1);
       for (const tool of ["trace", "notch"] as const) {
         Engine.settings.activeTool = tool;
         expect(renderEditToolbar(actions).querySelector('.edit-lines-mode')).not.toBeNull();
@@ -3261,7 +3262,8 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
         "groups",
         "guidelines",
         "hiddenPieceNames",
-        "patternSizes",
+        "measurementSizes",
+        "styleSizes",
       ]);
       expect(parsedPatternRest.hiddenPieceNames).toEqual(["Pocket"]);
       expect(parsedPatternRest.fabrics[0]).toMatchObject({ id: "main", width: 45, length: 60, unit: "in" });

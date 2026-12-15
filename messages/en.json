@@ -262,14 +262,7 @@
     "piece": "Piece",
     "addPiece": "New blank piece",
     "addPieceLabel": "Add piece",
-    "sizes": "Sizes",
-    "sizesHint": "The pattern's sizes, smallest first.",
-    "sizesByStyleHint": "Select a line of one size on the pattern, then select Add size. Add each size, smallest first.",
-    "addSize": "Add size",
     "sizeNumbered": "Size {n}",
-    "noSizeLine": "No line is selected. Select a line of the size on the pattern, then try again.",
-    "sizeLinesDiffer": "The selected lines are drawn in more than one style. Select lines of one size only.",
-    "sizeListed": "That size is already in the list.",
     "importSvg": "Import SVG as piece",
     "rename": "Name",
     "hidePiece": "Hide piece",
@@ -291,8 +284,6 @@
     "historyRename": "Renamed a piece",
     "historyAddFabric": "Added a fabric",
     "historyRenameFabric": "Renamed a fabric",
-    "historySizes": "Changed the sizes",
-    "historyRenameSize": "Renamed a size",
     "historyDeletePiece": "Deleted a piece",
     "pieceDeleted": "Deleted “{name}”",
     "historyJoinPieces": "Joined pieces",
@@ -345,6 +336,7 @@
     "slashSpread": "Slash and spread",
     "bustAdjustment": "Bust adjustment",
     "bicepAdjustment": "Bicep adjustment",
+    "blendSizes": "Blend sizes",
     "addSeam": "Add a seam",
     "seamLineHint": "Drag to bend, select to add a point",
     "addSeamAllowance": "Seam allowance to add on each side of the seam",
@@ -490,7 +482,9 @@
     "showFabricsTitle": "Show fabrics on canvas",
     "hideFabrics": "Hide fabrics",
     "hideFabricsTitle": "Hide fabrics on canvas",
-    "fabricNoSize": "No width set"
+    "fabricNoSize": "No width set",
+    "lineLengths": "Line lengths",
+    "lineLengthsTitle": "Show the length of each line between corners"
   },
   "Guideline": {
     "noLine": "No straight line there. Select a line, or drag to draw one.",
@@ -718,6 +712,24 @@
       "waist_darted": "Side + waist darts",
       "princess": "Princess seam (armhole)",
       "princess_shoulder": "Princess seam (shoulder)"
+    }
+  },
+  "Blend": {
+    "blend": "Blend",
+    "bust": "Bust",
+    "waist": "Waist",
+    "hip": "Hip",
+    "noSizes": "This piece has only one size, or its sizes can't be told apart.",
+    "cornerCount": "Couldn't match the sizes of {piece}. Its sizes have different numbers of corners.",
+    "cornerOrder": "Couldn't match the sizes of {piece}. Their corners don't line up.",
+    "noCorners": "Couldn't match the sizes of {piece}. It has no corners to line up.",
+    "skip": "Not used",
+    "noMeasurement": "Pick a size for at least one measurement.",
+    "notchesApproximate": "The sizes have different numbers of notches, so each notch is placed at the nearest point. Check them.",
+    "pickSizes": "Select a line of each size on the pattern.",
+    "picked": {
+      "one": "{n} size picked.",
+      "other": "{n} sizes picked."
     }
   },
   "Bicep": {

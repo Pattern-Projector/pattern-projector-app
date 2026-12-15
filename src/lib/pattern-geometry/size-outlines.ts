@@ -6,7 +6,8 @@
 import { findExtrasToKeep } from "./keep-extras";
 import type { Loop } from "./loops";
 import { DEFAULT_PIECE_OPTIONS, type PieceOptions } from "./pieces";
-import type { BBox } from "./polygon";
+import { DEFAULT_MATCH_OPTIONS, type MatchOptions, type Mark } from "./match-sizes";
+import { bboxOf, type BBox } from "./polygon";
 import type { Stroke } from "./types";
 
 /** Outlines of one piece in two sizes next to each other: the smaller is at least this much of the larger's area... */
@@ -86,4 +87,27 @@ export function sizeOutlines(
     return { outlines, missing: sizeKeys.map((_, size) => size).filter((size) => !present.has(size)) };
   });
   return { pieces, outlineStrokeIds: new Set(found.flatMap((o) => o.loop.strokeIds)) };
+}
+
+/**
+ * The small marks that might be notches: lines that aren't part of an outline (`outlineStrokeIds`
+ * from `sizeOutlines`), no bigger than a notch and not a speck. Each is for the size whose key its
+ * line style is, or -1 when it's drawn for every size. `isMark` can rule lines out (dashed ones).
+ */
+export function sizeMarks(
+  strokes: readonly Stroke[],
+  outlineStrokeIds: ReadonlySet<string>,
+  sizeKeys: readonly string[],
+  isMark: (stroke: Stroke) => boolean = () => true,
+  options: MatchOptions = DEFAULT_MATCH_OPTIONS,
+): Mark[] {
+  const marks: Mark[] = [];
+  for (const s of strokes) {
+    if (outlineStrokeIds.has(s.id) || !isMark(s)) continue;
+    const points = s.polylines.flatMap((pl) => pl.points);
+    const box = bboxOf(points);
+    const across = Math.hypot(box.maxX - box.minX, box.maxY - box.minY);
+    if (across >= options.notchMin && across <= options.notchMax) marks.push({ id: s.id, size: sizeKeys.indexOf(s.styleKey), points, box });
+  }
+  return marks;
 }

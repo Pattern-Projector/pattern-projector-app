@@ -1,4 +1,8 @@
 import { paperScope, settings, activeFabric, getTopVisibleLayer } from "../state";
+import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
+import { stretchesOf } from "@/lib/pattern-geometry/stretches";
+import { collectLeafItems, itemToPolylines } from "../piece-detect";
+import { notchOf } from "./notch";
 import { pushHistory } from "../history";
 import { inkLabel, styleGuideLine } from "../ink";
 
@@ -52,6 +56,44 @@ function drawMeasurement(group: paper.Group, p0: paper.Point, p1: paper.Point, u
   return dist;
 }
 
+/** The shortest line that's labelled, in pattern units (1/16 in): a notch's or a hem's tick isn't one to measure. */
+const SHORTEST_LABELLED = 6;
+/** The most labels drawn at once, so a busy pattern doesn't fill the screen. */
+const MOST_LABELS = 300;
+
+/**
+ * Each line between corners of the lines being looked at (the ones picked, or all of them when
+ * nothing is), labelled with its length along it.
+ */
+function drawLineLengths(group: paper.Group, zoom: number) {
+  const scope = paperScope!;
+  const ppi = (activeFabric().unit || "in") === "in" ? 96 : 96 / 2.54;
+  const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
+  const leaves: paper.Item[] = [];
+  for (const layer of scope.project.layers) {
+    if (layer.name === "Background" || layer.data?.isHelper || layer.visible === false) continue;
+    collectLeafItems(layer, leaves);
+  }
+  const lines = leaves.filter((item) => {
+    const d = item.data || {};
+    return item.className === "Path" && !d.isGrainline && !d.isSeamAllowance && !d.isArrowHead && !d.isCenterLine && !d.isMirrorLine && !notchOf(item);
+  });
+  const picked = lines.filter((item) => item.selected);
+  let labels = 0;
+  for (const item of picked.length > 0 ? picked : lines) {
+    for (const { points, closed } of itemToPolylines(item)) {
+      // A closed line comes with its first point again at the end.
+      const own = closed ? points.slice(0, -1) : points;
+      for (const stretch of stretchesOf(own, closed, options)) {
+        if (stretch.length < SHORTEST_LABELLED || labels >= MOST_LABELS) continue;
+        labels++;
+        const at = new scope.Point(stretch.middle.x, stretch.middle.y);
+        group.addChild(inkLabel(at.add(new scope.Point(0, -8 / zoom)), (stretch.length / ppi).toFixed(2), zoom));
+      }
+    }
+  }
+}
+
 export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Point) {
   clearLiveGuidelinePreview();
   if (!paperScope || !paperScope.project) return;
@@ -83,6 +125,8 @@ export function updateGuidelinesOverlay() {
     if (p0.getDistance(p1) === 0) return;
     gl.distance = drawMeasurement(guidelinesGroup!, p0, p1, gl.unit, zoom);
   });
+
+  if (settings.lineLengths && (settings.activeTool === "guideline" || settings.activeTool === "measure")) drawLineLengths(guidelinesGroup, zoom);
 
   const topLayer = getTopVisibleLayer();
   if (topLayer) topLayer.addChild(guidelinesGroup);

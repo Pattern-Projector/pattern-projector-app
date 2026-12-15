@@ -118,14 +118,3 @@ export function startRename(nameEl: HTMLElement, input: HTMLInputElement): void 
   input.select();
   keepInView(input);
 }
-
-/** A text box that renames a size when it's left or Enter is pressed (Escape keeps the name). */
-export function sizeRenameInput(value: string, actions: RenameActions, rename: (name: string) => void): HTMLInputElement {
-  return inlineRenameInput(value, actions, "edit-piece-rename", (raw) => {
-    const name = raw.trim();
-    if (!name || name === value) return false;
-    Engine.pushHistory(t("Edit.historyRenameSize"));
-    rename(name);
-    return true;
-  });
-}

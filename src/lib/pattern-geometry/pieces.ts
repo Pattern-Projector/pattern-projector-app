@@ -374,12 +374,15 @@ function withoutPages(loops: readonly Loop[]): Loop[] {
 /**
  * Guesses the cut line style(s): the style whose lines close into the most (and largest) outlines,
  * then the styles whose outlines are mostly the same pieces in other sizes. Dashed styles aren't
- * taken as other sizes of a solid cut line (they're usually stitching lines).
+ * taken as other sizes of a solid cut line (they're usually stitching lines), unless `dashedSizes`:
+ * a pattern can draw its sizes in solid, long dashes, dots and so on, and it's one piece's, so one
+ * matching outline is enough.
  */
 export function guessCutStyles(
   strokes: readonly Stroke[],
   styles: readonly StyleInfo[],
   options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+  dashedSizes = false,
 ): CutStyleGuess {
   const byStyle = new Map<string, Stroke[]>();
   for (const s of strokes) {
@@ -423,9 +426,10 @@ export function guessCutStyles(
   const mainDashed = !!main && !!dashed.get(main.key);
   const mainLoops = main?.loops ?? [];
   for (const other of scored.slice(1)) {
-    if (!mainDashed && dashed.get(other.key)) continue;
+    if (!dashedSizes && !mainDashed && dashed.get(other.key)) continue;
     const matched = other.loops.filter((l) => mainLoops.some((m) => isSamePieceOtherSize(m, l, options))).length;
-    if (matched / other.loops.length >= 0.5 && matched >= Math.min(2, mainLoops.length)) keys.push(other.key);
+    // One match is enough when looking at one piece's sizes (`dashedSizes`), where the main style can hold two of them.
+    if (matched / other.loops.length >= 0.5 && matched >= (dashedSizes ? 1 : Math.min(2, mainLoops.length))) keys.push(other.key);
   }
   // Pieces drawn in lines that cross instead of meeting, often in more than one style (a solid
   // outline closed by a dashed fold line): their styles are cut lines too. Mostly solid, so

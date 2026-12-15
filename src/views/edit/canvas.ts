@@ -134,6 +134,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
     Engine.restyleDrawnLines(zoom);
     // The open alteration's marks and guides stay the same size on screen.
     if (zoomChanged) AlterEngine.openDefinition()?.drawGuides?.();
+    AlterEngine.openDefinition()?.placeControls?.();
 
     // Update fabric boundary in Paper.js
     drawFabricBoundary();
