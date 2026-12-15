@@ -1,6 +1,6 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment and the bicep adjustment. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment and blending between sizes. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
@@ -25,6 +25,7 @@ import { addSeam } from "./add-seam";
 import { bicepAdjustment } from "./bicep";
 import { slashSpread } from "./slash-spread";
 import { bustAdjustment } from "./bust/definition";
+import { blendSizes } from "./blend-sizes";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
 interface TemplateOps {
@@ -74,6 +75,8 @@ export interface AlterationDef<Settings = unknown> {
   reset(): void;
   /** Draws its guides again (sized for the screen) when the view is zoomed, without working it out again. */
   drawGuides?(): void;
+  /** Puts its on-screen controls where they belong, on every pan and zoom (they're page elements over the canvas, not drawn on it). */
+  placeControls?(): void;
   /** A template to put on the piece, if it has one. */
   template?: TemplateOps;
   /** Points on the piece to drag, if it has any. Dragging one calls moveHandle. */
@@ -85,7 +88,7 @@ export interface AlterationDef<Settings = unknown> {
 
 /** In the order they're offered. Read when needed, so the files can import each other. */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment };
+  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, blend_sizes: blendSizes };
 }
 
 export function alterationIds(): AlterationId[] {

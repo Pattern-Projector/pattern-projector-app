@@ -31,12 +31,11 @@ import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persis
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
-import { renderSizes } from "@/views/edit/drawer-sizes";
 
-type DrawerTabId = "pieces" | "fabrics" | "sizes" | "layers";
+type DrawerTabId = "pieces" | "fabrics" | "layers";
 
 function isDrawerTabId(value: unknown): value is DrawerTabId {
-  return value === "pieces" || value === "fabrics" || value === "sizes" || value === "layers";
+  return value === "pieces" || value === "fabrics" || value === "layers";
 }
 
 const drawerOpenByPattern = new Map<string, boolean>();
@@ -1028,9 +1027,8 @@ function downloadMenuButton(): HTMLElement {
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
   const piecesTab = renderPieces(actions);
   const fabricsTab = renderFabrics(actions);
-  const sizesTab: DrawerTabSpec = { id: "sizes", label: t("Edit.sizes"), ...renderSizes(actions, smallButton) };
   const layersTab = renderLayers(actions);
-  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, sizesTab, ...(layersTab ? [layersTab] : [])];
+  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, ...(layersTab ? [layersTab] : [])];
 
   const savedTab = loadDrawerTab();
   let currentTabId: DrawerTabId = tabs.some((tab) => tab.id === savedTab) ? savedTab : "pieces";

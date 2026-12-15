@@ -9,6 +9,7 @@ import type { EditActions } from "@/views/edit/toolbar";
 import type { Press, ToolContext } from "@/views/edit/gestures/drag";
 import { addSeamUi } from "./add-seam";
 import { bicepAdjustmentUi } from "./bicep";
+import { blendSizesUi } from "./blend-sizes";
 import { slashSpreadUi } from "./slash-spread";
 import { bustAdjustmentUi } from "./bust";
 
@@ -28,13 +29,13 @@ export interface AlterationUi {
   stepName?: (settings: unknown) => string;
   /** Along the top while it's being made, after Cancel and Apply. */
   controls: (actions: EditActions) => HTMLElement[];
-  /** A press on the canvas, if it does more than drag the alteration's handles. */
-  press?: (ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean) => Press;
+  /** A press on the canvas, if it does more than drag the alteration's handles. Undefined: not for it, so the handles and the pan go on as usual. */
+  press?: (ctx: ToolContext, e: PointerEvent, pt: paper.Point, isSecondTap: () => boolean) => Press | undefined;
 }
 
 /** Read when needed, so the files can import each other. */
 function all(): Record<AlterationId, AlterationUi> {
-  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi };
+  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, blend_sizes: blendSizesUi };
 }
 
 export function alterationUi(id: AlterationId): AlterationUi {

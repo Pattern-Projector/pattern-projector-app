@@ -102,6 +102,13 @@ describe("matchOutlines", () => {
     expect(top.y).toBeCloseTo(-240, 0);
   });
 
+  it("leaves out a corner that's along the other outline, as in a jog in the line", () => {
+    // A square, and the same with a notch-sized ledge in its right side.
+    const ledge = [P(0, 0), P(400, 0), P(400, 150), P(380, 150), P(380, 400), P(0, 400)];
+    const m = matchOutlines(loopOf(dense(0, 0, 400)), loopOf(ledge));
+    expect(m).not.toHaveProperty("reason");
+  });
+
   it("gives a reason, not a guess, when the corner counts differ", () => {
     const triangle = [P(0, 0), P(400, 0), P(0, 400)];
     const m = matchOutlines(

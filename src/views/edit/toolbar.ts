@@ -33,8 +33,8 @@ import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/dra
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "rect" | "lasso" | "style";
-/** The pattern tools with options along the top: seam allowance and stamps. (Text and measure
- * have none: they're used right on the pattern.) */
+/** The pattern tools with options along the top: seam allowance and stamps. (Text has none:
+ * it's used right on the pattern.) */
 type PatternTool = "seam_allowance" | "stamp";
 function currentPatternTool(): PatternTool | null {
   const tool = Engine.settings.activeTool;
@@ -426,6 +426,23 @@ function selectMoreButton(actions: EditActions): HTMLElement {
   });
 }
 
+/** Measure: shows the length of each line between corners, on the pattern. */
+function lineLengthsButton(actions: EditActions): HTMLElement {
+  const active = Engine.settings.lineLengths;
+  return textButton({
+    icon: "straighten",
+    text: t("Edit.lineLengths"),
+    title: t("Edit.lineLengthsTitle"),
+    active,
+    className: "edit-line-lengths",
+    onclick: () => {
+      Engine.settings.lineLengths = !active;
+      actions.refresh();
+      actions.refreshCanvas();
+    },
+  });
+}
+
 function snapAngleButton(actions: EditActions): HTMLElement {
   const active = Engine.isSnapAngle();
   return textButton({
@@ -610,6 +627,8 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
       renderPieceAssignmentControls(selectedItems(), actions, content);
       renderNodePositionControls(actions, content);
     }
+  } else if (s.activeTool === "guideline" || s.activeTool === "measure") {
+    content.push(lineLengthsButton(actions));
   } else if (s.activeTool === "rectangle") {
     renderRectangleControls(actions, content);
   } else if (currentPatternTool()) {
@@ -621,7 +640,7 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
 
   const scroll = el("div", { class: "toolbar-menu-content" }, content);
 
-  // Nothing to show (the text and measure tools): the strip is hidden.
+  // Nothing to show (the text tool): the strip is hidden.
   // During an alteration the toolbar takes the guides' purple, so it reads as a change in progress.
   const altering = s.activeTool === "alter" && AlterEngine.alterState.mode !== "none";
   return el("div", {

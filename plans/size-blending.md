@@ -39,19 +39,18 @@ changelog, and the checks). Work one phase at a time. Each phase ends with its t
 
 ## Phase 1: the size list (pattern-wide) — done
 
-Built as planned, with these differences, which later phases should use:
+Built, then changed: there is no Sizes tab and no saved list of sizes any more.
 
-- `src/lib/pattern-geometry/sizes.ts` has `guessSizes()`, `readSizes()` and the `PatternSize`
-  type (`{ name; layer?: string; style?: string }`): each size is one layer (by id) or one line
-  style (by key). A name like "Size 0/2" is one size.
-- The list is saved in the pattern block as `sizes`, and in the edit view as
-  `settings.patternSizes`. It's `null` until the user changes the guessed list, and changing it
-  is an undo step.
-- It's a **Sizes tab** in the drawer (`drawer-sizes.ts`), opened with `selectDrawerTab("sizes")`.
-  Sizes can be reordered, removed, renamed and reset to the guess. Add size takes the style of
-  the selected line.
+- `src/lib/pattern-geometry/sizes.ts` has `guessSizes()` (layers named like sizes) and the
+  `PatternSize` type (`{ name; layer?; style? }`: a size is one layer or one line style).
+- `engine/size-outlines.ts` finds a pattern's sizes by itself: the layers named like sizes, or,
+  without them, the line styles `guessCutStyles` takes as the same piece again. A piece puts its
+  sizes in order by how big their outlines are (smallest first), so nobody has to list them in
+  order. A size told apart by line style is named "Size 1", "Size 2" by that order.
+- The size picked for each measurement (bust, waist, hip) is saved in the pattern block as
+  `measurementSizes`, by layer id or style key. It's picked in the Blend sizes toolbar.
 
-The original plan for this phase:
+The original plan for this phase (not how it ended up):
 
 Goal: the pattern knows its sizes, in order, and which lines belong to each.
 
@@ -144,44 +143,32 @@ outline.
    way as the outline.
 3. Grainline, fold marks and text stay as they are.
 
-## Phase 6: the alteration
+## Phase 6: the alteration (done)
 
-Follow `src/views/edit/alter/registry.ts` ("To add one") and an existing alteration
-(`slash-spread.ts` is the simplest).
+Built as `alter/blend-sizes.ts` (the definition) and `alterations/blend-sizes.ts` (the toolbar and
+canvas press), listed in `alter/registry.ts`.
 
-1. `AlterationId` gets `"blend_sizes"` (`alter/types.ts`). The definition goes in
-   `alter/blend-sizes.ts`, and its toolbar, menu item and canvas presses in
-   `alterations/blend-sizes.ts`.
-2. Settings, saved with a `version` and `upgrade`:
-   - **pattern-wide** (in the pattern block, not the step): a size for each measurement, e.g.
-     `{ bust: "10", waist: "14", hip: "16" }`;
-   - **per piece** (the step's settings): either "one size" (a measurement name, e.g. a sleeve
-     takes `bust`, a waistband `waist`) or level lines (the measurements in order, each with its
-     distance along the grainline).
-3. It's a step (`steps.ts`) on each piece, so later alterations (a bust adjustment, lengthen)
-   are redone on top of it when the sizes change.
-4. On the canvas: the level lines are draggable handles across the piece. Guess them first: bust
-   at the widest point near the top third, waist at the narrowest, hip at the widest below.
-   Show the sizes it blends from, faded, behind the blended outline.
-5. Errors use the copy rules, for example "Couldn't match the sizes of Back. Its sizes have
-   different numbers of corners." Strings go in `messages/en.json`. Reuse `Common` strings for
-   apply, cancel and similar.
-6. When a pattern has no sizes (none saved and none guessed), the alteration opens the Sizes
-   tab first (`selectDrawerTab("sizes")`). A guessed list that hasn't been changed is used as
-   it is, without asking.
+- The toolbar has a picker for the bust, waist and hip: a size, or "Not used". The sizes are the
+  pattern's (`settings.measurementSizes`, saved in the pattern block). Whether a piece uses a
+  measurement is the step's (`used`, with `levels`). A piece that uses one measurement is that size
+  all over, like a sleeve; with more, it's blended down its length.
+- The level lines are draggable handles across the piece, guessed first (`guessLevels`).
+- It's a step, so later alterations are redone on top when the sizes change.
+- Sizes are found, not listed (see Phase 1). When the pattern's sizes can't be found, the toolbar
+  asks for a line of each size to be selected on the pattern (`settings.styleSizes`), with Reset.
+- When the sizes have different numbers of notches in a stretch, the outline is still blended, and
+  each notch goes to the nearest point of it, with a note in the toolbar.
 
-## Phase 7: checking seams that sew together
+## Measure: line lengths (instead of Phase 7)
 
-After blending, compare the lengths of seams that sew together: front and back side seams,
-shoulders, and the armhole against the sleeve cap. Flag any difference over about 1/8 in in the
-alteration's hint. See `alter/bust/seam-length.ts` for measuring along an outline. Which seams
-sew together isn't known yet. Start with a simple pick (the user selects the two seams), and
-only check what's been picked.
+Rather than checking seams that sew together, the Measure tool has a "Line lengths" option. It
+labels each line between corners with its length along the line (`lib/pattern-geometry/stretches.ts`,
+drawn in `engine/tools/guideline.ts`), for the lines picked, or all of them.
 
-## Phase 8 (later, optional): the projector
+## Phase 8 dropped
 
-In the project view, show a guide along the blended line, drawn over all the sizes, without
-changing the pattern.
+Blending rewrites the piece's lines, so it's in the saved SVG and shows in the project view and in
+other vector editors. A separate guide in the projector isn't needed.
 
 ## Each phase: definition of done
 

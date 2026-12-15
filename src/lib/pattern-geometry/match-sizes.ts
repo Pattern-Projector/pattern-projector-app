@@ -4,7 +4,7 @@
  * share of the length of the same stretch. Notches are matched by order within each stretch.
  */
 import type { Loop } from "./loops";
-import { bboxOf, pointToSegment, signedArea } from "./polygon";
+import { bboxOf, distanceToPolygon, pointToSegment, signedArea } from "./polygon";
 import type { Point2D } from "./types";
 
 /** How corners and notches are told apart. Distances are in the outline's own units. */
@@ -15,6 +15,8 @@ export interface MatchOptions {
   cornerAngle: number;
   /** A turn whose two straight sides are both shorter than this is a small step (a notch drawn in the line), not a corner. */
   stepSide: number;
+  /** A corner left out of one size (a jog) has a corner of the other size's within this of it. */
+  cornerShift: number;
   /** A notch is a small mark: no bigger than this across... */
   notchMax: number;
   /** ...and not a speck. */
@@ -30,6 +32,7 @@ export const DEFAULT_MATCH_OPTIONS: MatchOptions = {
   cornerReach: 18,
   cornerAngle: 40,
   stepSide: 18,
+  cornerShift: 144,
   notchMax: 54,
   notchMin: 3,
   touch: 3,
@@ -167,17 +170,25 @@ export interface Mark {
   box: ReturnType<typeof bboxOf>;
 }
 
-/** The marks on a size's closed outline (notches), each by where it meets it, in order along it. Another size's marks don't count, even where they touch it. */
-export function notchesOn(
+/** The options with every distance multiplied by `k` (the defaults are in points: 96/72 for edit-view units). */
+export function scaleMatchOptions(o: MatchOptions, k: number): MatchOptions {
+  return { ...o, cornerReach: o.cornerReach * k, stepSide: o.stepSide * k, cornerShift: o.cornerShift * k, notchMax: o.notchMax * k, notchMin: o.notchMin * k, touch: o.touch * k };
+}
+
+/**
+ * The marks on a size's closed outline (notches): each mark with where it meets the outline, in
+ * order along it. Another size's marks don't count, even where they touch it.
+ */
+export function notchHits(
   loop: Loop,
   size: number,
   marks: readonly Mark[],
   options: MatchOptions = DEFAULT_MATCH_OPTIONS
-): Point2D[] {
+): { id: string; p: Point2D }[] {
   const { touch } = options;
   const { at } = arcLengths(loop.points);
   const box = loop.bbox;
-  const found: { s: number; p: Point2D }[] = [];
+  const found: { s: number; p: Point2D; id: string }[] = [];
   for (const m of marks) {
     if (m.size !== -1 && m.size !== size) continue;
     if (
@@ -196,9 +207,14 @@ export function notchesOn(
     }
     const across = Math.hypot(m.box.maxX - m.box.minX, m.box.maxY - m.box.minY);
     if (best.d <= touch && far >= options.notchAcross * across)
-      found.push({ s: best.s, p: best.p });
+      found.push({ s: best.s, p: best.p, id: m.id });
   }
-  return found.sort((a, b) => a.s - b.s).map((f) => f.p);
+  return found.sort((a, b) => a.s - b.s);
+}
+
+/** The notches on a size's closed outline, each by where it meets it, in order along it. */
+export function notchesOn(loop: Loop, size: number, marks: readonly Mark[], options: MatchOptions = DEFAULT_MATCH_OPTIONS): Point2D[] {
+  return notchHits(loop, size, marks, options).map((h) => h.p);
 }
 
 /**
@@ -284,14 +300,16 @@ export function matchOutlines(
     Math.sign(signedArea(a.points)) === Math.sign(signedArea(b.points))
       ? b.points
       : [...b.points].reverse();
-  const cutA = cutAtCorners(a.points, options);
-  const cutB = cutAtCorners(pointsB, options);
+  let cutA = cutAtCorners(a.points, options);
+  let cutB = cutAtCorners(pointsB, options);
   if (!cutA || !cutB) return { reason: "no-corners" };
+  const counts: [number, number] = [cutA.corners.length, cutB.corners.length];
+  // A size can have a corner more where it's drawn with a jog or a hook: those corners are left out
+  // when each corner of the other has one of its own close by.
+  if (counts[0] > counts[1]) cutA = withCornersNear(cutA, cutB, options);
+  else if (counts[1] > counts[0]) cutB = withCornersNear(cutB, cutA, options);
   if (cutA.corners.length !== cutB.corners.length)
-    return {
-      reason: "corner-count",
-      counts: [cutA.corners.length, cutB.corners.length],
-    };
+    return { reason: "corner-count", counts };
   const at = (cut: Cut) =>
     cut.corners.map((s) => pointAlong(cut.points, cut.at, cut.total, s));
   const paired = pairInOrder(at(cutA), at(cutB), true);
@@ -300,6 +318,24 @@ export function matchOutlines(
     a: cutA,
     b: { ...cutB, corners: paired.map((j) => cutB.corners[j]) },
   };
+}
+
+/** `cut` with only the corners nearest each corner of `like`, when each has its own within reach and the others lie along `like`, else as it is. */
+function withCornersNear(cut: Cut, like: Cut, options: MatchOptions): Cut {
+  const at = (c: Cut) => c.corners.map((s) => pointAlong(c.points, c.at, c.total, s));
+  const mine = at(cut);
+  const wanted = at(like).map((p) => {
+    let best = 0;
+    mine.forEach((q, i) => {
+      if (Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(mine[best].x - p.x, mine[best].y - p.y)) best = i;
+    });
+    return Math.hypot(mine[best].x - p.x, mine[best].y - p.y) <= options.cornerShift ? best : -1;
+  });
+  if (wanted.includes(-1) || new Set(wanted).size !== wanted.length) return cut;
+  // A corner left out lies along the other outline (a jog), not off in space (a different shape).
+  const left = mine.filter((_, i) => !wanted.includes(i));
+  if (left.some((p) => distanceToPolygon(p, like.points) > options.cornerShift)) return cut;
+  return { ...cut, corners: [...wanted].sort((x, y) => x - y).map((i) => cut.corners[i]) };
 }
 
 /** The stretch a distance along a cut falls in (the one starting at corner `i`), and how far through it (0 to 1). */

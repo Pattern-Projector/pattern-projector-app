@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   blendPiece,
+  guessLevels,
   levelValue,
   markingsToKeep,
   valueAlongGrain,
@@ -194,15 +195,13 @@ describe("blendOutline", () => {
     expect((out.notches[0].x + h) / (2 * h)).toBeCloseTo(want, 6);
   });
 
-  it("says when a size has a different number of notches", () => {
-    const withNotch = sizes.map((o, i) => ({
-      ...o,
-      notches: i === 0 ? [] : [P(0, -half(o.size))],
-    }));
-    expect(blendPiece(withNotch, () => 2)).toEqual({
-      reason: "notch-count",
-      size: 1,
-    });
+  it("still blends the outline when a size has a different number of notches, leaving the notches out", () => {
+    const withNotch = sizes.map((o, i) => ({ ...o, notches: i === 0 ? [] : [P(0, -half(o.size))] }));
+    const piece = blendPiece(withNotch, () => 2);
+    if (!("outline" in piece)) throw new Error("no blend");
+    expect(piece.notchesMatched).toBe(false);
+    expect(piece.notches).toEqual([]);
+    expect(piece.outline.every((p) => onSquare(p, 2))).toBe(true);
   });
 
   it("gives the one outline there is when there's one size", () => {
@@ -234,5 +233,22 @@ describe("markingsToKeep", () => {
       "p10",
       "shared",
     ]);
+  });
+});
+
+describe("guessLevels", () => {
+  it("finds the bust at the widest point near the top, then the waist, then the hip", () => {
+    // Widths down a piece 600 long: 200 at the top, 300 at 150 (bust), 220 at 330 (waist), 320 at 480 (hip), 300 at the bottom.
+    const rows: [number, number][] = [[0, 200], [150, 300], [330, 220], [480, 320], [600, 300]];
+    const left = rows.map(([y, w]) => P(-w / 2, y));
+    const right = rows.map(([y, w]) => P(w / 2, y)).reverse();
+    const levels = guessLevels([...left, ...right], P(0, 0), P(0, 1));
+    expect(levels.bust).toBeGreaterThan(100);
+    expect(levels.bust).toBeLessThan(200);
+    expect(levels.waist).toBeGreaterThan(levels.bust);
+    expect(levels.waist).toBeGreaterThan(280);
+    expect(levels.waist).toBeLessThan(380);
+    expect(levels.hip).toBeGreaterThan(levels.waist);
+    expect(levels.hip).toBeGreaterThan(430);
   });
 });

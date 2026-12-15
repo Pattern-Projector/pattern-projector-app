@@ -16,7 +16,8 @@ export function pressAlter(ctx: ToolContext, e: PointerEvent, pt: paper.Point, i
     const onButton = template ? templatePress(ctx, e, pt, template, AlterEngine.alterState.helperGroup) : undefined;
     if (onButton !== undefined) return onButton;
     const own = alterationUi(AlterEngine.alterState.mode).press;
-    if (own) return own(ctx, e, pt, isSecondTap);
+    const handled = own?.(ctx, e, pt, isSecondTap);
+    if (handled !== undefined) return handled;
     // The handle nearest the press, if it's close enough.
     const near = (AlterEngine.openDefinition()?.handles?.() ?? [])
       .map((h) => ({ key: h.key, d: h.point.getDistance(pt) }))

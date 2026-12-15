@@ -67,7 +67,8 @@ function exportWithLayout(): string {
       version: existing?.version ?? cur?.version ?? PATTERN_BLOCK_VERSION,
       id: state.currentProjectId || existing?.id,
       layers: settings.patternLayers,
-      sizes: settings.patternSizes ?? undefined,
+      measurementSizes: settings.measurementSizes ?? undefined,
+      styleSizes: settings.styleSizes ?? undefined,
       edit: {
         fabrics: fabricsWorthSaving(settings.fabrics) ? settings.fabrics : undefined,
         // The pieces alterations started from are put away too, as the piece styles say.

@@ -1,49 +1,189 @@
 /**
  * Paper.js adapter for each size's outline of a piece: turns the piece's lines into plain strokes,
- * one line style for each size, and hands them to the geometry that finds the outlines.
+ * one line style for each size, and hands them to the geometry that finds the outlines. The sizes
+ * aren't set by the person: they're the pattern's layers named like sizes or, without them, the
+ * line styles that draw the same piece again and again. A piece puts them in order by how big
+ * their outlines are.
  */
-import { guessSizes, type PatternSize } from "@/lib/pattern-geometry/sizes";
-import { sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
-import type { Stroke } from "@/lib/pattern-geometry/types";
-import { collectLeafItems, itemToPolylines } from "./piece-detect";
-import { EDIT_PIECE_OPTIONS } from "./piece-plan";
+import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
+import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
+import { guessCutStyles, type StyleInfo } from "@/lib/pattern-geometry/pieces";
+import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
+import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
+import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
+import { t } from "@/lib/i18n";
+import { bboxOf } from "@/lib/pattern-geometry/polygon";
+import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
+import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
 import { settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
-/** The sizes set for the pattern, or until they're changed, those guessed from its layers. */
-export function patternSizes(): PatternSize[] {
-  return settings.patternSizes ?? guessSizes(settings.patternLayers ?? []).map((s) => ({ name: s.name, layer: s.id }));
-}
+/** A size's name by its place, smallest first. */
+const numbered = (n: number) => t("Edit.sizeNumbered").replace("{n}", String(n));
 
-/** What tells one size's lines from the others: its layer or line style, not its name, which can be changed. */
-const sizeKeyOf = (size: PatternSize) => `size:${size.layer ?? size.style ?? size.name}`;
+/** What tells one size's lines from the others: its layer or line style, not its name. */
+const sizeKeyOf = (size: PatternSize) => `size:${sizeIdOf(size)}`;
 
 /**
- * Each piece found in a paper.js layer, with one outline for each of the pattern's sizes (see
- * `sizeOutlines`). Sizes are in the order of `patternSizes()`, and an outline's `size` is its
- * place in that list. A size that's turned off in the Layers tab is still looked at. A line that
- * isn't in a size's layer or style is shared by every size.
+ * What a line is drawn like, for telling sizes apart: its colour, width and dashes. The select tool
+ * counts every dashed line of a colour and width as one style, because the dashes of one printed
+ * line come out a little different on each path. Sizes drawn with different dashes (long dashes,
+ * dots, dash and dot) need telling apart, so a dashed line also has how many dashes and gaps
+ * make its pattern, and how much of it is dash, which stay the same when it's stretched.
  */
-export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
-  const sizes = patternSizes();
+export function sizeStyleKeyOf(item: paper.Item): string | null {
+  const key = styleKeyOf(item);
+  if (!key?.endsWith(":dashed")) return key;
+  const dashes = (item.dashArray ?? []).filter((n) => n > 0);
+  const total = dashes.reduce((sum, n) => sum + n, 0);
+  if (dashes.length === 0 || total === 0) return key;
+  const dash = dashes.reduce((sum, n, i) => (i % 2 === 0 ? sum + n : sum), 0);
+  return `${key}:${dashes.length}:${Math.floor((dash / total) * 5)}`;
+}
+
+/** How a size's lines look: for showing which one is which. */
+export interface LineLook {
+  width: number;
+  /** Dashes and gaps, in pattern units; none for a solid line. */
+  dashes: number[];
+}
+
+/** A paper.js layer's lines as strokes for the geometry, each with the item it came from. */
+function linesOf(layer: paper.Layer) {
+  const leaves: paper.Item[] = [];
+  collectLeafItems(layer, leaves, true);
+  const strokes: Stroke[] = [];
+  const items = new Map<string, paper.Item>();
+  const styles = new Map<string, StyleInfo>();
+  const looks = new Map<string, LineLook>();
+  for (const item of leaves) {
+    // Text and images aren't lines, the app's own marks have no style, and a fill with no outline isn't a line either.
+    const style = sizeStyleKeyOf(item);
+    if (!style || item.className === "PointText" || item.className === "Raster" || !item.strokeColor || !(item.strokeWidth > 0)) continue;
+    const polylines = itemToPolylines(item);
+    if (polylines.length === 0) continue;
+    const id = String(item.id);
+    strokes.push({ id, styleKey: style, polylines });
+    items.set(id, item);
+    if (!styles.has(style)) {
+      const summary = getStrokeStyleKeyAndSummary(item);
+      styles.set(style, { key: style, dashed: summary.dashed, dashPeriod: summary.dashPeriod * PX_SCALE });
+      looks.set(style, { width: summary.strokeWidth, dashes: summary.dashed ? summary.dashArray : [] });
+    }
+  }
+  return { strokes, items, styles, looks };
+}
+
+/**
+ * The sizes of a piece's pattern: its layers named like sizes (in the order their names go in), the
+ * line styles picked as one size each or, without those, the line styles that draw its cut line again for each size (named by the order
+ * found). Fewer than two means there's nothing to blend between.
+ */
+function sizesOf(strokes: readonly Stroke[], styles: ReadonlyMap<string, StyleInfo>): PatternSize[] {
+  const named = guessSizes(settings.patternLayers ?? []).map((s) => ({ name: s.name, layer: s.id }));
+  if (named.length >= 2) return named;
+  // Lines picked as one size each, when the guess below missed them.
+  const picked = settings.styleSizes ?? [];
+  if (picked.length >= 2) return picked.map((style, i) => ({ name: numbered(i + 1), style }));
+  // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.
+  const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((pl) => pl.points)));
+  const far = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+  const distant: Stroke = { id: "distant", styleKey: "distant", polylines: [{ points: [{ x: box.minX - far, y: box.minY - far }, { x: box.maxX + far, y: box.maxY + far }], closed: false }] };
+  const keys = guessCutStyles([...strokes, distant], [...styles.values()], EDIT_PIECE_OPTIONS, true).styleKeys;
+  return keys.length >= 2 ? keys.map((style, i) => ({ name: numbered(i + 1), style })) : [];
+}
+
+/** The strokes with each size's lines in a line style of their own (see `sizeOutlines`), and the sizes. */
+function sizedStrokes(layer: paper.Layer) {
+  const { strokes: lines, items, styles, looks } = linesOf(layer);
+  const sizes = sizesOf(lines, styles);
   const byLayer = new Map<string, string>();
   const byStyle = new Map<string, string>();
   for (const size of sizes) {
     if (size.layer) byLayer.set(size.layer, sizeKeyOf(size));
     else if (size.style) byStyle.set(size.style, sizeKeyOf(size));
   }
+  const strokes = lines.map((s) => {
+    const layerId = items.get(s.id)?.data?.layer;
+    const own = (typeof layerId === "string" ? byLayer.get(layerId) : undefined) ?? byStyle.get(s.styleKey);
+    return own ? { ...s, styleKey: own } : s;
+  });
+  return { sizes, keys: sizes.map(sizeKeyOf), strokes, items, looks };
+}
 
-  const leaves: paper.Item[] = [];
-  collectLeafItems(layer, leaves, true);
-  const strokes: Stroke[] = [];
-  for (const item of leaves) {
-    // Text and images aren't lines, the app's own marks have no style, and a fill with no outline isn't a line either.
-    const style = styleKeyOf(item);
-    if (!style || item.className === "PointText" || item.className === "Raster" || !item.strokeColor || !(item.strokeWidth > 0)) continue;
-    const polylines = itemToPolylines(item);
-    if (polylines.length === 0) continue;
-    const own = typeof item.data?.layer === "string" ? byLayer.get(item.data.layer) : undefined;
-    strokes.push({ id: String(item.id), styleKey: own ?? byStyle.get(style) ?? style, polylines });
-  }
-  return sizeOutlines(strokes, sizes.map(sizeKeyOf), EDIT_PIECE_OPTIONS).pieces;
+/**
+ * Each piece found in a paper.js layer, with one outline for each of the pattern's sizes (see
+ * `sizeOutlines`). An outline's `size` is the place of its size in the order the sizes were found
+ * in. A size that's turned off in the Layers tab is still looked at. A line that isn't in a size's
+ * layer or style is shared by every size.
+ */
+export function sizeOutlinesOf(layer: paper.Layer): SizedPiece[] {
+  const { keys, strokes } = sizedStrokes(layer);
+  return sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS).pieces;
+}
+
+/** A marking inside a piece, drawn for one size. */
+interface SizedMarking {
+  item: paper.Item;
+  /** Its size's place in the piece's sizes, smallest first. */
+  size: number;
+  centre: Point2D;
+}
+
+/** The biggest piece in a layer that has more than one size, ready to blend. */
+export interface BlendablePiece {
+  /** The sizes the piece has an outline for, smallest first (by how big the outlines are). */
+  sizes: { id: string; name: string; /** How its lines are drawn, for a size told apart by line style. */ look?: LineLook }[];
+  /** Every size of the pattern, in the order they were found, to say which is nearest when a piece lacks one. */
+  patternOrder: string[];
+  /** Each size's outline of it, with its notches (and the marks they are). A size is its place in `sizes`. */
+  outlines: (SizedOutline & { notchItems: paper.Item[] })[];
+  /** The lines of the sizes' outlines and the marks on them: what's blended into one outline. */
+  sourceItems: paper.Item[];
+  /** The other lines drawn for one size (pockets, darts, buttonholes, placement lines) inside the piece. */
+  markings: SizedMarking[];
+}
+
+/**
+ * The biggest piece in a layer that has an outline for two or more sizes, with what's needed to
+ * blend them. Null when there isn't one: the pattern has fewer than two sizes, or they can't be
+ * told apart.
+ */
+export function blendablePieceOf(layer: paper.Layer): BlendablePiece | null {
+  const { sizes, keys, strokes, items, looks } = sizedStrokes(layer);
+  if (keys.length < 2) return null;
+  const { pieces, outlineStrokeIds } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
+  const piece = pieces
+    .filter((p) => p.outlines.length >= 2)
+    .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
+  if (!piece) return null;
+
+  const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
+  const marks = sizeMarks(strokes, outlineStrokeIds, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
+  const hits = piece.outlines.map((o) => notchHits(o.loop, o.size, marks, options));
+  const notchIds = new Set(hits.flatMap((h) => h.map((n) => n.id)));
+  const sizeOf = (id: string) => keys.indexOf(strokes.find((s) => s.id === id)?.styleKey ?? "");
+  const itemsOf = (ids: Iterable<string>) => [...new Set([...ids].map((id) => items.get(id)))].filter((i): i is paper.Item => !!i);
+
+  // The sizes in order, smallest first, by how big their outlines of this piece are.
+  const bySmallest = [...piece.outlines].sort((a, b) => a.loop.area - b.loop.area);
+  const rankOf = new Map(bySmallest.map((o, rank) => [o.size, rank]));
+
+  const box = piece.outlines[0].loop.bbox;
+  const markings = strokes
+    .filter((s) => !outlineStrokeIds.has(s.id) && !notchIds.has(s.id) && rankOf.has(keys.indexOf(s.styleKey)))
+    .flatMap((s) => {
+      const item = items.get(s.id)!;
+      const centre = { x: item.bounds.center.x, y: item.bounds.center.y };
+      return centre.x >= box.minX && centre.x <= box.maxX && centre.y >= box.minY && centre.y <= box.maxY ? [{ item, size: rankOf.get(keys.indexOf(s.styleKey))!, centre }] : [];
+    });
+  const sizedOutlineIds = piece.outlines.flatMap((o) => o.loop.strokeIds).filter((id) => sizeOf(id) >= 0);
+  return {
+    // A size told apart by line style has no name of its own: it's named for its place.
+    sizes: bySmallest.map((o, rank) => ({ id: sizeIdOf(sizes[o.size]), name: sizes[o.size].style ? numbered(rank + 1) : sizes[o.size].name, look: sizes[o.size].style ? looks.get(sizes[o.size].style!) : undefined })),
+    patternOrder: sizes.map(sizeIdOf),
+    outlines: piece.outlines.map((o, i) => ({ size: rankOf.get(o.size)!, loop: o.loop, notches: hits[i].map((n) => n.p), notchItems: itemsOf(hits[i].map((n) => n.id)) })),
+    sourceItems: itemsOf(new Set([...sizedOutlineIds, ...notchIds].filter((id) => sizeOf(id) >= 0))),
+    markings,
+  };
 }

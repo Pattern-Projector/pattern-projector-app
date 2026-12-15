@@ -15,6 +15,7 @@ import {
   type MatchOptions,
   type OutlineMatch,
 } from "./match-sizes";
+import type { Measurement } from "./sizes";
 import type { Point2D } from "./types";
 
 /** A measurement's line across a piece: how far along the grainline it is, and the size at it. */
@@ -75,11 +76,13 @@ export function valueAlongGrain(
 interface BlendedPiece {
   outline: Point2D[];
   notches: Point2D[];
+  /** False when the sizes have different numbers of notches in a stretch: the outline is blended, and `notches` is left empty. */
+  notchesMatched: boolean;
 }
 
 /** Why a piece couldn't be blended: which size couldn't be matched to the largest, and why. */
 interface BlendFailure {
-  reason: MatchFailure["reason"] | "notch-count";
+  reason: MatchFailure["reason"];
   counts?: [number, number];
   size: number;
 }
@@ -93,8 +96,9 @@ interface BlendFailure {
  *
  * Each notch of the largest size is placed the same way: its place along its stretch is blended
  * with the place of the notch that matches it on each size (see `matchNotches`), and put on the
- * blended outline. Returns why not when a size can't be matched to the largest, or has a different
- * number of notches in a stretch.
+ * blended outline. Returns why not when a size can't be matched to the largest. When a size has a
+ * different number of notches in a stretch, the outline is still blended, with no notches placed
+ * (`notchesMatched` is false).
  */
 export function blendPiece(
   outlines: readonly SizedOutline[],
@@ -102,11 +106,12 @@ export function blendPiece(
   options: MatchOptions = DEFAULT_MATCH_OPTIONS
 ): BlendedPiece | BlendFailure {
   const bySize = [...outlines].sort((a, b) => a.size - b.size);
-  if (bySize.length === 0) return { outline: [], notches: [] };
+  if (bySize.length === 0) return { outline: [], notches: [], notchesMatched: true };
   const largest = bySize[bySize.length - 1];
   const largestNotches = largest.notches ?? [];
   if (bySize.length === 1)
-    return { outline: largest.loop.points, notches: largestNotches };
+    return { outline: largest.loop.points, notches: largestNotches, notchesMatched: true };
+  let notchesMatched = true;
   const matches: {
     size: number;
     match: OutlineMatch;
@@ -118,12 +123,12 @@ export function blendPiece(
     const match = matchOutlines(largest.loop, o.loop, options);
     if ("reason" in match) return { ...match, size: o.size };
     const pairs = matchNotches(match, largestNotches, o.notches ?? []);
-    if (!pairs) return { reason: "notch-count", size: o.size };
+    if (!pairs) notchesMatched = false;
     matches.push({
       size: o.size,
       match,
       places: placesOf(match),
-      notches: pairs.map((j) => (o.notches ?? [])[j]),
+      notches: pairs ? pairs.map((j) => (o.notches ?? [])[j]) : [],
     });
   }
   // Every place along the outlines where any size has a vertex, in order.
@@ -171,7 +176,7 @@ export function blendPiece(
     const { lo, hi, t } = between(at);
     return lo === hi ? at[hi] : mix(at[lo], at[hi], t);
   };
-  const notches = largestNotches.map((notch, n) => {
+  const notches = (notchesMatched ? largestNotches : []).map((notch, n) => {
     const at = [...matches.map((m) => m.notches[n]), notch];
     const placeOn = [
       ...matches.map((m) => placeOf(m.match, "b", m.notches[n])),
@@ -189,7 +194,7 @@ export function blendPiece(
       lo === hi ? placeOn[hi] : placeOn[lo] + (toward - placeOn[lo]) * t;
     return blendAt(((place % stretches) + stretches) % stretches);
   });
-  return { outline: distinct.map(blendAt), notches };
+  return { outline: distinct.map(blendAt), notches, notchesMatched };
 }
 
 /**
@@ -213,4 +218,43 @@ export function markingsToKeep(
       .filter((m) => m.size === -1 || nearest(value(m.centre)) === m.size)
       .map((m) => m.id)
   );
+}
+
+/**
+ * Where along a piece each measurement is, guessed from its outline: the bust at the widest point
+ * in the top half, the waist at the narrowest below it, and the hip at the widest below that.
+ * `outline` is a closed outline, `origin` is where along is 0 and `grain` is the direction it runs
+ * (a unit vector), as in `valueAlongGrain`. Distances are in the outline's units.
+ */
+export function guessLevels(outline: readonly Point2D[], origin: Point2D, grain: Point2D): Record<Measurement, number> {
+  const across = { x: -grain.y, y: grain.x };
+  const along = outline.map((p) => (p.x - origin.x) * grain.x + (p.y - origin.y) * grain.y);
+  const length = Math.max(...along);
+  const ROWS = 60;
+  // How wide the outline is across the grain at each row, from the points either side of it.
+  const widths = Array.from({ length: ROWS + 1 }, (_, i) => {
+    const at = (length * i) / ROWS;
+    const crossing: number[] = [];
+    outline.forEach((p, k) => {
+      const q = outline[(k + 1) % outline.length];
+      const a = along[k];
+      const b = along[(k + 1) % outline.length];
+      if ((a <= at && b > at) || (b <= at && a > at)) {
+        const u = (at - a) / (b - a);
+        const x = p.x + (q.x - p.x) * u;
+        const y = p.y + (q.y - p.y) * u;
+        crossing.push((x - origin.x) * across.x + (y - origin.y) * across.y);
+      }
+    });
+    return crossing.length > 1 ? Math.max(...crossing) - Math.min(...crossing) : 0;
+  });
+  const pick = (from: number, to: number, widest: boolean) => {
+    let best = Math.round(from * ROWS);
+    for (let i = best; i <= Math.round(to * ROWS); i++) if (widest ? widths[i] > widths[best] : widths[i] > 0 && (widths[best] === 0 || widths[i] < widths[best])) best = i;
+    return best;
+  };
+  const bust = pick(0.1, 0.5, true);
+  const waist = Math.max(pick(bust / ROWS + 0.1, 0.8, false), bust + 1);
+  const hip = Math.max(pick(waist / ROWS + 0.1, 0.95, true), waist + 1);
+  return { bust: (length * bust) / ROWS, waist: (length * waist) / ROWS, hip: (length * Math.min(hip, ROWS)) / ROWS };
 }
