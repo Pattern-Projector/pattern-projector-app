@@ -8,7 +8,7 @@ import { bboxOf, pointToSegment, signedArea } from "./polygon";
 import type { Point2D } from "./types";
 
 /** How corners and notches are told apart. Distances are in the outline's own units. */
-interface MatchOptions {
+export interface MatchOptions {
   /** How far either side of a point the outline is looked at to see if it turns there. */
   cornerReach: number;
   /** An outline that turns more than this (in degrees) over that stretch has a corner there. */
@@ -264,7 +264,7 @@ export interface OutlineMatch {
 }
 
 /** Why two outlines couldn't be matched, in the words of a message to the user. */
-interface MatchFailure {
+export interface MatchFailure {
   reason: "no-corners" | "corner-count" | "corner-order";
   /** The corner counts, when they're what differed. */
   counts?: [number, number];
@@ -336,12 +336,7 @@ function distanceAt(cut: Cut, i: number, share: number): number {
  */
 export function pointOnB(match: OutlineMatch, s: number): Point2D {
   const { i, share } = stretchAt(match.a, s);
-  return pointAlong(
-    match.b.points,
-    match.b.at,
-    match.b.total,
-    distanceAt(match.b, i, share)
-  );
+  return pointAtPlace(match, "b", i + share);
 }
 
 /** A notch's place along an outline: which stretch, and how far through it. */
@@ -378,4 +373,46 @@ export function matchNotches(
     inA.forEach((n, j) => (pairs[n.k] = inB[j].k));
   }
   return pairs;
+}
+
+/**
+ * Where each vertex of a and of b lies along the match: a whole number for the stretch between
+ * corners it's in, plus how far through that stretch it is (0 to 1). Points that match have the
+ * same place.
+ */
+export function placesOf(match: OutlineMatch): { a: number[]; b: number[] } {
+  const of = (cut: Cut) =>
+    cut.points.map((_, j) => {
+      const { i, share } = stretchAt(cut, cut.at[j]);
+      return i + share;
+    });
+  return { a: of(match.a), b: of(match.b) };
+}
+
+/** The point of a or b at a place along the match (see `placesOf`). */
+export function pointAtPlace(
+  match: OutlineMatch,
+  side: "a" | "b",
+  place: number
+): Point2D {
+  const cut = match[side];
+  const n = cut.corners.length;
+  const whole = Math.floor(place);
+  return pointAlong(
+    cut.points,
+    cut.at,
+    cut.total,
+    distanceAt(cut, ((whole % n) + n) % n, place - whole)
+  );
+}
+
+/** The place along the match (see `placesOf`) of the point on a or b nearest to p, such as a notch. */
+export function placeOf(
+  match: OutlineMatch,
+  side: "a" | "b",
+  p: Point2D
+): number {
+  const cut = match[side];
+  const { i, share } = stretchAt(cut, placeAlong(cut.points, cut.at, p).s);
+  return i + share;
 }
