@@ -65,15 +65,20 @@ function isAtomicGroup(item: paper.Item): boolean {
   return !!(item.data?.isGrainline || item.data?.isStamp || item.data?.isGuideline);
 }
 
-export function collectLeafItems(root: paper.Item, out: paper.Item[]) {
-  if (root.visible === false || root.data?.isHelper || root.name === "fabricBoundary") return;
+/**
+ * The lines, text and images in `root`, in drawing order. With `keepLayerHidden`, what's hidden only
+ * because its pattern layer is (a size that's turned off) is kept too.
+ */
+export function collectLeafItems(root: paper.Item, out: paper.Item[], keepLayerHidden = false) {
+  const hiddenByLayer = keepLayerHidden && typeof root.data?.layer === "string" && !root.data.seamHidden;
+  if ((root.visible === false && !hiddenByLayer) || root.data?.isHelper || root.name === "fabricBoundary") return;
   if (isAtomicGroup(root)) {
     out.push(root);
     return;
   }
   if (root.className === "Group" || root.className === "Layer") {
     for (const child of root.children || []) {
-      collectLeafItems(child, out);
+      collectLeafItems(child, out, keepLayerHidden);
     }
     return;
   }
@@ -156,7 +161,8 @@ function pathToPolyline(path: paper.Path, ancestorMatrix: paper.Matrix): Polylin
   return { points, closed };
 }
 
-function itemToPolylines(item: paper.Item): Polyline[] {
+/** The runs of points a line is drawn as, in the layer's own units (curves flattened). */
+export function itemToPolylines(item: paper.Item): Polyline[] {
   if (!paperScope) return [];
   const ancestorMatrix = getAncestorMatrixToLayer(item);
   const out: Polyline[] = [];

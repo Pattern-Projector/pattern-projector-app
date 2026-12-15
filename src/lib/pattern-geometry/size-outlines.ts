@@ -1,0 +1,89 @@
+/**
+ * Each size's outline of each piece in a pattern, so one size can be blended into the next. Every
+ * size is found on its own, closed with the lines all sizes share (a fold, a centre front drawn
+ * once), as showing one size does. The outlines are then grouped into pieces.
+ */
+import { findExtrasToKeep } from "./keep-extras";
+import type { Loop } from "./loops";
+import { DEFAULT_PIECE_OPTIONS, type PieceOptions } from "./pieces";
+import type { BBox } from "./polygon";
+import type { Stroke } from "./types";
+
+/** Outlines of one piece in two sizes next to each other: the smaller is at least this much of the larger's area... */
+const SIZE_AREA_RATIO = 0.6;
+/** ...and at least this much of its box is over the larger's. */
+const SIZE_OVERLAP = 0.8;
+
+/** One size's outline of a piece. */
+export interface SizeOutline {
+  /** Which size: its place in the list of sizes, from 0. */
+  size: number;
+  loop: Loop;
+  /** Whether it needed a line drawn once for every size to close. */
+  shared: boolean;
+}
+
+/** A piece: each size's outline of it, largest first, and the sizes it has none for. */
+export interface SizedPiece {
+  outlines: SizeOutline[];
+  missing: number[];
+}
+
+/** How much of the smaller box is inside the larger. */
+function overlapOfSmaller(a: BBox, b: BBox): number {
+  const w = Math.max(0, Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX));
+  const h = Math.max(0, Math.min(a.maxY, b.maxY) - Math.max(a.minY, b.minY));
+  const area = (r: BBox) => (r.maxX - r.minX) * (r.maxY - r.minY);
+  return (w * h) / Math.max(1, Math.min(area(a), area(b)));
+}
+
+/** Whether two outlines are the same one, found twice (a line drawn over itself, or a piece printed twice for two paper sizes). */
+function sameOutline(a: SizeOutline, b: SizeOutline, tolerance: number): boolean {
+  const near = (x: number, y: number) => Math.abs(x - y) <= tolerance;
+  const p = a.loop.bbox;
+  const q = b.loop.bbox;
+  return a.size === b.size && near(p.minX, q.minX) && near(p.minY, q.minY) && near(p.maxX, q.maxX) && near(p.maxY, q.maxY);
+}
+
+/**
+ * Each size's outlines grouped into pieces: an outline joins the piece whose last (smallest so
+ * far) outline it sits over, is near the size of, and has no outline of its size yet. An outline
+ * found twice counts once.
+ */
+function groupIntoPieces(outlines: readonly SizeOutline[], tolerance: number): SizeOutline[][] {
+  const pieces: SizeOutline[][] = [];
+  for (const o of [...outlines].sort((a, b) => b.loop.area - a.loop.area)) {
+    if (pieces.some((p) => p.some((q) => sameOutline(o, q, tolerance)))) continue;
+    const piece = pieces.find((p) => {
+      const last = p[p.length - 1];
+      return !p.some((q) => q.size === o.size) && o.loop.area >= SIZE_AREA_RATIO * last.loop.area && overlapOfSmaller(o.loop.bbox, last.loop.bbox) >= SIZE_OVERLAP;
+    });
+    if (piece) piece.push(o);
+    else pieces.push([o]);
+  }
+  return pieces;
+}
+
+/**
+ * The pattern's pieces, each with one outline for each size it has. `sizeKeys` are the line styles
+ * that tell the sizes apart, smallest first; a size is its place in that list. A line that isn't
+ * in one of those styles is shared by every size. Also returns the id of every line in an outline
+ * (counting an outline found twice), so what's left can be looked at for notches. `options` are
+ * in the lines' own units (see `scalePieceOptions`).
+ */
+export function sizeOutlines(
+  strokes: readonly Stroke[],
+  sizeKeys: readonly string[],
+  options: PieceOptions = DEFAULT_PIECE_OPTIONS,
+): { pieces: SizedPiece[]; outlineStrokeIds: ReadonlySet<string> } {
+  const found = sizeKeys.flatMap((key, size): SizeOutline[] => {
+    const extras = findExtrasToKeep(strokes, [key], options);
+    const shared = new Set(extras.sharedEdgeIds);
+    return extras.pieces.map((p) => ({ size, loop: p.boundary, shared: p.boundary.strokeIds.some((id) => shared.has(id)) }));
+  });
+  const pieces = groupIntoPieces(found, options.loop.endpointTolerance / 2).map((outlines) => {
+    const present = new Set(outlines.map((o) => o.size));
+    return { outlines, missing: sizeKeys.map((_, size) => size).filter((size) => !present.has(size)) };
+  });
+  return { pieces, outlineStrokeIds: new Set(found.flatMap((o) => o.loop.strokeIds)) };
+}
