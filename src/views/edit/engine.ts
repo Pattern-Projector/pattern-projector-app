@@ -14,6 +14,7 @@ export * from "./engine/layers";
 export * from "./engine/piece-detect";
 export * from "./engine/style-select";
 export * from "./engine/size-outlines";
+export * from "./engine/grade-size";
 export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";

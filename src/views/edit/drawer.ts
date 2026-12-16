@@ -22,7 +22,7 @@ import {
   renderFindPiecesDiscoveryBanner,
 } from "@/views/edit/find-pieces";
 import { isJoiningPieces, isPickedToJoin, startJoiningPieces, toggleJoinPiece } from "@/views/edit/join-pieces";
-import { createLayerList } from "@/components/layer-list";
+import { createLayerList, type Layer } from "@/components/layer-list";
 import { anchoredPopover } from "@/components/anchored-popover";
 import { renderButton } from "@/components/button";
 import { renderStepper } from "@/components/stepper";
@@ -966,10 +966,54 @@ function renderFabrics(actions: DrawerActions): DrawerTabSpec {
   };
 }
 
-function renderLayers(actions: DrawerActions): DrawerTabSpec | null {
+/**
+ * New size, in the Layers tab: a menu of the sizes that can be graded from the pattern's (see
+ * `newSizeChoices`). Picking one draws it in every piece, on a layer of its own.
+ */
+function newSizeButton(actions: DrawerActions): HTMLElement[] {
+  const choices = Engine.newSizeChoices();
+  // Nothing to offer: it says why, rather than not being there.
+  if (choices.length === 0) {
+    return [smallButton("add", t("Edit.newSizeTitle"), () => showToast(t("Edit.newSizeNone"), 6000), { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
+  }
+  const add = (size: Engine.NewSize) => {
+    Engine.pushHistory(t("Edit.historyAddSize").replace("{size}", size.name));
+    const { graded, failed } = Engine.addGradedSize(size);
+    Engine.syncLayoutCopies();
+    Engine.saveSettings();
+    actions.refresh();
+    actions.refreshCanvas();
+    const said = graded === 0
+      ? t("Edit.sizeNotGradedAny").replace("{size}", size.name)
+      : [tCount("Edit.sizeGraded", graded).replace("{size}", size.name), ...(failed.length > 0 ? [t("Edit.sizeNotGraded").replace("{pieces}", failed.join(", "))] : [])].join(" ");
+    showToast(said, failed.length > 0 || graded === 0 ? 6000 : 3000);
+  };
+  return [menuButton("add", t("Edit.newSizeTitle"), t("Edit.newSize"), "edit-new-size-menu",
+    choices.map((size) => ({ icon: "add" as const, label: size.name, className: "edit-new-size", run: () => add(size) })),
+    { label: t("Edit.newSize"), className: "edit-new-size-btn", row: false })];
+}
+
+/**
+ * Layers, in the drawer: the pattern's layers, and its sizes told apart by line style (as if each
+ * were a layer: hiding one first gives them layers), to show and hide, and New size. A pattern
+ * with neither says so.
+ */
+function renderLayers(actions: DrawerActions): DrawerTabSpec {
   const layers = Engine.settings.patternLayers || [];
-  if (layers.length === 0) return null;
+  // The sizes by line style, shown with the layers until they have layers of their own.
+  const bySize: Layer[] = Engine.styleSizeNames().map((name) => ({ id: `size-style-${name}`, name, visible: true }));
+  if (layers.length === 0 && bySize.length === 0) {
+    return { id: "layers", label: t("Core.layers"), actions: [], body: [el("p", { class: "edit-drawer-layers edit-drawer-hint" }, [t("Edit.noSizes")])] };
+  }
   const changed = () => {
+    // A size by line style hidden: the sizes get layers (a step), and it's the one hidden.
+    const hiddenSizes = bySize.filter((l) => l.visible === false).map((l) => l.name);
+    if (hiddenSizes.length > 0) {
+      Engine.pushHistory(t("Edit.historySizeLayers"));
+      const added = Engine.giveStyleSizesLayers();
+      Engine.setPatternLayersVisible(added.filter((l) => hiddenSizes.includes(l.name)).map((l) => l.id), false);
+      Engine.syncLayoutCopies();
+    }
     Engine.showPatternLayers();
     Engine.saveSettings();
     // Not a step, but saved with the pattern (the project view shows it).
@@ -979,12 +1023,13 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec | null {
   };
   const allVisible = layers.every((l) => l.visible !== false);
   const toggleAllLayers = () => {
+    if (allVisible) bySize.forEach((l) => (l.visible = false));
     Engine.setPatternLayersVisible(layers.map((l) => l.id), !allVisible);
     changed();
   };
   // Show all / Hide all is in the tab's action bar, not again above the sizes.
   const list = createLayerList(
-    () => Engine.settings.patternLayers || [],
+    () => [...(Engine.settings.patternLayers || []), ...bySize],
     changed,
     undefined,
     { showToggleAll: false },
@@ -993,6 +1038,7 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec | null {
     id: "layers",
     label: t("Core.layers"),
     actions: [
+      ...newSizeButton(actions),
       smallButton(
         allVisible ? "visibility" : "visibility_off",
         allVisible ? t("Common.hideAll") : t("Common.showAll"),
@@ -1028,7 +1074,7 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
   const piecesTab = renderPieces(actions);
   const fabricsTab = renderFabrics(actions);
   const layersTab = renderLayers(actions);
-  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, ...(layersTab ? [layersTab] : [])];
+  const tabs: DrawerTabSpec[] = [piecesTab, fabricsTab, layersTab];
 
   const savedTab = loadDrawerTab();
   let currentTabId: DrawerTabId = tabs.some((tab) => tab.id === savedTab) ? savedTab : "pieces";

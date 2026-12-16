@@ -85,6 +85,8 @@ function sizesOf(strokes: readonly Stroke[], styles: ReadonlyMap<string, StyleIn
   // Lines picked as one size each, when the guess below missed them.
   const picked = settings.styleSizes ?? [];
   if (picked.length >= 2) return picked.map((style, i) => ({ name: numbered(i + 1), style }));
+  // No lines (a piece not loaded yet, or emptied): no sizes, and no drawing to frame.
+  if (strokes.length === 0) return [];
   // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.
   const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((pl) => pl.points)));
   const far = Math.max(box.maxX - box.minX, box.maxY - box.minY);
@@ -130,10 +132,10 @@ interface SizedMarking {
   centre: Point2D;
 }
 
-/** The biggest piece in a layer that has more than one size, ready to blend. */
+/** A piece that has more than one size, ready to blend or grade. */
 export interface BlendablePiece {
   /** The sizes the piece has an outline for, smallest first (by how big the outlines are). */
-  sizes: { id: string; name: string; /** How its lines are drawn, for a size told apart by line style. */ look?: LineLook }[];
+  sizes: { id: string; name: string; /** Its line style, for a size told apart by line style. */ style?: string; /** How its lines are drawn, for a size told apart by line style. */ look?: LineLook }[];
   /** Every size of the pattern, in the order they were found, to say which is nearest when a piece lacks one. */
   patternOrder: string[];
   /** Each size's outline of it, with its notches (and the marks they are). A size is its place in `sizes`. */
@@ -150,16 +152,30 @@ export interface BlendablePiece {
  * told apart.
  */
 export function blendablePieceOf(layer: paper.Layer): BlendablePiece | null {
-  const { sizes, keys, strokes, items, looks } = sizedStrokes(layer);
-  if (keys.length < 2) return null;
-  const { pieces, outlineStrokeIds } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
-  const piece = pieces
-    .filter((p) => p.outlines.length >= 2)
-    .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)[0];
-  if (!piece) return null;
+  return sizedPiecesOf(layer)[0] ?? null;
+}
 
+/** Every piece in a layer that has an outline for two or more sizes (see `blendablePieceOf`), biggest first. */
+export function sizedPiecesOf(layer: paper.Layer): BlendablePiece[] {
+  const { sizes, keys, strokes, items, looks } = sizedStrokes(layer);
+  if (keys.length < 2) return [];
+  const { pieces, outlineStrokeIds } = sizeOutlines(strokes, keys, EDIT_PIECE_OPTIONS);
   const options = scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72);
   const marks = sizeMarks(strokes, outlineStrokeIds, keys, (s) => !items.get(s.id)?.dashArray?.length, options);
+  return pieces
+    .filter((p) => p.outlines.length >= 2)
+    .sort((a, b) => b.outlines[0].loop.area - a.outlines[0].loop.area)
+    .map((piece) => readyToBlend(piece, { sizes, keys, strokes, items, looks }, outlineStrokeIds, marks, options));
+}
+
+/** A piece with its sizes in order, its notches and its markings. */
+function readyToBlend(
+  piece: SizedPiece,
+  { sizes, keys, strokes, items, looks }: Omit<ReturnType<typeof sizedStrokes>, "keys"> & { keys: string[] },
+  outlineStrokeIds: ReadonlySet<string>,
+  marks: ReturnType<typeof sizeMarks>,
+  options: ReturnType<typeof scaleMatchOptions>,
+): BlendablePiece {
   const hits = piece.outlines.map((o) => notchHits(o.loop, o.size, marks, options));
   const notchIds = new Set(hits.flatMap((h) => h.map((n) => n.id)));
   const sizeOf = (id: string) => keys.indexOf(strokes.find((s) => s.id === id)?.styleKey ?? "");
@@ -180,7 +196,7 @@ export function blendablePieceOf(layer: paper.Layer): BlendablePiece | null {
   const sizedOutlineIds = piece.outlines.flatMap((o) => o.loop.strokeIds).filter((id) => sizeOf(id) >= 0);
   return {
     // A size told apart by line style has no name of its own: it's named for its place.
-    sizes: bySmallest.map((o, rank) => ({ id: sizeIdOf(sizes[o.size]), name: sizes[o.size].style ? numbered(rank + 1) : sizes[o.size].name, look: sizes[o.size].style ? looks.get(sizes[o.size].style!) : undefined })),
+    sizes: bySmallest.map((o, rank) => ({ id: sizeIdOf(sizes[o.size]), name: sizes[o.size].style ? numbered(rank + 1) : sizes[o.size].name, style: sizes[o.size].style, look: sizes[o.size].style ? looks.get(sizes[o.size].style!) : undefined })),
     patternOrder: sizes.map(sizeIdOf),
     outlines: piece.outlines.map((o, i) => ({ size: rankOf.get(o.size)!, loop: o.loop, notches: hits[i].map((n) => n.p), notchItems: itemsOf(hits[i].map((n) => n.id)) })),
     sourceItems: itemsOf(new Set([...sizedOutlineIds, ...notchIds].filter((id) => sizeOf(id) >= 0))),

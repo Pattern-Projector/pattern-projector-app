@@ -13,6 +13,7 @@ when that matters.
 ### Added
 - Blend sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole.
 - Measure shows the length of each line between corners.
+- New size, in the Layers tab: grade the next size down or up from the pattern's sizes, named on from them (36 to 38, XL to XXL, Size 28/30 to Size 32/34). It goes in every piece on a layer of its own, with notches and markings following, and the next size after it can be graded from it. A pattern that tells sizes apart by line style shows its sizes in the Layers tab too, to show and hide, and they get a layer each when one is hidden or a size is added.
 
 ## 2026-12-14
 

@@ -698,6 +698,12 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
 .view-edit .edit-drawer-layers {
   padding: 0.35rem 0.25rem;
 }
+/* A pattern without layers, which gets them when a new size is added. */
+.view-edit .edit-drawer-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
 .view-edit .edit-drawer-layers .shared-tab-container {
   display: block;
   padding: 0;

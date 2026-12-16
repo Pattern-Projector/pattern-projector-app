@@ -11,7 +11,7 @@
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
-import { blendPiece, markingsToKeep, valueAlongGrain } from "@/lib/pattern-geometry/blend-sizes";
+import { blendPiece, directionAt, markingsToKeep, valueAlongGrain } from "@/lib/pattern-geometry/blend-sizes";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { MEASUREMENTS, type Measurement } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
@@ -171,19 +171,6 @@ function valueFn(): (p: Point2D) => number {
     origin,
     grain,
   );
-}
-
-/** The direction of the outline at a point of it, in degrees. */
-function directionAt(points: readonly Point2D[], p: Point2D): number {
-  let best = { d: Infinity, angle: 0 };
-  for (let i = 0; i < points.length; i++) {
-    const a = points[i];
-    const b = points[(i + 1) % points.length];
-    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-    const d = Math.hypot(mid.x - p.x, mid.y - p.y);
-    if (d < best.d) best = { d, angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
-  }
-  return best.angle;
 }
 
 /** Why a piece can't be blended, in words for the person. */

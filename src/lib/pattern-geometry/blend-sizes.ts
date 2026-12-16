@@ -258,3 +258,14 @@ export function guessLevels(outline: readonly Point2D[], origin: Point2D, grain:
   const hip = Math.max(pick(waist / ROWS + 0.1, 0.95, true), waist + 1);
   return { bust: (length * bust) / ROWS, waist: (length * waist) / ROWS, hip: (length * Math.min(hip, ROWS)) / ROWS };
 }
+
+/** The direction of a closed outline at a point of it (the side nearest it), in degrees. */
+export function directionAt(points: readonly Point2D[], p: Point2D): number {
+  let best = { d: Infinity, angle: 0 };
+  points.forEach((a, i) => {
+    const b = points[(i + 1) % points.length];
+    const d = Math.hypot((a.x + b.x) / 2 - p.x, (a.y + b.y) / 2 - p.y);
+    if (d < best.d) best = { d, angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+  });
+  return best.angle;
+}
