@@ -6,7 +6,6 @@ import "../alterations/blend-sizes";
 
 describe("Blending between sizes", () => {
   let scope: paper.PaperScope;
-  const alter = AlterEngine.alterState;
   const layerNamed = (name: string) => scope.project.layers.find((l) => l.name === name);
 
   /** A piece's outline as drawn for a size: a rectangle centred at 400, 400, with a notch cut into its top edge. */
@@ -43,19 +42,26 @@ describe("Blending between sizes", () => {
     scope.project.clear();
   });
 
-  it("takes one size for the whole piece, leaving that size's outline and its notch", () => {
+  type Saved = { lines: { at: number; size: string }[] };
+  const now = () => AlterEngine.openDefinition()!.current() as Saved;
+  const sizesNow = () => now().lines.map((l) => l.size);
+
+  it("starts with two lines, the smallest size at the top one and the largest at the bottom", () => {
+    Engine.settings.measurementSizes = null;
     AlterEngine.startAlteration("blend_sizes");
-    expect(alter.mode).toBe("blend_sizes");
+    expect(sizesNow()).toEqual(["layer-8", "layer-12"]);
+  });
+
+  it("with one line, takes its size for the whole piece, leaving that size's outline and its notch", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.removeBlendLine(0);
+    AlterEngine.pickBlendSize(0, "layer-10");
     expect(AlterEngine.blendProblem()).toBeNull();
-    // A piece that uses one measurement is that size all over.
-    AlterEngine.setBlendUses("bust", false);
-    AlterEngine.setBlendUses("hip", false);
     expect(AlterEngine.isAlterationReady()).toBe(true);
     AlterEngine.commitAlteration();
 
     const piece = layerNamed("Front (Altered)")!;
-    expect(layerNamed("Front (Altered)")?.data.alterationRecord.type).toBe("blend_sizes");
-    expect(piece.data.alterationRecord.settings.used).toEqual(["waist"]);
+    expect(piece.data.alterationRecord.settings.lines).toMatchObject([{ size: "layer-10" }]);
     // Only the size 10 outline is left, with one notch.
     const closed = outlines(piece);
     expect(closed).toHaveLength(1);
@@ -67,37 +73,56 @@ describe("Blending between sizes", () => {
     expect(notches[0].bounds.center.y).toBeCloseTo(400 - 220 + 6, 3);
   });
 
-  it("blends down the piece from the size at the top to the size at the bottom", () => {
+  it("blends down the piece from the top line's size to the bottom line's", () => {
     AlterEngine.startAlteration("blend_sizes");
     AlterEngine.commitAlteration();
-    const piece = layerNamed("Front (Altered)")!;
-    const blended = outlines(piece);
+    const blended = outlines(layerNamed("Front (Altered)")!);
     expect(blended).toHaveLength(1);
-    // Between the smallest (200 wide) and the largest (280), and no wider than that.
     expect(blended[0].bounds.width).toBeGreaterThan(200);
     expect(blended[0].bounds.width).toBeLessThanOrEqual(280.001);
-    expect(piece.data.alterationRecord.settings.used).toEqual(["bust", "waist", "hip"]);
-    expect(Object.keys(piece.data.alterationRecord.settings.levels)).toEqual(["bust", "waist", "hip"]);
   });
 
-  it("moves a level line with its handle, keeping the lines in order", () => {
+  it("adds a line between the others, and removes all but the last", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.addBlendLine();
+    const at = now().lines.map((l) => l.at);
+    expect(at).toHaveLength(3);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    AlterEngine.removeBlendLine(0);
+    AlterEngine.removeBlendLine(0);
+    AlterEngine.removeBlendLine(0);
+    expect(now().lines).toHaveLength(1);
+  });
+
+  it("moves a line with its handle, without crossing the line below", () => {
     AlterEngine.startAlteration("blend_sizes");
     const def = AlterEngine.openDefinition()!;
-    const before = def.current() as { levels: Record<string, number> };
-    const handle = def.handles!().find((h) => h.key === "waist")!;
-    def.moveHandle!("waist", new scope.Point(handle.point.x, handle.point.y + 5000));
-    const after = def.current() as { levels: Record<string, number> };
-    // Dragged past the hip line, it stops just short of it.
-    expect(after.levels.waist).toBeGreaterThan(before.levels.waist);
-    expect(after.levels.waist).toBeLessThan(after.levels.hip);
-    def.moveHandle!("bust", new scope.Point(handle.point.x, -5000));
-    expect((def.current() as { levels: Record<string, number> }).levels.bust).toBe(0);
+    const handle = def.handles!().find((h) => h.key === "line:0")!;
+    def.moveHandle!("line:0", new scope.Point(handle.point.x, handle.point.y + 5000));
+    const [a, b] = now().lines;
+    expect(a.at).toBeLessThan(b.at);
+  });
+
+  it("opens a blend saved with bust, waist and hip as a line for each, where it was", () => {
+    const old = { type: "blend_sizes", v: 1, originalLayerName: "Front", settings: { used: ["bust", "waist", "hip"], levels: { bust: 48, waist: 96, hip: 144 } } };
+    expect(AlterEngine.settingsOf(old as never)).toEqual({
+      lines: [{ at: 48, size: "layer-8" }, { at: 96, size: "layer-10" }, { at: 144, size: "layer-12" }],
+      angle: 0,
+    });
+    // A sleeve that took the bust alone is one line.
+    expect(AlterEngine.settingsOf({ ...old, settings: { ...old.settings, used: ["bust"] } } as never)).toMatchObject({ lines: [{ size: "layer-8" }] });
+  });
+
+  it("opens a blend saved with bands as a line at each edge of the band", () => {
+    const old = { type: "blend_sizes", v: 2, originalLayerName: "Front", settings: { sizes: ["layer-8", "layer-12"], lines: [{ at: 100, width: 40 }], angle: 0 } };
+    expect(AlterEngine.settingsOf(old as never)).toEqual({ lines: [{ at: 80, size: "layer-8" }, { at: 120, size: "layer-12" }], angle: 0 });
   });
 
   it("says why when a piece's sizes can't be matched, and can't be applied", () => {
     // The largest size is a triangle: its corners can't be matched to the other sizes'.
     scope.project.activeLayer.children.filter((c) => c.data.layer === "layer-12").forEach((c) => c.remove());
     new scope.Path({ segments: [[260, 160], [540, 160], [260, 640]], closed: true, strokeColor: "black", strokeWidth: 1, data: { layer: "layer-12" }, parent: scope.project.activeLayer });
+    Engine.settings.measurementSizes = { bust: "layer-10", hip: "layer-12" };
     AlterEngine.startAlteration("blend_sizes");
     expect(AlterEngine.blendProblem()).toMatch(/Couldn't match the sizes of Front/);
     expect(AlterEngine.isAlterationReady()).toBe(false);
@@ -130,15 +155,14 @@ describe("Blending between sizes", () => {
     // Size 12 is a triangle: its corners can't be matched to the others'.
     const l = new scope.Path({ segments: [[260, 160], [540, 160], [260, 640]], closed: true, strokeColor: "black", strokeWidth: 1, data: { layer: "layer-12" }, parent: scope.project.activeLayer });
     scope.project.activeLayer.getItems({ data: { layer: "layer-12" } }).filter((i) => i !== l).forEach((i) => i.remove());
-    Engine.settings.measurementSizes = { bust: "layer-8", waist: "layer-8", hip: "layer-10" };
+    Engine.settings.measurementSizes = { bust: "layer-10", hip: "layer-8" };
     AlterEngine.startAlteration("blend_sizes");
     expect(AlterEngine.blendProblem()).toBeNull();
-    Engine.settings.measurementSizes = { bust: "layer-8", waist: "layer-10", hip: "layer-12" };
-    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.pickBlendSize(1, "layer-12");
     expect(AlterEngine.blendProblem()).toMatch(/corners/);
   });
 
-  it("tints the piece from blue through purple to yellow, and puts a picker at the end of each level line", () => {
+  it("tints the piece from blue through purple to yellow, and marks each line with its size", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     host.appendChild(scope.view.element);
@@ -148,14 +172,66 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.sizeColour(0)).toBe("#2563eb");
     expect(AlterEngine.sizeColour(0.5)).toBe("#7341a8");
     expect(AlterEngine.sizeColour(1)).toBe("#f2b632");
-    const pickers = [...host.querySelectorAll<HTMLElement>(".edit-level-picker")];
-    expect(pickers.map((p) => p.dataset.measurement)).toEqual(["bust", "waist", "hip"]);
-    // Picking a size there is the same as in the toolbar.
-    AlterEngine.pickBlendSize("hip", "layer-10");
-    expect(host.querySelector('[data-measurement="hip"] .dropdown-label')?.textContent).toContain("Size 10");
+    expect(host.querySelectorAll("[data-line]")).toHaveLength(2);
+    AlterEngine.pickBlendSize(1, "layer-10");
+    expect(host.querySelector('[data-line="1"] .dropdown-label')?.textContent).toContain("Size 10");
+    host.querySelector<HTMLElement>(".edit-blend-remove-line")!.click();
+    expect(host.querySelectorAll("[data-line]")).toHaveLength(1);
     AlterEngine.cancelAlteration();
     expect(host.querySelector(".edit-level-pickers")).toBeNull();
     host.remove();
+  });
+
+  it("keeps the colours when the guides are drawn again for a zoom", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    Engine.settings.zoom = 3;
+    AlterEngine.openDefinition()!.drawGuides!();
+    const tint = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isHelper && i.className === "Path" && !!i.fillColor && i.fillColor.type === "gradient" });
+    expect(tint).toHaveLength(1);
+  });
+
+  const grainlineTo = (x: number, y: number) => {
+    const group = new scope.Group({ parent: scope.project.activeLayer });
+    group.data = { isGrainline: true, grainlineArrows: "both" };
+    new scope.Path.Line({ from: [400, 400], to: [400 + x, 400 + y], strokeColor: "black", parent: group });
+  };
+  const angleNow = () => (AlterEngine.openDefinition()!.current() as { angle: number }).angle;
+
+  it("blends along the grainline to start with", () => {
+    grainlineTo(0, 100);
+    AlterEngine.startAlteration("blend_sizes");
+    expect(angleNow()).toBeCloseTo(0);
+  });
+
+  it("starts upright on a piece cut on the bias", () => {
+    grainlineTo(100, 100);
+    AlterEngine.startAlteration("blend_sizes");
+    expect(angleNow()).toBeCloseTo(45);
+  });
+
+  it("turns with its handle, settling on 45° and 90°, and keeps the turn with the step", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    const def = AlterEngine.openDefinition()!;
+    const turnTo = (degrees: number) => {
+      const r = (degrees * Math.PI) / 180;
+      def.moveHandle!("turn", new scope.Point(400 + 300 * Math.sin(r), 400 - 300 * Math.cos(r)));
+    };
+    turnTo(20);
+    expect(angleNow()).toBeCloseTo(20);
+    turnTo(43);
+    expect(angleNow()).toBe(45);
+    turnTo(88);
+    expect(angleNow()).toBe(90);
+    AlterEngine.commitAlteration();
+    expect(AlterEngine.savedAlteration(layerNamed("Front (Altered)")!)?.settings).toMatchObject({ angle: 90 });
+  });
+
+  it("mixes the colours in HSL, the short way round the hues", () => {
+    // Halfway from purple to yellow is a warm red, not the brown that mixing in RGB gives.
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(AlterEngine.sizeColour(0.75).slice(i, i + 2), 16));
+    expect(r).toBeGreaterThan(180);
+    expect(r).toBeGreaterThan(g);
+    expect(r).toBeGreaterThan(b);
   });
 
   it("has nothing to blend in a pattern with one size", () => {
@@ -165,25 +241,12 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.blendProblem()).toMatch(/can't be told apart/);
   });
 
-  it("needs a measurement to use, and picking a size has the piece use it again", () => {
-    AlterEngine.startAlteration("blend_sizes");
-    for (const m of ["bust", "waist", "hip"] as const) AlterEngine.setBlendUses(m, false);
-    expect(AlterEngine.isAlterationReady()).toBe(false);
-    expect(AlterEngine.blendProblem()).toMatch(/at least one measurement/);
-    AlterEngine.pickBlendSize("waist", "layer-12");
-    expect(AlterEngine.blendUses("waist")).toBe(true);
-    expect(AlterEngine.isAlterationReady()).toBe(true);
-    expect(Engine.settings.measurementSizes?.waist).toBe("layer-12");
-    expect(AlterEngine.blendSizeChoices().map((s) => s.name)).toEqual(["Size 8", "Size 10", "Size 12"]);
-  });
-
   it("is a step: it can be opened again and changed", () => {
     AlterEngine.startAlteration("blend_sizes");
-    AlterEngine.setBlendUses("bust", false);
-    AlterEngine.setBlendUses("waist", false);
+    AlterEngine.removeBlendLine(0);
     AlterEngine.commitAlteration();
     const piece = layerNamed("Front (Altered)")!;
     expect(AlterEngine.alterationSteps(piece).map((s) => s.type)).toEqual(["blend_sizes"]);
-    expect(AlterEngine.savedAlteration(piece)?.settings).toMatchObject({ used: ["hip"] });
+    expect(AlterEngine.savedAlteration(piece)?.settings).toMatchObject({ lines: [{ size: "layer-12" }] });
   });
 });

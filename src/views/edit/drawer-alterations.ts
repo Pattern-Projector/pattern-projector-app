@@ -188,6 +188,25 @@ export function renderAlterations(
   // Why only the last step has an ×.
   const hint = !stepOpen && steps.length > 1 ? t("Edit.lastStepHint") : null;
 
+  // The piece as it was before all of these, to compare with.
+  const original = altering ? (alter.stepOriginalName ?? alter.originalLayerName) : Engine.alterationOriginalName(layer);
+  const hasOriginal = !!original && !!Engine.paperScope?.project.layers.some((l) => l.name === original);
+  const showing = hasOriginal && AlterEngine.isOriginalShown(original!);
+  const compare = rows.length > 0 && hasOriginal
+    ? renderButton({
+        variant: "ghost",
+        icon: showing ? "visibility" : "visibility_off",
+        text: t("Edit.showOriginal"),
+        active: showing,
+        className: "edit-alter-show-original",
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          AlterEngine.setOriginalShown(showing ? null : original);
+          redraw();
+        },
+      })
+    : null;
+
   const add = renderButton({
     variant: "ghost",
     icon: "add",
@@ -200,6 +219,7 @@ export function renderAlterations(
     },
   });
   return el("div", { class: "edit-alter-steps" }, [
+    ...(compare ? [compare] : []),
     ...rows,
     el("div", { class: "edit-alter-step-actions" }, [add]),
     ...(hint ? [el("p", { class: "edit-drawer-note edit-alter-hint" }, [hint])] : []),

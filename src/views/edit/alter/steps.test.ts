@@ -5,6 +5,7 @@ import * as AlterEngine from "../alter-engine";
 import { listedPieces, renderAlterations } from "../drawer-alterations";
 import { deletePieceLayer } from "../delete";
 import { importInitialSvg } from "../import-initial";
+import { alignTo } from "./show-original";
 import type { SavedAlteration, SlashSettings } from "./types";
 
 /** A slash and spread step's settings. */
@@ -255,6 +256,58 @@ describe("A piece's slash and spread steps", () => {
     const list = panel(piece);
     expect(list.querySelector(".edit-alter-hint")?.textContent).toBe("Only the last alteration can be deleted.");
     expect(list.querySelectorAll(".edit-alter-step-delete")).toHaveLength(1);
+  });
+
+  it("Show original draws the piece as it was under it, following it when it's moved", () => {
+    const piece = twoSteps();
+    new scope.Layer({ name: "Background" });
+    const ghosts = () => {
+      AlterEngine.syncShownOriginal();
+      return scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isShownOriginal });
+    };
+    expect(ghosts()).toHaveLength(0);
+    panel(piece).querySelector<HTMLElement>(".edit-alter-show-original")!.click();
+    expect(ghosts()).toHaveLength(1);
+    expect(panel(piece).querySelector(".edit-alter-show-original")?.getAttribute("aria-pressed")).toBe("true");
+    panel(piece).querySelector<HTMLElement>(".edit-alter-show-original")!.click();
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("the original stays with the part that wasn't altered when the piece is moved", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.applySpread(1.5);
+    AlterEngine.commitAlteration();
+    const piece = layerNamed("Skirt (Altered)");
+    new scope.Layer({ name: "Background" });
+    AlterEngine.setOriginalShown("Skirt");
+    try {
+      Engine.translateLayerItems(piece, new paper.Point(137, 61));
+      AlterEngine.syncShownOriginal();
+      const ghost = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isShownOriginal })[0];
+      expect(ghost.bounds.x).toBeCloseTo(237, 0);
+      expect(ghost.bounds.y).toBeCloseTo(161, 0);
+    } finally {
+      AlterEngine.setOriginalShown(null);
+      AlterEngine.syncShownOriginal();
+    }
+  });
+
+  it("the original lines up with a piece that was moved and turned", () => {
+    const from = new scope.Path({ segments: [[0, 0], [200, 0], [230, 300], [0, 340]], closed: true, insert: false });
+    const to = from.clone({ insert: false }) as paper.Path;
+    to.segments[2].point = new paper.Point(290, 310);
+    to.rotate(30, new paper.Point(0, 0));
+    to.translate(new paper.Point(500, 120));
+    const m = alignTo([from], [to]);
+    for (const i of [0, 1, 3]) expect(m.transform(from.segments[i].point).getDistance(to.segments[i].point)).toBeLessThan(0.75);
+  });
+
+  it("the original lines up with a piece that was flipped", () => {
+    const from = new scope.Path({ segments: [[0, 0], [200, 0], [230, 300], [0, 340]], closed: true, insert: false });
+    const to = from.clone({ insert: false }) as paper.Path;
+    to.scale(-1, 1, new paper.Point(400, 0));
+    const m = alignTo([from], [to]);
+    for (const i of [0, 1, 2, 3]) expect(m.transform(from.segments[i].point).getDistance(to.segments[i].point)).toBeLessThan(0.75);
   });
 
   it("an added seam is in the panel too, and its × takes it off", () => {

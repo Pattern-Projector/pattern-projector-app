@@ -278,6 +278,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () =
   let notchCount: NotchCount | null = null;
   const renderDrawings = () => {
     drawFabricBoundary();
+    AlterEngine.syncShownOriginal();
     // On top of the open piece: its sides and lines to choose from.
     renderCuttingChoices();
     // Picking pieces to join: the ones picked, on top.

@@ -11,3 +11,4 @@ export * from "./seam-allowance";
 export * from "./registry";
 export * from "./lifecycle";
 export * from "./steps";
+export { isOriginalShown, setOriginalShown, syncShownOriginal } from "./show-original";

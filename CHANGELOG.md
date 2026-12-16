@@ -11,7 +11,7 @@ when that matters.
 ## [Unreleased]
 
 ### Added
-- Blend sizes: pick a size for your bust, waist and hip, then redraw a piece to pass smoothly from one size to the next down its length, with its notches following. A piece can also take one measurement's size whole, like a sleeve.
+- Blend sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole.
 - Measure shows the length of each line between corners.
 
 ## 2026-12-14

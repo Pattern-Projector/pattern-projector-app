@@ -280,7 +280,7 @@ export function renderOriginalGhost() {
  * drawn as open lines, as from a PDF), the biggest of them. A logo or a letter can be closed, so
  * size decides, not being closed. With neither, its longest lines.
  */
-function outlinesOf(layer: paper.Layer): paper.PathItem[] {
+export function outlinesOf(layer: paper.Layer): paper.PathItem[] {
   const paths = layer.getItems({
     match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath",
   }) as paper.PathItem[];
