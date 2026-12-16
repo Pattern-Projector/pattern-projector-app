@@ -35,6 +35,7 @@
     "demo-pattern": "node marketing/demo-pattern/build.mjs",
     "feature-graphic": "node marketing/feature-graphic/build.mjs",
     "shots": "playwright test -c playwright.shots.config.ts",
+    "perf:edit": "playwright test -c playwright.perf.config.ts",
     "shots:bust": "SHOTS_RECORD=1 SHOTS_CHROMIUM=1 playwright test -c playwright.shots.config.ts --project=ipad-13 --headed --timeout=0"
   },
   "repository": {

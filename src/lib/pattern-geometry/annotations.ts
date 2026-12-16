@@ -2,7 +2,7 @@
  * Naming pieces from text inside them, reading "Cut 2 / on fold" notes, and finding each piece's
  * grainline among the lines inside its outline.
  */
-import { bboxContainsPoint, pointInPolygon, pointToSegment, polylineLength } from "./polygon";
+import { bboxContainsPoint, bboxOf, bboxOfRuns, bboxesOverlap, pointInPolygon, pointToSegment, polylineLength, type BBox } from "./polygon";
 import { isCutNote } from "./cut-notes";
 import type { DetectedPiece } from "./pieces";
 import type { Point2D, Stroke } from "./types";
@@ -325,11 +325,12 @@ export function findGrainlineCandidates(
   const maxShortStrokeLen = Math.max(64, diag * 0.22);
 
   const candidates: ShaftCandidate[] = [];
-  const shortStrokes: { id: string; points: Point2D[]; length: number }[] = [];
+  const shortStrokes: { id: string; points: Point2D[]; length: number; box: BBox }[] = [];
 
   for (const s of strokes) {
     if (excludedStrokeIds.has(s.id)) continue;
-    // Quick bbox check against piece bbox
+    // Quick bbox check against piece bbox: a line whose box is clear of the piece's has no point in it.
+    if (!bboxesOverlap(bboxOfRuns(s.polylines), bbox)) continue;
     const allPts = s.polylines.flatMap((pl) => pl.points);
     if (allPts.length < 2) continue;
     if (!allPts.some((p) => bboxContainsPoint(bbox, p))) continue;
@@ -393,6 +394,7 @@ export function findGrainlineCandidates(
         id: s.id,
         points: allPts,
         length: totalStrokeLen,
+        box: bboxOf(allPts),
       });
     }
   }
@@ -477,10 +479,13 @@ export function findGrainlineCandidates(
       ) {
         continue;
       }
+      // A line with a point this close to a tip has its box (grown by as much) round the tip.
       const nearStart =
+        bboxContainsPoint(sh.box, c.start, tipSnapRadius) &&
         sh.points.some((p) => Math.hypot(p.x - c.start.x, p.y - c.start.y) <= tipSnapRadius) &&
         sh.points.every((p) => Math.hypot(p.x - c.start.x, p.y - c.start.y) <= arrowRadius);
       const nearEnd =
+        bboxContainsPoint(sh.box, c.end, tipSnapRadius) &&
         sh.points.some((p) => Math.hypot(p.x - c.end.x, p.y - c.end.y) <= tipSnapRadius) &&
         sh.points.every((p) => Math.hypot(p.x - c.end.x, p.y - c.end.y) <= arrowRadius);
       if (nearStart || nearEnd) {

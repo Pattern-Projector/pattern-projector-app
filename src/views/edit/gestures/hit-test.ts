@@ -129,6 +129,61 @@ function collectBendablePaths(
   }
 }
 
+/**
+ * Whether paper.js's hit test of the path's stroke could find pt: false only when it surely
+ * can't. paper.js looks along the whole path for its nearest point, slow for a long outline,
+ * and with the pointer inside a piece every one of its outlines is near by its bounds. But a
+ * curve is inside the box of its points and handles, so pt has to be near one of those boxes:
+ * within the reach and half the stroke (with room to spare). Only at the path's points (its
+ * corners and ends) can a mitred or square stroke reach further.
+ */
+export function mayReach(path: paper.Path, pt: paper.Point, tolerance: number): boolean {
+  if (!path.matrix.isIdentity()) return true;
+  const segs = path.segments;
+  const n = segs.length;
+  if (n === 0) return false;
+  let radius = 0;
+  let corner = 0;
+  if (path.strokeColor && path.strokeWidth > 0) {
+    const half = path.strokeWidth / 2;
+    let local = half;
+    if (!path.strokeScaling) {
+      // Its width is on screen: in the path's own coordinates, as wide as the least scale makes it.
+      const m = path.globalMatrix;
+      const sum = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d;
+      const det = m.a * m.d - m.b * m.c;
+      const least = Math.sqrt(Math.max(0, (sum - Math.sqrt(Math.max(0, sum * sum - 4 * det * det))) / 2)) * (path.view?.zoom ?? 1);
+      if (!(least > 1e-9)) return true;
+      local = half / least;
+    }
+    radius = local;
+    corner = Math.max(path.miterLimit, Math.SQRT2) * Math.max(half, local);
+  }
+  const along = (tolerance + radius) * 1.5;
+  const atPoints = (tolerance + Math.max(radius, corner)) * 1.5;
+  const x = pt.x;
+  const y = pt.y;
+  for (let i = 0; i < n; i++) {
+    const p = segs[i].point;
+    if (Math.abs(p.x - x) <= atPoints && Math.abs(p.y - y) <= atPoints) return true;
+  }
+  const count = path.closed ? n : n - 1;
+  for (let i = 0; i < count; i++) {
+    const a = segs[i];
+    const b = segs[(i + 1) % n];
+    const p1 = a.point;
+    const p2 = b.point;
+    const h1x = p1.x + a.handleOut.x;
+    const h1y = p1.y + a.handleOut.y;
+    const h2x = p2.x + b.handleIn.x;
+    const h2y = p2.y + b.handleIn.y;
+    if (x < Math.min(p1.x, p2.x, h1x, h2x) - along || x > Math.max(p1.x, p2.x, h1x, h2x) + along) continue;
+    if (y < Math.min(p1.y, p2.y, h1y, h2y) - along || y > Math.max(p1.y, p2.y, h1y, h2y) + along) continue;
+    return true;
+  }
+  return false;
+}
+
 /** The line (between two points of a path) under pt, or null; near a point, the point is what's grabbed. */
 export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null {
   const project = Engine.paperScope?.project;
@@ -150,6 +205,7 @@ export function bendableCurveAt(pt: paper.Point, tolerance: number): Bend | null
   // The nearest line within reach, not the one drawn on top (see pathAt).
   let best: { bend: Bend; dist: number } | null = null;
   for (const c of candidates) {
+    if (!mayReach(c.path, c.hitPt, c.hitTol)) continue;
     const parentIdentity = c.parent.className === "Layer" && c.parent.matrix.isIdentity();
     for (const hit of c.path.hitTestAll(c.hitPt, { stroke: true, tolerance: c.hitTol })) {
       const curve = hit.location?.curve;

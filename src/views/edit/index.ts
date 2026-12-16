@@ -94,6 +94,9 @@ export async function renderEditView(): Promise<ViewResult> {
     },
   });
 
+  // The sizes told apart by line style are found in the background: the drawer's sizes, once they're in.
+  Engine.setSizesFoundHook(() => refreshUI());
+
   const fitToScreen = createFitToScreen({ canvas, strip, drawerSlot, isDrawerOpen: () => drawerOpen });
 
   /** As on the rail: a tool's key turns it on, or goes back to Select if it's already on. */
@@ -437,6 +440,7 @@ export async function renderEditView(): Promise<ViewResult> {
       destroyed = true;
       unplaceDrawer();
       Engine.setHistoryHooks({ onChange: undefined });
+      Engine.setSizesFoundHook(null);
       saver.destroy();
       closeFindPiecesWizard();
       cancelJoiningPieces();

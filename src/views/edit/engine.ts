@@ -73,6 +73,8 @@ import {
   setHandlesHooks,
   setGuidelineHooks,
   setRectangleHooks,
+  setActiveRectangleItem,
+  setActiveNotch,
   setActiveGrainlineItem,
   setGrainlineHooks,
   setActiveStampItem,
@@ -259,6 +261,13 @@ setHistoryHooks({
   onRestored: () => {
     // Going back or forward replaces the pattern: the line that was picked isn't in it now.
     clearPathHandles();
+    // Nor are the tools' own items: held on to, each would keep the whole pattern that was
+    // replaced alive (all of a big pattern's lines, on every undo).
+    setActiveRectangleItem(null);
+    setActiveGrainlineItem(null);
+    setActiveStampItem(null);
+    setActiveNotch(null);
+    setActiveSeamAllowancePath(null);
     // Layers shown or hidden since then stay as they are now.
     showPatternLayers();
     syncLayoutCopies();

@@ -64,6 +64,13 @@ interface ItemInternals {
 const internals = (item: paper.Item) => item as unknown as ItemInternals;
 const isHelper = (item: paper.Item) => !!internals(item)._data?.isHelper;
 
+/** The line being drawn with the pen: each point changes it, so, like the helpers, it's drawn
+ * over the pattern's picture while it's on top, not the whole pattern again for each point. */
+let beingDrawn: paper.Item | null = null;
+export function setBeingDrawn(item: paper.Item | null) {
+  beingDrawn = item;
+}
+
 // Single reusable offscreen canvas for viewport/tile-clamped container blending.
 let sharedBlendCanvas: HTMLCanvasElement | null = null;
 let blendDepth = 0;
@@ -97,6 +104,25 @@ function isWithin(item: paper.Item, set: Set<paper.Item>): boolean {
     if (set.has(i)) return true;
   }
   return false;
+}
+
+/**
+ * Runs fn, which takes things out of the project and puts them back just where they were (as
+ * saving a step in the history does): the pattern's picture is still right after it.
+ */
+export function asItWas<T>(project: paper.Project, fn: () => T): T {
+  const tracker = trackers.get(project);
+  if (!tracker) return fn();
+  const stale = tracker.stale;
+  const added = new Set(tracker.added);
+  const changed = new Set(tracker.changed);
+  try {
+    return fn();
+  } finally {
+    tracker.stale = stale;
+    tracker.added = added;
+    tracker.changed = changed;
+  }
 }
 
 let trackingInstalled = false;
@@ -148,7 +174,10 @@ function helpersOnTop(project: paper.Project): { items: Set<paper.Item>; through
     // separately over the composited result (leaveOut skips them during the layer's blend pass).
     if (layer.opacity === 1 && !layer.clipped) {
       const children = layer.children;
-      for (let j = children.length - 1; j >= 0 && isHelper(children[j]); j--) {
+      // The line being drawn too, under them, only where drawing it on its own over the picture
+      // looks just the same: not in a layer that's blended as a whole.
+      const blended = !!layer.blendMode && layer.blendMode !== "normal";
+      for (let j = children.length - 1; j >= 0 && (isHelper(children[j]) || (children[j] === beingDrawn && !blended)); j--) {
         items.add(children[j]);
         through = layer;
       }
@@ -463,8 +492,29 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     return true;
   };
 
+  /**
+   * What was drawn on top and isn't now, to be drawn onto the pattern's picture: the line that was
+   * being drawn, once it's finished, still the last thing in the top layer under the helpers.
+   * Null when nothing's left the top; undefined when something has that can't be drawn like that.
+   */
+  const settledOnTop = (top: { items: Set<paper.Item>; through: paper.Item | null }): Set<paper.Item> | null | undefined => {
+    const left = new Set<paper.Item>();
+    for (const item of tracker.onTop) if (!top.items.has(item) && internals(item).isInserted()) left.add(item);
+    if (left.size === 0) return null;
+    const layer = left.values().next().value!.parent as paper.Layer | null;
+    if (!layer || layer.className !== "Layer" || (top.through && top.through !== layer)) return undefined;
+    // The top layer (under any layers of helpers), as helpersOnTop goes through them.
+    if (layer !== v._project.layers.findLast((l) => l.visible && !isHelper(l))) return undefined;
+    if (layer.opacity !== 1 || layer.clipped || (layer.blendMode && layer.blendMode !== "normal")) return undefined;
+    const children = layer.children;
+    let j = children.length - 1;
+    while (j >= 0 && top.items.has(children[j])) j--;
+    for (let k = 0; k < left.size; k++, j--) if (j < 0 || !left.has(children[j])) return undefined;
+    return left;
+  };
+
   /** Whether the pattern's picture is still right: only helpers on top have changed. */
-  const patternUnchanged = (top: Set<paper.Item>, canvas: HTMLCanvasElement): boolean => {
+  const patternUnchanged = (top: Set<paper.Item>, canvas: HTMLCanvasElement, settled: Set<paper.Item> | null = null): boolean => {
     if (tracker.stale || !pattern.ratio) return false;
     if (pattern.canvas.width !== canvas.width || pattern.canvas.height !== canvas.height) return false;
     if (pattern.ratio !== v._pixelRatio || !pattern.matrix.equals(v._matrix)) return false;
@@ -472,9 +522,14 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     for (const item of top) {
       if (!tracker.onTop.has(item) && !tracker.added.has(item)) return false;
     }
+    // What was drawn on top and isn't now (the line once it's finished): the picture hasn't got
+    // it, unless it's about to be drawn onto it.
+    for (const item of tracker.onTop) {
+      if (!top.has(item) && internals(item).isInserted() && !settled?.has(item)) return false;
+    }
     for (const set of [tracker.added, tracker.changed]) {
       for (const item of set) {
-        if (internals(item).isInserted() && !isWithin(item, top)) return false;
+        if (internals(item).isInserted() && !isWithin(item, top) && !(settled && isWithin(item, settled))) return false;
       }
     }
     return true;
@@ -514,7 +569,9 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
     }
 
     const top = helpersOnTop(v._project);
-    if (patternUnchanged(top.items, canvas)) {
+    // (undefined: something left the top that can't just be drawn onto the picture.)
+    const settled = settledOnTop(top);
+    if (settled !== undefined && patternUnchanged(top.items, canvas, settled)) {
       ctx!.save();
       ctx!.setTransform(1, 0, 0, 1, 0, 0);
       ctx!.globalCompositeOperation = "copy";
@@ -523,6 +580,18 @@ export function createPanSnapshot(view: paper.View): PanSnapshot {
       v._needsUpdate = false;
       drewPattern = false;
       drew = true;
+      if (settled) {
+        // Drawn onto the pattern's picture, which is then taken with it.
+        drawOnTop({ items: settled, through: settled.values().next().value!.parent }, area);
+        const pctx = pattern.canvas.getContext("2d");
+        if (pctx) {
+          pctx.globalCompositeOperation = "copy";
+          pctx.drawImage(canvas, 0, 0);
+        } else {
+          pattern.ratio = 0;
+        }
+        drewPattern = true;
+      }
     } else {
       leaveOut = top.items.size ? top.items : null;
       try {

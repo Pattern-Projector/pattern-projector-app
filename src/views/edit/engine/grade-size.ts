@@ -15,7 +15,8 @@ import { historyStamp } from "./history";
 import { showPatternLayers } from "./layers";
 import { getLayoutPieces } from "./layout-copies";
 import { isLayoutCopy, paperScope, settings } from "./state";
-import { sizedPiecesOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { sizedPiecesOf, sizeOrderPieceOf, sizeStyleKeyOf, type BlendablePiece } from "./size-outlines";
+import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 
 /** A size that can be graded: its name, as its layer will be named, and whether it's the size below the smallest (-1) or above the largest (1). */
 export interface NewSize {
@@ -34,55 +35,121 @@ function sizeLayers(): PatternLayer[] {
   return guessSizes(layers).map((s) => layers.find((l) => l.id === s.id)!);
 }
 
-/**
- * How many line styles a piece has to be drawn in to take them for sizes. Two outlines in two
- * styles, one round the other, are as often a cut line and a stitching or other line as two
- * sizes; patterns drawn in a style for each size have more than that.
- */
-const STYLE_SIZES_AT_LEAST = 3;
-
-/**
- * The line styles that are the pattern's sizes, when it has no layers for them, smallest first.
- * Each piece puts its sizes in order by how big they are; a style's place is its average place
- * among the pieces that have the most sizes. None when no piece is drawn in enough of them
- * (see `STYLE_SIZES_AT_LEAST`), unless they were picked as sizes.
- */
-function styleSizes(): string[] {
-  const ranks = new Map<string, number[]>();
-  let most = 0;
-  const found = gradablePieces().flatMap((layer) => sizedPiecesOf(layer));
-  for (const piece of found) most = Math.max(most, piece.sizes.length);
-  const picked = (settings.styleSizes ?? []).length >= 2;
-  if (most < STYLE_SIZES_AT_LEAST && !picked) return [];
-  for (const piece of found) {
-    if (piece.sizes.length < most) continue;
-    piece.sizes.forEach((s, rank) => s.style && ranks.set(s.style, [...(ranks.get(s.style) ?? []), rank]));
-  }
-  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  return [...ranks.entries()].sort((a, b) => mean(a[1]) - mean(b[1])).map(([style]) => style);
-}
-
 /** What a size told apart by line style is named once it has a layer. */
 const styleSizeName = (n: number) => t("Edit.sizeNumbered").replace("{n}", String(n));
 
-let known: { stamp: string; names: string[]; byStyle: boolean } | null = null;
+/** What the pattern's sizes depend on: changes whenever they might have. */
+function sizesStamp(): string {
+  // The pieces' lines too: a pattern still loading has none yet, and isn't a step. Not the app's
+  // own marks (a line's handles, the pen's points), which come and go with the tools.
+  const pieces = gradablePieces().map((l) => `${l.id}.${l.children.filter((c) => !c.data?.isHelper).length}`).join(",");
+  return `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}`;
+}
+
+/** The pieces' lines as plain data, for putting the sizes told apart by line style in order. */
+const sizeOrderRequest = (): SizeOrderRequest => ({ pieces: gradablePieces().map(sizeOrderPieceOf), picked: settings.styleSizes ?? [] });
+
+interface Found {
+  stamp: string;
+  names: string[];
+  byStyle: boolean;
+  /** The line styles that are the sizes, smallest first, for sizes told apart by line style. */
+  styles: string[];
+}
+
+/** The sizes as last worked out, and what they were worked out from. */
+let known: Found | null = null;
+
+const byStyle = (stamp: string, styles: string[]): Found => ({ stamp, names: styles.map((_, i) => styleSizeName(i + 1)), byStyle: true, styles });
+
+/**
+ * The line styles that are the pattern's sizes, when it has no layers for them, smallest first
+ * (see `styleSizeOrder`). Worked out now if what's known is from before the last change.
+ */
+function styleSizes(): string[] {
+  const stamp = sizesStamp();
+  if (known?.stamp === stamp && known.byStyle) return known.styles;
+  return styleSizeOrder(sizeOrderRequest());
+}
+
+/** Told when the sizes worked out in the background differ from those given before. */
+let onSizesFound: (() => void) | null = null;
+export function setSizesFoundHook(hook: (() => void) | null) {
+  onSizesFound = hook;
+}
+
+let sizeWorker: Worker | null = null;
+let sizeTimer: ReturnType<typeof setTimeout> | null = null;
+/** The stamp being worked out, while one is. */
+let finding: string | null = null;
+
+function stopFindingSizes() {
+  sizeWorker?.terminate();
+  sizeWorker = null;
+  if (sizeTimer) clearTimeout(sizeTimer);
+  sizeTimer = null;
+  finding = null;
+}
+
+/** Edits come in runs: the sizes are worked out once they stop for this long. */
+const SIZES_SETTLE_MS = 250;
+/** Longest the sizes may take before they're given up, and those known before kept. */
+const SIZES_TIMEOUT_MS = 30000;
+
+/** Works out the sizes told apart by line style in a worker, then says so if they've changed. */
+function findSizesInBackground(stamp: string) {
+  stopFindingSizes();
+  finding = stamp;
+  sizeTimer = setTimeout(() => {
+    sizeTimer = null;
+    // Changed again while waiting: the next look at the sizes starts again.
+    if (finding !== stamp || sizesStamp() !== stamp) return stopFindingSizes();
+    let worker: Worker;
+    try {
+      worker = new Worker(new URL("../../../worker/size-worker.ts", import.meta.url), { type: "module" });
+    } catch {
+      return settle(stamp, styleSizeOrder(sizeOrderRequest()));
+    }
+    sizeWorker = worker;
+    const done = (styles: string[] | null) => {
+      if (sizeWorker !== worker) return;
+      if (styles) settle(stamp, styles);
+      else {
+        // Failed or took too long: what was known stays, for this pattern as it is.
+        if (known) known = { ...known, stamp };
+        stopFindingSizes();
+      }
+    };
+    worker.onmessage = (e: MessageEvent<string[]>) => done(e.data);
+    worker.onerror = () => done(null);
+    sizeTimer = setTimeout(() => done(null), SIZES_TIMEOUT_MS);
+    worker.postMessage(sizeOrderRequest());
+  }, SIZES_SETTLE_MS);
+}
+
+/** The sizes found for `stamp`: kept, and said if they differ from what was shown. */
+function settle(stamp: string, styles: string[]) {
+  const before = known?.names.join("|");
+  stopFindingSizes();
+  known = byStyle(stamp, styles);
+  if (known.names.join("|") !== before) onSizesFound?.();
+}
 
 /**
  * The pattern's sizes, smallest first, by name: its layers named like sizes or, without two of
- * those, its sizes told apart by line style, named for their place ("Size 1"…; `byStyle`). Kept
- * until the pattern or its pieces change, as finding sizes by line style takes a while.
+ * those, its sizes told apart by line style, named for their place ("Size 1"…; `byStyle`). Those
+ * take a while to find, so they're found in the background after a change: until then, the sizes
+ * known before are given (see `setSizesFoundHook`). Without workers (tests), they're found now.
  */
 function sizesFound(): { names: string[]; byStyle: boolean } {
-  // The pieces' lines too: a pattern still loading has none yet, and isn't a step.
-  const pieces = gradablePieces().map((l) => `${l.id}.${l.children.length}`).join(",");
-  const stamp = `${historyStamp()}:${pieces}:${(settings.patternLayers ?? []).map((l) => l.name).join("|")}`;
-  if (known?.stamp !== stamp) {
-    const layers = sizeLayers();
-    known = layers.length >= 2
-      ? { stamp, names: layers.map((l) => l.name), byStyle: false }
-      : { stamp, names: styleSizes().map((_, i) => styleSizeName(i + 1)), byStyle: true };
-  }
-  return known;
+  const stamp = sizesStamp();
+  if (known?.stamp === stamp) return known;
+  const layers = sizeLayers();
+  if (layers.length >= 2) known = { stamp, names: layers.map((l) => l.name), byStyle: false, styles: [] };
+  else if (typeof Worker === "undefined") known = byStyle(stamp, styleSizeOrder(sizeOrderRequest()));
+  if (known?.stamp === stamp) return known;
+  if (finding !== stamp) findSizesInBackground(stamp);
+  return known ?? { names: [], byStyle: true };
 }
 
 /** The sizes told apart by line style, by name ("Size 1"…), for a pattern without size layers: none when it has them, or no such sizes. */

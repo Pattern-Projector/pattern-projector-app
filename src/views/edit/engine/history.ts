@@ -13,7 +13,8 @@ interface HistoryEntry {
   rest: string;
   /** The settings that are part of the pattern (PATTERN_KEYS, without the pattern), as JSON. */
   patternRest: string;
-  /** The pattern without helpers or selection (see patternKey), worked out when first compared. */
+  /** A hash of the pattern without helpers or selection (see patternKey), worked out when first
+   * compared: the pattern itself again would double what each step keeps. */
   key?: string;
   label: string;
 }
@@ -95,6 +96,26 @@ function withoutHelpers(node: unknown): unknown {
   return node;
 }
 
+/**
+ * The pattern's JSON without helpers or what's selected, as withoutHelpers gives it. Parsing and
+ * writing out a big pattern again is slow, and saving a step leaves its helpers out already
+ * (snapshotProject): then only what's selected is taken out, from the text. paper.js writes its
+ * JSON with JSON.stringify, so it's the same text; and in it `"selected":` is only ever a key
+ * (in a string its quotes would be escaped), of an item, as nothing's data has one.
+ */
+export function patternText(paper: string): string {
+  if (!paper.includes('"isHelper":true')) {
+    return paper
+      .replace(/,"(?:selected|fullySelected)":(?:true|false)/g, "")
+      .replace(/\{"(?:selected|fullySelected)":(?:true|false),?/g, "{");
+  }
+  try {
+    return JSON.stringify(withoutHelpers(JSON.parse(paper)));
+  } catch {
+    return paper;
+  }
+}
+
 /** The settings as they are now, as a step. */
 export function capture(label: string): HistoryEntry {
   const { paperJSON, ...rest } = settings as unknown as Record<string, unknown>;
@@ -111,16 +132,30 @@ export function capture(label: string): HistoryEntry {
 /** The last pattern compared that wasn't recorded, so comparing it again costs nothing. */
 let lastCompared: { paperJSON: string; key: string } | null = null;
 
-/** The step's pattern as text without helpers or selection. Slow for a big pattern, so kept. */
+/** A 53-bit hash of a text (cyrb53), from a seed. */
+function hash53(text: string, seed: number): number {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+
+/** Stands for a text: its length and two hashes of it. Two patterns that differ won't share one. */
+const fingerprint = (text: string) => `${text.length}:${hash53(text, 1)}:${hash53(text, 2)}`;
+
+/** The step's pattern without helpers or selection, as a fingerprint. Slow for a big pattern, so kept. */
 function patternKey(entry: HistoryEntry): string {
   if (entry.key !== undefined) return entry.key;
   const paper = entry.paperJSON;
   if (paper === undefined) return (entry.key = "");
   if (lastCompared && lastCompared.paperJSON === paper) return (entry.key = lastCompared.key);
-  let key = paper;
-  try {
-    key = JSON.stringify(withoutHelpers(JSON.parse(paper)));
-  } catch {}
+  const key = fingerprint(patternText(paper));
   lastCompared = { paperJSON: paper, key };
   return (entry.key = key);
 }
@@ -180,10 +215,36 @@ function append(label: string): boolean {
   }
   historyStack = historyStack.slice(0, historyIndex + 1);
   historyStack.push(next);
-  if (historyStack.length > 50) historyStack.shift();
+  trimHistory();
   historyIndex = historyStack.length - 1;
   hooks.onChange?.();
   return true;
+}
+
+/**
+ * How much history is kept. Each step keeps the whole pattern, so a big pattern's steps soon add up
+ * to more memory than a phone or tablet gives a page: past `chars` (of the patterns' text, about a
+ * byte each) the oldest steps go, but never below `minSteps`, and never more than `maxSteps`.
+ */
+export const historyLimits = { maxSteps: 50, minSteps: 5, chars: 40_000_000 };
+
+/** Lets go of the oldest steps past the limits. */
+function trimHistory() {
+  while (historyStack.length > historyLimits.maxSteps) historyStack.shift();
+  // A pattern unchanged from one step to the next is the same text, counted once.
+  const kept = new Map<string, number>();
+  for (const entry of historyStack) if (entry.paperJSON) kept.set(entry.paperJSON, (kept.get(entry.paperJSON) ?? 0) + 1);
+  let total = 0;
+  for (const text of kept.keys()) total += text.length;
+  while (total > historyLimits.chars && historyStack.length > historyLimits.minSteps) {
+    const text = historyStack.shift()!.paperJSON;
+    if (!text) continue;
+    const left = kept.get(text)! - 1;
+    if (left === 0) {
+      kept.delete(text);
+      total -= text.length;
+    } else kept.set(text, left);
+  }
 }
 
 /** A change that isn't a step (a layer shown or hidden): the pattern still needs saving. */

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import paper from "paper";
 import { defaultSettings, setPaperScope, settings } from "./state";
-import { addGradedSize, giveStyleSizesLayers, newSizeChoices, styleSizeNames } from "./grade-size";
+import { addGradedSize, giveStyleSizesLayers, newSizeChoices, setSizesFoundHook, styleSizeNames } from "./grade-size";
+import { styleSizeOrder, type SizeOrderRequest } from "./size-order";
 import { sizeStyleKeyOf } from "./size-outlines";
 
 describe("grading a new size in the edit view", () => {
@@ -157,5 +158,70 @@ describe("grading a new size in the edit view", () => {
     square(320, { layer: "layer-a" });
     expect(addGradedSize({ dir: 1, name: "12" }).graded).toBe(0);
     expect(settings.patternLayers.map((l) => l.name)).toEqual(["8", "10"]);
+  });
+});
+
+describe("sizes told apart by line style, found in the background", () => {
+  let scope: paper.PaperScope;
+  const posted: unknown[] = [];
+
+  /** Stands in for the size worker: does the same, a moment later. */
+  class FakeWorker {
+    onmessage: ((e: { data: unknown }) => void) | null = null;
+    onerror: (() => void) | null = null;
+    terminated = false;
+    postMessage(req: SizeOrderRequest) {
+      posted.push(req);
+      setTimeout(() => !this.terminated && this.onmessage?.({ data: styleSizeOrder(req) }), 5);
+    }
+    terminate() {
+      this.terminated = true;
+    }
+  }
+
+  const square = (side: number, width: number) =>
+    new scope.Path.Rectangle({ point: [400 - side / 2, 400 - side / 2], size: [side, side], strokeColor: "black", strokeWidth: width });
+  const settle = () => new Promise((r) => setTimeout(r, 400));
+
+  beforeEach(() => {
+    Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
+    settings.patternLayers = [];
+    scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1000, 1000));
+    setPaperScope(scope);
+    new scope.Layer({ name: "Front" });
+    posted.length = 0;
+    vi.stubGlobal("Worker", FakeWorker);
+  });
+  afterEach(() => {
+    setSizesFoundHook(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("gives what was known until they're found, then says so", async () => {
+    const found = vi.fn();
+    setSizesFoundHook(found);
+    const drawn = [320, 360, 400].map((side, i) => square(side, i + 2));
+    // Nothing known yet: none, while they're found.
+    expect(styleSizeNames()).toEqual([]);
+    await settle();
+    expect(found).toHaveBeenCalledTimes(1);
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+
+    // A size taken away: the three known are given until it's found there are too few to be sizes.
+    drawn[2].remove();
+    expect(styleSizeNames()).toEqual(["Size 1", "Size 2", "Size 3"]);
+    await settle();
+    expect(found).toHaveBeenCalledTimes(2);
+    expect(styleSizeNames()).toEqual([]);
+  });
+
+  it("looks once a run of changes stops, not after each", async () => {
+    [320, 360, 400].forEach((side, i) => {
+      square(side, i + 2);
+      styleSizeNames();
+    });
+    await settle();
+    expect(posted.length).toBe(1);
   });
 });

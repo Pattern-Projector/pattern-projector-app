@@ -1,5 +1,6 @@
 import { offsetPath, type EditLine } from "@/lib/math/geometry";
 import { repairFillRules } from "./fill-rule";
+import { withStyleCache } from "./style-cache";
 import { boxOfData, gridLinesData, MIN_BOXES_IN_GRID, type Box } from "@/lib/pdfjs-svg/grid";
 import { EDIT_ANNOTATION_COLOR, DRAWN_LINE_WIDTH, EDIT_TEXT_COLOR, isLayoutCopy, paperScope, restyleDrawnLines, settings } from "./state";
 import { INK_KEY } from "./ink";
@@ -145,7 +146,9 @@ function exportPatternSvg(): string {
     }
 
     // Export using Paper.js SVG exporter
-    return { bounds, pattern: pattern as paper.Rectangle | null, svg: paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string };
+    // With groups' styles kept: worked out again for every line, they're most of the time it takes.
+    const svg = withStyleCache(() => paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string);
+    return { bounds, pattern: pattern as paper.Rectangle | null, svg };
   });
   restyleDrawnLines(settings.zoom || 1);
   const bounds = exported.bounds;
@@ -1421,6 +1424,10 @@ export function prepareSvgForPaperImport(
 /** Waits (up to 1.5s) for images inside an imported SVG to load. Returns them. */
 export async function waitForImportedRasters(item: paper.Item): Promise<paper.Raster[]> {
   const rasters = item.getItems({ match: (i: paper.Item) => i.className === "Raster" }) as paper.Raster[];
+  // An image that's there already (one just shown in Project, or small enough to decode at once)
+  // counts as loaded, but paper.js only puts it in its place in a moment, when it says so: it's
+  // waited for, or the pattern's first step has it out of place and the next change moves it.
+  if (rasters.some((r) => r.loaded)) await new Promise((res) => setTimeout(res, 0));
   const pending = rasters.filter((r) => !r.loaded);
   if (pending.length > 0) {
     await Promise.race([

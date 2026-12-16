@@ -4,6 +4,7 @@ import type { PatternLayer } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
 import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
+import { asItWas, setBeingDrawn } from "../pan-snapshot";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -16,6 +17,7 @@ export function setPaperScope(scope: paper.PaperScope) {
 
 export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
+  setBeingDrawn(path);
 }
 
 export const EDIT_ANNOTATION_COLOR = PATH_COLOR;
@@ -391,12 +393,16 @@ export function snapshotProject() {
     settings.activeLayerName = activeLayer.name;
   }
   beforeSnapshot?.();
-  const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
-  bgLayers.forEach(l => l.remove());
-  const reattachHelpers = detachHelpers();
-  settings.paperJSON = paperScope.project.exportJSON({ asString: true });
-  reattachHelpers();
-  bgLayers.forEach(l => {
-    paperScope!.project.insertLayer(0, l);
+  const project = paperScope.project;
+  // Without the background and helpers, which go back where they were: nothing to draw again.
+  asItWas(project, () => {
+    const bgLayers = project.layers.filter(l => l.name === 'Background');
+    bgLayers.forEach(l => l.remove());
+    const reattachHelpers = detachHelpers();
+    settings.paperJSON = project.exportJSON({ asString: true });
+    reattachHelpers();
+    bgLayers.forEach(l => {
+      project.insertLayer(0, l);
+    });
   });
 }

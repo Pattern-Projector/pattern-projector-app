@@ -147,6 +147,52 @@ describe("Edit View Autosave and Dirty State", () => {
     editView.destroy();
   });
 
+  it("waits for a pause in the pointer before saving", async () => {
+    const editView = await renderEditView();
+    await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
+    vi.useFakeTimers();
+    const canvasArea = editView.element.querySelector("canvas")!;
+    const move = () => canvasArea.dispatchEvent(new Event("pointermove", { bubbles: true }));
+
+    new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(10, 10, 50, 50));
+    Engine.pushHistory("Add shape");
+    // Busy on the pattern: not saved yet.
+    for (let t = 0; t < 4000; t += 500) {
+      move();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(mockHandle.createWritable).not.toHaveBeenCalled();
+    // A pause: saved.
+    await vi.advanceTimersByTimeAsync(2600);
+    expect(mockHandle.createWritable).toHaveBeenCalled();
+
+    vi.useRealTimers();
+    editView.destroy();
+  });
+
+  it("saves while the pointer's busy all the same, in the end", async () => {
+    const editView = await renderEditView();
+    await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());
+    vi.useFakeTimers();
+    const canvasArea = editView.element.querySelector("canvas")!;
+    const move = () => canvasArea.dispatchEvent(new Event("pointermove", { bubbles: true }));
+
+    new Engine.paperScope!.Path.Rectangle(new Engine.paperScope!.Rectangle(70, 10, 20, 20));
+    Engine.pushHistory("Add shape");
+    await vi.advanceTimersByTimeAsync(500);
+    move();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(mockHandle.createWritable).not.toHaveBeenCalled();
+    for (let t = 0; t < 23_000 && !mockHandle.createWritable.mock.calls.length; t += 500) {
+      move();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    expect(mockHandle.createWritable).toHaveBeenCalled();
+
+    vi.useRealTimers();
+    editView.destroy();
+  });
+
   it("flushes save when view changes away from edit", async () => {
     const editView = await renderEditView();
     await vi.waitFor(() => expect(Engine.exportSVG()).toBeTruthy());

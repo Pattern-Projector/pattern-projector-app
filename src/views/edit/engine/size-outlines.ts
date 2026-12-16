@@ -7,14 +7,14 @@
  */
 import type { SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
 import { DEFAULT_MATCH_OPTIONS, notchHits, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
-import { guessCutStyles, type StyleInfo } from "@/lib/pattern-geometry/pieces";
+import type { StyleInfo } from "@/lib/pattern-geometry/pieces";
 import { guessSizes, sizeIdOf, type PatternSize } from "@/lib/pattern-geometry/sizes";
 import { sizeMarks, sizeOutlines, type SizedPiece } from "@/lib/pattern-geometry/size-outlines";
 import type { Point2D, Stroke } from "@/lib/pattern-geometry/types";
 import { t } from "@/lib/i18n";
-import { bboxOf } from "@/lib/pattern-geometry/polygon";
 import { collectLeafItems, getStrokeStyleKeyAndSummary, itemToPolylines } from "./piece-detect";
 import { EDIT_PIECE_OPTIONS, PX_SCALE } from "./piece-plan";
+import { styleSizesOf, type SizeOrderPiece } from "./size-order";
 import { settings } from "./state";
 import { styleKeyOf } from "./style-select";
 
@@ -82,17 +82,14 @@ function linesOf(layer: paper.Layer) {
 function sizesOf(strokes: readonly Stroke[], styles: ReadonlyMap<string, StyleInfo>): PatternSize[] {
   const named = guessSizes(settings.patternLayers ?? []).map((s) => ({ name: s.name, layer: s.id }));
   if (named.length >= 2) return named;
-  // Lines picked as one size each, when the guess below missed them.
-  const picked = settings.styleSizes ?? [];
-  if (picked.length >= 2) return picked.map((style, i) => ({ name: numbered(i + 1), style }));
-  // No lines (a piece not loaded yet, or emptied): no sizes, and no drawing to frame.
-  if (strokes.length === 0) return [];
-  // Guessing takes an outline round the whole drawing for a frame, and the biggest size of a piece on its own is that. A line far off keeps it from being one.
-  const box = bboxOf(strokes.flatMap((s) => s.polylines.flatMap((pl) => pl.points)));
-  const far = Math.max(box.maxX - box.minX, box.maxY - box.minY);
-  const distant: Stroke = { id: "distant", styleKey: "distant", polylines: [{ points: [{ x: box.minX - far, y: box.minY - far }, { x: box.maxX + far, y: box.maxY + far }], closed: false }] };
-  const keys = guessCutStyles([...strokes, distant], [...styles.values()], EDIT_PIECE_OPTIONS, true).styleKeys;
-  return keys.length >= 2 ? keys.map((style, i) => ({ name: numbered(i + 1), style })) : [];
+  // Lines picked as one size each or, without them, the styles guessed (see `styleSizesOf`).
+  return styleSizesOf(strokes, [...styles.values()], settings.styleSizes ?? []).map((style, i) => ({ name: numbered(i + 1), style }));
+}
+
+/** A piece's lines as plain data, for putting the sizes told apart by line style in order (see `styleSizeOrder`). */
+export function sizeOrderPieceOf(layer: paper.Layer): SizeOrderPiece {
+  const { strokes, styles } = linesOf(layer);
+  return { strokes, styles: [...styles.values()] };
 }
 
 /** The strokes with each size's lines in a line style of their own (see `sizeOutlines`), and the sizes. */
