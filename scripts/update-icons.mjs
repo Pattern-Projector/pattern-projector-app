@@ -41,7 +41,6 @@ const ICONS = {
   dark_mode: "moon",
   delete: "trash",
   delete_forever: "trash",
-  description: "file-text",
   desktop_windows: "desktop",
   donate: "hand-heart",
   download: "download-simple",
@@ -97,7 +96,6 @@ const ICONS = {
   paypal: "paypal-logo",
   pen: "pen-nib",
   perspective: "perspective",
-  picture_as_pdf: "file-pdf",
   picture_in_picture: "picture-in-picture",
   points: "bezier-curve",
   polygon: "polygon",
@@ -134,6 +132,7 @@ const ICONS = {
   visibility_off: "eye-slash",
   widen: "arrows-out-line-horizontal",
   zoom_in: "magnifying-glass-plus",
+  zoom_out: "magnifying-glass-minus",
   youtube: "youtube-logo",
 };
 

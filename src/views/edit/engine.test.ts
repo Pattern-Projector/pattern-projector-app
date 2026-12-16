@@ -2015,14 +2015,15 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(redoBtn?.disabled).toBe(true);
     expect(drawer.querySelectorAll(".edit-history-item").length).toBe(0);
 
-    // Downloads: SVG and PDF only, from the header's menu.
-    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click();
-    const downloads = document.querySelector<HTMLElement>(".edit-download-menu")!;
-    expect(downloads.textContent).toContain("SVG");
-    expect(downloads.textContent).toContain("PDF");
-    expect(downloads.querySelector(".edit-download-scrambled")).toBeNull();
-    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click(); // closes it
-    expect(document.querySelector(".edit-download-menu")).toBeNull();
+    // No Download in the header (it's on the pattern's card in Load): zoom out and in instead.
+    expect(drawer.querySelector(".edit-drawer-header .edit-download")).toBeNull();
+    expect(drawer.querySelector(".edit-drawer-header .btn-edit-zoom-in")).toBeNull(); // none without the actions
+    let zoomed = "";
+    const withZoom = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {}, zoomIn: () => (zoomed = "in"), zoomOut: () => (zoomed = "out") });
+    withZoom.querySelector<HTMLButtonElement>(".edit-drawer-header-zoom .btn-edit-zoom-out")!.click();
+    expect(zoomed).toBe("out");
+    withZoom.querySelector<HTMLButtonElement>(".edit-drawer-header-zoom .btn-edit-zoom-in")!.click();
+    expect(zoomed).toBe("in");
   });
 
   it("a piece's menu: hidden buttons until hover, then its alterations, renaming and deleting it", async () => {

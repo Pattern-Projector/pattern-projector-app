@@ -346,6 +346,8 @@ export async function renderEditView(): Promise<ViewResult> {
             redo: () => actions.redo(),
             save: () => actions.save(),
             isDirty: saver.isDirty(),
+            zoomIn: () => zoomBy(1.25),
+            zoomOut: () => zoomBy(1 / 1.25),
             selectPenTool: () => setTool("trace"),
             pickFabric: (id) => {
               if (Engine.getSelectedFabric()?.id === id && !Engine.getSelectedCopy()) {

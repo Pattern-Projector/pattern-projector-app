@@ -8,7 +8,6 @@ import { t, tCount } from "@/lib/i18n";
 import { state } from "@/state";
 import type { Fabric } from "@/lib/cutting";
 import { deletePieceLayer } from "@/views/edit/delete";
-import { showExportModal } from "@/components/export-modal";
 import * as Engine from "@/views/edit/engine";
 import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
@@ -30,6 +29,7 @@ import "@/components/stepper/index.css";
 import { attachScrollPersistence, saveScrollPosition } from "@/lib/scroll-persistence";
 import { icon, spinner, type IconName } from "@/lib/icons";
 import { saveButton, undoRedoButtons } from "@/views/edit/undo-redo";
+import { withShortcut } from "@/lib/shortcuts";
 import { listedPieces, renderAlterations, shownPieceName } from "@/views/edit/drawer-alterations";
 
 type DrawerTabId = "pieces" | "fabrics" | "layers";
@@ -120,6 +120,9 @@ export interface DrawerActions {
   redo?: () => void;
   save?: () => void;
   isDirty?: boolean;
+  /** Zooms the canvas about its middle. */
+  zoomIn?: () => void;
+  zoomOut?: () => void;
   selectPenTool?: () => void;
   /** Picks a fabric on the canvas (Select, with its settings in the top bar) and shows its page. */
   pickFabric?: (id: string) => void;
@@ -1050,24 +1053,24 @@ function renderLayers(actions: DrawerActions): DrawerTabSpec {
   };
 }
 
-/** Download, in the drawer's header: the edited pattern as an SVG or a PDF. */
-function downloadMenuButton(): HTMLElement {
-  const download = (format: "svg" | "pdf") =>
-    showExportModal({
-      formats: ["svg", "pdf"],
-      defaultFormat: format,
-      defaultNameSuffix: "-edited",
-      onExport: async (fmt, name, extra) => {
-        const svg = Engine.exportSVG();
-        const { exportSvgContent } = await import("@/lib/pdf-export");
-        await exportSvgContent(svg, fmt, name, extra.loadAfterExport, extra.pdfOptions);
+/** Zoom out and in, at the left of the drawer's header: they act on the canvas, not the drawer. */
+function zoomButtons(actions: DrawerActions): HTMLElement[] {
+  const button = (name: "zoomOut" | "zoomIn") => {
+    const label = t(name === "zoomIn" ? "Shortcuts.zoomIn" : "Header.zoomOut");
+    return renderButton({
+      variant: "ghost",
+      iconOnly: true,
+      className: `btn-edit-${name === "zoomIn" ? "zoom-in" : "zoom-out"}`,
+      icon: name === "zoomIn" ? "zoom_in" : "zoom_out",
+      title: withShortcut(label, name),
+      label,
+      onclick: (e: Event) => {
+        e.stopPropagation();
+        actions[name]?.();
       },
     });
-
-  return menuButton("download", t("Common.download"), t("Common.download"), "edit-download-menu", [
-    { icon: "description", label: t("Edit.downloadSvg"), className: "edit-download-svg", run: () => download("svg") },
-    { icon: "picture_as_pdf", label: t("Edit.downloadPdf"), className: "edit-download-pdf", run: () => download("pdf") },
-  ], { label: t("Common.download"), className: "edit-download", row: false });
+  };
+  return [button("zoomOut"), button("zoomIn")];
 }
 
 export function renderEditDrawer(actions: DrawerActions, options?: { animate?: boolean }): HTMLElement {
@@ -1156,13 +1159,15 @@ export function renderEditDrawer(actions: DrawerActions, options?: { animate?: b
     // The header is where it's dragged from, like the other floating panels.
     el("div", { class: "edit-drawer-header" }, [
       dragGrip("top"),
+      ...(actions.zoomIn && actions.zoomOut
+        ? [el("div", { class: "edit-drawer-header-zoom" }, zoomButtons(actions))]
+        : []),
       el("div", { class: "edit-drawer-header-actions" }, [
         ...undoRedoButtons(
           () => (actions.undo ? actions.undo() : Engine.undo() && redraw()),
           () => (actions.redo ? actions.redo() : Engine.redo() && redraw()),
         ),
         saveButton(() => actions.save?.(), !!actions.isDirty),
-        downloadMenuButton(),
       ]),
     ]),
     tabsEl,

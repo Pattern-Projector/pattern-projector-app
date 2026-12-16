@@ -274,8 +274,6 @@
     "snapAngle": "Snap",
     "snapAngleTitle": "Snap lines to 45° angles (or hold Shift)",
     "noPieces": "No pieces yet.",
-    "downloadSvg": "SVG",
-    "downloadPdf": "PDF to print",
     "downloadScrambled": "Scrambled copy",
     "downloadScrambledTitle": "Lines and text scrambled, to share when reporting a bug",
     "downloadScrambledToast": "Downloaded scrambled copy",
@@ -524,10 +522,11 @@
     "lineColourGreen": "Green on black",
     "lines": "Lines",
     "layersAndPieces": "Layers & Pieces",
+    "fabricAndPieces": "Fabric & Pieces",
+    "allPieces": "All pieces",
     "lockPieces": "Lock pieces",
     "unlockPieces": "Unlock pieces",
     "movePiece": "Move piece",
-    "page": "Page",
     "saveCalibration": "Save calibration"
   },
   "Export": {

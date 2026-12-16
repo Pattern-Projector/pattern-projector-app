@@ -58,14 +58,16 @@ test.describe("Edit view", () => {
     await page.mouse.move(at.x + 60, at.y + 40, { steps: 8 });
     await page.mouse.up();
 
-    // The history in the drawer, newest first, with undo/redo in its header.
+    // The history in the drawer, newest first, with undo/redo in its header, and zoom at its left.
     await openDrawer(page);
     const headerButtons = page.locator(".edit-drawer-header-actions button");
-    await expect(headerButtons).toHaveCount(4);
+    await expect(headerButtons).toHaveCount(3);
     await expect(headerButtons.nth(0)).toHaveAttribute("data-tooltip", /^Undo/);
     await expect(headerButtons.nth(1)).toHaveAttribute("data-tooltip", /^Redo/);
     await expect(headerButtons.nth(2)).toHaveClass(/btn-edit-save/);
-    await expect(headerButtons.nth(3)).toHaveAttribute("data-tooltip", "Download");
+    const zoomButtons = page.locator(".edit-drawer-header-zoom button");
+    await expect(zoomButtons.nth(0)).toHaveAttribute("data-tooltip", /^Zoom out/);
+    await expect(zoomButtons.nth(1)).toHaveAttribute("data-tooltip", /^Zoom in/);
 
     const undo = page.locator(".edit-drawer-header button[data-tooltip^='Undo']");
     const redo = page.locator(".edit-drawer-header button[data-tooltip^='Redo']");
