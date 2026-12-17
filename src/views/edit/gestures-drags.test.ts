@@ -236,6 +236,25 @@ describe("edit view gestures: how a drag ends", () => {
       expect(AlterEngine.alterState.slashEnd!.y).toBeCloseTo(end.y + 48);
     });
 
+    it("slash: an L's corner drags, settling square when it's close and not otherwise", () => {
+      outline();
+      AlterEngine.startAlteration("slash_spread");
+      AlterEngine.performSlash(new scope.Point(50, 250), new scope.Point(350, 250), []);
+      AlterEngine.setCutShape("l");
+      const square = () => {
+        const [start, corner, end] = AlterEngine.cutPoints();
+        return Math.abs(start.subtract(corner).normalize().dot(end.subtract(corner).normalize()));
+      };
+      const corner = AlterEngine.alterState.slashCorners[0].clone();
+      expect(square()).toBeCloseTo(0);
+      // Along the circle of square corners, a little off it: far enough to be a drag, not a tap.
+      drag(corner, [10, -8]);
+      expect(AlterEngine.alterState.slashCorners[0].getDistance(corner)).toBeGreaterThan(1);
+      expect(square()).toBeCloseTo(0);
+      drag(AlterEngine.alterState.slashCorners[0].clone(), [40, 0]);
+      expect(square()).toBeGreaterThan(0.1);
+    });
+
     it("adding a seam: a double tap on a point deletes it", () => {
       outline();
       AlterEngine.startAlteration("add_seam");

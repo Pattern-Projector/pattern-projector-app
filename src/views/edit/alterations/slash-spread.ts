@@ -58,6 +58,23 @@ function controls(actions: EditActions): HTMLElement[] {
       className: "edit-alter-spread-type",
     }));
   }
+  // A lengthen or shorten is always straight across: only a slash and spread can turn a corner.
+  if (!alter.lengthen) {
+    content.push(renderSegmentedControl<AlterEngine.CutShape>({
+      options: [
+        { value: "straight", text: t("Edit.cutStraight"), label: t("Edit.cutStraightLabel") },
+        { value: "l", text: t("Edit.cutL"), label: t("Edit.cutLLabel") },
+      ],
+      value: AlterEngine.cutShape(),
+      onChange: (v) => {
+        AlterEngine.setCutShape(v);
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+      ariaLabel: t("Edit.cutShape"),
+      className: "edit-alter-cut-shape",
+    }));
+  }
   // The grainline and Along grain, for an even spread: a pivot turns about its hinge whichever way the grain runs.
   if (alter.spreadType === "parallel") {
     // The piece's grainline, or one picked on the piece if it has none yet.
@@ -110,14 +127,25 @@ function controls(actions: EditActions): HTMLElement[] {
   return content;
 }
 
-/** One end of the slash, while spreading. */
-function slashDrag(ctx: ToolContext, end: "start" | "end"): Drag {
+type SlashHandle = "start" | "corner" | "end";
+
+/** An end of the slash, or where it bends, while spreading. */
+function slashDrag(ctx: ToolContext, handle: SlashHandle, cornerIndex = 0): Drag {
   return frameDrag(ctx, (pt) => {
-    const { slashStart, slashEnd } = AlterEngine.alterState;
-    // With Along grain on, an end near square or level to the grainline settles there.
+    const { slashStart, slashEnd, slashCorners } = AlterEngine.alterState;
+    if (!slashStart || !slashEnd) return;
+    const points = AlterEngine.cutPoints();
+    const corners = slashCorners.map((c) => c.clone());
+    // With Along grain on, an end near square or level to the grainline settles there, by the
+    // point next to it (the corner, on an L).
     const to = (fixed: paper.Point) => AlterEngine.snapToGrain(fixed, pt);
-    if (end === "start" && slashEnd) AlterEngine.performSlash(to(slashEnd), slashEnd);
-    else if (end === "end" && slashStart) AlterEngine.performSlash(slashStart, to(slashStart));
+    if (handle === "start") AlterEngine.performSlash(to(points[1]), slashEnd, corners);
+    else if (handle === "end") AlterEngine.performSlash(slashStart, to(points[points.length - 2]), corners);
+    else if (corners[cornerIndex]) {
+      // Near square, a corner settles square.
+      corners[cornerIndex] = AlterEngine.snapCorner(points[cornerIndex], points[cornerIndex + 2], pt);
+      AlterEngine.performSlash(slashStart, slashEnd, corners);
+    }
   });
 }
 
@@ -132,10 +160,13 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag | null 
     tolerance: 15 / zoom,
     match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
   });
-  if (hitHandle?.item?.data?.isSlashHandle) return slashDrag(ctx, hitHandle.item.data.isSlashHandle);
-  // Near either end.
+  const data = hitHandle?.item?.data;
+  if (data?.isSlashHandle) return slashDrag(ctx, data.isSlashHandle as SlashHandle, data.cornerIndex ?? 0);
+  // Near either end, or a corner.
   if (alter.slashStart && pt.getDistance(alter.slashStart) < 20 / zoom) return slashDrag(ctx, "start");
   if (alter.slashEnd && pt.getDistance(alter.slashEnd) < 20 / zoom) return slashDrag(ctx, "end");
+  const corner = alter.slashCorners.findIndex((c) => pt.getDistance(c) < 20 / zoom);
+  if (corner >= 0) return slashDrag(ctx, "corner", corner);
 
   // Picking the grainline: selecting a line on the piece picks it.
   return panDrag(ctx, e, alter.pickingGrain ? (tap) => {

@@ -14,6 +14,7 @@ export const alterState: AlterState = {
   hiddenPieceNames: [],
   slashStart: null,
   slashEnd: null,
+  slashCorners: [],
   splitSideA: [],
   splitSideB: [],
   movedNodes: [],

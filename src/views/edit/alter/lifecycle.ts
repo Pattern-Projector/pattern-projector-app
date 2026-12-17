@@ -169,6 +169,7 @@ function forgetOpenAlteration() {
   clearStepState();
   alterState.slashStart = null;
   alterState.slashEnd = null;
+  alterState.slashCorners = [];
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];

@@ -6,14 +6,37 @@ import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, LABEL_INK } from "./draw";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, GUIDE_WARN, LABEL_INK } from "./draw";
 import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, sideOf } from "./cut-path";
 
+/** Whether every corner of the cut is inside the piece as it was: a cut can only bend on the piece. */
+export function cornersInside(): boolean {
+  const layer = layerNamed(alterState.originalLayerName);
+  if (!alterState.slashCorners.length || !layer) return true;
+  const outlines = layer.getItems({
+    match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i.className === "CompoundPath" || (i.className === "Path" && (i as paper.Path).closed)),
+  }) as paper.PathItem[];
+  return alterState.slashCorners.every((c) => outlines.some((o) => o.contains(c)));
+}
+
+/** A cut's length, in the unit the amount is in. */
+function lengthText(px: number): string {
+  return alterState.spreadUnit === "cm" ? `${((px / 96) * 2.54).toFixed(1)} cm` : `${(px / 96).toFixed(2)} in`;
+}
+
+/** The angle a bent cut turns through at a corner, inside it (90 for a square L). */
+function cornerAngle(before: paper.Point, at: paper.Point, after: paper.Point): number {
+  const turn = Math.abs(before.subtract(at).getDirectedAngle(after.subtract(at)));
+  return Math.round(turn * 10) / 10;
+}
+
 /**
- * The cut: a dashed line with a handle at each end to drag. With `labelled`, a pivot's ends are
- * named (the pivot, and the end that spreads or overlaps) and the line shows its length and angle.
+ * The cut: a dashed line through its points with a handle at each to drag. With `labelled`, a
+ * pivot's ends are named (the pivot, and the end that spreads or overlaps), and the line shows its
+ * length and angle; a bent one shows each leg's length and the angle at each corner. A corner
+ * outside the piece draws the line in the warning colour: the cut can't bend there.
  */
-export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = false) {
+export function drawSlashHelpers(points: paper.Point[], labelled = false) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
   const zoom = Engine.settings?.zoom || 1;
@@ -21,9 +44,10 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   clearHelpers();
   const hGroup = getHelperGroup();
   if (labelled) renderOriginalGhost();
+  const colour = new scope.Color(cornersInside() ? GUIDE_BLUE : GUIDE_WARN);
 
-  const line = new scope.Path.Line(p1, p2);
-  line.strokeColor = new scope.Color(GUIDE_BLUE);
+  const line = new scope.Path(points);
+  line.strokeColor = colour;
   line.dashArray = [4, 4];
   line.strokeWidth = 1.5;
   line.strokeScaling = false;
@@ -31,31 +55,43 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point, labelled = fa
   hGroup.addChild(line);
 
   const handleRadius = 6.5;
-  const handles: Array<["start" | "end", paper.Point, paper.Point]> = [
-    ["start", p1, p2],
-    ["end", p2, p1],
-  ];
+  const last = points.length - 1;
   // A parallel spread moves the whole side, so neither end is special.
   const pivot = alterState.spreadType !== "parallel";
   const openLabel = alterState.spreadDirection === "remove" ? t("Common.overlap") : t("Edit.spread");
-  for (const [name, at, other] of handles) {
+  points.forEach((at, i) => {
+    const name = i === 0 ? "start" : i === last ? "end" : "corner";
     const handle = new scope.Path.Circle(at, handleRadius / zoom);
     // Clear, so the line under it shows; nearly invisible, not none, so it can still be picked up.
     handle.fillColor = new scope.Color(1, 1, 1, 0.01);
-    handle.strokeColor = new scope.Color(GUIDE_BLUE);
+    handle.strokeColor = colour;
     handle.strokeWidth = 2;
     handle.strokeScaling = false;
-    handle.data = { isHelper: true, isSlashHandle: name };
+    handle.data = { isHelper: true, isSlashHandle: name, cornerIndex: name === "corner" ? i - 1 : undefined };
     hGroup.addChild(handle);
-    if (labelled && pivot) labelBeyond(hGroup, at, other, name === "start" ? t("Edit.pivotShort") : openLabel, handleRadius);
-  }
+    if (!labelled) return;
+    if (name === "corner") {
+      // Outside the corner, clear of both legs.
+      const out = at.subtract(points[i - 1].subtract(at).normalize().add(points[i + 1].subtract(at).normalize()));
+      const dir = out.subtract(at).length > 1e-4 ? out.subtract(at).normalize() : new paper.Point(1, 0);
+      addHaloText(hGroup, at.add(dir.multiply((handleRadius + 12) / zoom)), `${cornerAngle(points[i - 1], at, points[i + 1])}°`, 9);
+    } else if (pivot) {
+      labelBeyond(hGroup, at, points[i === 0 ? 1 : last - 1], i === 0 ? t("Edit.pivotShort") : openLabel, handleRadius);
+    }
+  });
 
   if (labelled) {
-    const vec = p2.subtract(p1);
-    const unit = alterState.spreadUnit;
-    const length = unit === "cm" ? `${((vec.length / 96) * 2.54).toFixed(1)} cm` : `${(vec.length / 96).toFixed(2)} in`;
-    const side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
-    addHaloText(hGroup, p1.add(p2).divide(2).add(side), `${length} • ${slashAngleText()}`, 9);
+    // On a bent cut, the first leg's length goes across from the hinge's SA mark (it's short, so
+    // they'd meet), and the others outside the corners, clear of the gap the spread opens.
+    const moves = last > 1 ? sideOf(points) : null;
+    for (let i = 1; i <= last; i++) {
+      const vec = points[i].subtract(points[i - 1]);
+      const middle = points[i - 1].add(points[i]).divide(2);
+      let side = new scope.Point(-vec.y, vec.x).normalize(12 / zoom);
+      if (moves && (i === 1 || moves(middle.add(side)) < 0)) side = side.multiply(-1);
+      const text = last === 1 ? `${lengthText(vec.length)} • ${slashAngleText()}` : lengthText(vec.length);
+      addHaloText(hGroup, middle.add(side), text, 9);
+    }
   }
 
   hGroup.bringToFront();
@@ -155,6 +191,46 @@ export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3):
 }
 
 /**
+ * Where a bent cut's corner goes: dragged near square (within `tolerance` degrees of 90), it
+ * settles square, on the circle through both ends that every square corner between them is on.
+ */
+export function snapCorner(before: paper.Point, after: paper.Point, at: paper.Point, tolerance = 3): paper.Point {
+  if (before.getDistance(at) < 1e-4 || after.getDistance(at) < 1e-4) return at;
+  if (Math.abs(cornerAngle(before, at, after) - 90) > tolerance) return at;
+  const centre = before.add(after).divide(2);
+  const out = at.subtract(centre);
+  return out.length < 1e-4 ? at : centre.add(out.normalize(before.getDistance(after) / 2));
+}
+
+export type CutShape = "straight" | "l";
+
+/** Whether the cut is straight or bends once, as an L. */
+export function cutShape(): CutShape {
+  return alterState.slashCorners.length ? "l" : "straight";
+}
+
+/**
+ * Makes the cut straight or an L, from the same start. An L bends square at the middle of the
+ * straight cut, its second leg half as long, towards the side that moved; straight again, it runs
+ * on through that corner as far again, back where it was.
+ */
+export function setCutShape(shape: CutShape) {
+  const start = alterState.slashStart;
+  const end = alterState.slashEnd;
+  if (!start || !end || shape === cutShape()) return;
+  if (shape === "straight") {
+    const corner = alterState.slashCorners[0];
+    performSlash(start, start.add(corner.subtract(start).multiply(2)), []);
+    return;
+  }
+  const along = end.subtract(start);
+  const corner = start.add(along.divide(2));
+  // Out into the side that moves (where sideOf is negative).
+  const out = new paper.Point(along.y, -along.x).normalize(along.length / 2);
+  performSlash(start, corner.add(out), [corner]);
+}
+
+/**
  * Where the cut crosses the piece's outline nearest its start and its end (the cut's own ends
  * where it doesn't cross). Measured on the piece as it was, so spreading doesn't move them.
  */
@@ -173,20 +249,24 @@ function cutEdges(points: paper.Point[]): { near: paper.Point; far: paper.Point 
  * opens (or the overlap it takes in) shaded with how much.
  */
 function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge: paper.Point) {
-  const p1 = alterState.slashStart;
-  const p2 = alterState.slashEnd;
-  if (!p1 || !p2) return;
-  drawSlashHelpers(p1, p2, true);
+  const points = cutPoints();
+  if (!points.length) return;
+  drawSlashHelpers(points, true);
   const hGroup = getHelperGroup();
   const remove = alterState.spreadDirection === "remove";
+  // A bent cut opens along its last leg, from its last corner; a straight one along the whole cut.
+  const straight = points.length === 2;
+  const opensFrom = straight ? edges.near : points[points.length - 2];
   if (alterState.spreadType === "pivot") {
-    addHingeMarker(hGroup, hinge, edges.near, edges.far);
-    if (alterState.currentSpreadAngle !== 0) {
-      addSpreadWedge(hGroup, [hinge, edges.far, edges.far.rotate(alterState.currentSpreadAngle, hinge)], remove);
+    addHingeMarker(hGroup, hinge, edges.near, straight ? edges.far : points[1]);
+    const angle = alterState.currentSpreadAngle;
+    if (angle !== 0) {
+      const turned = (pt: paper.Point) => pt.rotate(angle, hinge);
+      addSpreadWedge(hGroup, straight ? [hinge, edges.far, turned(edges.far)] : [opensFrom, edges.far, turned(edges.far), turned(opensFrom)], remove);
     }
   } else if (alterState.currentSpreadTranslation && alterState.currentSpreadTranslation.length > 0.5) {
     const move = alterState.currentSpreadTranslation;
-    addSpreadWedge(hGroup, [edges.near, edges.far, edges.far.add(move), edges.near.add(move)], remove);
+    addSpreadWedge(hGroup, [opensFrom, edges.far, edges.far.add(move), opensFrom.add(move)], remove);
   }
   // The handles and their names stay on top of the shading.
   for (const item of [...hGroup.children]) {
@@ -277,15 +357,25 @@ export function defaultSlashLine(piece?: paper.Rectangle | null): { start: paper
   return { start: toPattern(from), end: toPattern(to) };
 }
 
-export function performSlash(p1: paper.Point, p2: paper.Point) {
+/** The points the cut runs through: its start (the pivot end), where it bends, and its end. */
+export function cutPoints(): paper.Point[] {
+  const { slashStart, slashEnd, slashCorners } = alterState;
+  return slashStart && slashEnd ? [slashStart, ...slashCorners, slashEnd] : [];
+}
+
+/** Makes the cut from `p1` to `p2`, bending at `corners` (as it bends now, unless given). */
+export function performSlash(p1: paper.Point, p2: paper.Point, corners: paper.Point[] = alterState.slashCorners) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
   const scope = Engine.paperScope;
 
   alterState.slashStart = p1.clone();
   alterState.slashEnd = p2.clone();
+  alterState.slashCorners = corners.map((c) => c.clone());
 
-  const points = [p1, p2];
-  if (p2.subtract(p1).length < 1e-4) return;
+  const points = cutPoints();
+  // Every leg needs some length.
+  if (points.some((pt, i) => i > 0 && pt.subtract(points[i - 1]).length < 1e-4)) return;
+  const straight = points.length === 2;
 
   // The cut run on past the piece, for splitting and testing; and which side of it moves (negative).
   const extendedSlash = extendedCut(points);
@@ -342,7 +432,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   // Only a line of some length that's right on it: not a notch or a mark that happens to be near.
   const reach = Math.min(6, Math.max(1.5, 4 / (Engine.settings?.zoom || 1)));
   const lieOnCut = (path: paper.Path) =>
-    !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
+    straight && !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
     path.segments.every((seg) => distanceToCut(points, seg.point) <= reach);
 
   /**
@@ -427,7 +517,8 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
       }
 
       for (const piece of splitPathAtCrossings(path, intersections)) {
-        if (getSide(piece.bounds.center) >= 0) sideA.push(piece);
+        // Along the piece, not its box's middle: with a bent cut, that can be round the corner.
+        if (getSide((!straight && piece.getPointAt(piece.length / 2)) || piece.bounds.center) >= 0) sideA.push(piece);
         else sideB.push(piece);
       }
     };
@@ -459,14 +550,12 @@ export function applySpread(
   alterState.spreadType = type;
   alterState.slashMethod = method;
 
-  const p1 = alterState.slashStart;
-  const p2 = alterState.slashEnd;
-  const vLine = p2.subtract(p1);
+  const points = cutPoints();
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
   // The piece turns about the seam line where the cut starts, not its cut edge.
-  const edges = cutEdges([p1, p2]);
-  const hinge = hingeFor([p1, p2], edges);
-  moveSideB(p1, vLine, amountPx, direction, type, edges, hinge);
+  const edges = cutEdges(points);
+  const hinge = hingeFor(points, edges);
+  moveSideB(points[0], evenMove(points, amountPx, direction), amountPx, direction, type, edges, hinge, spreadTurn(points, edges.far, hinge));
   drawSpreadHelpers(edges, hinge);
 }
 
@@ -486,19 +575,40 @@ function parallelMove(normal: paper.Point, amountPx: number, direction: SpreadDi
   return normal.multiply(sign * amountPx);
 }
 
-/** Moves the far side of the cut: turned about the hinge, or straight out from the cut. */
+/**
+ * Which way a pivot turns to spread: the far end of the cut swings out into the side that moves,
+ * away from the side that stays. 1 for the way a straight cut turns; -1 the other way, as for an L
+ * whose corner part is on the other side of its hinge.
+ */
+function spreadTurn(points: paper.Point[], far: paper.Point, hinge: paper.Point): 1 | -1 {
+  return sideOf(points)(far.rotate(-1, hinge)) < 0 ? 1 : -1;
+}
+
+/**
+ * How far an even spread moves the side that moves. Out from a straight cut (or along the
+ * grainline). A bent cut's corner part slides back along its first leg, away from its last leg:
+ * the first leg slides along itself and the last one opens.
+ */
+function evenMove(points: paper.Point[], amountPx: number, direction: SpreadDirection): paper.Point {
+  if (points.length === 2) {
+    const vLine = points[1].subtract(points[0]);
+    // Out into the side that moves (where sideOf is negative).
+    return parallelMove(new paper.Point(vLine.y, -vLine.x).normalize(), amountPx, direction);
+  }
+  return points[0].subtract(points[1]).normalize((direction === "add" ? 1 : -1) * amountPx);
+}
+
+/** Moves the far side of the cut: turned about the hinge, or by `translation` for an even spread. */
 function moveSideB(
   p1: paper.Point,
-  vLine: paper.Point,
+  translation: paper.Point,
   amountPx: number,
   direction: SpreadDirection,
   type: SpreadType,
   edges: { near: paper.Point; far: paper.Point },
   hinge: paper.Point,
+  turn: 1 | -1,
 ) {
-  // Normal pointing into Side B: getSide(pt) = vLine.x * v2.y - vLine.y * v2.x < 0
-  const normal = new paper.Point(vLine.y, -vLine.x).normalize();
-
   if (alterState.slashMethod === "move_nodes") {
     // 1. Restore baseline node positions & handles
     for (const backup of alterState.movedNodes) {
@@ -513,7 +623,7 @@ function moveSideB(
       if (armLength < 1) return;
 
       const angleRad = (direction === "add" ? amountPx : -amountPx) / armLength;
-      const angleDeg = (-angleRad * 180) / Math.PI;
+      const angleDeg = (-angleRad * 180 * turn) / Math.PI;
 
       alterState.currentSpreadAngle = angleDeg;
       alterState.currentSpreadPivot = hinge.clone();
@@ -525,7 +635,6 @@ function moveSideB(
       }
     } else {
       // Parallel
-      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const backup of alterState.movedNodes) {
         backup.segment.point = backup.segment.point.add(translation);
@@ -560,7 +669,7 @@ function moveSideB(
       if (armLength < 1) return;
 
       const angleRad = (direction === "add" ? amountPx : -amountPx) / armLength;
-      const angleDeg = (-angleRad * 180) / Math.PI;
+      const angleDeg = (-angleRad * 180 * turn) / Math.PI;
 
       alterState.currentSpreadAngle = angleDeg;
       alterState.currentSpreadPivot = hinge.clone();
@@ -571,7 +680,6 @@ function moveSideB(
       }
     } else {
       // Parallel spread
-      const translation = parallelMove(normal, amountPx, direction);
       alterState.currentSpreadTranslation = translation;
       for (const item of alterState.splitSideB) {
         if (item && item.project) {
@@ -598,6 +706,7 @@ function slashSettings(): SlashSettings {
     slashMethod: alterState.slashMethod,
     slashStart: toXY(alterState.slashStart),
     slashEnd: toXY(alterState.slashEnd),
+    ...(alterState.slashCorners.length ? { slashCorners: alterState.slashCorners.map((c) => ({ x: c.x, y: c.y })) } : {}),
     seamAllowanceStr: alterState.seamAllowanceStr,
     seamAllowanceUnit: alterState.seamAllowanceUnit,
     grainAngle: spreadGrain(),
@@ -628,7 +737,7 @@ function startSlash(saved?: SlashSettings, preset?: string) {
     // A lengthen starts square to the grainline.
     if (line) {
       const square = preset ? levelToGrain(line) : line;
-      performSlash(square.start, square.end);
+      performSlash(square.start, square.end, []);
     }
     return;
   }
@@ -649,15 +758,16 @@ function startSlash(saved?: SlashSettings, preset?: string) {
   alterState.lengthen = !!saved.lengthen;
   if (saved.seamAllowanceStr) useSeamAllowance(saved.seamAllowanceStr, saved.seamAllowanceUnit === "cm" ? "cm" : "in");
   if (saved.slashStart && saved.slashEnd) {
-    performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y));
+    const corners = (saved.slashCorners ?? []).map((c) => new scope.Point(c.x, c.y));
+    performSlash(new scope.Point(saved.slashStart.x, saved.slashStart.y), new scope.Point(saved.slashEnd.x, saved.slashEnd.y), corners);
   } else {
     // A step kept without its cut: a new one, to place again.
     const line = defaultSlashLine(Engine.getLayerContentBounds(working));
-    if (line) performSlash(line.start, line.end);
+    if (line) performSlash(line.start, line.end, []);
   }
 }
 
-const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0;
+const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !== null && alterState.spreadAmount > 0 && cornersInside();
 
 export const slashSpread: AlterationDef<SlashSettings> = {
   version: 1,

@@ -61,6 +61,8 @@ export interface SlashSettings {
   slashMethod: SlashMethod;
   slashStart: { x: number; y: number } | null;
   slashEnd: { x: number; y: number } | null;
+  /** Where the cut bends, start to end: none for a straight cut (and in steps saved before cuts could bend), one for an L. */
+  slashCorners?: { x: number; y: number }[];
   seamAllowanceStr?: string;
   seamAllowanceUnit?: SpreadUnit;
   /** An even spread moved along this line (the piece's grainline, in degrees), not straight out from the cut. */
@@ -98,6 +100,8 @@ export interface AlterState {
   hiddenPieceNames: string[];
   slashStart: paper.Point | null;
   slashEnd: paper.Point | null;
+  /** Where the cut bends, start to end: none for a straight cut, one for an L. */
+  slashCorners: paper.Point[];
   splitSideA: paper.Item[];
   splitSideB: paper.Item[];
   movedNodes: AlterNodeBackup[];
