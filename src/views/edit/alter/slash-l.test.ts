@@ -124,6 +124,40 @@ describe("An L-shaped slash and spread", () => {
     expect([s1.x, s1.y, e1.x, e1.y]).toEqual([50, 300, 350, 300]);
   });
 
+  it("swapped, a straight cut moves the side on its right instead", () => {
+    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.useSeamAllowance("0");
+    AlterEngine.performSlash(P(50, 250), P(350, 250), []);
+    AlterEngine.swapSide();
+    AlterEngine.applySpread(1);
+    const pts = outlinePoints();
+    // The top stays; the bottom turns down about the pivot on the left, opening at the right.
+    expect(has(pts, 100, 100) && has(pts, 300, 100)).toBe(true);
+    expect(has(pts, 300, 400)).toBe(false);
+    const swung = P(300, 250).rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    expect(swung.y).toBeGreaterThan(250);
+    expect(pts.some((pt) => pt.getDistance(swung) < 1e-3)).toBe(true);
+    // An even spread pushes it down, away from the cut.
+    alter.spreadType = "parallel";
+    alter.alongGrain = false;
+    AlterEngine.applySpread(1);
+    expect(alter.currentSpreadTranslation!.y).toBeCloseTo(96);
+  });
+
+  it("swapped, an L moves the part outside it, and is kept with the step", () => {
+    cutL();
+    AlterEngine.swapSide();
+    AlterEngine.applySpread(0.5);
+    const pts = outlinePoints();
+    expect(has(pts, 100, 100)).toBe(true);
+    expect(has(pts, 300, 400)).toBe(false);
+    AlterEngine.commitAlteration();
+    const piece = scope.project.layers.find((l) => l.name === "Bodice back (Altered)")!;
+    expect((AlterEngine.settingsOf(AlterEngine.alterationSteps(piece)[0]) as SlashSettings).swapSide).toBe(true);
+    AlterEngine.changeStep(piece, 0);
+    expect(alter.slashSwapped).toBe(true);
+  });
+
   it("a straight cut saves no corners", () => {
     AlterEngine.startAlteration("slash_spread");
     AlterEngine.applySpread(0.5);

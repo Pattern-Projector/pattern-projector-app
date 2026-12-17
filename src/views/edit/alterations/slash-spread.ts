@@ -122,12 +122,40 @@ function controls(actions: EditActions): HTMLElement[] {
       },
     }));
   }
+  // Which side of the cut moves: the shape comes out the same, but the piece stays put on the side that doesn't.
+  if (!alter.lengthen) {
+    content.push(textButton({
+      text: t("Edit.swapSide"),
+      title: t("Edit.swapSideTitle"),
+      active: alter.slashSwapped,
+      className: "edit-alter-swap-side",
+      onclick: () => {
+        AlterEngine.swapSide();
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }));
+  }
+  // A relief cut only does anything when the cut turns: it keeps a seam in line across it.
+  if (alter.spreadType === "pivot" && !alter.lengthen) {
+    content.push(textButton({
+      text: t("Edit.reliefCut"),
+      title: t("Edit.reliefCutTitle"),
+      active: AlterEngine.hasRelief(),
+      className: "edit-alter-relief",
+      onclick: () => {
+        AlterEngine.setRelief(!AlterEngine.hasRelief());
+        actions.refresh();
+        actions.refreshCanvas();
+      },
+    }));
+  }
   // Only a pivot turns about the seam line; a parallel spread moves the whole side.
   if (alter.spreadType !== "parallel") content.push(sa);
   return content;
 }
 
-type SlashHandle = "start" | "corner" | "end";
+type SlashHandle = "start" | "corner" | "end" | "reliefStart" | "reliefEnd";
 
 /** An end of the slash, or where it bends, while spreading. */
 function slashDrag(ctx: ToolContext, handle: SlashHandle, cornerIndex = 0): Drag {
@@ -139,7 +167,9 @@ function slashDrag(ctx: ToolContext, handle: SlashHandle, cornerIndex = 0): Drag
     // With Along grain on, an end near square or level to the grainline settles there, by the
     // point next to it (the corner, on an L).
     const to = (fixed: paper.Point) => AlterEngine.snapToGrain(fixed, pt);
-    if (handle === "start") AlterEngine.performSlash(to(points[1]), slashEnd, corners);
+    // A relief cut's start keeps to the piece's edge, its end to the main cut.
+    if (handle === "reliefStart" || handle === "reliefEnd") AlterEngine.moveReliefEnd(handle === "reliefStart" ? "start" : "end", pt);
+    else if (handle === "start") AlterEngine.performSlash(to(points[1]), slashEnd, corners);
     else if (handle === "end") AlterEngine.performSlash(slashStart, to(points[points.length - 2]), corners);
     else if (corners[cornerIndex]) {
       // Near square, a corner settles square.
@@ -167,6 +197,8 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag | null 
   if (alter.slashEnd && pt.getDistance(alter.slashEnd) < 20 / zoom) return slashDrag(ctx, "end");
   const corner = alter.slashCorners.findIndex((c) => pt.getDistance(c) < 20 / zoom);
   if (corner >= 0) return slashDrag(ctx, "corner", corner);
+  if (alter.reliefStart && pt.getDistance(alter.reliefStart) < 20 / zoom) return slashDrag(ctx, "reliefStart");
+  if (alter.reliefEnd && pt.getDistance(alter.reliefEnd) < 20 / zoom) return slashDrag(ctx, "reliefEnd");
 
   // Picking the grainline: selecting a line on the piece picks it.
   return panDrag(ctx, e, alter.pickingGrain ? (tap) => {

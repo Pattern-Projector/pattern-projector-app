@@ -63,6 +63,10 @@ export interface SlashSettings {
   slashEnd: { x: number; y: number } | null;
   /** Where the cut bends, start to end: none for a straight cut (and in steps saved before cuts could bend), one for an L. */
   slashCorners?: { x: number; y: number }[];
+  /** A relief cut: from a point on the edge (where it hinges) to a point on the main cut. */
+  relief?: { start: { x: number; y: number }; end: { x: number; y: number } };
+  /** The other side of the cut moves: its right as drawn, or the outside of an L. */
+  swapSide?: boolean;
   seamAllowanceStr?: string;
   seamAllowanceUnit?: SpreadUnit;
   /** An even spread moved along this line (the piece's grainline, in degrees), not straight out from the cut. */
@@ -102,6 +106,16 @@ export interface AlterState {
   slashEnd: paper.Point | null;
   /** Where the cut bends, start to end: none for a straight cut, one for an L. */
   slashCorners: paper.Point[];
+  /** A relief cut's end on the piece's edge, where it hinges, or null with none. */
+  reliefStart: paper.Point | null;
+  /** A relief cut's end on the main cut. */
+  reliefEnd: paper.Point | null;
+  /** The nodes beyond the relief cut, which turn about its hinge to keep the seam they're on in line. */
+  reliefNodes: AlterNodeBackup[];
+  /** The relief cut is on the side of the main cut that moves (or else on the side that stays). */
+  reliefOnMoving: boolean;
+  /** The other side of the cut moves from the one it would by how it's drawn. */
+  slashSwapped: boolean;
   splitSideA: paper.Item[];
   splitSideB: paper.Item[];
   movedNodes: AlterNodeBackup[];
