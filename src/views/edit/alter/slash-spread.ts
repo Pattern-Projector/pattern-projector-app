@@ -6,7 +6,8 @@ import { confirmedGrainline } from "./steps";
 import { t } from "@/lib/i18n";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, isGrainPart, OVERLAYS, renderOriginalGhost, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
-import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, insetHinge, LABEL_INK } from "./draw";
+import { addHaloText, addHingeMarker, addSpreadWedge, GUIDE_BLUE, LABEL_INK } from "./draw";
+import { cutEdges as edgesOfCut, distanceToCut, extendedCut, hingeFor, sideOf } from "./cut-path";
 
 /**
  * The cut: a dashed line with a handle at each end to drag. With `labelled`, a pivot's ends are
@@ -157,25 +158,14 @@ export function snapToGrain(fixed: paper.Point, at: paper.Point, tolerance = 3):
  * Where the cut crosses the piece's outline nearest its start and its end (the cut's own ends
  * where it doesn't cross). Measured on the piece as it was, so spreading doesn't move them.
  */
-function cutEdges(p1: paper.Point, p2: paper.Point): { near: paper.Point; far: paper.Point } {
+function cutEdges(points: paper.Point[]): { near: paper.Point; far: paper.Point } {
   const scope = Engine.paperScope!;
   const layer = scope.project.layers.find((l) => l.name === alterState.originalLayerName);
-  const vec = p2.subtract(p1);
-  if (!layer || vec.length < 1e-4) return { near: p1.clone(), far: p2.clone() };
-  const dir = vec.normalize();
-  const probe = new scope.Path.Line({ from: p1.subtract(dir.multiply(10000)), to: p2.add(dir.multiply(10000)), insert: false });
+  if (!layer) return { near: points[0].clone(), far: points[points.length - 1].clone() };
   const paths = layer.getItems({
     match: (i: paper.Item) => !i.data?.isHelper && i.name !== "fabricBoundary" && (i instanceof scope.Path || i instanceof scope.CompoundPath),
   }) as paper.PathItem[];
-  let near: paper.Point | null = null;
-  let far: paper.Point | null = null;
-  for (const path of paths) {
-    for (const hit of path.getIntersections(probe)) {
-      if (!near || hit.point.getDistance(p1) < near.getDistance(p1)) near = hit.point;
-      if (!far || hit.point.getDistance(p2) < far.getDistance(p2)) far = hit.point;
-    }
-  }
-  return { near: near ?? p1.clone(), far: far ?? p2.clone() };
+  return edgesOfCut(points, paths);
 }
 
 /**
@@ -294,20 +284,12 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   alterState.slashStart = p1.clone();
   alterState.slashEnd = p2.clone();
 
-  // Extended line for splitting / testing
-  const vLine = p2.subtract(p1);
-  if (vLine.length < 1e-4) return;
+  const points = [p1, p2];
+  if (p2.subtract(p1).length < 1e-4) return;
 
-  const extendedSlash = new scope.Path.Line(
-    p1.subtract(vLine.normalize(10000)),
-    p2.add(vLine.normalize(10000))
-  );
-
-  const getSide = (pt: paper.Point): number => {
-    const v1 = p2.subtract(p1);
-    const v2 = pt.subtract(p1);
-    return v1.x * v2.y - v1.y * v2.x;
-  };
+  // The cut run on past the piece, for splitting and testing; and which side of it moves (negative).
+  const extendedSlash = extendedCut(points);
+  const getSide = sideOf(points);
 
   // Reset any previous transformation accumulator state
   alterState.currentSpreadAngle = 0;
@@ -361,7 +343,7 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
   const reach = Math.min(6, Math.max(1.5, 4 / (Engine.settings?.zoom || 1)));
   const lieOnCut = (path: paper.Path) =>
     !path.closed && path.segments.length >= 2 && path.length >= 48 && !isGrainPart(path) &&
-    path.segments.every((seg) => Math.abs(getSide(seg.point)) / vLine.length <= reach);
+    path.segments.every((seg) => distanceToCut(points, seg.point) <= reach);
 
   /**
    * Where the cut crosses a line, two points: one stays, and the one on the far side's end moves
@@ -455,8 +437,6 @@ export function performSlash(p1: paper.Point, p2: paper.Point) {
     }
   }
 
-  extendedSlash.remove();
-
   alterState.splitSideA = sideA;
   alterState.splitSideB = sideB;
   alterState.movedNodes = movedNodes;
@@ -484,8 +464,8 @@ export function applySpread(
   const vLine = p2.subtract(p1);
   const amountPx = unit === "cm" ? (amount / 2.54) * 96 : amount * 96;
   // The piece turns about the seam line where the cut starts, not its cut edge.
-  const edges = cutEdges(p1, p2);
-  const hinge = insetHinge(edges.near, edges.far);
+  const edges = cutEdges([p1, p2]);
+  const hinge = hingeFor([p1, p2], edges);
   moveSideB(p1, vLine, amountPx, direction, type, edges, hinge);
   drawSpreadHelpers(edges, hinge);
 }
