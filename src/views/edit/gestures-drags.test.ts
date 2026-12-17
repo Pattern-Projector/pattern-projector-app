@@ -255,6 +255,21 @@ describe("edit view gestures: how a drag ends", () => {
       expect(square()).toBeGreaterThan(0.1);
     });
 
+    it("dart: its seam handle slides along the edge with its point, and its point drags on its own", () => {
+      outline();
+      AlterEngine.startAlteration("dart");
+      const handle = (key: string) => AlterEngine.openDefinition()!.handles!().find((h) => h.key === key)!.point.clone();
+      expect(handle("seam").round()).toEqual(new scope.Point(200, 100));
+      // Off the edge a little: it stays on it.
+      drag(handle("seam"), [40, 6]);
+      expect(handle("seam").round()).toEqual(new scope.Point(240, 100));
+      expect(handle("point").x).toBeCloseTo(240);
+      const point = handle("point");
+      drag(point, [0, -50]);
+      expect(handle("point").y).toBeCloseTo(point.y - 50);
+      expect(handle("seam").round()).toEqual(new scope.Point(240, 100));
+    });
+
     it("adding a seam: a double tap on a point deletes it", () => {
       outline();
       AlterEngine.startAlteration("add_seam");

@@ -130,7 +130,7 @@ export function halvesAlong(path: paper.Path, from: paper.Point, middle: paper.P
 }
 
 /** The point of `path` at `pt`, made one if there isn't one there. */
-function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
+export function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
   const near = path.segments.find((s) => s.point.getDistance(pt) < 0.01);
   if (near) return near;
   const loc = path.getNearestLocation(pt);

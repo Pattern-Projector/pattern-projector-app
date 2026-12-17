@@ -137,7 +137,7 @@ const ICONS = {
 };
 
 // Icons Phosphor has no match for. line_weight is from Material Symbols Rounded (Apache-2.0);
-// blend_sizes, folded, notch, piece, select_paths, select_styles and slash_spread are drawn here on Phosphor's grid, stroke and tone.
+// blend_sizes, dart, fish_eye_dart, folded, notch, piece, select_paths, select_styles and slash_spread are drawn here on Phosphor's grid, stroke and tone.
 const CUSTOM = {
   // The circle with a cross through it, as the stamp is drawn.
   stamp_circle_cross: { viewBox: "0 0 256 256", body: '<circle cx="128" cy="128" r="96" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M128 32A96 96 0 1 1 127.9 32ZM32 128H224M128 32V224"/>' },
@@ -155,6 +155,10 @@ const CUSTOM = {
   select_styles: { viewBox: "0 0 256 256", body: '<path d="M48 36H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56ZM48 164H208a28 28 0 0 1 0 56H48a28 28 0 0 1 0-56Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="32 40" d="M40 64H216M40 192H216"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 128H216"/>' },
   // A piece slashed and spread: the top turned about a hinge in from the edge, so the two parts overlap there.
   slash_spread: { viewBox: "0 0 256 256", body: '<path d="M48 224H216L204 144H60Z" opacity="0.2"/><path d="M61 148L194 95L144 12L40 53Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M48 224H216L204 144H60ZM61 148L194 95L144 12L40 53Z"/>' },
+  // A piece with a dart cut into its top edge (the tone).
+  dart: { viewBox: "0 0 256 256", body: '<path d="M100 40L128 156L156 40Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 40H216V216H40ZM100 40L128 156L156 40"/>' },
+  // A piece with a fish-eye dart in it: a diamond, pointed at both ends (the tone).
+  fish_eye_dart: { viewBox: "0 0 256 256", body: '<path d="M128 72L152 128L128 184L104 128Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 40H216V216H40ZM128 72L152 128L128 184L104 128Z"/>' },
   // A piece that's one size at the top and a larger one at the bottom, with the rest of the sizes dashed.
   blend_sizes: { viewBox: "0 0 256 256", body: '<path d="M40 32H112C112 136 208 120 208 224H40Z" opacity="0.2"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M40 32H112C112 136 208 120 208 224H40Z"/><path fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="20 34" d="M128 32H208V176M96 104V188"/>' },
   line_weight: { viewBox: "0 -960 960 960", body: '<path d="M135-160q-6 0-10.5-4.5T120-175q0-6 4.5-10.5T135-190h690q6 0 10.5 4.5T840-175q0 6-4.5 10.5T825-160H135Zm15-90q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-120q-12.75 0-21.37-8.65-8.63-8.66-8.63-21.45v-30.11q0-12.79 8.63-21.29 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.65 8.62 8.66 8.62 21.45v30.11q0 12.79-8.62 21.29-8.63 8.5-21.38 8.5H150Zm0-150q-12.75 0-21.37-8.63Q120-537.25 120-550v-220q0-12.75 8.63-21.38Q137.25-800 150-800h660q12.75 0 21.38 8.62Q840-782.75 840-770v220q0 12.75-8.62 21.37Q822.75-520 810-520H150Z"/>' },

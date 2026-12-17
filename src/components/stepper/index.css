@@ -50,6 +50,11 @@ html[data-show-labels="true"] .control-group:has(> label) .stepper-prefix {
   max-width: 140px;
 }
 
+/* A prefix as well: room for it, as for one with a unit to pick. */
+.stepper.has-prefix.has-inside-unit {
+  max-width: 175px;
+}
+
 .stepper.has-inside-unit .stepper-input {
   text-align: right;
   width: 40px;

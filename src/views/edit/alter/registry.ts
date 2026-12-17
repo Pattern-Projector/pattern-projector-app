@@ -1,6 +1,6 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment, the bicep adjustment and blending between sizes. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment, blending between sizes and darts. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
@@ -26,6 +26,7 @@ import { bicepAdjustment } from "./bicep";
 import { slashSpread } from "./slash-spread";
 import { bustAdjustment } from "./bust/definition";
 import { blendSizes } from "./blend-sizes";
+import { dart } from "./dart";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
 interface TemplateOps {
@@ -88,7 +89,7 @@ export interface AlterationDef<Settings = unknown> {
 
 /** In the order they're offered. Read when needed, so the files can import each other. */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, blend_sizes: blendSizes };
+  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, blend_sizes: blendSizes, dart };
 }
 
 export function alterationIds(): AlterationId[] {

@@ -1,6 +1,6 @@
 
 /** The alterations made from the registry (registry.ts), by the name saved with them. */
-export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "blend_sizes";
+export type AlterationId = "slash_spread" | "add_seam" | "bust_adjustment" | "bicep_adjustment" | "blend_sizes" | "dart";
 export type AlterMode = "none" | AlterationId;
 export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
@@ -50,6 +50,55 @@ export interface SavedAlteration {
   /** Every piece it made, when it made more than one. */
   parts?: string[];
   settings?: unknown;
+}
+
+/** A dart added or moved, as saved. */
+export type DartSettings = AddDartSettings | MoveDartSettings | FishEyeDartSettings;
+
+/** A dart added, or made deeper or shallower, as saved. */
+export interface AddDartSettings {
+  kind?: "add";
+  /** Where it is on the seam, and its point. */
+  seamAt: { x: number; y: number };
+  point: { x: number; y: number };
+  /** How much deeper (or, with direction "remove", shallower). */
+  amount: number;
+  unit: SpreadUnit;
+  direction: SpreadDirection;
+  /** Which leg it's pressed toward, in the order the cutting line runs. */
+  press: 0 | 1;
+  /** Keep seam length: the seam's lengthened by what the dart takes up, at its end `lengthenEnd` (0 before the dart, 1 after; unset, the end farther from it). */
+  keepLength?: boolean;
+  lengthenEnd?: 0 | 1;
+}
+
+/** A dart moved, by turning part of the piece about the apex, as saved. */
+export interface MoveDartSettings {
+  kind: "move";
+  /** The dart (or the middle of the wedge) that closes, on the cutting line. */
+  source: { x: number; y: number };
+  apex: { x: number; y: number };
+  /** Where the new dart opens, on the cutting line. */
+  target: { x: number; y: number };
+  /** The wedge's depth at the seam, where the source isn't a dart. */
+  wedge: number;
+  unit: SpreadUnit;
+  /** How far the new dart's point is set back from the apex, in inches. */
+  setBack: number;
+  press: 0 | 1;
+  /** The bigger part turns, not the smaller. */
+  swapSide?: boolean;
+}
+
+/** A fish-eye dart, as saved. */
+export interface FishEyeDartSettings {
+  kind: "fishEye";
+  ends: [{ x: number; y: number }, { x: number; y: number }];
+  /** How wide it is in the middle. */
+  width: number;
+  unit: SpreadUnit;
+  /** Where it crosses the cutting line, which leg it's pressed toward. */
+  press: 0 | 1;
 }
 
 /** A slash and spread (or a lengthen or shorten), as saved. */

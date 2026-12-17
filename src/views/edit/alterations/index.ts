@@ -12,6 +12,7 @@ import { bicepAdjustmentUi } from "./bicep";
 import { blendSizesUi } from "./blend-sizes";
 import { slashSpreadUi } from "./slash-spread";
 import { bustAdjustmentUi } from "./bust";
+import { dartUi } from "./dart";
 
 /** An item in a piece's Add alteration menu. `preset` is passed to the alteration as it starts. */
 interface MenuItem {
@@ -35,7 +36,7 @@ export interface AlterationUi {
 
 /** Read when needed, so the files can import each other. */
 function all(): Record<AlterationId, AlterationUi> {
-  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, blend_sizes: blendSizesUi };
+  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, blend_sizes: blendSizesUi, dart: dartUi };
 }
 
 export function alterationUi(id: AlterationId): AlterationUi {
