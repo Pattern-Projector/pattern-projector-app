@@ -1053,6 +1053,101 @@ function joinLinePieces(doc: Document): number {
   return joined;
 }
 
+/** How many of an SVG's own units make an inch, by its width and viewBox (96, a CSS pixel each, when it doesn't say). */
+function unitsPerInchOf(widthStr: string, viewBoxStr: string | null): number {
+  const width = widthStr && !widthStr.includes("%") ? parseSvgLengthToPixels(widthStr, 0) : 0;
+  const boxWidth = viewBoxStr ? Number(viewBoxStr.trim().split(/[\s,]+/)[2]) : NaN;
+  return width > 0 && boxWidth > 0 ? (96 * boxWidth) / width : 96;
+}
+
+/** Pieces of a line no longer than this (inches) across are its bits: dashes, a cross, a box's side. */
+const LONGEST_LINE_BIT = 0.25;
+
+/** Bits whose ends are this close (inches) are bits of one line: a dash and the next, with the gap between. */
+const LINE_BIT_GAP = 0.08;
+
+/** App data a line's bits can carry and still be gathered (all the same, as the gathered path keeps the first's). */
+const BIT_DATA_KEPT = new Set(["layer", "styleGroupId"]);
+
+/**
+ * Gathers a line drawn as many short bits into one path of many parts. Some PDFs draw a dashed
+ * line as a path per dash, or a size's line as dashes with little boxes, crosses or zigzags along
+ * it: thousands of paths, each to draw, pick and save on its own. The bits keep their places and
+ * look the same (each part's drawn as it was, dashes and all); the line's one path. Bits are gathered
+ * with bits that look the same in the same group and end near one of theirs, so a line's bits come
+ * together from one end to the other. Longer lines, and anything the app drew or marked, are left
+ * as they are. `unitsPerInch` is the SVG's own. Returns how many paths were gathered into others.
+ */
+function gatherLineBits(doc: Document, unitsPerInch: number): number {
+  interface Bit { el: Element; key: string; d: string; ends: Point2D[]; gap: number; order: number }
+  const groupIds = new Map<Element, number>();
+  const bits: Bit[] = [];
+  for (const el of Array.from(doc.querySelectorAll("path"))) {
+    if (drawnStyle(el, "fill") !== "none" || isSeeThrough(el) || !el.parentElement) continue;
+    if (/marker/i.test(Array.from(el.attributes, (a) => `${a.name}=${a.value}`).join(" "))) continue;
+    const data = el.getAttribute("data-paper-data");
+    if (data) {
+      try {
+        if (Object.keys(JSON.parse(data)).some((k) => !BIT_DATA_KEPT.has(k))) continue;
+      } catch {
+        continue;
+      }
+    }
+    const d = el.getAttribute("d") || "";
+    if (!openRun(d)) continue;
+    const points = parsePathSubpaths(d.trim(), IDENTITY_MATRIX)[0].points;
+    // How much bigger a unit of the path's own is than one of the drawing's.
+    const [a, b, c, dd] = matrixInDrawing(el);
+    const scale = Math.sqrt(Math.abs(a * dd - b * c)) || 1;
+    const inches = (n: number) => (n * scale) / unitsPerInch;
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    if (inches(Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))) > LONGEST_LINE_BIT) continue;
+    if (!groupIds.has(el.parentElement)) groupIds.set(el.parentElement, groupIds.size);
+    const key = `${groupIds.get(el.parentElement)}|${el.getAttribute("transform") ?? ""}|${lookKey(el, ["d"])}|${data ?? ""}`;
+    bits.push({ el, key, d: d.trim(), ends: [points[0], points[points.length - 1]], gap: (LINE_BIT_GAP * unitsPerInch) / scale, order: bits.length });
+  }
+  // Bits whose ends are near, as one line: each bit points at another of its line, up to the line's first.
+  const lineOf = bits.map((_, i) => i);
+  const first = (i: number): number => {
+    while (lineOf[i] !== i) i = lineOf[i] = lineOf[lineOf[i]];
+    return i;
+  };
+  const near = new Map<string, number[]>();
+  const cell = (bit: Bit, p: Point2D, dx = 0, dy = 0) => `${bit.key}|${Math.floor(p.x / bit.gap) + dx},${Math.floor(p.y / bit.gap) + dy}`;
+  bits.forEach((bit, i) => {
+    for (const p of bit.ends) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const j of near.get(cell(bit, p, dx, dy)) ?? []) {
+            if (bits[j].ends.some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= bit.gap)) lineOf[first(j)] = first(i);
+          }
+        }
+      }
+    }
+    for (const p of bit.ends) {
+      const here = cell(bit, p);
+      if (near.has(here)) near.get(here)!.push(i);
+      else near.set(here, [i]);
+    }
+  });
+  const lines = new Map<number, Bit[]>();
+  bits.forEach((bit, i) => {
+    const line = first(i);
+    if (lines.has(line)) lines.get(line)!.push(bit);
+    else lines.set(line, [bit]);
+  });
+  let gathered = 0;
+  for (const line of lines.values()) {
+    if (line.length < 2) continue;
+    line.sort((x, y) => x.order - y.order);
+    line[0].el.setAttribute("d", line.map((bit) => bit.d).join(" "));
+    line.slice(1).forEach((bit) => bit.el.remove());
+    gathered += line.length - 1;
+  }
+  return gathered;
+}
+
 function resolveUseElement(useEl: Element, target: Element) {
   const clone = target.cloneNode(true) as Element;
   clone.removeAttribute("id");
@@ -1404,6 +1499,8 @@ export function prepareSvgForPaperImport(
     removeRedundantPaths(doc);
     // 10c. Lines drawn in pieces, end to end: one path each.
     joinLinePieces(doc);
+    // 10c'. Lines drawn in bits (dashes, say): one path of many parts each.
+    gatherLineBits(doc, unitsPerInchOf(widthStr, viewBoxStr));
   }
 
   // 10d. Expand layout-copy <use> elements after path clean-up so copies match their piece's cleaned DOM.
