@@ -156,6 +156,8 @@ export interface EditSettings {
   guidelines: EditGuideline[];
   /** Measure: the length of each line between corners is shown. */
   lineLengths: boolean;
+  /** The pattern's curves drawn in tiny pieces have been fitted again (on its first opening): not done again. */
+  curvesRefitted: boolean;
 
   rectangleWidth: string;
   rectangleHeight: string;
@@ -220,6 +222,7 @@ export const defaultSettings: EditSettings = {
   traceArrowMode: "none",
   guidelines: [],
   lineLengths: false,
+  curvesRefitted: false,
 
   rectangleWidth: "4.00",
   rectangleHeight: "4.00",

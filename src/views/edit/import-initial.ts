@@ -58,6 +58,11 @@ export async function importInitialSvg(
           };
         }
         Engine.normalizeImportedStrokes(item, scope);
+        // Curves drawn in tiny pieces: fitted again, once (a fit of a fit could stray further).
+        if (!Engine.settings.curvesRefitted) {
+          Engine.refitImportedCurves(item, scope);
+          Engine.settings.curvesRefitted = true;
+        }
         Engine.restoreHiddenDrawnLines(item);
         // Laid out before the fabric was a page of its own: the pieces go back to where the
         // copies' places were measured from.

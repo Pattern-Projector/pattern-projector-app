@@ -88,6 +88,7 @@ function exportWithLayout(): string {
         notchType: settings.notchType,
         grainlineArrows: settings.grainlineArrows,
         traceArrowMode: settings.traceArrowMode,
+        curvesRefitted: settings.curvesRefitted || undefined,
       },
       project: withMovesForAltered(existing?.project ?? cur?.project),
     }));

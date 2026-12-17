@@ -19,6 +19,7 @@ export * from "./engine/layout-copies";
 export * from "./engine/piece-lines";
 export * from "./engine/fabrics";
 export * from "./engine/join";
+export * from "./engine/refit-curves";
 export * from "./engine/tools";
 
 import {
@@ -443,6 +444,7 @@ export async function loadSettings(fileName: string) {
       if (typeof block.edit.textSize === "number") settings.textSize = block.edit.textSize;
       if (typeof block.edit.notchType === "number") settings.notchType = block.edit.notchType;
       if (block.edit.grainlineArrows !== undefined) settings.grainlineArrows = block.edit.grainlineArrows;
+      settings.curvesRefitted = block.edit.curvesRefitted === true;
       if (block.edit.traceArrowMode !== undefined) settings.traceArrowMode = block.edit.traceArrowMode;
     }
   }

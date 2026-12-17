@@ -24,6 +24,8 @@ interface PatternBlockEdit {
   notchType?: number;
   grainlineArrows?: GrainlineArrowMode;
   traceArrowMode?: "none" | "start" | "end" | "both";
+  /** Its curves drawn in tiny pieces were fitted again when it was brought in (so they aren't again). */
+  curvesRefitted?: boolean;
 }
 
 interface PatternBlockProject {
