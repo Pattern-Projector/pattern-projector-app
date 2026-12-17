@@ -101,6 +101,8 @@ export interface EditGuideline {
   distance: string;
   unit: "in" | "cm";
   arrowEndIndex: 0 | 1;
+  /** Measured along a line of the pattern: the line's points, from the first end to the second. */
+  along?: { x: number; y: number }[];
 }
 
 /** The Lines tool's modes, each a tool of its own underneath: Pen, Points, Notch and Seam. */

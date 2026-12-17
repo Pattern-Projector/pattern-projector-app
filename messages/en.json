@@ -497,7 +497,8 @@
     "hideFabricsTitle": "Hide fabrics on canvas",
     "fabricNoSize": "No width set",
     "lineLengths": "Line lengths",
-    "lineLengthsTitle": "Show the length of each line between corners"
+    "lineLengthsTitle": "Show the length of each line between corners",
+    "measureTitle": "Measure: drag to measure straight across, or select a line to measure along it"
   },
   "Guideline": {
     "noLine": "No straight line there. Select a line, or drag to draw one.",

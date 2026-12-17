@@ -373,6 +373,41 @@ describe("edit view gestures", () => {
     Engine.settings.guidelines = [];
   });
 
+  it("measure: a tap on a line measures along it, through the paths it's drawn as, and its end moves along it", () => {
+    new scope.Layer({ name: "Piece 1" });
+    // An L drawn as three paths: 100 along, then 100 down (in two).
+    new scope.Path.Line({ from: [100, 100], to: [200, 100], strokeColor: "#000000" });
+    new scope.Path.Line({ from: [200, 100], to: [200, 150], strokeColor: "#000000" });
+    new scope.Path.Line({ from: [200, 150], to: [200, 200], strokeColor: "#000000" });
+    Engine.settings.activeTool = "guideline";
+    cleanup?.();
+    cleanup = setupEditGestures(wrapper, { updateTransform: () => {}, renderDrawings: () => {} });
+
+    // A tap on the down stroke: from the corner to the end, across the join.
+    wrapper.dispatchEvent(pointer("pointerdown", 201, 130));
+    wrapper.dispatchEvent(pointer("pointerup", 201, 130));
+    const gl = Engine.settings.guidelines[0];
+    expect(gl.points[0]).toEqual({ x: 200, y: 100 });
+    expect(gl.points[1]).toEqual({ x: 200, y: 200 });
+    expect(Number(gl.distance) * 96).toBeCloseTo(100, 0);
+
+    // Its first end dragged back round the corner.
+    wrapper.dispatchEvent(pointer("pointerdown", 200, 100));
+    wrapper.dispatchEvent(pointer("pointermove", 180, 110));
+    wrapper.dispatchEvent(pointer("pointermove", 150, 110));
+    wrapper.dispatchEvent(pointer("pointerup", 150, 110));
+    expect(Engine.settings.guidelines[0].points[0].x).toBeCloseTo(150);
+    expect(Number(Engine.settings.guidelines[0].distance) * 96).toBeCloseTo(150, 0);
+
+    // A drag off its ends still measures straight across.
+    wrapper.dispatchEvent(pointer("pointerdown", 300, 300));
+    wrapper.dispatchEvent(pointer("pointermove", 350, 300));
+    wrapper.dispatchEvent(pointer("pointerup", 400, 300));
+    expect(Engine.settings.guidelines[0].along).toBeUndefined();
+    expect(Engine.settings.guidelines[0].points[1].x).toBeCloseTo(400);
+    Engine.settings.guidelines = [];
+  });
+
   it("pen: a tap off the lines starts a line, and the line whose points were shown lets go of them", () => {
     new scope.Layer({ name: "Piece 1" });
     const line = new scope.Path.Line({ from: [100, 100], to: [300, 100], strokeColor: "black" });

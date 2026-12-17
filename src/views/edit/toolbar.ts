@@ -138,7 +138,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       toolOption("rectangle", "crop_square", t("Core.rectangle"), t("Core.rectangle"), "rectangle", "btn-edit-rectangle"),
       toolOption("text", "title", t("Core.text"), t("Core.text"), "text", "btn-edit-text"),
       toolOption("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "editStamps", "btn-edit-stamp"),
-      toolOption("guideline", "straighten", t("Core.measure"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
+      toolOption("guideline", "straighten", t("Edit.measureTitle"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
     ],
     value: current,
     onChange: (tool) => actions.setTool(tool === "paths" ? "trace" : tool),
@@ -437,6 +437,8 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
     className: "edit-line-lengths",
     onclick: () => {
       Engine.settings.lineLengths = !active;
+      // Redrawing the pattern leaves the measure overlay as it was: it's drawn again here.
+      Engine.updateGuidelinesOverlay();
       actions.refresh();
       actions.refreshCanvas();
     },
