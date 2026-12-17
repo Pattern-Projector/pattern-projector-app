@@ -4,7 +4,8 @@ import type { PatternLayer } from "@/lib/pattern-layers";
 import type { MeasurementSizes } from "@/lib/pattern-geometry/sizes";
 import { PATH_COLOR } from "./ink";
 import { MAIN_FABRIC_ID, newFabric, type Fabric } from "@/lib/cutting";
-import { asItWas, setBeingDrawn } from "../pan-snapshot";
+import { setBeingDrawn } from "../pan-snapshot";
+import { assemble, snapshotPattern, unnoted, type PatternSnap } from "./pattern-snapshot";
 
 export let paperScope: paper.PaperScope | null = null;
 export let activeTracePath: paper.Path | null = null;
@@ -384,8 +385,33 @@ export function setBeforeSnapshot(fn: () => void) {
   beforeSnapshot = fn;
 }
 
+/** The pattern as snapshotProject last kept it, in parts, and as the string settings.paperJSON has. */
+let lastSnap: { snap: PatternSnap; json: string } | null = null;
+
+/** The parts `json` (settings.paperJSON) was made of, when it's the pattern as last kept. */
+export function patternSnapOf(json: string | undefined): PatternSnap | undefined {
+  return json !== undefined && lastSnap && lastSnap.json === json ? lastSnap.snap : undefined;
+}
+
+/** Keeps a pattern put back in parts (by Undo) as settings.paperJSON. */
+export function notePatternSnap(snap: PatternSnap) {
+  const json = assemble(snap);
+  lastSnap = { snap, json };
+  settings.paperJSON = json;
+}
+
+/** In tests and while the app's worked on, each snapshot is checked against writing the pattern out whole. */
+const checkSnapshots = import.meta.env.MODE === "test" || import.meta.env.DEV;
+
+/** Where two strings first differ, and a little of each there. */
+export function whereDiffers(a: string, b: string): string {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return `at ${i}: …${a.slice(Math.max(0, i - 100), i + 100)}… and …${b.slice(Math.max(0, i - 100), i + 100)}…`;
+}
+
 /** Saves the project into settings.paperJSON, leaving out the background layer (and the copies
- * on the fabrics in it) and helpers. */
+ * on the fabrics in it) and helpers. Only what changed since is written out again (pattern-snapshot.ts). */
 export function snapshotProject() {
   if (!paperScope || !paperScope.project) return;
   const activeLayer = paperScope.project.activeLayer;
@@ -393,16 +419,47 @@ export function snapshotProject() {
     settings.activeLayerName = activeLayer.name;
   }
   beforeSnapshot?.();
-  const project = paperScope.project;
-  // Without the background and helpers, which go back where they were: nothing to draw again.
-  asItWas(project, () => {
+  const snap = snapshotPattern(paperScope.project);
+  if (!snap) {
+    lastSnap = null;
+    settings.paperJSON = exportPatternJSON();
+    return;
+  }
+  const json = assemble(snap);
+  if (checkSnapshots) {
+    const whole = exportPatternJSON();
+    if (whole !== json) {
+      const message = `The pattern kept in parts isn't the pattern written out whole, ${whereDiffers(whole, json)}`;
+      if (import.meta.env.MODE === "test") throw new Error(message);
+      console.error(message);
+      lastSnap = null;
+      settings.paperJSON = whole;
+      return;
+    }
+  }
+  lastSnap = { snap, json };
+  settings.paperJSON = json;
+}
+
+/**
+ * The project as JSON without the background layer and helpers, written out whole. Numbers are
+ * rounded to `precision` places; 16 or more keeps them exactly as they are (what finding pieces
+ * sees can change with the last places).
+ */
+export function exportPatternJSON(precision?: number): string {
+  const project = paperScope!.project;
+  let json = "";
+  // Without the background and helpers, which go back where they were: nothing to draw again,
+  // and nothing changed in the pattern.
+  unnoted(project, () => {
     const bgLayers = project.layers.filter(l => l.name === 'Background');
     bgLayers.forEach(l => l.remove());
     const reattachHelpers = detachHelpers();
-    settings.paperJSON = project.exportJSON({ asString: true });
+    json = project.exportJSON({ asString: true, precision }) as string;
     reattachHelpers();
     bgLayers.forEach(l => {
       project.insertLayer(0, l);
     });
   });
+  return json;
 }

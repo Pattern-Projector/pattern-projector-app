@@ -26,7 +26,8 @@ import { saveScrollPosition, restoreScrollPosition } from "@/lib/scroll-persiste
 import { getProjectWithContent } from "@/lib/storage";
 import { createEditSaver } from "@/views/edit/saving";
 import { createFitToScreen } from "@/views/edit/fit-view";
-import { importInitialSvg, unclipPieces } from "@/views/edit/import-initial";
+import { importInitialSvg, openKeptPattern, unclipPieces } from "@/views/edit/import-initial";
+import { keepOpened, readOpened, settingsChanged, sourceKey } from "@/views/edit/open-cache";
 import { spinner } from "@/lib/icons";
 import { loadSymbolFont } from "@/lib/symbol-font";
 
@@ -188,7 +189,7 @@ export async function renderEditView(): Promise<ViewResult> {
       state.currentSvg = svg;
       status.style.display = "flex";
       await afterPaint();
-      await importInitialSvg(svg, t("Edit.pattern"), {
+      const opening = {
         onRasterLoad: () => {
           if (freshlyImported) fitToScreen();
           else afterChange();
@@ -196,7 +197,23 @@ export async function renderEditView(): Promise<ViewResult> {
         onOpened: () => {
           historyFile = fileName;
         },
-      });
+      };
+      // The same file opened before: what bringing it in came to then, which is much quicker.
+      const projectId = state.currentProjectId;
+      const source = projectId ? await sourceKey(svg).catch(() => "") : "";
+      const kept = source ? await readOpened(projectId!, source).catch(() => null) : null;
+      if (!kept || !(await openKeptPattern(kept, opening))) {
+        const before = JSON.parse(JSON.stringify(Engine.settings)) as Record<string, unknown>;
+        await importInitialSvg(svg, t("Edit.pattern"), opening);
+        if (source && Engine.paperScope?.project) {
+          keepOpened(projectId!, {
+            source,
+            // Exactly: rounded, finding pieces may find others than in what's brought in.
+            paperJSON: Engine.exportPatternJSON(16),
+            settings: settingsChanged(before, Engine.settings as unknown as Record<string, unknown>),
+          });
+        }
+      }
       status.style.display = "none";
       freshlyImported = true;
     }

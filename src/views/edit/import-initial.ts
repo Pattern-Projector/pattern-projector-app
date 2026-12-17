@@ -100,6 +100,39 @@ export async function importInitialSvg(
 }
 
 /**
+ * Puts in a pattern as it was when its file was last brought in (open-cache.ts), as Undo puts back
+ * a step, instead of bringing it in from its SVG again. False if it couldn't.
+ */
+export async function openKeptPattern(
+  kept: { paperJSON: string; settings: Record<string, unknown> },
+  o: { onRasterLoad: () => void; onOpened: () => void },
+): Promise<boolean> {
+  const scope = Engine.paperScope;
+  if (!scope?.project) return false;
+  try {
+    Object.assign(Engine.settings, kept.settings);
+    Engine.importPatternJSON(kept.paperJSON);
+    // Each layer read in is made the active one in turn: the one that was, is again.
+    const active = Engine.settings.activeLayerName;
+    scope.project.layers.find((l) => l.name === active && l.name !== "Background")?.activate();
+  } catch (err) {
+    console.warn("Couldn't open the pattern as it was kept; bringing it in from its file", err);
+    scope.project.clear();
+    return false;
+  }
+  const rasters = (await Promise.all(scope.project.layers.map((l) => Engine.waitForImportedRasters(l)))).flat();
+  rasters.forEach((r) => r.on("load", () => o.onRasterLoad()));
+  Engine.showPatternLayers();
+  Engine.syncLayoutCopies();
+  Engine.saveSettings();
+  Engine.resetHistory(t("Edit.historyOpened"));
+  // For timing it (perf/).
+  performance.mark("edit-opened-kept");
+  o.onOpened();
+  return true;
+}
+
+/**
  * The SVG's page is a clipping mask round everything in it: anything drawn off the page would
  * be cut off (and the page's edge isn't the pattern's). The pieces aren't clipped.
  */

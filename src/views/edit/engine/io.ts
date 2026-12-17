@@ -8,6 +8,8 @@ import { embedAlterationOriginals, liftAlterationOriginals } from "./alteration-
 import { alterationOriginalPairs, putAwayPieceNames, liftLayers, putLayersOutside, showPatternLayers, withEverythingShown } from "./layers";
 import { applyPieceVisibility, readHiddenInSvgText, readPieces, type PatternLayer } from "@/lib/pattern-layers";
 import { addLayoutForSaving } from "./layout-copies";
+import { unnoted } from "./pattern-snapshot";
+import { exportProjectSVG, layerStrokeBounds } from "./svg-parts";
 import { PATTERN_BLOCK_VERSION, readPatternBlock, writePatternBlock } from "@/lib/pattern-block";
 import { fabricsWorthSaving } from "@/lib/cutting";
 import { state } from "@/state";
@@ -102,166 +104,183 @@ function exportPatternSvg(): string {
   ioHooks.clearSeamSegmentHighlight?.();
   ioHooks.clearLayoutSelectionBoxes?.();
 
-  const excludedItems: { item: paper.Item; parent: paper.Item | null; index: number }[] = [];
-  paperScope.project.getItems({ match: () => true }).forEach((item: paper.Item) => {
-    if (item.name === 'fabricBoundary' || item.data?.isHelper) {
-      excludedItems.push({
-        item,
-        parent: item.parent,
-        index: item.parent ? item.parent.children.indexOf(item) : -1
-      });
-      item.remove();
-    } else if (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') {
-      if (!item.strokeColor && !item.fillColor) {
-        item.strokeColor = new paperScope!.Color('black');
-        item.strokeWidth = 1;
-      }
+  const project = paperScope.project;
+  const isExcluded = (item: paper.Item) => item.name === 'fabricBoundary' || !!item.data?.isHelper;
+  // A line with no colour is black, as it's drawn (for good, not just in the file).
+  project.getItems({ match: (item: paper.Item) => !isExcluded(item) && (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') }).forEach((item: paper.Item) => {
+    if (!item.strokeColor && !item.fillColor) {
+      item.strokeColor = new paperScope!.Color('black');
+      item.strokeWidth = 1;
     }
   });
 
-  // Drawn lines are saved at their width for a fitted view, not the zoom they were drawn at.
-  restyleDrawnLines(1);
-  // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
-  // (putLayersOutside).
-  const exported = withEverythingShown(() => {
-    // Calculate tight content bounds of all real pattern items (and, apart, of the pattern
-    // without the fabrics laid out beside it: its page)
-    let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
-    let hasVisibleContent = false;
-    let pattern: paper.Rectangle | null = null;
-    paperScope!.project.layers.forEach((layer) => {
-      if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
-        if (!hasVisibleContent) {
-          bounds = layer.strokeBounds.clone();
-          hasVisibleContent = true;
-        } else {
-          bounds = bounds.unite(layer.strokeBounds);
-        }
-        if (!layer.data?.isLayoutFabric) pattern = pattern ? pattern.unite(layer.strokeBounds) : layer.strokeBounds.clone();
+  // What's taken out or changed just to write the file is put back just as it was: neither the
+  // pattern's picture nor its parts kept for the history need making again.
+  const exported = unnoted(project, () => {
+    const excludedItems: { item: paper.Item; parent: paper.Item | null; index: number }[] = [];
+    project.getItems({ match: () => true }).forEach((item: paper.Item) => {
+      if (isExcluded(item)) {
+        excludedItems.push({
+          item,
+          parent: item.parent,
+          // A layer: where it is among the layers.
+          index: item.parent ? item.parent.children.indexOf(item) : item instanceof paperScope!.Layer ? item.index : -1
+        });
+        item.remove();
       }
     });
 
-    if (!hasVisibleContent || bounds.width <= 0 || bounds.height <= 0) {
-      bounds = new paperScope!.Rectangle(0, 0, 800, 600);
-    }
+    // Drawn lines are saved at their width for a fitted view, not the zoom they were drawn at.
+    const drawn = project.getItems({ match: (i: paper.Item) => !!i.data?.drawn });
+    const drawnWidths = drawn.map((i) => i.strokeWidth);
+    restyleDrawnLines(1);
+    // Every layer in the file, and in its size: the hidden ones are hidden with its layer style
+    // (putLayersOutside).
+    const exported = withEverythingShown(() => {
+      // Calculate tight content bounds of all real pattern items (and, apart, of the pattern
+      // without the fabrics laid out beside it: its page)
+      let bounds = new paperScope!.Rectangle(0, 0, 0, 0);
+      let hasVisibleContent = false;
+      let pattern: paper.Rectangle | null = null;
+      project.layers.forEach((layer) => {
+        if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
+          // Worked out from its parts' as kept: lines that don't widen with zoom aren't kept by paper.js.
+          const strokeBounds = layerStrokeBounds(project, layer);
+          if (!hasVisibleContent) {
+            bounds = strokeBounds.clone();
+            hasVisibleContent = true;
+          } else {
+            bounds = bounds.unite(strokeBounds);
+          }
+          if (!layer.data?.isLayoutFabric) pattern = pattern ? pattern.unite(strokeBounds) : strokeBounds.clone();
+        }
+      });
 
-    // Export using Paper.js SVG exporter
-    // With groups' styles kept: worked out again for every line, they're most of the time it takes.
-    const svg = withStyleCache(() => paperScope!.project.exportSVG({ asString: true, bounds: 'content' }) as string);
-    return { bounds, pattern: pattern as paper.Rectangle | null, svg };
-  });
-  restyleDrawnLines(settings.zoom || 1);
-  const bounds = exported.bounds;
-  let svg = exported.svg;
-
-  // Restore excluded items
-  excludedItems.forEach(record => {
-    if (record.parent) {
-      if (record.index !== -1 && record.index <= record.parent.children.length) {
-        record.parent.insertChild(record.index, record.item);
-      } else {
-        record.parent.addChild(record.item);
+      if (!hasVisibleContent || bounds.width <= 0 || bounds.height <= 0) {
+        bounds = new paperScope!.Rectangle(0, 0, 800, 600);
       }
-    } else {
-      paperScope!.project.activeLayer.addChild(record.item);
-    }
+
+      // Export using Paper.js SVG exporter
+      // With groups' styles kept: worked out again for every line, they're most of the time it takes.
+      // Unchanged parts as they were last written (see svg-parts.ts).
+      const svg = withStyleCache(() => exportProjectSVG(project));
+      return { bounds, pattern: pattern as paper.Rectangle | null, svg };
+    });
+    drawn.forEach((i, k) => (i.strokeWidth = drawnWidths[k]));
+
+    // Restore excluded items
+    excludedItems.forEach(record => {
+      if (record.parent) {
+        if (record.index !== -1 && record.index <= record.parent.children.length) {
+          record.parent.insertChild(record.index, record.item);
+        } else {
+          record.parent.addChild(record.item);
+        }
+      } else if (record.item instanceof paperScope!.Layer && record.index !== -1) {
+        project.insertLayer(Math.min(record.index, project.layers.length), record.item);
+      } else {
+        project.activeLayer.addChild(record.item);
+      }
+    });
+    return exported;
   });
+  const bounds = exported.bounds;
   // Saving doesn't change what's picked.
   ioHooks.redrawSelection?.();
-
-  if (!svg.includes('xmlns=')) {
-    svg = svg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
-  }
 
   // Set real-world physical dimensions in pt (72 DPI) so Inkscape and vector editors interpret 1:1 scale
   const formatPt = (n: number) => `${Number(n.toFixed(4))}pt`;
   const wPtStr = formatPt(bounds.width * (72 / 96));
   const hPtStr = formatPt(bounds.height * (72 / 96));
 
-  svg = svg.replace(/<svg\b[^>]*>/i, (rootTag) => {
-    let tag = /\swidth\s*=\s*(["'])[^"']*\1/i.test(rootTag)
-      ? rootTag.replace(/(\swidth\s*=\s*)(["'])[^"']*\2/i, `$1"${wPtStr}"`)
-      : rootTag.replace(/^<svg\b/i, `<svg width="${wPtStr}"`);
-    tag = /\sheight\s*=\s*(["'])[^"']*\1/i.test(tag)
-      ? tag.replace(/(\sheight\s*=\s*)(["'])[^"']*\2/i, `$1"${hPtStr}"`)
-      : tag.replace(/^<svg\b/i, `<svg height="${hPtStr}"`);
-    return tag;
-  });
-
+  // Worked on as paper.js wrote it, in a document of its own (not written out as text and read
+  // back in, which for a big pattern takes a while).
+  const root = exported.svg;
+  const serializer = new XMLSerializer();
+  let svg: string;
   // Name each piece's group. Pieces aren't written as layers, so the project view doesn't list
   // them as layers; Inkscape still shows their names.
   try {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(svg, "image/svg+xml");
-    if (doc.documentElement) {
-      const vbParts = (doc.documentElement.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
-      const hasVb = vbParts.length >= 4 && vbParts.every(Number.isFinite) && vbParts[2] > 0 && vbParts[3] > 0;
-      const docWPtStr = hasVb ? formatPt(vbParts[2] * (72 / 96)) : wPtStr;
-      const docHPtStr = hasVb ? formatPt(vbParts[3] * (72 / 96)) : hPtStr;
-      doc.documentElement.setAttribute("width", docWPtStr);
-      doc.documentElement.setAttribute("height", docHPtStr);
-      doc.documentElement.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
+    const doc = document.implementation.createDocument(SVG_NS, null, null);
+    doc.appendChild(doc.adoptNode(root));
+    // Its namespaces first, as they were when it was read back in (so the file's as it was).
+    for (const attr of Array.from(root.attributes)) {
+      if (attr.namespaceURI === XMLNS_NS) continue;
+      root.removeAttributeNode(attr);
+      root.setAttributeNodeNS(attr);
+    }
+    const vbParts = (doc.documentElement.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    const hasVb = vbParts.length >= 4 && vbParts.every(Number.isFinite) && vbParts[2] > 0 && vbParts[3] > 0;
+    const docWPtStr = hasVb ? formatPt(vbParts[2] * (72 / 96)) : wPtStr;
+    const docHPtStr = hasVb ? formatPt(vbParts[3] * (72 / 96)) : hPtStr;
+    doc.documentElement.setAttribute("width", docWPtStr);
+    doc.documentElement.setAttribute("height", docHPtStr);
+    doc.documentElement.setAttributeNS("http://www.w3.org/2000/xmlns/", "xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
 
-      const allLayers = paperScope.project.layers;
-      const topGroups = Array.from(doc.documentElement.children).filter(
-        el => el.tagName.toLowerCase() === 'g'
-      );
-      const isRealLayer = (l: paper.Layer) =>
-        l.name !== "Background" && l.children.filter(c => !c.data?.isHelper && c.name !== 'fabricBoundary').length > 0;
-      const ids = new Set<string>();
-      const fabrics: { g: Element; layer: paper.Layer }[] = [];
-      const tagLayerGroup = (g: Element, layer: paper.Layer) => {
-        if (layer.data?.isLayoutFabric) {
-          fabrics.push({ g, layer });
+    const allLayers = paperScope.project.layers;
+    const topGroups = Array.from(doc.documentElement.children).filter(
+      el => el.tagName.toLowerCase() === 'g'
+    );
+    const isRealLayer = (l: paper.Layer) =>
+      l.name !== "Background" && l.children.filter(c => !c.data?.isHelper && c.name !== 'fabricBoundary').length > 0;
+    const ids = new Set<string>();
+    const fabrics: { g: Element; layer: paper.Layer }[] = [];
+    const tagLayerGroup = (g: Element, layer: paper.Layer) => {
+      if (layer.data?.isLayoutFabric) {
+        fabrics.push({ g, layer });
+        return;
+      }
+      const layerName = layer.name;
+      if (layerName) {
+        // An id copies of it on the fabrics can point to (a name can have spaces).
+        g.setAttribute("id", svgId(layerName, ids));
+        g.setAttribute("data-group-name", layerName);
+        g.setAttribute("data-piece", layerName);
+        g.setAttribute("inkscape:label", layerName);
+      }
+    };
+
+    let realLayers: paper.Layer[];
+    if (topGroups.length === allLayers.length) {
+      realLayers = [];
+      topGroups.forEach((g, idx) => {
+        const layer = allLayers[idx];
+        if (!isRealLayer(layer)) {
+          g.remove();
           return;
         }
-        const layerName = layer.name;
-        if (layerName) {
-          // An id copies of it on the fabrics can point to (a name can have spaces).
-          g.setAttribute("id", svgId(layerName, ids));
-          g.setAttribute("data-group-name", layerName);
-          g.setAttribute("data-piece", layerName);
-          g.setAttribute("inkscape:label", layerName);
-        }
-      };
-
-      let realLayers: paper.Layer[];
-      if (topGroups.length === allLayers.length) {
-        realLayers = [];
-        topGroups.forEach((g, idx) => {
-          const layer = allLayers[idx];
-          if (!isRealLayer(layer)) {
-            g.remove();
-            return;
-          }
-          realLayers.push(layer);
-          tagLayerGroup(g, layer);
+        realLayers.push(layer);
+        tagLayerGroup(g, layer);
+      });
+    } else {
+      doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
+      realLayers = allLayers.filter(isRealLayer);
+      Array.from(doc.documentElement.children)
+        .filter(el => el.tagName.toLowerCase() === 'g')
+        .forEach((g, idx) => {
+          if (idx < realLayers.length) tagLayerGroup(g, realLayers[idx]);
         });
-      } else {
-        doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
-        realLayers = allLayers.filter(isRealLayer);
-        Array.from(doc.documentElement.children)
-          .filter(el => el.tagName.toLowerCase() === 'g')
-          .forEach((g, idx) => {
-            if (idx < realLayers.length) tagLayerGroup(g, realLayers[idx]);
-          });
-      }
-      // Layers first: a copy on a fabric shows the piece's part on each layer too.
-      putLayersOutside(doc.documentElement, settings.patternLayers || []);
-      writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
-      const hiddenPieces = new Set([...(settings.hiddenPieceNames || []), ...putAwayPieceNames()]);
-      applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
-      embedAlterationOriginals(doc.documentElement, alterationOriginalPairs());
-      svg = new XMLSerializer().serializeToString(doc);
     }
+    // Layers first: a copy on a fabric shows the piece's part on each layer too.
+    putLayersOutside(doc.documentElement, settings.patternLayers || []);
+    writeFabricPages(doc.documentElement, fabrics, ids, exported.pattern);
+    const hiddenPieces = new Set([...(settings.hiddenPieceNames || []), ...putAwayPieceNames()]);
+    applyPieceVisibility(doc.documentElement, realLayers.map((l) => ({ id: l.name, name: l.name, visible: !hiddenPieces.has(l.name) })));
+    embedAlterationOriginals(doc.documentElement, alterationOriginalPairs());
+    svg = serializer.serializeToString(doc);
   } catch (e) {
-    console.warn("Could not post-process exported SVG with DOMParser:", e);
+    // Written as far as it got.
+    console.warn("Could not post-process exported SVG:", e);
+    root.setAttribute("width", wPtStr);
+    root.setAttribute("height", hPtStr);
+    svg = serializer.serializeToString(root);
   }
 
   return svg;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
+const XMLNS_NS = "http://www.w3.org/2000/xmlns/";
 const XLINK_NS = "http://www.w3.org/1999/xlink";
 
 /** An id for a name, unique among `taken` (which it's added to): letters, digits, - _ and . only. */

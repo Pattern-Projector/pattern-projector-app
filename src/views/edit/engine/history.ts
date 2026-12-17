@@ -1,14 +1,19 @@
-import { paperScope, settings, setActiveTracePath, snapshotProject } from "./state";
+import paper from "paper";
+import { exportPatternJSON, isLayoutCopy, notePatternSnap, paperScope, patternSnapOf, settings, setActiveTracePath, snapshotProject, whereDiffers } from "./state";
+import { assemble, restorePattern, sameSnaps, snapStrings, type PatternSnap } from "./pattern-snapshot";
 import { t } from "@/lib/i18n";
 import { repairFillRules } from "./fill-rule";
 
 /**
  * A step: the settings as they were. The pattern itself (paper.js's JSON, megabytes for a big
- * pattern) is kept as the string it already is, apart from the rest, so recording and comparing
- * steps doesn't copy or re-read it.
+ * pattern) is kept apart from the rest, in parts (pattern-snapshot.ts) that steps share where it
+ * didn't change, so recording and comparing steps doesn't copy or re-read it.
  */
 interface HistoryEntry {
+  /** The pattern as one string, when it isn't kept in parts. */
   paperJSON: string | undefined;
+  /** The pattern in parts. */
+  snap?: PatternSnap;
   /** The settings without the pattern, as JSON. */
   rest: string;
   /** The settings that are part of the pattern (PATTERN_KEYS, without the pattern), as JSON. */
@@ -44,14 +49,24 @@ export function setHistoryHooks(newHooks: HistoryHooks) {
   hooks = { ...hooks, ...newHooks };
 }
 
-function purgeHelperAndBackgroundItems() {
+/**
+ * Takes out the background and the helpers: a pattern read in whole may have old ones in it. With
+ * `keepBackground`, the background layer stays as it is (nothing was read into it), but for the
+ * copies laid out on the fabrics: they're made again from the step's settings (and, left, would
+ * say they're where they were before going back). The helpers in the pattern's layers go.
+ */
+function purgeHelperAndBackgroundItems(keepBackground = false) {
   if (!paperScope || !paperScope.project) return;
   const bgLayers = paperScope.project.layers.filter(l => l.name === 'Background');
-  bgLayers.forEach(l => l.remove());
-  const staleHelpers = paperScope.project.getItems({
-    match: (i: paper.Item) => i.name === 'fabricBoundary' || !!i.data?.isHelper
+  if (!keepBackground) bgLayers.forEach(l => l.remove());
+  const inBackground = (i: paper.Item) => i.layer?.name === 'Background';
+  const stale = paperScope.project.getItems({
+    match: (i: paper.Item) =>
+      keepBackground && inBackground(i)
+        ? isLayoutCopy(i)
+        : i.name === 'fabricBoundary' || !!i.data?.isHelper,
   });
-  staleHelpers.forEach(i => i.remove());
+  stale.forEach(i => i.remove());
 }
 
 function getDefaultActionLabel(tool: string): string {
@@ -121,8 +136,11 @@ export function capture(label: string): HistoryEntry {
   const { paperJSON, ...rest } = settings as unknown as Record<string, unknown>;
   const patternRest: Record<string, unknown> = {};
   for (const k of PATTERN_KEYS) if (k !== "paperJSON") patternRest[k] = rest[k];
+  const json = typeof paperJSON === "string" ? paperJSON : undefined;
+  const snap = patternSnapOf(json);
   return {
-    paperJSON: typeof paperJSON === "string" ? paperJSON : undefined,
+    paperJSON: snap ? undefined : json,
+    snap,
     rest: JSON.stringify(rest),
     patternRest: JSON.stringify(patternRest),
     label,
@@ -149,10 +167,15 @@ function hash53(text: string, seed: number): number {
 /** Stands for a text: its length and two hashes of it. Two patterns that differ won't share one. */
 const fingerprint = (text: string) => `${text.length}:${hash53(text, 1)}:${hash53(text, 2)}`;
 
+/** The step's pattern as one string. */
+function patternOf(entry: HistoryEntry): string | undefined {
+  return entry.snap ? assemble(entry.snap) : entry.paperJSON;
+}
+
 /** The step's pattern without helpers or selection, as a fingerprint. Slow for a big pattern, so kept. */
 function patternKey(entry: HistoryEntry): string {
   if (entry.key !== undefined) return entry.key;
-  const paper = entry.paperJSON;
+  const paper = patternOf(entry);
   if (paper === undefined) return (entry.key = "");
   if (lastCompared && lastCompared.paperJSON === paper) return (entry.key = lastCompared.key);
   const key = fingerprint(patternText(paper));
@@ -162,9 +185,15 @@ function patternKey(entry: HistoryEntry): string {
 
 /** Whether two steps hold the same pattern (the tools' settings and the view aside). */
 export function samePattern(a: HistoryEntry, b: HistoryEntry): boolean {
-  if (a.patternRest !== b.patternRest) return false;
+  return a.patternRest === b.patternRest && samePaper(a, b);
+}
+
+/** Whether two steps' patterns are the same, helpers and what's selected aside. */
+function samePaper(a: HistoryEntry, b: HistoryEntry): boolean {
+  // Kept in parts: only the parts that aren't the very same are looked at.
+  if (a.snap && b.snap) return sameSnaps(a.snap, b.snap, patternText);
   // The usual case when nothing changed: the very same text, with nothing to work out.
-  if (a.paperJSON === b.paperJSON) return true;
+  if (!a.snap && !b.snap && a.paperJSON === b.paperJSON) return true;
   return patternKey(a) === patternKey(b);
 }
 
@@ -179,7 +208,7 @@ let pendingLabel: string | null = null;
  * already noted, and is a step.
  */
 function onlyLayoutNotes(a: HistoryEntry, b: HistoryEntry): boolean {
-  if (a.paperJSON !== b.paperJSON && patternKey(a) !== patternKey(b)) return false;
+  if (!samePaper(a, b)) return false;
   let before: Record<string, unknown>;
   let after: Record<string, unknown>;
   try {
@@ -228,22 +257,29 @@ function append(label: string): boolean {
  */
 export const historyLimits = { maxSteps: 50, minSteps: 5, chars: 40_000_000 };
 
+/** The strings a step keeps its pattern in. */
+function* textsOf(entry: HistoryEntry): Generator<string> {
+  if (entry.snap) yield* snapStrings(entry.snap);
+  else if (entry.paperJSON) yield entry.paperJSON;
+}
+
 /** Lets go of the oldest steps past the limits. */
 function trimHistory() {
   while (historyStack.length > historyLimits.maxSteps) historyStack.shift();
-  // A pattern unchanged from one step to the next is the same text, counted once.
+  // What's unchanged from one step to the next (a pattern, or a part of one) is the same text,
+  // counted once.
   const kept = new Map<string, number>();
-  for (const entry of historyStack) if (entry.paperJSON) kept.set(entry.paperJSON, (kept.get(entry.paperJSON) ?? 0) + 1);
+  for (const entry of historyStack) for (const text of textsOf(entry)) kept.set(text, (kept.get(text) ?? 0) + 1);
   let total = 0;
   for (const text of kept.keys()) total += text.length;
   while (total > historyLimits.chars && historyStack.length > historyLimits.minSteps) {
-    const text = historyStack.shift()!.paperJSON;
-    if (!text) continue;
-    const left = kept.get(text)! - 1;
-    if (left === 0) {
-      kept.delete(text);
-      total -= text.length;
-    } else kept.set(text, left);
+    for (const text of textsOf(historyStack.shift()!)) {
+      const left = kept.get(text)! - 1;
+      if (left === 0) {
+        kept.delete(text);
+        total -= text.length;
+      } else kept.set(text, left);
+    }
   }
 }
 
@@ -290,26 +326,69 @@ export function setPendingHistoryLabel(label: string) {
 
 function restoreFromSnapshot(entry: HistoryEntry) {
   const snapshot = JSON.parse(entry.rest);
-  if (entry.paperJSON !== undefined) snapshot.paperJSON = entry.paperJSON;
   for (const k of KEPT_ON_RESTORE) delete snapshot[k];
   Object.assign(settings, snapshot);
   // A line being drawn was in the pattern that's replaced: start the next one afresh.
   setActiveTracePath(null);
   settings.currentTracePoints = [];
-  if (settings.paperJSON && paperScope) {
-    paperScope.project.clear();
-    paperScope.project.importJSON(settings.paperJSON);
-    // Steps saved before fill rules were repaired on the way in.
-    repairFillRules(paperScope.project);
-    purgeHelperAndBackgroundItems();
-    for (const l of paperScope.project.layers) {
-      if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);
-    }
+  if (!(entry.snap && restoreParts(entry.snap))) {
+    const json = patternOf(entry);
+    if (json !== undefined) settings.paperJSON = json;
+    if (settings.paperJSON) importPatternJSON(settings.paperJSON);
   }
+  // The piece that was being worked on then.
+  paperScope?.project.layers.find((l) => l.name === settings.activeLayerName && l.name !== "Background")?.activate();
   hooks.onRestored?.();
   hooks.onPostRestore?.();
   hooks.saveSettings?.();
   hooks.onChange?.();
+}
+
+/** In tests, each pattern put back in parts is checked against the pattern it's to be. */
+const checkRestores = import.meta.env.MODE === "test";
+
+/**
+ * Puts a step's pattern in place of the one there, changing only the parts that differ, then
+ * tidies it as importPatternJSON does. False, having changed nothing, if it can't (its pieces
+ * aren't the ones there): then it's read in whole.
+ */
+function restoreParts(snap: PatternSnap): boolean {
+  const project = paperScope?.project;
+  if (!project) return false;
+  const added = restorePattern(project, snap);
+  if (!added) return false;
+  if (checkRestores) {
+    // As reading the step in whole (what Undo did before) comes to, in a project of its own.
+    const whole = new paper.Project(new paper.Size(1, 1));
+    whole.importJSON(assemble(snap));
+    const want = patternText(whole.exportJSON({ asString: true }) as string);
+    whole.remove();
+    project.activate();
+    const got = patternText(exportPatternJSON());
+    if (want !== got) throw new Error(`The pattern put back in parts isn't the step's, ${whereDiffers(want, got)}`);
+  }
+  added.forEach(repairFillRules);
+  // The background's as it was, so only what's changed in the pattern is drawn again.
+  purgeHelperAndBackgroundItems(true);
+  for (const l of project.layers) {
+    if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);
+  }
+  notePatternSnap(snap);
+  return true;
+}
+
+/** Puts a pattern kept as paper.js's JSON (a step's) in place of the one there, as going back to
+ * that step does. */
+export function importPatternJSON(json: string) {
+  if (!paperScope) return;
+  paperScope.project.clear();
+  paperScope.project.importJSON(json);
+  // Steps saved before fill rules were repaired on the way in.
+  repairFillRules(paperScope.project);
+  purgeHelperAndBackgroundItems();
+  for (const l of paperScope.project.layers) {
+    if (hooks.isLayerVisible) l.visible = hooks.isLayerVisible(l);
+  }
 }
 
 export function undo(): boolean {

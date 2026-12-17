@@ -418,18 +418,22 @@ async function releaseNativeRefIfNeeded(nativeRef?: string): Promise<void> {
   }
 }
 
+/** Where the edit view keeps a pattern as it was just opened, to open it again quickly (open-cache.ts). */
+export const openedPatternConfigKey = (id: string) => `editOpened:${id}`;
+
 export async function deleteProject(id: string): Promise<void> {
   if (!id) return;
   const db = await getDB();
   let nativeRef: string | undefined;
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction([STORE_PROJECTS, STORE_CONTENT], "readwrite");
+    const tx = db.transaction([STORE_PROJECTS, STORE_CONTENT, STORE_CONFIG], "readwrite");
     const projects = tx.objectStore(STORE_PROJECTS);
     const getReq = projects.get(id);
     getReq.onsuccess = () => {
       nativeRef = (getReq.result as ProjectRecord | undefined)?.home?.nativeRef;
       projects.delete(id);
       tx.objectStore(STORE_CONTENT).delete(id);
+      tx.objectStore(STORE_CONFIG).delete(openedPatternConfigKey(id));
     };
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
