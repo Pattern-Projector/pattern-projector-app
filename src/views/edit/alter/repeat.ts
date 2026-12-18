@@ -1,5 +1,6 @@
 /**
  * Repeating a step on another piece, to match it there: a lengthen on the back like the front's, say.
+ * Offered for lengthen or shorten and blend between sizes, which have to match where pieces are sewn.
  * It starts the same alteration with the same settings, its points put in the same places on the
  * other piece, to check, move and apply. The two are separate from then on.
  *
@@ -98,7 +99,10 @@ export function setAsOn(step: SavedAlteration, from: PiecePlace | null) {
 }
 
 /** Whether a step can be repeated on another piece. */
-export const canRepeat = (step: SavedAlteration): boolean => alterationDef(step.type).repeats !== false && settingsOf(step) != null;
+export function canRepeat(step: SavedAlteration): boolean {
+  const settings = settingsOf(step);
+  return settings != null && !!alterationDef(step.type).repeats?.(settings);
+}
 
 /** The pieces a step of `piece` can be repeated on: not one altered along with another, as those are changed together. */
 export function repeatPieces(piece: paper.Layer): paper.Layer[] {

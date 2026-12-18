@@ -5,7 +5,7 @@
  * new size can be shown and hidden with the others.
  */
 import { directionAt, type SizedOutline } from "@/lib/pattern-geometry/blend-sizes";
-import { gradePiece } from "@/lib/pattern-geometry/grade-sizes";
+import { gradePiece, type GradeOutline } from "@/lib/pattern-geometry/grade-sizes";
 import { DEFAULT_MATCH_OPTIONS, scaleMatchOptions } from "@/lib/pattern-geometry/match-sizes";
 import { guessSizes, nextSizeName } from "@/lib/pattern-geometry/sizes";
 import type { Point2D } from "@/lib/pattern-geometry/types";
@@ -242,22 +242,34 @@ function copyTo(item: paper.Item, piece: paper.Layer, layer: string): paper.Item
   return copy;
 }
 
-/** Moves each point of a line (not its curves' handles) to where `move` takes it. */
-function movePoints(item: paper.Item, move: (p: Point2D) => Point2D) {
-  const scope = paperScope!;
+/**
+ * A line's points, as `placeLine` takes them back: each segment's point and the ends of its
+ * handles, or the middle of a shape.
+ */
+function linePoints(item: paper.Item): Point2D[] {
   if (item.className === "Path") {
-    for (const seg of (item as paper.Path).segments) {
-      const to = move(seg.point);
-      seg.point = new scope.Point(to.x, to.y);
-    }
-    return;
+    return (item as paper.Path).segments.flatMap((s) => [s.point, s.point.add(s.handleIn), s.point.add(s.handleOut)].map((p) => ({ x: p.x, y: p.y })));
   }
-  if (item.className === "CompoundPath") {
-    for (const child of item.children) movePoints(child, move);
-    return;
-  }
-  const at = move(item.bounds.center);
-  item.translate(new scope.Point(at.x - item.bounds.center.x, at.y - item.bounds.center.y));
+  if (item.className === "CompoundPath") return item.children.flatMap(linePoints);
+  return [{ x: item.bounds.center.x, y: item.bounds.center.y }];
+}
+
+/** Moves a line's points to `to`, in the order `linePoints` gives them. */
+function placeLine(item: paper.Item, to: readonly Point2D[]) {
+  const scope = paperScope!;
+  let next = 0;
+  const take = () => new scope.Point(to[next].x, to[next++].y);
+  const place = (line: paper.Item) => {
+    if (line.className === "Path") {
+      for (const seg of (line as paper.Path).segments) {
+        seg.point = take();
+        seg.handleIn = take().subtract(seg.point);
+        seg.handleOut = take().subtract(seg.point);
+      }
+    } else if (line.className === "CompoundPath") line.children.forEach(place);
+    else line.translate(take().subtract(line.bounds.center));
+  };
+  place(item);
 }
 
 /**
@@ -270,7 +282,13 @@ function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer
   const scope = paperScope!;
   const values = piece.sizes.map((s) => placeOf.get(s.id));
   if (values.some((v) => v === undefined)) return "skipped";
-  const outlines: (SizedOutline & { entry: BlendablePiece["outlines"][number] })[] = piece.outlines.map((o) => ({ ...o, size: values[o.size]!, entry: o }));
+  const markingsOf = (size: number) => piece.markings.filter((m) => m.size === size);
+  const outlines: (GradeOutline & { entry: BlendablePiece["outlines"][number] })[] = piece.outlines.map((o) => ({
+    ...o,
+    size: values[o.size]!,
+    marks: markingsOf(o.size).map((m) => linePoints(m.item)),
+    entry: o,
+  }));
   const result = gradePiece(outlines, value, scaleMatchOptions(DEFAULT_MATCH_OPTIONS, 96 / 72));
   if (!result) return "skipped";
   if (!("outline" in result)) return "failed";
@@ -301,10 +319,10 @@ function gradeOne(piece: BlendablePiece, into: paper.Layer, value: number, layer
     mark.translate(new scope.Point(to.x - from.x, to.y - from.y));
   });
 
-  for (const m of piece.markings) {
-    if (m.size !== nearest.size) continue;
-    movePoints(copyTo(m.item, into, layer), result.move);
-  }
+  markingsOf(nearest.size).forEach((m, i) => {
+    const mark = copyTo(m.item, into, layer);
+    placeLine(mark, result.marks[i] ?? linePoints(m.item).map(result.move));
+  });
   return "graded";
 }
 

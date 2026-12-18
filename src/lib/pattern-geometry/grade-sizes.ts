@@ -9,6 +9,9 @@
  * stretch between corners, with the corners themselves where the fit puts them. Without it, a curve
  * drawn as straight sides in slightly different places on each size grades into a zigzag, since
  * going past the sizes multiplies how far they're out from each other.
+ *
+ * A line inside the piece (a dart, a pocket) is graded the same way, point by point, from the line
+ * that answers to it in each size. A line with none to answer to it moves with the outline.
  */
 import type { SizedOutline } from "./blend-sizes";
 import {
@@ -28,6 +31,13 @@ import type { Point2D } from "./types";
 const FIT_SIZES = 3;
 /** How far along the outline the difference between sizes is smoothed over, as a share of `cornerReach` (1/4 in). */
 const SMOOTH_REACH = 2;
+/** How far a size's line can be from where the outlines say it should be, and still be the same line (1 in). */
+const MARK_REACH = 96;
+/** How near the outline a line's end is when it's drawn to the outline (1/32 in). */
+const ON_OUTLINE = 3;
+
+/** An outline to grade from, with the lines inside it, each as its points. */
+export type GradeOutline = SizedOutline & { marks?: Point2D[][] };
 
 /** A piece graded in a new size. */
 interface GradedPiece {
@@ -38,6 +48,8 @@ interface GradedPiece {
   notchesMatched: boolean;
   /** The size it's drawn from: its lines are drawn like this one's, and `outline` has a point for each of this one's. */
   nearest: SizedOutline;
+  /** The nearest size's lines in the new size, in the same order. Null for one the other sizes have no line like. */
+  marks: (Point2D[] | null)[];
   /** Where a point of the nearest size's piece (a marking inside it) goes in the new size. */
   move: (p: Point2D) => Point2D;
 }
@@ -68,7 +80,7 @@ function fitAt<T extends number | Point2D>(sizes: readonly number[], at: readonl
  * it's past, nearest first. Null when it's past the end by more than one size (the piece isn't
  * drawn in the sizes at that end), or there aren't two.
  */
-function sizesFor(bySize: readonly SizedOutline[], value: number, fit: number): SizedOutline[] | null {
+function sizesFor(bySize: readonly GradeOutline[], value: number, fit: number): GradeOutline[] | null {
   const first = bySize[0].size;
   const last = bySize[bySize.length - 1].size;
   if (value > last + 1 || value < first - 1) return null;
@@ -116,7 +128,7 @@ function smoothStretch(d: readonly Point2D[], u: readonly number[], length: numb
  * Null when the piece has fewer than two sizes, or none next to `value`.
  */
 export function gradePiece(
-  outlines: readonly SizedOutline[],
+  outlines: readonly GradeOutline[],
   value: number,
   options: MatchOptions = DEFAULT_MATCH_OPTIONS
 ): GradedPiece | GradeFailure | null {
@@ -134,7 +146,7 @@ export function gradePiece(
 }
 
 /** A piece graded from `from`, the nearest size first. */
-function gradeFrom(from: readonly SizedOutline[], value: number, options: MatchOptions): GradedPiece | GradeFailure {
+function gradeFrom(from: readonly GradeOutline[], value: number, options: MatchOptions): GradedPiece | GradeFailure {
   const [nearest, ...others] = from;
   const matches: OutlineMatch[] = [];
   for (const o of others) {
@@ -189,7 +201,82 @@ function gradeFrom(from: readonly SizedOutline[], value: number, options: MatchO
         return onOutline(outline, places, fitAt(sizes, [mine, ...theirs], value), stretches);
       })
     : [];
-  return { outline, notches, notchesMatched, nearest, move: followOutline(points, outline) };
+  const marks = gradeMarks(from, matches, value, points, places, outline);
+  return { outline, notches, notchesMatched, nearest, marks, move: followOutline(points, outline) };
+}
+
+/** The nearest size's lines in the new size (see `GradedPiece.marks`). `from` and `matches` are as in `gradeFrom`. */
+function gradeMarks(
+  from: readonly GradeOutline[],
+  matches: readonly OutlineMatch[],
+  value: number,
+  points: readonly Point2D[],
+  places: readonly number[],
+  outline: readonly Point2D[]
+): (Point2D[] | null)[] {
+  const [nearest, ...others] = from;
+  const own = nearest.marks ?? [];
+  const theirs = others.map((o, j) => {
+    // Where each of the nearest size's lines should be in this size, going by the outlines.
+    const move = followOutline(points, places.map((p) => pointAtPlace(matches[j], "b", p)));
+    return pairMarks(own.map((mark) => mark.map(move)), o.marks ?? []);
+  });
+  return own.map((mark, n) => {
+    const found = others.flatMap((o, j) => {
+      const other = theirs[j][n];
+      return other ? [{ size: o.size, mark: other }] : [];
+    });
+    if (found.length === 0) return null;
+    const sizes = [nearest.size, ...found.map((f) => f.size)];
+    const graded = mark.map((p, k) => fitAt(sizes, [p, ...found.map((f) => f.mark[k])], value));
+    // An end drawn to the outline (a dart's leg) stays on it.
+    for (const k of [0, mark.length - 1]) {
+      if (distance(mark[k], nearestOn(points, mark[k])) <= ON_OUTLINE) graded[k] = nearestOn(outline, graded[k]);
+    }
+    return graded;
+  });
+}
+
+/**
+ * For each line in `expected`, the one of `marks` that's the same line, with its points in the same
+ * order: as many points, none further than `MARK_REACH` from where it's expected. Closest pairs
+ * first, each line used once. Null where there's none.
+ */
+function pairMarks(expected: readonly Point2D[][], marks: readonly Point2D[][]): (Point2D[] | null)[] {
+  const pairs = expected.flatMap((e, i) =>
+    marks.flatMap((mark, j) => {
+      if (mark.length !== e.length) return [];
+      return [mark, [...mark].reverse()].flatMap((turned) => {
+        const off = Math.max(...e.map((p, k) => distance(p, turned[k])));
+        return off <= MARK_REACH ? [{ i, j, off, turned }] : [];
+      });
+    })
+  );
+  const out: (Point2D[] | null)[] = expected.map(() => null);
+  const used = new Set<number>();
+  for (const { i, j, turned } of pairs.sort((a, b) => a.off - b.off)) {
+    if (out[i] || used.has(j)) continue;
+    out[i] = turned;
+    used.add(j);
+  }
+  return out;
+}
+
+const distance = (a: Point2D, b: Point2D) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** The point of a closed outline nearest to `p`. */
+function nearestOn(outline: readonly Point2D[], p: Point2D): Point2D {
+  let best = outline[0];
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % outline.length];
+    const d = { x: b.x - a.x, y: b.y - a.y };
+    const length2 = d.x * d.x + d.y * d.y;
+    const t = length2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / length2)) : 0;
+    const q = { x: a.x + d.x * t, y: a.y + d.y * t };
+    if (distance(q, p) < distance(best, p)) best = q;
+  }
+  return best;
 }
 
 /**

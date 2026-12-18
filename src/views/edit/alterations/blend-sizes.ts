@@ -11,10 +11,9 @@ import { handleTolerance } from "@/views/edit/gestures/hit-test";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { AlterationUi } from "./index";
 
-/** A size's name, with its colour on the piece, and a sample of how its lines are drawn when it's told apart by line style. */
-function sizeLabel(name: string, colour: string, look?: LineLook): HTMLElement {
-  const dot = el("span", { class: "edit-blend-size-colour", style: `background: ${colour}` });
-  if (!look) return el("span", { class: "edit-blend-size-name" }, [dot, name]);
+/** A size's name, with a sample of how its lines are drawn when it's told apart by line style. */
+function sizeLabel(name: string, look?: LineLook): HTMLElement {
+  if (!look) return el("span", { class: "edit-blend-size-name" }, [name]);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "edit-blend-line-sample");
   svg.setAttribute("viewBox", "0 0 40 8");
@@ -23,7 +22,7 @@ function sizeLabel(name: string, colour: string, look?: LineLook): HTMLElement {
   for (const [k, v] of Object.entries({ x1: "0", y1: "4", x2: "40", y2: "4", stroke: "currentColor", "stroke-width": String(Math.min(Math.max(look.width, 1.5), 3)) })) line.setAttribute(k, v);
   if (look.dashes.length > 0) line.setAttribute("stroke-dasharray", look.dashes.map((d) => Math.max(1, d).toFixed(1)).join(" "));
   svg.appendChild(line);
-  return el("span", { class: "edit-blend-size-name" }, [dot, svg, name]);
+  return el("span", { class: "edit-blend-size-name" }, [svg, name]);
 }
 
 /** The view's way of drawing the toolbar and canvas again, from the last time its controls were drawn. */
@@ -31,8 +30,7 @@ let viewActions: { refresh: () => void; refreshCanvas: () => void } | null = nul
 
 /** The sizes to pick from. */
 function sizeOptions() {
-  const choices = AlterEngine.blendSizeChoices();
-  return choices.map((s, i) => ({ value: s.id, label: () => sizeLabel(s.name, AlterEngine.sizeColour(i / Math.max(1, choices.length - 1)), s.look) }));
+  return AlterEngine.blendSizeChoices().map((s) => ({ value: s.id, label: () => sizeLabel(s.name, s.look) }));
 }
 
 /** After a size is picked or a line added or removed: the toolbar says whether it can be done. */

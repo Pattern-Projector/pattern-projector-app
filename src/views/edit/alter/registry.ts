@@ -54,8 +54,8 @@ export interface AlterationDef<Settings = unknown> {
   step?: false;
   /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment, or a fish-eye across a seam, alters two pieces). */
   stepFor?(settings: Settings): boolean;
-  /** False: a step that isn't offered to repeat on another piece (repeat.ts). */
-  repeats?: false;
+  /** Whether a step made with these settings is offered to repeat on another piece (repeat.ts). Without this, it isn't. */
+  repeats?(settings: Settings): boolean;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened
    * as it was saved, to change. `preset` is how it was offered (slash and spread as Lengthen).

@@ -122,4 +122,11 @@
     <path d="M672.0 3072.0L672.0 4032.0M643.2 3100.8L672.0 3072.0L700.8 3100.8M643.2 4003.2L672.0 4032.0L700.8 4003.2"/>
     <path d="M2112.0 3072.0L2112.0 4032.0M2083.2 3100.8L2112.0 3072.0L2140.8 3100.8M2083.2 4003.2L2112.0 4032.0L2140.8 4003.2"/>
   </g>
+  <g fill="#111111" stroke="none" font-family="Helvetica, Arial, sans-serif" font-size="56" text-anchor="middle">
+    <text x="520" y="760">Front bodice</text>
+    <text x="1924" y="720">Back bodice</text>
+    <text x="3984" y="880">Sleeve</text>
+    <text x="672" y="2970">Front skirt</text>
+    <text x="2112" y="2990">Back skirt</text>
+  </g>
 </svg>

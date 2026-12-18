@@ -95,7 +95,7 @@ function alterationRow(o: {
           variant: "ghost",
           iconOnly: true,
           className: "edit-alter-step-repeat",
-          icon: "content_copy",
+          icon: "repeat_piece",
           title: t("Edit.repeatStep"),
           label: "",
           ariaLabel: t("Edit.repeatStep"),

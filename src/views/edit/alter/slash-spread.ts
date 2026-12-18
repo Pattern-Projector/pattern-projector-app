@@ -1059,6 +1059,8 @@ const slashReady = () => alterState.slashStart !== null && alterState.slashEnd !
 
 export const slashSpread: AlterationDef<SlashSettings> = {
   version: 1,
+  // A lengthen or shorten has to match on the piece it's sewn to; other cuts are particular to their piece.
+  repeats: (s) => !!s.lengthen,
   start: startSlash,
   // Saved before the registry: the same fields, beside the step's type.
   upgrade: (old) => {

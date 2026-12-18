@@ -813,13 +813,6 @@ html[data-show-labels="true"] .view-edit .edit-pieces .edit-piece .edit-piece-gu
   gap: 0.5rem;
 }
 
-.edit-blend-size-colour {
-  width: 0.75rem;
-  height: 0.75rem;
-  flex: none;
-  border-radius: 50%;
-}
-
 .edit-blend-line-sample {
   width: 40px;
   height: 8px;

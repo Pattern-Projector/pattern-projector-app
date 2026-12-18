@@ -472,7 +472,6 @@ export const bustAdjustment: AlterationDef<BustSettings> = {
   // A step on the piece, after or before its others; but a princess seam's alters its centre front too.
   stepFor: (s) => !isPrincess(s.bustPatternType),
   // It's fitted to a bodice front by its template, so there's no other piece to repeat it on.
-  repeats: false,
   start: (saved) => (saved ? restoreBust(saved) : beginBust()),
   // Saved before the registry: the same, beside the record's other fields.
   upgrade: (old) => {

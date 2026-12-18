@@ -111,9 +111,19 @@ function turnHandleAt(): Point2D {
 /** Where along the axis a point is, from the piece's top. */
 const alongOf = (p: Point2D) => p.x * grain.x + p.y * grain.y - top;
 
-/** The sizes to pick from, smallest first. */
+/** The piece's sizes whose layers are shown, smallest first. All of them when every one is turned off. A size told apart by line style has no layer to turn off. */
+function shownSizes(): BlendablePiece["sizes"] {
+  const all = piece?.sizes ?? [];
+  const hidden = new Set((Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  const shown = all.filter((s) => !hidden.has(s.id));
+  return shown.length > 0 ? shown : all;
+}
+
+/** The sizes to pick from, smallest first: those shown, and any a blend line already has. */
 export function blendSizeChoices(): BlendablePiece["sizes"] {
-  return piece?.sizes ?? [];
+  const all = piece?.sizes ?? [];
+  const offered = new Set([...shownSizes().map((s) => s.id), ...lines.map((l) => l.size)]);
+  return all.filter((s) => offered.has(s.id));
 }
 
 /** The size (its id) of each blend line, top to bottom. */
@@ -137,7 +147,8 @@ export function addBlendLine() {
   if (ends[k + 1] - ends[k] < 2 * LINE_GAP) return;
   const at = (ends[k] + ends[k + 1]) / 2;
   const p = pointAt(at, 0);
-  const size = piece.sizes[Math.round(valueFn()(p))]?.id ?? piece.sizes[0].id;
+  const value = valueFn()(p);
+  const size = shownSizes().reduce((best, s) => (Math.abs(sizeFor(s.id) - value) < Math.abs(sizeFor(best.id) - value) ? s : best)).id;
   lines = [...lines.slice(0, k), { at, size }, ...lines.slice(k)];
   refresh();
 }
@@ -190,14 +201,14 @@ function pointAt(along: number, over: number): Point2D {
   return { x: grain.x * (top + along) - grain.y * over, y: grain.y * (top + along) + grain.x * over };
 }
 
-/** The blend lines across the piece, each in its size's colour with a handle to drag it. One line is the whole piece's size, with nothing to drag. */
+/** The blend lines across the piece, each in its own colour with a handle to drag it. One line is the whole piece's size, with nothing to drag. */
 function drawLines(width: { left: number; right: number }) {
   if (!piece || lines.length < 2) return;
   const scope = Engine.paperScope!;
   const zoom = Engine.settings?.zoom || 1;
   const group = getHelperGroup();
-  for (const l of lines) {
-    const colour = sizeColour(sizeFor(l.size) / Math.max(1, piece.sizes.length - 1));
+  for (const [i, l] of lines.entries()) {
+    const colour = lineColour(i / Math.max(1, lines.length - 1));
     const [a, b] = [pointAt(l.at, width.left), pointAt(l.at, width.right)];
     const line = new scope.Path.Line(new scope.Point(a.x, a.y), new scope.Point(b.x, b.y));
     line.strokeColor = new scope.Color(colour);
@@ -226,8 +237,8 @@ function drawLines(width: { left: number; right: number }) {
   addHaloText(group, new scope.Point(at.x + 16 / zoom, at.y + 4 / zoom), hasGrainline ? t("Edit.angleToGrain").replace("{deg}", degrees) : `${degrees}°`, 12, undefined, "left");
 }
 
-/** The colours of the sizes, smallest to largest: the app's blue, purple and yellow, for the light theme the pattern sits on. */
-const SIZE_COLOURS = ["#2563eb", "#7341a8", "#f2b632"];
+/** The colours of the blend lines, top to bottom: blue, pink and orange, which stay apart for colour-blind users. */
+const SIZE_COLOURS = ["#0072b2", "#cc79a7", "#e69f00"];
 
 /** A colour's hue (degrees), saturation and lightness (0 to 1). */
 function hslOf(hex: string): [number, number, number] {
@@ -240,8 +251,8 @@ function hslOf(hex: string): [number, number, number] {
   return [(h * 60 + 360) % 360, d / (1 - Math.abs(2 * l - 1)), l];
 }
 
-/** The colour at a place (0 to 1) along the sizes, from blue through purple to yellow. Mixed in HSL, the short way round the hues, so it doesn't go muddy between them. */
-export function sizeColour(share: number): string {
+/** The colour at a place (0 to 1) from the first blend line to the last, from blue through pink to orange. Mixed in HSL, the short way round the hues, so it doesn't go muddy between them. */
+export function lineColour(share: number): string {
   const at = Math.min(Math.max(share, 0), 1) * (SIZE_COLOURS.length - 1);
   const k = Math.min(Math.floor(at), SIZE_COLOURS.length - 2);
   const u = at - k;
@@ -259,15 +270,16 @@ export function sizeColour(share: number): string {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
-/** Tints the blended piece from its top to its bottom by the size at each place, so the blend between sizes can be seen. */
-function drawOverlay(outline: readonly Point2D[], value: (p: Point2D) => number) {
+/** Tints the blended piece from each blend line's colour to the next, over the same stretches as the sizes blend. */
+function drawOverlay(outline: readonly Point2D[]) {
   if (!piece) return;
   const scope = Engine.paperScope!;
-  const sizes = Math.max(1, piece.sizes.length - 1);
+  const last = Math.max(1, lines.length - 1);
+  const place = valueAlongGrain(lines.map((l, i) => ({ along: l.at, size: i })), { x: grain.x * top, y: grain.y * top }, grain);
   const STEPS = 24;
   const stops = Array.from({ length: STEPS + 1 }, (_, k) => {
     const s = (k / STEPS) * length;
-    return [new scope.Color(sizeColour(value({ x: grain.x * (top + s), y: grain.y * (top + s) }) / sizes)), k / STEPS] as [paper.Color, number];
+    return [new scope.Color(lineColour(place({ x: grain.x * (top + s), y: grain.y * (top + s) }) / last)), k / STEPS] as [paper.Color, number];
   });
   const tint = new scope.Path({ segments: outline.map((p) => new scope.Point(p.x, p.y)), closed: true, insert: false });
   tint.fillColor = new scope.Color({
@@ -387,7 +399,7 @@ function drawBlend() {
     blended.push(mark);
   });
   tinted = result.outline;
-  drawOverlay(result.outline, value);
+  drawOverlay(result.outline);
   drawLines(widthOf(piece));
 }
 
@@ -400,7 +412,8 @@ function startingLines(): BlendLine[] {
       if (last && last.length > 1) ends = [last[0].size, last[last.length - 1].size];
     }
   }
-  const all = piece!.sizes;
+  const all = shownSizes();
+  ends = ends.map((id) => (all.some((s) => s.id === id) ? id : undefined)) as typeof ends;
   return [
     { at: length * 0.25, size: ends[0] ?? all[0].id },
     { at: length * 0.75, size: ends[1] ?? all[all.length - 1].id },
@@ -530,6 +543,8 @@ function upgraded(saved: unknown, version: number): BlendSettings | null {
 
 export const blendSizes: AlterationDef<BlendSettings> = {
   version: 3,
+  // Pieces sewn together need the same sizes where they meet.
+  repeats: () => true,
   upgrade: (saved, version) => upgraded(saved.settings, version),
   start: startBlend,
   refresh,
@@ -556,7 +571,7 @@ export const blendSizes: AlterationDef<BlendSettings> = {
   drawGuides: () => {
     if (!piece) return;
     clearHelpers();
-    if (tinted) drawOverlay(tinted, valueFn());
+    if (tinted) drawOverlay(tinted);
     drawLines(widthOf(piece));
   },
   handles() {

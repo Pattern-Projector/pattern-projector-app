@@ -52,6 +52,15 @@ describe("Blending between sizes", () => {
     expect(sizesNow()).toEqual(["layer-8", "layer-12"]);
   });
 
+  it("offers only the sizes whose layers are shown", () => {
+    Engine.settings.patternLayers![2].visible = false;
+    AlterEngine.startAlteration("blend_sizes");
+    expect(AlterEngine.blendSizeChoices().map((s) => s.id)).toEqual(["layer-8", "layer-10"]);
+    expect(sizesNow()).toEqual(["layer-8", "layer-10"]);
+    AlterEngine.addBlendLine();
+    expect(sizesNow()).not.toContain("layer-12");
+  });
+
   it("with one line, takes its size for the whole piece, leaving that size's outline and its notch", () => {
     AlterEngine.startAlteration("blend_sizes");
     AlterEngine.removeBlendLine(0);
@@ -80,6 +89,27 @@ describe("Blending between sizes", () => {
     expect(blended).toHaveLength(1);
     expect(blended[0].bounds.width).toBeGreaterThan(200);
     expect(blended[0].bounds.width).toBeLessThanOrEqual(280.001);
+  });
+
+  it("repeats on another piece, with the same sizes on its own lines", () => {
+    const back = new scope.Layer({ name: "Back" });
+    back.activate();
+    drawSize("layer-8", 180, 400);
+    drawSize("layer-10", 220, 440);
+    drawSize("layer-12", 260, 480);
+    layerNamed("Front")!.activate();
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.removeBlendLine(0);
+    AlterEngine.pickBlendSize(0, "layer-10");
+    AlterEngine.commitAlteration();
+
+    AlterEngine.repeatStep(layerNamed("Front (Altered)")!, 0, back);
+    expect(sizesNow()).toEqual(["layer-10"]);
+    expect(AlterEngine.isAlterationReady()).toBe(true);
+    AlterEngine.commitAlteration();
+    const closed = outlines(layerNamed("Back (Altered)")!);
+    expect(closed).toHaveLength(1);
+    expect(closed[0].bounds.width).toBeCloseTo(220, 3);
   });
 
   it("adds a line between the others, and removes all but the last", () => {
@@ -162,16 +192,16 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.blendProblem()).toMatch(/corners/);
   });
 
-  it("tints the piece from blue through purple to yellow, and marks each line with its size", () => {
+  it("tints the piece blue, pink and orange, and marks each line with its size", () => {
     const host = document.createElement("div");
     document.body.appendChild(host);
     host.appendChild(scope.view.element);
     AlterEngine.startAlteration("blend_sizes");
     const tint = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isHelper && i.className === "Path" && !!i.fillColor && i.fillColor.type === "gradient" });
     expect(tint).toHaveLength(1);
-    expect(AlterEngine.sizeColour(0)).toBe("#2563eb");
-    expect(AlterEngine.sizeColour(0.5)).toBe("#7341a8");
-    expect(AlterEngine.sizeColour(1)).toBe("#f2b632");
+    expect(AlterEngine.lineColour(0)).toBe("#0072b2");
+    expect(AlterEngine.lineColour(0.5)).toBe("#cc79a7");
+    expect(AlterEngine.lineColour(1)).toBe("#e69f00");
     expect(host.querySelectorAll("[data-line]")).toHaveLength(2);
     AlterEngine.pickBlendSize(1, "layer-10");
     expect(host.querySelector('[data-line="1"] .dropdown-label')?.textContent).toContain("Size 10");
@@ -180,6 +210,14 @@ describe("Blending between sizes", () => {
     AlterEngine.cancelAlteration();
     expect(host.querySelector(".edit-level-pickers")).toBeNull();
     host.remove();
+  });
+
+  it("gives each line its own colour, whatever its size", () => {
+    AlterEngine.startAlteration("blend_sizes");
+    AlterEngine.addBlendLine();
+    for (const i of [0, 1, 2]) AlterEngine.pickBlendSize(i, "layer-10");
+    const lines = scope.project.getItems({ match: (i: paper.Item) => !!i.data?.isBlendLine }) as paper.Path[];
+    expect(lines.map((l) => l.strokeColor!.toCSS(true))).toEqual(["#0072b2", "#cc79a7", "#e69f00"]);
   });
 
   it("keeps the colours when the guides are drawn again for a zoom", () => {
@@ -227,8 +265,8 @@ describe("Blending between sizes", () => {
   });
 
   it("mixes the colours in HSL, the short way round the hues", () => {
-    // Halfway from purple to yellow is a warm red, not the brown that mixing in RGB gives.
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(AlterEngine.sizeColour(0.75).slice(i, i + 2), 16));
+    // Halfway from pink to orange is a warm red, not the brown that mixing in RGB gives.
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(AlterEngine.lineColour(0.75).slice(i, i + 2), 16));
     expect(r).toBeGreaterThan(180);
     expect(r).toBeGreaterThan(g);
     expect(r).toBeGreaterThan(b);

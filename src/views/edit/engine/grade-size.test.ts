@@ -45,6 +45,32 @@ describe("grading a new size in the edit view", () => {
     expect(outline.strokeScaling).toBe(false);
   });
 
+  it("grades a dart from the dart in each size, its legs kept on the outline", () => {
+    settings.patternLayers = [
+      { id: "layer-a", name: "8", visible: true },
+      { id: "layer-c", name: "10", visible: true },
+    ];
+    // A dart up from the bottom of each square, growing faster than the outline near it does.
+    const dart = (side: number, apex: number, id: string) => {
+      const bottom = 400 + side / 2;
+      const path = new scope.Path({ segments: [[380, bottom], [apex, 420], [420, bottom]], strokeColor: "black", strokeWidth: 1 });
+      path.data = { layer: id };
+      path.strokeScaling = false;
+    };
+    square(320, { layer: "layer-a" });
+    square(360, { layer: "layer-c" });
+    dart(320, 400, "layer-a");
+    dart(360, 412, "layer-c");
+
+    addGradedSize({ dir: 1, name: "12" });
+    const graded = onLayer(settings.patternLayers[2].id).find((p) => !p.closed)!;
+    const points = graded.segments.map((s) => [s.point.x, s.point.y]);
+    [[380, 600], [424, 420], [420, 600]].forEach(([x, y], i) => {
+      expect(points[i][0]).toBeCloseTo(x);
+      expect(points[i][1]).toBeCloseTo(y);
+    });
+  });
+
   it("puts the new size's layer on the far side of the end size, in layers listed largest first", () => {
     settings.patternLayers = [
       { id: "layer-c", name: "10", visible: true },

@@ -87,34 +87,17 @@ describe("Repeating a step on another piece", () => {
     expect(layer("Back").visible).toBe(true);
   });
 
-  it("turns a pivot over for a piece facing the other way, and moves the same part", () => {
+  it("turns a lengthen over for a piece facing the other way", () => {
     draw("Back", 1000, 0, 800, 1600, "right");
     pick("Front");
-    AlterEngine.startAlteration("slash_spread");
+    AlterEngine.startAlteration("slash_spread", "lengthen");
     apply(1);
     const front = outlineOf(altered("Front"))!;
     AlterEngine.repeatStep(altered("Front"), 0, layer("Back"));
     AlterEngine.commitAlteration();
     const back = outlineOf(altered("Back"))!;
-    expect(back.area).not.toBeCloseTo(outlineOf(layer("Back"))!.area, 0);
     // The front turned over about the line between them is the back.
     for (const s of front.segments) expect(back.getNearestPoint(P(1800 - s.point.x, s.point.y)).getDistance(P(1800 - s.point.x, s.point.y))).toBeLessThan(0.5);
-  });
-
-  it("repeats a tummy adjustment, with its marks on the other piece's seams", () => {
-    draw("Back", 1000, 100, 700, 1600, "right");
-    pick("Front");
-    AlterEngine.startAlteration("tummy_adjustment");
-    AlterEngine.setTummyDarts(2);
-    apply(1);
-    AlterEngine.repeatStep(altered("Front"), 0, layer("Back"));
-    expect(AlterEngine.isAlterationReady()).toBe(true);
-    expect(AlterEngine.tummyDarts()).toBe(2);
-    const on = outlineOf(layer("Back"))!;
-    const marks = AlterEngine.openDefinition()!.handles!();
-    for (const { point } of marks) expect(on.getNearestPoint(point).getDistance(point)).toBeLessThan(0.01);
-    // Its centre's on the right.
-    expect(marks.find((m) => m.key === "centre")!.point.x).toBeCloseTo(1700, 3);
   });
 
   it("repeats a later step from the piece as it was before that step, on a piece that has steps of its own", () => {
@@ -125,35 +108,40 @@ describe("Repeating a step on another piece", () => {
     pick("Front");
     AlterEngine.startAlteration("slash_spread", "lengthen");
     apply(3);
-    AlterEngine.startAlteration("dart");
+    AlterEngine.startAlteration("slash_spread", "lengthen");
     apply(0.75);
     const before = scope.project.layers.length;
     AlterEngine.repeatStep(altered("Front"), 1, altered("Back"));
-    expect(alter.mode).toBe("dart");
+    expect(alter.mode).toBe("slash_spread");
     expect(alter.spreadAmount).toBe(0.75);
     AlterEngine.commitAlteration();
-    expect(steps("Back").map((s) => s.type)).toEqual(["slash_spread", "dart"]);
+    expect(steps("Back").map((s) => s.type)).toEqual(["slash_spread", "slash_spread"]);
     expect(steps("Front")).toHaveLength(2);
     expect(scope.project.layers.length).toBe(before);
   });
 
-  it("keeps the amount where the places don't fit, with the marks where a new one's would be", () => {
+  it("keeps the amount where the places don't fit, with the cut where a new one's would be", () => {
     draw("Back", 1000, 0, 800, 1600);
     pick("Front");
-    AlterEngine.startAlteration("tummy_adjustment");
+    AlterEngine.startAlteration("slash_spread", "lengthen");
     apply(1);
-    // Saved with its marks in places that don't make an adjustment.
+    // Saved with both ends of its cut in one place.
     const front = altered("Front");
     const saved = AlterEngine.alterationSteps(front)[0];
-    const settings = { ...(saved.settings as object), side: { x: 0, y: 1500 }, centre: { x: 0, y: 1500 } };
+    const settings = { ...(saved.settings as object), slashStart: { x: 0, y: 1500 }, slashEnd: { x: 0, y: 1500 } };
     front.data = { ...front.data, alterationSteps: [{ ...saved, settings } as SavedAlteration] };
     AlterEngine.repeatStep(front, 0, layer("Back"));
     expect(alter.spreadAmount).toBe(1);
     expect(AlterEngine.isAlterationReady()).toBe(true);
   });
 
-  it("isn't offered for a bust adjustment", () => {
-    expect(AlterEngine.canRepeat({ type: "bust_adjustment", v: 1, originalLayerName: "Front", settings: {} })).toBe(false);
-    expect(AlterEngine.canRepeat({ type: "slash_spread", v: 1, originalLayerName: "Front", settings: {} })).toBe(true);
+  it("is offered only for a lengthen or shorten and a blend between sizes", () => {
+    const offered = (type: SavedAlteration["type"], settings: object, v = 1) => AlterEngine.canRepeat({ type, v, originalLayerName: "Front", settings });
+    expect(offered("slash_spread", { lengthen: true })).toBe(true);
+    expect(offered("blend_sizes", { lines: [], angle: 0 }, 3)).toBe(true);
+    expect(offered("slash_spread", {})).toBe(false);
+    expect(offered("dart", {})).toBe(false);
+    expect(offered("tummy_adjustment", {})).toBe(false);
+    expect(offered("bust_adjustment", {})).toBe(false);
   });
 });
