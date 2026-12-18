@@ -1,7 +1,7 @@
 /** What the dart tools and the tummy adjustment share: finding darts on a piece, its cutting line, and a dart's cap. */
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
-import { CORNER_REACH, cuttingLine, isGrainPart, joinedOutline } from "./utils";
+import { CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
 import { replaceStretch, seamNear } from "./true-up";
 
 export const PX_PER_IN = 96;
@@ -16,11 +16,11 @@ export function layerNamed(name: string | null): paper.Layer | null {
 export const toPoint = (p: { x: number; y: number }) => new Engine.paperScope!.Point(p.x, p.y);
 export const toXY = (p: paper.Point) => ({ x: p.x, y: p.y });
 
-/** A piece's lines that could be a dart's legs: not its guides, grainline or notches. */
+/** A piece's lines that could be a dart's legs: not its guides, grainline, notches or hidden sizes. */
 export function linesOf(layer: paper.Layer): paper.Path[] {
   return layer.getItems({
     class: Engine.paperScope!.Path,
-    match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch,
+    match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && !isHiddenSize(i),
   }) as paper.Path[];
 }
 

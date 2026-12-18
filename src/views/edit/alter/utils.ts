@@ -398,10 +398,17 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
   return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
 }
 
-/** A piece's cutting line: its biggest closed outline. */
+/** Whether a line is a size that's turned off in the Layers tab: alterations leave those alone. */
+export function isHiddenSize(item: paper.Item): boolean {
+  const hidden = (Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id);
+  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.includes(at.data?.layer)) return true;
+  return false;
+}
+
+/** A piece's cutting line: its biggest closed outline, of the sizes shown. */
 export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
   const shapes = layer.getItems({
-    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
+    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath" && !isHiddenSize(i),
   }) as paper.PathItem[];
   return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
 }

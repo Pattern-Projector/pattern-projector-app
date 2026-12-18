@@ -377,12 +377,30 @@ describe("Blending between sizes", () => {
       expect(document.body.textContent).toMatch(/was taken off/);
     });
 
+    it("puts a dart on the largest size shown, leaving the hidden ones as they were", () => {
+      Engine.settings.patternLayers![2].visible = false;
+      Engine.showPatternLayers();
+      addDart("Front");
+      const piece = layerNamed("Front (Altered)")!;
+      // Size 10's top edge is at 180; size 12, hidden, is still a plain rectangle.
+      expect(legsOf(piece)[0].segments[0].point.y).toBeCloseTo(180, 0);
+      expect(outlines(piece).find((p) => p.data.layer === "layer-12")!.segments).toHaveLength(4);
+    });
+
     it("says a dart is on the largest size, only on a piece with several", () => {
       open("Front");
       AlterEngine.startAlteration("dart");
       expect(AlterEngine.onLargestSize()).toBe(true);
       AlterEngine.cancelAlteration();
       Engine.settings.patternLayers = [{ id: "layer-8", name: "Size 8", visible: true }];
+      AlterEngine.startAlteration("dart");
+      expect(AlterEngine.onLargestSize()).toBe(false);
+      AlterEngine.cancelAlteration();
+      Engine.settings.patternLayers = [
+        { id: "layer-8", name: "Size 8", visible: false },
+        { id: "layer-10", name: "Size 10", visible: false },
+        { id: "layer-12", name: "Size 12", visible: true },
+      ];
       AlterEngine.startAlteration("dart");
       expect(AlterEngine.onLargestSize()).toBe(false);
     });
