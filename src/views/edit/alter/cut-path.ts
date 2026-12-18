@@ -30,6 +30,45 @@ function inPolygon(polygon: paper.Point[], pt: paper.Point): boolean {
 }
 
 /**
+ * The part of the piece closed off by its outline, run from `from` to `to` (`forward` or the other
+ * way round), and back through `via`. A cut ends where it meets the edge, so this, not which side
+ * of its line run on a point is on, is what tells the parts of the piece apart.
+ */
+export function partOfPiece(outline: paper.Path, from: paper.Point, to: paper.Point, via: paper.Point[], forward: boolean): (pt: paper.Point) => boolean {
+  const total = outline.length;
+  const offsetOf = (pt: paper.Point) => outline.getNearestLocation(pt).offset;
+  const start = offsetOf(forward ? from : to);
+  const length = (offsetOf(forward ? to : from) - start + total) % total;
+  const other = (start + length) % total;
+  const along = (begin: number, span: number) => {
+    const steps = Math.max(2, Math.ceil(span / 4));
+    const offsets = Array.from({ length: steps + 1 }, (_, i) => (begin + (span * i) / steps) % total);
+    // The corners too, so none is cut off between samples.
+    for (const curve of outline.curves) {
+      const at = offsetOf(curve.point1);
+      if ((at - begin + total) % total < span) offsets.push(at);
+    }
+    offsets.sort((a, b) => ((a - begin + total) % total) - ((b - begin + total) % total));
+    return offsets.map((o) => outline.getPointAt(o));
+  };
+  const back = forward ? via : [...via].reverse();
+  // Each closes from the end of its stretch of outline back to where it began.
+  const inside = [...along(start, length), ...back];
+  const outside = [...along(other, total - length), ...[...back].reverse()];
+  return (pt) => {
+    const location = outline.getNearestLocation(pt);
+    // Its ends count, however they round: that's where the cut leaves a point for each side.
+    const past = (location.offset - start + total) % total;
+    const onStretch = past <= length + 0.01 || past >= total - 0.01;
+    if (location.point.getDistance(pt) < 0.5) return onStretch;
+    if (inPolygon(inside, pt)) return true;
+    if (inPolygon(outside, pt)) return false;
+    // Off the piece altogether: with the edge it's nearest.
+    return onStretch;
+  };
+}
+
+/**
  * Which side of the cut a point is on: negative on the side that moves. For a straight cut that's
  * its left as drawn, start to end (how far out, times the cut's length). For a bent one it's the
  * inside of its corners: the part the cut closes off with its ends run on and joined straight.
@@ -63,9 +102,10 @@ export function distanceToCut(points: paper.Point[], pt: paper.Point): number {
 /**
  * Where the cut crosses the piece's outline (`paths`) nearest its start, on its first leg run on
  * both ways, and nearest its end, on its last leg run on both ways (the cut's own ends where it
- * doesn't cross).
+ * doesn't cross). With `apart`, never one crossing for both, as when the start stops well short of
+ * the edge it's by.
  */
-export function cutEdges(points: paper.Point[], paths: paper.PathItem[]): { near: paper.Point; far: paper.Point } {
+export function cutEdges(points: paper.Point[], paths: paper.PathItem[], apart = false): { near: paper.Point; far: paper.Point } {
   const start = points[0];
   const end = points[points.length - 1];
   const crossings = (a: paper.Point, b: paper.Point) => {
@@ -77,8 +117,8 @@ export function cutEdges(points: paper.Point[], paths: paper.PathItem[]): { near
   };
   const nearest = (hits: paper.Point[], to: paper.Point) =>
     hits.reduce<paper.Point | null>((best, hit) => (!best || hit.getDistance(to) < best.getDistance(to) ? hit : best), null);
-  const near = nearest(crossings(start, points[1]), start);
   const far = nearest(crossings(points[points.length - 2], end), end);
+  const near = nearest(crossings(start, points[1]).filter((hit) => !apart || !far || hit.getDistance(far) > 1), start);
   return { near: near ?? start.clone(), far: far ?? end.clone() };
 }
 

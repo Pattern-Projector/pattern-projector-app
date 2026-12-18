@@ -32,6 +32,11 @@ when that matters.
 - A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
+- A slash and spread with a relief cut now shades what the relief cut spreads or overlaps.
+- A slash and spread now leaves sizes that are turned off in the Layers tab as they were, and pivots on the edge of the sizes shown.
+- A slash and spread no longer turns some grainline arrows and other joined shapes twice as far as the rest.
+- A slash and spread’s pivot left just inside or outside the edge, such as on a curved armhole, now settles on it, so the edge opens at the pivot.
+- A slash and spread that only crosses part of a piece, such as from the armhole to the shoulder, no longer tears the darts, side seam and waist.
 - Picking several lines and texts, such as with the lasso or a box, now shows one box around them all, so the Move, Turn and Flip buttons act on the whole selection. Before, only a text in it could be turned.
 - Adding an SVG no longer leaves an empty piece behind with the same name.
 - A piece's menu no longer opens over its own button when it's long, which could choose an item by accident.

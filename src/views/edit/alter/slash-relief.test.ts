@@ -98,6 +98,24 @@ describe("A slash and spread with a relief cut", () => {
     for (const b of alter.reliefNodes) expect(b.segment.point.subtract(b.point).getDistance(by)).toBeLessThan(1e-6);
   });
 
+  it("shades what the relief cut opens, and only as far up the main cut as it starts", () => {
+    shoulderCut();
+    AlterEngine.applySpread(0.375, "in", "remove");
+    const helpers = () => scope.project.getItems({ match: (i: paper.Item) => i.className === "Path" && !!i.data?.isHelper && (i as paper.Path).closed && (i as paper.Path).dashArray.length > 0 }) as paper.Path[];
+    const end = alter.reliefEnd!;
+    const main = alter.currentSpreadPivot!;
+    const relief = P(300, 100);
+    const moved = end.rotate(alter.currentSpreadAngle, relief);
+    const wedges = helpers().map((w) => w.segments.map((sg) => sg.point));
+    const drawn = (corners: paper.Point[]) =>
+      wedges.some((w) => w.length === corners.length && corners.every((c) => w.some((q) => q.getDistance(c) < 1e-3)));
+    expect(drawn([main, end, end.rotate(alter.currentSpreadAngle, main)])).toBe(true);
+    expect(drawn([relief, end, moved])).toBe(true);
+    // And the strip past it, between the two parts of the shoulder.
+    const strip = [end.rotate(alter.currentSpreadAngle, main), moved];
+    expect(wedges.some((w) => strip.every((c) => w.some((q) => q.getDistance(c) < 1e-3)))).toBe(true);
+  });
+
   it("does nothing more for an even spread than move with its side", () => {
     shoulderCut();
     alter.spreadType = "parallel";

@@ -405,12 +405,17 @@ export function isHiddenSize(item: paper.Item): boolean {
   return false;
 }
 
-/** A piece's cutting line: its biggest closed outline, of the sizes shown. */
-export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
+/** A piece's closed outlines, of the sizes shown, from the biggest. */
+export function closedOutlines(layer: paper.Layer): paper.PathItem[] {
   const shapes = layer.getItems({
     match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath" && !isHiddenSize(i),
   }) as paper.PathItem[];
-  return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
+  return shapes.sort((a, b) => b.bounds.area - a.bounds.area);
+}
+
+/** A piece's cutting line: its biggest closed outline, of the sizes shown. */
+export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
+  return closedOutlines(layer)[0] ?? null;
 }
 
 /** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
