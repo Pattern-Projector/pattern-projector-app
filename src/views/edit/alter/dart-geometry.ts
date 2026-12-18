@@ -1,7 +1,8 @@
 /** What adding a dart and moving one share: finding darts on a piece, its cutting line, and a dart's cap. */
 import * as Engine from "@/views/edit/engine";
 import { findDarts } from "@/lib/pattern-geometry/darts";
-import { cuttingLine, isGrainPart } from "./utils";
+import { CORNER_REACH, cuttingLine, isGrainPart, joinedOutline } from "./utils";
+import { replaceStretch, seamNear } from "./true-up";
 
 export const PX_PER_IN = 96;
 
@@ -23,10 +24,59 @@ export function linesOf(layer: paper.Layer): paper.Path[] {
   }) as paper.Path[];
 }
 
-/** The piece's cutting line, when it's one closed line. */
+/** The lines that go round a piece, joined as a copy drawn like the longest of them; null if they don't go round one. */
+function joinedLines(layer: paper.Layer) {
+  const joined = joinedOutline(linesOf(layer));
+  if (joined) {
+    const { source } = joined.ring[0];
+    joined.outline.strokeColor = source.strokeColor;
+    joined.outline.strokeWidth = source.strokeWidth;
+  }
+  return joined;
+}
+
+/**
+ * The piece's cutting line: its closed line, or, where it's drawn as open lines (as from a PDF),
+ * those lines joined as a copy that isn't on the piece (no parent). The bigger of the two, as a
+ * logo or a letter can be closed.
+ */
 export function outlineOf(layer: paper.Layer): paper.Path | null {
-  const line = cuttingLine(layer);
-  return line && line.className === "Path" ? (line as paper.Path) : null;
+  const closed = cuttingLine(layer);
+  const joined = joinedLines(layer)?.outline;
+  if (joined && (!closed || joined.bounds.area > closed.bounds.area)) return joined;
+  return closed && closed.className === "Path" ? (closed as paper.Path) : null;
+}
+
+/** The cutting line as one line on the piece, put in place of its open lines if it's drawn as those. */
+export function joinOutline(layer: paper.Layer): paper.Path | null {
+  const outline = outlineOf(layer);
+  if (!outline || outline.parent) return outline;
+  const { ring } = joinedLines(layer)!;
+  outline.insertAbove(ring[0].source);
+  ring.forEach(({ source }) => source.remove());
+  return outline;
+}
+
+/**
+ * replaceStretch on the piece's cutting line (`outline`, from outlineOf). Drawn as open lines, the
+ * seam passing `through` is changed, and both ends of the stretch have to be on it.
+ */
+export function replaceSeam(layer: paper.Layer, outline: paper.Path, from: paper.Point, through: paper.Point, to: paper.Point, line: paper.Path): boolean {
+  if (outline.parent) return replaceStretch(outline, from, through, to, line);
+  const seam = seamNear(linesOf(layer), through, true);
+  const on = (p: paper.Point) => seam!.getNearestPoint(p).getDistance(p) < 1;
+  return !!seam && on(from) && on(to) && replaceStretch(seam, from, through, to, line);
+}
+
+/** Moves a corner of a cutting line drawn as open lines: the ends that meet there, or the point on one line. */
+export function moveCorner(layer: paper.Layer, from: paper.Point, to: paper.Point) {
+  const by = to.subtract(from);
+  for (const { source } of joinedLines(layer)?.ring ?? []) {
+    const ends = [source.firstSegment, source.lastSegment];
+    for (const seg of source.segments) {
+      if (seg.point.getDistance(from) < (ends.includes(seg) ? CORNER_REACH : 0.5)) seg.point = seg.point.add(by);
+    }
+  }
 }
 
 /** Every dart drawn on a piece. */

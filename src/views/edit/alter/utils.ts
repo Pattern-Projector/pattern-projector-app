@@ -395,7 +395,7 @@ export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
 }
 
 /** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
-const CORNER_REACH = 40;
+export const CORNER_REACH = 40;
 
 /** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
 function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {

@@ -206,6 +206,60 @@ describe("A dart", () => {
     expect(has(corners(), 506, 100)).toBe(true);
   });
 
+  describe("on a cutting line drawn as open lines, as from a PDF", () => {
+    /** The skirt as four lines (waist, right side, hem, left side), with the waist dart. */
+    function openSkirt() {
+      const piece = new scope.Layer({ name: "Skirt front" });
+      piece.activate();
+      const corner: [number, number][] = [[100, 100], [1060, 100], [1060, 2020], [100, 2020]];
+      corner.forEach((from, i) => new scope.Path({ segments: [from, corner[(i + 1) % 4]], strokeColor: "black", parent: piece }));
+      drawnDart(piece);
+      Engine.settings.activeLayerName = "Skirt front";
+    }
+    const lineAt = (x: number, y: number) => openLines().find((l) => l.getNearestPoint(P(x, y)).getDistance(P(x, y)) < 0.5)!;
+    const points = (line: paper.Path) => line.segments.map((s) => s.point);
+
+    it("deepens the dart as on a closed outline, changing only the waist line", () => {
+      openSkirt();
+      AlterEngine.startAlteration("dart");
+      const handles = Object.fromEntries(AlterEngine.openDefinition()!.handles!().map((h) => [h.key, h.point.round()]));
+      expect(handles.seam).toEqual(P(580, 100));
+      expect(handles.point).toEqual(P(580, 484));
+      deepen(0.5);
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      const waist = points(lineAt(300, 100));
+      expect(has(waist, 100, 100)).toBe(true);
+      expect(has(waist, 506, 100)).toBe(true);
+      expect(has(waist, 654, 100)).toBe(true);
+      expect(has(waist, 1060, 100)).toBe(true);
+      expect(waist.some((p) => p.y < 99)).toBe(true);
+      // Four sides and the dart's legs, drawn again where they are now.
+      expect(openLines()).toHaveLength(5);
+      const legs = openLines().filter((l) => l.data.isDartLegs);
+      expect(legs).toHaveLength(1);
+      expect(has(points(legs[0]), 506, 100)).toBe(true);
+      expect(has(points(legs[0]), 580, 484)).toBe(true);
+    });
+
+    it("keeps the seam's length by moving both lines that meet at its end", () => {
+      openSkirt();
+      AlterEngine.startAlteration("dart");
+      deepen(0.5);
+      AlterEngine.setDartKeepsSeamLength(true);
+      const end = AlterEngine.openDefinition()!.handles!().find((h) => h.key === "end")!.point;
+      expect(Math.abs(end.x - 580)).toBeGreaterThan(500);
+      const meeting = openLines().filter((l) => !l.data.isDartLegs && has(points(l), end.x, end.y));
+      expect(meeting).toHaveLength(2);
+    });
+
+    it("moves the dart, joining the lines into one outline", () => {
+      openSkirt();
+      AlterEngine.startAlteration("dart", "move");
+      expect(AlterEngine.isAlterationReady()).toBe(true);
+      expect(outline().bounds.height).toBeGreaterThan(1900);
+    });
+  });
+
   describe("keeping the seam's length (back neck gaping, p. 84)", () => {
     /**
      * A back bodice: its neckline curving up from centre back to the neck (200, 100), its shoulder from there to the shoulder point (500, 160), then

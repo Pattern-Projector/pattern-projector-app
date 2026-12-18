@@ -16,9 +16,8 @@ import { drawMoveGuides, moveHandles, moveMade, moveMoveHandle, movePress, moveS
 import type { AlterationDef } from "./registry";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { formatFractionOrDecimal, renderOriginalGhost, resetAlteredLayer } from "./utils";
-import { capPoint, dartsOn, layerNamed, linesOf, onLeg, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, layerNamed, linesOf, moveCorner, onLeg, outlineOf, replaceSeam, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { replaceStretch } from "./true-up";
 
 /** How far from a dart's legs the seam can be picked to pick that dart. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -46,7 +45,7 @@ let end: 0 | 1 | null = null;
 /** Where the seam was lengthened to, the last time it was: the end's handle. */
 let lengthenedTo: paper.Point | null = null;
 /** Why it couldn't be made, when it couldn't. */
-let problem: "pointOutside" | "noDart" | "tooShallow" | null = null;
+let problem: "pointOutside" | "noDart" | "tooShallow" | "offSeam" | null = null;
 
 /** The depth asked for, in pattern units: negative to make a dart shallower. */
 function depthPx(): number {
@@ -110,7 +109,7 @@ function planDart(outline: paper.Path, depth: number): DartPlan | null {
 function makeDart(altered: paper.Layer, outline: paper.Path, plan: DartPlan) {
   const scope = Engine.paperScope!;
   const across = new scope.Path({ segments: plan.cap ? [plan.legs[0], plan.cap, plan.legs[1]] : [plan.legs[0], plan.tip, plan.legs[1]], insert: false });
-  if (!replaceStretch(outline, plan.legs[0], plan.through, plan.legs[1], across)) return false;
+  if (!replaceSeam(altered, outline, plan.legs[0], plan.through, plan.legs[1], across)) return false;
   if (!plan.cap) return true;
   // The legs drawn before go; the dart's legs are drawn again where they are now.
   const was = plan.was;
@@ -155,9 +154,9 @@ function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.Segment 
 /**
  * Lengthens the seam the dart's on by `by` at its end `which` (0 before the dart, 1 after), along
  * the way the seam's going there. The end's point moves, so the seam beyond it carries on from
- * where it is now. Returns where it went, or null if the seam has no end to lengthen.
+ * where it is now. Returns where it was and where it went, or null if the seam has no end to lengthen.
  */
-function lengthenSeam(outline: paper.Path, legs: [paper.Point, paper.Point], which: 0 | 1, by: number): paper.Point | null {
+function lengthenSeam(outline: paper.Path, legs: [paper.Point, paper.Point], which: 0 | 1, by: number): { from: paper.Point; to: paper.Point } | null {
   const len = outline.length;
   const wrap = (o: number) => ((o % len) + len) % len;
   const way = which === 1 ? 1 : -1;
@@ -166,6 +165,7 @@ function lengthenSeam(outline: paper.Path, legs: [paper.Point, paper.Point], whi
   if (!corner) return null;
   const lengthTo = () => wrap(way * (corner.location.offset - outline.getNearestLocation(legs[which]).offset));
   const target = lengthTo() + by;
+  const before = corner.point.clone();
   // Out along the seam at its end; again until it's as long as it should be (a curve changes as it's moved).
   for (let i = 0; i < 4; i++) {
     const going = outline.getTangentAt(wrap(corner.location.offset - way * 0.5)).multiply(way);
@@ -173,7 +173,7 @@ function lengthenSeam(outline: paper.Path, legs: [paper.Point, paper.Point], whi
     if (Math.abs(short) < 0.01) break;
     corner.point = corner.point.add(going.normalize(short));
   }
-  return corner.point.clone();
+  return { from: before, to: corner.point.clone() };
 }
 
 /** Which end of the seam to lengthen: the one asked for, or the one farther from the dart. */
@@ -203,8 +203,16 @@ function refresh() {
   if (alteredLayer && outline && depth !== 0) {
     lastPlan = planDart(outline, depth);
     made = !!lastPlan && makeDart(alteredLayer, outline, lastPlan);
-    if (made && keepLength && lastPlan) lengthenedTo = lengthenSeam(outline, lastPlan.legs, endToLengthen(outline, lastPlan), depth);
-    if (!made) problem = point && !outline.contains(point) ? "pointOutside" : dartAt(seamAt) ? "tooShallow" : "noDart";
+    if (made && keepLength && lastPlan) {
+      // Joined again from open lines, now they have the dart.
+      const now = outlineOf(alteredLayer);
+      const moved = now && lengthenSeam(now, lastPlan.legs, endToLengthen(now, lastPlan), depth);
+      if (moved) {
+        if (!now.parent) moveCorner(alteredLayer, moved.from, moved.to);
+        lengthenedTo = moved.to;
+      }
+    }
+    if (!made) problem = point && !outline.contains(point) ? "pointOutside" : lastPlan ? "offSeam" : dartAt(seamAt) ? "tooShallow" : "noDart";
   }
   drawHelpers();
 }

@@ -61,3 +61,4 @@ when that matters.
 
 ### Fixed
 - Add seam works on open paths.
+- The dart tools now work on pieces whose cutting line is drawn as separate lines, as is common in pieces from PDFs.

@@ -13,8 +13,7 @@ import type { FishEyeDartSettings } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { replaceStretch } from "./true-up";
-import { capPoint, layerNamed, outlineOf, PX_PER_IN, toPoint, toXY } from "./dart-geometry";
+import { capPoint, layerNamed, outlineOf, PX_PER_IN, replaceSeam, toPoint, toXY } from "./dart-geometry";
 
 /** Its two ends. Its width is the amount. */
 let ends: [paper.Point, paper.Point] | null = null;
@@ -65,7 +64,7 @@ function dartAcross(layer: paper.Layer, outline: paper.Path, shape: paper.Point[
   const away = press === 0 ? at(oa - 10).subtract(legs[0]) : at(ob + 10).subtract(legs[1]);
   const cap = capPoint(tip, legs, press, away);
   const across = new scope.Path({ segments: [legs[0], cap, legs[1]], insert: false });
-  if (!replaceStretch(outline, legs[0], through, legs[1], across)) return false;
+  if (!replaceSeam(layer, outline, legs[0], through, legs[1], across)) return false;
   new scope.Path({ segments: [legs[0], tip, legs[1]], strokeColor: outline.strokeColor, strokeWidth: outline.strokeWidth, parent: layer, data: { isDartLegs: true } });
   return true;
 }

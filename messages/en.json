@@ -788,7 +788,8 @@
     "pressOtherWayTitle": "Press the dart toward its other leg: the seam across it is shaped to match",
     "pointOutside": "Put the dart's point inside the piece",
     "noDart": "There's no dart here to make shallower",
-    "tooShallow": "The dart isn't that deep"
+    "tooShallow": "The dart isn't that deep",
+    "offSeam": "The dart runs past the end of this line: move it along, or make it shallower"
   },
   "Bicep": {
     "cap": "Cap",

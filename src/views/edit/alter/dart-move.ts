@@ -15,7 +15,7 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { renderOriginalGhost, resetAlteredLayer } from "./utils";
 import { pointAt } from "./true-up";
 import { addHaloText, addMark, GUIDE_BLUE, GUIDE_WARN } from "./draw";
-import { capPoint, dartsOn, layerNamed, onLeg, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
+import { capPoint, dartsOn, joinOutline, layerNamed, onLeg, outlineOf, PX_PER_IN, toPoint, toXY, type FoundDart } from "./dart-geometry";
 
 /** How far from a dart's legs the source can be picked to pick that dart. */
 const PICK_REACH = 1.5 * PX_PER_IN;
@@ -173,7 +173,8 @@ export function refreshMove() {
   made = false;
   last = null;
   problem = null;
-  const outline = alteredLayer ? outlineOf(alteredLayer) : null;
+  // The move turns a whole part of the piece, so a cutting line drawn as open lines is made one.
+  const outline = alteredLayer ? joinOutline(alteredLayer) : null;
   if (alteredLayer && outline) {
     // What's on the part that turns, before the cutting line changes.
     const others = alteredLayer.children.filter((c) => c !== outline && !outline.isDescendant(c) && !c.data?.isHelper);
