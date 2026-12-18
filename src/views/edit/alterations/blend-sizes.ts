@@ -110,7 +110,7 @@ AlterEngine.setBlendPickerHook(placePickers);
 
 export const blendSizesUi: AlterationUi = {
   label: () => t("Edit.blendSizes"),
-  menu: () => [{ icon: "blend_sizes", label: t("Edit.blendSizes"), className: "edit-start-blend-sizes" }],
+  menu: () => [{ group: "fit", icon: "blend_sizes", label: t("Edit.blendSizes"), className: "edit-start-blend-sizes" }],
   controls: (actions) => {
     // The pattern's sizes weren't found: a line of each is selected on the pattern instead.
     if (AlterEngine.blendNeedsSizes()) {

@@ -91,9 +91,13 @@ export interface AlterationDef<Settings = unknown> {
   summary?(settings: Settings): string;
 }
 
-/** In the order they're offered. Read when needed, so the files can import each other. */
+/**
+ * In the order they're offered within each group of the menu: about the order they're done in when
+ * fitting, so grading comes first and the sleeve cap after what changes the armhole. Read when needed, so
+ * the files can import each other.
+ */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, tummy_adjustment: tummyAdjustment, cap_fit: capFit, blend_sizes: blendSizes, dart };
+  return { blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
 }
 
 export function alterationIds(): AlterationId[] {

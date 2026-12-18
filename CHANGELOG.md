@@ -11,7 +11,7 @@ when that matters.
 ## [Unreleased]
 
 ### Added
-- Blend sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole.
+- Grade between sizes: put a line across a piece for each size, and the piece is that size at the line and passes smoothly from one to the next, with its notches following. Add more lines for more sizes, turn them for a piece cut on the bias, or keep one line to take that size whole.
 - Measure shows the length of each line between corners.
 - Slash and spread can cut in an L: drag its corner to where the cut turns, and only the part of the piece inside the L turns or slides, as in a broad back or high round back adjustment. The corner settles square when it's close, and the cut turns red if the corner is off the piece.
 - Slash and spread has a relief cut: a short second cut from the edge to the main cut, as in narrowing or widening shoulders. The part beyond it turns so its seam stays in line with the seam across the main cut, ready to true.
@@ -27,7 +27,8 @@ when that matters.
 - Move a dart can move part of a dart, to split it in two: set Move to 50%, say, and half the dart opens in the new place while the rest stays where it was as a smaller dart.
 - Fish-eye dart, in a piece's alteration menu: drag its two ends and set how wide it is in the middle, for draglines at the back waist of a dress. Inside the piece it's a diamond; dragged across a seam, such as the waist, it's a dart from that seam on this piece, with the seam shaped to match. Choose the piece across the seam, such as the skirt, and the rest of the fish-eye goes on it, with the two darts' legs meeting at the seam: drag its mark to where the pieces match. Both pieces are then changed or undone together.
 - New size, in the Layers tab: grade the next size down or up from the pattern's sizes, named on from them (36 to 38, XL to XXL, Size 28/30 to Size 32/34). It goes in every piece on a layer of its own, with notches and markings following, and the next size after it can be graded from it. A pattern that tells sizes apart by line style shows its sizes in the Layers tab too, to show and hide, and they get a layer each when one is hidden or a size is added.
-- Blend sizes works on a piece that already has darts: the blend goes in before them, and the darts are made again on the blended seam, so their legs end on it. A dart on a piece with several sizes goes on the largest, and the toolbar says so.
+- Grade between sizes works on a piece that already has darts: the grading goes in before them, and the darts are made again on the graded seam, so their legs end on it. A dart on a piece with several sizes goes on the largest, and the toolbar says so.
+- A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
 - Adding an SVG no longer leaves an empty piece behind with the same name.

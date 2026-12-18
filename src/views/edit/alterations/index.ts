@@ -16,8 +16,12 @@ import { slashSpreadUi } from "./slash-spread";
 import { bustAdjustmentUi } from "./bust";
 import { dartUi } from "./dart";
 
+/** The menu's groups, in order: fitting the piece, its darts, then the cuts and seams that do for either fit or style. */
+export const MENU_GROUPS = ["fit", "darts", "cuts"] as const;
+
 /** An item in a piece's Add alteration menu. `preset` is passed to the alteration as it starts. */
 interface MenuItem {
+  group: (typeof MENU_GROUPS)[number];
   icon: IconName;
   label: string;
   className: string;

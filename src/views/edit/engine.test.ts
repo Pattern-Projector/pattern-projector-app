@@ -2050,6 +2050,9 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(more.getAttribute("aria-expanded")).toBe("true");
       expect(menu.querySelector(".edit-start-slash")).not.toBeNull();
       expect(menu.querySelector(".edit-start-bust")).not.toBeNull();
+      // In groups, about in the order they're done when fitting.
+      const order = [...menu.children].map((item) => (item.matches(".dropdown-divider") ? "|" : /edit-start-([\w-]+)/.exec(item.className)?.[1] ?? "other"));
+      expect(order.join(" ")).toMatch(/^blend-sizes lengthen bust bicep cap-fit tummy \| dart move-dart fish-eye \| slash seam dart-seam \| other/);
       expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.

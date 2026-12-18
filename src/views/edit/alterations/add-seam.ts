@@ -53,8 +53,8 @@ function seamLineDrag(ctx: ToolContext, curve: number, pressed: paper.Point): Dr
 export const addSeamUi: AlterationUi = {
   label: () => t("Edit.addSeam"),
   menu: () => [
-    { icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam" },
-    { icon: "add_seam", label: t("Edit.dartsIntoSeam"), className: "edit-start-dart-seam", preset: "darts" },
+    { group: "cuts", icon: "add_seam", label: t("Edit.addSeam"), className: "edit-start-seam" },
+    { group: "cuts", icon: "add_seam", label: t("Edit.dartsIntoSeam"), className: "edit-start-dart-seam", preset: "darts" },
   ],
   controls: (actions) => [
     // Adding a seam adds this much on each side of it.

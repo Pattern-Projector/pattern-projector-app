@@ -13,7 +13,7 @@ import { sizeText } from "@/views/edit/fabric-pages";
 import { getOpenCuttingPiece, isTracedPiece, openCuttingAt, renameOpenCuttingPiece, renderCuttingEditor, setOpenCuttingPiece } from "@/views/edit/cutting";
 import { attachNameRenameTriggers, fabricRenameInput, renameInput, startRename } from "@/views/edit/rename-input";
 import * as AlterEngine from "@/views/edit/alter-engine";
-import { alterationUi } from "@/views/edit/alterations";
+import { alterationUi, MENU_GROUPS } from "@/views/edit/alterations";
 import {
   closeFindPiecesWizard,
   findPiecesState,
@@ -247,8 +247,8 @@ function menuButton(
   return btn;
 }
 
-/** The alterations a piece can start. */
-function alterationStartItems(layer: paper.Layer, redraw: () => void): MenuItem[] {
+/** The alterations a piece can start, with a line between groups. */
+function alterationStartItems(layer: paper.Layer, redraw: () => void): (MenuItem | "divider")[] {
   const pick = () => {
     if (layer === Engine.getActiveLayer()) return;
     layer.activate();
@@ -263,9 +263,13 @@ function alterationStartItems(layer: paper.Layer, redraw: () => void): MenuItem[
     Engine.setPendingHistoryLabel(label);
     redraw();
   };
-  return AlterEngine.alterationIds().flatMap((id) =>
-    alterationUi(id).menu().map((item) => ({ icon: item.icon, label: item.label, className: item.className, run: start(id, item.label, item.preset) })),
-  );
+  const offered = AlterEngine.alterationIds().flatMap((id) => alterationUi(id).menu().map((item) => ({ id, ...item })));
+  return MENU_GROUPS.flatMap((group, i) => [
+    ...(i > 0 ? ["divider" as const] : []),
+    ...offered
+      .filter((item) => item.group === group)
+      .map((item) => ({ icon: item.icon, label: item.label, className: item.className, run: start(item.id, item.label, item.preset) })),
+  ]);
 }
 
 /** The pieces one of a piece's steps can be repeated on. */
@@ -289,12 +293,12 @@ function isAltered(layer: paper.Layer): boolean {
 }
 
 /** Alteration menu items for a piece (shared by the piece row's ⋮ menu and the Select toolbar's Alter button). */
-export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): MenuItem[] {
+export function buildPieceAlterationMenuItems(layer: paper.Layer, redraw: () => void): (MenuItem | "divider")[] {
   // An altered piece's alterations are changed and taken off in its panel, which this opens.
   return [
     ...alterationStartItems(layer, redraw),
     ...(isAltered(layer)
-      ? [{
+      ? ["divider" as const, {
           icon: "edit",
           label: t("Edit.reopenTitle"),
           className: "edit-alteration-reopen",

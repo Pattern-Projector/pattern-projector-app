@@ -7,7 +7,7 @@ import { alterAmount, alterDirection, seamAllowanceStepper } from "./controls";
 
 export const bicepAdjustmentUi: AlterationUi = {
   label: () => t("Edit.bicepAdjustment"),
-  menu: () => [{ icon: "widen", label: t("Edit.bicepAdjustment"), className: "edit-start-bicep" }],
+  menu: () => [{ group: "fit", icon: "widen", label: t("Edit.bicepAdjustment"), className: "edit-start-bicep" }],
   controls: (actions) => {
     const redraw = () => {
       actions.refresh();

@@ -7,7 +7,7 @@ import { alterAmount, alterDirection, seamAllowanceStepper, sizesNote } from "./
 
 export const tummyAdjustmentUi: AlterationUi = {
   label: () => t("Edit.tummyAdjustment"),
-  menu: () => [{ icon: "tummy", label: t("Edit.tummyAdjustment"), className: "edit-start-tummy" }],
+  menu: () => [{ group: "fit", icon: "tummy", label: t("Edit.tummyAdjustment"), className: "edit-start-tummy" }],
   controls: (actions) => {
     const redraw = () => {
       actions.refresh();

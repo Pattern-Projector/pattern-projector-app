@@ -219,7 +219,7 @@ function bustMarkDrag(ctx: ToolContext, handle: string): Drag {
 
 export const bustAdjustmentUi: AlterationUi = {
   label: () => t("Edit.bustAdjustment"),
-  menu: () => [{ icon: "piece", label: t("Edit.bustAdjustment"), className: "edit-start-bust" }],
+  menu: () => [{ group: "fit", icon: "piece", label: t("Edit.bustAdjustment"), className: "edit-start-bust" }],
   controls,
   press,
 };

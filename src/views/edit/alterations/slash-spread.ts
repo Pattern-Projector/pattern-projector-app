@@ -262,8 +262,8 @@ function stepName(settings: unknown): string {
 export const slashSpreadUi: AlterationUi = {
   label: () => t("Edit.slashSpread"),
   menu: () => [
-    { icon: "slash_spread", label: t("Edit.slashSpread"), className: "edit-start-slash" },
-    { icon: "height", label: t("Edit.lengthenShorten"), className: "edit-start-lengthen", preset: "lengthen" },
+    { group: "cuts", icon: "slash_spread", label: t("Edit.slashSpread"), className: "edit-start-slash" },
+    { group: "fit", icon: "height", label: t("Edit.lengthenShorten"), className: "edit-start-lengthen", preset: "lengthen" },
   ],
   stepName,
   controls,

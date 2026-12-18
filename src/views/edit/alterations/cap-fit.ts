@@ -25,7 +25,7 @@ function pieceChoice(redraw: () => void): HTMLElement[] {
 
 export const capFitUi: AlterationUi = {
   label: () => t("Edit.capFit"),
-  menu: () => [{ icon: "sleeve_cap", label: t("Edit.capFit"), className: "edit-start-cap-fit" }],
+  menu: () => [{ group: "fit", icon: "sleeve_cap", label: t("Edit.capFit"), className: "edit-start-cap-fit" }],
   stepName: () => t("CapFit.step"),
   controls: (actions) => {
     const redraw = () => {
