@@ -2,7 +2,7 @@ import * as Engine from "@/views/edit/engine";
 import { showToast } from "@/lib/dom";
 import { renameOpenCuttingPiece } from "@/views/edit/cutting";
 import { t } from "@/lib/i18n";
-import { AlterMode } from "./types";
+import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
 import { alteredName, withoutAltered } from "./utils";
@@ -67,6 +67,17 @@ export function startAlteration(mode: AlterMode, preset?: string) {
   if (mode === "bust_adjustment" && activeLayer.data?.alterationRecord?.type === mode) {
     reopenAlteration(activeLayer);
     return;
+  }
+
+  // A blend goes before the piece's darts: they're made on one size's cutting line, so they're
+  // done again on the blended one.
+  if (mode === "blend_sizes") {
+    const made = alterationSteps(activeLayer);
+    const firstDart = made.findIndex((s) => s.type === "dart");
+    if (firstDart >= 0) {
+      if (openStep(activeLayer, mode, made.slice(0, firstDart), made.slice(firstDart))) alterationDef(mode).start(undefined, preset);
+      return;
+    }
   }
 
   Engine.pushHistory();
@@ -375,6 +386,39 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 }
 
 /**
+ * Opens a working copy for a step of a piece that goes after the steps `before` and has `after`
+ * done again on its result: the original with the steps before it done again. The step itself is
+ * still to be started. False, with a message, when the original is gone.
+ */
+function openStep(piece: paper.Layer, id: AlterationId, before: SavedAlteration[], after: SavedAlteration[]): boolean {
+  const original = Engine.paperScope!.project.layers.find((l) => l.name === originalOf(piece) && l !== piece);
+  if (!original) {
+    showToast(t("Edit.alterationOriginalMissing"));
+    return false;
+  }
+  Engine.pushHistory();
+
+  let base = original;
+  for (const earlier of before) {
+    const next = replayStep(base.name, earlier);
+    if (!next) continue;
+    if (base !== original) base.remove();
+    base = next;
+  }
+  if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
+
+  clearStepState();
+  alterState.mode = id;
+  alterState.stepPieceName = piece.name;
+  alterState.stepsBefore = before;
+  alterState.stepsAfter = after;
+  alterState.stepOriginalName = original.name;
+  openWorkingCopy(base, withoutAltered(piece.name));
+  Engine.settings.activeTool = "alter";
+  return true;
+}
+
+/**
  * Changes one step of a piece. The piece is put back as it was before that step (the original
  * with the steps before it done again), and the step is opened on it; the steps after it are done
  * again on the result when it's finished.
@@ -388,39 +432,14 @@ export function changeStep(target: paper.Layer, index: number) {
   const piece = scope.project.layers.find((l) => l.name === pieceName) ?? target;
   const steps = alterationSteps(piece);
   const step = steps[index];
-  const original = scope.project.layers.find((l) => l.name === originalOf(piece) && l !== piece);
   if (!step) return;
-  if (!original) {
-    showToast(t("Edit.alterationOriginalMissing"));
-    return;
-  }
   // Saved by an older version that can't be opened again: it can only be deleted.
   const settings = settingsOf(step);
   if (settings == null) {
     showToast(t("Edit.alterationCantChange"));
     return;
   }
-
-  Engine.pushHistory();
-
-  let base = original;
-  for (const earlier of steps.slice(0, index)) {
-    const next = replayStep(base.name, earlier);
-    if (!next) continue;
-    if (base !== original) base.remove();
-    base = next;
-  }
-  if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
-
-  clearStepState();
-  alterState.mode = step.type;
-  alterState.stepPieceName = piece.name;
-  alterState.stepsBefore = steps.slice(0, index);
-  alterState.stepsAfter = steps.slice(index + 1);
-  alterState.stepOriginalName = original.name;
-  openWorkingCopy(base, withoutAltered(piece.name));
-  Engine.settings.activeTool = "alter";
-  alterationDef(step.type).start(settings);
+  if (openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) alterationDef(step.type).start(settings);
 }
 
 /**

@@ -4,6 +4,7 @@
  * how far the new dart's point is set back from the apex, and which way it's pressed. A fish-eye:
  * how wide, the piece across the seam to carry it onto, and which way it's pressed there.
  */
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { DartSettings } from "@/views/edit/alter-engine";
@@ -86,6 +87,11 @@ function otherPieceChoice(redraw: () => void): HTMLElement[] {
   return [choice];
 }
 
+/** On a piece with several sizes: that the dart's on the largest, and how to have it in another. */
+function sizesNote(): HTMLElement[] {
+  return AlterEngine.dartOnLargestSize() ? [el("span", { class: "edit-blend-problem edit-dart-sizes-note" }, [t("Dart.largestSize")])] : [];
+}
+
 export const dartUi: AlterationUi = {
   label: () => t("Edit.dart"),
   menu: () => [
@@ -106,7 +112,7 @@ export const dartUi: AlterationUi = {
       AlterEngine.refreshAlteration();
       actions.refreshCanvas();
     };
-    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions)];
+    if (AlterEngine.dartKind() === "fishEye") return [alterAmount(apply, redraw), ...otherPieceChoice(redraw), pressButton(actions), ...sizesNote()];
     if (AlterEngine.dartKind() === "move") {
       return [
         // How much of the dart to move, or, where there's none, the wedge to fold out.
@@ -123,6 +129,7 @@ export const dartUi: AlterationUi = {
         }),
         setBackStepper(actions),
         pressButton(actions),
+        ...sizesNote(),
       ];
     }
     return [
@@ -146,6 +153,7 @@ export const dartUi: AlterationUi = {
         },
       }),
       pressButton(actions),
+      ...sizesNote(),
     ];
   },
 };

@@ -487,9 +487,16 @@ export function resetBlendSizeLines() {
   restart();
 }
 
+/** Whether the piece was made by a dart that isn't a step (a fish-eye carried across a seam), so it can't be done again after the blend. */
+function hasFixedDart(): boolean {
+  const original = layerNamed(alterState.originalLayerName);
+  return original?.data?.alterationRecord?.type === "dart" && alterationSteps(original).length === 0;
+}
+
 /** Something worth saying that doesn't stop it (or null), for the toolbar. */
 export function blendNote(): string | null {
-  return note;
+  if (hasFixedDart()) return t("Blend.fishEyeFirst");
+  return note ?? (alterState.stepsAfter.some((s) => s.type === "dart") ? t("Blend.dartsAfter") : null);
 }
 
 /** Why it can't be done (or null), for the toolbar. */

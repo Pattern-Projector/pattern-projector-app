@@ -21,11 +21,13 @@ when that matters.
 - Move a dart can move part of a dart, to split it in two: set Move to 50%, say, and half the dart opens in the new place while the rest stays where it was as a smaller dart.
 - Fish-eye dart, in a piece's alteration menu: drag its two ends and set how wide it is in the middle, for draglines at the back waist of a dress. Inside the piece it's a diamond; dragged across a seam, such as the waist, it's a dart from that seam on this piece, with the seam shaped to match. Choose the piece across the seam, such as the skirt, and the rest of the fish-eye goes on it, with the two darts' legs meeting at the seam: drag its mark to where the pieces match. Both pieces are then changed or undone together.
 - New size, in the Layers tab: grade the next size down or up from the pattern's sizes, named on from them (36 to 38, XL to XXL, Size 28/30 to Size 32/34). It goes in every piece on a layer of its own, with notches and markings following, and the next size after it can be graded from it. A pattern that tells sizes apart by line style shows its sizes in the Layers tab too, to show and hide, and they get a layer each when one is hidden or a size is added.
+- Blend sizes works on a piece that already has darts: the blend goes in before them, and the darts are made again on the blended seam, so their legs end on it. A dart on a piece with several sizes goes on the largest, and the toolbar says so.
 
 ### Fixed
 - Opening a princess seam's bust adjustment, or an added seam, to change it and then cancelling leaves it as it was, instead of taking it off the pieces.
 - Undo after cancelling an alteration goes back to before it was started, instead of bringing back its half-made copy.
 - Slash and spread keeps the look of the lines it cuts: notches, arrows and other marks drawn as one shape no longer turn solid black, and neither does a plain line.
+- Changing an alteration tells you when a later one no longer fits the piece and is taken off.
 - On a narrow screen, an alteration's toolbar goes onto a second line instead of running off the side. Slash and spread's cut shape, Swap side and Relief cut are now under More.
 
 ## 2026-12-14

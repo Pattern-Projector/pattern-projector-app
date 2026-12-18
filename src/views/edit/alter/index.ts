@@ -5,7 +5,7 @@ export * from "./slash-spread";
 export * from "./add-seam";
 export * from "./bicep";
 export * from "./blend-sizes";
-export { dartKind, dartKeepsSeamLength, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
+export { dartKind, dartKeepsSeamLength, dartOnLargestSize, dartPress, pressDartOtherWay, setDartKeepsSeamLength } from "./dart";
 export { fishEyeOtherPiece, fishEyeOtherPieces, setFishEyeOtherPiece } from "./dart-fisheye";
 export { layerNamed } from "./dart-geometry";
 export { CUP_SET_BACK, movePart, moveSetBack, moveSourceIsDart, moveSwapped, setMovePart, setMoveSetBack, swapMoveSide } from "./dart-move";

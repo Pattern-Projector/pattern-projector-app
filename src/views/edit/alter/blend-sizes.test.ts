@@ -249,4 +249,104 @@ describe("Blending between sizes", () => {
     expect(AlterEngine.alterationSteps(piece).map((s) => s.type)).toEqual(["blend_sizes"]);
     expect(AlterEngine.savedAlteration(piece)?.settings).toMatchObject({ lines: [{ size: "layer-12" }] });
   });
+
+  describe("with darts", () => {
+    const open = (name: string) => {
+      Engine.settings.activeLayerName = name;
+      layerNamed(name)!.activate();
+    };
+    /** Adds a dart 1" wide to the middle of the largest size's top edge, its point at y = `tipY`. */
+    const addDart = (name: string, tipY = 400) => {
+      open(name);
+      AlterEngine.startAlteration("dart");
+      AlterEngine.openDefinition()!.moveHandle!("point", new scope.Point(400, tipY));
+      AlterEngine.alterState.spreadAmount = 1;
+      AlterEngine.refreshAlteration();
+      AlterEngine.commitAlteration();
+    };
+    const stepTypes = () => AlterEngine.alterationSteps(layerNamed("Front (Altered)")).map((s) => s.type);
+    const legsOf = (layer: paper.Layer) => layer.getItems({ match: (i: paper.Item) => !!i.data?.isDartLegs }) as paper.Path[];
+    /** The piece has one outline, and its one dart's legs end at points of it, with the cap between them. */
+    const expectLegsOnSeam = () => {
+      const piece = layerNamed("Front (Altered)")!;
+      const closed = outlines(piece);
+      expect(closed).toHaveLength(1);
+      const legs = legsOf(piece);
+      expect(legs).toHaveLength(1);
+      const at = [legs[0].firstSegment, legs[0].lastSegment].map((end) => closed[0].segments.findIndex((s) => s.point.getDistance(end.point) < 0.01));
+      expect(Math.min(...at)).toBeGreaterThanOrEqual(0);
+      const n = closed[0].segments.length;
+      expect([2, n - 2]).toContain(Math.abs(at[0] - at[1]));
+      return { outline: closed[0], legs: legs[0] };
+    };
+
+    it("goes before a dart already made, which is made again on the blended seam", () => {
+      addDart("Front");
+      open("Front (Altered)");
+      AlterEngine.startAlteration("blend_sizes");
+      expect(AlterEngine.blendProblem()).toBeNull();
+      expect(AlterEngine.blendNote()).toMatch(/darts go back on/);
+      AlterEngine.commitAlteration();
+      expect(stepTypes()).toEqual(["blend_sizes", "dart"]);
+      // The smallest size is at the top: its seam is at y = 200, not the largest's 160.
+      const { legs } = expectLegsOnSeam();
+      expect(legs.firstSegment.point.y).toBeCloseTo(200, 1);
+      expect(scope.project.layers.map((l) => l.name).sort()).toEqual(["Front", "Front (Altered)"]);
+    });
+
+    it("goes after the steps before the dart, and Cancel leaves the piece as it was", () => {
+      open("Front");
+      AlterEngine.startAlteration("slash_spread", "lengthen");
+      AlterEngine.applySpread(1);
+      AlterEngine.commitAlteration();
+      addDart("Front (Altered)");
+      open("Front (Altered)");
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.cancelAlteration();
+      expect(stepTypes()).toEqual(["slash_spread", "dart"]);
+      expect(layerNamed("Front (Altered)")!.visible).toBe(true);
+      expect(scope.project.layers).toHaveLength(2);
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.commitAlteration();
+      expect(stepTypes()).toEqual(["slash_spread", "blend_sizes", "dart"]);
+      expectLegsOnSeam();
+    });
+
+    it("has a moved dart turn the blended outline", () => {
+      open("Front");
+      AlterEngine.startAlteration("dart", "move");
+      const def = AlterEngine.openDefinition()!;
+      def.moveHandle!("source", new scope.Point(400, 160));
+      def.moveHandle!("apex", new scope.Point(400, 400));
+      def.moveHandle!("target", new scope.Point(540, 400));
+      AlterEngine.alterState.spreadAmount = 0.5;
+      AlterEngine.refreshAlteration();
+      AlterEngine.commitAlteration();
+      open("Front (Altered)");
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.commitAlteration();
+      expect(stepTypes()).toEqual(["blend_sizes", "dart"]);
+      expectLegsOnSeam();
+    });
+
+    it("says so when the dart doesn't fit the blended piece, instead of leaving it off quietly", () => {
+      // The point is in the largest size, above the smallest's top edge.
+      addDart("Front", 180);
+      open("Front (Altered)");
+      AlterEngine.startAlteration("blend_sizes");
+      AlterEngine.commitAlteration();
+      expect(stepTypes()).toEqual(["blend_sizes"]);
+      expect(document.body.textContent).toMatch(/was taken off/);
+    });
+
+    it("says a dart is on the largest size, only on a piece with several", () => {
+      open("Front");
+      AlterEngine.startAlteration("dart");
+      expect(AlterEngine.dartOnLargestSize()).toBe(true);
+      AlterEngine.cancelAlteration();
+      Engine.settings.patternLayers = [{ id: "layer-8", name: "Size 8", visible: true }];
+      AlterEngine.startAlteration("dart");
+      expect(AlterEngine.dartOnLargestSize()).toBe(false);
+    });
+  });
 });
