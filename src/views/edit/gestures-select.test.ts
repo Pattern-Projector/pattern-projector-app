@@ -323,4 +323,25 @@ describe("edit view gestures: panning, picking and moving", () => {
       expect(editor()).toBeNull();
     });
   });
+
+  it("moves and turns everything a box picked, lines and text together", () => {
+    const l = line(200);
+    const t = text();
+    Engine.selectItemsInPath(new scope.Path.Rectangle({ from: [50, 150], to: [350, 450], insert: false }));
+    Engine.updateLayoutSelectionBoxes();
+
+    const move = handle("isMoveHandle");
+    drag([move.x, move.y], [move.x + 30, move.y]);
+    expect(l.firstSegment.point.x).toBeCloseTo(130);
+    expect(t.point.x).toBeCloseTo(230);
+
+    const turn = handle("isRotateHandle");
+    const center = l.bounds.unite(t.bounds).center;
+    const to = center.add(turn.subtract(center).rotate(90, new scope.Point(0, 0)));
+    send("pointerdown", turn.x, turn.y);
+    send("pointermove", to.x, to.y);
+    send("pointerup", to.x, to.y);
+    expect(l.bounds.width).toBeCloseTo(0);
+    expect(t.rotation).toBeCloseTo(90);
+  });
 });

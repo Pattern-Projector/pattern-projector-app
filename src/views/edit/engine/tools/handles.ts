@@ -1,4 +1,4 @@
-import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy } from "../state";
+import { paperScope, settings, activeTracePath, isLinesTool, getTopVisibleLayer, getSelectedCopy, getTopLevelItems } from "../state";
 import { t } from "@/lib/i18n";
 import { pointInPolygon } from "@/lib/pattern-geometry/polygon";
 import { deletePoints, getSelectedWaypoints, holdWaypoints, isSameWaypoint, lineCurves, selectedWaypointPoints, setSelectedWaypoint, setSelectedWaypoints, splitLineAt, userSegments, waypointLines, waypointMarkers, waypointToPoint, type WaypointRef } from "./waypoints";
@@ -601,6 +601,17 @@ function selectedGrainlineGroup(): paper.Group | null {
   return null;
 }
 
+/** The lines, texts, stamps and grainlines picked, each once: a stamp or grainline whole. */
+function selectedWholeItems(): paper.Item[] {
+  const picked = paperScope!.project.selectedItems.filter((item) => item.name !== "fabricBoundary" && !item.data?.isHelper);
+  return getTopLevelItems(picked.map((item) => {
+    for (let curr: paper.Item | null = item; curr; curr = curr.parent) {
+      if (curr.data?.isStamp || (curr.data?.isGrainline && curr.className === "Group")) return curr;
+    }
+    return item;
+  }));
+}
+
 /** Highlights every visible line, shape, text and image in a selected piece or layout copy. */
 function addPieceContentHighlights(group: paper.Group, root: paper.Item, zoom: number) {
   const scope = paperScope!;
@@ -665,6 +676,23 @@ export function updateLayoutSelectionBoxes() {
   layoutSelectionGroup = group;
 
   const zoom = paperScope.view.zoom || settings.zoom || 1;
+
+  // Several things picked: one box round all of them, to move and turn them together.
+  const several = settings.activeTool === "select" && !piecePicked && !getSelectedCopy() ? selectedWholeItems() : [];
+  if (several.length > 1) {
+    const bounds = several.slice(1).reduce((all, i) => all.unite(i.bounds), several[0].bounds);
+    drawSelectionBox(
+      group,
+      bounds.expand(Math.max(6 / zoom, 3)),
+      zoom,
+      { isItemRotateHandle: true, targetItems: several, center: bounds.center },
+      { moveItems: true },
+      null,
+    );
+    bringSelectionToFront(group);
+    return;
+  }
+
   const selectedStamp = handlesHooks.getSelectedStampItem?.();
   const selectedText = handlesHooks.getSelectedTextItem?.();
 

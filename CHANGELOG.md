@@ -32,6 +32,7 @@ when that matters.
 - A piece's alteration menu is in groups, about in the order you'd do them: fitting the piece, its darts, then cuts and seams.
 
 ### Fixed
+- Picking several lines and texts, such as with the lasso or a box, now shows one box around them all, so the Move, Turn and Flip buttons act on the whole selection. Before, only a text in it could be turned.
 - Adding an SVG no longer leaves an empty piece behind with the same name.
 - A piece's menu no longer opens over its own button when it's long, which could choose an item by accident.
 - An alteration that made a piece bigger at the top or left can be changed after the pattern is opened again. Its marks could be in the wrong place.
