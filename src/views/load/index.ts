@@ -425,6 +425,24 @@ function renderCard(file: ProjectRecord) {
     return new TextDecoder().decode(loaded.data);
   };
 
+  // Download and Print both open the export choices: an SVG, or a PDF tiled to print or in one piece.
+  const exportCard = async (format: "svg" | "pdf") => {
+    const svgText = await loadProjectSvg();
+    if (!svgText) return;
+    const { showExportModal } = await import("@/components/export-modal");
+    showExportModal({
+      formats: ["svg", "pdf"],
+      defaultFormat: format,
+      baseName: formatPatternName(file.name),
+      defaultNameSuffix: "",
+      offerLoadAfter: false,
+      onExport: async (fmt, name, extra) => {
+        const { exportSvgContent } = await import("@/lib/pdf-export");
+        await exportSvgContent(svgText, fmt, name, false, extra.pdfOptions);
+      },
+    });
+  };
+
   const menuBtn = renderButton({
     variant: "ghost",
     iconOnly: true,
@@ -450,15 +468,7 @@ function renderCard(file: ProjectRecord) {
           class: "card-menu-item",
           onclick: async () => {
               closeMenu();
-              const svgText = await loadProjectSvg();
-              if (!svgText) return;
-              const blob = new Blob([svgText], { type: "image/svg+xml" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = file.name.toLowerCase().endsWith(".svg") ? file.name : `${formatPatternName(file.name)}.svg`;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              exportCard("svg");
             },
           }, [
             icon("download"),
@@ -467,12 +477,9 @@ function renderCard(file: ProjectRecord) {
           el("button", {
             type: "button",
             class: "card-menu-item",
-            onclick: async () => {
+            onclick: () => {
               closeMenu();
-              const svgText = await loadProjectSvg();
-              if (!svgText) return;
-              const { exportSvgContent } = await import("@/lib/pdf-export");
-              await exportSvgContent(svgText, "pdf", formatPatternName(file.name));
+              exportCard("pdf");
             },
           }, [
             icon("print"),

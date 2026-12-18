@@ -3,16 +3,22 @@
  * added, moved or taken away, and the line between them bent), to make it from smaller bits of
  * fabric or to colour block it. Seam allowance is added on both sides of the new seam, and
  * notches mark where the two pieces match up.
+ *
+ * Started as Darts into a seam, it takes in darts at its ends (as in a princess seam from a shoulder
+ * and a waist dart, or a yoke from an armhole dart): each piece is cut along its own leg of the
+ * dart, so what the dart took up goes between the pieces.
  */
 import * as Engine from "@/views/edit/engine";
 import { t } from "@/lib/i18n";
 import { offsetPath } from "@/lib/math/geometry";
 import type { SeamPoint } from "./types";
 import { alterState, clearHelpers, getHelperGroup } from "./state";
-import { cuttingLine, isClosedShape, joinedOutline, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
+import { cuttingLine, isClosedShape, isHiddenSize, joinedOutline, piecesOf, resetAlteredLayer, splitPathAtCrossings, useSeamAllowance } from "./utils";
 import type { AlterationDef } from "./registry";
 import { addHaloText, GUIDE_BLUE, guideTint, PIECE_TINTS } from "./draw";
 import { defaultSlashLine } from "./slash-spread";
+import { dartsOn, linesOf, onLeg, PX_PER_IN, rayHit, toPoint, type FoundDart } from "./dart-geometry";
+import { replaceStretch } from "./true-up";
 
 /** Which of the two new pieces something goes to. */
 type Side = 1 | 2;
@@ -23,6 +29,14 @@ const POINT_RADIUS = 6.5;
 const TWO_NOTCHES_FROM = 4 * 96;
 /** The gap left between the two pieces when they're made, past their seam allowances (½ in). */
 const PART_GAP = 48;
+
+/** How near the middle of a dart an end of the seam has to be dragged to go onto it. */
+const DART_REACH = 0.5 * PX_PER_IN;
+
+/** Started as Darts into a seam: an end of the seam on a dart takes it in. */
+let takesDarts = false;
+/** The darts drawn on the piece, when it does. */
+let found: FoundDart[] = [];
 
 /** The seam split the piece the last time it was worked out (so it can be applied). */
 let splitsPiece = false;
@@ -80,6 +94,45 @@ function keepSmooth(p: SeamPoint | undefined, bent: "in" | "out") {
 /** The seam's line, as a path (not in the pattern). */
 function seamPath(): paper.Path {
   return toPath(alterState.seamPoints);
+}
+
+/** The middle of a dart at the seam it's on. */
+const mouthOf = (d: FoundDart) => toPoint(d.legs[0]).add(toPoint(d.legs[1])).divide(2);
+
+/** The darts the seam takes in: the one at its start and the one at its end. */
+function dartsTaken(): (FoundDart | null)[] {
+  const pts = alterState.seamPoints;
+  if (!takesDarts || pts.length < 2) return [null, null];
+  return [pts[0], pts[pts.length - 1]].map((p) => found.find((d) => mouthOf(d).getDistance(p.point) < 1) ?? null);
+}
+
+/**
+ * The seam's line for each of the two pieces: the same, but where it takes in a dart, each runs
+ * down that piece's own leg, not the dart's middle.
+ */
+function seamLines(): Record<Side, paper.Path> {
+  const seam = seamPath();
+  const lines = { 1: seam, 2: seam.clone({ insert: false }) as paper.Path };
+  const origin = new Engine.paperScope!.Point(0, 0);
+  dartsTaken().forEach((dart, atEnd) => {
+    if (!dart) return;
+    const mouth = mouthOf(dart);
+    // The first piece is on the side the seam's normal points to.
+    const normal = seam.getNormalAt(atEnd ? seam.length - 1 : 1);
+    const legs = dart.legs.map(toPoint).sort((a, b) => b.subtract(mouth).dot(normal) - a.subtract(mouth).dot(normal));
+    for (const side of [1, 2] as Side[]) {
+      const end = atEnd ? lines[side].lastSegment : lines[side].firstSegment;
+      const next = atEnd ? end.previous : end.next;
+      const leg = legs[side - 1];
+      // A bend in the line down the dart turns with the leg.
+      const turn = mouth.subtract(next.point).getDirectedAngle(leg.subtract(next.point));
+      end.point = leg;
+      for (const [seg, handle] of [[end, atEnd ? "handleIn" : "handleOut"], [next, atEnd ? "handleOut" : "handleIn"]] as const) {
+        if (!seg[handle].isZero()) seg[handle] = seg[handle].rotate(turn, origin);
+      }
+    }
+  });
+  return lines;
 }
 
 /** Where a line from `from` (inside `box`) along `dir` leaves it. */
@@ -168,18 +221,6 @@ function seamAreas(seam: paper.Path, piece: paper.Rectangle, allowance: number):
   return { plain, withAllowance, long: reachEdges(seam, box), sideAt: (pt) => (one.contains(pt) ? 1 : 2) };
 }
 
-/** What's in a piece, item by item: groups are opened up, except notches, grainlines and stamps. */
-function piecesOf(item: paper.Item, out: paper.Item[]) {
-  const d = item.data || {};
-  if (d.isHelper || item.name === "fabricBoundary") return;
-  const whole = d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp;
-  if ((item.className === "Group" || item.className === "Layer") && !whole) {
-    for (const child of [...(item.children ?? [])]) piecesOf(child, out);
-  } else {
-    out.push(item);
-  }
-}
-
 function markSide(item: paper.Item, side: Side) {
   item.data = { ...(item.data || {}), seamSide: side };
 }
@@ -194,7 +235,9 @@ function clipTo(shape: paper.PathItem, area: paper.Path, side: Side): paper.Path
   part.dashArray = shape.dashArray;
   part.strokeScaling = false;
   part.fillColor = null;
-  part.data = { seamSide: side };
+  // Still the same size's line, and still hidden if that size is.
+  part.data = { ...(shape.data || {}), seamSide: side };
+  part.visible = shape.visible;
   part.insertAbove(shape);
   return part;
 }
@@ -225,48 +268,103 @@ function closeDrawnOutline(items: paper.Item[]): paper.Path | null {
   return outline;
 }
 
+/** The size (pattern layer) a line is in, if it's in one. */
+function sizeOf(item: paper.Item): string {
+  for (let at: paper.Item | null = item; at; at = at.parent) if (at.data?.layer) return at.data.layer;
+  return "";
+}
+
+/**
+ * The cutting lines among closed shapes: the biggest of each size, leaving out shapes far smaller
+ * than the piece (a pocket box). The first is the biggest of the sizes shown.
+ */
+function cuttingLines(shapes: paper.PathItem[]): paper.PathItem[] {
+  const area = (i: paper.Item) => i.bounds.width * i.bounds.height;
+  const bySize = new Map<string, paper.PathItem>();
+  for (const shape of [...shapes].sort((a, b) => area(b) - area(a))) {
+    if (!bySize.has(sizeOf(shape))) bySize.set(sizeOf(shape), shape);
+  }
+  const all = [...bySize.values()];
+  return all.filter((s) => area(s) >= area(all[0]) / 2).sort((a, b) => Number(isHiddenSize(a)) - Number(isHiddenSize(b)));
+}
+
 /**
  * Splits what's in `layer` along the seam: the outline (with seam allowance added along the seam)
  * and lines inside it are cut, and everything else goes to the side it's on. Each item is marked
  * with its side. The seam line is drawn on both, dashed, with notches on their new edges.
- * Returns whether the seam crossed the piece.
+ * Returns whether the seam crossed the piece. `seams` are its line for each side, the same line
+ * unless it takes in a dart.
  */
-function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tint: boolean): boolean {
+function splitLayer(layer: paper.Layer, seam: paper.Path, seams: Record<Side, paper.Path>, darts: FoundDart[], allowance: number, tint: boolean): boolean {
   const scope = Engine.paperScope!;
   const bounds = Engine.getLayerContentBounds(layer);
   if (!bounds || seam.length < 1) return false;
   const areas = seamAreas(seam, bounds, allowance);
+  const areasOf = darts.length ? { 1: seamAreas(seams[1], bounds, allowance), 2: seamAreas(seams[2], bounds, allowance) } : { 1: areas, 2: areas };
+
+  // The legs of a dart taken in are the new edges.
+  for (const dart of darts) {
+    const [tip, a, b] = [toPoint(dart.point), toPoint(dart.legs[0]), toPoint(dart.legs[1])];
+    for (const leg of linesOf(layer)) {
+      if (!leg.closed && leg.segments.every((s) => onLeg(s.point, tip, a) || onLeg(s.point, tip, b))) leg.remove();
+    }
+  }
 
   const items: paper.Item[] = [];
   for (const child of [...layer.children]) piecesOf(child, items);
   const crossing = (item: paper.Item) =>
     (item.className === "Path" || item.className === "CompoundPath") && (item as paper.PathItem).getIntersections(areas.long).length > 0;
-  // The outermost outline crossed is the cutting line: it gets the seam allowance.
-  const outermost = () =>
-    items
-      .filter((i) => isClosedShape(i) && crossing(i))
-      .sort((a, b) => b.bounds.width * b.bounds.height - a.bounds.width * a.bounds.height)[0] as paper.PathItem | undefined;
-  let outline = outermost();
-  if (!outline) {
+  // The outermost outlines crossed are the cutting lines: they get the seam allowance.
+  const outermost = () => cuttingLines(items.filter((i): i is paper.PathItem => isClosedShape(i) && crossing(i)));
+  let outlines = outermost();
+  if (!outlines.length) {
     closeDrawnOutline(items);
-    outline = outermost();
+    outlines = outermost();
   }
+  const [outline] = outlines;
   if (!outline) {
     for (const item of items) markSide(item, areas.sideAt(item.bounds.center));
     return false;
   }
 
+  // A dart cut into the outline as a V is filled in: there's seam allowance along its legs now.
+  for (const dart of darts) {
+    const tip = toPoint(dart.point);
+    const [a, b] = dart.legs.map(toPoint);
+    for (const line of outlines) {
+      if (!(line instanceof scope.Path) || line.getNearestPoint(tip).getDistance(tip) > 1) continue;
+      replaceStretch(line, a, tip, b, new scope.Path.Line({ from: a, to: b, insert: false }));
+    }
+  }
+
   // The seam line inside the piece, for stitching along and putting the notches on.
-  const inside = areas.long.intersect(outline, { trace: false, insert: false });
-  const stitchLines = (inside.className === "CompoundPath" ? [...inside.children] : [inside]) as paper.Path[];
+  const inPiece = (long: paper.Path) => {
+    const inside = long.intersect(outline, { trace: false, insert: false });
+    return (inside.className === "CompoundPath" ? [...inside.children] : [inside]) as paper.Path[];
+  };
+  const longest = (lines: paper.Path[]) => lines.filter((p) => p.length > 0).sort((a, b) => b.length - a.length)[0];
+  const stitchLines = { 1: inPiece(areasOf[1].long), 2: inPiece(areasOf[2].long) };
+  const middle = longest(inPiece(areas.long));
 
   for (const item of items) {
     if (isClosedShape(item) && crossing(item)) {
       for (const side of [1, 2] as Side[]) {
-        const part = clipTo(item, (item === outline ? areas.withAllowance : areas.plain)[side], side);
+        const part = clipTo(item, (outlines.includes(item) ? areasOf[side].withAllowance : areasOf[side].plain)[side], side);
         if (part && tint && item === outline) {
           part.fillColor = guideTint(0.12, PIECE_TINTS[side - 1]);
           part.data.seamTint = true;
+        }
+      }
+      item.remove();
+    } else if (darts.length && item.className === "Path") {
+      // Each side's own part of a line, without what's in the dart.
+      for (const side of [1, 2] as Side[]) {
+        const line = item.clone({ insert: false }) as paper.Path;
+        line.insertAbove(item);
+        const mine = areasOf[side];
+        for (const part of splitPathAtCrossings(line, line.getIntersections(mine.long))) {
+          if (mine.sideAt(part.getPointAt(part.length / 2)) === side) markSide(part, side);
+          else part.remove();
         }
       }
       item.remove();
@@ -280,9 +378,9 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tin
     }
   }
 
-  const stitch = stitchLines.filter((p) => p.length > 0).sort((a, b) => b.length - a.length)[0];
   for (const side of [1, 2] as Side[]) {
-    for (const line of stitchLines) {
+    const stitch = longest(stitchLines[side]);
+    for (const line of stitchLines[side]) {
       const copy = line.clone({ insert: false }) as paper.Path;
       copy.strokeColor = outline.strokeColor ?? new scope.Color("#000000");
       copy.strokeWidth = outline.strokeWidth || 1;
@@ -292,7 +390,7 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tin
       copy.data = { seamSide: side, isSeamLine: true };
       layer.addChild(copy);
     }
-    if (stitch) addSeamNotches(layer, stitch, areas, allowance, side);
+    if (stitch && middle) addSeamNotches(layer, stitch, middle, areasOf[side], allowance, side);
   }
   return true;
 }
@@ -300,13 +398,14 @@ function splitLayer(layer: paper.Layer, seam: paper.Path, allowance: number, tin
 /**
  * Notches on a new piece's edge along the seam, pointing in: one in the middle of a short seam;
  * on a longer one, a single a third of the way along and a double two thirds along, so the
- * pieces can only be matched one way round.
+ * pieces can only be matched one way round. They're spaced along `middle`, the seam's own line, and
+ * put on this side's (`stitch`) beside it, so both sides' match.
  */
-function addSeamNotches(layer: paper.Layer, stitch: paper.Path, areas: SeamAreas, allowance: number, side: Side) {
+function addSeamNotches(layer: paper.Layer, stitch: paper.Path, middle: paper.Path, areas: SeamAreas, allowance: number, side: Side) {
   const scope = Engine.paperScope!;
-  const marks: Array<[number, number]> = stitch.length > TWO_NOTCHES_FROM ? [[1 / 3, 1], [2 / 3, 2]] : [[1 / 2, 1]];
+  const marks: Array<[number, number]> = middle.length > TWO_NOTCHES_FROM ? [[1 / 3, 1], [2 / 3, 2]] : [[1 / 2, 1]];
   for (const [along, count] of marks) {
-    const at = stitch.length * along;
+    const at = stitch.getNearestLocation(middle.getPointAt(middle.length * along)).offset;
     const pt = stitch.getPointAt(at);
     const normal = stitch.getNormalAt(at);
     // Into this side's piece, from the seam.
@@ -355,15 +454,52 @@ function drawSeamHelpers() {
 function refreshAddSeam() {
   if (!Engine.paperScope?.project || alterState.mode !== "add_seam") return;
   const { alteredLayer } = resetAlteredLayer();
-  splitsPiece = !!alteredLayer && alterState.seamPoints.length >= 2 && splitLayer(alteredLayer, seamPath(), alterState.seamAllowancePx, true);
+  splitsPiece = !!alteredLayer && alterState.seamPoints.length >= 2 && splitLayer(alteredLayer, seamPath(), seamLines(), dartsTaken().filter((d): d is FoundDart => !!d), alterState.seamAllowancePx, true);
   drawSeamHelpers();
 }
 
-/** Starts with a straight line across the piece, like slash and spread's, to shape. */
+/**
+ * The seam through the darts drawn on the piece: down the first, through both points and up the
+ * second, curving between them. The two are the nearest that don't point the same way; with only
+ * one to go by, the seam goes straight on from its point to the edge. Null with no darts.
+ */
+function seamThroughDarts(outline: paper.PathItem | null): SeamPoint[] | null {
+  const tip = (d: FoundDart) => toPoint(d.point);
+  const into = (d: FoundDart) => tip(d).subtract(mouthOf(d)).normalize();
+  const none = () => new Engine.paperScope!.Point(0, 0);
+  const corner = (point: paper.Point): SeamPoint => ({ point, handleIn: none(), handleOut: none() });
+  const pairs = found
+    .flatMap((a, i) => found.slice(i + 1).map((b) => [a, b] as const))
+    .filter(([a, b]) => into(a).dot(into(b)) < 0.5)
+    .sort(([a, b], [c, d]) => tip(a).getDistance(tip(b)) - tip(c).getDistance(tip(d)));
+  if (pairs.length) {
+    const [a, b] = pairs[0];
+    const third = tip(a).getDistance(tip(b)) / 3;
+    return [
+      corner(mouthOf(a)),
+      { ...corner(tip(a)), handleOut: into(a).multiply(third) },
+      { ...corner(tip(b)), handleIn: into(b).multiply(third) },
+      corner(mouthOf(b)),
+    ];
+  }
+  const [only] = found;
+  // From just past its point, which is on the outline when the dart's a V cut into it.
+  const far = only && outline?.className === "Path" ? rayHit(outline as paper.Path, tip(only).add(into(only)), into(only)) : null;
+  return far ? [corner(mouthOf(only)), corner(tip(only)), corner(far)] : null;
+}
+
+/** Whether it's Darts into a seam, with no dart on the piece to take in. */
+export function seamHasNoDarts(): boolean {
+  return alterState.mode === "add_seam" && takesDarts && dartsTaken().every((d) => !d);
+}
+
+/** Starts with a straight line across the piece, like slash and spread's, to shape, or a line through its darts. */
 function startAddSeam(points?: SeamPoint[]) {
   const scope = Engine.paperScope;
   if (!scope?.project) return;
   const layer = scope.project.layers.find((l) => l.name === alterState.alteredLayerName);
+  found = takesDarts && layer ? dartsOn(layer) : [];
+  points ??= (takesDarts && layer && seamThroughDarts(cuttingLine(layer) ?? joinedOutline(linesOf(layer))?.outline ?? null)) || undefined;
   const line = points ? null : defaultSlashLine(layer ? Engine.getLayerContentBounds(layer) : null);
   const zero = () => new scope.Point(0, 0);
   alterState.seamPoints = points ?? (line ? [line.start, line.end].map((point) => ({ point, handleIn: zero(), handleOut: zero() })) : []);
@@ -393,7 +529,9 @@ export function seamHitAt(pt: paper.Point, tolerance: number): SeamHit | null {
 export function moveSeamPoint(index: number, pt: paper.Point) {
   const p = alterState.seamPoints[index];
   if (!p) return;
-  p.point = pt.clone();
+  const isEnd = index === 0 || index === alterState.seamPoints.length - 1;
+  const dart = takesDarts && isEnd ? found.find((d) => mouthOf(d).getDistance(pt) < DART_REACH) : undefined;
+  p.point = dart ? mouthOf(dart) : pt.clone();
   // The line stays smooth through it, and through smooth points either side.
   for (const i of [index - 1, index, index + 1]) smoothSeamPoint(i);
   refreshAddSeam();
@@ -534,16 +672,19 @@ interface SeamSettings {
   seamPoints: SavedSeamPoint[];
   seamAllowance: string;
   seamAllowanceUnit: "in" | "cm";
+  /** Started as Darts into a seam: its ends take in the darts they're on. */
+  darts?: boolean;
 }
 
 function seamSettings(): SeamSettings {
-  return { seamPoints: saveSeamPoints(alterState.seamPoints), seamAllowance: alterState.seamAllowanceStr, seamAllowanceUnit: alterState.seamAllowanceUnit };
+  return { seamPoints: saveSeamPoints(alterState.seamPoints), seamAllowance: alterState.seamAllowanceStr, seamAllowanceUnit: alterState.seamAllowanceUnit, ...(takesDarts ? { darts: true } : {}) };
 }
 
 export const addSeam: AlterationDef<SeamSettings> = {
   version: 1,
   step: false,
-  start(saved) {
+  start(saved, preset) {
+    takesDarts = saved ? !!saved.darts : preset === "darts";
     if (saved) useSeamAllowance(saved.seamAllowance, saved.seamAllowanceUnit);
     startAddSeam(saved ? loadSeamPoints(saved.seamPoints) : undefined);
   },
@@ -563,6 +704,8 @@ export const addSeam: AlterationDef<SeamSettings> = {
     return { pieces, settings: seamSettings() };
   },
   reset() {
+    takesDarts = false;
+    found = [];
     alterState.seamPoints = [];
     alterState.selectedSeamPoint = null;
   },

@@ -68,6 +68,18 @@ export function isGrainPart(item: paper.Item): boolean {
   return false;
 }
 
+/** What's in a piece, item by item: groups are opened up, except notches, grainlines and stamps. */
+export function piecesOf(item: paper.Item, out: paper.Item[]) {
+  const d = item.data || {};
+  if (d.isHelper || item.name === "fabricBoundary") return;
+  const whole = d.isNotch || d.isGrainline || d.isArrowGroup || d.isStamp;
+  if ((item.className === "Group" || item.className === "Layer") && !whole) {
+    for (const child of [...(item.children ?? [])]) piecesOf(child, out);
+  } else {
+    out.push(item);
+  }
+}
+
 export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   const scope = Engine.paperScope;
   if (!scope || !layer) return null;
@@ -280,7 +292,7 @@ export function renderOriginalGhost() {
  * drawn as open lines, as from a PDF), the biggest of them. A logo or a letter can be closed, so
  * size decides, not being closed. With neither, its longest lines.
  */
-function outlinesOf(layer: paper.Layer): paper.PathItem[] {
+export function outlinesOf(layer: paper.Layer): paper.PathItem[] {
   const paths = layer.getItems({
     match: (i: paper.Item) => (i.className === "Path" || i.className === "CompoundPath") && !i.data?.isHelper && i.name !== "fabricBoundary" && i.parent?.className !== "CompoundPath",
   }) as paper.PathItem[];
@@ -386,16 +398,28 @@ export function isClosedShape(item: paper.Item): item is paper.PathItem {
   return (item.className === "Path" && (item as paper.Path).closed) || item.className === "CompoundPath";
 }
 
-/** A piece's cutting line: its biggest closed outline. */
-export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
+/** Whether a line is a size that's turned off in the Layers tab: alterations leave those alone. */
+export function isHiddenSize(item: paper.Item): boolean {
+  const hidden = (Engine.settings.patternLayers ?? []).filter((l) => !l.visible).map((l) => l.id);
+  for (let at: paper.Item | null = item; at; at = at.parent) if (hidden.includes(at.data?.layer)) return true;
+  return false;
+}
+
+/** A piece's closed outlines, of the sizes shown, from the biggest. */
+export function closedOutlines(layer: paper.Layer): paper.PathItem[] {
   const shapes = layer.getItems({
-    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath",
+    match: (i: paper.Item) => isClosedShape(i) && !i.data?.isHelper && !i.data?.isNotch && !i.parent?.data?.isNotch && i.parent?.className !== "CompoundPath" && !isHiddenSize(i),
   }) as paper.PathItem[];
-  return shapes.sort((a, b) => b.bounds.area - a.bounds.area)[0] ?? null;
+  return shapes.sort((a, b) => b.bounds.area - a.bounds.area);
+}
+
+/** A piece's cutting line: its biggest closed outline, of the sizes shown. */
+export function cuttingLine(layer: paper.Layer): paper.PathItem | null {
+  return closedOutlines(layer)[0] ?? null;
 }
 
 /** How far apart two lines' ends can be, with the gap between them still at a corner of the piece. */
-const CORNER_REACH = 40;
+export const CORNER_REACH = 40;
 
 /** The lines that go round a piece, end to end (each turned to run the same way round), from the longest; null if they don't close up. */
 function ringOfLines(lines: paper.Path[]): { source: paper.Path; line: paper.Path }[] | null {

@@ -25,6 +25,22 @@ export function bboxOf(points: readonly Point2D[]): BBox {
 }
 
 
+/** The box round a line's runs, worked out once for each list of runs (copies of a stroke share theirs). */
+const runBoxes = new WeakMap<readonly { points: readonly Point2D[] }[], BBox>();
+export function bboxOfRuns(runs: readonly { points: readonly Point2D[] }[]): BBox {
+  let box = runBoxes.get(runs);
+  if (!box) {
+    box = bboxOf(runs.flatMap((r) => r.points));
+    runBoxes.set(runs, box);
+  }
+  return box;
+}
+
+/** Whether two boxes overlap (touching counts), each grown by `margin`. */
+export function bboxesOverlap(a: BBox, b: BBox, margin = 0): boolean {
+  return a.minX <= b.maxX + margin && b.minX <= a.maxX + margin && a.minY <= b.maxY + margin && b.minY <= a.maxY + margin;
+}
+
 export function bboxContainsPoint(b: BBox, p: Point2D, margin = 0): boolean {
   return p.x >= b.minX - margin && p.x <= b.maxX + margin && p.y >= b.minY - margin && p.y <= b.maxY + margin;
 }

@@ -2,9 +2,11 @@ import * as Engine from "@/views/edit/engine";
 import { showToast } from "@/lib/dom";
 import { renameOpenCuttingPiece } from "@/views/edit/cutting";
 import { t } from "@/lib/i18n";
-import { AlterMode } from "./types";
+import type { AlterationId, AlterMode, SavedAlteration } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { alterationDef, isRegistered, openDefinition, savedAlteration, savedRecord, settingsOf, type AlterationDef } from "./registry";
+import { layerNamed } from "./dart-geometry";
+import { placeOf, setAsOn } from "./repeat";
 import { alteredName, withoutAltered } from "./utils";
 import { alterationSteps, clearStepState, finishStep, isStepAlteration, originalOf, removeStep, replayStep } from "./steps";
 
@@ -69,6 +71,17 @@ export function startAlteration(mode: AlterMode, preset?: string) {
     return;
   }
 
+  // A blend goes before the piece's darts: they're made on one size's cutting line, so they're
+  // done again on the blended one.
+  if (mode === "blend_sizes") {
+    const made = alterationSteps(activeLayer);
+    const firstDart = made.findIndex((s) => s.type === "dart" || s.type === "tummy_adjustment");
+    if (firstDart >= 0) {
+      if (openStep(activeLayer, mode, made.slice(0, firstDart), made.slice(firstDart))) alterationDef(mode).start(undefined, preset);
+      return;
+    }
+  }
+
   Engine.pushHistory();
 
   alterState.mode = mode;
@@ -93,9 +106,41 @@ export function startBustAdjustment() {
 }
 
 /**
+ * Puts the pieces of an alteration opened again back where they were (its working copies taken
+ * out). Not one that's there already: the pattern was read in again, as it was saved.
+ */
+function putBackReopened() {
+  const project = Engine.paperScope!.project;
+  for (const { layer, index } of [...alterState.reopenedPieces].reverse()) {
+    if (!project.layers.some((l) => l.name === layer.name)) project.insertLayer(Math.min(index, project.layers.length), layer);
+  }
+}
+
+/** The pieces put away while altering that show again after it: not those an altered piece stands in for. */
+function piecesToShow(): paper.Layer[] {
+  const putAway = alterState.reopenedPieces.length > 0 ? Engine.putAwayPieceNames() : new Set<string>();
+  const layers = Engine.paperScope?.project.layers ?? [];
+  return alterState.hiddenPieceNames
+    .filter((name) => !putAway.has(name))
+    .map((name) => layers.find((l) => l.name === name && !l.data?.isStepBase))
+    .filter((l): l is paper.Layer => !!l);
+}
+
+/** Shows those again. One put away in a saved pattern is listed as hidden: it isn't any more. */
+function showPiecesAgain() {
+  const shown = piecesToShow();
+  for (const layer of shown) layer.visible = true;
+  const names = new Set(shown.map((l) => l.name));
+  if (Engine.settings.hiddenPieceNames?.some((name) => names.has(name))) {
+    Engine.settings.hiddenPieceNames = Engine.settings.hiddenPieceNames.filter((name) => !names.has(name));
+  }
+}
+
+/**
  * Does `fn` (a save) with the pattern as it was before the alteration being made, if there is one:
  * the copy being altered, and the piece before a step being changed, taken out, and the pieces
- * put away while altering shown. A save then keeps the piece and its steps, not a half-made copy.
+ * put away while altering shown (or, for one opened again, the pieces it made put back). A save
+ * then keeps the piece and its steps, not a half-made copy.
  */
 function withoutOpenAlteration<T>(fn: () => T): T {
   const project = Engine.paperScope?.project;
@@ -104,12 +149,13 @@ function withoutOpenAlteration<T>(fn: () => T): T {
   const taken = project.layers
     .filter((l) => working.has(l.name) || l.data?.isStepBase)
     .map((layer) => ({ layer, index: layer.index }));
-  const back = [...alterState.hiddenPieceNames, alterState.stepPieceName ?? alterState.originalLayerName]
-    .map((name) => project.layers.find((l) => l.name === name && !l.data?.isStepBase))
-    .filter((l): l is paper.Layer => !!l && !l.visible);
   const active = Engine.settings.activeLayerName;
-  const piece = alterState.stepPieceName ?? alterState.originalLayerName;
   for (const { layer } of taken) layer.remove();
+  const reopened = alterState.reopenedPieces;
+  putBackReopened();
+  const piece = reopened[0]?.layer.name ?? alterState.stepPieceName ?? alterState.originalLayerName;
+  const own = project.layers.find((l) => l.name === piece && !l.data?.isStepBase);
+  const back = [...piecesToShow(), ...(own ? [own] : [])].filter((l) => !l.visible);
   for (const layer of back) layer.visible = true;
   if (piece && project.layers.some((l) => l.name === piece)) Engine.settings.activeLayerName = piece;
   try {
@@ -117,10 +163,12 @@ function withoutOpenAlteration<T>(fn: () => T): T {
   } finally {
     Engine.settings.activeLayerName = active;
     for (const layer of back) layer.visible = false;
+    for (const { layer } of reopened) layer.remove();
     for (const { layer, index } of taken) project.insertLayer(Math.min(index, project.layers.length), layer);
   }
 }
 Engine.setIOHooks({ aroundExport: withoutOpenAlteration });
+Engine.setHistoryHooks({ isAlterationOpen: () => alterState.mode !== "none" });
 
 export function cancelAlteration() {
   if (alterState.mode === "none") return;
@@ -132,7 +180,14 @@ export function cancelAlteration() {
       if (name) Engine.paperScope.project.layers.find((l) => l.name === name)?.remove();
     }
 
-    if (alterState.originalLayerName) {
+    const reopened = alterState.reopenedPieces[0]?.layer.name;
+    if (reopened) {
+      // Opened again: the pieces it made come back as they were, and what they were made from stays put away.
+      putBackReopened();
+      const original = Engine.paperScope.project.layers.find((l) => l.name === alterState.originalLayerName);
+      if (original) original.visible = false;
+      Engine.settings.activeLayerName = reopened;
+    } else if (alterState.originalLayerName) {
       const layers = Engine.paperScope.project.layers;
       const origLayer = layers.find((l) => l.name === alterState.originalLayerName);
       // A piece having a step changed comes back as it was; the piece before the step, made to
@@ -146,10 +201,7 @@ export function cancelAlteration() {
       }
     }
 
-    for (const name of alterState.hiddenPieceNames) {
-      const layer = Engine.paperScope.project.layers.find((l) => l.name === name);
-      if (layer) layer.visible = true;
-    }
+    showPiecesAgain();
   }
 
   openDefinition()?.reset();
@@ -167,8 +219,15 @@ export function commitAlteration() {
 function forgetOpenAlteration() {
   alterState.mode = "none";
   clearStepState();
+  alterState.reopenedPieces = [];
   alterState.slashStart = null;
   alterState.slashEnd = null;
+  alterState.slashCorners = [];
+  alterState.reliefStart = null;
+  alterState.reliefEnd = null;
+  alterState.reliefNodes = [];
+  alterState.slashSwapped = false;
+  alterState.slashSeveral = null;
   alterState.originalLayerName = null;
   alterState.alteredLayerName = null;
   alterState.hiddenPieceNames = [];
@@ -194,10 +253,7 @@ function commitRegistered(def: AlterationDef) {
   if (!done || done.pieces.length === 0) return;
   clearHelpers();
   const layers = scope.project.layers;
-  for (const name of alterState.hiddenPieceNames) {
-    const layer = layers.find((l) => l.name === name);
-    if (layer) layer.visible = true;
-  }
+  showPiecesAgain();
   const original = alterState.originalLayerName;
   if (isStepAlteration(id, done.settings)) {
     // A step: among the piece's others, and the ones after it done again.
@@ -210,6 +266,17 @@ function commitRegistered(def: AlterationDef) {
     def.reset();
     forgetOpenAlteration();
     return;
+  }
+  // A piece's only step, changed to alter another piece too: it isn't a step any more, and takes the piece's place.
+  const replaced = alterState.stepPieceName !== original && alterState.stepsBefore.length + alterState.stepsAfter.length === 0
+    ? layers.find((l) => l.name === alterState.stepPieceName)
+    : null;
+  if (replaced) {
+    const name = replaced.name;
+    done.pieces[0].data = { ...Engine.withoutAlteration(replaced.data), ...done.pieces[0].data };
+    done.pieces[0].insertAbove(replaced);
+    replaced.remove();
+    done.pieces[0].name = name;
   }
   const record = savedRecord(id, original, done.pieces, done.settings);
   for (const piece of done.pieces) {
@@ -228,7 +295,7 @@ function commitRegistered(def: AlterationDef) {
 
 /**
  * The pieces an alteration made: the one given, and the other half of an added seam, or the
- * other piece of a princess seam's bust adjustment.
+ * other piece altered with it (other-piece.ts).
  */
 function alteredPieces(layer: paper.Layer): paper.Layer[] {
   if (!Engine.paperScope) return [layer];
@@ -238,7 +305,8 @@ function alteredPieces(layer: paper.Layer): paper.Layer[] {
     const main = layers.find((l) => l.name === record.partOf);
     return main ? alteredPieces(main) : [layer];
   }
-  if (record?.settings?.centreFront || record?.centreFront) return [layer, ...layers.filter((l) => l.data?.alterationRecord?.partOf === layer.name)];
+  const others = layers.filter((l) => l.data?.alterationRecord?.partOf === layer.name);
+  if (others.length > 0) return [layer, ...others];
   const parts: string[] | undefined = record?.parts;
   if (!parts) return [layer];
   return layers.filter((l) => l === layer || (parts.includes(l.name) && l.data?.alterationRecord?.originalLayerName === record.originalLayerName));
@@ -281,7 +349,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   let layer = targetLayer || Engine.getActiveLayer();
   if (!layer) return;
-  // A princess seam's centre front is changed with its side front.
+  // The other piece of two is changed with the first (a princess seam's centre front with its side front).
   const partOf = layer.data?.alterationRecord?.partOf;
   if (partOf) layer = scope.project.layers.find((l) => l.name === partOf) ?? layer;
 
@@ -306,12 +374,81 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   Engine.pushHistory();
 
-  for (const piece of alteredPieces(layer)) piece.remove();
+  // Taken out, to put back if it's cancelled.
+  const pieces = alteredPieces(layer);
+  alterState.reopenedPieces = [layer, ...pieces.filter((p) => p !== layer)].map((piece) => {
+    const index = piece.index;
+    piece.remove();
+    return { layer: piece, index };
+  });
   openWorkingCopy(origLayer, origName);
   Engine.settings.activeTool = "alter";
 
   alterState.mode = record?.type || "bust_adjustment";
   if (saved) alterationDef(saved.id).start(saved.settings);
+}
+
+/** A piece with steps done again on it: a hidden piece of its own, or with none, the piece itself. */
+function withSteps(original: paper.Layer, steps: SavedAlteration[]): paper.Layer {
+  let base = original;
+  for (const step of steps) {
+    const next = replayStep(base.name, step);
+    if (!next) continue;
+    if (base !== original) base.remove();
+    base = next;
+  }
+  return base;
+}
+
+/**
+ * Repeats one of a piece's steps on another piece: starts the same alteration there, set the same
+ * (repeat.ts), to place and apply.
+ */
+export function repeatStep(piece: paper.Layer, index: number, onto: paper.Layer) {
+  cancelAlteration();
+  const steps = alterationSteps(piece);
+  const step = steps[index];
+  const original = layerNamed(originalOf(piece));
+  if (!step) return;
+  if (!original) {
+    showToast(t("Edit.alterationOriginalMissing"));
+    return;
+  }
+  // The piece as it was before the step, looked at before the new one starts.
+  const before = withSteps(original, steps.slice(0, index));
+  const from = placeOf(before);
+  if (before !== original) before.remove();
+  onto.activate();
+  Engine.settings.activeLayerName = onto.name;
+  startAlteration(step.type);
+  if (alterState.mode === step.type) setAsOn(step, from);
+}
+
+/**
+ * Opens a working copy for a step of a piece that goes after the steps `before` and has `after`
+ * done again on its result: the original with the steps before it done again. The step itself is
+ * still to be started. False, with a message, when the original is gone.
+ */
+function openStep(piece: paper.Layer, id: AlterationId, before: SavedAlteration[], after: SavedAlteration[]): boolean {
+  const original = Engine.paperScope!.project.layers.find((l) => l.name === originalOf(piece) && l !== piece);
+  if (!original) {
+    showToast(t("Edit.alterationOriginalMissing"));
+    return false;
+  }
+  Engine.pushHistory();
+
+  const base = withSteps(original, before);
+  if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
+
+  clearStepState();
+  alterState.mode = id;
+  alterState.stepPieceName = piece.name;
+  alterState.stepsBefore = before;
+  alterState.stepsAfter = after;
+  alterState.stepOriginalName = original.name;
+  openWorkingCopy(base, withoutAltered(piece.name));
+  Engine.settings.activeTool = "alter";
+  return true;
 }
 
 /**
@@ -328,39 +465,14 @@ export function changeStep(target: paper.Layer, index: number) {
   const piece = scope.project.layers.find((l) => l.name === pieceName) ?? target;
   const steps = alterationSteps(piece);
   const step = steps[index];
-  const original = scope.project.layers.find((l) => l.name === originalOf(piece) && l !== piece);
   if (!step) return;
-  if (!original) {
-    showToast(t("Edit.alterationOriginalMissing"));
-    return;
-  }
   // Saved by an older version that can't be opened again: it can only be deleted.
   const settings = settingsOf(step);
   if (settings == null) {
     showToast(t("Edit.alterationCantChange"));
     return;
   }
-
-  Engine.pushHistory();
-
-  let base = original;
-  for (const earlier of steps.slice(0, index)) {
-    const next = replayStep(base.name, earlier);
-    if (!next) continue;
-    if (base !== original) base.remove();
-    base = next;
-  }
-  if (base !== original) base.data = { ...(base.data || {}), isStepBase: true };
-
-  clearStepState();
-  alterState.mode = step.type;
-  alterState.stepPieceName = piece.name;
-  alterState.stepsBefore = steps.slice(0, index);
-  alterState.stepsAfter = steps.slice(index + 1);
-  alterState.stepOriginalName = original.name;
-  openWorkingCopy(base, withoutAltered(piece.name));
-  Engine.settings.activeTool = "alter";
-  alterationDef(step.type).start(settings);
+  if (openStep(piece, step.type, steps.slice(0, index), steps.slice(index + 1))) alterationDef(step.type).start(settings);
 }
 
 /**

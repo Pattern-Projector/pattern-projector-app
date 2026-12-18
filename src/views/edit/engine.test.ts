@@ -2015,14 +2015,15 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(redoBtn?.disabled).toBe(true);
     expect(drawer.querySelectorAll(".edit-history-item").length).toBe(0);
 
-    // Downloads: SVG and PDF only, from the header's menu.
-    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click();
-    const downloads = document.querySelector<HTMLElement>(".edit-download-menu")!;
-    expect(downloads.textContent).toContain("SVG");
-    expect(downloads.textContent).toContain("PDF");
-    expect(downloads.querySelector(".edit-download-scrambled")).toBeNull();
-    drawer.querySelector<HTMLButtonElement>(".edit-drawer-header .edit-download")!.click(); // closes it
-    expect(document.querySelector(".edit-download-menu")).toBeNull();
+    // No Download in the header (it's on the pattern's card in Load): zoom out and in instead.
+    expect(drawer.querySelector(".edit-drawer-header .edit-download")).toBeNull();
+    expect(drawer.querySelector(".edit-drawer-header .btn-edit-zoom-in")).toBeNull(); // none without the actions
+    let zoomed = "";
+    const withZoom = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {}, zoomIn: () => (zoomed = "in"), zoomOut: () => (zoomed = "out") });
+    withZoom.querySelector<HTMLButtonElement>(".edit-drawer-header-zoom .btn-edit-zoom-out")!.click();
+    expect(zoomed).toBe("out");
+    withZoom.querySelector<HTMLButtonElement>(".edit-drawer-header-zoom .btn-edit-zoom-in")!.click();
+    expect(zoomed).toBe("in");
   });
 
   it("a piece's menu: hidden buttons until hover, then its alterations, renaming and deleting it", async () => {
@@ -2044,11 +2045,21 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(row.querySelector('[data-icon="delete"]')).toBeNull();
 
       more.click();
-      const menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
+      let menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
       expect(menu).not.toBeNull();
       expect(more.getAttribute("aria-expanded")).toBe("true");
-      expect(menu.querySelector(".edit-start-slash")).not.toBeNull();
-      expect(menu.querySelector(".edit-start-bust")).not.toBeNull();
+      // The alterations are in a panel of their own.
+      expect(menu.querySelector(".edit-start-slash")).toBeNull();
+      menu.querySelector<HTMLElement>(".edit-add-alteration")!.click();
+      const panel = document.querySelector<HTMLElement>(".edit-alteration-panel")!;
+      // In groups, about in the order they're done when fitting.
+      const order = [...panel.querySelectorAll(".edit-alteration-group")].map((group) =>
+        [...group.querySelectorAll(".edit-alteration-choice")].map((item) => /edit-start-([\w-]+)/.exec(item.className)?.[1]).join(" "));
+      expect(order).toEqual(["blend-sizes lengthen bust bicep cap-fit tummy", "dart move-dart fish-eye", "slash seam dart-seam"]);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(document.querySelector(".edit-alteration-panel")).toBeNull();
+      more.click();
+      menu = document.querySelector<HTMLElement>(".edit-piece-menu")!;
       expect(menu.querySelector(".edit-piece-rename-item")).not.toBeNull();
       expect(menu.querySelector(".edit-piece-delete")).not.toBeNull();
       // Not altered yet: nothing to change or take back.
@@ -2066,8 +2077,9 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(document.querySelector(".edit-piece-menu")).not.toBeNull();
 
       // Slash and spread starts straight away, on this piece.
-      document.querySelector<HTMLElement>(".edit-piece-menu .edit-start-slash")!.click();
-      expect(document.querySelector(".edit-piece-menu")).toBeNull();
+      document.querySelector<HTMLElement>(".edit-piece-menu .edit-add-alteration")!.click();
+      document.querySelector<HTMLElement>(".edit-alteration-panel .edit-start-slash")!.click();
+      expect(document.querySelector(".edit-alteration-panel")).toBeNull();
       expect(AlterEngine.alterState.mode).toBe("slash_spread");
       expect(Engine.settings.activeTool).toBe("alter");
       AlterEngine.cancelAlteration();
@@ -2223,7 +2235,7 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.project.clear();
   });
 
-  it('renders drawer tabs, switches panels, includes layers when present, and saves active tab state', async () => {
+  it('renders drawer tabs, switches panels, lists layers when present, and saves active tab state', async () => {
     const { state } = await import('@/state');
     const origFileName = state.currentFileName;
     const origPatternLayers = Engine.settings.patternLayers;
@@ -2236,7 +2248,7 @@ describe('Edit Engine (Paper.js version)', () => {
       const drawer = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
 
       const tabs = drawer.querySelectorAll<HTMLElement>('.edit-drawer-tab');
-      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics']);
+      expect([...tabs].map((tab) => tab.dataset.tab)).toEqual(['pieces', 'fabrics', 'layers']);
 
       const piecesTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="pieces"]')!;
       const fabricsTab = drawer.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="fabrics"]')!;
@@ -2263,14 +2275,13 @@ describe('Edit Engine (Paper.js version)', () => {
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-tab[data-tab="fabrics"]')!.classList.contains('active')).toBe(true);
       expect(drawer2.querySelector<HTMLElement>('.edit-drawer-panel')!.dataset.tab).toBe('fabrics');
 
-      // Layers tab appears when pattern has layers
+      // The layers tab says when there are none, and lists them when there are
+      drawer2.querySelector<HTMLButtonElement>('.edit-drawer-tab[data-tab="layers"]')!.click();
+      expect(drawer2.querySelector('.edit-drawer-layers.edit-drawer-hint')).not.toBeNull();
       Engine.settings.patternLayers = [{ id: 'size-m', name: 'Size M', visible: true }];
       const drawer3 = renderEditDrawer({ refresh: () => {}, refreshCanvas: () => {} });
-      expect([...drawer3.querySelectorAll<HTMLElement>('.edit-drawer-tab')].map((tab) => tab.dataset.tab)).toEqual([
-        'pieces',
-        'fabrics',
-        'layers',
-      ]);
+      expect(drawer3.querySelector('.edit-drawer-layers.edit-drawer-hint')).toBeNull();
+      expect(drawer3.querySelector('.edit-drawer-layers')!.textContent).toContain('Size M');
 
       selectDrawerTab('pieces');
     } finally {
@@ -3421,8 +3432,9 @@ describe('opening a pattern whose layers are named with numbers (Inkscape, from 
       const alterBtn = tb2.querySelector<HTMLButtonElement>(".edit-select-alter")!;
       expect(alterBtn).not.toBeNull();
       alterBtn.click();
-      expect(document.querySelector(".edit-select-alter-menu .edit-start-slash")).not.toBeNull();
-      document.body.click();
+      // Not altered yet, so it goes straight to the panel of alterations.
+      expect(document.querySelector(".edit-alteration-panel .edit-start-slash")).not.toBeNull();
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     });
 
     it("E4: piece ⋮ menu has Show only this piece when multiple pieces exist", async () => {

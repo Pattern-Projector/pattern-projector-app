@@ -15,7 +15,7 @@ import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { cuttingLine, formatFractionOrDecimal, isGrainPart, joinedOutline, renderOriginalGhost, resetAlteredLayer, templateBox, useSeamAllowance } from "./utils";
 import { addHaloText, addHingeMarker, addMark, addSpreadWedge, GUIDE_BLUE, guideTint } from "./draw";
 import { moveParts } from "./parts";
-import { chainOf, halvesAlong, lengthAlong, replaceStretch, shownOnPiece, smoothAcross } from "./true-up";
+import { halvesAlong, lengthAlong, replaceStretch, seamNear, smoothAcross } from "./true-up";
 import { drawTemplateButtons } from "./template-buttons";
 import { bicepPlan, LOWER_LEFT, LOWER_RIGHT, UPPER_LEFT, UPPER_RIGHT, type BicepMark, type BicepMarks, type BicepPlan } from "./bicep-plan";
 
@@ -293,26 +293,6 @@ function linesOf(layer: paper.Layer): paper.Path[] {
     class: Engine.paperScope!.Path,
     match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && (i as paper.Path).length > 1,
   }) as paper.Path[];
-}
-
-/**
- * The seam at `pt` (within half an inch) as one line, with the pieces it's drawn in joined (a cap
- * drawn in two halves, broken at its notch). It starts from the line nearest `pt` that shows (the
- * longest, of lines as near), so not a notch or a line across it. On the piece being changed
- * (`inPlace`) the pieces are swapped for it; otherwise it's a copy.
- */
-function seamNear(lines: paper.Path[], pt: paper.Point, inPlace = false): paper.Path | null {
-  const distance = (line: paper.Path) => line.getNearestPoint(pt).getDistance(pt);
-  const line = lines
-    .filter((l) => shownOnPiece(l) && distance(l) < 48)
-    .sort((a, b) => Math.round(distance(a) / 2) - Math.round(distance(b) / 2) || b.length - a.length)[0];
-  if (!line) return null;
-  const { path, used } = chainOf(line, lines);
-  if (!inPlace) return path;
-  if (used.length === 1) return line;
-  path.insertAbove(line);
-  used.forEach((u) => u.remove());
-  return path;
 }
 
 /** Eases from nought to one, flat at both ends. */

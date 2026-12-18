@@ -46,6 +46,14 @@ function collect(item: paper.Item, lines: paper.Path[], marks: paper.Item[]) {
   }
 }
 
+/**
+ * A straight line can carry a fill that never shows, as an SVG <line> does by default. Taken off
+ * before it's cut, so it doesn't turn solid once it bends.
+ */
+export function dropHiddenFill(line: paper.Path) {
+  if (!line.closed && line.segments.length === 2 && !line.hasHandles()) line.fillColor = null;
+}
+
 /** Which side of a cut a point is on (above or below nought). */
 function sideOf(cut: Cut, pt: paper.Point): number {
   const along = cut.to.subtract(cut.from);
@@ -101,6 +109,7 @@ export function moveParts(layer: paper.Layer, plan: PartsPlan) {
     if (plan.stays?.(line)) continue;
     const parts = new Map<paper.Segment, number>();
     const pairs: [paper.Segment, paper.Segment][] = [];
+    dropHiddenFill(line);
     for (const cut of plan.cuts) openAt(line, cut, plan, parts, pairs);
     // Worked out for every point before any moves.
     const to = line.segments.map((seg) => {

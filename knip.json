@@ -3,6 +3,7 @@
   "entry": [
     "src/worker/pdf-worker.ts",
     "src/worker/piece-worker.ts",
+    "src/worker/size-worker.ts",
     "scripts/*.mjs"
   ],
   "project": [

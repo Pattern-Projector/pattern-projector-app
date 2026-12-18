@@ -58,6 +58,11 @@ export async function importInitialSvg(
           };
         }
         Engine.normalizeImportedStrokes(item, scope);
+        // Curves drawn in tiny pieces: fitted again, once (a fit of a fit could stray further).
+        if (!Engine.settings.curvesRefitted) {
+          Engine.refitImportedCurves(item, scope);
+          Engine.settings.curvesRefitted = true;
+        }
         Engine.restoreHiddenDrawnLines(item);
         // Laid out before the fabric was a page of its own: the pieces go back to where the
         // copies' places were measured from.
@@ -70,7 +75,8 @@ export async function importInitialSvg(
           }
         }
         Engine.settings.hiddenPieceNames = hiddenPieces;
-        Engine.unpackImportedSvgLayers(item, name);
+        const pieces = Engine.unpackImportedSvgLayers(item, name);
+        Engine.moveAlterationsWithImport(pieces, vb, scale, fabricCorner ? { x: -fabricCorner.x, y: -fabricCorner.y } : undefined);
         // The copies on the fabrics, where the file has them.
         Engine.takeImportedPlacements();
         Engine.getPatternLayers().forEach((l) => (l.visible = Engine.isLayerVisible(l)));
@@ -97,6 +103,39 @@ export async function importInitialSvg(
       },
     });
   });
+}
+
+/**
+ * Puts in a pattern as it was when its file was last brought in (open-cache.ts), as Undo puts back
+ * a step, instead of bringing it in from its SVG again. False if it couldn't.
+ */
+export async function openKeptPattern(
+  kept: { paperJSON: string; settings: Record<string, unknown> },
+  o: { onRasterLoad: () => void; onOpened: () => void },
+): Promise<boolean> {
+  const scope = Engine.paperScope;
+  if (!scope?.project) return false;
+  try {
+    Object.assign(Engine.settings, kept.settings);
+    Engine.importPatternJSON(kept.paperJSON);
+    // Each layer read in is made the active one in turn: the one that was, is again.
+    const active = Engine.settings.activeLayerName;
+    scope.project.layers.find((l) => l.name === active && l.name !== "Background")?.activate();
+  } catch (err) {
+    console.warn("Couldn't open the pattern as it was kept; bringing it in from its file", err);
+    scope.project.clear();
+    return false;
+  }
+  const rasters = (await Promise.all(scope.project.layers.map((l) => Engine.waitForImportedRasters(l)))).flat();
+  rasters.forEach((r) => r.on("load", () => o.onRasterLoad()));
+  Engine.showPatternLayers();
+  Engine.syncLayoutCopies();
+  Engine.saveSettings();
+  Engine.resetHistory(t("Edit.historyOpened"));
+  // For timing it (perf/).
+  performance.mark("edit-opened-kept");
+  o.onOpened();
+  return true;
 }
 
 /**

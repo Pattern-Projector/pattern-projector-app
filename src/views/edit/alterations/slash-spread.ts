@@ -4,15 +4,18 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import type { SlashSettings } from "@/views/edit/alter/types";
 import { renderSegmentedControl } from "@/components/segmented-control";
+import { renderStepper } from "@/components/stepper";
 import { grainDirectionText, renderLineChip } from "@/views/edit/line-chip";
 import { setAlterGrainHovered } from "@/views/edit/cutting";
 import { textButton } from "@/views/edit/toolbar-buttons";
+import { anchoredPopover } from "@/components/anchored-popover";
+import { openMenuPopover, type MenuItem } from "@/views/edit/menu-popover";
 import type { EditActions } from "@/views/edit/toolbar";
 import type { Drag, ToolContext } from "@/views/edit/gestures/drag";
 import { panDrag } from "@/views/edit/gestures/tools/pan";
 import { frameDrag } from "@/views/edit/gestures/tools/frame-drag";
 import type { AlterationUi } from "./index";
-import { alterAmount, alterDirection, seamAllowanceStepper } from "./controls";
+import { alterAmount, alterDirection, seamAllowanceStepper, toggleAmountUnit } from "./controls";
 
 function controls(actions: EditActions): HTMLElement[] {
   const alter = AlterEngine.alterState;
@@ -107,17 +110,123 @@ function controls(actions: EditActions): HTMLElement[] {
   }
   // Only a pivot turns about the seam line; a parallel spread moves the whole side.
   if (alter.spreadType !== "parallel") content.push(sa);
+  content.push(...severalSteppers(actions));
+  // A lengthen or shorten is always straight across, with nothing more to choose.
+  if (!alter.lengthen) content.push(moreButton(actions));
   return content;
 }
 
-/** One end of the slash, while spreading. */
-function slashDrag(ctx: ToolContext, end: "start" | "end"): Drag {
+/** With several cuts: how many, and how far apart (in the amount's unit, which its button changes too). */
+function severalSteppers(actions: EditActions): HTMLElement[] {
+  const alter = AlterEngine.alterState;
+  const several = alter.slashSeveral;
+  if (!several) return [];
+  const cm = alter.spreadUnit === "cm";
+  const perUnit = cm ? 96 / 2.54 : 96;
+  const apply = () => {
+    AlterEngine.applySpread();
+    actions.refreshCanvas();
+  };
+  const cuts = renderStepper(several.cuts, 2, 12, (val) => {
+    several.cuts = Math.round(val);
+    apply();
+  }, 1, false, (v) => String(Math.round(v)), { unit: "", prefix: t("Edit.cuts"), title: t("Edit.cutsTitle") });
+  const apart = renderStepper(several.apart / perUnit, cm ? 0.5 : 0.25, 50, (val) => {
+    several.apart = val * perUnit;
+    apply();
+  }, cm ? 0.5 : 0.25, false, (v) => AlterEngine.formatFractionOrDecimal(v, alter.spreadUnit), {
+    unit: cm ? "cm" : "in",
+    prefix: t("Edit.cutsApart"),
+    onToggleUnit: () => toggleAmountUnit(apply, actions.refresh),
+  });
+  cuts.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsTitle"));
+  apart.querySelector("input")?.setAttribute("aria-label", t("Edit.cutsApartTitle"));
+  apart.title = t("Edit.cutsApartTitle");
+  return [cuts, apart];
+}
+
+const moreMenu = anchoredPopover();
+
+/** The settings changed less often: the cut's shape, which side of it moves and a relief cut. */
+function moreButton(actions: EditActions): HTMLElement {
+  const alter = AlterEngine.alterState;
+  const shape = AlterEngine.cutShape();
+  // A relief cut only does anything when the cut turns: it keeps a seam in line across it.
+  const canRelieve = alter.spreadType === "pivot";
+  const choose = (change: () => void) => () => {
+    change();
+    actions.refresh();
+    actions.refreshCanvas();
+  };
+  const shapeItem = (value: AlterEngine.CutShape, label: string, title: string): MenuItem => ({
+    label,
+    title,
+    className: `edit-alter-cut-${value}`,
+    radio: true,
+    checked: shape === value,
+    run: choose(() => AlterEngine.setCutShape(value)),
+  });
+  const button = textButton({
+    icon: "more_horiz",
+    text: t("Common.more"),
+    // Lit when something in the menu has been changed, so it isn't forgotten there.
+    active: shape === "l" || !!alter.slashSeveral || alter.slashSwapped || (canRelieve && AlterEngine.hasRelief()),
+    className: "edit-alter-more",
+    onclick: () => openMenuPopover(moreMenu, button, t("Common.more"), "edit-piece-menu", [
+      shapeItem("straight", t("Edit.cutStraight"), t("Edit.cutStraightLabel")),
+      shapeItem("l", t("Edit.cutL"), t("Edit.cutLLabel")),
+      {
+        label: t("Edit.severalCuts"),
+        title: t("Edit.severalCutsTitle"),
+        className: "edit-alter-several",
+        checked: !!alter.slashSeveral,
+        run: choose(() => AlterEngine.setSeveralCuts(!alter.slashSeveral)),
+      },
+      "divider",
+      {
+        label: t("Edit.swapSide"),
+        title: t("Edit.swapSideTitle"),
+        className: "edit-alter-swap-side",
+        checked: alter.slashSwapped,
+        run: choose(() => AlterEngine.swapSide()),
+      },
+      ...(canRelieve
+        ? [{
+            label: t("Edit.reliefCut"),
+            title: t("Edit.reliefCutTitle"),
+            className: "edit-alter-relief",
+            checked: AlterEngine.hasRelief(),
+            run: choose(() => AlterEngine.setRelief(!AlterEngine.hasRelief())),
+          }]
+        : []),
+    ]),
+  });
+  button.setAttribute("aria-haspopup", "menu");
+  button.setAttribute("aria-expanded", "false");
+  return button;
+}
+
+type SlashHandle = "start" | "corner" | "end" | "reliefStart" | "reliefEnd";
+
+/** An end of the slash, or where it bends, while spreading. */
+function slashDrag(ctx: ToolContext, handle: SlashHandle, cornerIndex = 0): Drag {
   return frameDrag(ctx, (pt) => {
-    const { slashStart, slashEnd } = AlterEngine.alterState;
-    // With Along grain on, an end near square or level to the grainline settles there.
+    const { slashStart, slashEnd, slashCorners } = AlterEngine.alterState;
+    if (!slashStart || !slashEnd) return;
+    const points = AlterEngine.cutPoints();
+    const corners = slashCorners.map((c) => c.clone());
+    // With Along grain on, an end near square or level to the grainline settles there, by the
+    // point next to it (the corner, on an L).
     const to = (fixed: paper.Point) => AlterEngine.snapToGrain(fixed, pt);
-    if (end === "start" && slashEnd) AlterEngine.performSlash(to(slashEnd), slashEnd);
-    else if (end === "end" && slashStart) AlterEngine.performSlash(slashStart, to(slashStart));
+    // A relief cut's start keeps to the piece's edge, its end to the main cut.
+    if (handle === "reliefStart" || handle === "reliefEnd") AlterEngine.moveReliefEnd(handle === "reliefStart" ? "start" : "end", pt);
+    else if (handle === "start") AlterEngine.performSlash(to(points[1]), slashEnd, corners);
+    else if (handle === "end") AlterEngine.performSlash(slashStart, to(points[points.length - 2]), corners);
+    else if (corners[cornerIndex]) {
+      // Near square, a corner settles square.
+      corners[cornerIndex] = AlterEngine.snapCorner(points[cornerIndex], points[cornerIndex + 2], pt);
+      AlterEngine.performSlash(slashStart, slashEnd, corners);
+    }
   });
 }
 
@@ -132,10 +241,15 @@ function press(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag | null 
     tolerance: 15 / zoom,
     match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
   });
-  if (hitHandle?.item?.data?.isSlashHandle) return slashDrag(ctx, hitHandle.item.data.isSlashHandle);
-  // Near either end.
+  const data = hitHandle?.item?.data;
+  if (data?.isSlashHandle) return slashDrag(ctx, data.isSlashHandle as SlashHandle, data.cornerIndex ?? 0);
+  // Near either end, or a corner.
   if (alter.slashStart && pt.getDistance(alter.slashStart) < 20 / zoom) return slashDrag(ctx, "start");
   if (alter.slashEnd && pt.getDistance(alter.slashEnd) < 20 / zoom) return slashDrag(ctx, "end");
+  const corner = alter.slashCorners.findIndex((c) => pt.getDistance(c) < 20 / zoom);
+  if (corner >= 0) return slashDrag(ctx, "corner", corner);
+  if (alter.reliefStart && pt.getDistance(alter.reliefStart) < 20 / zoom) return slashDrag(ctx, "reliefStart");
+  if (alter.reliefEnd && pt.getDistance(alter.reliefEnd) < 20 / zoom) return slashDrag(ctx, "reliefEnd");
 
   // Picking the grainline: selecting a line on the piece picks it.
   return panDrag(ctx, e, alter.pickingGrain ? (tap) => {
@@ -153,8 +267,8 @@ function stepName(settings: unknown): string {
 export const slashSpreadUi: AlterationUi = {
   label: () => t("Edit.slashSpread"),
   menu: () => [
-    { icon: "call_split", label: t("Edit.slashSpread"), className: "edit-start-slash" },
-    { icon: "height", label: t("Edit.lengthenShorten"), className: "edit-start-lengthen", preset: "lengthen" },
+    { group: "cuts", icon: "slash_spread", label: t("Edit.slashSpread"), className: "edit-start-slash" },
+    { group: "fit", icon: "lengthen", label: t("Edit.lengthenShorten"), className: "edit-start-lengthen", preset: "lengthen" },
   ],
   stepName,
   controls,

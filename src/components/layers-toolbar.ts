@@ -73,10 +73,11 @@ export function renderLayersToolbar(
     ...(pages.length > 1 && actions.pages
       ? [el("div", { class: "appearance-tabs-slot show-pages" }, [
           renderSegmentedControl<string>({
-            options: pages.map((p) => ({ value: p.id, label: p.title })),
+            // The pattern's page holds every piece, laid out or not; the others are named for their fabric.
+            options: pages.map((p) => ({ value: p.id, label: p.id === "pattern" ? t("Project.allPieces") : p.title })),
             value: page ?? pages[0].id,
             onChange: (next) => actions.pages!.pick(next),
-            ariaLabel: t("Project.page"),
+            ariaLabel: t("Edit.fabric"),
             labels: "always",
           }),
         ])]

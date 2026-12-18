@@ -107,7 +107,7 @@ function scan(file) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) { if (!["e2e", "worker"].includes(e.name)) walk(p); }
-    else if (/\.ts$/.test(e.name) && !/\.(test|spec|d)\.ts$/.test(e.name)) scan(p);
+    else if (/\.ts$/.test(e.name) && !/\.(test|spec|testing|d)\.ts$/.test(e.name)) scan(p);
   }
 })(path.join(root, "src"));
 

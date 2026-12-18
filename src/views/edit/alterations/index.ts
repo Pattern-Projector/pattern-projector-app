@@ -9,12 +9,19 @@ import type { EditActions } from "@/views/edit/toolbar";
 import type { Press, ToolContext } from "@/views/edit/gestures/drag";
 import { addSeamUi } from "./add-seam";
 import { bicepAdjustmentUi } from "./bicep";
+import { tummyAdjustmentUi } from "./tummy";
+import { capFitUi } from "./cap-fit";
 import { blendSizesUi } from "./blend-sizes";
 import { slashSpreadUi } from "./slash-spread";
 import { bustAdjustmentUi } from "./bust";
+import { dartUi } from "./dart";
+
+/** The menu's groups, in order: fitting the piece, its darts, then the cuts and seams that do for either fit or style. */
+export const MENU_GROUPS = ["fit", "darts", "cuts"] as const;
 
 /** An item in a piece's Add alteration menu. `preset` is passed to the alteration as it starts. */
 interface MenuItem {
+  group: (typeof MENU_GROUPS)[number];
   icon: IconName;
   label: string;
   className: string;
@@ -35,7 +42,7 @@ export interface AlterationUi {
 
 /** Read when needed, so the files can import each other. */
 function all(): Record<AlterationId, AlterationUi> {
-  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, blend_sizes: blendSizesUi };
+  return { slash_spread: slashSpreadUi, add_seam: addSeamUi, bust_adjustment: bustAdjustmentUi, bicep_adjustment: bicepAdjustmentUi, tummy_adjustment: tummyAdjustmentUi, cap_fit: capFitUi, blend_sizes: blendSizesUi, dart: dartUi };
 }
 
 export function alterationUi(id: AlterationId): AlterationUi {

@@ -1,6 +1,6 @@
 /**
  * Every alteration: slash and spread (and lengthen or shorten), adding a seam, the bust
- * adjustment, the bicep adjustment and blending between sizes. Each is made on a copy of a piece, worked out again from
+ * adjustment, the bicep adjustment, the tummy or seat adjustment, fitting the sleeve cap, blending between sizes and darts. Each is made on a copy of a piece, worked out again from
  * the piece as it was whenever something changes, and saved with what it was made from (its
  * settings), so it can be opened and changed later. lifecycle.ts starts, applies, cancels and
  * reopens them all the same way.
@@ -14,7 +14,7 @@
  * alteration that changes one piece is a step: it can follow other steps on the piece, and be
  * changed later with the ones after it done again (steps.ts). One that splits a piece into new
  * pieces, or alters more than one, says `step: false` (or, when that depends on how it's set,
- * `stepFor` says for its settings).
+ * `stepFor` says for its settings). A second piece altered with the first is in other-piece.ts.
  *
  * When an alteration's settings change shape, its version goes up and `upgrade` reads the older
  * ones, so patterns saved before still open.
@@ -25,7 +25,10 @@ import { addSeam } from "./add-seam";
 import { bicepAdjustment } from "./bicep";
 import { slashSpread } from "./slash-spread";
 import { bustAdjustment } from "./bust/definition";
+import { tummyAdjustment } from "./tummy";
+import { capFit } from "./cap-fit";
 import { blendSizes } from "./blend-sizes";
+import { dart } from "./dart";
 
 /** A template shown to put on the piece, with Move, Turn and Flip buttons (template-buttons.ts). */
 interface TemplateOps {
@@ -49,8 +52,10 @@ export interface AlterationDef<Settings = unknown> {
   version: number;
   /** False: it isn't a step, as it splits the piece into new pieces, or alters more than one. */
   step?: false;
-  /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment alters two pieces). */
+  /** Whether it's a step as made with these settings, when that depends on them (a princess seam's bust adjustment, or a fish-eye across a seam, alters two pieces). */
   stepFor?(settings: Settings): boolean;
+  /** Whether a step made with these settings is offered to repeat on another piece (repeat.ts). Without this, it isn't. */
+  repeats?(settings: Settings): boolean;
   /**
    * Starts on the copy of the piece (alterState.alteredLayerName). With settings, it's opened
    * as it was saved, to change. `preset` is how it was offered (slash and spread as Lengthen).
@@ -86,9 +91,13 @@ export interface AlterationDef<Settings = unknown> {
   summary?(settings: Settings): string;
 }
 
-/** In the order they're offered. Read when needed, so the files can import each other. */
+/**
+ * In the order they're offered within each group of the menu: about the order they're done in when
+ * fitting, so grading comes first and the sleeve cap after what changes the armhole. Read when needed, so
+ * the files can import each other.
+ */
 function definitions(): Record<AlterationId, AlterationDef> {
-  return { slash_spread: slashSpread, add_seam: addSeam, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, blend_sizes: blendSizes };
+  return { blend_sizes: blendSizes, slash_spread: slashSpread, bust_adjustment: bustAdjustment, bicep_adjustment: bicepAdjustment, cap_fit: capFit, tummy_adjustment: tummyAdjustment, dart, add_seam: addSeam };
 }
 
 export function alterationIds(): AlterationId[] {

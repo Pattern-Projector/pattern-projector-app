@@ -29,7 +29,9 @@ import { anchoredPopover } from "@/components/anchored-popover";
 import { listedPieces } from "@/views/edit/drawer-alterations";
 import { iconButton, textButton } from "@/views/edit/toolbar-buttons";
 import { alterationUi } from "@/views/edit/alterations";
-import { buildPieceAlterationMenuItems, openMenuPopover } from "@/views/edit/drawer";
+import { openAlterationPanel } from "@/views/edit/alteration-panel";
+import { buildPieceAlterationMenuItems } from "@/views/edit/drawer";
+import { openMenuPopover } from "@/views/edit/menu-popover";
 
 type Tool = Engine.EditSettings["activeTool"];
 type SelectMode = "pointer" | "rect" | "lasso" | "style";
@@ -138,7 +140,7 @@ export function renderEditRail(actions: EditActions, _drawerOpen?: boolean, _isD
       toolOption("rectangle", "crop_square", t("Core.rectangle"), t("Core.rectangle"), "rectangle", "btn-edit-rectangle"),
       toolOption("text", "title", t("Core.text"), t("Core.text"), "text", "btn-edit-text"),
       toolOption("stamp", "approval", t("Edit.stamps"), t("Edit.stampsShort"), "editStamps", "btn-edit-stamp"),
-      toolOption("guideline", "straighten", t("Core.measure"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
+      toolOption("guideline", "straighten", t("Edit.measureTitle"), t("Core.measure"), "editMeasure", "btn-edit-measure btn-edit-guideline"),
     ],
     value: current,
     onChange: (tool) => actions.setTool(tool === "paths" ? "trace" : tool),
@@ -437,6 +439,8 @@ function lineLengthsButton(actions: EditActions): HTMLElement {
     className: "edit-line-lengths",
     onclick: () => {
       Engine.settings.lineLengths = !active;
+      // Redrawing the pattern leaves the measure overlay as it was: it's drawn again here.
+      Engine.updateGuidelinesOverlay();
       actions.refresh();
       actions.refreshCanvas();
     },
@@ -572,16 +576,14 @@ export function renderEditToolbar(actions: EditActions): HTMLElement {
           title: t("Edit.alter"),
           className: "edit-select-alter",
           onclick: () => {
-            openMenuPopover(
-              selectAlterPopover,
-              alterBtn,
-              t("Edit.alter"),
-              "edit-piece-menu edit-select-alter-menu",
-              buildPieceAlterationMenuItems(layer, () => {
-                actions.refresh();
-                actions.refreshCanvas();
-              }),
-            );
+            const redraw = () => {
+              actions.refresh();
+              actions.refreshCanvas();
+            };
+            const items = buildPieceAlterationMenuItems(layer, redraw);
+            // Nothing to change yet: straight to the alterations.
+            if (items.length === 1) openAlterationPanel(layer, redraw);
+            else openMenuPopover(selectAlterPopover, alterBtn, t("Edit.alter"), "edit-piece-menu edit-select-alter-menu", items);
           },
         });
         alterBtn.setAttribute("aria-haspopup", "menu");

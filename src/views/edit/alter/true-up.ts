@@ -14,7 +14,7 @@ interface Stretch {
 }
 
 /** Whether a line shows on its piece: not in a size that's turned off. The piece itself can be hidden (as it was, under the change). */
-export function shownOnPiece(item: paper.Item): boolean {
+function shownOnPiece(item: paper.Item): boolean {
   for (let cur: paper.Item | null = item; cur && cur !== item.layer; cur = cur.parent) if (!cur.visible) return false;
   return true;
 }
@@ -59,7 +59,7 @@ const CHAIN_TURN = Math.SQRT1_2;
  * near, it's in the same colour and shows, and it heads the same way: a notch or a line across
  * the seam doesn't.
  */
-export function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; used: paper.Path[] } {
+function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Path; used: paper.Path[] } {
   const path = line.clone({ insert: false }) as paper.Path;
   const used = [line];
   const colour = (p: paper.Path) => p.strokeColor?.toCSS(true) ?? "";
@@ -86,6 +86,26 @@ export function chainOf(line: paper.Path, lines: paper.Path[]): { path: paper.Pa
     used.push(found.other);
   }
   return { path, used };
+}
+
+/**
+ * The seam at `pt` (within half an inch) as one line, with the pieces it's drawn in joined (a cap
+ * drawn in two halves, broken at its notch). It starts from the line nearest `pt` that shows (the
+ * longest, of lines as near), so not a notch or a line across it. On the piece being changed
+ * (`inPlace`) the pieces are swapped for it; otherwise it's a copy.
+ */
+export function seamNear(lines: paper.Path[], pt: paper.Point, inPlace = false): paper.Path | null {
+  const distance = (line: paper.Path) => line.getNearestPoint(pt).getDistance(pt);
+  const line = lines
+    .filter((l) => shownOnPiece(l) && distance(l) < 48)
+    .sort((a, b) => Math.round(distance(a) / 2) - Math.round(distance(b) / 2) || b.length - a.length)[0];
+  if (!line) return null;
+  const { path, used } = chainOf(line, lines);
+  if (!inPlace) return path;
+  if (used.length === 1) return line;
+  path.insertAbove(line);
+  used.forEach((u) => u.remove());
+  return path;
 }
 
 /** The stretch of `path` from the point nearest `from` to the one nearest `to`, passing nearest `through`. */
@@ -130,7 +150,7 @@ export function halvesAlong(path: paper.Path, from: paper.Point, middle: paper.P
 }
 
 /** The point of `path` at `pt`, made one if there isn't one there. */
-function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
+export function pointAt(path: paper.Path, pt: paper.Point): paper.Segment | null {
   const near = path.segments.find((s) => s.point.getDistance(pt) < 0.01);
   if (near) return near;
   const loc = path.getNearestLocation(pt);

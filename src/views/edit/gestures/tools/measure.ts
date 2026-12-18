@@ -1,10 +1,13 @@
-/** Measure: a drag measures, and an end of the measurement can be dragged. */
+/** Measure: a drag measures straight across, a tap on a line measures along it, and an end of the measurement can be dragged (along its line, for one along a line). */
 import * as Engine from "@/views/edit/engine";
 import type { Drag, ToolContext } from "../drag";
 import { lineTolerance } from "../hit-test";
 
-/** Drawing a measurement from `start`. It's only kept if it's long enough to be meant. */
-function newDrag(ctx: ToolContext, start: paper.Point): Drag {
+/**
+ * Drawing a measurement from `start`. It's only kept if it's long enough to be meant: a tap
+ * measures the line it's on instead, along it.
+ */
+function newDrag(ctx: ToolContext, start: paper.Point, tolerance: number): Drag {
   const clear = () => {
     Engine.clearLiveGuidelinePreview();
     ctx.deps.renderDrawings();
@@ -19,6 +22,7 @@ function newDrag(ctx: ToolContext, start: paper.Point): Drag {
     end: (e, pt) => {
       if (pt.getDistance(start) <= 12 / Engine.settings.zoom) {
         clear();
+        if (Engine.measureLineAt(start, tolerance, Engine.activeFabric().unit || "in")) ctx.redraw();
         return;
       }
       Engine.addGuideline(start, pt, Engine.activeFabric().unit || "in");
@@ -32,17 +36,20 @@ function newDrag(ctx: ToolContext, start: paper.Point): Drag {
   };
 }
 
-function endDrag(ctx: ToolContext, end: 0 | 1): Drag {
+function endDrag(ctx: ToolContext, end: 0 | 1, tolerance: number): Drag {
   /** Its step's in the history. */
   let recorded = false;
   const save = () => {
+    Engine.releaseMeasureAlong();
     if (recorded) Engine.saveSettings();
   };
+  // Along a line: the line's found once, for the whole drag.
+  if (Engine.settings.guidelines[0]?.along) Engine.holdMeasureEndAlong(end);
   return {
     move: (e, pt) => {
       if (!recorded) Engine.pushHistory();
       recorded = true;
-      Engine.moveMeasureEnd(end, pt);
+      Engine.moveMeasureEnd(end, pt, tolerance);
       ctx.magnifier.updateMagnifier(e);
       ctx.deps.renderDrawings();
     },
@@ -58,14 +65,15 @@ function endDrag(ctx: ToolContext, end: 0 | 1): Drag {
 
 export function pressMeasure(ctx: ToolContext, e: PointerEvent, pt: paper.Point): Drag {
   // An end of the measurement: picked, and moved if dragged.
-  const end = Engine.measureEndAt(pt, lineTolerance(e));
+  const tolerance = lineTolerance(e);
+  const end = Engine.measureEndAt(pt, tolerance);
   Engine.setSelectedMeasureEnd(end);
   if (end !== null) {
     ctx.magnifier.updateMagnifier(e);
-    return endDrag(ctx, end);
+    return endDrag(ctx, end, tolerance);
   }
   Engine.renderLiveGuidelinePreview(pt, pt);
   ctx.magnifier.updateMagnifier(e);
   ctx.redraw();
-  return newDrag(ctx, pt);
+  return newDrag(ctx, pt, tolerance);
 }

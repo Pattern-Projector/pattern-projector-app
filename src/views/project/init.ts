@@ -19,7 +19,9 @@ const hasRealContent = () =>
 export const initPattern = async (
   ctx: ProjectContext, 
   updateCachedPages: () => void, 
-  toolbarCallbacks: any
+  toolbarCallbacks: any,
+  /** Called each time the pattern's on the page. */
+  onPatternShown?: () => void,
 ) => {
   const { vs, dom, refreshView, updateTransform } = ctx;
   // Save & Project selected before the pattern was ready: it's projected once it is.
@@ -80,6 +82,7 @@ export const initPattern = async (
     loadStylesFromSvg(finalText);
     forgetPieceBounds();
     applyPieceMoves(dom.patternLayer);
+    onPatternShown?.();
     vs.renderingFile = ""; updateTransform(); refreshView(); projectIfAsked();
   };
 

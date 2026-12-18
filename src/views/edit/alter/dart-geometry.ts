@@ -1,0 +1,152 @@
+/** What the dart tools and the tummy adjustment share: finding darts on a piece, its cutting line, and a dart's cap. */
+import * as Engine from "@/views/edit/engine";
+import { findDarts } from "@/lib/pattern-geometry/darts";
+import { CORNER_REACH, cuttingLine, isGrainPart, isHiddenSize, joinedOutline } from "./utils";
+import { replaceStretch, seamNear } from "./true-up";
+
+export const PX_PER_IN = 96;
+
+/** A dart already drawn on the piece. */
+export type FoundDart = ReturnType<typeof findDarts>[number];
+
+export function layerNamed(name: string | null): paper.Layer | null {
+  return (name && Engine.paperScope?.project.layers.find((l) => l.name === name)) || null;
+}
+
+export const toPoint = (p: { x: number; y: number }) => new Engine.paperScope!.Point(p.x, p.y);
+export const toXY = (p: paper.Point) => ({ x: p.x, y: p.y });
+
+/** A piece's lines that could be a dart's legs: not its guides, grainline, notches or hidden sizes. */
+export function linesOf(layer: paper.Layer): paper.Path[] {
+  return layer.getItems({
+    class: Engine.paperScope!.Path,
+    match: (i: paper.Item) => !i.data?.isHelper && !i.parent?.data?.isHelper && !isGrainPart(i) && !i.data?.isNotch && !i.parent?.data?.isNotch && !isHiddenSize(i),
+  }) as paper.Path[];
+}
+
+/** The lines that go round a piece, joined as a copy drawn like the longest of them; null if they don't go round one. */
+function joinedLines(layer: paper.Layer) {
+  const joined = joinedOutline(linesOf(layer));
+  if (joined) {
+    const { source } = joined.ring[0];
+    joined.outline.strokeColor = source.strokeColor;
+    joined.outline.strokeWidth = source.strokeWidth;
+    joined.outline.strokeScaling = source.strokeScaling;
+  }
+  return joined;
+}
+
+/**
+ * The piece's cutting line: its closed line, or, where it's drawn as open lines (as from a PDF),
+ * those lines joined as a copy that isn't on the piece (no parent). The bigger of the two, as a
+ * logo or a letter can be closed.
+ */
+export function outlineOf(layer: paper.Layer): paper.Path | null {
+  const closed = cuttingLine(layer);
+  const joined = joinedLines(layer)?.outline;
+  if (joined && (!closed || joined.bounds.area > closed.bounds.area)) return joined;
+  return closed && closed.className === "Path" ? (closed as paper.Path) : null;
+}
+
+/** The cutting line as one line on the piece, put in place of its open lines if it's drawn as those. */
+export function joinOutline(layer: paper.Layer): paper.Path | null {
+  const outline = outlineOf(layer);
+  if (!outline || outline.parent) return outline;
+  const { ring } = joinedLines(layer)!;
+  outline.insertAbove(ring[0].source);
+  ring.forEach(({ source }) => source.remove());
+  return outline;
+}
+
+/**
+ * replaceStretch on the piece's cutting line (`outline`, from outlineOf). Drawn as open lines, the
+ * seam passing `through` is changed, and both ends of the stretch have to be on it.
+ */
+export function replaceSeam(layer: paper.Layer, outline: paper.Path, from: paper.Point, through: paper.Point, to: paper.Point, line: paper.Path): boolean {
+  if (outline.parent) return replaceStretch(outline, from, through, to, line);
+  const seam = seamNear(linesOf(layer), through, true);
+  const on = (p: paper.Point) => seam!.getNearestPoint(p).getDistance(p) < 1;
+  return !!seam && on(from) && on(to) && replaceStretch(seam, from, through, to, line);
+}
+
+/** Moves a corner of a cutting line drawn as open lines: the ends that meet there, or the point on one line. */
+export function moveCorner(layer: paper.Layer, from: paper.Point, to: paper.Point) {
+  const by = to.subtract(from);
+  for (const { source } of joinedLines(layer)?.ring ?? []) {
+    const ends = [source.firstSegment, source.lastSegment];
+    for (const seg of source.segments) {
+      if (seg.point.getDistance(from) < (ends.includes(seg) ? CORNER_REACH : 0.5)) seg.point = seg.point.add(by);
+    }
+  }
+}
+
+/** How sharply a line turns at a point on it to be a corner, not a curve, in degrees. */
+const CORNER_TURN = 25;
+
+/** Whether a closed line turns at one of its points sharply enough to be a corner of the piece. */
+export function isCorner(outline: paper.Path, seg: paper.Segment): boolean {
+  const len = outline.length;
+  const at = seg.location.offset;
+  const before = outline.getTangentAt((at - 0.5 + len) % len);
+  const after = outline.getTangentAt((at + 0.5) % len);
+  return !!before && !!after && Math.abs(before.getDirectedAngle(after)) > CORNER_TURN;
+}
+
+/**
+ * The end of the seam that runs from `from` (an offset along the closed `outline`) one way along
+ * it: its first point where it turns at a corner. Null if there's none.
+ */
+export function seamEnd(outline: paper.Path, from: number, way: 1 | -1): paper.Segment | null {
+  const len = outline.length;
+  const wrap = (o: number) => ((o % len) + len) % len;
+  const ahead = (o: number) => wrap(way * (o - from));
+  const sorted = outline.segments.filter((s) => ahead(s.location.offset) > 0.5).sort((a, b) => ahead(a.location.offset) - ahead(b.location.offset));
+  return sorted.find((seg) => isCorner(outline, seg)) ?? null;
+}
+
+/** Every dart drawn on a piece. */
+export function dartsOn(layer: paper.Layer): FoundDart[] {
+  const lines = linesOf(layer).map((path) => {
+    const flat = path.clone({ insert: false }) as paper.Path;
+    if (flat.hasHandles()) flat.flatten(1);
+    return { points: flat.segments.map((s) => toXY(s.point)), closed: path.closed };
+  });
+  return findDarts(lines);
+}
+
+/**
+ * Where the seam beyond the leg the dart is pressed toward meets the fold of the dart, unfolded:
+ * the cap's point. Folded closed and pressed, the cutting line across the dart follows that seam
+ * on until the fold; the fold is the middle of the dart, so the cap's point is on its middle line.
+ */
+export function capPoint(tip: paper.Point, legs: [paper.Point, paper.Point], toward: 0 | 1, seamAway: paper.Point): paper.Point {
+  const leg = legs[toward];
+  const uA = leg.subtract(tip).normalize();
+  const uB = legs[1 - toward].subtract(tip).normalize();
+  const middle = uA.add(uB).normalize();
+  // The fold, with the dart closed: the middle line turned over onto the pressed side.
+  const fold = uA.multiply(2 * uA.dot(middle)).subtract(middle);
+  const cross = (a: paper.Point, b: paper.Point) => a.x * b.y - a.y * b.x;
+  const d = leg.subtract(tip);
+  const den = cross(fold, seamAway);
+  // When the seam runs along the fold, straight across the dart instead.
+  let reach = d.length / Math.max(uA.dot(middle), 0.2);
+  if (Math.abs(den) > 1e-9) {
+    const r = cross(d, seamAway) / den;
+    if (r > 0) reach = r;
+  }
+  return tip.add(middle.multiply(reach));
+}
+
+/** Whether `pt` is on the straight line from `a` to `b`. */
+export function onLeg(pt: paper.Point, a: paper.Point, b: paper.Point): boolean {
+  const leg = new Engine.paperScope!.Path.Line({ from: a, to: b, insert: false });
+  return leg.getNearestPoint(pt).getDistance(pt) < 2;
+}
+
+/** Where a line from `from` going `dir` first meets `outline`. */
+export function rayHit(outline: paper.Path, from: paper.Point, dir: paper.Point): paper.Point | null {
+  const ray = new Engine.paperScope!.Path.Line({ from, to: from.add(dir.normalize(100000)), insert: false });
+  const hits = outline.getIntersections(ray).map((h) => h.point);
+  return hits.sort((a, b) => a.getDistance(from) - b.getDistance(from))[0] ?? null;
+}

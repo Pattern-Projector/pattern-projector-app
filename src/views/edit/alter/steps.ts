@@ -5,6 +5,8 @@
  * (adding a seam) isn't a step: its pieces start afresh.
  */
 import * as Engine from "@/views/edit/engine";
+import { showToast } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import { alterState, clearHelpers } from "./state";
 import type { AlterationId, SavedAlteration } from "./types";
 import { alterationDef, isRegistered, savedRecord, settingsOf } from "./registry";
@@ -105,7 +107,11 @@ export function finishStep(working: paper.Layer, id: AlterationId, settings: unk
   let result = working;
   for (const later of alterState.stepsAfter) {
     const next = replayStep(result.name, later);
-    if (!next) continue;
+    if (!next) {
+      // Say so: a dart whose point is off a smaller size, say.
+      showToast(t("Edit.laterStepLeftOff"));
+      continue;
+    }
     result.remove();
     result = next;
     steps.push(asSaved(later, original));

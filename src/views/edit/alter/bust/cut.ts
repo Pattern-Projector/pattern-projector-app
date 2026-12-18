@@ -325,7 +325,7 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
   Engine.showPatternLayers();
 
   if (drawHelpers) {
-    drawSlashHelpers(p1, p2);
+    drawSlashHelpers([p1, p2]);
   }
 }
 

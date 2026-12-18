@@ -13,6 +13,10 @@ interface ExportModalOptions {
   formats: ExportFormat[];
   defaultFormat?: ExportFormat;
   defaultNameSuffix?: string;
+  /** The name the file is given before its suffix: the open pattern's when left out. */
+  baseName?: string;
+  /** Whether to offer loading the exported file as a new pattern. Shown when left out. */
+  offerLoadAfter?: boolean;
   extraFields?: {
     stitch?: boolean;
     loadAfterExport?: boolean;
@@ -22,8 +26,8 @@ interface ExportModalOptions {
 }
 
 export function showExportModal(options: ExportModalOptions) {
-  const baseName = state.currentFileName.replace(/\.[^/.]+$/, "");
-  let exportName = baseName + (options.defaultNameSuffix || "-export");
+  const baseName = options.baseName ?? state.currentFileName.replace(/\.[^/.]+$/, "");
+  let exportName = baseName + (options.defaultNameSuffix ?? "-export");
   let localFormat = options.defaultFormat || options.formats[0];
   
   let localStitch = options.extraFields?.stitch ?? false;
@@ -134,7 +138,7 @@ export function showExportModal(options: ExportModalOptions) {
       );
     }
 
-    children.push(
+    if (options.offerLoadAfter !== false) children.push(
       el("label", { class: "checkbox-label" }, [
         el("input", {
           type: "checkbox",

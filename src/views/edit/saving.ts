@@ -22,6 +22,12 @@ import { renderSaveStatus } from "@/components/save-status";
 import { isNativePlatform } from "@/lib/native-file-picker";
 
 let backupNudgeShownThisSession = false;
+/** How long after a change it's saved, at the soonest. */
+const AUTOSAVE_DELAY_MS = 2000;
+/** How long the pattern's left alone before it's saved. */
+const AUTOSAVE_QUIET_MS = 2000;
+/** The longest a save waits for a pause. */
+const AUTOSAVE_MAX_WAIT_MS = 20_000;
 const NUDGE_CHANGES = 25;
 const NUDGE_MS = 15 * 60 * 1000;
 
@@ -120,6 +126,7 @@ export function createEditSaver(o: {
     changesSinceFile = 0;
     keptChanges = -1;
     firstUnsavedEditAt = null;
+    waitingSince = null;
     if (autosaveTimer) {
       window.clearTimeout(autosaveTimer);
       autosaveTimer = null;
@@ -127,14 +134,34 @@ export function createEditSaver(o: {
     updateDirtyIndicator();
   };
 
+  // Saving a big pattern holds everything up for a moment (most of a second on a slow tablet), so
+  // it waits for a pause: not while the pointer's busy on the pattern or a line is being drawn.
+  // Someone who never stops still has their work saved, after AUTOSAVE_MAX_WAIT_MS.
+  let lastInputAt = 0;
+  let waitingSince: number | null = null;
+  const noteInput = () => {
+    lastInputAt = Date.now();
+  };
+  const inputOptions = { capture: true, passive: true } as const;
+  for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown"]) o.container.addEventListener(type, noteInput, inputOptions);
+
   const scheduleAutosave = () => {
     if (autosaveTimer) {
       window.clearTimeout(autosaveTimer);
     }
-    autosaveTimer = window.setTimeout(() => {
+    waitingSince ??= Date.now();
+    const fire = () => {
       autosaveTimer = null;
+      const now = Date.now();
+      const busy = now - lastInputAt < AUTOSAVE_QUIET_MS || !!Engine.activeTracePath;
+      if (busy && now - (waitingSince ?? now) < AUTOSAVE_MAX_WAIT_MS) {
+        autosaveTimer = window.setTimeout(fire, Math.max(250, AUTOSAVE_QUIET_MS - (now - lastInputAt)));
+        return;
+      }
+      waitingSince = null;
       void triggerAutosave();
-    }, 2000);
+    };
+    autosaveTimer = window.setTimeout(fire, AUTOSAVE_DELAY_MS);
 
     if (isNativePlatform()) {
       if (nativeHomeTimer) {
@@ -302,6 +329,7 @@ export function createEditSaver(o: {
     destroy: () => {
       setBeforeLeavingEdit(null);
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      for (const type of ["pointerdown", "pointermove", "pointerup", "wheel", "keydown"]) o.container.removeEventListener(type, noteInput, inputOptions);
       document.removeEventListener("visibilitychange", handleVisibilityOrHide);
       window.removeEventListener("pagehide", handlePageHide);
       document.removeEventListener("pause", handleNativePause);

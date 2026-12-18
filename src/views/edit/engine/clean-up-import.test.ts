@@ -113,7 +113,8 @@ describe("joining lines drawn in pieces", () => {
   });
 
   it("leaves dashed, filled and see-through pieces apart", () => {
-    expect(prepare(line("M0 0L0 5", 'stroke-dasharray="2 1"') + line("M0 5L0 10", 'stroke-dasharray="2 1"'))).toHaveLength(2);
+    // Dashed pieces aren't joined into one run (their dashes would run on), only gathered as parts of one path.
+    expect(ds(prepare(line("M0 0L0 5", 'stroke-dasharray="2 1"') + line("M0 5L0 10", 'stroke-dasharray="2 1"')))).toEqual(["M0 0L0 5 M0 5L0 10"]);
     expect(prepare(`<path d="M0 0L0 5" stroke="#000"/><path d="M0 5L0 10" stroke="#000"/>`)).toHaveLength(2);
     expect(prepare(line("M0 0L0 5", 'stroke-opacity="0.5"') + line("M0 5L0 10", 'stroke-opacity="0.5"'))).toHaveLength(2);
   });
@@ -135,6 +136,52 @@ describe("joining lines drawn in pieces", () => {
   it("takes out a copy that's only named differently", () => {
     const paths = prepare(`<path d="M0 0 L10 10" stroke="#000" data-element-id="p0_e1"/><path d="M0 0 L10 10" stroke="#000" data-element-id="p1_e1"/>`);
     expect(paths).toHaveLength(1);
+  });
+});
+
+describe("gathering lines drawn in bits", () => {
+  // 72 units an inch, as PDFs are: a bit's at most 18 units across, the gap between bits at most 5.76.
+  const pdf = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="10in" height="10in" viewBox="0 0 720 720">${body}</svg>`;
+  const prepared = (body: string) => pathsIn(prepareSvgForPaperImport(pdf(body), [], { cleanUp: true }).svg);
+  const bit = (d: string, extra = "") => `<path d="${d}" fill="none" stroke="#000" ${extra}/>`;
+  const dashes = (n: number, y = 0, extra = "") => Array.from({ length: n }, (_, i) => bit(`M${i * 9} ${y}L${i * 9 + 6} ${y}`, extra)).join("");
+
+  it("gathers a dashed line drawn a dash at a time into one path, each dash where it was", () => {
+    const paths = prepared(dashes(40));
+    expect(paths).toHaveLength(1);
+    const d = paths[0].getAttribute("d")!;
+    expect(d.match(/M/g)).toHaveLength(40);
+    expect(d.startsWith("M0 0L6 0 M9 0L15 0")).toBe(true);
+  });
+
+  it("gathers a line's crosses and boxes with its dashes", () => {
+    const cross = bit("M7 -2L9 2") + bit("M7 2L9 -2");
+    const paths = prepared(bit("M0 0L6 0") + cross + bit("M10 0L16 0"));
+    expect(paths).toHaveLength(1);
+  });
+
+  it("keeps lines apart that are further apart than a gap", () => {
+    expect(prepared(dashes(10, 0) + dashes(10, 20))).toHaveLength(2);
+  });
+
+  it("keeps bits apart that look different, are in different groups or were drawn in the app", () => {
+    expect(prepared(dashes(5) + dashes(5, 3, 'stroke-width="3"'))).toHaveLength(2);
+    expect(prepared(`<g>${dashes(5)}</g><g>${dashes(5, 3)}</g>`)).toHaveLength(2);
+    expect(prepared(dashes(5, 0, `data-paper-data='{"drawn":true}'`))).toHaveLength(5);
+    expect(prepared(dashes(5, 0, `data-paper-data='{"layer":"a"}'`))).toHaveLength(1);
+  });
+
+  it("leaves long lines, and lines meeting them, as they are", () => {
+    // A seam (well over a quarter inch) and a notch at its end.
+    expect(prepared(bit("M0 0L200 0") + bit("M200 0L204 0", 'stroke-width="2"'))).toHaveLength(2);
+    expect(prepared(bit("M0 0L200 0") + bit("M202 -3L202 3"))).toHaveLength(2);
+  });
+
+  it("measures by the path's own units", () => {
+    // Written a tenth the size and drawn ten times it: dashes of 6 and gaps of 3 in the drawing.
+    expect(prepared(`<g transform="scale(10)">${Array.from({ length: 5 }, (_, i) => bit(`M${i * 0.9} 0L${i * 0.9 + 0.6} 0`)).join("")}</g>`)).toHaveLength(1);
+    // Drawn ten times the size: dashes of 60, too long to be bits.
+    expect(prepared(`<g transform="scale(10)">${Array.from({ length: 5 }, (_, i) => bit(`M${i * 9} 0L${i * 9 + 6} 0`)).join("")}</g>`)).toHaveLength(5);
   });
 });
 

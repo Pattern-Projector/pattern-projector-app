@@ -45,6 +45,7 @@ export function itemsDrag(ctx: ToolContext, from: PointerEvent, onEnd?: (wasTap:
       const delta = new Engine.paperScope!.Point(x / Engine.settings.zoom, y / Engine.settings.zoom);
       items.forEach((item) => {
         item.position = item.position.add(delta);
+        Engine.syncGrainlineDataInItem(item);
       });
       Engine.updateLayoutSelectionBoxes();
       Engine.updatePathHandles();
@@ -124,6 +125,8 @@ export function piecesDrag(
 function rotateDrag(ctx: ToolContext, pressed: paper.Point, data: Record<string, any>): Drag {
   const centre: paper.Point = data.center;
   const target: paper.Item | null = data.targetItem || null;
+  /** What's turned: the one thing the box is round, or the several picked. None for a whole piece. */
+  const items: paper.Item[] | null = data.targetItems || (target ? [target] : null);
   const history = historyStep();
   let lastAngle = pressed.subtract(centre).angle;
   /** How far a text's been dragged round, before it's snapped. */
@@ -172,11 +175,13 @@ function rotateDrag(ctx: ToolContext, pressed: paper.Point, data: Record<string,
       if (e.shiftKey) delta = Math.round(delta / 15) * 15;
       if (Math.abs(delta) < 0.5) return;
       history.push();
-      if (target) {
-        target.rotate(delta, centre);
-        if (target.data?.isStamp) Engine.noteStampTurned(target, delta);
-        // A grainline remembers where its ends are: turned with it.
-        Engine.syncGrainlineDataInItem(target);
+      if (items) {
+        items.forEach((item) => {
+          item.rotate(delta, centre);
+          if (item.data?.isStamp) Engine.noteStampTurned(item, delta);
+          // A grainline remembers where its ends are: turned with it.
+          Engine.syncGrainlineDataInItem(item);
+        });
       } else {
         Engine.getSelectedLayers().forEach((layer) => Engine.rotateLayerItems(layer, delta, centre));
       }

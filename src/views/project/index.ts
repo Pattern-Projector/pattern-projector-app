@@ -23,7 +23,7 @@ import { getDraftingViewMatrix } from "@/components/drafting/overlay";
 import type { ProjectViewState, ProjectDOM, ProjectContext } from "./types";
 import { showAutoFullScreenModal } from "./modals";
 import { findPatternLineAt, getSnapToLines } from "./line-snap";
-import { updateTransform, getStitchedDimensions } from "./rendering";
+import { updateTransform, getStitchedDimensions, patternPages, showFabricsFirstTime } from "./rendering";
 import { initPattern } from "./init";
 import { WebGLPatternRenderer } from "./webgl-renderer";
 import * as Extend from "@/lib/extend/controller";
@@ -418,6 +418,7 @@ export function renderProjectView(): ViewResult {
     toggleRotateMenu: interactions.toggleRotateMenu,
     toggleLineWeightMenu: interactions.toggleLineWeightMenu,
     hasLayers: hasShowList,
+    hasFabrics: () => patternPages(patternLayer).length > 1,
     toggleLayers: () => {
       Engine.settings.showLayers = !Engine.settings.showLayers;
       if (Engine.settings.showLayers) {
@@ -478,7 +479,19 @@ export function renderProjectView(): ViewResult {
 
   const layersToolbarCallbacks = show.callbacks;
 
-  initPattern(ctx, updateCachedPages, toolbarCallbacks);
+  // The pattern's drawn while its saved view loads: the first visit's fabric is picked once both are in.
+  let patternShown = false;
+  let viewLoaded = false;
+  const fabricsFirstTime = () => {
+    if (patternShown && viewLoaded && showFabricsFirstTime(patternLayer)) {
+      updateTransform(ctx);
+      ctx.refreshView();
+    }
+  };
+  initPattern(ctx, updateCachedPages, toolbarCallbacks, () => {
+    patternShown = true;
+    fabricsFirstTime();
+  });
 
   // Initial render of toolbars
   ctx.refreshView();
@@ -581,6 +594,8 @@ export function renderProjectView(): ViewResult {
         updateTransform(ctx);
         calibrateGridNode.updateHandlesVisibility();
         ctx.refreshView();
+        viewLoaded = true;
+        fabricsFirstTime();
       });
     }
   });
