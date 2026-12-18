@@ -33,6 +33,7 @@ when that matters.
 
 ### Fixed
 - A slash and spread with a relief cut now shades what the relief cut spreads or overlaps.
+- An L-shaped slash and spread that pivots now shades the gap or overlap from the pivot to the corner, too.
 - A slash and spread now leaves sizes that are turned off in the Layers tab as they were, and pivots on the edge of the sizes shown.
 - A slash and spread no longer turns some grainline arrows and other joined shapes twice as far as the rest.
 - A slash and spread’s pivot left just inside or outside the edge, such as on a curved armhole, now settles on it, so the edge opens at the pivot.

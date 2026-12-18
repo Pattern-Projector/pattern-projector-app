@@ -87,6 +87,18 @@ describe("An L-shaped slash and spread", () => {
     expect(lines.filter((l) => l.data.layer === "size-8")).toHaveLength(2);
   });
 
+  it("shades what a pivot opens along both legs, the first from the pivot to the corner", () => {
+    cutL();
+    AlterEngine.applySpread(1);
+    const wedges = scope.project.getItems({
+      match: (i: paper.Item) => i.className === "Path" && !!i.data?.isHelper && (i as paper.Path).closed && (i as paper.Path).dashArray.length > 0,
+    }) as paper.Path[];
+    const turned = corner.rotate(alter.currentSpreadAngle, alter.currentSpreadPivot!);
+    const firstLeg = wedges.find((w) => w.segments.length === 3);
+    expect(firstLeg?.segments.some((s) => s.point.getDistance(corner) < 1e-3)).toBe(true);
+    expect(firstLeg?.segments.some((s) => s.point.getDistance(turned) < 1e-3)).toBe(true);
+  });
+
   it("an overlap turns the corner part the other way, into the piece", () => {
     cutL();
     AlterEngine.applySpread(0.5, "in", "remove");

@@ -333,6 +333,8 @@ function drawSpreadHelpers(edges: { near: paper.Point; far: paper.Point }, hinge
       const relief = reliefMove();
       const to = relief && straight ? alterState.reliefEnd! : edges.far;
       addSpreadWedge(hGroup, straight ? [hinge, to, turned(to)] : [opensFrom, edges.far, turned(edges.far), turned(opensFrom)], remove);
+      // A bent cut's first leg turns about the hinge too, so it opens from there to the corner.
+      if (!straight) addSpreadWedge(hGroup, [hinge, opensFrom, turned(opensFrom)], remove, false);
       if (relief) drawReliefSpread(hGroup, relief, turned, edges.far);
     }
   } else if (alterState.currentSpreadTranslation && alterState.currentSpreadTranslation.length > 0.5) {
