@@ -707,6 +707,8 @@
   "Bust": {
     "chooseCentreFront": "Choose the centre front",
     "stitched": "Stitched {now}",
+    "waistLength": "Waist: {length}",
+    "lessDart": "-dart",
     "seamLength": "Stitched {now}, was {was}",
     "shorten": "Shorten",
     "shortenTitle": "Shorten each stitched panel seam, by overlapping across the bust",

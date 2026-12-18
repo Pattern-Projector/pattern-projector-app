@@ -33,6 +33,9 @@ when that matters.
 
 ### Fixed
 
+- A bust adjustment no longer loses a waist dart on a pattern with several sizes. Before, it could be joined to the next size's dart and hidden with it.
+- A bust adjustment with a side dart now moves the side seam out (or in) at the bust. The waist sews up the same width as before.
+- In a bust adjustment, the waist measurement is now the sewn length, without the dart and the side seam allowance.
 - Add a seam and Darts into a seam now add seam allowance to every size on a piece, and sizes turned off in the Layers tab stay off. Before, only the largest size got it, even when it was turned off.
 - With Keep seam length on, a dart on the neighbouring seam (such as a side seam dart) now moves with that seam.
 - A slash and spread with a relief cut now shades what the relief cut spreads or overlaps.

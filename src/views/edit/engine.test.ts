@@ -1438,10 +1438,9 @@ describe('Edit Engine (Paper.js version)', () => {
     const shoulderMeasure = latestHelpers.find((c) => c.data?.isShoulderMeasure === true);
     expect(shoulderMeasure).toBeDefined();
 
-    // Verify lower dart leg does not move inward on SBA (remove)
-    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideDartLower.x).toBeCloseTo(
-      AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartLower.x,
-      1
+    // The lower dart leg moves in with the side on SBA (remove)
+    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideDartLower.x).toBeLessThan(
+      AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartLower.x
     );
 
     // Dart centre is user-placed and survives re-adjustment

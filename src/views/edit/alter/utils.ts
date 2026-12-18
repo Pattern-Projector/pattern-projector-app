@@ -108,7 +108,8 @@ export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
 
       for (let j = i + 1; j < openCandidates.length; j++) {
         const p2 = openCandidates[j];
-        if (!p2.parent) continue;
+        // Each size has its own lines: one size's are never joined to another's.
+        if (!p2.parent || p1.data?.layer !== p2.data?.layer) continue;
 
         const d1 = p1.firstSegment.point.getDistance(p2.firstSegment.point);
         const d2 = p1.firstSegment.point.getDistance(p2.lastSegment.point);
