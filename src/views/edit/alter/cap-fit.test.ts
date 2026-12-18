@@ -199,6 +199,21 @@ describe("Fit the sleeve cap", () => {
     expect(seamChange(piece, original, null)!.change).toBeCloseTo(-48, 0);
   });
 
+  it("finds no change in an armhole a dart has been moved into", () => {
+    const piece = bodice();
+    new scope.Path({ segments: [P(2450, 870), P(2200, 900), P(2450, 930)], strokeColor: "black", parent: piece });
+    pick("Front");
+    AlterEngine.startAlteration("dart", "move");
+    const armhole = outlineOf(layer("Front"))!.getNearestLocation(P(2330, 500)).point;
+    def().moveHandle!("apex", P(2180, 850));
+    def().moveHandle!("source", P(2420, 900));
+    def().moveHandle!("target", armhole);
+    AlterEngine.refreshAlteration();
+    AlterEngine.commitAlteration();
+    const front = scope.project.layers.find((l) => AlterEngine.alterationSteps(l).length > 0)!;
+    expect(seamChange(front, layer(AlterEngine.originalOf(front)!), null)!.change).toBeCloseTo(0, 0);
+  });
+
   it("says so when the two can't be compared, with a corner more than before", () => {
     const original = bodice();
     const piece = original.clone({ insert: true }) as paper.Layer;

@@ -47,7 +47,9 @@ function seamsOf(layer: paper.Layer): PieceSeams | null {
     const legs = dart.legs.map(toPoint);
     if (legs.some((leg) => outline.getNearestPoint(leg).getDistance(leg) > 2)) continue;
     const [a, b] = legs.map((leg) => outline.getNearestLocation(leg).offset);
-    darts.push(ahead(a, b) <= ahead(b, a) ? { from: a, length: ahead(a, b) } : { from: b, length: ahead(b, a) });
+    const mouth = ahead(a, b) <= ahead(b, a) ? { from: a, length: ahead(a, b) } : { from: b, length: ahead(b, a) };
+    // The pointed seam across a dart can read as a dart too, between the same legs: it's counted once.
+    if (darts.every((d) => Math.min(ahead(d.from, mouth.from), ahead(mouth.from, d.from)) > SAME_CORNER)) darts.push(mouth);
   }
   const inDart = (at: number) => darts.some((d) => ahead(d.from - 1, at) <= d.length + 2);
 
